@@ -771,20 +771,30 @@ export default function AufgApp() {
   }, [items]);
   const handleCreateProtocol = useCallback((item) => {
     if (!item) return;
-    const normalizedOriginNr = normalizeProtocolId(item?.originProtocolNr);
+    // Collect all linked protocol nrs (origin + linkedProtocolNrs)
+    const allLinked = new Set();
+    const originNr = normalizeProtocolId(item?.originProtocolNr);
+    if (originNr) allLinked.add(originNr);
+    for (const n of normalizeProtocolIds(item?.linkedProtocolNrs ?? [])) {
+      if (n) allLinked.add(n);
+    }
+    // If exactly 1 linked protocol, auto-set originProtocolNr for the "zu" field
+    const linkedArray = [...allLinked];
+    const autoOriginNr = linkedArray.length === 1 ? linkedArray[0] : null;
     const payload = {
       source: PROTOCOL_PREFILL_SOURCE,
       description: buildProtocolDescription(item),
       title: String(item?.title ?? "").trim() || null,
       taskId: item?.id ?? null,
       createdAt: item?.createdAt ?? null,
-      originProtocolNr: normalizedOriginNr || null,
+      originProtocolNr: autoOriginNr || null,
+      creatorRoleId: roleId || null,
     };
     setProtocolModalMode("create");
     setProtocolEditNr(null);
     setProtocolPrefillPayload(payload);
     setProtocolModalOpen(true);
-  }, []);
+  }, [roleId]);
 
   const handleOpenProtocol = useCallback((nr) => {
     const normalized = normalizeProtocolId(nr);
