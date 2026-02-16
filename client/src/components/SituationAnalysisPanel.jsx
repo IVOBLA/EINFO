@@ -44,31 +44,33 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
   const [editedTitle, setEditedTitle] = useState(suggestion.title);
   const [editedDescription, setEditedDescription] = useState(suggestion.description);
   const [userNotes, setUserNotes] = useState("");
-  const [feedbackGiven, setFeedbackGiven] = useState(null);
+
+  const BTN_BASE = "flex-1 px-4 py-2 text-sm font-medium rounded text-white";
+  const BTN_GREEN = `${BTN_BASE} bg-green-600 hover:bg-green-700`;
+  const BTN_BLUE = `${BTN_BASE} bg-blue-600 hover:bg-blue-700`;
+  const BTN_GRAY = `${BTN_BASE} bg-gray-600 hover:bg-gray-700`;
 
   const handleSave = () => {
     setIsEditing(false);
     onEdit?.(suggestion.id, { title: editedTitle, description: editedDescription });
   };
 
-  const handleFeedback = async (helpful) => {
-    setFeedbackGiven(helpful);
-    await onFeedback?.(suggestion.id, helpful, userNotes, {
+  // Dismiss sofort, Feedback fire-and-forget (kein await, kein setState danach)
+  const sendFeedback = (helpful) => {
+    onDismiss?.(suggestion.id);
+    onFeedback?.(suggestion.id, helpful, userNotes, {
       title: editedTitle,
       description: editedDescription
     }, {
-      // Original-Suggestion-Daten für server-seitige Speicherung
       title: suggestion.title,
       description: suggestion.description,
       targetRole: suggestion.targetRole
     });
-    // Bei "Nicht hilfreich" den Vorschlag ausblenden
-    if (!helpful) {
-      onDismiss?.(suggestion.id);
-    }
   };
 
-  const handleCreateTask = () => {
+  // Dismiss sofort, Modal öffnen (helpful-Feedback wird in handleTaskCreated gesendet)
+  const createTask = () => {
+    onDismiss?.(suggestion.id);
     onCreateTask?.({
       title: editedTitle,
       description: editedDescription,
@@ -101,15 +103,13 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
              suggestion.priority === "medium" ? "Mittel" : "Niedrig"}
           </span>
         </div>
-        {!feedbackGiven && (
-          <button
-            onClick={() => setIsEditing(!isEditing)}
-            className="text-xs text-gray-500 hover:text-gray-700"
-            title={isEditing ? "Abbrechen" : "Bearbeiten"}
-          >
-            {isEditing ? "✕" : "✏️"}
-          </button>
-        )}
+        <button
+          onClick={() => setIsEditing(!isEditing)}
+          className="text-xs text-gray-500 hover:text-gray-700"
+          title={isEditing ? "Abbrechen" : "Bearbeiten"}
+        >
+          {isEditing ? "✕" : "✏️"}
+        </button>
       </div>
 
       {isEditing ? (
@@ -147,47 +147,29 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
         </div>
       )}
 
-      {!feedbackGiven ? (
-        <div className="flex gap-2 mt-2 pt-2 border-t border-gray-200">
-          <button
-            onClick={() => handleFeedback(true)}
-            className="flex-1 text-xs py-1 px-2 rounded bg-green-500 text-white hover:bg-green-600"
-            title="Als hilfreich markieren"
-          >
-            Hilfreich
-          </button>
-          <button
-            onClick={handleCreateTask}
-            className="flex-1 text-xs py-1 px-2 rounded bg-blue-500 text-white hover:bg-blue-600"
-            title="Aufgabe aus diesem Vorschlag erstellen"
-          >
-            Aufgabe erstellen
-          </button>
-          <button
-            onClick={() => handleFeedback(false)}
-            className="flex-1 text-xs py-1 px-2 rounded bg-gray-400 text-white hover:bg-gray-500"
-            title="Als nicht hilfreich markieren und ausblenden"
-          >
-            Nicht hilfreich
-          </button>
-        </div>
-      ) : (
-        <div className="text-xs mt-2 pt-2 border-t border-gray-200 text-center">
-          {feedbackGiven ? (
-            <div className="space-y-2">
-              <span className="text-green-600 block">Danke! Vorschlag wird gespeichert.</span>
-              <button
-                onClick={handleCreateTask}
-                className="text-xs py-1 px-3 rounded bg-blue-500 text-white hover:bg-blue-600"
-              >
-                Aufgabe erstellen
-              </button>
-            </div>
-          ) : (
-            <span className="text-gray-500">Feedback erfasst.</span>
-          )}
-        </div>
-      )}
+      <div className="flex gap-2 mt-2 pt-2 border-t border-gray-200">
+        <button
+          onClick={() => sendFeedback(true)}
+          className={BTN_GREEN}
+          title="Als hilfreich markieren"
+        >
+          Hilfreich
+        </button>
+        <button
+          onClick={createTask}
+          className={BTN_BLUE}
+          title="Aufgabe aus diesem Vorschlag erstellen"
+        >
+          Aufgabe erstellen
+        </button>
+        <button
+          onClick={() => sendFeedback(false)}
+          className={BTN_GRAY}
+          title="Als nicht hilfreich markieren und ausblenden"
+        >
+          Nicht hilfreich
+        </button>
+      </div>
     </div>
   );
 }
@@ -787,7 +769,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
     }
   };
 
-  // Vorschlag ausblenden (bei "Nicht hilfreich")
+  // Vorschlag ausblenden (bei jedem Button-Klick)
   const handleDismissSuggestion = useCallback((suggestionId) => {
     setDismissedSuggestions((prev) => {
       const updated = [...prev, suggestionId];
