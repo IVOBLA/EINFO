@@ -86,18 +86,27 @@ const formatProtocolLabel = (detail, { maxTextLength } = {}) => {
   return parts.join(" — ");
 };
 
+const formatFileSize = (bytes) => {
+  if (bytes == null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 export default function AufgInfoModal({
   open,
   item,
   onClose,
   onSave,
   canEdit,
+  roleId,
   incidentOptions = [],
   incidentLookup,
   protocolOptions = [],
   protocolLookup,
   onCreateProtocol,
   onOpenProtocol,
+  onDelete,
 }) {
   const it = item || null;
   const originProtocolId = useMemo(() => normalizeProtocolId(it?.originProtocolNr), [it?.originProtocolNr]);
@@ -113,6 +122,121 @@ export default function AufgInfoModal({
     linkedProtocolNrs: [],
   });
   const lastInitializedItemIdRef = useRef(null);
+
+  // ===== File attachments state =====
+  const [files, setFiles] = useState([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [fileError, setFileError] = useState("");
+  const fileInputRef = useRef(null);
+
+  const filesApiBase = useMemo(() => {
+    if (!roleId || !it?.id) return null;
+    return `/api/aufgaben/${encodeURIComponent(roleId)}/${encodeURIComponent(it.id)}/files`;
+  }, [roleId, it?.id]);
+
+  const loadFiles = useCallback(async () => {
+    if (!filesApiBase) return;
+    setFilesLoading(true);
+    setFileError("");
+    try {
+      const res = await fetch(filesApiBase, { credentials: "include", cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setFiles(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setFileError(String(err?.message || err));
+      setFiles([]);
+    } finally {
+      setFilesLoading(false);
+    }
+  }, [filesApiBase]);
+
+  // Load files when modal opens
+  useEffect(() => {
+    if (open && it?.id && roleId) {
+      loadFiles();
+    }
+    if (!open) {
+      setFiles([]);
+      setFileError("");
+    }
+  }, [open, it?.id, roleId, loadFiles]);
+
+  const uploadFiles = useCallback(async (fileList) => {
+    if (!filesApiBase || !fileList?.length) return;
+    setUploading(true);
+    setFileError("");
+    try {
+      const fd = new FormData();
+      for (const f of fileList) fd.append("files", f);
+      const res = await fetch(filesApiBase, {
+        method: "POST",
+        credentials: "include",
+        body: fd,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      await loadFiles();
+    } catch (err) {
+      setFileError(String(err?.message || err));
+    } finally {
+      setUploading(false);
+    }
+  }, [filesApiBase, loadFiles]);
+
+  const handleFileSelect = useCallback((e) => {
+    const selectedFiles = e.target?.files;
+    if (selectedFiles?.length) uploadFiles(selectedFiles);
+    if (e.target) e.target.value = "";
+  }, [uploadFiles]);
+
+  const handleDrop = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const droppedFiles = e.dataTransfer?.files;
+    if (droppedFiles?.length) uploadFiles(droppedFiles);
+  }, [uploadFiles]);
+
+  const handleDragOver = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+  }, []);
+
+  const handleFileOpen = useCallback((fileName) => {
+    if (!filesApiBase) return;
+    window.open(`${filesApiBase}/${encodeURIComponent(fileName)}`, "_blank");
+  }, [filesApiBase]);
+
+  const handleFileDelete = useCallback(async (fileName) => {
+    if (!filesApiBase) return;
+    if (!window.confirm(`Datei "${fileName}" wirklich loeschen?`)) return;
+    setFileError("");
+    try {
+      const res = await fetch(`${filesApiBase}/${encodeURIComponent(fileName)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      await loadFiles();
+    } catch (err) {
+      setFileError(String(err?.message || err));
+    }
+  }, [filesApiBase, loadFiles]);
 
   const incidentMap = useMemo(() => {
     if (incidentLookup && typeof incidentLookup.get === "function") return incidentLookup;
@@ -665,6 +789,113 @@ export default function AufgInfoModal({
                 placeholderText="Kein Termin"
               />
             </label>
+          </div>
+        )}
+
+        {/* ===== Attachments Panel (collapsible) ===== */}
+        <details className="mt-4 border rounded-lg">
+          <summary className="cursor-pointer select-none px-3 py-2 bg-gray-50 hover:bg-gray-100 rounded-lg text-sm font-medium text-gray-700 flex items-center justify-between">
+            <span>
+              Anhaenge ({filesLoading ? "\u2026" : files.length})
+            </span>
+            <svg className="w-4 h-4 text-gray-400 transition-transform details-chevron" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+            </svg>
+          </summary>
+          <div className="px-3 py-3 space-y-3">
+            {fileError && (
+              <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1.5">
+                {fileError}
+              </div>
+            )}
+
+            {filesLoading ? (
+              <div className="text-xs text-gray-500 py-2">Dateien werden geladen...</div>
+            ) : files.length === 0 ? (
+              <div className="text-xs text-gray-500 py-1">Keine Dateien vorhanden.</div>
+            ) : (
+              <ul className="divide-y max-h-48 overflow-y-auto">
+                {files.map((f) => (
+                  <li key={f.name} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        className="text-blue-700 hover:underline truncate block max-w-full text-left"
+                        onClick={() => handleFileOpen(f.name)}
+                        title={`${f.name} oeffnen`}
+                      >
+                        {f.name}
+                      </button>
+                      <span className="text-[11px] text-gray-400">
+                        {formatFileSize(f.size)}
+                        {f.mtimeMs ? ` — ${new Date(f.mtimeMs).toLocaleString("de-AT", { timeZone: "Europe/Vienna", hour12: false })}` : ""}
+                      </span>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="text-xs text-red-600 hover:text-red-800 whitespace-nowrap"
+                        onClick={() => handleFileDelete(f.name)}
+                        title="Datei loeschen"
+                      >
+                        Loeschen
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {canEdit && (
+              <div
+                className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors ${
+                  dragOver
+                    ? "border-blue-500 bg-blue-50"
+                    : "border-gray-300 hover:border-gray-400"
+                }`}
+                onDragOver={handleDragOver}
+                onDragEnter={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                {uploading ? (
+                  <div className="text-sm text-gray-500">Wird hochgeladen...</div>
+                ) : (
+                  <>
+                    <div className="text-sm text-gray-500 mb-2">
+                      Dateien hierher ziehen oder
+                    </div>
+                    <button
+                      type="button"
+                      className="px-3 py-1 rounded border bg-white hover:bg-gray-50 text-sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Dateien auswaehlen
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={handleFileSelect}
+                    />
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+
+        {/* ===== Delete button ===== */}
+        {canEdit && onDelete && (
+          <div className="mt-4 pt-3 border-t">
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-sm"
+              onClick={() => onDelete(it)}
+            >
+              Aufgabe loeschen
+            </button>
           </div>
         )}
       </div>

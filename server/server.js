@@ -14,6 +14,7 @@ import protocolRouter from "./routes/protocol.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
 import aufgabenRoutes from "./routes/aufgabenRoutes.js";
+import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
@@ -4209,6 +4210,7 @@ httpServer.listen(PORT, async ()=>{
 
 // Routen aus Aufgaben-Board
 app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
+app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
 
  // Admin-Maintenance: DATA_DIR an Routes durchreichen (synchron zu server.js)
  process.env.DATA_DIR = DATA_DIR;
