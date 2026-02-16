@@ -1569,6 +1569,7 @@ app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/stream", proxyChatbotRequest); // KI-Frage Streaming (SSE)
+app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
 
 app.use("/api/protocol", protocolRouter);

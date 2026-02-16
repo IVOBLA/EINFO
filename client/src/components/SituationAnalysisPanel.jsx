@@ -198,18 +198,49 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const [answer, setAnswer] = useState(null);
   const [streamingText, setStreamingText] = useState("");
   const [questionFeedbackGiven, setQuestionFeedbackGiven] = useState(false);
+  const [questionMode, setQuestionMode] = useState("lage"); // "lage"|"geo"|"allgemein"
+  const [modeSource, setModeSource] = useState("auto"); // "auto"|"user"
 
   // Deaktiviere Button wenn Analyse läuft
   const isDisabled = loading || analysisInProgress;
 
+  // Debounced detect-mode: auto-switch between lage/geo while typing
+  useEffect(() => {
+    if (modeSource === "user") return; // User hat manuell gewählt
+    if (!question.trim()) {
+      setQuestionMode("lage");
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(buildChatbotApiUrl("/api/situation/question/detect-mode"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: question.trim() })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ok && data.suggestedMode) {
+            setQuestionMode(data.suggestedMode); // nur "lage" oder "geo"
+          }
+        }
+      } catch {
+        // Detect-Mode Fehler ignorieren
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [question, modeSource]);
+
   /**
    * Fallback: non-streaming JSON endpoint
    */
-  const askViaJson = async (trimmedQuestion) => {
+  const askViaJson = async (trimmedQuestion, mode) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: trimmedQuestion, role })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -230,11 +261,11 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   /**
    * Primary: SSE streaming endpoint
    */
-  const askViaStream = async (trimmedQuestion) => {
+  const askViaStream = async (trimmedQuestion, mode) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: trimmedQuestion, role })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -314,15 +345,16 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     setQuestionFeedbackGiven(false);
 
     const trimmedQuestion = question.trim();
+    const mode = questionMode;
 
     try {
       // Try streaming first, fall back to JSON
       let data;
       try {
-        data = await askViaStream(trimmedQuestion);
+        data = await askViaStream(trimmedQuestion, mode);
       } catch {
         // Stream failed entirely (e.g. network error to stream endpoint), fall back
-        data = await askViaJson(trimmedQuestion);
+        data = await askViaJson(trimmedQuestion, mode);
       }
 
       if (data.error) {
@@ -337,6 +369,20 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleKeyDown = (e) => {
+    // Ctrl+Enter or Cmd+Enter sendet die Frage
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleAsk();
+    }
+    // Enter ohne Modifier = neue Zeile (Standard-Verhalten von textarea)
+  };
+
+  const handleModeChange = (mode) => {
+    setQuestionMode(mode);
+    setModeSource("user");
   };
 
   const handleFeedback = async (helpful, correction = "") => {
@@ -360,28 +406,68 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     }
   };
 
+  const MODE_OPTIONS = [
+    { value: "lage", label: "Lage" },
+    { value: "geo", label: "GEO" },
+    { value: "allgemein", label: "Allgemein" },
+  ];
+
   return (
     <div className="mt-4 pt-4 border-t border-gray-300">
       <h4 className="text-sm font-semibold mb-2">Frage stellen</h4>
       <div className="flex gap-2">
-        <input
-          type="text"
+        <textarea
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder={analysisInProgress ? "Bitte warten - Analyse läuft..." : "Was muss ich als nächstes tun?"}
-          className="flex-1 text-sm px-3 py-2 rounded border"
-          onKeyDown={(e) => e.key === "Enter" && handleAsk()}
+          className="flex-1 text-sm px-3 py-2 rounded border resize-y min-h-[38px]"
+          rows={2}
+          onKeyDown={handleKeyDown}
           disabled={isDisabled}
         />
-        <button
-          onClick={handleAsk}
-          disabled={isDisabled || !question.trim()}
-          className="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
-          title={analysisInProgress ? "KI-Analyse läuft - bitte warten" : "Frage stellen"}
-        >
-          {loading ? "..." : analysisInProgress ? "⏳" : "Fragen"}
-        </button>
+        <div className="flex flex-col gap-1">
+          <button
+            onClick={handleAsk}
+            disabled={isDisabled || !question.trim()}
+            className="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
+            title={analysisInProgress ? "KI-Analyse läuft - bitte warten" : "Frage stellen (Ctrl+Enter)"}
+          >
+            {loading ? "..." : analysisInProgress ? "..." : "Fragen"}
+          </button>
+          {/* Mode Radioboxen */}
+          <div className="flex flex-col gap-0.5">
+            {MODE_OPTIONS.map(({ value, label }) => (
+              <label
+                key={value}
+                className={`flex items-center gap-1 text-xs cursor-pointer ${
+                  questionMode === value ? "text-blue-700 font-semibold" : "text-gray-500"
+                }`}
+                title={
+                  value === "allgemein"
+                    ? "Kein Geo-/Lage-Kontext, nur allgemeines Wissen"
+                    : value === "geo"
+                      ? "GEO-Daten (PostGIS/OSM) einbeziehen"
+                      : "Lagebezogene Antwort ohne GEO-Daten"
+                }
+              >
+                <input
+                  type="radio"
+                  name="questionMode"
+                  value={value}
+                  checked={questionMode === value}
+                  onChange={() => handleModeChange(value)}
+                  className="accent-blue-500"
+                />
+                {label}
+                {modeSource === "auto" && questionMode === value && value !== "allgemein" && (
+                  <span className="text-[10px] text-gray-400">(auto)</span>
+                )}
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
+      <p className="text-[10px] text-gray-400 mt-1">Ctrl+Enter zum Senden</p>
       {analysisInProgress && (
         <p className="text-xs text-yellow-600 mt-1">
           KI-Analyse läuft gerade - Fragen werden nach Abschluss beantwortet
@@ -424,7 +510,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
                 <div className="mt-2 pt-2 border-t border-blue-200">
                   <details className="text-xs text-gray-500">
                     <summary className="cursor-pointer hover:text-gray-700">
-                      📚 {answer.sources.length} Quelle{answer.sources.length !== 1 ? "n" : ""} verwendet
+                      {answer.sources.length} Quelle{answer.sources.length !== 1 ? "n" : ""} verwendet
                       {answer.confidence && ` (${Math.round(answer.confidence * 100)}% Konfidenz)`}
                     </summary>
                     <ul className="mt-1 ml-4 list-disc">
