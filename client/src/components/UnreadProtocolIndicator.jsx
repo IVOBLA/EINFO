@@ -110,10 +110,13 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
     };
   }, [fetchProtocol]);
 
-  // Compute unread count
+  // Compute unread count (excluding messages created by the current role)
   const unreadCount = useMemo(() => {
     if (!roleId || !protocolData.length) return 0;
     const roleUpper = roleId.toUpperCase();
+    const userIdentifiers = [user?.displayName, user?.username, user?.name, user?.id]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
     let count = 0;
     for (const item of protocolData) {
       if (!Array.isArray(item?.ergehtAn)) continue;
@@ -121,6 +124,13 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
         (r) => String(r).toUpperCase() === roleUpper
       );
       if (!match) continue;
+      // Skip messages created by the current role
+      const creatorRole = item.meta?.createdByRole;
+      if (creatorRole && String(creatorRole).toUpperCase() === roleUpper) continue;
+      // Fallback for older entries without meta.createdByRole
+      if (!creatorRole && item.createdBy && userIdentifiers.length) {
+        if (userIdentifiers.includes(String(item.createdBy).trim().toLowerCase())) continue;
+      }
       const changeInfo = getLastChangeInfo(item);
       const token = changeInfo.token;
       const entryKey = String(item.nr ?? "");
@@ -129,7 +139,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
       if (seenToken !== token) count++;
     }
     return count;
-  }, [roleId, protocolData, seenEntries]);
+  }, [roleId, protocolData, seenEntries, user]);
 
   // Sound + title effects
   useEffect(() => {

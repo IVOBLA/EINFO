@@ -720,7 +720,8 @@ router.post("/", express.json(), async (req, res) => {
         history: []
       };
       payload.zu = sanitizeZu(payload.zu);
-      if (allowTaskOverride) {
+      // Always persist the creator's canonical role
+      {
         const actorRole = resolveActorRole(req);
         const normalizedActorRole = canonicalRoleId(actorRole);
         const fallbackRole = (() => {
@@ -729,9 +730,11 @@ router.post("/", express.json(), async (req, res) => {
         })();
         payload.meta = {
           ...(payload.meta || {}),
-          createdVia: "task-board",
           createdByRole: normalizedActorRole || fallbackRole || payload.meta?.createdByRole || null,
         };
+      }
+      if (allowTaskOverride) {
+        payload.meta.createdVia = "task-board";
       }
       try {
         payload.otherRecipientConfirmation = sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
