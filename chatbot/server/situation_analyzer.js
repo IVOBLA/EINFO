@@ -857,6 +857,12 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const taskCfg = getTaskConfig(taskType);
   const rag = taskCfg.rag || {};
   const onToken = options?.onToken || null;
+  const forcedMode = options?.mode || null; // "lage"|"geo"|"allgemein"|null
+  const geoContext = forcedMode === "geo"
+    ? true
+    : (forcedMode === "lage" || forcedMode === "allgemein")
+      ? false
+      : hasGeoContext(question);
 
   // If RAG is disabled, skip retrieval entirely
   if (rag.enabled === false) {
@@ -898,7 +904,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     const geoFenceActive = shouldApplyGeoFence({
       question,
       intent: null, // Intent nicht verfügbar in situation_analyzer
-      hasGeoContext: hasGeoContext(question),
+      hasGeoContext: geoContext,
       explicitScope,
     });
 
@@ -972,7 +978,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
-  if (postgisReady && hasGeoContext(question)) {
+  if (postgisReady && geoContext) {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
       const geoResult = await getEnhancedContext(question, {

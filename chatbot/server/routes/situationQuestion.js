@@ -45,7 +45,8 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
         ? body.bbox
         : null;
 
-      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox);
+      const mode = body.mode || null; // "lage"|"geo"|"allgemein"|null
+      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode });
 
       if (answer.error) {
         return res.status(answer.isActive === false ? 503 : 500).json({
@@ -95,6 +96,8 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
       ? body.bbox
       : null;
 
+    const mode = body.mode || null; // "lage"|"geo"|"allgemein"|null
+
     // Set SSE headers
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
@@ -121,6 +124,7 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
 
     try {
       const result = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
+        mode,
         onToken: (token) => {
           if (!clientDisconnected) {
             sendSSE("token", { t: token });
@@ -148,5 +152,32 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     }
 
     res.end();
+  };
+}
+
+/**
+ * Detect-Mode endpoint: prüft ob eine Frage Geo-Kontext hat.
+ * POST body: { question }
+ * Response: { ok: true, hasGeoContext: boolean, suggestedMode: "geo"|"lage" }
+ */
+export function createSituationQuestionDetectModeHandler({ hasGeoContextFn }) {
+  return async (req, res) => {
+    try {
+      const body = req.body || {};
+      const question = body.question;
+
+      if (!question || typeof question !== "string" || !question.trim()) {
+        return res.json({ ok: true, hasGeoContext: false, suggestedMode: "lage" });
+      }
+
+      const geo = hasGeoContextFn(question.trim());
+      return res.json({
+        ok: true,
+        hasGeoContext: geo,
+        suggestedMode: geo ? "geo" : "lage"
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: String(err) });
+    }
   };
 }

@@ -80,7 +80,8 @@ import {
 } from "./template_manager.js";
 
 import { rateLimit, RateLimitProfiles, getRateLimitStats } from "./middleware/rate-limit.js";
-import { createSituationQuestionHandler, createSituationQuestionStreamHandler } from "./routes/situationQuestion.js";
+import { createSituationQuestionHandler, createSituationQuestionStreamHandler, createSituationQuestionDetectModeHandler } from "./routes/situationQuestion.js";
+import { hasGeoContext } from "./rag/query_router.js";
 import { buildScenarioControlSummary } from "./scenario_controls.js";
 
 // ============================================================
@@ -2599,6 +2600,13 @@ app.post(
   "/api/situation/question/stream",
   rateLimit(RateLimitProfiles.GENEROUS),
   createSituationQuestionStreamHandler({ answerQuestion, logError, isAnalysisInProgress })
+);
+
+// Detect-Mode: prüft ob Frage Geo-Kontext hat (für Auto-Radio im UI)
+app.post(
+  "/api/situation/question/detect-mode",
+  rateLimit(RateLimitProfiles.GENEROUS),
+  createSituationQuestionDetectModeHandler({ hasGeoContextFn: hasGeoContext })
 );
 
 // Feedback zu Vorschlag speichern (binäres System)
