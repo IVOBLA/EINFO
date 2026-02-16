@@ -795,6 +795,38 @@ export default function AufgApp() {
     setProtocolPrefillPayload(null);
     setProtocolModalOpen(true);
   }, []);
+
+  // ---- Task-Delete mit 409-Handling ----
+  const handleDeleteTask = useCallback(async (item) => {
+    if (!item?.id || !roleId) return;
+    if (!window.confirm(`Aufgabe "${item.title || "Aufgabe"}" wirklich loeschen?`)) return;
+    try {
+      const res = await fetch(
+        `/api/aufgaben/${encodeURIComponent(roleId)}/${encodeURIComponent(item.id)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers: { ...roleHeaders(roleId) },
+        }
+      );
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        const status = data?.status || "unbekannt";
+        window.alert(
+          `Loeschen nur bei Status "Neu" moeglich (aktuell: ${status}).`
+        );
+        return;
+      }
+      if (!res.ok) {
+        if (res.status === 403) { notifyForbidden(); return; }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      setItems((prev) => prev.filter((x) => x.id !== item.id));
+      setActiveItem(null);
+    } catch (e) {
+      setError(String(e?.message || e));
+    }
+  }, [roleId]);
   // ---- Pfeil „Weiter→“ → jetzt dedizierter Status-Endpunkt
   const advance = useCallback((item) => {
      if (!allowEdit) return;     // read-only blocken
@@ -1054,12 +1086,14 @@ export default function AufgApp() {
           onClose={() => setActiveItem(null)}
           onSave={saveItemDetails}
           canEdit={allowEdit}
+          roleId={roleId}
           incidentOptions={incidentIndex.options}
           incidentLookup={incidentIndex.map}
           protocolOptions={protocolOptions}
           protocolLookup={protocolLookup}
           onCreateProtocol={handleCreateProtocol}
           onOpenProtocol={handleOpenProtocol}
+          onDelete={allowEdit ? handleDeleteTask : undefined}
         />
       ) : null}
       <TaskProtocolModal
