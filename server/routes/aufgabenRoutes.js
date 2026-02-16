@@ -227,18 +227,54 @@ router.get("/protocols", async (req, res) => {
       return candidates;
     })();
     if (!roleCandidates.size) { res.json({ items: [] }); return; }
+
+    // Build set of already-linked protocol nrs if taskId is provided
+    const alreadyLinkedNrs = new Set();
+    const taskIdParam = String(req.query?.taskId ?? "").trim();
+    if (taskIdParam) {
+      try {
+        const taskRole = role;
+        const board = await loadAufgBoard(taskRole);
+        const task = (board.items || []).find((x) => (x?.id ?? x?._id ?? x?.key) === taskIdParam);
+        if (task) {
+          const nrs = Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : [];
+          for (const n of nrs) {
+            const id = normalizeProtocolId(n);
+            if (id) alreadyLinkedNrs.add(id);
+          }
+          const origin = normalizeProtocolId(task.originProtocolNr);
+          if (origin) alreadyLinkedNrs.add(origin);
+        }
+      } catch {}
+    }
+
+    const roleMatchesCandidate = (value) => {
+      const normalized = normRole(value);
+      if (normalized && roleCandidates.has(normalized)) return true;
+      const canonical = canonicalRoleId(value);
+      return !!(canonical && roleCandidates.has(canonical));
+    };
+
     const seen = new Set();
     const items = [];
     for (const entry of list) {
       if (!entry) continue;
+
+      // Check ergehtAn OR massnahmen[].verantwortlich
       const recipients = Array.isArray(entry?.ergehtAn) ? entry.ergehtAn : [];
-      const matches = recipients.some((recipient) => {
-        const normalized = normRole(recipient);
-        if (normalized && roleCandidates.has(normalized)) return true;
-        const canonical = canonicalRoleId(recipient);
-        return canonical && roleCandidates.has(canonical);
-      });
-      if (!matches) continue;
+      const matchesErgehtAn = recipients.some((recipient) => roleMatchesCandidate(recipient));
+
+      let matchesMassnahmen = false;
+      if (!matchesErgehtAn) {
+        const massnahmen = Array.isArray(entry?.massnahmen) ? entry.massnahmen : [];
+        matchesMassnahmen = massnahmen.some((m) => {
+          const verantwortlich = String(m?.verantwortlich ?? "").trim();
+          return verantwortlich && roleMatchesCandidate(verantwortlich);
+        });
+      }
+
+      if (!matchesErgehtAn && !matchesMassnahmen) continue;
+
       const detailSource = {
         nr: entry?.nr ?? entry?.NR ?? entry?.id ?? entry?.ID,
         title: entry?.title ?? entry?.betreff ?? null,
@@ -250,6 +286,10 @@ router.get("/protocols", async (req, res) => {
       };
       const detail = normalizeProtocolDetails([detailSource])[0];
       if (!detail?.nr || seen.has(detail.nr)) continue;
+
+      // Exclude already-linked protocols
+      if (alreadyLinkedNrs.has(detail.nr)) continue;
+
       seen.add(detail.nr);
       items.push({
         nr: detail.nr,

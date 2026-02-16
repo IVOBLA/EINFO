@@ -12,7 +12,7 @@ import {
   User_onSessionDestroyed,
 } from "../User_auth.mjs";
 import { User_initStore } from "../User_store.mjs";
-import { ensureTaskForRole } from "../utils/tasksService.mjs";
+import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.mjs";
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
@@ -756,6 +756,22 @@ router.post("/", express.json(), async (req, res) => {
       });
       payload.printCount = sumPrintHistory(payload.history);
       payload.lastBy = userBy;
+      // Task-Override: insert creator role into first free massnahme
+      if (allowTaskOverride) {
+        const creatorRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
+        if (creatorRole) {
+          const m = Array.isArray(payload.massnahmen) ? payload.massnahmen : (payload.massnahmen = []);
+          const alreadyHasCreator = m.some((row) => canonicalRoleId(row?.verantwortlich) === creatorRole);
+          if (!alreadyHasCreator) {
+            const freeIdx = m.findIndex((row) => _norm(row?.massnahme) === "" && _norm(row?.verantwortlich) === "");
+            if (freeIdx >= 0) {
+              m[freeIdx] = { ...m[freeIdx], verantwortlich: creatorRole };
+            } else {
+              m.push({ massnahme: "", verantwortlich: creatorRole, done: false });
+            }
+          }
+        }
+      }
       ensureS2InNextFreeRow(payload);
       all.push(payload);
 
@@ -812,6 +828,48 @@ try {
   }
 } catch (err) {
   console.warn("[protocol→tasks POST]", err?.message || err);
+}
+// Auto-link: if protocol was created from a task, add protocol nr to task.linkedProtocolNrs
+if (allowTaskOverride) {
+  try {
+    const taskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
+    const taskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
+    if (taskId && taskRole) {
+      const board = await loadBoard(taskRole);
+      const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
+      if (taskIdx >= 0) {
+        const task = board.items[taskIdx];
+        const existingNrs = new Set(
+          (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
+        );
+        const protoNrStr = String(payload.nr);
+        if (!existingNrs.has(protoNrStr)) {
+          existingNrs.add(protoNrStr);
+          task.linkedProtocolNrs = [...existingNrs];
+          // Also update linkedProtocols detail array
+          const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
+          const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
+          if (!alreadyInDetails) {
+            existingDetails.push({
+              nr: protoNrStr,
+              title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
+              information: String(payload?.information ?? "").trim() || null,
+              infoTyp: String(payload?.infoTyp ?? "").trim() || null,
+              datum: String(payload?.datum ?? "").trim() || null,
+              zeit: String(payload?.zeit ?? "").trim() || null,
+              anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
+            });
+            task.linkedProtocols = existingDetails;
+          }
+          task.updatedAt = Date.now();
+          board.items[taskIdx] = task;
+          await saveBoard(taskRole, board);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[protocol→task-link POST]", err?.message || err);
+  }
 }
         req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
         res.json({ ok: true, nr, id: payload.id, zu: payload.zu ?? "" });

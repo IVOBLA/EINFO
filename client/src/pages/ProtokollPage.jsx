@@ -1234,6 +1234,10 @@ const startPdfPrint = (fileUrl) => {
         "Content-Type": "application/json",
         ...(taskOverrideActive ? { [PROTOCOL_TASK_OVERRIDE_HEADER]: "1" } : {}),
       };
+      // Include taskId in payload so server can auto-link protocol to task
+      if (taskOverrideActive && taskPrefill?.taskId) {
+        payload.taskId = taskPrefill.taskId;
+      }
       const r = await fetch("/api/protocol", {
         method: "POST",
         headers,

@@ -679,91 +679,75 @@ export default function AufgInfoModal({
               </label>
               <label className="block col-span-2">
                 <span className="text-xs text-gray-600">Verknüpfte Meldungen</span>
-                {isAutoFromProtocol ? (
-                  <div className="mt-1">
-                    {selectedProtocolDetails.length ? (
-                      <ul className="space-y-1 max-h-28 overflow-y-auto pr-1">
-                        {selectedProtocolDetails.map((detail) => {
-                          const nr = detail.nr;
-                          const label = formatProtocolLabel(detail, {
-                            maxTextLength: PROTOCOL_TEXT_PREVIEW_LENGTH,
-                          });
-                          return (
-                            <li key={nr}>
-                              <button
-                                type="button"
-                                className="text-blue-700 hover:underline"
-                                onClick={() => {
-                                  if (!nr) return;
-                                  handleOpenProtocol(nr);
-                                }}
-                                title={nr ? `Meldung #${nr} öffnen` : "Meldung öffnen"}
-                              >
-                                {label}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
+                <div className="mt-1 flex flex-col gap-2">
+                  {originProtocolId ? (
+                    <div className="rounded border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs text-blue-800">
+                      <span className="font-semibold">Ursprung: </span>
+                      <button
+                        type="button"
+                        className="text-blue-700 hover:underline"
+                        onClick={() => handleOpenProtocol(originProtocolId)}
+                        title={`Meldung #${originProtocolId} öffnen`}
+                      >
+                        Meldung #{originProtocolId}
+                      </button>
+                      <span className="text-[10px] text-blue-500 ml-1">(fest verknüpft)</span>
+                    </div>
+                  ) : null}
+                  <div className="max-h-48 overflow-y-auto border rounded divide-y">
+                    {availableProtocolOptions.length ? (
+                      availableProtocolOptions.map((opt) => {
+                        const isOrigin = originProtocolId && opt.value === originProtocolId;
+                        if (isOrigin) return null;
+                        const checked = normalizedFormProtocols.includes(opt.value);
+                        return (
+                          <label
+                            key={opt.value}
+                            className="flex items-start gap-2 px-2 py-2 text-sm hover:bg-gray-50"
+                          >
+                            <input
+                              type="checkbox"
+                              className="mt-1"
+                              checked={checked}
+                              onChange={() => toggleProtocolSelection(opt.value)}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        );
+                      })
                     ) : (
-                      <div className="text-sm">—</div>
+                      <div className="px-2 py-2 text-sm text-gray-500">
+                        Keine weiteren Meldungen verfügbar.
+                      </div>
                     )}
                   </div>
-                ) : (
-                  <div className="mt-1 flex flex-col gap-2">
-                    <div className="max-h-48 overflow-y-auto border rounded divide-y">
-                      {availableProtocolOptions.length ? (
-                        availableProtocolOptions.map((opt) => {
-                          const checked = normalizedFormProtocols.includes(opt.value);
-                          return (
-                            <label
-                              key={opt.value}
-                              className="flex items-start gap-2 px-2 py-2 text-sm hover:bg-gray-50"
-                            >
-                              <input
-                                type="checkbox"
-                                className="mt-1"
-                                checked={checked}
-                                onChange={() => toggleProtocolSelection(opt.value)}
-                              />
-                              <span>{opt.label}</span>
-                            </label>
-                          );
-                        })
-                      ) : (
-                        <div className="px-2 py-2 text-sm text-gray-500">
-                          Keine Meldungen verfügbar.
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-gray-500">
-                      Meldungen, bei denen diese Rolle als „ergeht an“ eingetragen ist.
-                    </div>
-                    {missingProtocols.length ? (
-                      <div className="rounded border border-amber-300 bg-amber-50 px-2 py-2 text-xs text-amber-800">
-                        <div className="font-semibold mb-1">Bereits verknüpft (nicht mehr in der Auswahl)</div>
-                        <ul className="space-y-1">
-                          {missingProtocols.map((detail) => (
-                            <li key={detail.nr} className="flex items-start justify-between gap-2">
-                              <span>
-                                {formatProtocolLabel(detail, {
-                                  maxTextLength: PROTOCOL_TEXT_PREVIEW_LENGTH,
-                                })}
-                              </span>
-                              <button
-                                type="button"
-                                className="text-red-600 hover:underline"
-                                onClick={() => toggleProtocolSelection(detail.nr)}
-                              >
-                                Entfernen
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
+                  <div className="text-[11px] text-gray-500">
+                    Meldungen, bei denen diese Rolle in „ergeht an" oder als Maßnahmen-Verantwortlicher eingetragen ist.
                   </div>
-                )}
+                  {missingProtocols.length ? (
+                    <div className="rounded border border-amber-300 bg-amber-50 px-2 py-2 text-xs text-amber-800">
+                      <div className="font-semibold mb-1">Bereits verknüpft (nicht mehr in der Auswahl)</div>
+                      <ul className="space-y-1">
+                        {missingProtocols.filter((detail) => detail.nr !== originProtocolId).map((detail) => (
+                          <li key={detail.nr} className="flex items-start justify-between gap-2">
+                            <span>
+                              {formatProtocolLabel(detail, {
+                                maxTextLength: PROTOCOL_TEXT_PREVIEW_LENGTH,
+                              })}
+                            </span>
+                            <button
+                              type="button"
+                              className="text-red-600 hover:underline"
+                              onClick={() => toggleProtocolSelection(detail.nr)}
+                            >
+                              Entfernen
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
               </label>
             </div>
             <label className="block">
