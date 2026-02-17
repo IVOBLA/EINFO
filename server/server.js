@@ -1528,6 +1528,19 @@ async function proxyChatbotRequest(req, res) {
 
     // Check if response is SSE stream (Server-Sent Events)
     const responseContentType = response.headers.get("content-type") || "";
+
+    // Debug logging for stream requests
+    if (process.env.DEBUG_PROXY === "1" && responseContentType.includes("text/event-stream")) {
+      await logProxyDebug([
+        `[Chatbot Proxy][Stream] targetUrl: ${targetUrl}`,
+        `[Chatbot Proxy][Stream] req.originalUrl: ${req.originalUrl}`,
+        `[Chatbot Proxy][Stream] response.status: ${response.status}`,
+        `[Chatbot Proxy][Stream] content-type: ${responseContentType}`,
+        `[Chatbot Proxy][Stream] cookie set: ${!!req.headers.cookie}`,
+        `[Chatbot Proxy][Stream] authorization set: ${!!req.headers.authorization}`
+      ]);
+    }
+
     if (responseContentType.includes("text/event-stream")) {
       // SSE streaming: pipe the response directly without parsing
       res.status(response.status);
@@ -1595,114 +1608,7 @@ app.get("/api/situation/analysis", proxyChatbotRequest);
 app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
-// KI-Frage Streaming (SSE) — dedicated handler using http/https.request for
-// reliable chunk-by-chunk delivery (fetch() + WHATWG ReadableStream can
-// coalesce small SSE events into a single read, breaking progressive display).
-// Uses http or https module depending on CHATBOT_BASE_URL protocol so the
-// proxy works for both http://127.0.0.1:3100 and https://<host> deployments.
-app.post("/api/situation/question/stream", (req, res) => {
-  const CHATBOT_BASE_URL = process.env.CHATBOT_BASE_URL || "http://127.0.0.1:3100";
-  const target = new URL(req.originalUrl, CHATBOT_BASE_URL);
-  const bodyJson = JSON.stringify(req.body || {});
-
-  // Choose http or https module based on upstream URL protocol
-  const isHttps = target.protocol === "https:";
-  const transport = isHttps ? https : http;
-  const defaultPort = isHttps ? 443 : 80;
-  const agent = new transport.Agent({ keepAlive: true });
-
-  // Forward request headers safely (filter hop-by-hop headers)
-  const hopByHop = new Set([
-    "host", "connection", "keep-alive", "proxy-authenticate",
-    "proxy-authorization", "te", "trailer", "transfer-encoding",
-    "upgrade", "content-length",
-  ]);
-  const forwardHeaders = {};
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (!hopByHop.has(key.toLowerCase())) {
-      forwardHeaders[key] = value;
-    }
-  }
-  // Set/override essential headers
-  forwardHeaders["Accept"] = "text/event-stream";
-  forwardHeaders["Content-Type"] = "application/json";
-  forwardHeaders["Content-Length"] = String(Buffer.byteLength(bodyJson));
-
-  const debugProxy = process.env.DEBUG_SSE_PROXY === "1" || process.env.DEBUG_PROXY === "1";
-  if (debugProxy) {
-    console.log("[Chatbot Proxy][SSE] target=%s protocol=%s host=%s port=%s",
-      target.href, target.protocol, target.hostname, target.port || defaultPort);
-  }
-
-  const proxyReq = transport.request(
-    {
-      hostname: target.hostname,
-      port: target.port || defaultPort,
-      path: target.pathname + target.search,
-      method: "POST",
-      headers: forwardHeaders,
-      agent,
-    },
-    (proxyRes) => {
-      const ct = proxyRes.headers["content-type"] || "";
-
-      if (!ct.includes("text/event-stream")) {
-        // Non-SSE response (validation error, 503, etc.) — forward status + headers as-is
-        const safeResHeaders = {};
-        for (const [k, v] of Object.entries(proxyRes.headers)) {
-          if (!hopByHop.has(k.toLowerCase())) {
-            safeResHeaders[k] = v;
-          }
-        }
-        res.writeHead(proxyRes.statusCode, safeResHeaders);
-        proxyRes.pipe(res);
-        return;
-      }
-
-      // SSE — stream chunk-by-chunk with zero buffering
-      res.writeHead(proxyRes.statusCode, {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-        "X-Accel-Buffering": "no",
-      });
-      res.socket?.setNoDelay?.(true);
-
-      proxyRes.on("data", (chunk) => {
-        res.write(chunk);
-        if (typeof res.flush === "function") res.flush();
-      });
-      proxyRes.on("end", () => {
-        res.end();
-      });
-      proxyRes.on("error", (err) => {
-        console.error("[Chatbot Proxy] SSE proxy stream error:", err?.message || err);
-        res.end();
-      });
-    }
-  );
-
-  proxyReq.on("error", (err) => {
-    if (debugProxy) {
-      console.error("[Chatbot Proxy][SSE] request error code=%s message=%s", err?.code, err?.message);
-    }
-    console.error("[Chatbot Proxy] SSE proxy request error:", err?.message || err);
-    if (!res.headersSent) {
-      res.status(503).json({
-        ok: false,
-        error: "Chatbot-Server nicht erreichbar (SSE). Bitte CHATBOT_BASE_URL prüfen.",
-      });
-    } else {
-      res.end();
-    }
-  });
-
-  // Abort upstream request when client disconnects
-  req.on("close", () => { proxyReq.destroy(); });
-
-  proxyReq.write(bodyJson);
-  proxyReq.end();
-});
+app.post("/api/situation/question/stream", proxyChatbotRequest);
 app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
 
