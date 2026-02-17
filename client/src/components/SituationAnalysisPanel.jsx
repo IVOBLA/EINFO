@@ -337,9 +337,17 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       let data;
       try {
         data = await askViaStream(trimmedQuestion, mode);
-      } catch {
-        // Stream failed entirely (e.g. network error to stream endpoint), fall back
-        data = await askViaJson(trimmedQuestion, mode);
+      } catch (streamErr) {
+        // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
+        console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
+        try {
+          data = await askViaJson(trimmedQuestion, mode);
+        } catch (jsonErr) {
+          // Both endpoints failed → show the JSON error (more meaningful than stream error)
+          console.warn("[SituationQuestion] JSON-Fallback ebenfalls fehlgeschlagen:", jsonErr?.message || jsonErr);
+          setAnswer({ error: "Frage konnte nicht beantwortet werden. Bitte erneut versuchen." });
+          return;
+        }
       }
 
       if (data.error) {
