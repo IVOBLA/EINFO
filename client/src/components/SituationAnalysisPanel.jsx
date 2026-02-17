@@ -912,11 +912,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
         >
           {renderKiIcon("w-5 h-5", "text-lg")}
           <span className="text-sm font-medium">KI-Analyse</span>
-          {analysisInProgress ? (
-            <span className="flex items-center gap-1 text-xs bg-yellow-500 px-2 py-0.5 rounded animate-pulse">
-              <span className="inline-block animate-spin">⏳</span> Analyse läuft...
-            </span>
-          ) : analysisData?.situation?.severity ? (
+          {analysisData?.situation?.severity ? (
             <span className={`text-xs px-1.5 py-0.5 rounded ${
               analysisData.situation.severity === "critical" ? "bg-red-500" :
               analysisData.situation.severity === "high" ? "bg-orange-500" :
@@ -948,11 +944,6 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
               <div>
                 <h3 className="font-semibold flex items-center gap-2">
                   KI-Situationsanalyse
-                  {analysisInProgress && !isMinimized && (
-                    <span className="text-xs font-normal bg-yellow-500 text-white px-2 py-0.5 rounded-full animate-pulse flex items-center gap-1">
-                      <span className="inline-block animate-spin">⏳</span> Analyse läuft...
-                    </span>
-                  )}
                 </h3>
                 {!isMinimized && (
                 <div className="flex flex-wrap items-center gap-x-3 text-xs opacity-90">
@@ -987,7 +978,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 title={analysisInProgress ? "Analyse läuft bereits..." : "Neu analysieren"}
                 disabled={analysisInProgress}
               >
-                {analysisInProgress && !isMinimized ? <span className="animate-spin inline-block">⏳</span> : "🔄"}
+                🔄
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); setIsMinimized(!isMinimized); }}
