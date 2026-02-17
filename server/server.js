@@ -1422,14 +1422,14 @@ app.use(compression({
      const accept = String(req.headers?.accept || "").toLowerCase();
      const p = String(req.path || "");
 
+     // /api/situation/question/stream: Compression-Wrapper ERZWINGEN,
+     // damit res.flush() verfügbar ist → echtes Token-by-Token Streaming.
+     // WICHTIG: compression.filter() lehnt text/event-stream ab (nicht in
+     // compressible-DB), daher hier explizit true zurückgeben BEVOR der
+     // allgemeine SSE-Ausschluss greift.
+     if (p === "/api/situation/question/stream") return true;
+
      // SSE niemals komprimieren (sonst buffering -> UI Updates kommen zu spät)
-     // AUSNAHME: /api/situation/question/stream wird NICHT hier ausgeschlossen,
-     // damit die Compression-Middleware den Response wrappen kann und res.flush()
-     // zur Verfügung steht. Ohne res.flush() werden SSE-Token-Events im
-     // Node.js-HTTP-Buffer gesammelt und erst bei res.end() gesendet (kein Streaming).
-     // Der Default-Filter (compression.filter) erkennt text/event-stream und aktiviert
-     // die Compression-Pipeline, wodurch res.flush() nach jedem Chunk sofortige
-     // Auslieferung ans Frontend bewirkt.
      if (
        accept.includes("text/event-stream") ||
        p === "/api/situation/analysis/status/stream" ||
@@ -1548,20 +1548,33 @@ async function proxyChatbotRequest(req, res) {
     }
 
     if (responseContentType.includes("text/event-stream")) {
+      const isSituationQuestion = req.path === "/api/situation/question/stream";
+
       // SSE streaming: pipe the response directly without parsing
       res.status(response.status);
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
+      if (isSituationQuestion) {
+        // Erweiterte Header für echtes Token-Streaming
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+      } else {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+      }
       res.setHeader("Connection", "keep-alive");
       res.setHeader("X-Accel-Buffering", "no");
       res.flushHeaders();
 
-      // Disable Nagle for situation-question stream (real-time token display).
-      // Ohne setNoDelay kann TCP kleine Writes (~50-100 Bytes pro Token) zusammenfassen,
-      // was zu verzögerter Darstellung im Frontend führt.
-      // Other SSE endpoints (events, analysis-status) keep default TCP buffering.
-      if (req.path === "/api/situation/question/stream") {
+      if (isSituationQuestion) {
+        // Logging: einmalig beim Start
+        const hasFlush = typeof res.flush === "function";
+        console.log(`[SSE start] /api/situation/question/stream | upstream-ct: ${responseContentType} | flush: ${hasFlush}`);
+
+        // Disable Nagle for real-time token display
         res.socket?.setNoDelay?.(true);
+
+        // Initialer Keepalive-Kommentar, damit der Browser sofort rendert
+        res.write(": ok\n\n");
+        if (typeof res.flush === "function") res.flush();
       }
 
       // Pipe the stream from chatbot server to client (abort-safe)
@@ -1574,12 +1587,20 @@ async function proxyChatbotRequest(req, res) {
           const { done, value } = await reader.read();
           if (done) break;
           res.write(Buffer.from(value));
-          if (typeof res.flush === "function") res.flush();
+          if (typeof res.flush === "function") {
+            res.flush();
+          } else if (isSituationQuestion) {
+            // Best-effort Flush-Fallback wenn compression flush fehlt
+            res.socket?.uncork?.();
+          }
         }
       } catch (streamError) {
         console.error(`[Chatbot Proxy] SSE stream error:`, streamError?.message || streamError);
       } finally {
         try { reader.releaseLock?.(); } catch {}
+        if (isSituationQuestion) {
+          console.log(`[SSE end] /api/situation/question/stream | status: ${response.status}`);
+        }
         res.end();
       }
       return;
