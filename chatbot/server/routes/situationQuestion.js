@@ -115,7 +115,17 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
 
     function sendSSE(event, data) {
       try {
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+        res.write(payload);
+        // Force Node.js to flush the write buffer to the TCP socket immediately.
+        // Without this, small SSE events (~50-100 bytes) can be held in the
+        // internal stream buffer and only reach the proxy/client in batches.
+        if (typeof res.flush === "function") {
+          res.flush();
+        } else if (res.socket && !res.socket.destroyed) {
+          // No compression middleware → uncork triggers immediate socket write
+          res.socket.uncork?.();
+        }
       } catch {
         // Client disconnected
       }

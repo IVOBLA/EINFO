@@ -275,6 +275,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     let finalResult = null;
     // Persist across chunks so split event:/data: pairs are not lost
     let currentEvent = null;
+    // Track whether tokens were found in a chunk so we can yield to React
+    let tokensInChunk = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -283,6 +285,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
+      tokensInChunk = false;
 
       for (const line of lines) {
         if (line.startsWith("event: ")) {
@@ -296,7 +299,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
             if (currentEvent === "token" && data.t !== undefined) {
               fullAnswer += data.t;
-              setStreamingText(fullAnswer);
+              tokensInChunk = true;
             } else if (currentEvent === "done") {
               finalResult = data;
             } else if (currentEvent === "error") {
@@ -307,6 +310,14 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           }
           currentEvent = null;
         }
+      }
+
+      // Update UI once per chunk (after all lines in the chunk are parsed).
+      // Yielding via setTimeout lets React render before processing the next chunk,
+      // so the user sees progressive text even when multiple tokens arrive together.
+      if (tokensInChunk) {
+        setStreamingText(fullAnswer);
+        await new Promise((r) => setTimeout(r, 0));
       }
     }
 
