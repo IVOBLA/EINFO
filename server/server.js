@@ -1594,7 +1594,78 @@ app.get("/api/situation/analysis", proxyChatbotRequest);
 app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
-app.post("/api/situation/question/stream", proxyChatbotRequest); // KI-Frage Streaming (SSE)
+// KI-Frage Streaming (SSE) — dedicated handler using http.request for
+// reliable chunk-by-chunk delivery (fetch() + WHATWG ReadableStream can
+// coalesce small SSE events into a single read, breaking progressive display).
+app.post("/api/situation/question/stream", (req, res) => {
+  const CHATBOT_BASE_URL = process.env.CHATBOT_BASE_URL || "http://127.0.0.1:3100";
+  const target = new URL(req.originalUrl, CHATBOT_BASE_URL);
+  const bodyJson = JSON.stringify(req.body || {});
+
+  const proxyReq = http.request(
+    {
+      hostname: target.hostname,
+      port: target.port,
+      path: target.pathname + target.search,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(bodyJson),
+      },
+    },
+    (proxyRes) => {
+      const ct = proxyRes.headers["content-type"] || "";
+
+      if (!ct.includes("text/event-stream")) {
+        // Non-SSE response (validation error etc.) — forward as JSON
+        res.status(proxyRes.statusCode);
+        for (const [k, v] of Object.entries(proxyRes.headers)) {
+          try { res.setHeader(k, v); } catch { /* skip hop-by-hop */ }
+        }
+        proxyRes.pipe(res);
+        return;
+      }
+
+      // SSE — stream chunk-by-chunk with zero buffering
+      res.writeHead(proxyRes.statusCode, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      res.socket?.setNoDelay?.(true);
+
+      proxyRes.on("data", (chunk) => {
+        res.write(chunk);
+      });
+      proxyRes.on("end", () => {
+        res.end();
+      });
+      proxyRes.on("error", (err) => {
+        console.error("[Chatbot Proxy] SSE proxy stream error:", err?.message || err);
+        res.end();
+      });
+    }
+  );
+
+  proxyReq.on("error", (err) => {
+    console.error("[Chatbot Proxy] SSE proxy request error:", err?.message || err);
+    if (!res.headersSent) {
+      res.status(503).json({
+        ok: false,
+        error: "Chatbot-Server nicht erreichbar. Bitte sicherstellen, dass der Chatbot-Server läuft.",
+      });
+    } else {
+      res.end();
+    }
+  });
+
+  // Abort upstream request when client disconnects
+  req.on("close", () => { proxyReq.destroy(); });
+
+  proxyReq.write(bodyJson);
+  proxyReq.end();
+});
 app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
 
