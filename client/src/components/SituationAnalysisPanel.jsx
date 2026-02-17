@@ -672,6 +672,8 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
         if (JSON.stringify(prev) === JSON.stringify(data)) return prev;
         return data;
       });
+      // Erfolgreicher Abruf: vorherigen Fehler löschen (auch bei silent polling)
+      setError(null);
     } catch (err) {
       if (!silent) setError(String(err.message || err));
     } finally {

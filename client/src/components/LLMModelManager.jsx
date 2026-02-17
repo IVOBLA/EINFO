@@ -318,13 +318,20 @@ export default function LLMModelManager() {
       // Erfolgreich geladen - stoppe Retry
       setRetrying(false);
     } catch (ex) {
-      // NetworkError / TypeError indicates server not reachable
-      if (ex instanceof TypeError || ex.name === "TypeError" ||
-          (ex.message && ex.message.toLowerCase().includes("network"))) {
+      // NetworkError / TypeError indicates server not reachable.
+      // Also detect proxy 503 response ("nicht erreichbar") which arrives as
+      // a regular Error (fetch itself succeeded, but the proxy returned 503 JSON).
+      const msg = ex.message || "";
+      const isServerUnreachable =
+        ex instanceof TypeError || ex.name === "TypeError" ||
+        msg.toLowerCase().includes("network") ||
+        msg.includes("nicht erreichbar");
+
+      if (isServerUnreachable) {
         setErr(CHATBOT_SERVER_ERROR_MESSAGE);
         setRetrying(true); // Aktiviere Auto-Retry
       } else {
-        setErr(ex.message || "Fehler beim Laden der Daten");
+        setErr(msg || "Fehler beim Laden der Daten");
         setRetrying(false); // Kein Auto-Retry bei anderen Fehlern
       }
     } finally {
@@ -399,11 +406,12 @@ export default function LLMModelManager() {
       setMsg(data.message || "Globales Modell gespeichert");
       await loadAll();
     } catch (ex) {
+      const msg = ex.message || "";
       if (ex instanceof TypeError || ex.name === "TypeError" ||
-          (ex.message && ex.message.toLowerCase().includes("network"))) {
+          msg.toLowerCase().includes("network") || msg.includes("nicht erreichbar")) {
         setErr(CHATBOT_SERVER_ERROR_MESSAGE);
       } else {
-        setErr(ex.message || "Fehler beim Speichern");
+        setErr(msg || "Fehler beim Speichern");
       }
     } finally {
       setSaving(null);
@@ -428,11 +436,12 @@ export default function LLMModelManager() {
       setMsg(`Task "${taskType}" gespeichert`);
       await loadAll();
     } catch (ex) {
+      const msg = ex.message || "";
       if (ex instanceof TypeError || ex.name === "TypeError" ||
-          (ex.message && ex.message.toLowerCase().includes("network"))) {
+          msg.toLowerCase().includes("network") || msg.includes("nicht erreichbar")) {
         setErr(CHATBOT_SERVER_ERROR_MESSAGE);
       } else {
-        setErr(ex.message || "Fehler beim Speichern");
+        setErr(msg || "Fehler beim Speichern");
       }
     } finally {
       setSaving(null);
@@ -619,11 +628,12 @@ export default function LLMModelManager() {
         }
       }
     } catch (ex) {
+      const msg = ex.message || "";
       if (ex instanceof TypeError || ex.name === "TypeError" ||
-          (ex.message && ex.message.toLowerCase().includes("network"))) {
+          msg.toLowerCase().includes("network") || msg.includes("nicht erreichbar")) {
         setTestResult({ error: CHATBOT_SERVER_ERROR_MESSAGE });
       } else {
-        setTestResult({ error: ex.message || "Test fehlgeschlagen" });
+        setTestResult({ error: msg || "Test fehlgeschlagen" });
       }
     } finally {
       setTestRunning(false);
