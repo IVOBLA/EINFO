@@ -105,6 +105,11 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
 
+    // Disable Nagle algorithm so each token-SSE event is sent immediately
+    // Without this, TCP may buffer small writes (~50-100 bytes per token)
+    // and deliver them in batches instead of one-by-one
+    res.socket?.setNoDelay?.(true);
+
     const taskType = "situation-question";
     const questionId = `q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 

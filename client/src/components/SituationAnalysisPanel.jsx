@@ -273,6 +273,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     let buffer = "";
     let fullAnswer = "";
     let finalResult = null;
+    // Persist across chunks so split event:/data: pairs are not lost
+    let currentEvent = null;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -282,7 +284,6 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
 
-      let currentEvent = null;
       for (const line of lines) {
         if (line.startsWith("event: ")) {
           currentEvent = line.slice(7).trim();
@@ -316,7 +317,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     if (fullAnswer) {
       return { ok: true, answer: fullAnswer };
     }
-    return { error: "Keine Antwort vom Stream erhalten" };
+    // Stream transport failure (no events received) → throw so handleAsk
+    // falls back to the JSON endpoint instead of showing a dead-end error
+    throw new Error("SSE-Stream lieferte keine Events");
   };
 
   const handleAsk = async () => {
