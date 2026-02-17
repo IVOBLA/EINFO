@@ -273,6 +273,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     let buffer = "";
     let fullAnswer = "";
     let finalResult = null;
+    // Persist across chunks so split event:/data: pairs are not lost
+    let currentEvent = null;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -282,7 +284,6 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
 
-      let currentEvent = null;
       for (const line of lines) {
         if (line.startsWith("event: ")) {
           currentEvent = line.slice(7).trim();
@@ -316,7 +317,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     if (fullAnswer) {
       return { ok: true, answer: fullAnswer };
     }
-    return { error: "Keine Antwort vom Stream erhalten" };
+    // Stream transport failure (no events received) → throw so handleAsk
+    // falls back to the JSON endpoint instead of showing a dead-end error
+    throw new Error("SSE-Stream lieferte keine Events");
   };
 
   const handleAsk = async () => {
@@ -334,9 +337,17 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       let data;
       try {
         data = await askViaStream(trimmedQuestion, mode);
-      } catch {
-        // Stream failed entirely (e.g. network error to stream endpoint), fall back
-        data = await askViaJson(trimmedQuestion, mode);
+      } catch (streamErr) {
+        // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
+        console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
+        try {
+          data = await askViaJson(trimmedQuestion, mode);
+        } catch (jsonErr) {
+          // Both endpoints failed → show the JSON error (more meaningful than stream error)
+          console.warn("[SituationQuestion] JSON-Fallback ebenfalls fehlgeschlagen:", jsonErr?.message || jsonErr);
+          setAnswer({ error: "Frage konnte nicht beantwortet werden. Bitte erneut versuchen." });
+          return;
+        }
       }
 
       if (data.error) {

@@ -1536,6 +1536,12 @@ async function proxyChatbotRequest(req, res) {
       res.setHeader("X-Accel-Buffering", "no");
       res.flushHeaders();
 
+      // Disable Nagle for situation-question stream only (real-time token display).
+      // Other SSE endpoints (events, analysis-status) keep default TCP buffering.
+      if (req.path === "/api/situation/question/stream") {
+        res.socket?.setNoDelay?.(true);
+      }
+
       // Pipe the stream from chatbot server to client (abort-safe)
       const reader = response.body.getReader();
       let aborted = false;
