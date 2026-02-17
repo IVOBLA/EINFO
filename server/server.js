@@ -1423,10 +1423,16 @@ app.use(compression({
      const p = String(req.path || "");
 
      // SSE niemals komprimieren (sonst buffering -> UI Updates kommen zu spät)
+     // AUSNAHME: /api/situation/question/stream wird NICHT hier ausgeschlossen,
+     // damit die Compression-Middleware den Response wrappen kann und res.flush()
+     // zur Verfügung steht. Ohne res.flush() werden SSE-Token-Events im
+     // Node.js-HTTP-Buffer gesammelt und erst bei res.end() gesendet (kein Streaming).
+     // Der Default-Filter (compression.filter) erkennt text/event-stream und aktiviert
+     // die Compression-Pipeline, wodurch res.flush() nach jedem Chunk sofortige
+     // Auslieferung ans Frontend bewirkt.
      if (
        accept.includes("text/event-stream") ||
        p === "/api/situation/analysis/status/stream" ||
-       p === "/api/situation/question/stream" ||
        p === "/api/events"
      ) {
        return false;
@@ -1550,7 +1556,9 @@ async function proxyChatbotRequest(req, res) {
       res.setHeader("X-Accel-Buffering", "no");
       res.flushHeaders();
 
-      // Disable Nagle for situation-question stream only (real-time token display).
+      // Disable Nagle for situation-question stream (real-time token display).
+      // Ohne setNoDelay kann TCP kleine Writes (~50-100 Bytes pro Token) zusammenfassen,
+      // was zu verzögerter Darstellung im Frontend führt.
       // Other SSE endpoints (events, analysis-status) keep default TCP buffering.
       if (req.path === "/api/situation/question/stream") {
         res.socket?.setNoDelay?.(true);
