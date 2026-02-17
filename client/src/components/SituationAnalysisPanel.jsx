@@ -935,12 +935,13 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
               <div>
                 <h3 className="font-semibold flex items-center gap-2">
                   KI-Situationsanalyse
-                  {analysisInProgress && (
+                  {analysisInProgress && !isMinimized && (
                     <span className="text-xs font-normal bg-yellow-500 text-white px-2 py-0.5 rounded-full animate-pulse flex items-center gap-1">
                       <span className="inline-block animate-spin">⏳</span> Analyse läuft...
                     </span>
                   )}
                 </h3>
+                {!isMinimized && (
                 <div className="flex flex-wrap items-center gap-x-3 text-xs opacity-90">
                   {!analysisInProgress && timerStatus?.isAutomatic && timerStatus?.nextAnalysisInMinutes !== null && (
                     <span className="flex items-center gap-1 text-blue-200">
@@ -960,6 +961,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                     </span>
                   )}
                 </div>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -972,7 +974,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 title={analysisInProgress ? "Analyse läuft bereits..." : "Neu analysieren"}
                 disabled={analysisInProgress}
               >
-                {analysisInProgress ? <span className="animate-spin inline-block">⏳</span> : "🔄"}
+                {analysisInProgress && !isMinimized ? <span className="animate-spin inline-block">⏳</span> : "🔄"}
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); setIsMinimized(!isMinimized); }}
