@@ -1418,8 +1418,21 @@ function haversineKm(a, b) {
 
 app.use(compression({
    filter: (req, res) => {
+     const accept = String(req.headers?.accept || "").toLowerCase();
+     const p = String(req.path || "");
+
+     // SSE niemals komprimieren (sonst buffering -> UI Updates kommen zu spät)
+     if (
+       accept.includes("text/event-stream") ||
+       p === "/api/situation/analysis/status/stream" ||
+       p === "/api/situation/question/stream" ||
+       p === "/api/events"
+     ) {
+       return false;
+     }
+
      // Admin-ZIP-Routen niemals komprimieren
-     if (req.path && req.path.startsWith("/api/user/admin/archive")) return false;
+     if (p.startsWith("/api/user/admin/archive")) return false;
      const type = String(res.getHeader?.("Content-Type") || "").toLowerCase();
      if (type.includes("application/zip") || type.includes("application/octet-stream")) return false;
      return compression.filter(req, res);
@@ -1516,23 +1529,29 @@ async function proxyChatbotRequest(req, res) {
     const responseContentType = response.headers.get("content-type") || "";
     if (responseContentType.includes("text/event-stream")) {
       // SSE streaming: pipe the response directly without parsing
+      res.status(response.status);
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
       res.setHeader("X-Accel-Buffering", "no");
       res.flushHeaders();
 
-      // Pipe the stream from chatbot server to client
+      // Pipe the stream from chatbot server to client (abort-safe)
       const reader = response.body.getReader();
+      let aborted = false;
+      req.on("close", () => { aborted = true; });
+
       try {
-        while (true) {
+        while (!aborted) {
           const { done, value } = await reader.read();
           if (done) break;
-          res.write(value);
+          res.write(Buffer.from(value));
+          if (typeof res.flush === "function") res.flush();
         }
-        res.end();
       } catch (streamError) {
-        console.error(`[Chatbot Proxy] SSE stream error:`, streamError.message);
+        console.error(`[Chatbot Proxy] SSE stream error:`, streamError?.message || streamError);
+      } finally {
+        try { reader.releaseLock?.(); } catch {}
         res.end();
       }
       return;
