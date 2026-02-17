@@ -198,6 +198,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       try {
         const res = await fetch(buildChatbotApiUrl("/api/situation/question/detect-mode"), {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: question.trim() })
         });
@@ -221,6 +222,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const askViaJson = async (trimmedQuestion, mode) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: trimmedQuestion, role, mode })
     });
@@ -246,6 +248,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const askViaStream = async (trimmedQuestion, mode) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: trimmedQuestion, role, mode })
     });
@@ -396,6 +399,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     try {
       await fetch(buildChatbotApiUrl("/api/situation/question/feedback"), {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           questionId: answer.questionId,
