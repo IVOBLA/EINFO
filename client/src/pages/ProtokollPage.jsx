@@ -922,8 +922,11 @@ export default function ProtokollPage({
   const printFrameRef = useRef(null);
 
   // Standard (multi-copy) print: only for MS after Erledigt (DuMeBest=true), or for non-MS via single-copy flow
+  const isLtStb = userRoleIds.has("LTSTB") || userRoleIds.has("LTSTBSTV");
+  // Allow direct print in create mode when message was prefilled from a task
+  const allowDirectPrintInCreateFromTask = !!taskPrefill && !isEditMode;
   const msPrintDisabled = printing || !isEditMode || !serverItem?.DuMeBest;
-  const nonMsPrintDisabled = printing || !isEditMode;
+  const nonMsPrintDisabled = printing || (!isEditMode && !allowDirectPrintInCreateFromTask);
   const printDisabled = isMeldestelle ? msPrintDisabled : nonMsPrintDisabled;
   const printDisabledReason = isMeldestelle
     ? (serverItem?.DuMeBest
@@ -931,9 +934,11 @@ export default function ProtokollPage({
         : !isEditMode
           ? "Gespeicherten Eintrag öffnen, um zu drucken"
           : "Drucken erst nach Erledigt möglich")
-    : (!isEditMode
-        ? "Gespeicherten Eintrag öffnen, um zu drucken"
-        : "1 Kopie drucken (Sicherheitsabfrage)");
+    : (allowDirectPrintInCreateFromTask
+        ? "1 Kopie drucken (Meldung wird dabei gespeichert)"
+        : !isEditMode
+          ? "Gespeicherten Eintrag öffnen, um zu drucken"
+          : "1 Kopie drucken (Sicherheitsabfrage)");
 
   function buildRecipients() {
     const base = Array.isArray(form?.ergehtAn) ? [...form.ergehtAn] : [];
@@ -1107,14 +1112,17 @@ const startPdfPrint = (fileUrl) => {
     return true;
   };
 
-  // Single-copy print for non-MS roles: shows security confirm, calls /print-single (no DuMeBest required)
+  // Single-copy print for non-MS roles: calls /print-single (no DuMeBest required)
+  // Shows confirm only when printing from task in create mode, and only for non-MS / non-LtStb roles
   const handlePrintSingle = async () => {
     if (printing) return false;
-    const confirmMsg = "Sind sie sicher? Änderungen sind nur durch die Meldestelle oder den Leiter des Stabes möglich!";
-    try {
-      if (!window.confirm(confirmMsg)) return false;
-    } catch {
-      return false;
+    if (allowDirectPrintInCreateFromTask && !isMeldestelle && !isLtStb) {
+      try {
+        const confirmMsg = "Sind sie sicher? Änderungen sind nur durch die Meldestelle oder den Leiter des Stabes möglich!";
+        if (!window.confirm(confirmMsg)) return false;
+      } catch {
+        return false;
+      }
     }
     setPrintingKind("data");
     setPrinting(true);
@@ -1458,6 +1466,8 @@ const startPdfPrint = (fileUrl) => {
 
   const confirmBeforeSave = () => {
     if (!createdViaTask) return true;
+    // MS and LtStb never see the confirm dialog
+    if (isMeldestelle || isLtStb) return true;
     try {
       return window.confirm("Sind sie sicher? Änderungen sind nur durch die Meldestelle oder den Leiter des Stabes möglich!");
     } catch {
@@ -1670,7 +1680,7 @@ const startPdfPrint = (fileUrl) => {
         </div>
       )}
 
-      {lockedByOtherRole && lockInfoText && (
+      {lockedByOtherRole && lockInfoText && !serverItem?.DuMeBest && (
         <div className="mx-2 md:mx-0 mt-3 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-amber-900 text-sm">
           {lockInfoText} – Änderungen nur durch diese Rolle möglich.
         </div>
