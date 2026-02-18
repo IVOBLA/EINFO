@@ -1109,10 +1109,6 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
       const entry = all[idx];
       if (entry.DuMeBest === true) return { alreadyFinalized: true };
 
-      const printSum = sumPrintHistory(entry.history);
-      const effectivePrintCount = printSum > 0 ? printSum : (Number(entry.printCount) || 0);
-      if (effectivePrintCount <= 0) return { notPrinted: true };
-
       entry.DuMeBest = true;
       entry.history = [
         ...(entry.history || []),
@@ -1125,7 +1121,6 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
 
     if (result.notFound) return res.status(404).json({ ok: false, error: "NOT_FOUND" });
     if (result.alreadyFinalized) return res.status(409).json({ ok: false, error: "FINALIZED" });
-    if (result.notPrinted) return res.status(400).json({ ok: false, error: "NOT_PRINTED" });
 
     req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
     return res.json({ ok: true, nr });

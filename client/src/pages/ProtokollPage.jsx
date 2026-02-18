@@ -949,16 +949,16 @@ const startPdfPrint = (fileUrl) => {
 };
 
   const handlePrint = async () => {
-    if (printing) return;
+    if (printing) return false;
     if (!canEdit && !canPrintAsTaskCreator) {
       showToast?.("error", "Keine Berechtigung zum Drucken/Speichern");
-      return;
+      return false;
     }
     setPrintingKind("data");
     const recipients = buildRecipients();
     if (!recipients.length) {
       showToast?.("error", "Bitte Empfänger wählen oder 'Sonstiger Empfänger' ausfüllen.");
-      return;
+      return false;
     }
 
     setPrinting(true);
@@ -967,7 +967,7 @@ const startPdfPrint = (fileUrl) => {
       const nrSaved = await saveCore();
       if (!nrSaved) {
         showToast?.("error", "Drucken benötigt einen gespeicherten Eintrag.");
-        return;
+        return false;
       }
       setNr(nrSaved);
 
@@ -980,7 +980,7 @@ const startPdfPrint = (fileUrl) => {
 
       if (requiresOtherRecipientConfirmation(item) && !item?.otherRecipientConfirmation?.confirmed) {
         showToast?.("error", "Ausgehende Meldungen an externe Empfänger müssen zuerst bestätigt werden.");
-        return;
+        return false;
       }
 
       showToast?.("info", "PDF wird serverseitig erzeugt …");
@@ -1006,8 +1006,11 @@ const startPdfPrint = (fileUrl) => {
         const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) => res.json());
         if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
       } catch {}
+
+      return true;
     } catch (e) {
       showToast?.("error", `Drucken fehlgeschlagen: ${e.message || e}`);
+      return false;
     } finally {
       setPrintingKind(null);
       setPrinting(false);
@@ -1084,6 +1087,8 @@ const startPdfPrint = (fileUrl) => {
     if (outgoing && !ltstbConfirmed) {
       setErledigtModalOpen(true);
     } else {
+      const printed = await handlePrint();
+      if (!printed) return;
       await performMsDone();
     }
   };
@@ -1487,16 +1492,13 @@ const startPdfPrint = (fileUrl) => {
                   printing ||
                   erledigtLoading ||
                   !isEditMode ||
-                  (serverItem?.printCount ?? 0) <= 0 ||
                   serverItem?.DuMeBest === true
                 }
                 className="header-btn !bg-gradient-to-br !from-emerald-600 !to-emerald-700 disabled:opacity-60"
                 title={
                   serverItem?.DuMeBest === true
                     ? "Bereits erledigt"
-                    : (serverItem?.printCount ?? 0) <= 0
-                      ? "Erst drucken, dann erledigen"
-                      : "Als Meldestelle erledigt markieren"
+                    : "Als Meldestelle erledigt markieren (druckt automatisch)"
                 }
               >
                 {erledigtLoading ? "Erledigt…" : "Erledigt"}
@@ -1936,7 +1938,7 @@ const startPdfPrint = (fileUrl) => {
               <button
                 type="button"
                 className="px-4 py-2 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 text-sm"
-                onClick={async () => { setErledigtModalOpen(false); await performMsDone(); }}
+                onClick={async () => { setErledigtModalOpen(false); const printed = await handlePrint(); if (!printed) return; await performMsDone(); }}
                 disabled={erledigtLoading}
               >
                 {erledigtLoading ? "Bitte warten…" : "Ok"}
