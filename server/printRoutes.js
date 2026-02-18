@@ -47,6 +47,8 @@ const DEFAULT_CONFIRM_TEXT = (() => {
 })();
 
 const PRINT_HISTORY_ACTION = "print";
+const PRINT_SINGLE_ACTION = "print_single_non_ms";
+const INTERNAL_AUTO_PRINT_HEADER = "x-internal-auto-print";
 
 const INTERNAL_RECIPIENT_IDS = new Set(["EL", "LTSTB", "LTSTBSTV", "S1", "S2", "S3", "S4", "S5", "S6"]);
 const TRUTHY_PATTERN = /^(1|true|ja|yes|on)$/i;
@@ -177,7 +179,7 @@ function sumPrintHistory(history) {
 }
 
 // History/Autosave nach dem Druck
-async function recordPrint(nr, recipients, pages, fileName, by, latestSnapshotFromClient) {
+async function recordPrint(nr, recipients, pages, fileName, by, latestSnapshotFromClient, printAction = PRINT_HISTORY_ACTION) {
   const nrNumber = Number(nr);
   const isBlankTemplate = latestSnapshotFromClient?.infoTyp === "__blank__";
   if (!Number.isFinite(nrNumber) || nrNumber <= 0 || isBlankTemplate) {
@@ -196,7 +198,7 @@ async function recordPrint(nr, recipients, pages, fileName, by, latestSnapshotFr
     delete base.printCount;
     const entry = {
       ts: Date.now(),
-      action: PRINT_HISTORY_ACTION,
+      action: printAction,
       by,
       recipients,
       pages: printCount,
@@ -226,7 +228,7 @@ async function recordPrint(nr, recipients, pages, fileName, by, latestSnapshotFr
     merged.history = baseHistory;
     const entry = {
       ts: Date.now(),
-      action: PRINT_HISTORY_ACTION,
+      action: printAction,
       by,
       recipients,
       pages: printCount,
@@ -265,9 +267,14 @@ function sheetHtml(item, recipient, nr) {
   const confirm = item?.otherRecipientConfirmation && typeof item.otherRecipientConfirmation === "object"
     ? item.otherRecipientConfirmation
     : null;
+  const msManualConfirm = item?.msManualLtStbConfirmation && typeof item.msManualLtStbConfirmation === "object"
+    ? item.msManualLtStbConfirmation
+    : null;
   const confirmActive = !!confirm?.confirmed;
+  const msManualActive = !confirmActive && !!msManualConfirm?.confirmed;
   let confirmText = "";
   if (confirmActive) {
+    // LtStb/primary confirmation
     const roleId = canonicalRoleId(confirm?.byRole);
     const roleInfo = CONFIRM_ROLE_INFO[roleId];
     const roleText = roleInfo?.description || roleInfo?.label || confirmRoleDisplay(confirm?.byRole);
@@ -278,6 +285,14 @@ function sheetHtml(item, recipient, nr) {
     }
     const time = formatConfirmTimestamp(confirm?.at);
     confirmText = line ? `Bestätigt durch: ${line}` : "Bestätigt";
+    if (time) {
+      confirmText = `${confirmText} – ${time}`;
+    }
+  } else if (msManualActive) {
+    // MS manual confirmation: "Der Benutzer <Name> bestätigt, dass der LtStb manuell abgezeichnet hat!"
+    const name = fmt(msManualConfirm?.by).trim() || "Unbekannt";
+    const time = formatConfirmTimestamp(msManualConfirm?.at);
+    confirmText = `Der Benutzer ${name} bestätigt, dass der LtStb manuell abgezeichnet hat!`;
     if (time) {
       confirmText = `${confirmText} – ${time}`;
     }
@@ -454,9 +469,10 @@ function sheetHtml(item, recipient, nr) {
 }
 
 // ---------- Render ----------
-async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR } = {}) {
+async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR, singleCopy = false } = {}) {
   const list = [...recipients];
-  const extraCopies = nr === "blank" ? 0 : EXTRA_COPIES;
+  // singleCopy: force exactly 1 page (no archive copies), used for non-MS single print
+  const extraCopies = (nr === "blank" || singleCopy) ? 0 : EXTRA_COPIES;
   for (let i = 0; i < extraCopies; i++) list.push(EXTRA_COPY_LABEL);
 
   const pagesHtml = list.map(r => sheetHtml(item, r, nr)).join('<div class="pb"></div>');
@@ -503,11 +519,30 @@ router.post("/:nr/print", express.json(), async (req, res) => {
     const storedItem = allEntries.find((entry) => Number(entry?.nr) === Number(nr));
     const effectiveItem = storedItem || item;
 
-    if (requiresOtherRecipientConfirmation(effectiveItem) && !effectiveItem?.otherRecipientConfirmation?.confirmed) {
-      return res.status(409).json({
-        ok: false,
-        error: "Ausgehende Meldungen an externe Empfänger müssen vor dem Drucken bestätigt werden.",
-      });
+    // Auto-print bypass: server-internal auto-print is exempt from DuMeBest / confirmation checks
+    const isAutoPrint = req.headers[INTERNAL_AUTO_PRINT_HEADER] === "1";
+
+    if (!isAutoPrint) {
+      // Gate: only allow standard print after the entry is finalized (DuMeBest=true)
+      if (!effectiveItem?.DuMeBest) {
+        return res.status(409).json({
+          ok: false,
+          error: "NOT_FINALIZED",
+          message: "Drucken erst nach Erledigt möglich.",
+        });
+      }
+
+      // Confirmation gate: outgoing + external recipients must have confirmation or MS manual confirmation
+      if (
+        requiresOtherRecipientConfirmation(effectiveItem) &&
+        !effectiveItem?.otherRecipientConfirmation?.confirmed &&
+        !effectiveItem?.msManualLtStbConfirmation?.confirmed
+      ) {
+        return res.status(409).json({
+          ok: false,
+          error: "Ausgehende Meldungen an externe Empfänger müssen vor dem Drucken bestätigt werden.",
+        });
+      }
     }
 
     const scopeRaw = typeof req.body?.scope === "string" ? req.body.scope.trim().toLowerCase() : "";
@@ -529,6 +564,47 @@ router.post("/:nr/print", express.json(), async (req, res) => {
   } catch (e) {
     console.error("[print] error:", e);
     res.status(500).json({ ok:false, error: e?.message || String(e) });
+  }
+});
+
+// ---- Single-copy print for non-MS roles (no DuMeBest required) ----
+router.post("/:nr/print-single", express.json(), async (req, res) => {
+  try {
+    const nr = req.params.nr;
+
+    const item = req.body?.data;
+    if (!item || typeof item !== "object") {
+      return res.status(400).json({ ok: false, error: "Datensatz fehlt (data)" });
+    }
+
+    const allEntries = await readAll();
+    const storedItem = allEntries.find((entry) => Number(entry?.nr) === Number(nr));
+    const effectiveItem = storedItem || item;
+
+    // Force exactly 1 recipient (no multi-copy logic, no archive copy)
+    const recipients = [""];
+
+    const { fileName, pageCount } = await renderBundlePdf(effectiveItem, recipients, nr, {
+      outputDir: MELDUNG_PDF_DIR,
+      singleCopy: true,
+    });
+
+    const displayName = typeof req?.user?.displayName === "string" ? req.user.displayName.trim() : "";
+    const username = typeof req?.user?.username === "string" ? req.user.username.trim() : "";
+    const actor = resolveUserName(req) || displayName || username || req.ip || "";
+
+    // Record with distinct action for audit trail (logged to protocol.csv via recordPrint)
+    await recordPrint(nr, recipients, pageCount, fileName, actor, effectiveItem, PRINT_SINGLE_ACTION);
+
+    res.json({
+      ok: true,
+      file: fileName,
+      fileUrl: `/api/protocol/${nr}/print/file/${encodeURIComponent(fileName)}`,
+      pages: pageCount,
+    });
+  } catch (e) {
+    console.error("[print-single] error:", e);
+    res.status(500).json({ ok: false, error: e?.message || String(e) });
   }
 });
 

@@ -324,6 +324,7 @@ export default function ProtokollPage({
   const lockReleaseRef = useRef(null);
   const lockStateRef = useRef({ nr: null, hasLock: false });
   const lockAttemptRef = useRef({ nr: null, success: false });
+  const finalizeNrRef = useRef(null); // stores nr while finalize-confirm modal is open
 
   // ---- UI -------------------------------------------------------------------
   const [saving, setSaving] = useState(false);
@@ -591,6 +592,17 @@ export default function ProtokollPage({
         [confirmationDetails.by, confirmationDetails.whenText].filter(Boolean).join(" – ") || null,
       ].filter(Boolean)
     : [];
+  // MS manual LtStb-confirmation text (shown when otherRecipientConfirmation is not set but MS confirmed manually)
+  const msManualConfirmText = useMemo(() => {
+    const mc = serverItem?.msManualLtStbConfirmation;
+    if (!mc?.confirmed) return null;
+    const name = String(mc.by || "Unbekannt").trim();
+    const when = mc.at ? new Date(mc.at).toLocaleString("de-DE") : null;
+    let text = `Der Benutzer ${name} bestätigt, dass der LtStb manuell abgezeichnet hat!`;
+    if (when) text += ` – ${when}`;
+    return text;
+  }, [serverItem?.msManualLtStbConfirmation]);
+
   const canS3OverrideLtStbConfirmation =
     confirmRoleSet.has("S3") &&
     !ltStbOnline &&
@@ -907,11 +919,19 @@ export default function ProtokollPage({
   const [printingKind, setPrintingKind] = useState(null);
   const printFrameRef = useRef(null);
 
-  const printDisabled =
-    printing || (meldestelleAwaitingConfirmationLock && !canPrintAsTaskCreator);
-  const printDisabledReason = meldestelleAwaitingConfirmationLock
-    ? "Ausgehende Meldungen an externe Empfänger müssen zuerst bestätigt werden."
-    : "Formular drucken – Anzahl gemäß 'ergeht an' + 'Sonstiger Empfänger'";
+  // Standard (multi-copy) print: only for MS after Erledigt (DuMeBest=true), or for non-MS via single-copy flow
+  const msPrintDisabled = printing || !isEditMode || !serverItem?.DuMeBest;
+  const nonMsPrintDisabled = printing || !isEditMode;
+  const printDisabled = isMeldestelle ? msPrintDisabled : nonMsPrintDisabled;
+  const printDisabledReason = isMeldestelle
+    ? (serverItem?.DuMeBest
+        ? "Erneut drucken (Mehrkopien, gemäß Empfängerliste)"
+        : !isEditMode
+          ? "Gespeicherten Eintrag öffnen, um zu drucken"
+          : "Drucken erst nach Erledigt möglich")
+    : (!isEditMode
+        ? "Gespeicherten Eintrag öffnen, um zu drucken"
+        : "1 Kopie drucken (Sicherheitsabfrage)");
 
   function buildRecipients() {
     const base = Array.isArray(form?.ergehtAn) ? [...form.ergehtAn] : [];
@@ -978,7 +998,12 @@ const startPdfPrint = (fileUrl) => {
       const item = rItem?.item;
       if (!item) throw new Error("Datensatz für Druck nicht gefunden");
 
-      if (requiresOtherRecipientConfirmation(item) && !item?.otherRecipientConfirmation?.confirmed) {
+      // Check confirmation – accept either otherRecipientConfirmation OR msManualLtStbConfirmation
+      if (
+        requiresOtherRecipientConfirmation(item) &&
+        !item?.otherRecipientConfirmation?.confirmed &&
+        !item?.msManualLtStbConfirmation?.confirmed
+      ) {
         showToast?.("error", "Ausgehende Meldungen an externe Empfänger müssen zuerst bestätigt werden.");
         return false;
       }
@@ -1054,42 +1079,158 @@ const startPdfPrint = (fileUrl) => {
     }
   };
 
-  const performMsDone = async () => {
-    if (!nr) return;
-    setErledigtLoading(true);
+  // Direct print request (no save first) – used after finalize when DuMeBest is already set server-side
+  const doPrintRequest = async (nrSaved) => {
+    const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((r) => r.json());
+    const item = rItem?.item;
+    if (!item) throw new Error("Datensatz für Druck nicht gefunden");
+    setServerItem(item);
+
+    const recipients = buildRecipients();
+    if (!recipients.length) throw new Error("Bitte Empfänger wählen oder 'Sonstiger Empfänger' ausfüllen.");
+
+    showToast?.("info", "PDF wird serverseitig erzeugt …");
+
+    const r = await fetch(`/api/protocol/${nrSaved}/print`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ recipients, data: item }),
+    }).then((res) => res.json());
+
+    if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
+    await startPdfPrint(r.fileUrl);
+    const pages = Number(r?.pages) || recipients.length;
+    showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+    return true;
+  };
+
+  // Single-copy print for non-MS roles: shows security confirm, calls /print-single (no DuMeBest required)
+  const handlePrintSingle = async () => {
+    if (printing) return false;
+    const confirmMsg = "Sind sie sicher? Änderungen sind nur durch die Meldestelle oder den Leiter des Stabes möglich!";
     try {
-      const r = await fetch(`/api/protocol/${nr}/ms-done`, {
+      if (!window.confirm(confirmMsg)) return false;
+    } catch {
+      return false;
+    }
+    setPrintingKind("data");
+    setPrinting(true);
+    try {
+      // Save first to get a valid nr
+      const nrSaved = await saveCore();
+      if (!nrSaved) {
+        showToast?.("error", "Drucken benötigt einen gespeicherten Eintrag.");
+        return false;
+      }
+      setNr(nrSaved);
+
+      // Fetch latest item
+      const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((r) => r.json());
+      const item = rItem?.item;
+      if (!item) throw new Error("Datensatz für Druck nicht gefunden");
+
+      showToast?.("info", "PDF wird serverseitig erzeugt …");
+
+      const r = await fetch(`/api/protocol/${nrSaved}/print-single`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({ data: item }),
       }).then((res) => res.json());
-      if (!r?.ok) {
-        if (r?.error === "NOT_PRINTED") showToast("error", "Erledigt erst nach dem Drucken möglich.");
-        else if (r?.error === "FINALIZED") showToast("error", "Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
-        else if (r?.error === "NOT_MS") showToast("error", "Nur Meldestelle kann erledigen.");
-        else showToast("error", r?.error || "Fehler beim Setzen von Erledigt");
+
+      if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
+      await startPdfPrint(r.fileUrl);
+      showToast?.("success", "Druck gestartet (1 Kopie)");
+
+      try {
+        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) => res.json());
+        if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
+      } catch {}
+
+      return true;
+    } catch (e) {
+      showToast?.("error", `Drucken fehlgeschlagen: ${e.message || e}`);
+      return false;
+    } finally {
+      setPrintingKind(null);
+      setPrinting(false);
+    }
+  };
+
+  // Core finalize logic: POST /api/protocol/:nr/finalize, optionally with manualLtStbConfirm
+  const doFinalize = async (nrSaved, { manualLtStbConfirm = false } = {}) => {
+    const res = await fetch(`/api/protocol/${nrSaved}/finalize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ manualLtStbConfirm }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { ok: false, error: data.error, status: res.status };
+    }
+    return { ok: true, data };
+  };
+
+  // Called when modal OK button is clicked (MS confirms manual LtStb sign-off)
+  const handleFinalizeWithManualConfirm = async () => {
+    const nrSaved = finalizeNrRef.current;
+    if (!nrSaved) return;
+    setErledigtModalOpen(false);
+    setErledigtLoading(true);
+    try {
+      const result = await doFinalize(nrSaved, { manualLtStbConfirm: true });
+      if (!result.ok) {
+        if (result.error === "FINALIZED") showToast("error", "Meldung ist bereits erledigt.");
+        else if (result.error === "NOT_MS") showToast("error", "Nur Meldestelle kann erledigen.");
+        else showToast("error", result.error || "Finalisieren fehlgeschlagen");
         return;
       }
+      await doPrintRequest(nrSaved);
       navigateToOverview();
     } catch (e) {
       showToast("error", "Fehler: " + (e.message || e));
     } finally {
       setErledigtLoading(false);
+      finalizeNrRef.current = null;
     }
   };
 
   const handleErledigt = async () => {
-    const outgoing = form.uebermittlungsart.richtung === "aus";
-    const ltstbConfirmedRole = String(serverItem?.otherRecipientConfirmation?.byRole || "").toUpperCase();
-    const ltstbConfirmed =
-      !!serverItem?.otherRecipientConfirmation?.confirmed &&
-      (ltstbConfirmedRole === "LTSTB" || ltstbConfirmedRole === "LTSTBSTV");
-    if (outgoing && !ltstbConfirmed) {
-      setErledigtModalOpen(true);
-    } else {
-      const printed = await handlePrint();
-      if (!printed) return;
-      await performMsDone();
+    if (erledigtLoading || printing) return;
+    setErledigtLoading(true);
+    try {
+      // 1) Save (ensures entry exists and is up-to-date)
+      const nrSaved = await saveCore();
+      if (!nrSaved) {
+        showToast("error", "Speichern fehlgeschlagen – Erledigt abgebrochen.");
+        return;
+      }
+      setNr(nrSaved);
+
+      // 2) Finalize (sets DuMeBest=true, handles confirmation logic)
+      const result = await doFinalize(nrSaved);
+      if (!result.ok) {
+        if (result.error === "CONFIRM_REQUIRED") {
+          // Server requires MS confirmation that LtStb manually signed off
+          finalizeNrRef.current = nrSaved;
+          setErledigtModalOpen(true);
+          return; // modal will call handleFinalizeWithManualConfirm
+        }
+        if (result.error === "FINALIZED") showToast("error", "Meldung ist bereits erledigt.");
+        else if (result.error === "NOT_MS") showToast("error", "Nur Meldestelle kann erledigen.");
+        else showToast("error", result.error || "Finalisieren fehlgeschlagen");
+        return;
+      }
+
+      // 3) Print (DuMeBest is now true server-side, so /print will succeed)
+      await doPrintRequest(nrSaved);
+      navigateToOverview();
+    } catch (e) {
+      showToast("error", "Erledigt fehlgeschlagen: " + (e.message || e));
+    } finally {
+      setErledigtLoading(false);
     }
   };
 
@@ -1466,12 +1607,14 @@ const startPdfPrint = (fileUrl) => {
             <button type="button" onClick={handleSaveClose} disabled={saving || !canModify} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button>
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={isMeldestelle ? handlePrint : handlePrintSingle}
               disabled={printDisabled}
               className="header-btn disabled:opacity-60"
               title={printDisabledReason}
             >
-              {printing && printingKind === "data" ? "Drucken…" : "Drucken"}
+              {printing && printingKind === "data"
+                ? "Drucken…"
+                : isMeldestelle ? "Drucken" : "Drucken (1 Kopie)"}
             </button>
             {isAdmin && (
               <button
@@ -1895,6 +2038,12 @@ const startPdfPrint = (fileUrl) => {
                       ))}
                     </div>
                   )}
+                  {/* MS manual LtStb confirmation (shown when no otherRecipientConfirmation) */}
+                  {!entryConfirmed && msManualConfirmText && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
+                      <span className="font-semibold">{msManualConfirmText}</span>
+                    </div>
+                  )}
                 </>
               ) : entryConfirmed && confirmationDisplayLines.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-red-600 text-xs">
@@ -1903,6 +2052,11 @@ const startPdfPrint = (fileUrl) => {
                       {line}
                     </span>
                   ))}
+                </div>
+              ) : msManualConfirmText ? (
+                /* MS manual LtStb confirmation (non-confirm-role view) */
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
+                  <span className="font-semibold">{msManualConfirmText}</span>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
@@ -1919,7 +2073,7 @@ const startPdfPrint = (fileUrl) => {
         </fieldset>
       </form>
 
-      {/* Erledigt-Bestätigungsmodal (Ausgehende Meldung ohne LtStb-Bestätigung) */}
+      {/* Erledigt-Bestätigungsmodal (Ausgehende Meldung ohne LtStb-Bestätigung via otherRecipientConfirmation) */}
       {erledigtModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 flex flex-col gap-4">
@@ -1930,7 +2084,7 @@ const startPdfPrint = (fileUrl) => {
               <button
                 type="button"
                 className="px-4 py-2 rounded border hover:bg-gray-50 text-sm"
-                onClick={() => setErledigtModalOpen(false)}
+                onClick={() => { setErledigtModalOpen(false); finalizeNrRef.current = null; }}
                 disabled={erledigtLoading}
               >
                 Abbrechen
@@ -1938,7 +2092,7 @@ const startPdfPrint = (fileUrl) => {
               <button
                 type="button"
                 className="px-4 py-2 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 text-sm"
-                onClick={async () => { setErledigtModalOpen(false); const printed = await handlePrint(); if (!printed) return; await performMsDone(); }}
+                onClick={handleFinalizeWithManualConfirm}
                 disabled={erledigtLoading}
               >
                 {erledigtLoading ? "Bitte warten…" : "Ok"}

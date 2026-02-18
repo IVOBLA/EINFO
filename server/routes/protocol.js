@@ -1110,12 +1110,14 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
       if (entry.DuMeBest === true) return { alreadyFinalized: true };
 
       entry.DuMeBest = true;
+      const msDoneEntry = { ts: Date.now(), action: "ms_done", by: identity.displayName, after: snapshotForHistory(entry) };
       entry.history = [
         ...(entry.history || []),
-        { ts: Date.now(), action: "ms_done", by: identity.displayName },
+        msDoneEntry,
       ];
       all[idx] = entry;
       await writeAllJson(all);
+      appendHistoryEntriesToCsv(entry, [msDoneEntry], CSV_FILE);
       return { ok: true };
     });
 
@@ -1124,6 +1126,114 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
 
     req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
     return res.json({ ok: true, nr });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// ==== Meldestelle: Finalisieren (Erledigt + optionale manuelle LtStb-Bestätigung) ========
+const FINALIZE_INTERNAL_IDS = new Set(["EL","LTSTB","LTSTBSTV","S1","S2","S3","S4","S5","S6"]);
+
+function finalizeHasExternalRecipients(entry) {
+  const recs = Array.isArray(entry?.ergehtAn) ? entry.ergehtAn : [];
+  for (const r of recs) {
+    if (!FINALIZE_INTERNAL_IDS.has(String(r ?? "").trim().toUpperCase())) return true;
+  }
+  return !!(entry?.ergehtAnText && String(entry.ergehtAnText).trim());
+}
+
+function finalizeIsOutgoing(entry) {
+  const u = entry?.uebermittlungsart || {};
+  if (u.aus === true) return true;
+  const richtung = typeof u.richtung === "string" ? u.richtung : "";
+  return /aus/i.test(richtung);
+}
+
+router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
+  try {
+    const nr = Number(req.params.nr);
+    if (!Number.isFinite(nr) || nr <= 0) {
+      return res.status(400).json({ ok: false, error: "INVALID_NUMBER" });
+    }
+
+    const identity = resolveUserIdentity(req);
+    if (!identity.userId) {
+      return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
+    }
+
+    const actorRoles = collectActorRoles(req);
+    const isMeldestelle = actorRoles.has("MS") || actorRoles.has("MELDESTELLE");
+    if (!isMeldestelle) {
+      return res.status(403).json({ ok: false, error: "NOT_MS" });
+    }
+
+    const manualLtStbConfirm = !!req.body?.manualLtStbConfirm;
+    const now = Date.now();
+
+    const result = await fileMutex.withLock("protocol", async () => {
+      const all = await readAllJson();
+      const idx = all.findIndex((x) => Number(x.nr) === nr);
+      if (idx < 0) return { notFound: true };
+
+      const entry = all[idx];
+      if (entry.DuMeBest === true) return { alreadyFinalized: true };
+
+      // Check confirmation requirement: outgoing + external recipients
+      const needsConfirmation = finalizeIsOutgoing(entry) && finalizeHasExternalRecipients(entry);
+      const alreadyOtherConfirmed = !!entry.otherRecipientConfirmation?.confirmed;
+      const alreadyMsConfirmed = !!entry.msManualLtStbConfirmation?.confirmed;
+
+      if (needsConfirmation && !alreadyOtherConfirmed && !alreadyMsConfirmed && !manualLtStbConfirm) {
+        return { confirmRequired: true };
+      }
+
+      const newHistoryEntries = [];
+
+      // Set msManualLtStbConfirmation if needed (manual override by MS)
+      if (needsConfirmation && !alreadyOtherConfirmed && !alreadyMsConfirmed && manualLtStbConfirm) {
+        entry.msManualLtStbConfirmation = {
+          confirmed: true,
+          by: identity.displayName,
+          username: identity.username || null,
+          at: now,
+        };
+        const confirmEntry = {
+          ts: now,
+          action: "ms_manual_ltstb_confirm",
+          by: identity.displayName,
+          after: snapshotForHistory(entry),
+        };
+        newHistoryEntries.push(confirmEntry);
+      }
+
+      // Set DuMeBest
+      entry.DuMeBest = true;
+      const doneEntry = {
+        ts: now + 1,
+        action: "ms_done",
+        by: identity.displayName,
+        after: snapshotForHistory(entry),
+      };
+      newHistoryEntries.push(doneEntry);
+
+      entry.history = [...(entry.history || []), ...newHistoryEntries];
+      all[idx] = entry;
+      await writeAllJson(all);
+
+      // CSV log – one call per entry for correct timestamps
+      for (const histEntry of newHistoryEntries) {
+        appendHistoryEntriesToCsv(entry, [histEntry], CSV_FILE);
+      }
+
+      return { ok: true, entry };
+    });
+
+    if (result.notFound) return res.status(404).json({ ok: false, error: "NOT_FOUND" });
+    if (result.alreadyFinalized) return res.status(409).json({ ok: false, error: "FINALIZED" });
+    if (result.confirmRequired) return res.status(409).json({ ok: false, error: "CONFIRM_REQUIRED" });
+
+    req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
+    return res.json({ ok: true, nr, item: result.entry });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
