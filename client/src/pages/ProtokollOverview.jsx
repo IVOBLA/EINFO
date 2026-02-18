@@ -776,11 +776,7 @@ const hoverTitle = changeDetails
                 : openTasks
                   ? "text-red-600"
                   : "";
-              const hasRelevantTasks = relevantMeasures.length > 0;
-              const measuresCompleted = !openTasks;
-              const isConfirmed = !!confirmation?.confirmed;
-              const shouldShowGreenCheck = isConfirmed && measuresCompleted;
-              //const shouldShowBlackCheck = !isConfirmed && !hasRelevantTasks;
+              const confirmedByLtStb = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "LTSTBSTV");
               const rowClasses = [
                 "border-b  cursor-pointer",
                 isHighlighted
@@ -797,13 +793,20 @@ const hoverTitle = changeDetails
                   aria-label={hoverTitle}
                 >
                   <td className="align-middle text-center">
-  {shouldShowGreenCheck ? (
-     <span
-        className="inline-flex items-center justify-center text-emerald-600 text-lg font-semibold"
-        title="Bestätigt und alle Maßnahmen erledigt"
-     >
-        ✓
-     </span>
+  {r.DuMeBest === true ? (
+    <span
+      className="inline-flex items-center justify-center text-emerald-600 text-lg font-semibold"
+      title="Durch Meldestelle erledigt"
+    >
+      ✓
+    </span>
+  ) : confirmedByLtStb ? (
+    <span
+      className="inline-flex items-center justify-center text-amber-600 text-lg font-semibold"
+      title="Durch LtStb bestätigt"
+    >
+      ★
+    </span>
   ) : null}
                   </td>
                   <td className="align-middle text-center font-semibold whitespace-nowrap">

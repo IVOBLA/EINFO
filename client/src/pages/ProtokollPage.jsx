@@ -328,6 +328,9 @@ export default function ProtokollPage({
   // ---- UI -------------------------------------------------------------------
   const [saving, setSaving] = useState(false);
   const [id, setId] = useState(null);
+  const [serverItem, setServerItem] = useState(null);
+  const [erledigtModalOpen, setErledigtModalOpen] = useState(false);
+  const [erledigtLoading, setErledigtLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const anvonInputRef = useRef(null);
   const anvonDirAnRef = useRef(null);
@@ -566,7 +569,8 @@ export default function ProtokollPage({
     hasEditLock &&
     !lockedByOtherRole &&
     !s3BlockedByLtStb &&
-    !meldestelleAwaitingConfirmationLock;
+    !meldestelleAwaitingConfirmationLock &&
+    !serverItem?.DuMeBest;
   const canPrintAsTaskCreator = useMemo(() => {
     if (!createdViaTask) return false;
     if (!taskCreatedByRole) return false;
@@ -822,6 +826,7 @@ export default function ProtokollPage({
           setErrors({});
           setZu(typeof it.zu === "string" ? it.zu : "");
           setId(it.id || null);
+          setServerItem(it);
           const meta = it.meta || {};
           const viaTask = meta?.createdVia === "task-board";
           setCreatedViaTask(!!viaTask);
@@ -995,6 +1000,12 @@ const startPdfPrint = (fileUrl) => {
 
       const pages = Number(r?.pages) || recipients.length;
       showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+
+      // Refetch serverItem so printCount is current and "Erledigt" can be enabled
+      try {
+        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) => res.json());
+        if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
+      } catch {}
     } catch (e) {
       showToast?.("error", `Drucken fehlgeschlagen: ${e.message || e}`);
     } finally {
@@ -1037,6 +1048,43 @@ const startPdfPrint = (fileUrl) => {
     } finally {
       setPrintingKind(null);
       setPrinting(false);
+    }
+  };
+
+  const performMsDone = async () => {
+    if (!nr) return;
+    setErledigtLoading(true);
+    try {
+      const r = await fetch(`/api/protocol/${nr}/ms-done`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      }).then((res) => res.json());
+      if (!r?.ok) {
+        if (r?.error === "NOT_PRINTED") showToast("error", "Erledigt erst nach dem Drucken möglich.");
+        else if (r?.error === "FINALIZED") showToast("error", "Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
+        else if (r?.error === "NOT_MS") showToast("error", "Nur Meldestelle kann erledigen.");
+        else showToast("error", r?.error || "Fehler beim Setzen von Erledigt");
+        return;
+      }
+      navigateToOverview();
+    } catch (e) {
+      showToast("error", "Fehler: " + (e.message || e));
+    } finally {
+      setErledigtLoading(false);
+    }
+  };
+
+  const handleErledigt = async () => {
+    const outgoing = form.uebermittlungsart.richtung === "aus";
+    const ltstbConfirmedRole = String(serverItem?.otherRecipientConfirmation?.byRole || "").toUpperCase();
+    const ltstbConfirmed =
+      !!serverItem?.otherRecipientConfirmation?.confirmed &&
+      (ltstbConfirmedRole === "LTSTB" || ltstbConfirmedRole === "LTSTBSTV");
+    if (outgoing && !ltstbConfirmed) {
+      setErledigtModalOpen(true);
+    } else {
+      await performMsDone();
     }
   };
 
@@ -1226,7 +1274,17 @@ const startPdfPrint = (fileUrl) => {
         credentials: "include",
         body: JSON.stringify(payload),
       }).then(res => res.json());
-      if (!r?.ok) throw new Error(r?.error || "Speichern fehlgeschlagen");
+      if (!r?.ok) {
+        if (r?.error === "FINALIZED") {
+          // Refetch to update serverItem so UI turns read-only
+          try {
+            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then((res) => res.json());
+            if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
+          } catch {}
+          throw new Error("Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
+        }
+        throw new Error(r?.error || "Speichern fehlgeschlagen");
+      }
       setNr(r.nr); setId(r.id || id || null); setZu(typeof r.zu === "string" ? r.zu : zu);
       return r.nr;
     } else {
@@ -1421,6 +1479,29 @@ const startPdfPrint = (fileUrl) => {
                 {printing && printingKind === "blank" ? "Drucken…" : "Leer drucken"}
               </button>
             )}
+            {isMeldestelle && (
+              <button
+                type="button"
+                onClick={handleErledigt}
+                disabled={
+                  printing ||
+                  erledigtLoading ||
+                  !isEditMode ||
+                  (serverItem?.printCount ?? 0) <= 0 ||
+                  serverItem?.DuMeBest === true
+                }
+                className="header-btn !bg-gradient-to-br !from-emerald-600 !to-emerald-700 disabled:opacity-60"
+                title={
+                  serverItem?.DuMeBest === true
+                    ? "Bereits erledigt"
+                    : (serverItem?.printCount ?? 0) <= 0
+                      ? "Erst drucken, dann erledigen"
+                      : "Als Meldestelle erledigt markieren"
+                }
+              >
+                {erledigtLoading ? "Erledigt…" : "Erledigt"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1446,6 +1527,12 @@ const startPdfPrint = (fileUrl) => {
       {lockedByOtherRole && lockInfoText && (
         <div className="mx-2 md:mx-0 mt-3 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-amber-900 text-sm">
           {lockInfoText} – Änderungen nur durch diese Rolle möglich.
+        </div>
+      )}
+
+      {serverItem?.DuMeBest && (
+        <div className="mx-2 md:mx-0 mt-3 px-3 py-2 rounded border border-emerald-300 bg-emerald-50 text-emerald-900 text-sm">
+          Diese Meldung wurde durch die Meldestelle als erledigt markiert und kann nicht mehr bearbeitet werden.
         </div>
       )}
 
@@ -1829,6 +1916,35 @@ const startPdfPrint = (fileUrl) => {
           <button type="submit" className="hidden">submit</button>
         </fieldset>
       </form>
+
+      {/* Erledigt-Bestätigungsmodal (Ausgehende Meldung ohne LtStb-Bestätigung) */}
+      {erledigtModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 flex flex-col gap-4">
+            <p className="text-sm text-gray-800 leading-relaxed">
+              Die Meldestelle bestätigt, dass diese Meldung bereits durch LtStb manuell abgezeichnet wurde und das originale Meldungsformular dem Archiv beiliegt!
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="px-4 py-2 rounded border hover:bg-gray-50 text-sm"
+                onClick={() => setErledigtModalOpen(false)}
+                disabled={erledigtLoading}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                className="px-4 py-2 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 text-sm"
+                onClick={async () => { setErledigtModalOpen(false); await performMsDone(); }}
+                disabled={erledigtLoading}
+              >
+                {erledigtLoading ? "Bitte warten…" : "Ok"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
