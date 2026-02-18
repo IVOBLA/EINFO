@@ -558,7 +558,9 @@ export default function ProtokollPage({
     };
     return requiresOtherRecipientConfirmation(payload);
   }, [form]);
-  const awaitingOtherRecipientConfirmation = requiresConfirmationForForm && !entryConfirmed;
+  const msManualConfirmed = !!serverItem?.msManualLtStbConfirmation?.confirmed;
+  const effectiveConfirmed = entryConfirmed || msManualConfirmed;
+  const awaitingOtherRecipientConfirmation = requiresConfirmationForForm && !effectiveConfirmed;
   const lockedByOtherRole = entryConfirmed && !confirmRoleSet.has(confirmationRoleUpper);
   const lockedByOtherUser = isEditMode && lockStatus === "blocked";
   const isS3 = hasRole("S3", user);
@@ -1634,7 +1636,6 @@ const startPdfPrint = (fileUrl) => {
                 disabled={
                   printing ||
                   erledigtLoading ||
-                  !isEditMode ||
                   serverItem?.DuMeBest === true
                 }
                 className="header-btn !bg-gradient-to-br !from-emerald-600 !to-emerald-700 disabled:opacity-60"
