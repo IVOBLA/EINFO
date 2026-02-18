@@ -483,10 +483,20 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
   );
 }
 
+const OVERVIEW_FILTER_LS_KEY = "prot.overview.filter.show";
+
 export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
   const canInteract = protocolCanEdit && !protocolS3Blocked;
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Filter: "open" = nur nicht erledigte (DuMeBest!=true), "all" = alle
+  const [showFilter, setShowFilter] = useState(() => {
+    try { return localStorage.getItem(OVERVIEW_FILTER_LS_KEY) ?? "open"; } catch { return "open"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(OVERVIEW_FILTER_LS_KEY, showFilter); } catch {}
+  }, [showFilter]);
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const triggerReload = useCallback(() => setReloadTrigger((n) => n + 1), []);
   const { user } = useUserAuth() || {};
@@ -596,8 +606,10 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const rows = useMemo(() => {
     const sorted = [...data].sort((a, b) => (Number(b.nr) || 0) - (Number(a.nr) || 0));
 
+    // Apply DuMeBest filter: "open" = only non-finalized entries
+    let filtered = showFilter === "open" ? sorted.filter((item) => !item.DuMeBest) : sorted;
+
     // Apply role filter if active
-    let filtered = sorted;
     if (roleFilter?.scope === "role" && roleFilter.roleId) {
       const roleUpper = roleFilter.roleId.toUpperCase();
       filtered = sorted.filter((item) => {
@@ -648,12 +660,35 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
 
       return searchableFields.some((field) => match(field));
     });
-  }, [data, hasSearch, searchNeedle, roleFilter]);
+  }, [data, showFilter, hasSearch, searchNeedle, roleFilter]);
 
 return (
   <div className="p-3 md:p-4 h-full flex flex-col w-full protokoll-overview-wrapper">
     {/* Einsatz-Panel */}
     <EinsatzPanel canInteract={canInteract} onProtocolReload={triggerReload} />
+    {/* Filter-Toolbar: Offen / Alle */}
+    <div className="flex items-center gap-2 mb-2">
+      <button
+        type="button"
+        onClick={() => setShowFilter("open")}
+        className={`px-3 py-1 rounded text-sm font-medium border transition-colors ${showFilter === "open" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+        title="Nur nicht erledigte Meldungen anzeigen"
+      >
+        Offen
+      </button>
+      <button
+        type="button"
+        onClick={() => setShowFilter("all")}
+        className={`px-3 py-1 rounded text-sm font-medium border transition-colors ${showFilter === "all" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+        title="Alle Meldungen anzeigen (inkl. erledigte)"
+      >
+        Alle
+      </button>
+      <span className="text-xs text-gray-400 ml-1">
+        {showFilter === "open" ? "Nur offene" : "Alle"} Meldungen ({rows.length})
+      </span>
+    </div>
+
     {/* Tabelle */}
     <div className="flex-1 min-h-0 overflow-auto border rounded-lg bg-white/80 watermark-panel">
       {loading ? (
