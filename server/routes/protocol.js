@@ -431,6 +431,7 @@ function migrateMeta(arr) {
       it.createdBy = creatorFromHistory || it.lastBy || null;
       changed = true;
     }
+    if (typeof it.DuMeBest !== "boolean") { it.DuMeBest = false; changed = true; }
     const normalizedConfirm = normalizeConfirmation(it.otherRecipientConfirmation);
     const currentConfirmJson = JSON.stringify(it.otherRecipientConfirmation ?? defaultConfirmation());
     const normalizedJson = JSON.stringify(normalizedConfirm);
@@ -911,6 +912,10 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
 
       const existing = all[idx];
 
+      if (existing.DuMeBest === true) {
+        return { finalized: true };
+      }
+
       const next = {
         ...existing,
         ...(req.body || {}),
@@ -992,6 +997,7 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
     });
 
     if (result.notFound) return res.status(404).json({ ok: false, error: "Not found" });
+    if (result.finalized) return res.status(409).json({ ok: false, error: "FINALIZED" });
     if (result.unchanged) return res.json({ ok: true, nr, id: result.id, unchanged: true });
     const { next, userBy } = result;
 
@@ -1072,6 +1078,54 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
   } catch (e) {
     const status = e?.httpStatus && Number.isFinite(e.httpStatus) ? e.httpStatus : 500;
     res.status(status).json({ ok: false, error: e.message });
+  }
+});
+
+// ==== Meldestelle: Meldung erledigen ========================================
+
+router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
+  try {
+    const nr = Number(req.params.nr);
+    if (!Number.isFinite(nr) || nr <= 0) {
+      return res.status(400).json({ ok: false, error: "INVALID_NUMBER" });
+    }
+
+    const identity = resolveUserIdentity(req);
+    if (!identity.userId) {
+      return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
+    }
+
+    const actorRoles = collectActorRoles(req);
+    const isMeldestelle = actorRoles.has("MS") || actorRoles.has("MELDESTELLE");
+    if (!isMeldestelle) {
+      return res.status(403).json({ ok: false, error: "NOT_MS" });
+    }
+
+    const result = await fileMutex.withLock("protocol", async () => {
+      const all = await readAllJson();
+      const idx = all.findIndex((x) => Number(x.nr) === nr);
+      if (idx < 0) return { notFound: true };
+
+      const entry = all[idx];
+      if (entry.DuMeBest === true) return { alreadyFinalized: true };
+
+      entry.DuMeBest = true;
+      entry.history = [
+        ...(entry.history || []),
+        { ts: Date.now(), action: "ms_done", by: identity.displayName },
+      ];
+      all[idx] = entry;
+      await writeAllJson(all);
+      return { ok: true };
+    });
+
+    if (result.notFound) return res.status(404).json({ ok: false, error: "NOT_FOUND" });
+    if (result.alreadyFinalized) return res.status(409).json({ ok: false, error: "FINALIZED" });
+
+    req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
+    return res.json({ ok: true, nr });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
   }
 });
 
