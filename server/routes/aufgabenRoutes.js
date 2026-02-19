@@ -160,7 +160,7 @@ async function syncProtocolDoneIfNeeded(item, req) {
     ),
   ];
 
-  const responsible = item?.responsible;
+  const responsible = canonicalRoleId(item?.responsible) || String(item?.responsible ?? "").trim();
   if (protoNrs.length === 0 || !responsible) return;
 
   const actorName = resolveUserName(req) || "Automatisch";
