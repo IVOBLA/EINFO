@@ -115,7 +115,7 @@ export default function AufgAddModal({
             </label>
             <label className="block">
               <span className="text-xs text-gray-600">Verantwortlich (Rolle)</span>
-              <input className="w-full border rounded px-2 py-1 h-9" value={responsible} onChange={e => setResponsible(e.target.value)} />
+              <input className="w-full border rounded px-2 py-1 h-9 bg-gray-100 text-gray-600 cursor-not-allowed" value={responsible} disabled />
             </label>
           </div>
 

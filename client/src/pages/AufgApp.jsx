@@ -973,6 +973,7 @@ export default function AufgApp() {
                 onClose={handleModalClose}
                 incidentOptions={incidentIndex.options}
                 defaultDueOffsetMinutes={aufgabenConfig.defaultDueOffsetMinutes}
+                initialResponsible={roleId}
                 onAdded={async (created) => {
                   try {
                     const saved = await createItemOnServer(created);

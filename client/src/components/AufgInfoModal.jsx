@@ -279,7 +279,7 @@ export default function AufgInfoModal({
     setForm({
       title: it?.title || "",
       type: it?.type || "",
-      responsible: it?.responsible || "",
+      responsible: it?.responsible || roleId || "",
       desc: it?.desc || "",
       dueAt: it?.dueAt ? new Date(it.dueAt) : null,
       relatedIncidentId: it?.relatedIncidentId ? String(it.relatedIncidentId) : "",
@@ -657,11 +657,9 @@ export default function AufgInfoModal({
               <label className="block">
                 <span className="text-xs text-gray-600">Verantwortlich (Rolle)</span>
                 <input
-                  className="w-full border rounded px-2 py-1 h-9"
+                  className="w-full border rounded px-2 py-1 h-9 bg-gray-100 text-gray-600 cursor-not-allowed"
                   value={form.responsible}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, responsible: e.target.value }))
-                  }
+                  disabled
                 />
               </label>
               <label className="block">
