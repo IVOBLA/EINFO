@@ -761,18 +761,35 @@ router.post("/", express.json(), async (req, res) => {
       });
       payload.printCount = sumPrintHistory(payload.history);
       payload.lastBy = userBy;
-      // Task-Override: insert creator role into first free massnahme
+      // Task-Override: insert task-responsible role into first free massnahme
+      // Use task.responsible so that syncProtocolDoneIfNeeded can match it later
+      // when the task is set to "Erledigt". Falls back to creator's role if the
+      // task cannot be found.
       if (allowTaskOverride) {
         const creatorRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
-        if (creatorRole) {
+        let massnahmeRole = creatorRole;
+        const _ovTaskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
+        if (_ovTaskId && creatorRole) {
+          try {
+            const _ovBoard = await loadBoard(creatorRole);
+            const _ovIdx = (_ovBoard.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === _ovTaskId);
+            if (_ovIdx >= 0) {
+              const _ovResponsible = canonicalRoleId(_ovBoard.items[_ovIdx]?.responsible ?? "");
+              if (_ovResponsible) massnahmeRole = _ovResponsible;
+            }
+          } catch (_e) {
+            // fall back to creatorRole
+          }
+        }
+        if (massnahmeRole) {
           const m = Array.isArray(payload.massnahmen) ? payload.massnahmen : (payload.massnahmen = []);
-          const alreadyHasCreator = m.some((row) => canonicalRoleId(row?.verantwortlich) === creatorRole);
-          if (!alreadyHasCreator) {
+          const alreadyHasRole = m.some((row) => canonicalRoleId(row?.verantwortlich) === massnahmeRole);
+          if (!alreadyHasRole) {
             const freeIdx = m.findIndex((row) => _norm(row?.massnahme) === "" && _norm(row?.verantwortlich) === "");
             if (freeIdx >= 0) {
-              m[freeIdx] = { ...m[freeIdx], verantwortlich: creatorRole };
+              m[freeIdx] = { ...m[freeIdx], verantwortlich: massnahmeRole };
             } else {
-              m.push({ massnahme: "", verantwortlich: creatorRole, done: false });
+              m.push({ massnahme: "", verantwortlich: massnahmeRole, done: false });
             }
           }
         }
