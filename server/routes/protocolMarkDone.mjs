@@ -7,6 +7,17 @@ const DATA_DIR   = DATA_ROOT;
 const JSON_FILE  = path.join(DATA_DIR, "protocol.json");
 const CSV_FILE   = path.join(DATA_DIR, "protocol.csv");
 
+function canonicalRoleId(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  const match = raw.match(/\b(LTSTBSTV|LTSTB|EL|S[1-6])\b/i);
+  if (match) return match[1].toUpperCase();
+  const collapsed = raw.replace(/\s+/g, "").toUpperCase();
+  if (/^S[1-6]$/.test(collapsed)) return collapsed;
+  if (collapsed === "EL" || collapsed === "LTSTB" || collapsed === "LTSTBSTV") return collapsed;
+  return raw.toUpperCase();
+}
+
 function snapshotForHistory(src) {
   const seen = new WeakSet();
   const clone = (v) => {
@@ -37,7 +48,7 @@ export async function markResponsibleDone(nr, roleId, actorName = "Automatisch")
 
     if (Array.isArray(it.massnahmen)) {
       for (const [idx, m] of it.massnahmen.entries()) {
-        if (String(m?.verantwortlich || "").toUpperCase() === String(roleId).toUpperCase() && !m.done) {
+        if (canonicalRoleId(m?.verantwortlich) === canonicalRoleId(roleId) && !m.done) {
           m.done = true;
           changed = true;
         }
