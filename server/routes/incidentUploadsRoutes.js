@@ -1,6 +1,7 @@
 import express from "express";
 import crypto from "node:crypto";
 import path from "node:path";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import multer from "multer";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
@@ -23,12 +24,44 @@ const INCIDENT_HEADERS = [
 
 const INCIDENT_UPLOAD_LOG_FILE = path.join(DATA_ROOT, "Einsatz_upload_log.csv");
 const INCIDENT_UPLOAD_DIR = path.join(DATA_ROOT, "Einsatz");
+const INCIDENT_UPLOAD_SECRET_FILE = path.join(DATA_ROOT, ".incident_upload_invite_secret");
 
-const startupSecret = crypto.randomBytes(32).toString("hex");
-const inviteSecret = String(process.env.INCIDENT_UPLOAD_INVITE_SECRET || startupSecret);
-if (!process.env.INCIDENT_UPLOAD_INVITE_SECRET) {
-  console.warn("[incident-upload] INCIDENT_UPLOAD_INVITE_SECRET fehlt, nutze temporäres Startup-Secret.");
+export function resolveIncidentUploadInviteSecret() {
+  const envSecret = String(process.env.INCIDENT_UPLOAD_INVITE_SECRET || "").trim();
+  if (envSecret) return envSecret;
+
+  try {
+    const storedSecret = fsSync.readFileSync(INCIDENT_UPLOAD_SECRET_FILE, "utf8").trim();
+    if (storedSecret) return storedSecret;
+  } catch {
+    // Datei existiert noch nicht oder ist nicht lesbar – neuer Key wird erstellt.
+  }
+
+  const generatedSecret = crypto.randomBytes(32).toString("hex");
+  try {
+    fsSync.mkdirSync(DATA_ROOT, { recursive: true });
+    fsSync.writeFileSync(INCIDENT_UPLOAD_SECRET_FILE, `${generatedSecret}\n`, {
+      encoding: "utf8",
+      flag: "wx",
+      mode: 0o600,
+    });
+    return generatedSecret;
+  } catch (err) {
+    if (err?.code === "EEXIST") {
+      try {
+        const storedSecret = fsSync.readFileSync(INCIDENT_UPLOAD_SECRET_FILE, "utf8").trim();
+        if (storedSecret) return storedSecret;
+      } catch {
+        // Fallback auf den frisch generierten Key.
+      }
+    }
+  }
+
+  console.warn("[incident-upload] INCIDENT_UPLOAD_INVITE_SECRET fehlt und persistenter Secret-Key konnte nicht gelesen/geschrieben werden.");
+  return generatedSecret;
 }
+
+const inviteSecret = resolveIncidentUploadInviteSecret();
 
 function sanitizeIncidentId(value) {
   const raw = String(value ?? "").trim();
