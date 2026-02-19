@@ -1707,6 +1707,7 @@ app.use((req,res,next)=>{
   if (!req.path?.startsWith("/api")) return next();
   if (req.path.startsWith("/api/user/")) return next();
   if (req.path === "/api/activity/status") return next();
+  if (req.path === "/api/incident-upload") return next();
   if (req.path.startsWith("/api/print/server") && isInternalAutoPrintRequest(req)) return next();
   if (req.path === FELDKIRCHEN_MAP_PATH && isLoopbackAddress(req?.socket?.remoteAddress)) return next();
   if (!req.user) return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
