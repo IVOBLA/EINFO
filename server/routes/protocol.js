@@ -802,9 +802,9 @@ router.post("/", express.json(), async (req, res) => {
       if (latestEntry) appendHistoryEntriesToCsv(payload, [latestEntry], CSV_FILE);
       return { nr, payload, latestEntry };
     });
-// Ergänzung: Aufgaben je Verantwortlicher (nur Auftrag/Lage)
+// Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
 try {
-  if (taskType(payload) && !allowTaskOverride) {
+  if (!allowTaskOverride) {
     const actor = payload.createdBy || resolveUserName(req);
     const actorRole = resolveActorRole(req);
     const { roles, desc } = collectMeasureRoles(payload);
@@ -827,6 +827,7 @@ try {
     }
 
     if (
+      taskType(payload) &&
       isLage(payload?.infoTyp) &&
       isEingang(payload?.uebermittlungsart) &&
       String(payload?.anvon || "").trim().toUpperCase() !== "S2"
@@ -1032,44 +1033,44 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
     if (result.unchanged) return res.json({ ok: true, nr, id: result.id, unchanged: true });
     const { next, userBy } = result;
 
-    // Task sync outside lock
+    // Task sync outside lock – Maßnahmen → tasks (alle Meldungstypen)
     try{
+      const actor = next.createdBy || userBy;
+      const actorRole = resolveActorRole(req);
+      const { roles, desc } = collectMeasureRoles(next);
+      const type = next?.infoTyp ?? next?.TYP ?? "";
+      const seen = new Set();
+      const originMeta = next?.meta && typeof next.meta === "object" ? next.meta : {};
+      const createdViaTaskBoard = String(originMeta.createdVia || "").trim().toLowerCase() === "task-board";
+      const originTaskId = String(originMeta.originTaskId || "").trim();
+      const originTaskRole = canonicalRoleId(originMeta.originTaskRole);
+      const shouldSkipRoleForOriginTask = async (label) => {
+        if (!createdViaTaskBoard || !originTaskId || !originTaskRole) return false;
+        const roleKey = canonicalRoleId(label);
+        if (!roleKey || roleKey !== originTaskRole) return false;
+        const board = await loadBoard(originTaskRole);
+        return !!(board?.items || []).find((x) => (x?.id ?? x?._id ?? x?.key) === originTaskId);
+      };
+
+      for (const [key, info] of roles.entries()) {
+        seen.add(key);
+        if (await shouldSkipRoleForOriginTask(info.label)) continue;
+        await ensureTaskForRole({
+          roleId: info.label,
+          responsibleLabel: info.label,
+          protoNr: next.nr,
+          actor,
+          actorRole,
+          item: {
+            title: info.title,
+            type,
+            desc,
+            meta: { source: "protokoll", protoNr: next.nr }
+          }
+        });
+      }
+
       if (taskType(next)) {
-        const actor = next.createdBy || userBy;
-        const actorRole = resolveActorRole(req);
-        const { roles, desc } = collectMeasureRoles(next);
-        const type = next?.infoTyp ?? next?.TYP ?? "";
-        const seen = new Set();
-        const originMeta = next?.meta && typeof next.meta === "object" ? next.meta : {};
-        const createdViaTaskBoard = String(originMeta.createdVia || "").trim().toLowerCase() === "task-board";
-        const originTaskId = String(originMeta.originTaskId || "").trim();
-        const originTaskRole = canonicalRoleId(originMeta.originTaskRole);
-        const shouldSkipRoleForOriginTask = async (label) => {
-          if (!createdViaTaskBoard || !originTaskId || !originTaskRole) return false;
-          const roleKey = canonicalRoleId(label);
-          if (!roleKey || roleKey !== originTaskRole) return false;
-          const board = await loadBoard(originTaskRole);
-          return !!(board?.items || []).find((x) => (x?.id ?? x?._id ?? x?.key) === originTaskId);
-        };
-
-        for (const [key, info] of roles.entries()) {
-          seen.add(key);
-          if (await shouldSkipRoleForOriginTask(info.label)) continue;
-          await ensureTaskForRole({
-            roleId: info.label,
-            responsibleLabel: info.label,
-            protoNr: next.nr,
-            actor,
-            actorRole,
-            item: {
-              title: info.title,
-              type,
-              desc,
-              meta: { source: "protokoll", protoNr: next.nr }
-            }
-          });
-        }
-
         const fallbackTitle = `${titleFromAnVon(next)} ${String(next?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
         const text = infoText(next);
         for (const roleId of rolesOf(next)) {
