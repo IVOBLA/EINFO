@@ -735,7 +735,11 @@ router.post("/", express.json(), async (req, res) => {
         };
       }
       if (allowTaskOverride) {
+        const originTaskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
+        const originTaskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
         payload.meta.createdVia = "task-board";
+        if (originTaskId) payload.meta.originTaskId = originTaskId;
+        if (originTaskRole) payload.meta.originTaskRole = originTaskRole;
       }
       try {
         payload.otherRecipientConfirmation = sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
@@ -783,7 +787,7 @@ router.post("/", express.json(), async (req, res) => {
     });
 // Ergänzung: Aufgaben je Verantwortlicher (nur Auftrag/Lage)
 try {
-  if (taskType(payload)) {
+  if (taskType(payload) && !allowTaskOverride) {
     const actor = payload.createdBy || resolveUserName(req);
     const actorRole = resolveActorRole(req);
     const { roles, desc } = collectMeasureRoles(payload);
@@ -847,6 +851,16 @@ if (allowTaskOverride) {
         if (!existingNrs.has(protoNrStr)) {
           existingNrs.add(protoNrStr);
           task.linkedProtocolNrs = [...existingNrs];
+          const fixedNrs = new Set(
+            (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
+              .map((n) => String(n).trim())
+              .filter(Boolean)
+          );
+          fixedNrs.add(protoNrStr);
+          task.meta = {
+            ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
+            fixedProtocolNrs: [...fixedNrs],
+          };
           // Also update linkedProtocols detail array
           const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
           const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
@@ -1009,9 +1023,21 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
         const { roles, desc } = collectMeasureRoles(next);
         const type = next?.infoTyp ?? next?.TYP ?? "";
         const seen = new Set();
+        const originMeta = next?.meta && typeof next.meta === "object" ? next.meta : {};
+        const createdViaTaskBoard = String(originMeta.createdVia || "").trim().toLowerCase() === "task-board";
+        const originTaskId = String(originMeta.originTaskId || "").trim();
+        const originTaskRole = canonicalRoleId(originMeta.originTaskRole);
+        const shouldSkipRoleForOriginTask = async (label) => {
+          if (!createdViaTaskBoard || !originTaskId || !originTaskRole) return false;
+          const roleKey = canonicalRoleId(label);
+          if (!roleKey || roleKey !== originTaskRole) return false;
+          const board = await loadBoard(originTaskRole);
+          return !!(board?.items || []).find((x) => (x?.id ?? x?._id ?? x?.key) === originTaskId);
+        };
 
         for (const [key, info] of roles.entries()) {
           seen.add(key);
+          if (await shouldSkipRoleForOriginTask(info.label)) continue;
           await ensureTaskForRole({
             roleId: info.label,
             responsibleLabel: info.label,
@@ -1035,6 +1061,7 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
           const key = canonicalRoleId(label);
           if (!key || seen.has(key)) continue;
           seen.add(key);
+          if (await shouldSkipRoleForOriginTask(label)) continue;
           await ensureTaskForRole({
             roleId: label,
             responsibleLabel: label,
@@ -1056,20 +1083,21 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
           String(next?.anvon || "").trim().toUpperCase() !== "S2"
         ) {
           const titleAutoU = `${titleFromAnVon(next)} ${String(next?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
-
-          await ensureTaskForRole({
-            roleId: "S2",
-            responsibleLabel: "S2",
-            protoNr: next.nr,
-            actor,
-            actorRole,
-            item: {
-              title: titleAutoU,
-              type,
-              desc: infoText(next),
-              meta: { source: "protokoll", protoNr: next.nr }
-            }
-          });
+          if (!(await shouldSkipRoleForOriginTask("S2"))) {
+            await ensureTaskForRole({
+              roleId: "S2",
+              responsibleLabel: "S2",
+              protoNr: next.nr,
+              actor,
+              actorRole,
+              item: {
+                title: titleAutoU,
+                type,
+                desc: infoText(next),
+                meta: { source: "protokoll", protoNr: next.nr }
+              }
+            });
+          }
         }
       }
     } catch (e) { console.warn("[protocol->tasks PUT]", e?.message || e); }

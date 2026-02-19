@@ -554,8 +554,12 @@ router.post("/:id/edit", express.json(), async (req, res) => {
       );
       const detailMap = new Map(incomingDetails.map((entry) => [entry.nr, entry]));
       const prevMap = new Map((prev.linkedProtocols || []).map((entry) => [entry.nr, entry]));
-      nextLinkedNrs = incomingIds;
-      nextLinkedDetails = incomingIds.map((id) => detailMap.get(id) || prevMap.get(id) || { nr: id });
+      const locked = new Set([
+        ...normalizeProtocolIdList([prev.originProtocolNr]),
+        ...normalizeProtocolIdList(prev?.meta?.fixedProtocolNrs ?? []),
+      ]);
+      nextLinkedNrs = normalizeProtocolIdList([...incomingIds, ...locked]);
+      nextLinkedDetails = nextLinkedNrs.map((id) => detailMap.get(id) || prevMap.get(id) || { nr: id });
     }
     const next = {
       ...prev,

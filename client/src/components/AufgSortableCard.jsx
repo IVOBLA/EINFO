@@ -59,6 +59,21 @@ function AufgSortableCard({
   const incidentLabel = incidentInfo?.label || it?.incidentTitle || (incidentId ? `#${incidentId}` : "");
   const incidentStatusLabel = incidentInfo?.statusName || incidentInfo?.statusLabel || "";
 
+  const linkedProtocolIds = useMemo(() => {
+    const seen = new Set();
+    const values = [];
+    const add = (value) => {
+      if (value == null) return;
+      const raw = String(value).trim();
+      if (!raw || seen.has(raw)) return;
+      seen.add(raw);
+      values.push(raw);
+    };
+    add(it.originProtocolNr);
+    for (const id of Array.isArray(it.linkedProtocolNrs) ? it.linkedProtocolNrs : []) add(id);
+    return values;
+  }, [it.originProtocolNr, it.linkedProtocolNrs]);
+
   const formatDueAt = (dueAt) => {
     if (!dueAt) return "\u2014";
     const d = new Date(dueAt);
@@ -177,27 +192,35 @@ function AufgSortableCard({
           />
         ) : null}
 
-        {/* Ursprung / Bezug */}
-        {(it.originProtocolNr || it.relatedIncidentId) && (
-          <div className="mt-2.5 flex items-center gap-3 text-[11px]">
-            {it.originProtocolNr && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenProtocol?.(it.originProtocolNr);
-                }}
-                className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
-                title={`Meldung #${it.originProtocolNr} oeffnen`}
-              >
-                Meldung #{it.originProtocolNr}
-              </button>
+        {/* Verknüpfte Meldungen / Bezug */}
+        {(linkedProtocolIds.length > 0 || it.relatedIncidentId) && (
+          <div className="mt-2.5 flex items-center gap-3 text-[11px] flex-wrap">
+            {linkedProtocolIds.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap text-blue-700">
+                {linkedProtocolIds.map((nr, idx) => (
+                  <React.Fragment key={nr}>
+                    {idx > 0 ? <span className="text-slate-400">,</span> : null}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenProtocol?.(nr);
+                      }}
+                      className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
+                      title={`Meldung ${nr} oeffnen`}
+                    >
+                      Meldung {nr}
+                    </button>
+                  </React.Fragment>
+                ))}
+              </div>
             )}
             {incidentLabel && (
               <span
                 className="text-slate-600"
                 title={
                   incidentStatusLabel
-                    ? `Einsatz: ${incidentLabel}\nStatus: ${incidentStatusLabel}`
+                    ? `Einsatz: ${incidentLabel}
+Status: ${incidentStatusLabel}`
                     : `Einsatz: ${incidentLabel}`
                 }
               >
