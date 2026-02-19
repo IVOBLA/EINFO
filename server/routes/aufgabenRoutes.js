@@ -114,24 +114,63 @@ function normalizeProtocolDetails(entries) {
   return out;
 }
 
+/**
+ * Setzt die zugehörige(n) Maßnahme(n) in verknüpften Meldungen auf erledigt,
+ * wenn eine Aufgabe auf Status „Erledigt" gesetzt wird.
+ *
+ * Unterstützte Protokoll-Referenzfelder der Aufgabe (robust, alle Quellen):
+ *   - item.originProtocolNr          – Einzelwert, gesetzt wenn Aufgabe aus Meldung entstand
+ *   - item.meta.protoNr / protoNR / proto_nr – Einzelwert (alternative Schreibweisen)
+ *   - item.linkedProtocolNrs         – Array, gesetzt wenn Meldung aus Aufgabe erstellt wurde
+ *   - item.meta.fixedProtocolNrs     – Array, gesperrte Protokollnummern (aus allowTaskOverride-Flow)
+ *   - item.linkedProtocols[].nr      – Detail-Array mit nr-Feld (falls vorhanden)
+ *
+ * Alle gefundenen Protokollnummern werden normalisiert, dedupliziert (Set) und
+ * für jede wird markResponsibleDone aufgerufen – unabhängig vom Status der Meldung.
+ *
+ * MANUAL TEST:
+ *   1. Aufgabe anlegen (Status Neu)
+ *   2. Aus dieser Aufgabe eine Meldung erstellen (→ task.linkedProtocolNrs wird gesetzt)
+ *   3. Aufgabe auf „Erledigt" setzen
+ *   4. Ergebnis: In der Meldung ist massnahmen[].done === true für die zuständige Rolle
+ */
 async function syncProtocolDoneIfNeeded(item, req) {
   if (!item || String(item?.status ?? "") !== "Erledigt") return;
 
-  const protoNr =
-    item.originProtocolNr ??
-    item.meta?.protoNr ??
-    item.meta?.protoNR ??
-    item.meta?.proto_nr ??
-    null;
+  // Sammle alle Protokollnummern aus sämtlichen möglichen Feldern der Aufgabe
+  const rawNrs = [
+    // Einzelwerte (bisheriger Flow: Meldung → Aufgabe)
+    item.originProtocolNr,
+    item.meta?.protoNr,
+    item.meta?.protoNR,
+    item.meta?.proto_nr,
+    // Array-Felder (neuer Flow: Meldung aus Aufgabe erstellt, allowTaskOverride)
+    ...(Array.isArray(item.linkedProtocolNrs) ? item.linkedProtocolNrs : []),
+    ...(Array.isArray(item.meta?.fixedProtocolNrs) ? item.meta.fixedProtocolNrs : []),
+    // Detail-Objekte mit .nr (falls vorhanden)
+    ...(Array.isArray(item.linkedProtocols) ? item.linkedProtocols.map((p) => p?.nr) : []),
+  ];
+
+  // Normalisieren und deduplizieren
+  const protoNrs = [
+    ...new Set(
+      rawNrs
+        .map((v) => (v != null ? String(v).trim() : ""))
+        .filter(Boolean)
+    ),
+  ];
 
   const responsible = item?.responsible;
-  if (!protoNr || !responsible) return;
+  if (protoNrs.length === 0 || !responsible) return;
 
-  try {
-    const actorName = resolveUserName(req) || "Automatisch";
-    await markResponsibleDone(protoNr, responsible, actorName);
-  } catch (err) {
-    console.warn("[aufgaben→protocol]", err?.message || err);
+  const actorName = resolveUserName(req) || "Automatisch";
+
+  for (const nr of protoNrs) {
+    try {
+      await markResponsibleDone(nr, responsible, actorName);
+    } catch (err) {
+      console.warn("[aufgaben→protocol] protoNr=" + nr, err?.message || err);
+    }
   }
 }
 
