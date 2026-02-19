@@ -68,7 +68,7 @@ const sanitizeProtocolDetail = (entry) => {
 
 const formatProtocolLabel = (detail, { maxTextLength } = {}) => {
   if (!detail) return "Meldung";
-  const nr = detail.nr ? `#${detail.nr}` : "Meldung";
+  const nr = detail.nr ? `Meldung ${detail.nr}` : "Meldung";
   const parts = [nr];
   if (detail.infoTyp) parts.push(detail.infoTyp);
   if (detail.anvon) parts.push(detail.anvon);
@@ -110,7 +110,10 @@ export default function AufgInfoModal({
 }) {
   const it = item || null;
   const originProtocolId = useMemo(() => normalizeProtocolId(it?.originProtocolNr), [it?.originProtocolNr]);
-  const isAutoFromProtocol = Boolean(originProtocolId);
+  const lockedProtocolIds = useMemo(() => normalizeProtocolIds([
+    originProtocolId,
+    ...(Array.isArray(it?.meta?.fixedProtocolNrs) ? it.meta.fixedProtocolNrs : []),
+  ]), [originProtocolId, it?.meta?.fixedProtocolNrs]);
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState({
     title: "",
@@ -272,9 +275,7 @@ export default function AufgInfoModal({
     const initialLinked = normalizeProtocolIds(
       it?.linkedProtocolNrs ?? (Array.isArray(it?.linkedProtocols) ? it.linkedProtocols.map((entry) => entry?.nr) : [])
     );
-    const withOrigin = originProtocolId && !initialLinked.includes(originProtocolId)
-      ? [...initialLinked, originProtocolId]
-      : initialLinked;
+    const withLocked = normalizeProtocolIds([...initialLinked, ...lockedProtocolIds]);
     setForm({
       title: it?.title || "",
       type: it?.type || "",
@@ -282,9 +283,9 @@ export default function AufgInfoModal({
       desc: it?.desc || "",
       dueAt: it?.dueAt ? new Date(it.dueAt) : null,
       relatedIncidentId: it?.relatedIncidentId ? String(it.relatedIncidentId) : "",
-      linkedProtocolNrs: withOrigin,
+      linkedProtocolNrs: withLocked,
     });
-  }, [open, it?.id, originProtocolId, it?.linkedProtocolNrs, it?.linkedProtocols, edit]);
+  }, [open, it?.id, lockedProtocolIds, it?.linkedProtocolNrs, it?.linkedProtocols, edit]);
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (ev) => {
@@ -294,21 +295,16 @@ export default function AufgInfoModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  const normalizedFormProtocols = useMemo(() => {
-    const current = normalizeProtocolIds(form.linkedProtocolNrs);
-    if (originProtocolId && !current.includes(originProtocolId)) current.push(originProtocolId);
-    return current;
-  }, [form.linkedProtocolNrs, originProtocolId]);
+  const normalizedFormProtocols = useMemo(() => (
+    normalizeProtocolIds([...(Array.isArray(form.linkedProtocolNrs) ? form.linkedProtocolNrs : []), ...lockedProtocolIds])
+  ), [form.linkedProtocolNrs, lockedProtocolIds]);
 
   const normalizedItemProtocols = useMemo(
-    () => {
-      const current = normalizeProtocolIds(
-        it?.linkedProtocolNrs ?? (Array.isArray(it?.linkedProtocols) ? it.linkedProtocols.map((entry) => entry?.nr) : [])
-      );
-      if (originProtocolId && !current.includes(originProtocolId)) current.push(originProtocolId);
-      return current;
-    },
-    [it?.linkedProtocolNrs, it?.linkedProtocols, originProtocolId]
+    () => normalizeProtocolIds([
+      ...(it?.linkedProtocolNrs ?? (Array.isArray(it?.linkedProtocols) ? it.linkedProtocols.map((entry) => entry?.nr) : [])),
+      ...lockedProtocolIds,
+    ]),
+    [it?.linkedProtocolNrs, it?.linkedProtocols, lockedProtocolIds]
   );
 
   const existingLinkedMap = useMemo(() => {
@@ -353,16 +349,29 @@ export default function AufgInfoModal({
     });
   }, [normalizedFormProtocols, protocolLookup, existingLinkedMap]);
 
-  const availableProtocolIds = useMemo(
-    () => new Set(availableProtocolOptions.map((opt) => opt.value)),
-    [availableProtocolOptions]
-  );
-
-  const missingProtocols = useMemo(() => {
-    return normalizedFormProtocols
-      .filter((id) => !availableProtocolIds.has(id))
-      .map((id) => existingLinkedMap.get(id) || { nr: id });
-  }, [normalizedFormProtocols, availableProtocolIds, existingLinkedMap]);
+  const protocolCheckboxOptions = useMemo(() => {
+    const byId = new Map();
+    for (const opt of availableProtocolOptions) {
+      if (!byId.has(opt.value)) byId.set(opt.value, { id: opt.value, detail: opt.detail, label: opt.label });
+    }
+    for (const id of normalizedFormProtocols) {
+      if (byId.has(id)) continue;
+      const detail = existingLinkedMap.get(id) || { nr: id };
+      byId.set(id, {
+        id,
+        detail,
+        label: formatProtocolLabel(detail, { maxTextLength: PROTOCOL_TEXT_PREVIEW_LENGTH }),
+      });
+    }
+    const list = [...byId.values()];
+    list.sort((a, b) => {
+      const aNum = Number(a.id);
+      const bNum = Number(b.id);
+      if (Number.isFinite(aNum) && Number.isFinite(bNum)) return bNum - aNum;
+      return String(b.id).localeCompare(String(a.id), "de", { numeric: true });
+    });
+    return list;
+  }, [availableProtocolOptions, normalizedFormProtocols, existingLinkedMap]);
 
   const protocolsChanged = useMemo(() => {
     if (!it) return normalizedFormProtocols.length > 0;
@@ -374,14 +383,14 @@ export default function AufgInfoModal({
 
   const toggleProtocolSelection = useCallback((nr) => {
     const id = normalizeProtocolId(nr);
-    if (!id) return;
+    if (!id || lockedProtocolIds.includes(id)) return;
     setForm((prev) => {
       const current = new Set(normalizeProtocolIds(prev.linkedProtocolNrs));
       if (current.has(id)) current.delete(id);
       else current.add(id);
       return { ...prev, linkedProtocolNrs: [...current] };
     });
-  }, []);
+  }, [lockedProtocolIds]);
 
   const changed = useMemo(() => {
     if (!it) return false;
@@ -569,9 +578,9 @@ export default function AufgInfoModal({
                 <button
                   className="text-blue-700 hover:underline"
                   onClick={() => handleOpenProtocol(it.originProtocolNr)}
-                  title={`Meldung #${it.originProtocolNr} öffnen`}
+                  title={`Meldung ${it.originProtocolNr} öffnen`}
                 >
-                  Meldung: {it.originProtocolNr}
+                  Meldung {it.originProtocolNr}
                 </button>
               </div>
             ) : null}
@@ -605,7 +614,7 @@ export default function AufgInfoModal({
                             if (!nr) return;
                             handleOpenProtocol(nr);
                           }}
-                          title={nr ? `Meldung #${nr} öffnen` : "Meldung öffnen"}
+                          title={nr ? `Meldung ${nr} öffnen` : "Meldung öffnen"}
                         >
                           {label}
                         </button>
@@ -680,73 +689,37 @@ export default function AufgInfoModal({
               <label className="block col-span-2">
                 <span className="text-xs text-gray-600">Verknüpfte Meldungen</span>
                 <div className="mt-1 flex flex-col gap-2">
-                  {originProtocolId ? (
-                    <div className="rounded border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs text-blue-800">
-                      <span className="font-semibold">Ursprung: </span>
-                      <button
-                        type="button"
-                        className="text-blue-700 hover:underline"
-                        onClick={() => handleOpenProtocol(originProtocolId)}
-                        title={`Meldung #${originProtocolId} öffnen`}
-                      >
-                        Meldung #{originProtocolId}
-                      </button>
-                      <span className="text-[10px] text-blue-500 ml-1">(fest verknüpft)</span>
-                    </div>
-                  ) : null}
-                  <div className="max-h-48 overflow-y-auto border rounded divide-y">
-                    {availableProtocolOptions.length ? (
-                      availableProtocolOptions.map((opt) => {
-                        const isOrigin = originProtocolId && opt.value === originProtocolId;
-                        if (isOrigin) return null;
-                        const checked = normalizedFormProtocols.includes(opt.value);
+                  <div className="max-h-56 overflow-y-auto border rounded divide-y">
+                    {protocolCheckboxOptions.length ? (
+                      protocolCheckboxOptions.map((opt) => {
+                        const checked = normalizedFormProtocols.includes(opt.id);
+                        const locked = lockedProtocolIds.includes(opt.id);
                         return (
                           <label
-                            key={opt.value}
-                            className="flex items-start gap-2 px-2 py-2 text-sm hover:bg-gray-50"
+                            key={opt.id}
+                            className={`flex items-start gap-2 px-2 py-2 text-sm ${locked ? "bg-slate-50" : "hover:bg-gray-50"}`}
                           >
                             <input
                               type="checkbox"
                               className="mt-1"
                               checked={checked}
-                              onChange={() => toggleProtocolSelection(opt.value)}
+                              disabled={locked}
+                              onChange={() => toggleProtocolSelection(opt.id)}
                             />
                             <span>{opt.label}</span>
+                            {locked ? <span className="text-[10px] text-slate-500">(fest verknüpft)</span> : null}
                           </label>
                         );
                       })
                     ) : (
                       <div className="px-2 py-2 text-sm text-gray-500">
-                        Keine weiteren Meldungen verfügbar.
+                        Keine Meldungen verfügbar.
                       </div>
                     )}
                   </div>
                   <div className="text-[11px] text-gray-500">
                     Meldungen, bei denen diese Rolle in „ergeht an" oder als Maßnahmen-Verantwortlicher eingetragen ist.
                   </div>
-                  {missingProtocols.length ? (
-                    <div className="rounded border border-amber-300 bg-amber-50 px-2 py-2 text-xs text-amber-800">
-                      <div className="font-semibold mb-1">Bereits verknüpft (nicht mehr in der Auswahl)</div>
-                      <ul className="space-y-1">
-                        {missingProtocols.filter((detail) => detail.nr !== originProtocolId).map((detail) => (
-                          <li key={detail.nr} className="flex items-start justify-between gap-2">
-                            <span>
-                              {formatProtocolLabel(detail, {
-                                maxTextLength: PROTOCOL_TEXT_PREVIEW_LENGTH,
-                              })}
-                            </span>
-                            <button
-                              type="button"
-                              className="text-red-600 hover:underline"
-                              onClick={() => toggleProtocolSelection(detail.nr)}
-                            >
-                              Entfernen
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
                 </div>
               </label>
             </div>
