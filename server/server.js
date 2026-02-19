@@ -16,6 +16,7 @@ import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
 import aufgabenRoutes from "./routes/aufgabenRoutes.js";
 import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
+import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
@@ -4231,6 +4232,8 @@ app.get("/Hilfe.pdf", async (_req,res)=>{
   res.status(404).send("Hilfe.pdf nicht gefunden");
 });
 app.get("/status", (_req,res)=>res.sendFile(path.join(DIST_DIR,"index.html")));
+
+app.use(incidentUploadsRoutes);
 
 // ---- Static + SPA-Fallback -------------------------------------------
 app.use(express.static(PUBLIC_DIR));

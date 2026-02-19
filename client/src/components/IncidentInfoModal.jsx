@@ -45,6 +45,13 @@ export default function IncidentInfoModal({
   const [printing, setPrinting] = useState(false);
   const [form, setForm] = useState(() => initForm(info));
   const [error, setError] = useState("");
+  const [uploads, setUploads] = useState([]);
+  const [uploadsLoading, setUploadsLoading] = useState(false);
+  const [uploadQrOpen, setUploadQrOpen] = useState(false);
+  const [uploadInvite, setUploadInvite] = useState(null);
+  const [uploadInviteLoading, setUploadInviteLoading] = useState(false);
+  const [uploadInviteError, setUploadInviteError] = useState("");
+  const [smsPhone, setSmsPhone] = useState("");
   const { mailBusy, mailFeedback, sendMail, resetMailFeedback } = useIncidentMail();
 
   const alarmzeitSource = info?.timestamp;
@@ -93,11 +100,92 @@ export default function IncidentInfoModal({
     resetMailFeedback();
   }, [info?.id, open, resetMailFeedback]);
 
+  useEffect(() => {
+    const incidentId = String(info?.humanId || "").trim();
+    if (!open || !incidentId) {
+      setUploads([]);
+      setUploadsLoading(false);
+      return;
+    }
+    const loadUploads = async () => {
+      setUploadsLoading(true);
+      try {
+        const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/uploads`);
+        if (!response.ok) throw new Error("Uploads konnten nicht geladen werden.");
+        const data = await response.json();
+        setUploads(Array.isArray(data) ? data : []);
+      } catch {
+        setUploads([]);
+      } finally {
+        setUploadsLoading(false);
+      }
+    };
+    loadUploads();
+  }, [open, info?.humanId]);
+
+  useEffect(() => {
+    if (!uploadQrOpen) {
+      setSmsPhone("");
+      setUploadInvite(null);
+      setUploadInviteError("");
+      setUploadInviteLoading(false);
+      return;
+    }
+    const incidentId = String(info?.humanId || "").trim();
+    if (!incidentId) {
+      setUploadInviteError("Keine Einsatz-ID vorhanden.");
+      return;
+    }
+    const loadInvite = async () => {
+      setUploadInviteLoading(true);
+      setUploadInviteError("");
+      try {
+        const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/upload-invite`, {
+          method: "POST",
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.ok) {
+          throw new Error(data?.error || "Upload-Link konnte nicht erzeugt werden.");
+        }
+        setUploadInvite(data);
+      } catch (err) {
+        setUploadInviteError(err?.message || "Upload-Link konnte nicht erzeugt werden.");
+      } finally {
+        setUploadInviteLoading(false);
+      }
+    };
+    loadInvite();
+  }, [uploadQrOpen, info?.humanId]);
+
+  const normalizedPhone = useMemo(() => {
+    const raw = String(smsPhone || "").trim();
+    return raw.replace(/(?!^\+)\+/g, "").replace(/[^0-9+]/g, "");
+  }, [smsPhone]);
+
+  const smsBody = useMemo(() => {
+    if (!uploadInvite?.uploadUrl || !uploadInvite?.incidentId) return "";
+    return `EINFO: Upload zum Einsatz ${uploadInvite.incidentId}\nLink: ${uploadInvite.uploadUrl}`;
+  }, [uploadInvite]);
+
+  const qrPayload = useMemo(() => {
+    if (!smsBody) return "";
+    if (normalizedPhone) {
+      return `smsto:${normalizedPhone}?body=${encodeURIComponent(smsBody)}`;
+    }
+    return `smsto:?body=${encodeURIComponent(smsBody)}`;
+  }, [normalizedPhone, smsBody]);
+
+
   const close = () => {
     if (busy) return;
     setEditing(false);
     setError("");
     onClose?.();
+  };
+
+  const openUploadFile = (url) => {
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const startEdit = () => {
@@ -333,7 +421,8 @@ type="button"
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
+    <>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={close} />
       <div className="relative z-[101] w-[min(92vw,640px)] rounded-xl bg-white shadow-xl p-4 md:p-6">
         <div className="flex items-center justify-between mb-3 gap-2">
@@ -356,6 +445,14 @@ type="button"
                 Bearbeiten
               </button>
             )}
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
+              onClick={() => setUploadQrOpen(true)}
+              disabled={!info?.humanId}
+            >
+              Upload QR
+            </button>
             <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
@@ -419,6 +516,34 @@ type="button"
                     : areaDisplayLabel
                 }
               />
+              <div className="py-2">
+                <div className="text-gray-600 mb-2">Uploads</div>
+                {uploadsLoading ? (
+                  <div className="text-sm text-gray-500">Lade Uploads…</div>
+                ) : uploads.length === 0 ? (
+                  <div className="text-sm text-gray-500">Keine Uploads vorhanden.</div>
+                ) : (
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {uploads.map((file) => (
+                      <button
+                        key={`${file.name}-${file.mtime}`}
+                        type="button"
+                        onClick={() => openUploadFile(file.url)}
+                        className="h-20 w-20 shrink-0 rounded border border-gray-300 bg-gray-50 overflow-hidden text-xs text-gray-700"
+                        title={file.name}
+                      >
+                        {file.kind === "image" ? (
+                          <img src={file.url} alt={file.name} className="h-full w-full object-cover" loading="lazy" />
+                        ) : (
+                          <span className="flex h-full w-full items-center justify-center px-1 text-center">
+                            {String(file.name || "Datei").split(".").pop()?.slice(0, 6) || "Datei"}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               {!info.isArea && info.areaColor && (
                 <Row
                   label="Farbe"
@@ -448,5 +573,44 @@ type="button"
         )}
         </div>
       </div>
+      {uploadQrOpen && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setUploadQrOpen(false)} />
+          <div className="relative z-[131] w-[min(92vw,420px)] rounded-xl bg-white p-4 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-base font-semibold">Upload per QR</h3>
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-sm"
+                onClick={() => setUploadQrOpen(false)}
+              >
+                Schließen
+              </button>
+            </div>
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+              Telefonnummer (optional)
+              <input
+                type="tel"
+                value={smsPhone}
+                onChange={(e) => setSmsPhone(e.target.value)}
+                className="mt-1 w-full rounded border px-2 py-1"
+                placeholder="+436601234567"
+              />
+            </label>
+            <p className="mb-2 text-xs text-gray-500">Link gültig 1 Stunde.</p>
+            {uploadInviteLoading && <p className="text-sm text-gray-600">Lade Upload-Link…</p>}
+            {uploadInviteError && <p className="rounded border border-red-200 bg-red-50 px-2 py-1 text-sm text-red-700">{uploadInviteError}</p>}
+            {!uploadInviteLoading && !uploadInviteError && uploadInvite && (
+              <>
+                <div className="mt-3 flex justify-center rounded border bg-white p-3">
+                  <img src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrPayload)}`} alt="Upload QR" className="h-[220px] w-[220px]" />
+                </div>
+                <p className="mt-2 text-xs text-gray-600 break-all">SMS-Text: {smsBody}</p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
