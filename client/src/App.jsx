@@ -22,6 +22,7 @@ import IncidentInfoModal from "./components/IncidentInfoModal";
 import { initSound, playGong } from "./sound";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
+import User_Contacts from "./pages/User_Contacts.jsx";
 import { useUserAuth } from "./components/User_AuthProvider.jsx";
 import useOnlineRoles from "./hooks/useOnlineRoles.js";
 import useSimulationStatus from "./hooks/useSimulationStatus.js";
@@ -98,6 +99,14 @@ const NAV_TARGETS = {
     title: "Zur Meldestelle",
     onClick: () => {
       window.location.href = "/#/protokoll";
+    },
+  },
+  kontakte: {
+    key: "kontakte",
+    label: "K",
+    title: "Zu Kontakte",
+    onClick: () => {
+      window.location.href = "/#/kontakte";
     },
   },
 };
@@ -2111,6 +2120,22 @@ if (route.startsWith("/protokoll/neu")) {
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
         <ProtokollPage mode="create" onRequestClose={() => { window.location.hash = neuOverviewHash; }} />
+      </div>
+    </div>
+  );
+}
+
+// Übersicht: #/kontakte
+if (route.startsWith("/kontakte")) {
+  return (
+    <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
+      <CornerHelpLogout
+        helpHref="/Hilfe_Meldestelle.pdf"
+        helpTitle="Hilfe – Kontakte"
+        navButtons={getNavButtons("kontakte")}
+      />
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <User_Contacts />
       </div>
     </div>
   );

@@ -211,3 +211,31 @@ export async function fetchLlmActionHistory({ limit = 100, offset = 0, category 
   }
   return j("GET", url);
 }
+
+
+export async function contactsList({ q = "", activeOnly = true } = {}) {
+  const qs = new URLSearchParams();
+  if (q) qs.set("q", q);
+  qs.set("activeOnly", activeOnly ? "true" : "false");
+  return j("GET", `/api/contacts?${qs.toString()}`);
+}
+
+export async function contactsDetail(id) {
+  return j("GET", `/api/contacts/${encodeURIComponent(id)}`);
+}
+
+export async function contactsCreate(payload) {
+  return j("POST", "/api/contacts", payload);
+}
+
+export async function contactsUpdate(id, payload) {
+  return j("POST", `/api/contacts/${encodeURIComponent(id)}`, payload);
+}
+
+export async function contactsSetActive(id, isActive) {
+  return j("POST", `/api/contacts/${encodeURIComponent(id)}/active`, { is_active: !!isActive });
+}
+
+export async function contactsDelete(id) {
+  return j("DELETE", `/api/contacts/${encodeURIComponent(id)}`);
+}

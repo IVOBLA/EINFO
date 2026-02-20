@@ -1,0 +1,27 @@
+import React from "react";
+import ContactModalShell from "./ContactModalShell.jsx";
+
+export default function ContactViewModal({ contact, onClose }) {
+  if (!contact) return null;
+  return (
+    <ContactModalShell title={`Kontakt: ${contact.display_name || ""}`} onClose={onClose}>
+      <div className="space-y-2 text-sm">
+        <div><span className="font-medium">Funktion:</span> {contact.role_function || "—"}</div>
+        <div><span className="font-medium">Organisation:</span> {contact.organization || "—"}</div>
+        <div><span className="font-medium">Status:</span> {contact.is_active ? "Aktiv" : "Inaktiv"}</div>
+        <div><span className="font-medium">Sichtbarkeit:</span> {contact.visibility || "—"}</div>
+        <div><span className="font-medium">Notizen:</span> {contact.notes || "—"}</div>
+        <div className="pt-2">
+          <div className="font-medium">Kanäle</div>
+          <ul className="list-disc ml-5 mt-1">
+            {(contact.channels || []).map((channel) => (
+              <li key={channel.id || `${channel.type}-${channel.value}-${channel.label || ""}`}>
+                {channel.type}: {channel.value} {channel.label ? `(${channel.label})` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </ContactModalShell>
+  );
+}
