@@ -12,7 +12,13 @@ import {
   loadConfig,
   saveConfig,
   sanitizeForFrontend,
+  DEFAULT_GEO_KEYWORDS,
+  DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS,
 } from "../services/postgisConfigStore.js";
+import {
+  getKeywordsFromDb,
+  saveKeywordsToDb,
+} from "../services/postgisKeywordsStore.js";
 import {
   initLogger,
   createLogEntry,
@@ -41,7 +47,26 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   router.get("/config", User_requireAdmin, async (_req, res) => {
     try {
       const config = await loadConfig();
-      res.json({ ok: true, config: sanitizeForFrontend(config) });
+      // Load keywords from DB; fall back to defaults if DB not yet reachable
+      let geoKeywords = DEFAULT_GEO_KEYWORDS;
+      let criticalInfraCategoryNorms = DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS;
+      try {
+        const dbKeywords = await getKeywordsFromDb(config);
+        if (dbKeywords) {
+          if (Array.isArray(dbKeywords.geoKeywords) && dbKeywords.geoKeywords.length > 0) {
+            geoKeywords = dbKeywords.geoKeywords;
+          }
+          if (Array.isArray(dbKeywords.criticalInfraCategoryNorms) && dbKeywords.criticalInfraCategoryNorms.length > 0) {
+            criticalInfraCategoryNorms = dbKeywords.criticalInfraCategoryNorms;
+          }
+        }
+      } catch {
+        // DB not yet reachable – return defaults so the UI still shows something meaningful
+      }
+      const frontend = sanitizeForFrontend(config);
+      frontend.geoKeywords = geoKeywords;
+      frontend.criticalInfraCategoryNorms = criticalInfraCategoryNorms;
+      res.json({ ok: true, config: frontend });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -51,19 +76,67 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   router.post("/config", User_requireAdmin, async (req, res) => {
     try {
       const body = req.body || {};
-      // Whitelist allowed fields
-      const allowed = [
+
+      // Connection / logging fields go to JSON file (existing behaviour)
+      const jsonAllowed = [
         "host", "port", "database", "user", "password", "schema",
         "sslMode", "statementTimeoutMs", "maxRows",
         "logSql", "logResponse", "logErrors", "persistLogs", "maskSensitive",
-        "geoKeywords", "criticalInfraCategoryNorms", "availability",
+        "availability",
       ];
-      const update = {};
-      for (const key of allowed) {
-        if (body[key] !== undefined) update[key] = body[key];
+      const jsonUpdate = {};
+      for (const key of jsonAllowed) {
+        if (body[key] !== undefined) jsonUpdate[key] = body[key];
       }
-      const saved = await saveConfig(update);
-      res.json({ ok: true, config: sanitizeForFrontend(saved) });
+      const saved = await saveConfig(jsonUpdate);
+
+      // Keywords go to PostGIS DB table
+      const dbUpdate = {};
+      if (body.geoKeywords !== undefined) {
+        const kw = Array.isArray(body.geoKeywords) ? body.geoKeywords : [];
+        dbUpdate.geoKeywords = kw
+          .map(k => (typeof k === "string" ? k.trim().toLowerCase() : ""))
+          .filter(Boolean);
+        if (dbUpdate.geoKeywords.length === 0) {
+          dbUpdate.geoKeywords = [...DEFAULT_GEO_KEYWORDS];
+        }
+      }
+      if (body.criticalInfraCategoryNorms !== undefined) {
+        const norms = Array.isArray(body.criticalInfraCategoryNorms) ? body.criticalInfraCategoryNorms : [];
+        dbUpdate.criticalInfraCategoryNorms = [
+          ...new Set(norms.map(k => (typeof k === "string" ? k.trim() : "")).filter(Boolean)),
+        ];
+        if (dbUpdate.criticalInfraCategoryNorms.length === 0) {
+          dbUpdate.criticalInfraCategoryNorms = [...DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS];
+        }
+      }
+
+      let geoKeywords = DEFAULT_GEO_KEYWORDS;
+      let criticalInfraCategoryNorms = DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS;
+      if (Object.keys(dbUpdate).length > 0) {
+        await saveKeywordsToDb(saved, dbUpdate);
+      }
+      // Re-read to confirm what's now in the DB
+      try {
+        const dbKeywords = await getKeywordsFromDb(saved);
+        if (dbKeywords) {
+          if (Array.isArray(dbKeywords.geoKeywords) && dbKeywords.geoKeywords.length > 0) {
+            geoKeywords = dbKeywords.geoKeywords;
+          }
+          if (Array.isArray(dbKeywords.criticalInfraCategoryNorms) && dbKeywords.criticalInfraCategoryNorms.length > 0) {
+            criticalInfraCategoryNorms = dbKeywords.criticalInfraCategoryNorms;
+          }
+        }
+      } catch {
+        // DB not reachable yet – use what we just tried to save (or defaults)
+        if (dbUpdate.geoKeywords) geoKeywords = dbUpdate.geoKeywords;
+        if (dbUpdate.criticalInfraCategoryNorms) criticalInfraCategoryNorms = dbUpdate.criticalInfraCategoryNorms;
+      }
+
+      const frontend = sanitizeForFrontend(saved);
+      frontend.geoKeywords = geoKeywords;
+      frontend.criticalInfraCategoryNorms = criticalInfraCategoryNorms;
+      res.json({ ok: true, config: frontend });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
