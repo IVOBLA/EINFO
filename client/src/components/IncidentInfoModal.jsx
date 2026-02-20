@@ -51,6 +51,7 @@ export default function IncidentInfoModal({
   const [uploadInvite, setUploadInvite] = useState(null);
   const [uploadInviteLoading, setUploadInviteLoading] = useState(false);
   const [uploadInviteError, setUploadInviteError] = useState("");
+  const [ttlMinutes, setTtlMinutes] = useState(60);
   const [smsPhone, setSmsPhone] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const { mailBusy, mailFeedback, sendMail, resetMailFeedback } = useIncidentMail();
@@ -130,6 +131,7 @@ export default function IncidentInfoModal({
       setUploadInvite(null);
       setUploadInviteError("");
       setUploadInviteLoading(false);
+      setTtlMinutes(60);
       return;
     }
     const incidentId = String(info?.humanId || "").trim();
@@ -137,26 +139,31 @@ export default function IncidentInfoModal({
       setUploadInviteError("Keine Einsatz-ID vorhanden.");
       return;
     }
+    let cancelled = false;
     const loadInvite = async () => {
       setUploadInviteLoading(true);
       setUploadInviteError("");
       try {
         const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/upload-invite`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ttlMinutes }),
         });
         const data = await response.json().catch(() => ({}));
+        if (cancelled) return;
         if (!response.ok || !data?.ok) {
           throw new Error(data?.error || "Upload-Link konnte nicht erzeugt werden.");
         }
         setUploadInvite(data);
       } catch (err) {
-        setUploadInviteError(err?.message || "Upload-Link konnte nicht erzeugt werden.");
+        if (!cancelled) setUploadInviteError(err?.message || "Upload-Link konnte nicht erzeugt werden.");
       } finally {
-        setUploadInviteLoading(false);
+        if (!cancelled) setUploadInviteLoading(false);
       }
     };
     loadInvite();
-  }, [uploadQrOpen, info?.humanId]);
+    return () => { cancelled = true; };
+  }, [uploadQrOpen, info?.humanId, ttlMinutes]);
 
   const normalizedPhone = useMemo(() => {
     const raw = String(smsPhone || "").trim();
@@ -598,7 +605,31 @@ type="button"
                 placeholder="+436601234567"
               />
             </label>
-            <p className="mb-2 text-xs text-gray-500">Link gültig 1 Stunde.</p>
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+              Gültigkeit
+              <select
+                value={ttlMinutes}
+                onChange={(e) => setTtlMinutes(Number(e.target.value))}
+                className="mt-1 w-full rounded border px-2 py-1"
+                disabled={uploadInviteLoading}
+              >
+                <option value={60}>1 Stunde</option>
+                <option value={120}>2 Stunden</option>
+                <option value={240}>4 Stunden</option>
+                <option value={480}>8 Stunden</option>
+                <option value={720}>12 Stunden</option>
+              </select>
+            </label>
+            {uploadInvite?.expiresAt && !uploadInviteLoading && (
+              <p className="mb-2 text-xs text-gray-500">
+                {(() => {
+                  const exp = new Date(uploadInvite.expiresAt);
+                  const remainMin = Math.max(0, Math.round((exp - Date.now()) / 60000));
+                  const timeStr = exp.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit", hour12: false });
+                  return `Link gültig bis ${timeStr} (ca. ${remainMin} Min.)`;
+                })()}
+              </p>
+            )}
             {uploadInviteLoading && <p className="text-sm text-gray-600">Lade Upload-Link…</p>}
             {uploadInviteError && <p className="rounded border border-red-200 bg-red-50 px-2 py-1 text-sm text-red-700">{uploadInviteError}</p>}
             {!uploadInviteLoading && !uploadInviteError && uploadInvite && (

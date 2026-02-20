@@ -10,7 +10,9 @@ import { User_requireAuth } from "../User_auth.mjs";
 
 const router = express.Router();
 
-const TOKEN_TTL_MS = 60 * 60 * 1000;
+const DEFAULT_TTL_MIN = 60;
+const MIN_TTL_MIN = 1;
+const MAX_TTL_MIN = 12 * 60; // 720
 const MAX_FILENAME_LENGTH = 120;
 const MAX_FILE_SIZE_MB = Number(process.env.INCIDENT_UPLOAD_MAX_FILE_SIZE_MB) || 20;
 const MAX_FILES_PER_REQUEST = Number(process.env.INCIDENT_UPLOAD_MAX_FILES_PER_REQUEST) || 10;
@@ -202,7 +204,17 @@ router.post("/api/incidents/:incidentId/upload-invite", User_requireAuth, async 
     if (!incidentId) {
       return res.status(400).json({ ok: false, error: "incident_id_invalid" });
     }
-    const expiresAt = Date.now() + TOKEN_TTL_MS;
+
+    const rawTtl = req.body?.ttlMinutes;
+    let ttlMinutes = DEFAULT_TTL_MIN;
+    if (rawTtl !== undefined && rawTtl !== null) {
+      const parsed = Number(rawTtl);
+      if (Number.isFinite(parsed)) {
+        ttlMinutes = Math.max(MIN_TTL_MIN, Math.min(MAX_TTL_MIN, Math.round(parsed)));
+      }
+    }
+
+    const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
     const token = encodeToken({ incidentId, exp: expiresAt });
     const baseUrl = getBaseUrl(req);
     if (!baseUrl) {
@@ -213,10 +225,10 @@ router.post("/api/incidents/:incidentId/upload-invite", User_requireAuth, async 
     await appendIncidentAudit({
       actionLabel: "incident_upload_invite_created",
       incidentId,
-      note: `incidentId=${incidentId}; expiresAt=${new Date(expiresAt).toISOString()}`,
+      note: `incidentId=${incidentId}; ttlMinutes=${ttlMinutes}; expiresAt=${new Date(expiresAt).toISOString()}`,
     }, req);
 
-    res.json({ ok: true, incidentId, expiresAt, uploadUrl });
+    res.json({ ok: true, incidentId, expiresAt, ttlMinutes, uploadUrl });
   } catch (err) {
     console.error("[incident-upload] invite failed", err);
     res.status(500).json({ ok: false, error: err?.message || String(err) });
