@@ -20,6 +20,7 @@ import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
+import createContactsRouter from "./routes/contacts.js";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow } from "./auditLog.mjs";
@@ -4300,3 +4301,4 @@ app.use("/api/admin/postgis", createAdminPostgisRoutes({ dataDir: DATA_DIR, serv
 // UI-Theme-Konfiguration (Farben, Watermark)
 import uiThemeRouter from "./routes/ui_theme.js";
 app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
+app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
