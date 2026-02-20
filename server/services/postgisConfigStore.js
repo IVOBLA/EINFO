@@ -6,27 +6,6 @@
 import fs from "fs/promises";
 import path from "path";
 
-const DEFAULT_GEO_KEYWORDS = [
-  "adresse", "straße", "strasse", "plz", "postleitzahl",
-  "ort", "gemeinde", "stadt",
-  "nächste", "naechste", "nähe",
-  "wieviele", "wie viele", "anzahl",
-  "wo ist", "wo sind", "wo befindet", "wo liegt",
-  "gibt es", "im umkreis", "im radius", "entfernung",
-  "koordinaten", "standort",
-  "gebäude", "gebaeude", "adressen",
-  "einsatzgebiet", "einsatzraum", "lage",
-  "schwerpunkt", "hotspot",
-];
-
-const DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS = [
-  "amenity:hospital",
-  "amenity:fire_station",
-  "amenity:police",
-  "amenity:pharmacy",
-  "power:substation",
-  "man_made:water_works",
-];
 
 const DEFAULT_AVAILABILITY = {
   okTtlMs: 300000,     // 5 min
@@ -122,4 +101,4 @@ export function sanitizeForFrontend(config) {
   return { ...rest, passwordSet: !!password };
 }
 
-export { DEFAULT_CONFIG, DEFAULT_GEO_KEYWORDS, DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS, DEFAULT_AVAILABILITY };
+export { DEFAULT_CONFIG, DEFAULT_AVAILABILITY };

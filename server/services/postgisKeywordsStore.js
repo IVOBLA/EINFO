@@ -18,7 +18,28 @@
  */
 
 import pg from "pg";
-import { DEFAULT_GEO_KEYWORDS, DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS } from "./postgisConfigStore.js";
+
+export const DEFAULT_GEO_KEYWORDS = [
+  "adresse", "straße", "strasse", "plz", "postleitzahl",
+  "ort", "gemeinde", "stadt",
+  "nächste", "naechste", "nähe",
+  "wieviele", "wie viele", "anzahl",
+  "wo ist", "wo sind", "wo befindet", "wo liegt",
+  "gibt es", "im umkreis", "im radius", "entfernung",
+  "koordinaten", "standort",
+  "gebäude", "gebaeude", "adressen",
+  "einsatzgebiet", "einsatzraum", "lage",
+  "schwerpunkt", "hotspot",
+];
+
+export const DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS = [
+  "amenity:hospital",
+  "amenity:fire_station",
+  "amenity:police",
+  "amenity:pharmacy",
+  "power:substation",
+  "man_made:water_works",
+];
 
 const { Pool } = pg;
 

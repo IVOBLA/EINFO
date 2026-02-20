@@ -12,12 +12,12 @@ import {
   loadConfig,
   saveConfig,
   sanitizeForFrontend,
-  DEFAULT_GEO_KEYWORDS,
-  DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS,
 } from "../services/postgisConfigStore.js";
 import {
   getKeywordsFromDb,
   saveKeywordsToDb,
+  DEFAULT_GEO_KEYWORDS,
+  DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS,
 } from "../services/postgisKeywordsStore.js";
 import {
   initLogger,
