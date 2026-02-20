@@ -12,6 +12,10 @@ function normalizeRoles(values) {
 }
 
 export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving, availableRoles = [] }) {
+  const sortedRoles = useMemo(
+    () => [...availableRoles].sort((a, b) => (b.label || b.id || "").localeCompare((a.label || a.id || ""), "de", { sensitivity: "base" })),
+    [availableRoles]
+  );
   const [form, setForm] = useState(() => ({
     display_name: initialValue?.display_name || "",
     role_function: initialValue?.role_function || "",
@@ -45,6 +49,13 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
     setForm((prev) => ({ ...prev, [key]: normalizeRoles(selected) }));
   };
 
+  const toggleAllRoles = (key, checked) => {
+    setForm((prev) => ({
+      ...prev,
+      [key]: checked ? sortedRoles.map((role) => role.id) : [],
+    }));
+  };
+
   return (
     <ContactModalShell title={heading} onClose={onClose}>
       <div className="space-y-3">
@@ -59,27 +70,47 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="text-sm flex flex-col gap-1">
-            <span>Unmaskierte Rollen</span>
+            <span className="flex items-center justify-between gap-2">
+              <span>Unmaskierte Rollen</span>
+              <span className="inline-flex items-center gap-1 text-xs">
+                <input
+                  type="checkbox"
+                  checked={sortedRoles.length > 0 && form.unmasked_roles.length === sortedRoles.length}
+                  onChange={(event) => toggleAllRoles("unmasked_roles", event.target.checked)}
+                />
+                alle
+              </span>
+            </span>
             <select
               multiple
               className="border rounded px-2 py-2 min-h-[90px]"
               value={form.unmasked_roles}
               onChange={(event) => updateRoleSelection("unmasked_roles", event)}
             >
-              {availableRoles.map((role) => (
+              {sortedRoles.map((role) => (
                 <option key={`unmasked-${role.id}`} value={role.id}>{role.label || role.id}</option>
               ))}
             </select>
           </label>
           <label className="text-sm flex flex-col gap-1">
-            <span>Maskierte Rollen</span>
+            <span className="flex items-center justify-between gap-2">
+              <span>Maskierte Rollen</span>
+              <span className="inline-flex items-center gap-1 text-xs">
+                <input
+                  type="checkbox"
+                  checked={sortedRoles.length > 0 && form.masked_roles.length === sortedRoles.length}
+                  onChange={(event) => toggleAllRoles("masked_roles", event.target.checked)}
+                />
+                alle
+              </span>
+            </span>
             <select
               multiple
               className="border rounded px-2 py-2 min-h-[90px]"
               value={form.masked_roles}
               onChange={(event) => updateRoleSelection("masked_roles", event)}
             >
-              {availableRoles.map((role) => (
+              {sortedRoles.map((role) => (
                 <option key={`masked-${role.id}`} value={role.id}>{role.label || role.id}</option>
               ))}
             </select>

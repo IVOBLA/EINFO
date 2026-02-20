@@ -243,7 +243,7 @@ export default function createContactsRouter({ dataDir }) {
     }
     try {
       const roleIds = getRoleIds(req);
-      if (!(await canManageContact(id, roleIds))) {
+      if (!isAdminRole(roleIds)) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
