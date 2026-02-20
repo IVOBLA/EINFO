@@ -243,33 +243,34 @@ router.get("/m/einsatz-upload", (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>EINFO Upload</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 0; background: #f3f4f6; color: #111827; }
-    .wrap { max-width: 560px; margin: 0 auto; padding: 16px; }
-    .card { background: white; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); padding: 16px; }
-    .btn { width: 100%; border: 0; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 600; margin-top: 10px; cursor: pointer; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { font-family: Arial, sans-serif; background: #f3f4f6; color: #111827; display: flex; flex-direction: column; }
+    .wrap { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; padding: 16px; }
+    .card { flex: 1; display: flex; flex-direction: column; background: white; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); padding: 24px; }
+    h2 { margin: 0 0 8px; font-size: clamp(18px, 5vw, 26px); }
+    .btn { flex: 1; width: 100%; border: 0; border-radius: 12px; font-size: clamp(20px, 5.5vw, 30px); font-weight: 700; margin-top: 14px; cursor: pointer; min-height: 80px; }
     .btn-primary { background: #047857; color: white; }
     .btn-secondary { background: #0ea5e9; color: white; }
-    .btn-neutral { background: #e5e7eb; color: #111827; }
-    .status { margin-top: 14px; min-height: 24px; font-size: 15px; }
-    .error { color: #b91c1c; background: #fee2e2; border-radius: 8px; padding: 10px; }
-    .ok { color: #065f46; background: #d1fae5; border-radius: 8px; padding: 10px; }
-    .hint { color: #6b7280; font-size: 13px; margin-top: 8px; }
+    .status { margin-top: 14px; font-size: clamp(15px, 4vw, 20px); }
+    .error { color: #b91c1c; background: #fee2e2; border-radius: 8px; padding: 12px; }
+    .ok { color: #065f46; background: #d1fae5; border-radius: 8px; padding: 12px; }
+    .hint { color: #6b7280; font-size: clamp(13px, 3.5vw, 17px); margin-top: 4px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
-      <h2 style="margin:0 0 8px">EINFO Upload${escapedIncidentId ? ` – Einsatz ${escapedIncidentId}` : ""}</h2>
+      <h2>EINFO Upload${escapedIncidentId ? ` – Einsatz ${escapedIncidentId}` : ""}</h2>
       <p class="hint">Fotos werden direkt nach Auswahl hochgeladen.</p>
       <div id="invalid" class="error" style="display:${tokenValid ? "none" : "block"};">Link abgelaufen/ungültig.</div>
-      <div id="ui" style="display:${tokenValid ? "block" : "none"};">
+      <div id="ui" style="display:${tokenValid ? "flex" : "none"};flex-direction:column;flex:1;">
         <input id="camera" type="file" accept="image/*" capture="environment" style="display:none" />
         <button id="cameraBtn" class="btn btn-primary" type="button">Fotos direkt aufnehmen</button>
 
         <input id="gallery" type="file" accept="image/*" multiple style="display:none" />
         <button id="galleryBtn" class="btn btn-secondary" type="button">Aus Galerie wählen</button>
 
-        <button id="moreBtn" class="btn btn-neutral" type="button" style="display:none">Weiteres Foto</button>
         <div id="status" class="status"></div>
       </div>
     </div>
@@ -281,7 +282,6 @@ router.get("/m/einsatz-upload", (req, res) => {
       const gallery = document.getElementById("gallery");
       const cameraBtn = document.getElementById("cameraBtn");
       const galleryBtn = document.getElementById("galleryBtn");
-      const moreBtn = document.getElementById("moreBtn");
       const statusEl = document.getElementById("status");
 
       function setStatus(text, kind) {
@@ -309,7 +309,6 @@ router.get("/m/einsatz-upload", (req, res) => {
               return;
             }
             setStatus("✅ Hochgeladen", "ok");
-            moreBtn.style.display = "block";
           } catch (_err) {
             setStatus("Upload fehlgeschlagen, erneut versuchen", "error");
             return;
@@ -319,7 +318,6 @@ router.get("/m/einsatz-upload", (req, res) => {
 
       cameraBtn.addEventListener("click", () => camera.click());
       galleryBtn.addEventListener("click", () => gallery.click());
-      moreBtn.addEventListener("click", () => camera.click());
 
       camera.addEventListener("change", () => {
         uploadFiles(camera.files);
