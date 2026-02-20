@@ -178,6 +178,7 @@ export function initContactsDb(dataDir) {
 
 export function resolveVisibilityForRoles(contact, roleIds) {
   const roles = new Set(normalizeRoleList(roleIds));
+  if (roles.has("ADMIN")) return "full";
   const unmasked = normalizeRoleList(contact?.unmasked_roles);
   const masked = normalizeRoleList(contact?.masked_roles);
   for (const role of unmasked) {
@@ -318,19 +319,21 @@ async function replaceChannels(client, contactId, channels) {
   }
 }
 
-export async function createContact(input) {
+export async function createContact(input, { creatorRoleIds = [] } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
 
+  const creatorRoles = normalizeRoleList(creatorRoleIds);
+  const requestedUnmaskedRoles = Array.isArray(input?.unmasked_roles) ? input.unmasked_roles : [];
   const payload = {
     display_name: displayName,
     role_function: String(input?.role_function ?? "").trim() || null,
     organization: String(input?.organization ?? "").trim() || null,
     notes: String(input?.notes ?? "").trim() || null,
     is_active: input?.is_active !== false,
-    unmasked_roles: normalizeRoleList(input?.unmasked_roles),
+    unmasked_roles: normalizeRoleList([...requestedUnmaskedRoles, ...creatorRoles]),
     masked_roles: normalizeRoleList(input?.masked_roles),
     channels: normalizeChannelInput(input?.channels),
   };

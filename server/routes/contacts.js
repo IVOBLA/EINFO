@@ -23,7 +23,6 @@ const CONTACTS_AUDIT_HEADERS = [
   "detail",
 ];
 
-const WRITER_ROLES = new Set(["ADMIN", "LTSTB", "LTSTBSTV"]);
 
 function normalizeRoleId(raw) {
   if (!raw) return "";
@@ -45,9 +44,15 @@ function getRoleIds(req) {
   return [...roles];
 }
 
-function canWrite(req) {
-  const roleIds = getRoleIds(req);
-  return roleIds.some((roleId) => WRITER_ROLES.has(roleId));
+function isAdminRole(roleIds = []) {
+  return roleIds.includes("ADMIN");
+}
+
+async function canManageContact(id, roleIds) {
+  if (!id) return false;
+  if (isAdminRole(roleIds)) return true;
+  const contact = await getContactById(id, { roleIds });
+  return contact?.visibility === "full";
 }
 
 async function appendContactsAudit(req, payload) {
@@ -136,12 +141,9 @@ export default function createContactsRouter({ dataDir }) {
   });
 
   router.post("/", async (req, res) => {
-    if (!canWrite(req)) {
-      res.status(403).json({ error: "forbidden" });
-      return;
-    }
     try {
-      const id = await createContact(req.body || {});
+      const roleIds = getRoleIds(req);
+      const id = await createContact(req.body || {}, { creatorRoleIds: roleIds });
       await appendContactsAudit(req, {
         action: "create",
         contact_id: id,
@@ -162,16 +164,17 @@ export default function createContactsRouter({ dataDir }) {
   });
 
   router.post("/:id", async (req, res) => {
-    if (!canWrite(req)) {
-      res.status(403).json({ error: "forbidden" });
-      return;
-    }
     const id = parseId(req.params.id);
     if (!id) {
       res.status(400).json({ error: "invalid_id" });
       return;
     }
     try {
+      const roleIds = getRoleIds(req);
+      if (!(await canManageContact(id, roleIds))) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
       const updated = await updateContact(id, req.body || {});
       if (!updated) {
         res.status(404).json({ error: "not_found" });
@@ -198,10 +201,6 @@ export default function createContactsRouter({ dataDir }) {
   });
 
   router.post("/:id/active", async (req, res) => {
-    if (!canWrite(req)) {
-      res.status(403).json({ error: "forbidden" });
-      return;
-    }
     const id = parseId(req.params.id);
     if (!id) {
       res.status(400).json({ error: "invalid_id" });
@@ -209,6 +208,11 @@ export default function createContactsRouter({ dataDir }) {
     }
     const isActive = req.body?.is_active !== false;
     try {
+      const roleIds = getRoleIds(req);
+      if (!(await canManageContact(id, roleIds))) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
       const changed = await setContactActive(id, isActive);
       if (!changed) {
         res.status(404).json({ error: "not_found" });
@@ -232,16 +236,17 @@ export default function createContactsRouter({ dataDir }) {
   });
 
   router.delete("/:id", async (req, res) => {
-    if (!canWrite(req)) {
-      res.status(403).json({ error: "forbidden" });
-      return;
-    }
     const id = parseId(req.params.id);
     if (!id) {
       res.status(400).json({ error: "invalid_id" });
       return;
     }
     try {
+      const roleIds = getRoleIds(req);
+      if (!(await canManageContact(id, roleIds))) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
       const deleted = await deleteContact(id);
       if (!deleted) {
         res.status(404).json({ error: "not_found" });

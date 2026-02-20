@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
-import { hasRole } from "../auth/roleUtils.js";
 import {
   contactsCreate,
   contactsDelete,
@@ -11,19 +10,26 @@ import {
 } from "../api";
 import ContactViewModal from "../components/contacts/ContactViewModal.jsx";
 import ContactEditorModal from "../components/contacts/ContactEditorModal.jsx";
+import { User_getRoles } from "../utils/User_auth.js";
 
-const WRITER_ROLES = ["ADMIN", "LTSTB", "LTSTBSTV"];
+function normalizeRoleId(raw) {
+  if (!raw) return "";
+  if (typeof raw === "string") return raw.trim().toUpperCase();
+  const id = raw?.id ?? raw?.role;
+  return typeof id === "string" ? id.trim().toUpperCase() : "";
+}
 
-function userCanWrite(user) {
-  const currentRoles = [];
-  if (user?.role) currentRoles.push(String(user.role).toUpperCase());
+function extractRoleIds(user) {
+  const roleIds = new Set();
+  const primary = normalizeRoleId(user?.role);
+  if (primary) roleIds.add(primary);
   if (Array.isArray(user?.roles)) {
-    for (const role of user.roles) {
-      const roleId = typeof role === "string" ? role : role?.id;
-      if (roleId) currentRoles.push(String(roleId).toUpperCase());
+    for (const entry of user.roles) {
+      const roleId = normalizeRoleId(entry);
+      if (roleId) roleIds.add(roleId);
     }
   }
-  return currentRoles.some((roleId) => WRITER_ROLES.includes(roleId)) || WRITER_ROLES.some((roleId) => hasRole(roleId));
+  return [...roleIds];
 }
 
 export default function User_Contacts() {
@@ -37,8 +43,11 @@ export default function User_Contacts() {
   const [editItem, setEditItem] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [availableRoles, setAvailableRoles] = useState([]);
 
-  const canWrite = useMemo(() => userCanWrite(user), [user]);
+  const roleIds = useMemo(() => extractRoleIds(user), [user]);
+  const isAdmin = useMemo(() => roleIds.includes("ADMIN"), [roleIds]);
+  const canCreate = roleIds.length > 0;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,6 +66,26 @@ export default function User_Contacts() {
     load().catch(() => {});
   }, [load]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await User_getRoles();
+        if (cancelled) return;
+        const roles = Array.isArray(response?.roles) ? response.roles : [];
+        setAvailableRoles(roles.map((entry) => ({
+          id: normalizeRoleId(entry),
+          label: typeof entry?.label === "string" && entry.label.trim() ? entry.label.trim() : normalizeRoleId(entry),
+        })).filter((entry) => entry.id));
+      } catch {
+        if (!cancelled) setAvailableRoles([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="p-3 md:p-4 h-full flex flex-col w-full watermark-layer">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -71,7 +100,7 @@ export default function User_Contacts() {
           />
           <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Nur aktiv</label>
           <button type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
-          {canWrite && <button type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
+          {canCreate && <button type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
         </div>
       </div>
 
@@ -110,7 +139,7 @@ export default function User_Contacts() {
                         const detail = await contactsDetail(item.id);
                         setViewItem(detail?.item || null);
                       }}>Ansehen</button>
-                      {canWrite && (
+                      {(isAdmin || item.visibility === "full") && (
                         <>
                           <button type="button" className="px-2 py-1 rounded border" onClick={async () => {
                             const detail = await contactsDetail(item.id);
@@ -137,11 +166,12 @@ export default function User_Contacts() {
       </div>
 
       {viewItem && <ContactViewModal contact={viewItem} onClose={() => setViewItem(null)} />}
-      {createOpen && canWrite && (
+      {createOpen && canCreate && (
         <ContactEditorModal
           mode="create"
           onClose={() => setCreateOpen(false)}
           saving={saving}
+          availableRoles={availableRoles}
           onSubmit={async (payload) => {
             setSaving(true);
             try {
@@ -154,12 +184,13 @@ export default function User_Contacts() {
           }}
         />
       )}
-      {editItem && canWrite && (
+      {editItem && (isAdmin || editItem.visibility === "full") && (
         <ContactEditorModal
           mode="edit"
           initialValue={editItem}
           onClose={() => setEditItem(null)}
           saving={saving}
+          availableRoles={availableRoles}
           onSubmit={async (payload) => {
             setSaving(true);
             try {
