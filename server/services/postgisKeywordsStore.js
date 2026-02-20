@@ -18,6 +18,7 @@
  */
 
 import pg from "pg";
+import { DEFAULT_GEO_KEYWORDS, DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS } from "./postgisConfigStore.js";
 
 const { Pool } = pg;
 
@@ -128,8 +129,20 @@ export async function getKeywordsFromDb(config) {
   try {
     await ensureTable(client);
     const [geoKeywords, criticalInfraCategoryNorms] = await Promise.all([
-      _getKey(client, "geoKeywords"),
-      _getKey(client, "criticalInfraCategoryNorms"),
+      _getKey(client, "geoKeywords").then(async (val) => {
+        if (val === null) {
+          await _setKey(client, "geoKeywords", DEFAULT_GEO_KEYWORDS);
+          return DEFAULT_GEO_KEYWORDS;
+        }
+        return val;
+      }),
+      _getKey(client, "criticalInfraCategoryNorms").then(async (val) => {
+        if (val === null) {
+          await _setKey(client, "criticalInfraCategoryNorms", DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS);
+          return DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS;
+        }
+        return val;
+      }),
     ]);
     return { geoKeywords, criticalInfraCategoryNorms };
   } finally {
