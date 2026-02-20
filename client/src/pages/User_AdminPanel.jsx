@@ -187,6 +187,20 @@ export default function User_AdminPanel() {
   const [pgMsg, setPgMsg] = useState("");
   const [pgErr, setPgErr] = useState("");
 
+  // PostGIS Tabellen-Verwaltung (CRUD)
+  const [pgTableList, setPgTableList] = useState([]);
+  const [pgSelectedTable, setPgSelectedTable] = useState("");
+  const [pgTableColumns, setPgTableColumns] = useState([]);
+  const [pgTableRows, setPgTableRows] = useState([]);
+  const [pgTableLoading, setPgTableLoading] = useState(false);
+  const [pgTableErr, setPgTableErr] = useState("");
+  const [pgTableMsg, setPgTableMsg] = useState("");
+  const [pgTableEditMap, setPgTableEditMap] = useState({});
+  const [pgTableNewRow, setPgTableNewRow] = useState(null);
+  const [pgTableSavingIdx, setPgTableSavingIdx] = useState(null);
+  const [pgTableDeletingIdx, setPgTableDeletingIdx] = useState(null);
+  const [pgTableSavingNew, setPgTableSavingNew] = useState(false);
+
   // ---- capabilities ↔ apps Konvertierung ----
   const parseCapToken = (t) => {
     if (!t) return null;
@@ -1045,6 +1059,121 @@ export default function User_AdminPanel() {
     return new Date(ts).toLocaleString("de-AT", { hour12: false });
   };
   const editingApiSchedule = !!apiScheduleDraft.id;
+
+  // ---- PostGIS Tabellen-Verwaltung (CRUD) Handlers ----
+  const pgLoadTablesForCrud = async () => {
+    setPgTableErr(""); setPgTableMsg("");
+    try {
+      const res = await fetch("/api/admin/postgis/tables", { credentials: "include" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Fehler beim Laden der Tabellen");
+      setPgTableList(data.tables || []);
+    } catch (ex) { setPgTableErr(ex.message); }
+  };
+
+  const pgLoadTableData = async (tableName) => {
+    if (!tableName) return;
+    setPgTableLoading(true); setPgTableErr(""); setPgTableMsg("");
+    setPgTableRows([]); setPgTableColumns([]);
+    setPgTableEditMap({}); setPgTableNewRow(null);
+    try {
+      const [rowsRes, colsRes] = await Promise.all([
+        fetch(`/api/admin/postgis/table/${encodeURIComponent(tableName)}/rows`, { credentials: "include" }),
+        fetch(`/api/admin/postgis/table/${encodeURIComponent(tableName)}/columns`, { credentials: "include" }),
+      ]);
+      const [rowsData, colsData] = await Promise.all([rowsRes.json(), colsRes.json()]);
+      if (!rowsData.ok) throw new Error(rowsData.error || "Fehler beim Laden der Zeilen");
+      if (!colsData.ok) throw new Error(colsData.error || "Fehler beim Laden der Spalten");
+      setPgTableColumns(colsData.columns);
+      setPgTableRows(rowsData.rows);
+      const editMap = {};
+      (rowsData.rows || []).forEach((row, idx) => { editMap[idx] = { ...row }; });
+      setPgTableEditMap(editMap);
+    } catch (ex) { setPgTableErr(ex.message); }
+    finally { setPgTableLoading(false); }
+  };
+
+  const pgSaveRow = async (rowIdx) => {
+    const draft = pgTableEditMap[rowIdx];
+    if (!draft) return;
+    const pkValues = {};
+    pgTableColumns.filter((c) => c.isPrimaryKey).forEach((c) => {
+      pkValues[c.name] = pgTableRows[rowIdx][c.name];
+    });
+    if (Object.keys(pkValues).length === 0) {
+      setPgTableErr("Keine Primary Keys – Update nicht möglich.");
+      return;
+    }
+    setPgTableSavingIdx(rowIdx); setPgTableErr(""); setPgTableMsg("");
+    try {
+      const res = await fetch(`/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`, {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pk: pkValues, data: draft }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Update fehlgeschlagen");
+      const updatedRows = [...pgTableRows];
+      updatedRows[rowIdx] = data.row || draft;
+      setPgTableRows(updatedRows);
+      setPgTableEditMap((prev) => ({ ...prev, [rowIdx]: data.row || draft }));
+      setPgTableMsg(`Zeile ${rowIdx + 1} gespeichert.`);
+      setTimeout(() => setPgTableMsg(""), 3000);
+    } catch (ex) { setPgTableErr(ex.message); }
+    finally { setPgTableSavingIdx(null); }
+  };
+
+  const pgDeleteRow = async (rowIdx) => {
+    const row = pgTableRows[rowIdx];
+    if (!row) return;
+    const pkValues = {};
+    pgTableColumns.filter((c) => c.isPrimaryKey).forEach((c) => {
+      pkValues[c.name] = row[c.name];
+    });
+    if (Object.keys(pkValues).length === 0) {
+      setPgTableErr("Keine Primary Keys – Löschen nicht möglich.");
+      return;
+    }
+    setPgTableDeletingIdx(rowIdx); setPgTableErr(""); setPgTableMsg("");
+    try {
+      const res = await fetch(`/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`, {
+        method: "DELETE", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pkValues),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Löschen fehlgeschlagen");
+      const updatedRows = pgTableRows.filter((_, i) => i !== rowIdx);
+      const newEditMap = {};
+      updatedRows.forEach((_, i) => { newEditMap[i] = pgTableEditMap[i >= rowIdx ? i + 1 : i]; });
+      setPgTableRows(updatedRows);
+      setPgTableEditMap(newEditMap);
+      setPgTableMsg("Zeile gelöscht.");
+      setTimeout(() => setPgTableMsg(""), 3000);
+    } catch (ex) { setPgTableErr(ex.message); }
+    finally { setPgTableDeletingIdx(null); }
+  };
+
+  const pgInsertNewRow = async () => {
+    if (!pgTableNewRow) return;
+    setPgTableSavingNew(true); setPgTableErr(""); setPgTableMsg("");
+    try {
+      const res = await fetch(`/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pgTableNewRow),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Anlegen fehlgeschlagen");
+      const newRows = [...pgTableRows, data.row];
+      setPgTableRows(newRows);
+      setPgTableEditMap((prev) => ({ ...prev, [newRows.length - 1]: data.row }));
+      setPgTableNewRow(null);
+      setPgTableMsg("Eintrag angelegt.");
+      setTimeout(() => setPgTableMsg(""), 3000);
+    } catch (ex) { setPgTableErr(ex.message); }
+    finally { setPgTableSavingNew(false); }
+  };
 
   return (
     <div className="p-4 space-y-6">
@@ -2956,6 +3085,170 @@ export default function User_AdminPanel() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+          </fieldset>
+
+          {/* Tabellen-Verwaltung (CRUD) */}
+          <fieldset className="border rounded p-3 space-y-3">
+            <legend className="text-xs font-semibold text-gray-500 px-1">Tabellen-Verwaltung (CRUD)</legend>
+
+            {/* Table selector */}
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                className="border rounded px-2 py-1 text-sm"
+                value={pgSelectedTable}
+                onChange={async (e) => {
+                  const t = e.target.value;
+                  setPgSelectedTable(t);
+                  if (t) await pgLoadTableData(t);
+                  else { setPgTableRows([]); setPgTableColumns([]); setPgTableEditMap({}); setPgTableNewRow(null); }
+                }}
+              >
+                <option value="">-- Tabelle wählen --</option>
+                {pgTableList.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
+                onClick={pgLoadTablesForCrud}
+              >
+                Tabellen laden
+              </button>
+              {pgSelectedTable && (
+                <button
+                  type="button"
+                  className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
+                  onClick={() => pgLoadTableData(pgSelectedTable)}
+                >
+                  Neu laden
+                </button>
+              )}
+            </div>
+
+            {pgTableErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1 text-xs">{pgTableErr}</div>}
+            {pgTableMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1 text-xs">{pgTableMsg}</div>}
+            {pgTableLoading && <div className="text-gray-500 text-xs">Lade Tabellendaten…</div>}
+
+            {pgSelectedTable && !pgTableLoading && pgTableColumns.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gray-100">
+                      {pgTableColumns.map((col) => (
+                        <th key={col.name} className="px-2 py-1 text-left border font-semibold whitespace-nowrap text-gray-700">
+                          {col.name}
+                          {col.isPrimaryKey && (
+                            <span className="ml-1 text-yellow-600 text-xs" title="Primary Key">PK</span>
+                          )}
+                          <span className="ml-1 text-gray-400 font-normal text-xs">{col.udtName || col.dataType}</span>
+                        </th>
+                      ))}
+                      <th className="px-2 py-1 border bg-gray-100 whitespace-nowrap">Aktionen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pgTableRows.map((row, rowIdx) => {
+                      const draft = pgTableEditMap[rowIdx] || {};
+                      const isSaving = pgTableSavingIdx === rowIdx;
+                      const isDeleting = pgTableDeletingIdx === rowIdx;
+                      return (
+                        <tr key={rowIdx} className={rowIdx % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                          {pgTableColumns.map((col) => (
+                            <td key={col.name} className="px-1 py-0.5 border">
+                              <input
+                                type="text"
+                                className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px]"
+                                value={draft[col.name] != null ? String(draft[col.name]) : ""}
+                                disabled={isSaving || isDeleting}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPgTableEditMap((prev) => ({
+                                    ...prev,
+                                    [rowIdx]: { ...prev[rowIdx], [col.name]: val },
+                                  }));
+                                }}
+                              />
+                            </td>
+                          ))}
+                          <td className="px-1 py-0.5 border whitespace-nowrap">
+                            <button
+                              type="button"
+                              disabled={isSaving || isDeleting}
+                              className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs mr-1 disabled:opacity-50"
+                              onClick={() => pgSaveRow(rowIdx)}
+                            >
+                              {isSaving ? "…" : "Speichern"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving || isDeleting}
+                              className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs disabled:opacity-50"
+                              onClick={() => pgDeleteRow(rowIdx)}
+                            >
+                              {isDeleting ? "…" : "Löschen"}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {/* New row for inserting */}
+                    {pgTableNewRow && (
+                      <tr className="bg-yellow-50">
+                        {pgTableColumns.map((col) => (
+                          <td key={col.name} className="px-1 py-0.5 border">
+                            <input
+                              type="text"
+                              className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px] bg-yellow-50"
+                              value={pgTableNewRow[col.name] ?? ""}
+                              placeholder={col.isPrimaryKey ? `${col.name} (PK)` : col.name}
+                              disabled={pgTableSavingNew}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setPgTableNewRow((prev) => ({ ...prev, [col.name]: val }));
+                              }}
+                            />
+                          </td>
+                        ))}
+                        <td className="px-1 py-0.5 border whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={pgTableSavingNew}
+                            className="px-2 py-0.5 rounded bg-green-600 hover:bg-green-700 text-white text-xs mr-1 disabled:opacity-50"
+                            onClick={pgInsertNewRow}
+                          >
+                            {pgTableSavingNew ? "…" : "Anlegen"}
+                          </button>
+                          <button
+                            type="button"
+                            className="px-2 py-0.5 rounded bg-gray-400 hover:bg-gray-500 text-white text-xs"
+                            onClick={() => setPgTableNewRow(null)}
+                          >
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+
+                {!pgTableNewRow && (
+                  <button
+                    type="button"
+                    className="mt-2 px-3 py-1 rounded bg-green-50 hover:bg-green-100 text-green-800 text-xs border border-green-300"
+                    onClick={() => {
+                      const newRow = {};
+                      pgTableColumns.forEach((col) => { newRow[col.name] = ""; });
+                      setPgTableNewRow(newRow);
+                    }}
+                  >
+                    + Neuen Eintrag anlegen
+                  </button>
+                )}
+                <div className="text-xs text-gray-400 mt-1">{pgTableRows.length} Zeile(n)</div>
               </div>
             )}
           </fieldset>
