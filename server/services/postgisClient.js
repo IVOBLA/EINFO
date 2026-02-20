@@ -175,3 +175,215 @@ export function destroyPool() {
     currentConfigHash = "";
   }
 }
+
+/**
+ * List all user tables in the configured schema.
+ */
+export async function listTables(config) {
+  const schema = config.schema || "public";
+  const pool = getPool(config);
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `SELECT table_name
+       FROM information_schema.tables
+       WHERE table_schema = $1
+         AND table_type = 'BASE TABLE'
+       ORDER BY table_name`,
+      [schema]
+    );
+    return result.rows.map((r) => r.table_name);
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Get column definitions for a table (name, dataType, udtName, isNullable, isPrimaryKey).
+ */
+export async function getTableColumns(config, tableName) {
+  const schema = config.schema || "public";
+  const pool = getPool(config);
+  const client = await pool.connect();
+  try {
+    const colResult = await client.query(
+      `SELECT column_name, data_type, udt_name, is_nullable, column_default
+       FROM information_schema.columns
+       WHERE table_schema = $1 AND table_name = $2
+       ORDER BY ordinal_position`,
+      [schema, tableName]
+    );
+    const pkResult = await client.query(
+      `SELECT kcu.column_name
+       FROM information_schema.table_constraints tc
+       JOIN information_schema.key_column_usage kcu
+         ON tc.constraint_name = kcu.constraint_name
+         AND tc.table_schema = kcu.table_schema
+       WHERE tc.constraint_type = 'PRIMARY KEY'
+         AND tc.table_schema = $1
+         AND tc.table_name = $2`,
+      [schema, tableName]
+    );
+    const pkCols = new Set(pkResult.rows.map((r) => r.column_name));
+    return colResult.rows.map((r) => ({
+      name: r.column_name,
+      dataType: r.data_type,
+      udtName: r.udt_name,
+      isNullable: r.is_nullable === "YES",
+      columnDefault: r.column_default,
+      isPrimaryKey: pkCols.has(r.column_name),
+    }));
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Get rows from a table, converting geometry/geography columns to WKT.
+ */
+export async function getTableRows(config, tableName, limit) {
+  const schema = config.schema || "public";
+  const maxRows = limit || Number(config.maxRows) || 200;
+  const pool = getPool(config);
+  const client = await pool.connect();
+  const schemaEsc = escapeIdent(schema);
+  const tableEsc = escapeIdent(tableName);
+  try {
+    const colResult = await client.query(
+      `SELECT column_name, udt_name
+       FROM information_schema.columns
+       WHERE table_schema = $1 AND table_name = $2
+       ORDER BY ordinal_position`,
+      [schema, tableName]
+    );
+    const cols = colResult.rows;
+    const selectParts = cols.map((c) => {
+      if (c.udt_name === "geometry" || c.udt_name === "geography") {
+        return `ST_AsText(${escapeIdent(c.column_name)}) AS ${escapeIdent(c.column_name)}`;
+      }
+      return escapeIdent(c.column_name);
+    });
+    const sql = `SELECT ${selectParts.join(", ")} FROM ${schemaEsc}.${tableEsc} LIMIT ${maxRows}`;
+    const result = await client.query(sql);
+    return {
+      columns: cols.map((c) => c.column_name),
+      rows: result.rows,
+      rowCount: result.rows.length,
+    };
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Insert a row into a table. Geometry columns are wrapped with ST_GeomFromText.
+ */
+export async function insertRow(config, tableName, rowData) {
+  const schema = config.schema || "public";
+  const pool = getPool(config);
+  const client = await pool.connect();
+  const schemaEsc = escapeIdent(schema);
+  const tableEsc = escapeIdent(tableName);
+  try {
+    const colResult = await client.query(
+      `SELECT column_name, udt_name
+       FROM information_schema.columns
+       WHERE table_schema = $1 AND table_name = $2
+       ORDER BY ordinal_position`,
+      [schema, tableName]
+    );
+    const geoColumns = new Set(
+      colResult.rows
+        .filter((c) => c.udt_name === "geometry" || c.udt_name === "geography")
+        .map((c) => c.column_name)
+    );
+    const keys = Object.keys(rowData).filter(
+      (k) => rowData[k] != null && rowData[k] !== ""
+    );
+    if (keys.length === 0) throw new Error("Keine Daten zum Einfügen.");
+    const params = [];
+    const valueParts = keys.map((k) => {
+      if (geoColumns.has(k) && rowData[k]) {
+        params.push(rowData[k]);
+        return `ST_GeomFromText($${params.length})`;
+      }
+      params.push(rowData[k]);
+      return `$${params.length}`;
+    });
+    const sql = `INSERT INTO ${schemaEsc}.${tableEsc} (${keys.map(escapeIdent).join(", ")}) VALUES (${valueParts.join(", ")}) RETURNING *`;
+    const result = await client.query(sql, params);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Update a row in a table identified by pkValues. Geometry columns are wrapped with ST_GeomFromText.
+ */
+export async function updateRow(config, tableName, pkValues, rowData) {
+  const schema = config.schema || "public";
+  const pool = getPool(config);
+  const client = await pool.connect();
+  const schemaEsc = escapeIdent(schema);
+  const tableEsc = escapeIdent(tableName);
+  try {
+    const colResult = await client.query(
+      `SELECT column_name, udt_name
+       FROM information_schema.columns
+       WHERE table_schema = $1 AND table_name = $2
+       ORDER BY ordinal_position`,
+      [schema, tableName]
+    );
+    const geoColumns = new Set(
+      colResult.rows
+        .filter((c) => c.udt_name === "geometry" || c.udt_name === "geography")
+        .map((c) => c.column_name)
+    );
+    const pkSet = new Set(Object.keys(pkValues));
+    const params = [];
+    const setClauses = Object.entries(rowData)
+      .filter(([k]) => !pkSet.has(k))
+      .map(([k, v]) => {
+        if (geoColumns.has(k) && v) {
+          params.push(v);
+          return `${escapeIdent(k)} = ST_GeomFromText($${params.length})`;
+        }
+        params.push(v === "" ? null : v);
+        return `${escapeIdent(k)} = $${params.length}`;
+      });
+    if (setClauses.length === 0) throw new Error("Keine Felder zum Aktualisieren.");
+    const whereClauses = Object.entries(pkValues).map(([k, v]) => {
+      params.push(v);
+      return `${escapeIdent(k)} = $${params.length}`;
+    });
+    const sql = `UPDATE ${schemaEsc}.${tableEsc} SET ${setClauses.join(", ")} WHERE ${whereClauses.join(" AND ")} RETURNING *`;
+    const result = await client.query(sql, params);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Delete a row from a table identified by pkValues.
+ */
+export async function deleteRow(config, tableName, pkValues) {
+  const schema = config.schema || "public";
+  const pool = getPool(config);
+  const client = await pool.connect();
+  const schemaEsc = escapeIdent(schema);
+  const tableEsc = escapeIdent(tableName);
+  try {
+    const params = [];
+    const whereClauses = Object.entries(pkValues).map(([k, v]) => {
+      params.push(v);
+      return `${escapeIdent(k)} = $${params.length}`;
+    });
+    const sql = `DELETE FROM ${schemaEsc}.${tableEsc} WHERE ${whereClauses.join(" AND ")}`;
+    const result = await client.query(sql, params);
+    return { deleted: result.rowCount };
+  } finally {
+    client.release();
+  }
+}

@@ -22,6 +22,12 @@ import {
 import {
   testConnection,
   executeQuery,
+  listTables,
+  getTableColumns,
+  getTableRows,
+  insertRow,
+  updateRow,
+  deleteRow,
 } from "../services/postgisClient.js";
 
 export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
@@ -301,6 +307,111 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       res.json({ ok: true, logs: result });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ GET /tables ------
+  // List all user tables in the configured schema.
+  router.get("/tables", User_requireAdmin, async (_req, res) => {
+    try {
+      const config = await loadConfig();
+      const tables = await listTables(config);
+      res.json({ ok: true, tables });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ GET /table/:tableName/columns ------
+  router.get("/table/:tableName/columns", User_requireAdmin, async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const { tableName } = req.params;
+      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+        return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
+      }
+      const columns = await getTableColumns(config, tableName);
+      res.json({ ok: true, columns });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ GET /table/:tableName/rows ------
+  router.get("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const { tableName } = req.params;
+      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+        return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
+      }
+      const limit = Number(req.query.limit) || undefined;
+      const result = await getTableRows(config, tableName, limit);
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ POST /table/:tableName/rows ------
+  // Insert a new row into a table.
+  router.post("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const { tableName } = req.params;
+      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+        return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
+      }
+      const rowData = req.body || {};
+      const row = await insertRow(config, tableName, rowData);
+      res.json({ ok: true, row });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ PUT /table/:tableName/rows ------
+  // Update a row identified by primary key values.
+  // Body: { pk: { col: value, ... }, data: { col: value, ... } }
+  router.put("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const { tableName } = req.params;
+      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+        return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
+      }
+      const { pk, data } = req.body || {};
+      if (!pk || typeof pk !== "object") {
+        return res.status(400).json({ ok: false, error: "pk (Primary Key Objekt) erforderlich." });
+      }
+      if (!data || typeof data !== "object") {
+        return res.status(400).json({ ok: false, error: "data (Zeilendaten) erforderlich." });
+      }
+      const row = await updateRow(config, tableName, pk, data);
+      res.json({ ok: true, row });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ------ DELETE /table/:tableName/rows ------
+  // Delete a row identified by primary key values.
+  // Body: { col: value, ... } (the PK values)
+  router.delete("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const { tableName } = req.params;
+      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+        return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
+      }
+      const pkValues = req.body || {};
+      if (Object.keys(pkValues).length === 0) {
+        return res.status(400).json({ ok: false, error: "Primary Key Werte erforderlich." });
+      }
+      const result = await deleteRow(config, tableName, pkValues);
+      res.json({ ok: true, deleted: result.deleted });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
     }
   });
 
