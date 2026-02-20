@@ -1,22 +1,25 @@
 import React, { useMemo, useState } from "react";
 import ContactModalShell from "./ContactModalShell.jsx";
 
-function splitRoles(value) {
-  return String(value || "")
-    .split(",")
-    .map((entry) => entry.trim().toUpperCase())
-    .filter(Boolean);
+function normalizeRoles(values) {
+  if (!Array.isArray(values)) return [];
+  const unique = new Set();
+  for (const entry of values) {
+    const roleId = String(entry ?? "").trim().toUpperCase();
+    if (roleId) unique.add(roleId);
+  }
+  return [...unique];
 }
 
-export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving }) {
+export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving, availableRoles = [] }) {
   const [form, setForm] = useState(() => ({
     display_name: initialValue?.display_name || "",
     role_function: initialValue?.role_function || "",
     organization: initialValue?.organization || "",
     notes: initialValue?.notes || "",
     is_active: initialValue?.is_active !== false,
-    unmasked_roles: Array.isArray(initialValue?.unmasked_roles) ? initialValue.unmasked_roles.join(", ") : "",
-    masked_roles: Array.isArray(initialValue?.masked_roles) ? initialValue.masked_roles.join(", ") : "",
+    unmasked_roles: normalizeRoles(initialValue?.unmasked_roles),
+    masked_roles: normalizeRoles(initialValue?.masked_roles),
     channels: Array.isArray(initialValue?.channels) && initialValue.channels.length
       ? initialValue.channels.map((channel) => ({
         type: channel.type || "phone",
@@ -37,6 +40,11 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
     }));
   };
 
+  const updateRoleSelection = (key, event) => {
+    const selected = Array.from(event.target.selectedOptions).map((option) => option.value);
+    setForm((prev) => ({ ...prev, [key]: normalizeRoles(selected) }));
+  };
+
   return (
     <ContactModalShell title={heading} onClose={onClose}>
       <div className="space-y-3">
@@ -50,8 +58,32 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
         <textarea className="border rounded px-3 py-2 w-full min-h-[90px]" placeholder="Notizen" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <input className="border rounded px-3 py-2" placeholder="Unmaskierte Rollen (z. B. ADMIN,LTSTB)" value={form.unmasked_roles} onChange={(e) => setForm((p) => ({ ...p, unmasked_roles: e.target.value }))} />
-          <input className="border rounded px-3 py-2" placeholder="Maskierte Rollen (z. B. S1,S2)" value={form.masked_roles} onChange={(e) => setForm((p) => ({ ...p, masked_roles: e.target.value }))} />
+          <label className="text-sm flex flex-col gap-1">
+            <span>Unmaskierte Rollen</span>
+            <select
+              multiple
+              className="border rounded px-2 py-2 min-h-[90px]"
+              value={form.unmasked_roles}
+              onChange={(event) => updateRoleSelection("unmasked_roles", event)}
+            >
+              {availableRoles.map((role) => (
+                <option key={`unmasked-${role.id}`} value={role.id}>{role.label || role.id}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm flex flex-col gap-1">
+            <span>Maskierte Rollen</span>
+            <select
+              multiple
+              className="border rounded px-2 py-2 min-h-[90px]"
+              value={form.masked_roles}
+              onChange={(event) => updateRoleSelection("masked_roles", event)}
+            >
+              {availableRoles.map((role) => (
+                <option key={`masked-${role.id}`} value={role.id}>{role.label || role.id}</option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="space-y-2">
@@ -82,8 +114,8 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
                 organization: form.organization,
                 notes: form.notes,
                 is_active: form.is_active,
-                unmasked_roles: splitRoles(form.unmasked_roles),
-                masked_roles: splitRoles(form.masked_roles),
+                unmasked_roles: form.unmasked_roles,
+                masked_roles: form.masked_roles,
                 channels: form.channels,
               });
             }}
