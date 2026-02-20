@@ -213,10 +213,12 @@ export async function fetchLlmActionHistory({ limit = 100, offset = 0, category 
 }
 
 
-export async function contactsList({ q = "", activeOnly = true } = {}) {
+export async function contactsList({ q = "", activeOnly = true, filterFunction = "", filterOrganization = "" } = {}) {
   const qs = new URLSearchParams();
   if (q) qs.set("q", q);
   qs.set("activeOnly", activeOnly ? "true" : "false");
+  if (filterFunction) qs.set("filterFunction", filterFunction);
+  if (filterOrganization) qs.set("filterOrganization", filterOrganization);
   return j("GET", `/api/contacts?${qs.toString()}`);
 }
 

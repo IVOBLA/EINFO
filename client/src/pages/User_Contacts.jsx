@@ -38,6 +38,8 @@ export default function User_Contacts() {
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(true);
+  const [filterFunction, setFilterFunction] = useState("");
+  const [filterOrganization, setFilterOrganization] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [viewItem, setViewItem] = useState(null);
@@ -55,14 +57,14 @@ export default function User_Contacts() {
     setLoading(true);
     setError("");
     try {
-      const data = await contactsList({ q: search, activeOnly });
+      const data = await contactsList({ q: search, activeOnly, filterFunction, filterOrganization });
       setItems(Array.isArray(data?.items) ? data.items : []);
     } catch (err) {
       setError(err?.message || "Kontakte konnten nicht geladen werden.");
     } finally {
       setLoading(false);
     }
-  }, [search, activeOnly]);
+  }, [search, activeOnly, filterFunction, filterOrganization]);
 
   const loadFieldOptions = useCallback(async () => {
     try {
@@ -110,8 +112,8 @@ export default function User_Contacts() {
   }, []);
 
   return (
-    <div className="p-3 md:p-4 h-full flex flex-col w-full watermark-layer">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+    <div className="p-3 md:p-4 h-full flex flex-col w-full">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <h1 className="text-xl font-bold">Kontakte</h1>
         <div className="flex items-center gap-2">
           <input
@@ -125,6 +127,31 @@ export default function User_Contacts() {
           <button type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
           {canCreate && <button type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <select
+          value={filterFunction}
+          onChange={(e) => setFilterFunction(e.target.value)}
+          className="px-3 py-2 rounded border bg-white text-sm"
+        >
+          <option value="">Alle Funktionen</option>
+          {fieldOptions.role_function.map((opt) => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
+        <select
+          value={filterOrganization}
+          onChange={(e) => setFilterOrganization(e.target.value)}
+          className="px-3 py-2 rounded border bg-white text-sm"
+        >
+          <option value="">Alle Organisationen</option>
+          {fieldOptions.organization.map((opt) => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
+        {(filterFunction || filterOrganization) && (
+          <button type="button" onClick={() => { setFilterFunction(""); setFilterOrganization(""); }} className="px-3 py-2 rounded border bg-white text-sm text-gray-600">Filter zurücksetzen</button>
+        )}
       </div>
 
       {error && <div className="mb-2 text-red-600 text-sm">{error}</div>}

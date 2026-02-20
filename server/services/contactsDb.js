@@ -305,11 +305,13 @@ async function fetchChannelsByContactIds(client, contactIds) {
   return grouped;
 }
 
-export async function listContacts({ q = "", activeOnly = false, roleIds = [] } = {}) {
+export async function listContacts({ q = "", activeOnly = false, roleIds = [], filterFunction = "", filterOrganization = "" } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
   const query = `%${String(q ?? "").trim().toLowerCase()}%`;
-  const params = [query, activeOnly === true];
+  const funcFilter = String(filterFunction ?? "").trim().toLowerCase();
+  const orgFilter = String(filterOrganization ?? "").trim().toLowerCase();
+  const params = [query, activeOnly === true, funcFilter || null, orgFilter || null];
   const { rows } = await targetPool.query(
     `SELECT id, display_name, role_function, organization, notes, is_active,
             unmasked_roles, masked_roles, created_at, updated_at
@@ -322,6 +324,8 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [] } 
          OR LOWER(COALESCE(organization, '')) LIKE $1
          OR LOWER(COALESCE(notes, '')) LIKE $1
        )
+       AND ($3::text IS NULL OR LOWER(COALESCE(role_function, '')) = $3)
+       AND ($4::text IS NULL OR LOWER(COALESCE(organization, '')) = $4)
      ORDER BY display_name ASC, id ASC`,
     params
   );

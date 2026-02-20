@@ -86,11 +86,15 @@ export default function createContactsRouter({ dataDir }) {
   router.get("/", async (req, res) => {
     const q = String(req.query?.q ?? "");
     const activeOnly = String(req.query?.activeOnly ?? "false").toLowerCase() === "true";
+    const filterFunction = String(req.query?.filterFunction ?? "");
+    const filterOrganization = String(req.query?.filterOrganization ?? "");
     try {
       const contacts = await listContacts({
         q,
         activeOnly,
         roleIds: getRoleIds(req),
+        filterFunction,
+        filterOrganization,
       });
       await appendContactsAudit(req, {
         action: "read_list",
