@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ContactModalShell from "./ContactModalShell.jsx";
 
 function normalizeRoles(values) {
@@ -9,6 +9,93 @@ function normalizeRoles(values) {
     if (roleId) unique.add(roleId);
   }
   return [...unique];
+}
+
+/**
+ * ComboField – Dropdown aus DB-Werten + freie Texteingabe im gleichen Feld.
+ * - Hat die DB Einträge → zeigt ein <select> mit allen Optionen + "Anderen Wert eingeben"
+ * - Ist der aktuelle Wert nicht in der Liste (oder Liste leer) → Texteingabe
+ * - Switcht nahtlos zwischen beiden Modi
+ */
+function ComboField({ value, onChange, options, placeholder, className }) {
+  const hasOptions = Array.isArray(options) && options.length > 0;
+  const valueInOptions = hasOptions && options.includes(value);
+
+  // Startmodus: "select" wenn Optionen vorhanden und Wert passt (oder Wert leer)
+  const [mode, setMode] = useState(() => {
+    if (!hasOptions) return "text";
+    if (value && !options.includes(value)) return "text";
+    return "select";
+  });
+
+  const textInputRef = useRef(null);
+
+  // Wenn Optionen nachgeladen werden und wir im text-Modus sind → ggf. zu select wechseln
+  useEffect(() => {
+    if (hasOptions && mode === "text" && !value) {
+      setMode("select");
+    }
+  }, [hasOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fokus auf Texteingabe wenn zu text-Modus gewechselt
+  useEffect(() => {
+    if (mode === "text" && textInputRef.current) {
+      textInputRef.current.focus();
+    }
+  }, [mode]);
+
+  if (mode === "text") {
+    return (
+      <div className="relative">
+        <input
+          ref={textInputRef}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={`${className} pr-20`}
+        />
+        {hasOptions && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-blue-600 hover:underline whitespace-nowrap"
+            onClick={() => {
+              setMode("select");
+              onChange("");
+            }}
+          >
+            ← Liste
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // Select-Modus
+  return (
+    <select
+      value={valueInOptions ? value : ""}
+      onChange={(e) => {
+        const selected = e.target.value;
+        if (selected === "__custom__") {
+          setMode("text");
+          onChange("");
+        } else {
+          onChange(selected);
+        }
+      }}
+      className={className}
+    >
+      <option value="">— {placeholder} wählen —</option>
+      {options.map((opt) => (
+        <option key={opt} value={opt}>
+          {opt}
+        </option>
+      ))}
+      <option value="__custom__">— Anderen Wert eingeben —</option>
+    </select>
+  );
 }
 
 export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving, availableRoles = [], fieldOptions = {} }) {
@@ -64,21 +151,28 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
       <div className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input className="border rounded px-3 py-2" placeholder="Anzeigename" value={form.display_name} onChange={(e) => setForm((p) => ({ ...p, display_name: e.target.value }))} />
-          <input list="contact-role-function-options" className="border rounded px-3 py-2" placeholder="Funktion" value={form.role_function} onChange={(e) => setForm((p) => ({ ...p, role_function: e.target.value }))} />
-          <input list="contact-organization-options" className="border rounded px-3 py-2" placeholder="Organisation" value={form.organization} onChange={(e) => setForm((p) => ({ ...p, organization: e.target.value }))} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm((p) => ({ ...p, is_active: e.target.checked }))} /> Aktiv</label>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-gray-500 font-medium">Funktion</span>
+            <ComboField
+              value={form.role_function}
+              onChange={(val) => setForm((p) => ({ ...p, role_function: val }))}
+              options={roleFunctionOptions}
+              placeholder="Funktion"
+              className="border rounded px-3 py-2 w-full"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-gray-500 font-medium">Organisation</span>
+            <ComboField
+              value={form.organization}
+              onChange={(val) => setForm((p) => ({ ...p, organization: val }))}
+              options={organizationOptions}
+              placeholder="Organisation"
+              className="border rounded px-3 py-2 w-full"
+            />
+          </div>
         </div>
-
-        <datalist id="contact-role-function-options">
-          {roleFunctionOptions.map((option) => (
-            <option key={`role-function-${option}`} value={option} />
-          ))}
-        </datalist>
-        <datalist id="contact-organization-options">
-          {organizationOptions.map((option) => (
-            <option key={`organization-${option}`} value={option} />
-          ))}
-        </datalist>
 
         <textarea className="border rounded px-3 py-2 w-full min-h-[90px]" placeholder="Notizen" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
 
