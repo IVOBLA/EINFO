@@ -177,32 +177,47 @@ export function destroyPool() {
 }
 
 /**
- * List all user tables in the configured schema.
+ * List all user tables across all non-system schemas.
+ * Returns schema-qualified names ("schema.tablename") so the admin can
+ * manage every table in the database, not just the configured geo-schema.
  */
 export async function listTables(config) {
-  const schema = config.schema || "public";
   const pool = getPool(config);
   const client = await pool.connect();
   try {
     const result = await client.query(
-      `SELECT table_name
+      `SELECT table_schema, table_name
        FROM information_schema.tables
-       WHERE table_schema = $1
+       WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
          AND table_type = 'BASE TABLE'
-       ORDER BY table_name`,
-      [schema]
+       ORDER BY table_schema, table_name`
     );
-    return result.rows.map((r) => r.table_name);
+    return result.rows.map((r) => `${r.table_schema}.${r.table_name}`);
   } finally {
     client.release();
   }
 }
 
 /**
+ * Parse a possibly schema-qualified table name ("schema.table" or just "table").
+ * Falls back to config.schema when no schema prefix is present.
+ */
+function parseTableName(config, tableName) {
+  const dot = tableName.indexOf(".");
+  if (dot !== -1) {
+    return {
+      schema: tableName.slice(0, dot),
+      table: tableName.slice(dot + 1),
+    };
+  }
+  return { schema: config.schema || "public", table: tableName };
+}
+
+/**
  * Get column definitions for a table (name, dataType, udtName, isNullable, isPrimaryKey).
  */
 export async function getTableColumns(config, tableName) {
-  const schema = config.schema || "public";
+  const { schema, table } = parseTableName(config, tableName);
   const pool = getPool(config);
   const client = await pool.connect();
   try {
@@ -211,7 +226,7 @@ export async function getTableColumns(config, tableName) {
        FROM information_schema.columns
        WHERE table_schema = $1 AND table_name = $2
        ORDER BY ordinal_position`,
-      [schema, tableName]
+      [schema, table]
     );
     const pkResult = await client.query(
       `SELECT kcu.column_name
@@ -222,7 +237,7 @@ export async function getTableColumns(config, tableName) {
        WHERE tc.constraint_type = 'PRIMARY KEY'
          AND tc.table_schema = $1
          AND tc.table_name = $2`,
-      [schema, tableName]
+      [schema, table]
     );
     const pkCols = new Set(pkResult.rows.map((r) => r.column_name));
     return colResult.rows.map((r) => ({
@@ -242,19 +257,19 @@ export async function getTableColumns(config, tableName) {
  * Get rows from a table, converting geometry/geography columns to WKT.
  */
 export async function getTableRows(config, tableName, limit) {
-  const schema = config.schema || "public";
+  const { schema, table } = parseTableName(config, tableName);
   const maxRows = limit || Number(config.maxRows) || 200;
   const pool = getPool(config);
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
-  const tableEsc = escapeIdent(tableName);
+  const tableEsc = escapeIdent(table);
   try {
     const colResult = await client.query(
       `SELECT column_name, udt_name
        FROM information_schema.columns
        WHERE table_schema = $1 AND table_name = $2
        ORDER BY ordinal_position`,
-      [schema, tableName]
+      [schema, table]
     );
     const cols = colResult.rows;
     const selectParts = cols.map((c) => {
@@ -279,18 +294,18 @@ export async function getTableRows(config, tableName, limit) {
  * Insert a row into a table. Geometry columns are wrapped with ST_GeomFromText.
  */
 export async function insertRow(config, tableName, rowData) {
-  const schema = config.schema || "public";
+  const { schema, table } = parseTableName(config, tableName);
   const pool = getPool(config);
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
-  const tableEsc = escapeIdent(tableName);
+  const tableEsc = escapeIdent(table);
   try {
     const colResult = await client.query(
       `SELECT column_name, udt_name
        FROM information_schema.columns
        WHERE table_schema = $1 AND table_name = $2
        ORDER BY ordinal_position`,
-      [schema, tableName]
+      [schema, table]
     );
     const geoColumns = new Set(
       colResult.rows
@@ -322,18 +337,18 @@ export async function insertRow(config, tableName, rowData) {
  * Update a row in a table identified by pkValues. Geometry columns are wrapped with ST_GeomFromText.
  */
 export async function updateRow(config, tableName, pkValues, rowData) {
-  const schema = config.schema || "public";
+  const { schema, table } = parseTableName(config, tableName);
   const pool = getPool(config);
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
-  const tableEsc = escapeIdent(tableName);
+  const tableEsc = escapeIdent(table);
   try {
     const colResult = await client.query(
       `SELECT column_name, udt_name
        FROM information_schema.columns
        WHERE table_schema = $1 AND table_name = $2
        ORDER BY ordinal_position`,
-      [schema, tableName]
+      [schema, table]
     );
     const geoColumns = new Set(
       colResult.rows
@@ -369,11 +384,11 @@ export async function updateRow(config, tableName, pkValues, rowData) {
  * Delete a row from a table identified by pkValues.
  */
 export async function deleteRow(config, tableName, pkValues) {
-  const schema = config.schema || "public";
+  const { schema, table } = parseTableName(config, tableName);
   const pool = getPool(config);
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
-  const tableEsc = escapeIdent(tableName);
+  const tableEsc = escapeIdent(table);
   try {
     const params = [];
     const whereClauses = Object.entries(pkValues).map(([k, v]) => {
