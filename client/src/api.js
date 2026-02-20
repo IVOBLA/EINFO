@@ -220,6 +220,10 @@ export async function contactsList({ q = "", activeOnly = true } = {}) {
   return j("GET", `/api/contacts?${qs.toString()}`);
 }
 
+export async function contactsFieldOptions() {
+  return j("GET", "/api/contacts/meta/options");
+}
+
 export async function contactsDetail(id) {
   return j("GET", `/api/contacts/${encodeURIComponent(id)}`);
 }

@@ -137,10 +137,36 @@ async function ensureSchema() {
     );
   `);
   await targetPool.query(`
+    CREATE TABLE IF NOT EXISTS contact_field_options (
+      id BIGSERIAL PRIMARY KEY,
+      field_name TEXT NOT NULL,
+      value TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (field_name, value)
+    );
+  `);
+  await targetPool.query(`
+    INSERT INTO contact_field_options (field_name, value)
+    SELECT 'role_function', TRIM(role_function)
+    FROM contacts
+    WHERE COALESCE(TRIM(role_function), '') <> ''
+    ON CONFLICT (field_name, value) DO NOTHING;
+  `);
+  await targetPool.query(`
+    INSERT INTO contact_field_options (field_name, value)
+    SELECT 'organization', TRIM(organization)
+    FROM contacts
+    WHERE COALESCE(TRIM(organization), '') <> ''
+    ON CONFLICT (field_name, value) DO NOTHING;
+  `);
+  await targetPool.query(`
     CREATE INDEX IF NOT EXISTS idx_contacts_active ON contacts(is_active);
   `);
   await targetPool.query(`
     CREATE INDEX IF NOT EXISTS idx_contact_channels_contact_id ON contact_channels(contact_id);
+  `);
+  await targetPool.query(`
+    CREATE INDEX IF NOT EXISTS idx_contact_field_options_field_name ON contact_field_options(field_name);
   `);
   await targetPool.query(`
     CREATE OR REPLACE FUNCTION set_contacts_updated_at()
@@ -160,6 +186,27 @@ async function ensureSchema() {
     FOR EACH ROW
     EXECUTE FUNCTION set_contacts_updated_at();
   `);
+}
+
+function normalizeOptionValue(value) {
+  return String(value ?? "").trim();
+}
+
+async function upsertContactFieldOption(client, fieldName, value) {
+  const normalizedFieldName = String(fieldName ?? "").trim().toLowerCase();
+  const normalizedValue = normalizeOptionValue(value);
+  if (!normalizedFieldName || !normalizedValue) return;
+  await client.query(
+    `INSERT INTO contact_field_options (field_name, value)
+     VALUES ($1, $2)
+     ON CONFLICT (field_name, value) DO NOTHING`,
+    [normalizedFieldName, normalizedValue]
+  );
+}
+
+async function persistOptionsForPayload(client, payload) {
+  await upsertContactFieldOption(client, "role_function", payload.role_function);
+  await upsertContactFieldOption(client, "organization", payload.organization);
 }
 
 async function ensureInitialized() {
@@ -357,6 +404,7 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
       ]
     );
     const id = inserted.rows[0].id;
+    await persistOptionsForPayload(client, payload);
     await replaceChannels(client, id, payload.channels);
     await client.query("COMMIT");
     return id;
@@ -414,6 +462,7 @@ export async function updateContact(id, input) {
       await client.query("ROLLBACK");
       return false;
     }
+    await persistOptionsForPayload(client, payload);
     await replaceChannels(client, id, payload.channels);
     await client.query("COMMIT");
     return true;
@@ -440,4 +489,25 @@ export async function deleteContact(id) {
   const targetPool = await getPool();
   const result = await targetPool.query("DELETE FROM contacts WHERE id = $1 RETURNING id", [id]);
   return result.rows.length > 0;
+}
+
+export async function listContactFieldOptions() {
+  await ensureInitialized();
+  const targetPool = await getPool();
+  const { rows } = await targetPool.query(
+    `SELECT field_name, value
+     FROM contact_field_options
+     WHERE field_name = ANY($1::text[])
+     ORDER BY field_name ASC, value ASC`,
+    [["role_function", "organization"]]
+  );
+  const out = {
+    role_function: [],
+    organization: [],
+  };
+  for (const row of rows) {
+    if (!out[row.field_name]) continue;
+    out[row.field_name].push(row.value);
+  }
+  return out;
 }

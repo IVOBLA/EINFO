@@ -7,6 +7,7 @@ import {
   deleteContact,
   getContactById,
   initContactsDb,
+  listContactFieldOptions,
   listContacts,
   setContactActive,
   updateContact,
@@ -103,6 +104,24 @@ export default function createContactsRouter({ dataDir }) {
         detail: String(error?.message || error),
       }).catch(() => {});
       res.status(500).json({ error: "contacts_list_failed" });
+    }
+  });
+
+  router.get("/meta/options", async (req, res) => {
+    try {
+      const options = await listContactFieldOptions();
+      await appendContactsAudit(req, {
+        action: "read_options",
+        detail: `role_function=${options.role_function.length};organization=${options.organization.length}`,
+      });
+      res.json({ item: options });
+    } catch (error) {
+      await appendContactsAudit(req, {
+        action: "read_options",
+        result: "error",
+        detail: String(error?.message || error),
+      }).catch(() => {});
+      res.status(500).json({ error: "contacts_options_failed" });
     }
   });
 
