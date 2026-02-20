@@ -327,7 +327,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
-      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
       const columns = await getTableColumns(config, tableName);
@@ -342,7 +342,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
-      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
       const limit = Number(req.query.limit) || undefined;
@@ -359,7 +359,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
-      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
       const rowData = req.body || {};
@@ -377,7 +377,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
-      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
       const { pk, data } = req.body || {};
@@ -401,7 +401,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
-      if (!/^[a-zA-Z0-9_]+$/.test(tableName)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
       const pkValues = req.body || {};
