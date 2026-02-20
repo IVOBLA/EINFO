@@ -52,6 +52,7 @@ export default function IncidentInfoModal({
   const [uploadInviteLoading, setUploadInviteLoading] = useState(false);
   const [uploadInviteError, setUploadInviteError] = useState("");
   const [smsPhone, setSmsPhone] = useState("");
+  const [linkCopied, setLinkCopied] = useState(false);
   const { mailBusy, mailFeedback, sendMail, resetMailFeedback } = useIncidentMail();
 
   const alarmzeitSource = info?.timestamp;
@@ -605,7 +606,46 @@ type="button"
                 <div className="mt-3 flex justify-center rounded border bg-white p-3">
                   <img src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrPayload)}`} alt="Upload QR" className="h-[220px] w-[220px]" />
                 </div>
-                <p className="mt-2 text-xs text-gray-600 break-all">SMS-Text: {smsBody}</p>
+                <div className="mt-2 text-xs text-gray-600 break-all">
+                  SMS-Text: EINFO: Upload zum Einsatz {uploadInvite.incidentId}{"\n"}Link:{" "}
+                  <a
+                    href={uploadInvite.uploadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 underline"
+                  >
+                    {uploadInvite.uploadUrl}
+                  </a>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 rounded border px-2 py-1 text-sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(uploadInvite.uploadUrl).then(() => {
+                        setLinkCopied(true);
+                        setTimeout(() => setLinkCopied(false), 2000);
+                      });
+                    }}
+                  >
+                    {linkCopied ? "Kopiert!" : "Link kopieren"}
+                  </button>
+                  {typeof navigator.share === "function" && (
+                    <button
+                      type="button"
+                      className="flex-1 rounded border px-2 py-1 text-sm"
+                      onClick={() =>
+                        navigator.share({
+                          title: `EINFO Upload ${uploadInvite.incidentId}`,
+                          text: smsBody,
+                          url: uploadInvite.uploadUrl,
+                        })
+                      }
+                    >
+                      Teilen
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </div>
