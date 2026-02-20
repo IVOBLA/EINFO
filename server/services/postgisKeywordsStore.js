@@ -19,28 +19,6 @@
 
 import pg from "pg";
 
-export const DEFAULT_GEO_KEYWORDS = [
-  "adresse", "straße", "strasse", "plz", "postleitzahl",
-  "ort", "gemeinde", "stadt",
-  "nächste", "naechste", "nähe",
-  "wieviele", "wie viele", "anzahl",
-  "wo ist", "wo sind", "wo befindet", "wo liegt",
-  "gibt es", "im umkreis", "im radius", "entfernung",
-  "koordinaten", "standort",
-  "gebäude", "gebaeude", "adressen",
-  "einsatzgebiet", "einsatzraum", "lage",
-  "schwerpunkt", "hotspot",
-];
-
-export const DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS = [
-  "amenity:hospital",
-  "amenity:fire_station",
-  "amenity:police",
-  "amenity:pharmacy",
-  "power:substation",
-  "man_made:water_works",
-];
-
 const { Pool } = pg;
 
 const TABLE = "einfo_chatbot_config";
@@ -82,7 +60,9 @@ function _getPool(config) {
 }
 
 /**
- * Legt die Konfigurationstabelle an, falls sie noch nicht existiert.
+ * Legt die Konfigurationstabelle an, falls sie noch nicht existiert,
+ * und schreibt die Default-Werte beim ersten Anlegen direkt per SQL ein.
+ * ON CONFLICT DO NOTHING stellt sicher, dass vorhandene Werte nie überschrieben werden.
  * @param {import('pg').PoolClient} client
  */
 async function ensureTable(client) {
@@ -92,6 +72,12 @@ async function ensureTable(client) {
       value      JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await client.query(`
+    INSERT INTO ${TABLE} (key, value, updated_at) VALUES
+      ('geoKeywords', '["adresse","straße","strasse","plz","postleitzahl","ort","gemeinde","stadt","nächste","naechste","nähe","wieviele","wie viele","anzahl","wo ist","wo sind","wo befindet","wo liegt","gibt es","im umkreis","im radius","entfernung","koordinaten","standort","gebäude","gebaeude","adressen","einsatzgebiet","einsatzraum","lage","schwerpunkt","hotspot"]'::jsonb, NOW()),
+      ('criticalInfraCategoryNorms', '["amenity:hospital","amenity:fire_station","amenity:police","amenity:pharmacy","power:substation","man_made:water_works"]'::jsonb, NOW())
+    ON CONFLICT (key) DO NOTHING
   `);
 }
 
@@ -150,20 +136,8 @@ export async function getKeywordsFromDb(config) {
   try {
     await ensureTable(client);
     const [geoKeywords, criticalInfraCategoryNorms] = await Promise.all([
-      _getKey(client, "geoKeywords").then(async (val) => {
-        if (val === null) {
-          await _setKey(client, "geoKeywords", DEFAULT_GEO_KEYWORDS);
-          return DEFAULT_GEO_KEYWORDS;
-        }
-        return val;
-      }),
-      _getKey(client, "criticalInfraCategoryNorms").then(async (val) => {
-        if (val === null) {
-          await _setKey(client, "criticalInfraCategoryNorms", DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS);
-          return DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS;
-        }
-        return val;
-      }),
+      _getKey(client, "geoKeywords"),
+      _getKey(client, "criticalInfraCategoryNorms"),
     ]);
     return { geoKeywords, criticalInfraCategoryNorms };
   } finally {
