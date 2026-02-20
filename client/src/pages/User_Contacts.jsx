@@ -73,10 +73,14 @@ export default function User_Contacts() {
         const response = await User_getRoles();
         if (cancelled) return;
         const roles = Array.isArray(response?.roles) ? response.roles : [];
-        setAvailableRoles(roles.map((entry) => ({
-          id: normalizeRoleId(entry),
-          label: typeof entry?.label === "string" && entry.label.trim() ? entry.label.trim() : normalizeRoleId(entry),
-        })).filter((entry) => entry.id));
+        const normalizedRoles = roles
+          .map((entry) => ({
+            id: normalizeRoleId(entry),
+            label: typeof entry?.label === "string" && entry.label.trim() ? entry.label.trim() : normalizeRoleId(entry),
+          }))
+          .filter((entry) => entry.id && entry.id !== "ADMIN")
+          .sort((a, b) => b.label.localeCompare(a.label, "de", { sensitivity: "base" }));
+        setAvailableRoles(normalizedRoles);
       } catch {
         if (!cancelled) setAvailableRoles([]);
       }
@@ -149,11 +153,13 @@ export default function User_Contacts() {
                             await contactsSetActive(item.id, !item.is_active);
                             await load();
                           }}>{item.is_active ? "Deaktivieren" : "Aktivieren"}</button>
-                          <button type="button" className="px-2 py-1 rounded border text-red-700" onClick={async () => {
-                            if (!window.confirm("Kontakt wirklich löschen?")) return;
-                            await contactsDelete(item.id);
-                            await load();
-                          }}>Löschen</button>
+                          {isAdmin && (
+                            <button type="button" className="px-2 py-1 rounded border text-red-700" onClick={async () => {
+                              if (!window.confirm("Kontakt wirklich löschen?")) return;
+                              await contactsDelete(item.id);
+                              await load();
+                            }}>Löschen</button>
+                          )}
                         </>
                       )}
                     </div>
