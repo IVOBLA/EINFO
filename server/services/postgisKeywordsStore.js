@@ -18,10 +18,16 @@
  */
 
 import pg from "pg";
+import { DEFAULT_GEO_KEYWORDS, DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS } from "./postgisConfigStore.js";
 
 const { Pool } = pg;
 
 const TABLE = "einfo_chatbot_config";
+
+const DEFAULTS = {
+  geoKeywords: DEFAULT_GEO_KEYWORDS,
+  criticalInfraCategoryNorms: DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS,
+};
 
 // Short-lived pool cache keyed by connection fingerprint
 let _pool = null;
@@ -127,10 +133,21 @@ export async function getKeywordsFromDb(config) {
   const client = await pool.connect();
   try {
     await ensureTable(client);
-    const [geoKeywords, criticalInfraCategoryNorms] = await Promise.all([
+    let [geoKeywords, criticalInfraCategoryNorms] = await Promise.all([
       _getKey(client, "geoKeywords"),
       _getKey(client, "criticalInfraCategoryNorms"),
     ]);
+    // Seed defaults on first access if a key doesn't exist yet
+    const seeds = [];
+    if (geoKeywords === null) {
+      geoKeywords = DEFAULTS.geoKeywords;
+      seeds.push(_setKey(client, "geoKeywords", geoKeywords));
+    }
+    if (criticalInfraCategoryNorms === null) {
+      criticalInfraCategoryNorms = DEFAULTS.criticalInfraCategoryNorms;
+      seeds.push(_setKey(client, "criticalInfraCategoryNorms", criticalInfraCategoryNorms));
+    }
+    if (seeds.length > 0) await Promise.all(seeds);
     return { geoKeywords, criticalInfraCategoryNorms };
   } finally {
     client.release();
