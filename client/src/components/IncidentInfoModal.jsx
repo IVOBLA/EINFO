@@ -451,7 +451,7 @@ type="button"
               onClick={() => setUploadQrOpen(true)}
               disabled={!info?.humanId}
             >
-              Upload QR
+              Bild anfordern
             </button>
             <button
               type="button"
