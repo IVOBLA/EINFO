@@ -32,6 +32,18 @@ let lastErrAt = 0;         // ms epoch of last failed check
 let lastError = "";        // last error message (truncated)
 let inFlightCheckPromise = null; // concurrency guard
 
+// ============================================================
+// In-memory keyword cache (populated async from DB)
+// Keywords are stored in einfo_chatbot_config table, not in postgis.json.
+// The synchronous getters (getGeoKeywords / getCriticalInfraCategoryNorms)
+// return cached values; the cache is refreshed whenever the pool is (re-)created.
+// ============================================================
+const KEYWORDS_TABLE = "einfo_chatbot_config";
+let cachedGeoKeywords = null;        // string[]|null
+let cachedCategoryNorms = null;      // string[]|null
+let keywordsCachePopulated = false;  // true after first successful DB read
+let keywordsRefreshInFlight = false; // concurrency guard
+
 /**
  * Lädt PostGIS-Config aus server/data/conf/postgis.json (gleiche Datei wie Admin-Panel).
  * Robust gegenüber unterschiedlichen cwd.
@@ -253,6 +265,44 @@ async function queryWithLogging(p, sql, params) {
   }
 }
 
+/**
+ * Liest geoKeywords und criticalInfraCategoryNorms aus der DB-Tabelle
+ * einfo_chatbot_config und aktualisiert den In-Memory-Cache.
+ * Wird asynchron (fire-and-forget) aufgerufen – blockiert keine Anfragen.
+ * @param {import('pg').Pool} p - Aktiver pg-Pool
+ */
+async function refreshKeywordsFromDb(p) {
+  if (keywordsRefreshInFlight || !p) return;
+  keywordsRefreshInFlight = true;
+  try {
+    // Ensure table exists (idempotent)
+    await p.query(`
+      CREATE TABLE IF NOT EXISTS ${KEYWORDS_TABLE} (
+        key        TEXT PRIMARY KEY,
+        value      JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    const res = await p.query(
+      `SELECT key, value FROM ${KEYWORDS_TABLE} WHERE key IN ('geoKeywords', 'criticalInfraCategoryNorms')`
+    );
+    for (const row of res.rows) {
+      const val = Array.isArray(row.value) ? row.value : null;
+      if (row.key === "geoKeywords") cachedGeoKeywords = val;
+      if (row.key === "criticalInfraCategoryNorms") cachedCategoryNorms = val;
+    }
+    keywordsCachePopulated = true;
+    logDebug("PostGIS: Keywords aus DB geladen", {
+      geoKeywords: cachedGeoKeywords?.length ?? 0,
+      categoryNorms: cachedCategoryNorms?.length ?? 0,
+    });
+  } catch (err) {
+    logDebug("PostGIS: Keywords-Cache Refresh fehlgeschlagen", { error: String(err) });
+  } finally {
+    keywordsRefreshInFlight = false;
+  }
+}
+
 function getPool() {
   // Check if config file changed -> rebuild pool + reset connection state
   const fileResult = loadPostgisConfig();
@@ -295,6 +345,9 @@ function getPool() {
       });
       logDebug("PostGIS: Pool aus postgis.json erstellt", { host: config.host, database: config.database });
       cachedFileConfig = config;
+      // Refresh keyword cache from DB (fire-and-forget)
+      keywordsCachePopulated = false;
+      refreshKeywordsFromDb(pool).catch(() => {});
       return pool;
     }
   }
@@ -324,6 +377,10 @@ function getPool() {
   pool.on("error", (err) => {
     logError("PostGIS Pool-Fehler", { error: String(err) });
   });
+
+  // Refresh keyword cache from DB (fire-and-forget)
+  keywordsCachePopulated = false;
+  refreshKeywordsFromDb(pool).catch(() => {});
 
   return pool;
 }
@@ -458,31 +515,42 @@ export function resetConnectionCheck() {
   lastErrAt = 0;
   lastError = "";
   inFlightCheckPromise = null;
+  // Invalidate keyword cache so next request triggers a fresh DB read
+  keywordsCachePopulated = false;
+  cachedGeoKeywords = null;
+  cachedCategoryNorms = null;
 }
 
 /**
- * Liefert die konfigurierten Geo-Keywords aus postgis.json.
- * Wird bei jedem Aufruf frisch gelesen (Config-Datei ist klein).
- * @returns {string[]|null} Array von Keywords oder null (= Defaults verwenden)
+ * Liefert die konfigurierten Geo-Keywords aus dem DB-Cache.
+ * Gibt null zurück wenn der Cache noch nicht befüllt ist (Caller verwendet dann Defaults).
+ * Löst bei Bedarf eine Cache-Aktualisierung aus (fire-and-forget).
+ * @returns {string[]|null}
  */
 export function getGeoKeywords() {
-  const result = loadPostgisConfig();
-  if (!result) return null;
-  const kw = result.config.geoKeywords;
-  if (Array.isArray(kw) && kw.length > 0) return kw;
-  return null;
+  // Trigger cache refresh if cache not yet populated and pool available
+  if (!keywordsCachePopulated) {
+    const p = getPool();
+    if (p) refreshKeywordsFromDb(p).catch(() => {});
+  }
+  return (Array.isArray(cachedGeoKeywords) && cachedGeoKeywords.length > 0)
+    ? cachedGeoKeywords
+    : null;
 }
 
 /**
- * Liefert die konfigurierten Critical-Infrastructure-Kategorien aus postgis.json.
- * @returns {string[]|null} Array von category_norm Strings oder null
+ * Liefert die konfigurierten Critical-Infrastructure-Kategorien aus dem DB-Cache.
+ * Gibt null zurück wenn der Cache noch nicht befüllt ist (Caller verwendet dann Defaults).
+ * @returns {string[]|null}
  */
 export function getCriticalInfraCategoryNorms() {
-  const result = loadPostgisConfig();
-  if (!result) return null;
-  const norms = result.config.criticalInfraCategoryNorms;
-  if (Array.isArray(norms) && norms.length > 0) return norms;
-  return null;
+  if (!keywordsCachePopulated) {
+    const p = getPool();
+    if (p) refreshKeywordsFromDb(p).catch(() => {});
+  }
+  return (Array.isArray(cachedCategoryNorms) && cachedCategoryNorms.length > 0)
+    ? cachedCategoryNorms
+    : null;
 }
 
 /**

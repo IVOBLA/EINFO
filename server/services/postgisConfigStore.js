@@ -49,8 +49,8 @@ const DEFAULT_CONFIG = {
   logErrors: true,
   persistLogs: true,
   maskSensitive: true,
-  geoKeywords: DEFAULT_GEO_KEYWORDS,
-  criticalInfraCategoryNorms: DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS,
+  // geoKeywords and criticalInfraCategoryNorms are stored in the PostGIS DB table
+  // einfo_chatbot_config and are NOT persisted in this JSON file anymore.
   availability: { ...DEFAULT_AVAILABILITY },
 };
 
@@ -94,28 +94,10 @@ export async function saveConfig(partial) {
   if (!["disabled", "require", "verify-full"].includes(merged.sslMode)) {
     merged.sslMode = "disabled";
   }
-  // geoKeywords: ensure it's a non-empty array of strings; fallback to defaults
-  if (Array.isArray(merged.geoKeywords)) {
-    merged.geoKeywords = merged.geoKeywords
-      .map(k => (typeof k === "string" ? k.trim().toLowerCase() : ""))
-      .filter(Boolean);
-  }
-  if (!Array.isArray(merged.geoKeywords) || merged.geoKeywords.length === 0) {
-    merged.geoKeywords = [...DEFAULT_GEO_KEYWORDS];
-  }
-  // criticalInfraCategoryNorms: ensure array of trimmed non-empty strings, deduplicated
-  if (Array.isArray(merged.criticalInfraCategoryNorms)) {
-    merged.criticalInfraCategoryNorms = [
-      ...new Set(
-        merged.criticalInfraCategoryNorms
-          .map(k => (typeof k === "string" ? k.trim() : ""))
-          .filter(Boolean)
-      ),
-    ];
-  }
-  if (!Array.isArray(merged.criticalInfraCategoryNorms) || merged.criticalInfraCategoryNorms.length === 0) {
-    merged.criticalInfraCategoryNorms = [...DEFAULT_CRITICAL_INFRA_CATEGORY_NORMS];
-  }
+  // geoKeywords and criticalInfraCategoryNorms are no longer stored in this JSON file.
+  // Strip them from the merged object to avoid accidental persistence.
+  delete merged.geoKeywords;
+  delete merged.criticalInfraCategoryNorms;
   // availability: validate numeric values with sensible bounds
   if (!merged.availability || typeof merged.availability !== "object") {
     merged.availability = { ...DEFAULT_AVAILABILITY };
