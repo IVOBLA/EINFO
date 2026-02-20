@@ -60,7 +60,9 @@ function _getPool(config) {
 }
 
 /**
- * Legt die Konfigurationstabelle an, falls sie noch nicht existiert.
+ * Legt die Konfigurationstabelle an, falls sie noch nicht existiert,
+ * und schreibt die Default-Werte beim ersten Anlegen direkt per SQL ein.
+ * ON CONFLICT DO NOTHING stellt sicher, dass vorhandene Werte nie überschrieben werden.
  * @param {import('pg').PoolClient} client
  */
 async function ensureTable(client) {
@@ -70,6 +72,12 @@ async function ensureTable(client) {
       value      JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await client.query(`
+    INSERT INTO ${TABLE} (key, value, updated_at) VALUES
+      ('geoKeywords', '["adresse","straße","strasse","plz","postleitzahl","ort","gemeinde","stadt","nächste","naechste","nähe","wieviele","wie viele","anzahl","wo ist","wo sind","wo befindet","wo liegt","gibt es","im umkreis","im radius","entfernung","koordinaten","standort","gebäude","gebaeude","adressen","einsatzgebiet","einsatzraum","lage","schwerpunkt","hotspot"]'::jsonb, NOW()),
+      ('criticalInfraCategoryNorms', '["amenity:hospital","amenity:fire_station","amenity:police","amenity:pharmacy","power:substation","man_made:water_works"]'::jsonb, NOW())
+    ON CONFLICT (key) DO NOTHING
   `);
 }
 
