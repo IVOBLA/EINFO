@@ -68,7 +68,11 @@ async function ensureDir() {
 export async function loadConfig() {
   try {
     const raw = await fs.readFile(configFilePath, "utf8");
-    return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // Strip keywords that have been migrated to the PostGIS DB table
+    delete parsed.geoKeywords;
+    delete parsed.criticalInfraCategoryNorms;
+    return { ...DEFAULT_CONFIG, ...parsed };
   } catch {
     return { ...DEFAULT_CONFIG };
   }
