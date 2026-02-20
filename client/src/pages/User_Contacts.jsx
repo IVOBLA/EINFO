@@ -4,6 +4,7 @@ import {
   contactsCreate,
   contactsDelete,
   contactsDetail,
+  contactsFieldOptions,
   contactsList,
   contactsSetActive,
   contactsUpdate,
@@ -44,6 +45,7 @@ export default function User_Contacts() {
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [availableRoles, setAvailableRoles] = useState([]);
+  const [fieldOptions, setFieldOptions] = useState({ role_function: [], organization: [] });
 
   const roleIds = useMemo(() => extractRoleIds(user), [user]);
   const isAdmin = useMemo(() => roleIds.includes("ADMIN"), [roleIds]);
@@ -62,9 +64,26 @@ export default function User_Contacts() {
     }
   }, [search, activeOnly]);
 
+  const loadFieldOptions = useCallback(async () => {
+    try {
+      const data = await contactsFieldOptions();
+      const item = data?.item || {};
+      setFieldOptions({
+        role_function: Array.isArray(item.role_function) ? item.role_function : [],
+        organization: Array.isArray(item.organization) ? item.organization : [],
+      });
+    } catch {
+      setFieldOptions({ role_function: [], organization: [] });
+    }
+  }, []);
+
   useEffect(() => {
     load().catch(() => {});
   }, [load]);
+
+  useEffect(() => {
+    loadFieldOptions().catch(() => {});
+  }, [loadFieldOptions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -151,13 +170,13 @@ export default function User_Contacts() {
                           }}>Bearbeiten</button>
                           <button type="button" className="px-2 py-1 rounded border" onClick={async () => {
                             await contactsSetActive(item.id, !item.is_active);
-                            await load();
+                            await Promise.all([load(), loadFieldOptions()]);
                           }}>{item.is_active ? "Deaktivieren" : "Aktivieren"}</button>
                           {isAdmin && (
                             <button type="button" className="px-2 py-1 rounded border text-red-700" onClick={async () => {
                               if (!window.confirm("Kontakt wirklich löschen?")) return;
                               await contactsDelete(item.id);
-                              await load();
+                              await Promise.all([load(), loadFieldOptions()]);
                             }}>Löschen</button>
                           )}
                         </>
@@ -178,12 +197,13 @@ export default function User_Contacts() {
           onClose={() => setCreateOpen(false)}
           saving={saving}
           availableRoles={availableRoles}
+          fieldOptions={fieldOptions}
           onSubmit={async (payload) => {
             setSaving(true);
             try {
               await contactsCreate(payload);
               setCreateOpen(false);
-              await load();
+              await Promise.all([load(), loadFieldOptions()]);
             } finally {
               setSaving(false);
             }
@@ -197,12 +217,13 @@ export default function User_Contacts() {
           onClose={() => setEditItem(null)}
           saving={saving}
           availableRoles={availableRoles}
+          fieldOptions={fieldOptions}
           onSubmit={async (payload) => {
             setSaving(true);
             try {
               await contactsUpdate(editItem.id, payload);
               setEditItem(null);
-              await load();
+              await Promise.all([load(), loadFieldOptions()]);
             } finally {
               setSaving(false);
             }

@@ -11,11 +11,14 @@ function normalizeRoles(values) {
   return [...unique];
 }
 
-export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving, availableRoles = [] }) {
+export default function ContactEditorModal({ mode, initialValue, onClose, onSubmit, saving, availableRoles = [], fieldOptions = {} }) {
   const sortedRoles = useMemo(
     () => [...availableRoles].sort((a, b) => (b.label || b.id || "").localeCompare((a.label || a.id || ""), "de", { sensitivity: "base" })),
     [availableRoles]
   );
+  const roleFunctionOptions = Array.isArray(fieldOptions?.role_function) ? fieldOptions.role_function : [];
+  const organizationOptions = Array.isArray(fieldOptions?.organization) ? fieldOptions.organization : [];
+
   const [form, setForm] = useState(() => ({
     display_name: initialValue?.display_name || "",
     role_function: initialValue?.role_function || "",
@@ -61,10 +64,21 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
       <div className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input className="border rounded px-3 py-2" placeholder="Anzeigename" value={form.display_name} onChange={(e) => setForm((p) => ({ ...p, display_name: e.target.value }))} />
-          <input className="border rounded px-3 py-2" placeholder="Funktion" value={form.role_function} onChange={(e) => setForm((p) => ({ ...p, role_function: e.target.value }))} />
-          <input className="border rounded px-3 py-2" placeholder="Organisation" value={form.organization} onChange={(e) => setForm((p) => ({ ...p, organization: e.target.value }))} />
+          <input list="contact-role-function-options" className="border rounded px-3 py-2" placeholder="Funktion" value={form.role_function} onChange={(e) => setForm((p) => ({ ...p, role_function: e.target.value }))} />
+          <input list="contact-organization-options" className="border rounded px-3 py-2" placeholder="Organisation" value={form.organization} onChange={(e) => setForm((p) => ({ ...p, organization: e.target.value }))} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm((p) => ({ ...p, is_active: e.target.checked }))} /> Aktiv</label>
         </div>
+
+        <datalist id="contact-role-function-options">
+          {roleFunctionOptions.map((option) => (
+            <option key={`role-function-${option}`} value={option} />
+          ))}
+        </datalist>
+        <datalist id="contact-organization-options">
+          {organizationOptions.map((option) => (
+            <option key={`organization-${option}`} value={option} />
+          ))}
+        </datalist>
 
         <textarea className="border rounded px-3 py-2 w-full min-h-[90px]" placeholder="Notizen" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
 
