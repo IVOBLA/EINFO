@@ -99,6 +99,20 @@ export default function User_LoginPage(){
           {loading ? "Login …" : "Login"}
         </button>
         <p className="text-xs text-gray-500 mt-3">Gültig bis die Browser-Sitzung geschlossen wird.</p>
+        <div className="text-center mt-4">
+          {(() => {
+            const version = import.meta.env.VITE_APP_VERSION;
+            const sha = import.meta.env.VITE_GIT_SHA;
+            const builtAt = import.meta.env.VITE_BUILD_TIME;
+            const versionLabel = version ? `Version ${version}${sha ? ` (${sha})` : ""}` : "Version unbekannt";
+            return (
+              <>
+                <p className="text-xs text-gray-400">{versionLabel}</p>
+                {builtAt && <p className="text-xs text-gray-400">Build {builtAt}</p>}
+              </>
+            );
+          })()}
+        </div>
       </form>
     </div>
   );
