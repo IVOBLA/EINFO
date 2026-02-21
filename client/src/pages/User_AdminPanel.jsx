@@ -199,6 +199,11 @@ export default function User_AdminPanel() {
   const [pgTableDeletingIdx, setPgTableDeletingIdx] = useState(null);
   const [pgTableSavingNew, setPgTableSavingNew] = useState(false);
 
+  // DJI Live State
+  const [showDjiIframe, setShowDjiIframe] = useState(false);
+  const [djiIframeHeight, setDjiIframeHeight] = useState(900);
+  const [djiIframeLoading, setDjiIframeLoading] = useState(false);
+
   // ---- capabilities ↔ apps Konvertierung ----
   const parseCapToken = (t) => {
     if (!t) return null;
@@ -502,6 +507,22 @@ export default function User_AdminPanel() {
       notifyForbidden();
     }
   }, [user]);
+
+  // DJI Live: postMessage Auto-Height
+  useEffect(() => {
+    const handler = (event) => {
+      if (event.origin !== window.location.origin) return;
+      try {
+        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data?.type === "DJI_ADMIN_IFRAME_HEIGHT" && typeof data.height === "number") {
+          const clamped = Math.min(3000, Math.max(600, data.height));
+          setDjiIframeHeight(clamped);
+        }
+      } catch {}
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, []);
 
   if (!user) return null;
   if (!userHasAdminRole(user)) {
@@ -3212,6 +3233,73 @@ export default function User_AdminPanel() {
         <summary className="cursor-pointer font-medium">KI-Modell-Verwaltung</summary>
         <div className="mt-3">
           <LLMModelManager />
+        </div>
+      </details>
+
+      {/* 14) DJI Live */}
+      <details className="border rounded p-3" open>
+        <summary className="cursor-pointer font-medium">DJI Live (extern)</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-gray-500">
+            Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
+            EINFO hostet keine DJI-Logik und verwaltet keine DJI-Secrets.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
+              onClick={() => {
+                setShowDjiIframe((v) => {
+                  if (!v) setDjiIframeLoading(true);
+                  return !v;
+                });
+              }}
+            >
+              {showDjiIframe ? "Admin UI ausblenden" : "Admin UI anzeigen (eingebettet)"}
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
+              onClick={() => window.open("/dji-live/admin/", "_blank", "noopener,noreferrer")}
+            >
+              Admin UI im neuen Tab öffnen
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
+              onClick={() => window.open("/dji-live/dji/", "_blank", "noopener,noreferrer")}
+            >
+              Viewer öffnen
+            </button>
+          </div>
+          {showDjiIframe && (
+            <div className="relative border rounded overflow-hidden">
+              {djiIframeLoading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-80 z-10 text-sm text-gray-500">
+                  Lade DJI Admin UI…
+                </div>
+              )}
+              <iframe
+                src="/dji-live/admin/"
+                title="DJI Admin UI"
+                width="100%"
+                height={djiIframeHeight}
+                style={{ border: 0, display: "block" }}
+                onLoad={() => setDjiIframeLoading(false)}
+                onError={() => setDjiIframeLoading(false)}
+              />
+              <p className="text-xs text-gray-400 p-1">
+                Falls leer: DJI Live Stack nicht erreichbar oder Reverse Proxy fehlt.{" "}
+                <button
+                  type="button"
+                  className="underline text-blue-600"
+                  onClick={() => window.open("/dji-live/admin/", "_blank", "noopener,noreferrer")}
+                >
+                  Im neuen Tab öffnen
+                </button>
+              </p>
+            </div>
+          )}
         </div>
       </details>
 
