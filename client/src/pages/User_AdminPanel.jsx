@@ -57,6 +57,8 @@ const put   = (p, b) => api("PUT", p, b);
 const patch = (p, b) => api("PATCH", p, b);
 const del   = (p)    => api("DELETE", p);
 
+const DJI_VIEWER_PATH = "/dji-live/viewer.html";
+
 const normalizeAutoPrintScope = (value) => {
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -3255,33 +3257,33 @@ export default function User_AdminPanel() {
                 });
               }}
             >
-              {showDjiIframe ? "Admin UI ausblenden" : "Admin UI anzeigen (eingebettet)"}
+              {showDjiIframe ? "DJI Viewer ausblenden" : "DJI Viewer anzeigen (eingebettet)"}
             </button>
             <button
               type="button"
               className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
-              onClick={() => window.open("/dji-live/admin/", "_blank", "noopener,noreferrer")}
+              onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
             >
-              Admin UI im neuen Tab öffnen
+              DJI Viewer im neuen Tab öffnen
             </button>
             <button
               type="button"
               className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
-              onClick={() => window.open("/dji-live/dji/", "_blank", "noopener,noreferrer")}
+              onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
             >
-              Viewer öffnen
+              DJI Viewer öffnen
             </button>
           </div>
           {showDjiIframe && (
             <div className="relative border rounded overflow-hidden">
               {djiIframeLoading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-80 z-10 text-sm text-gray-500">
-                  Lade DJI Admin UI…
+                  Lade DJI Viewer…
                 </div>
               )}
               <iframe
-                src="/dji-live/admin/"
-                title="DJI Admin UI"
+                src={DJI_VIEWER_PATH}
+                title="DJI Viewer"
                 width="100%"
                 height={djiIframeHeight}
                 style={{ border: 0, display: "block" }}
@@ -3293,7 +3295,7 @@ export default function User_AdminPanel() {
                 <button
                   type="button"
                   className="underline text-blue-600"
-                  onClick={() => window.open("/dji-live/admin/", "_blank", "noopener,noreferrer")}
+                  onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
                 >
                   Im neuen Tab öffnen
                 </button>
