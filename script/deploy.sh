@@ -266,7 +266,23 @@ build_client() {
 
     cd "$PROJECT_DIR"
 
+    # Versionsinformationen aus Git ermitteln (offline-tauglich, kein Crash bei fehlendem Tag)
+    local version sha build_time
+    if command -v git &> /dev/null && [[ -d "$PROJECT_DIR/.git" ]]; then
+        version="$(git describe --tags --always --dirty 2>/dev/null || true)"
+        sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
+    fi
+    [[ -z "$version" ]] && version="${sha:-unknown}"
+    [[ -z "$sha" ]] && sha="unknown"
+    build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)"
+
     export NODE_ENV=production
+    export VITE_APP_VERSION="$version"
+    export VITE_GIT_SHA="$sha"
+    export VITE_BUILD_TIME="$build_time"
+
+    log_info "Build-Version: $VITE_APP_VERSION ($VITE_GIT_SHA) – $VITE_BUILD_TIME"
+
     npm run build
 
     log_success "Client erfolgreich gebaut"
@@ -328,6 +344,11 @@ show_status() {
     echo -e "${BLUE}Git Commit:${NC} $(git rev-parse --short HEAD)"
     echo -e "${BLUE}Git Branch:${NC} $(git branch --show-current)"
     echo -e "${BLUE}Letzter Commit:${NC} $(git log -1 --format='%s (%cr)')"
+
+    # Eingebettete Build-Version (nur wenn gesetzt)
+    if [[ -n "${VITE_APP_VERSION:-}" ]]; then
+        echo -e "${BLUE}Build-Version:${NC} $VITE_APP_VERSION ($VITE_GIT_SHA) – $VITE_BUILD_TIME"
+    fi
 
     # Service Status
     echo ""
