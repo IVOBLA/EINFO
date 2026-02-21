@@ -4244,6 +4244,10 @@ app.use(express.static(DIST_DIR));
 app.get("*", (req, res, next) => {
   const isApi = req.path.startsWith("/api/");
   const looksLikeFile = /\.[a-zA-Z0-9]{2,8}$/.test(req.path);
+  const isDjiLive = req.path === "/dji-live" || req.path.startsWith("/dji-live/");
+  if (isDjiLive) {
+    return res.status(404).send("Not Found");
+  }
   if (!isApi && !looksLikeFile) {
     return res.sendFile(path.join(DIST_DIR, "index.html"));
   }
