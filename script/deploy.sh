@@ -270,11 +270,15 @@ build_client() {
     local version sha build_time
     if command -v git &> /dev/null && [[ -d "$PROJECT_DIR/.git" ]]; then
         sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
-        # Exaktes Tag am aktuellen Commit bevorzugen (z.B. ELIS_V1.1)
+        # Exaktes ELIS_*-Tag am aktuellen Commit bevorzugen (z.B. ELIS_V1.1)
         version="$(git tag --points-at HEAD 2>/dev/null | grep -E '^ELIS_' | sort -V | tail -n1 || true)"
-        # Fallback: git describe (findet nächsten Vorfahren-Tag)
+        # Fallback: nächsten ELIS_*-Vorfahren-Tag suchen (z.B. ELIS_V1.1 auch wenn nicht exakt auf HEAD)
         if [[ -z "$version" ]]; then
-            version="$(git describe --tags --always --dirty 2>/dev/null || true)"
+            version="$(git describe --tags --always --match 'ELIS_*' 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
+        fi
+        # Letzter Fallback: beliebigen Vorfahren-Tag aus git describe
+        if [[ -z "$version" ]]; then
+            version="$(git describe --tags --always --dirty 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
         fi
     fi
     [[ -z "$version" ]] && version="${sha:-unknown}"
