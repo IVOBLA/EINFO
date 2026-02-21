@@ -269,8 +269,13 @@ build_client() {
     # Versionsinformationen aus Git ermitteln (offline-tauglich, kein Crash bei fehlendem Tag)
     local version sha build_time
     if command -v git &> /dev/null && [[ -d "$PROJECT_DIR/.git" ]]; then
-        version="$(git describe --tags --always --dirty 2>/dev/null || true)"
         sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
+        # Exaktes Tag am aktuellen Commit bevorzugen (z.B. ELIS_V1.1)
+        version="$(git tag --points-at HEAD 2>/dev/null | grep -E '^ELIS_' | sort -V | tail -n1 || true)"
+        # Fallback: git describe (findet nächsten Vorfahren-Tag)
+        if [[ -z "$version" ]]; then
+            version="$(git describe --tags --always --dirty 2>/dev/null || true)"
+        fi
     fi
     [[ -z "$version" ]] && version="${sha:-unknown}"
     [[ -z "$sha" ]] && sha="unknown"
