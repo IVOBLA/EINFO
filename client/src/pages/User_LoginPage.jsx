@@ -3,53 +3,55 @@ import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { buildAppUrl, resolveAppBaseUrl } from "../utils/http.js";
 
-const LOGIN_TARGETS = [
-  { key: "aufgaben", label: "Aufgaben", path: "/aufgaben" },
-  { key: "meldestelle", label: "Meldestelle", path: "/#/protokoll" },
-  { key: "einsatzstellen", label: "Einsatzstellen", path: "/" },
-  { key: "admin", label: "Admin", path: "/user-admin" },
-  { key: "status", label: "Status", path: "/status" }
-];
-
 const buildTargetUrl = (baseUrl, path) => {
   if (!path) return baseUrl;
   return buildAppUrl(path, baseUrl);
 };
 
+function isAdminPayload(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (typeof payload.role === "string" && payload.role.toUpperCase() === "ADMIN") return true;
+  if (Array.isArray(payload.roles)) {
+    return payload.roles.some((r) => {
+      if (typeof r === "string") return r.toUpperCase() === "ADMIN";
+      if (r && typeof r === "object") {
+        const id = r.id ?? r.name ?? r.role ?? "";
+        return String(id).toUpperCase() === "ADMIN";
+      }
+      return false;
+    });
+  }
+  return false;
+}
+
 export default function User_LoginPage(){
   const { login } = useUserAuth();
   const [u,setU]=useState(""), [p,setP]=useState(""), [e,setE]=useState("");
-  const [loadingKey, setLoadingKey] = useState(null);
+  const [loading, setLoading] = useState(false);
   const baseUrl = useMemo(() => resolveAppBaseUrl(), []);
-  const targets = useMemo(() => {
-    const usableBase = baseUrl || "";
-    return LOGIN_TARGETS.map((entry) => ({
-      ...entry,
-      url: usableBase ? buildTargetUrl(usableBase, entry.path) : entry.path
-    }));
-  }, [baseUrl]);
 
-  const onLogin = async (target) => {
-    if (!target || loadingKey) return;
+  const onLogin = async () => {
+    if (loading) return;
     setE("");
-    setLoadingKey(target.key);
+    setLoading(true);
     try{
-      await login(u,p);
-      if (target.url) {
-        window.location.href = target.url;
-      }
+      const payload = await login(u,p);
+      const isAdmin = isAdminPayload(payload);
+      const path = isAdmin ? "/user-admin" : "/aufgaben";
+      const url = baseUrl ? buildTargetUrl(baseUrl, path) : path;
+      window.location.href = url;
     }
     catch(err){
       setE(err.message||"Fehler");
     }
     finally {
-      setLoadingKey(null);
+      setLoading(false);
     }
   };
 
   const onSubmit = (ev)=>{
     ev.preventDefault();
-    if (targets[0]) onLogin(targets[0]);
+    onLogin();
   };
 
   const isLocked = String(e||"").toUpperCase().includes("MASTER_LOCKED");
@@ -62,6 +64,9 @@ export default function User_LoginPage(){
         addTitle="Zur Einsatzübersicht"
       />
       <form onSubmit={onSubmit} className="bg-white shadow rounded-2xl p-6 w-[380px]">
+        <div className="flex justify-center mb-4">
+          <img src="/ELIS_Logo.png" alt="ELIS" style={{ maxWidth: "180px", width: "100%" }} />
+        </div>
         <h1 className="text-xl font-semibold mb-4">Anmeldung</h1>
         <label className="block mb-2 text-sm">Benutzername</label>
         <input
@@ -86,23 +91,13 @@ export default function User_LoginPage(){
           </div>
         )}
         <div className="h-px bg-gray-200 my-4" />
-        <div className="grid gap-2">
-          {targets.map((target) => {
-            const isBusy = loadingKey === target.key;
-            const disabled = !!loadingKey && loadingKey !== target.key;
-            return (
-              <button
-                key={target.key}
-                type="button"
-                onClick={() => onLogin(target)}
-                disabled={disabled || isBusy}
-                className="w-full rounded-xl py-2 border bg-gray-900 text-white transition hover:bg-gray-800 disabled:opacity-70 disabled:cursor-not-allowed"
-              >
-                {isBusy ? `Login – ${target.label}…` : `Login – ${target.label}`}
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-xl py-2 border bg-gray-900 text-white transition hover:bg-gray-800 disabled:opacity-70 disabled:cursor-not-allowed"
+        >
+          {loading ? "Login …" : "Login"}
+        </button>
         <p className="text-xs text-gray-500 mt-3">Gültig bis die Browser-Sitzung geschlossen wird.</p>
       </form>
     </div>
