@@ -272,9 +272,9 @@ build_client() {
         sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
         # Exaktes Tag am aktuellen Commit bevorzugen (z.B. ELIS_V1.1)
         version="$(git tag --points-at HEAD 2>/dev/null | grep -E '^ELIS_' | sort -V | tail -n1 || true)"
-        # Fallback: git describe (findet nächsten Vorfahren-Tag)
+        # Fallback: git describe (findet nächsten Vorfahren-Tag), nur Basis-Tag übernehmen
         if [[ -z "$version" ]]; then
-            version="$(git describe --tags --always --dirty 2>/dev/null || true)"
+            version="$(git describe --tags --always --dirty 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
         fi
     fi
     [[ -z "$version" ]] && version="${sha:-unknown}"
