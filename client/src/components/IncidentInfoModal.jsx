@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
 const DEFAULT_AREA_COLOR = "#2563eb";
@@ -182,6 +182,35 @@ export default function IncidentInfoModal({
     }
     return `smsto:?body=${encodeURIComponent(smsBody)}`;
   }, [normalizedPhone, smsBody]);
+
+  const copyTextToClipboard = useCallback(async (text) => {
+    if (!text) return false;
+
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fallback mit execCommand
+      }
+    }
+
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "absolute";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      return copied;
+    } catch {
+      return false;
+    }
+  }, []);
 
 
   const close = () => {
@@ -652,11 +681,12 @@ type="button"
                   <button
                     type="button"
                     className="flex-1 rounded border px-2 py-1 text-sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(uploadInvite.uploadUrl).then(() => {
+                    onClick={async () => {
+                      const copied = await copyTextToClipboard(uploadInvite.uploadUrl);
+                      if (copied) {
                         setLinkCopied(true);
                         setTimeout(() => setLinkCopied(false), 2000);
-                      });
+                      }
                     }}
                   >
                     {linkCopied ? "Kopiert!" : "Link kopieren"}
