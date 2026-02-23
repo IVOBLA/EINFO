@@ -65,7 +65,7 @@ export default function User_LoginPage(){
       />
       <form onSubmit={onSubmit} className="bg-white shadow rounded-2xl p-6 w-[380px]">
         <div className="flex justify-center mb-4">
-          <img src="/ESAS_Logo.png" alt="Elektronisches Stabs- und Assistenzsystem" style={{ maxWidth: "180px", width: "100%" }} />
+          <img src="/ESAS_logo.png" alt="Elektronisches Stabs- und Assistenzsystem" style={{ maxWidth: "180px", width: "100%" }} />
         </div>
         <h1 className="text-xl font-semibold mb-4">Anmeldung</h1>
         <label className="block mb-2 text-sm">Benutzername</label>
