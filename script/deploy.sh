@@ -51,6 +51,7 @@ GIT_BRANCH="${GIT_BRANCH:-main}"
 
 # Port für manuellen Start
 PORT="${PORT:-4000}"
+SERVICE_USER="${SERVICE_USER:-bfkdo}"
 
 #===============================================================================
 
@@ -297,6 +298,24 @@ build_client() {
     log_success "Client erfolgreich gebaut"
 }
 
+fix_permissions() {
+    log_info "Setze Dateiberechtigungen für data-Verzeichnis..."
+
+    local data_dir="$PROJECT_DIR/server/data"
+
+    if [[ ! -d "$data_dir" ]]; then
+        log_warn "data-Verzeichnis nicht gefunden, überspringe Berechtigungs-Fix"
+        return
+    fi
+
+    if sudo chown -R "${SERVICE_USER}:${SERVICE_USER}" "$data_dir" 2>/dev/null; then
+        log_success "Berechtigungen gesetzt: $data_dir → ${SERVICE_USER}:${SERVICE_USER}"
+    else
+        log_warn "chown nicht möglich (kein sudo?). Prüfe Berechtigungen manuell:"
+        log_warn "  sudo chown -R ${SERVICE_USER}:${SERVICE_USER} $data_dir"
+    fi
+}
+
 restart_service() {
     log_info "Starte $SERVICE_NAME Service neu..."
 
@@ -459,6 +478,7 @@ git_pull
 backup_data
 install_dependencies
 build_client
+fix_permissions
 restart_service
 restart_chatbot
 show_status
