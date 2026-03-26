@@ -3013,9 +3013,9 @@ app.delete("/api/cards/erledigt", async (req, res) => {
   const result = await fileMutex.withLock("board", async () => {
     const board = await ensureBoard();
     const erledigtItems = board.columns["erledigt"]?.items || [];
-    if (!erledigtItems.length) return { count: 0, board };
+    if (!erledigtItems.length) return { count: 0, board, deletedCards: [] };
 
-    // Vor dem Löschen archivieren (gleiche Logik wie /api/reset)
+    // Board-Stand archivieren bevor Karten gelöscht werden
     await ensureDir(ARCHIVE_DIR);
     await writeFileAtomic(
       path.join(ARCHIVE_DIR, `board_erledigt_${tsFile()}.json`),
@@ -3023,24 +3023,32 @@ app.delete("/api/cards/erledigt", async (req, res) => {
       "utf8"
     );
 
-    const count = erledigtItems.length;
+    // Karten merken bevor sie gelöscht werden (für CSV-Log)
+    const deletedCards = [...erledigtItems];
+
     board.columns["erledigt"].items = [];
     await saveBoard(board);
-    return { count, board };
+    return { count: deletedCards.length, board, deletedCards };
   });
 
-  await appendCsvRow(
-    LOG_FILE,
-    EINSATZ_HEADERS,
-    buildEinsatzLog({
-      action: "Erledigt geleert",
-      card: { content: `${result.count} Karte(n) gelöscht`, id: "", humanId: "" },
-      note: `${result.count} Karte(n) aus Erledigt entfernt`,
-      board: result.board,
-    }),
-    req,
-    { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-  );
+  // Pro gelöschter Karte einen eigenen CSV-Logeintrag — konsistent mit
+  // allen anderen Board-Aktionen (Status-Wechsel, Zuweisung etc.)
+  for (const card of result.deletedCards || []) {
+    await appendCsvRow(
+      LOG_FILE,
+      EINSATZ_HEADERS,
+      buildEinsatzLog({
+        action: "Erledigt gelöscht",
+        card,
+        from: "Erledigt",
+        to: "",
+        note: "Manuell aus Erledigt-Spalte entfernt",
+        board: result.board,
+      }),
+      req,
+      { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
+    );
+  }
 
   markActivity("cards:purge-done");
   res.json({ ok: true, count: result.count });
