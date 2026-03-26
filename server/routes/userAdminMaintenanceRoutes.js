@@ -37,7 +37,7 @@ const __dirname  = path.dirname(__filename);
  * Factory: createAdminMaintenanceRoutes({ baseDir })
  * baseDir MUSS vom Server �bergeben werden (z. B. <repo>/server/data).
  */
-export default function createAdminMaintenanceRoutes({ baseDir }) {
+export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete }) {
   if (!baseDir) throw new Error("baseDir required for admin maintenance routes");
 
   const BASE_DIR    = path.resolve(baseDir);
@@ -146,11 +146,24 @@ export default function createAdminMaintenanceRoutes({ baseDir }) {
   // ---- Initialsetup -------------------------------------------------
   router.post("/initialsetup", async (_req, res) => {
     try {
-      const { deletedCount, copiedCount } = await runInitialSetup({ dataDir: BASE_DIR });
+      const { deletedCount, copiedCount, overwrittenCount, newCount } =
+        await runInitialSetup({ dataDir: BASE_DIR });
+
+      if (typeof onSetupComplete === "function") {
+        try {
+          await onSetupComplete();
+        } catch (cbErr) {
+          console.warn("Initialsetup: onSetupComplete Fehler (unkritisch):", cbErr?.message);
+        }
+      }
 
       res.json({
         ok: true,
-        message: `Initialsetup abgeschlossen. ${deletedCount} CSV gelöscht, ${copiedCount} Dateien kopiert.`,
+        message: `Initialsetup abgeschlossen. ${deletedCount} CSV gelöscht, ${overwrittenCount} Dateien überschrieben, ${newCount} neu angelegt (${copiedCount} gesamt).`,
+        deletedCount,
+        copiedCount,
+        overwrittenCount,
+        newCount,
         baseDir: BASE_DIR.replaceAll("\\", "/"),
       });
     } catch (err) {

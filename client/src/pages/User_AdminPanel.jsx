@@ -2098,10 +2098,25 @@ export default function User_AdminPanel() {
               className="border rounded px-3 py-1"
               disabled={locked || loading}
               onClick={async () => {
-               setErr(""); setMsg(""); setLoading(true);
+                const confirmed = window.confirm(
+                  "Initialsetup ausführen?\n\n" +
+                  "Alle Dateien in data/ werden durch den Stand aus data/initial/ ersetzt.\n" +
+                  "Das betrifft board.json, protocol.json, vehicles.json und alle weiteren JSON-Dateien.\n\n" +
+                  "Aktuelle Einsatzdaten gehen verloren. Fortfahren?"
+                );
+                if (!confirmed) return;
+
+                setErr(""); setMsg(""); setLoading(true);
                 try {
                   const r = await post("/admin/initialsetup");
-                  setMsg(r?.ok ? (r.message || "Initialsetup erfolgreich.") : "Initialsetup ausgeführt.");
+                  if (r?.ok) {
+                    const details = (r.overwrittenCount != null && r.newCount != null)
+                      ? `\n${r.overwrittenCount} Dateien überschrieben, ${r.newCount} neu angelegt, ${r.deletedCount} CSV gelöscht.`
+                      : "";
+                    setMsg((r.message || "Initialsetup erfolgreich.") + details);
+                  } else {
+                    setMsg("Initialsetup ausgeführt.");
+                  }
                 } catch (ex) {
                   setErr(ex.message || "Initialsetup fehlgeschlagen");
                 } finally {
