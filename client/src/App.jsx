@@ -1992,7 +1992,7 @@ useEffect(() => {
     if (!erledigtCount) return;
     if (!confirm(
       `Alle ${erledigtCount} erledigten Kacheln löschen?\n\n` +
-      "Die Daten werden archiviert und können nicht wiederhergestellt werden."
+      "Die Kacheln werden archiviert und aus der Ansicht entfernt."
     )) return;
     try {
       await purgeErledigtCards();
@@ -2532,7 +2532,7 @@ if (route.startsWith("/protokoll")) {
                           type="button"
                           onClick={onPurgeErledigt}
                           className="ml-auto px-2 py-0.5 rounded text-[11px] border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors shrink-0"
-                          title="Alle erledigten Kacheln löschen (wird archiviert)"
+                          title="Alle erledigten Kacheln archivieren (bleiben im JSON erhalten)"
                         >
                           🗑 Leeren
                         </button>

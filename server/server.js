@@ -185,6 +185,23 @@ async function saveBoard(board) {
   updateBoardCache(board);
 }
 
+/**
+ * Gibt eine Board-Kopie zurück, bei der alle archivierten Karten
+ * aus allen Spalten entfernt wurden.
+ * Die Original-Daten in board.json bleiben unberührt.
+ */
+function stripArchivedFromBoard(board) {
+  if (!board?.columns) return board;
+  const result = { ...board, columns: {} };
+  for (const [colId, col] of Object.entries(board.columns)) {
+    result.columns[colId] = {
+      ...col,
+      items: (col.items || []).filter(card => !card.archived),
+    };
+  }
+  return result;
+}
+
 let vehiclesCacheValue = null;
 let vehiclesCacheExpiresAt = 0;
 let vehiclesCachePromise = null;
@@ -2123,7 +2140,7 @@ function formatVehicleDisplayById(id, vmap, labelStore) {
 function findCardRef(board,cardId){
   for(const k of ["neu","in-bearbeitung","erledigt"]){
     const arr = board.columns[k].items||[];
-    const i = arr.findIndex(c=>c.id===cardId);
+    const i = arr.findIndex(c=>c.id===cardId && !c.archived);
     if(i>=0) return { col:k, arr, i, card:arr[i] };
   }
   return null;
@@ -2133,7 +2150,7 @@ function findCardById(board,id){
   if(!id) return null;
   const wanted=String(id);
   for(const k of ["neu","in-bearbeitung","erledigt"]){
-    const hit=(board.columns[k].items||[]).find(c=>String(c?.id||"")===wanted);
+    const hit=(board.columns[k].items||[]).find(c=>!c?.archived && String(c?.id||"")===wanted);
     if(hit) return hit;
   }
   return null;
@@ -2143,7 +2160,7 @@ function listAreaCards(board){
   const out=[];
   for(const k of ["neu","in-bearbeitung","erledigt"]){
     for(const c of (board.columns[k].items||[])){
-      if(c?.isArea) out.push(c);
+      if(c?.isArea && !c?.archived) out.push(c);
     }
   }
   return out;
@@ -2152,7 +2169,7 @@ function listAreaCards(board){
 function findCardByExternalId(board,extId){
   if(!extId) return null;
   for(const k of ["neu","in-bearbeitung","erledigt"]){
-    const hit=(board.columns[k].items||[]).find(c=>String(c.externalId||"")===String(extId));
+    const hit=(board.columns[k].items||[]).find(c=>!c?.archived && String(c.externalId||"")===String(extId));
     if(hit) return hit;
   }
   return null;
@@ -2166,6 +2183,7 @@ function findCardByCoordinates(board, lat, lng, columnKeys = ["neu", "in-bearbei
   for (const key of columnKeys) {
     const items = board?.columns?.[key]?.items || [];
     const match = items.find((card) => {
+      if (card?.archived) return false;
       const cLat = Number(card?.latitude);
       const cLng = Number(card?.longitude);
       if (!Number.isFinite(cLat) || !Number.isFinite(cLng)) return false;
@@ -2177,7 +2195,7 @@ function findCardByCoordinates(board, lat, lng, columnKeys = ["neu", "in-bearbei
 }
 
 // --- API: Basics ---
-app.get("/api/board",    async (_req,res)=>res.json(await ensureBoard()));
+app.get("/api/board",    async (_req,res)=>res.json(stripArchivedFromBoard(await ensureBoard())));
 app.get("/api/vehicles", async (_req,res)=>res.json(await getAllVehiclesMerged()));
 app.get("/api/groups/availability", async (_req,res)=>{
   const availability = await readGroupAvailability().catch(() => ({}));
@@ -3023,10 +3041,15 @@ app.delete("/api/cards/erledigt", async (req, res) => {
       "utf8"
     );
 
-    // Karten merken bevor sie gelöscht werden (für CSV-Log)
-    const deletedCards = [...erledigtItems];
-
-    board.columns["erledigt"].items = [];
+    // Karten logisch archivieren statt physisch löschen
+    const archivedAt = new Date().toISOString();
+    const deletedCards = [];
+    for (const card of erledigtItems) {
+      if (card.archived) continue; // bereits archiviert – überspringen
+      card.archived = true;
+      card.archivedAt = archivedAt;
+      deletedCards.push(card);
+    }
     await saveBoard(board);
     return { count: deletedCards.length, board, deletedCards };
   });
@@ -3042,7 +3065,7 @@ app.delete("/api/cards/erledigt", async (req, res) => {
         card,
         from: "Erledigt",
         to: "",
-        note: "Manuell aus Erledigt-Spalte entfernt",
+        note: "Logisch archiviert (bleibt in board.json erhalten)",
         board: result.board,
       }),
       req,
