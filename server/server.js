@@ -1618,7 +1618,35 @@ async function proxyChatbotRequest(req, res) {
 
     res.status(response.status).json(data);
   } catch (error) {
-    console.error(`[Chatbot Proxy] Error forwarding request to ${targetUrl}:`, error.message);
+    // ECONNREFUSED / fetch failed = Chatbot-Server nicht gestartet (erwarteter Zustand)
+    const errorMessage = String(error?.message || "");
+    const isOffline =
+      errorMessage.includes("ECONNREFUSED") ||
+      errorMessage.includes("fetch failed") ||
+      errorMessage.includes("connect ECONNREFUSED");
+
+    // Polling/Status-Endpunkte: HTTP 200 mit chatbotOffline-Flag zurückgeben,
+    // damit der Browser keinen roten Konsolen-Fehler loggt.
+    // Mutation-Endpunkte (POST start/stop/step): weiterhin 503 — Fehler soll sichtbar sein.
+    const SILENT_OFFLINE_PATHS = [
+      "/api/sim/status",
+      "/api/situation/status",
+      "/api/situation/analysis",
+    ];
+    const isSilentPath =
+      req.method === "GET" &&
+      SILENT_OFFLINE_PATHS.some((p) => req.originalUrl.startsWith(p));
+
+    if (isOffline && isSilentPath) {
+      // Kein console.error — Chatbot offline ist kein Fehler, nur ein Zustand
+      return res.status(200).json({ ok: false, chatbotOffline: true });
+    }
+
+    if (isOffline) {
+      console.warn(`[Chatbot Proxy] Chatbot offline: ${req.method} ${req.originalUrl}`);
+    } else {
+      console.error(`[Chatbot Proxy] Error forwarding request to ${targetUrl}:`, error.message);
+    }
     res.status(503).json({
       ok: false,
       error: "Chatbot-Server nicht erreichbar. Bitte sicherstellen, dass der Chatbot-Server läuft."
