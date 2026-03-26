@@ -1,94 +1,51 @@
 #!/usr/bin/env bash
 #===============================================================================
 # EINFO Deployment Script
-#
-# Holt den neuesten Code von Git, installiert Dependencies, baut das Projekt
-# und startet den Service neu.
-#
-# WICHTIG: Das Deployment erfolgt immer in das übergeordnete Verzeichnis
-# dieses Skripts (also eine Ebene über script/).
-#
-# Beispiel:
-#   Skript liegt in:    /opt/kanban/script/deploy.sh
-#   Deployment in:      /opt/kanban/
-#
-# VERWENDUNG:
-#   ./script/deploy.sh              # Vom Projektverzeichnis aus
-#   /opt/kanban/script/deploy.sh    # Absoluter Pfad (von überall)
-#
-# OPTIONEN:
-#   -h, --help       Hilfe anzeigen
-#   -b, --branch     Git-Branch (Standard: main)
-#   -s, --skip-git   Git pull überspringen
-#   -n, --skip-build Build überspringen
-#   -c, --chatbot    Chatbot-Service auch neu starten
-#   -d, --dry-run    Nur anzeigen, was gemacht würde
-#
 #===============================================================================
 
 set -euo pipefail
 
-# Farben für Ausgabe
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 #===============================================================================
-# KONFIGURATION - Hier anpassen!
+# KONFIGURATION
 #===============================================================================
 
-# Git Repository URL (HTTPS oder SSH)
 GIT_REPO_URL="${GIT_REPO_URL:-https://github.com/IVOBLA/EINFO.git}"
-
-# Service-Namen
 SERVICE_NAME="${SERVICE_NAME:-kanban-server}"
 CHATBOT_SERVICE_NAME="${CHATBOT_SERVICE_NAME:-chatbot}"
-
-# Git Branch
 GIT_BRANCH="${GIT_BRANCH:-main}"
-
-# Port für manuellen Start
 PORT="${PORT:-4000}"
 SERVICE_USER="${SERVICE_USER:-bfkdo}"
 
-#===============================================================================
+NGINX_CONF_PATH="${NGINX_CONF_PATH:-/etc/nginx/sites-enabled/einsatz.conf}"
+NGINX_DOMAIN="${NGINX_DOMAIN:-einsatz.bfkdo-fe.at}"
 
-# Dynamische Pfade - Deployment erfolgt immer in das Verzeichnis aus dem das Skript gestartet wurde
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKUP_DIR="/tmp/einfo-backup-$(date +%Y%m%d-%H%M%S)"
 CONFIG_FILE="${CONFIG_FILE:-/home/bfkdo/deploy.conf}"
 
-# Optionen
 SKIP_GIT=false
 SKIP_BUILD=false
 RESTART_CHATBOT=false
 DRY_RUN=false
+SETUP_NGINX=false
 
 #-------------------------------------------------------------------------------
 # Hilfsfunktionen
 #-------------------------------------------------------------------------------
 
-log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
-
-log_success() {
-    echo -e "${GREEN}[OK]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
+log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
+log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
+log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
+log_error()   { echo -e "${RED}[ERROR]${NC} $1"; }
 
 load_config() {
-    # Lade Konfigurationsdatei, falls vorhanden
     if [[ -f "$CONFIG_FILE" ]]; then
         log_info "Lade Konfiguration aus $CONFIG_FILE"
         # shellcheck source=/dev/null
@@ -128,7 +85,6 @@ show_help() {
 Verwendung: $(basename "$0") [OPTIONEN]
 
 EINFO Deployment Script - Aktualisiert und startet den Service neu.
-Das Deployment erfolgt in das Verzeichnis, aus dem das Skript gestartet wird.
 
 Aktuelles Projektverzeichnis: $PROJECT_DIR
 
@@ -139,30 +95,27 @@ Optionen:
     -s, --skip-git      Git pull überspringen
     -n, --skip-build    Build überspringen (nur Restart)
     -c, --chatbot       Chatbot-Service auch neu starten
+    -x, --setup-nginx   Nginx-Konfiguration für WebSocket prüfen/setzen
     -d, --dry-run       Nur anzeigen, was gemacht würde
 
-Umgebungsvariablen (alternativ zu Optionen):
+Umgebungsvariablen:
     GIT_REPO_URL        Repository URL (Standard: $GIT_REPO_URL)
     GIT_BRANCH          Git Branch (Standard: $GIT_BRANCH)
     SERVICE_NAME        Systemd Service Name (Standard: $SERVICE_NAME)
     PORT                Server Port (Standard: $PORT)
+    NGINX_CONF_PATH     Nginx Config (Standard: $NGINX_CONF_PATH)
+    NGINX_DOMAIN        Domain (Standard: $NGINX_DOMAIN)
 
 Konfigurationsdatei:
     $CONFIG_FILE
-    Alle Umgebungsvariablen können dort definiert werden.
 
 Beispiele:
-    # Standard-Deployment
-    $(basename "$0")
-
-    # Von develop-Branch deployen
-    $(basename "$0") -b develop
-
-    # Mit Chatbot-Restart
-    $(basename "$0") -c
-
-    # Nur Service neu starten (kein Git, kein Build)
-    $(basename "$0") -n -s
+    $(basename "$0")                  # Standard-Deployment
+    $(basename "$0") -b develop       # Von develop-Branch
+    $(basename "$0") -c               # Mit Chatbot-Restart
+    $(basename "$0") -n -s            # Nur Service-Restart
+    $(basename "$0") -x               # Mit Nginx-Setup/Prüfung
+    $(basename "$0") -x -c            # Nginx + Chatbot
 
 EOF
 }
@@ -170,25 +123,21 @@ EOF
 check_prerequisites() {
     log_info "Prüfe Voraussetzungen..."
 
-    # Prüfe ob wir im richtigen Verzeichnis sind
     if [[ ! -f "$PROJECT_DIR/package.json" ]]; then
         log_error "package.json nicht gefunden in $PROJECT_DIR"
         exit 1
     fi
 
-    # Prüfe Node.js
     if ! command -v node &> /dev/null; then
         log_error "Node.js ist nicht installiert"
         exit 1
     fi
 
-    # Prüfe npm
     if ! command -v npm &> /dev/null; then
         log_error "npm ist nicht installiert"
         exit 1
     fi
 
-    # Prüfe git
     if ! command -v git &> /dev/null; then
         log_error "git ist nicht installiert"
         exit 1
@@ -221,7 +170,6 @@ git_pull() {
 
     cd "$PROJECT_DIR"
 
-    # Prüfe auf lokale Änderungen
     if [[ -n "$(git status --porcelain)" ]]; then
         log_warn "Lokale Änderungen gefunden:"
         git status --short
@@ -233,12 +181,10 @@ git_pull() {
             exit 1
         fi
 
-        # Stash lokale Änderungen
         git stash push -m "Auto-stash vor Deployment $(date +%Y%m%d-%H%M%S)"
         log_info "Lokale Änderungen wurden gestasht"
     fi
 
-    # Fetch und Pull
     git fetch origin "$GIT_BRANCH"
     git checkout "$GIT_BRANCH"
     git pull origin "$GIT_BRANCH"
@@ -248,12 +194,8 @@ git_pull() {
 
 install_dependencies() {
     log_info "Installiere Abhängigkeiten..."
-
     cd "$PROJECT_DIR"
-
-    # Clean install mit Workspaces
     npm ci --workspaces
-
     log_success "Abhängigkeiten installiert"
 }
 
@@ -264,20 +206,15 @@ build_client() {
     fi
 
     log_info "Baue Client..."
-
     cd "$PROJECT_DIR"
 
-    # Versionsinformationen aus Git ermitteln (offline-tauglich, kein Crash bei fehlendem Tag)
     local version sha build_time
     if command -v git &> /dev/null && [[ -d "$PROJECT_DIR/.git" ]]; then
         sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
-        # Exaktes ELIS_*-Tag am aktuellen Commit bevorzugen (z.B. ELIS_V1.1)
         version="$(git tag --points-at HEAD 2>/dev/null | grep -E '^ELIS_' | sort -V | tail -n1 || true)"
-        # Fallback: nächsten ELIS_*-Vorfahren-Tag suchen (z.B. ELIS_V1.1 auch wenn nicht exakt auf HEAD)
         if [[ -z "$version" ]]; then
             version="$(git describe --tags --always --match 'ELIS_*' 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
         fi
-        # Letzter Fallback: beliebigen Vorfahren-Tag aus git describe
         if [[ -z "$version" ]]; then
             version="$(git describe --tags --always --dirty 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
         fi
@@ -292,9 +229,7 @@ build_client() {
     export VITE_BUILD_TIME="$build_time"
 
     log_info "Build-Version: $VITE_APP_VERSION ($VITE_GIT_SHA) – $VITE_BUILD_TIME"
-
     npm run build
-
     log_success "Client erfolgreich gebaut"
 }
 
@@ -328,12 +263,9 @@ restart_service() {
     else
         log_warn "Service $SERVICE_NAME nicht als systemd Service gefunden"
         log_info "Versuche manuellen Start..."
-
         cd "$PROJECT_DIR"
         export NODE_ENV=production
         export PORT="${PORT:-4000}"
-
-        # Im Hintergrund starten mit nohup
         nohup npm run start > /tmp/kanban.log 2>&1 &
         log_success "Server manuell gestartet (Log: /tmp/kanban.log)"
     fi
@@ -351,8 +283,6 @@ restart_chatbot() {
         log_success "Chatbot Service neu gestartet"
     else
         log_warn "Chatbot Service nicht als systemd Service gefunden"
-        log_info "Starte Chatbot manuell..."
-
         if [[ -f "$PROJECT_DIR/chatbot/start_ubuntu.sh" ]]; then
             cd "$PROJECT_DIR/chatbot"
             nohup bash start_ubuntu.sh > /tmp/chatbot.log 2>&1 &
@@ -363,34 +293,181 @@ restart_chatbot() {
     fi
 }
 
+setup_nginx() {
+    if [[ "$SETUP_NGINX" != true ]]; then
+        return
+    fi
+
+    log_info "Prüfe Nginx-Konfiguration (WebSocket + SSL)..."
+
+    local conf="$NGINX_CONF_PATH"
+    local domain="$NGINX_DOMAIN"
+
+    # Port: Priorität: .env-Datei > deploy.conf > Standardwert
+    local upstream_port="$PORT"
+    local env_file="$PROJECT_DIR/server/.env"
+    if [[ -f "$env_file" ]]; then
+        local env_port
+        env_port=$(grep -E "^PORT=" "$env_file" 2>/dev/null | cut -d= -f2 | tr -d ' ' | head -1)
+        if [[ -n "$env_port" && "$env_port" =~ ^[0-9]+$ ]]; then
+            upstream_port="$env_port"
+            log_info "Port aus server/.env: $upstream_port"
+        fi
+    fi
+
+    # Prüfen ob Nginx verfügbar
+    if ! command -v nginx &> /dev/null; then
+        log_warn "Nginx nicht installiert — überspringe Nginx-Setup"
+        return
+    fi
+
+    # Prüfen ob Config-Datei existiert
+    if [[ ! -f "$conf" ]]; then
+        log_warn "Nginx-Config nicht gefunden: $conf"
+        log_info "Lege neue Konfiguration an..."
+    fi
+
+    # ── Prüfung 1: privkey.pem vs privkey.key ─────────────────────────────
+    if grep -q 'privkey\.key' "$conf" 2>/dev/null; then
+        log_warn "ssl_certificate_key verwendet .key statt .pem — korrigiere..."
+        sudo sed -i 's|privkey\.key|privkey.pem|g' "$conf"
+        log_success "ssl_certificate_key korrigiert: privkey.pem"
+    fi
+
+    # ── Prüfung 2: WebSocket-Header vorhanden? ────────────────────────────
+    local needs_rewrite=false
+    if ! grep -q 'proxy_set_header Upgrade' "$conf" 2>/dev/null; then
+        log_warn "WebSocket Upgrade-Header fehlt in $conf"
+        needs_rewrite=true
+    fi
+    if ! grep -q 'proxy_http_version 1.1' "$conf" 2>/dev/null; then
+        log_warn "proxy_http_version 1.1 fehlt in $conf"
+        needs_rewrite=true
+    fi
+    if ! grep -q 'proxy_read_timeout' "$conf" 2>/dev/null; then
+        log_warn "proxy_read_timeout fehlt in $conf"
+        needs_rewrite=true
+    fi
+
+    # ── Prüfung 3: Upstream-Port korrekt? ────────────────────────────────
+    if grep -qE 'proxy_pass\s+http://127\.0\.0\.1:' "$conf" 2>/dev/null; then
+        local current_port
+        current_port=$(grep -oE 'proxy_pass\s+http://127\.0\.0\.1:[0-9]+' "$conf" | grep -oE '[0-9]+$' | head -1)
+        if [[ -n "$current_port" && "$current_port" != "$upstream_port" ]]; then
+            log_warn "Upstream-Port in Nginx ($current_port) ≠ Server-Port ($upstream_port) — korrigiere..."
+            sudo sed -i "s|proxy_pass http://127\.0\.0\.1:${current_port};|proxy_pass http://127.0.0.1:${upstream_port};|g" "$conf"
+            log_success "Upstream-Port korrigiert: $upstream_port"
+        fi
+    fi
+
+    if [[ "$needs_rewrite" == false ]]; then
+        log_success "Nginx-Konfiguration ist korrekt (WebSocket + SSL + Port)."
+        # Nur reload wenn etwas geändert wurde (Port/Key-Fix oben)
+        if sudo nginx -t 2>/dev/null; then
+            sudo nginx -s reload
+            log_success "Nginx neu geladen."
+        fi
+        return
+    fi
+
+    # ── Vollständige Config neu schreiben ─────────────────────────────────
+    log_info "Schreibe vollständige Nginx-Konfiguration..."
+
+    # Backup
+    if [[ -f "$conf" ]]; then
+        local backup="${conf}.bak-$(date +%Y%m%d-%H%M%S)"
+        sudo cp "$conf" "$backup"
+        log_info "Backup erstellt: $backup"
+    fi
+
+    sudo tee "$conf" > /dev/null << EOF
+# /etc/nginx/sites-enabled/einsatz.conf
+# Generiert von deploy.sh am $(date)
+
+# 1) HTTP -> HTTPS
+server {
+    listen 80;
+    server_name ${domain};
+    return 301 https://\$host\$request_uri;
+}
+
+# 2) HTTPS Reverse Proxy
+server {
+    listen 443 ssl http2;
+    server_name ${domain};
+
+    ssl_certificate /etc/letsencrypt/live/${domain}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${domain}/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:${upstream_port};
+        proxy_http_version 1.1;
+
+        # WebSocket-Support (Socket.IO)
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Real-IP \$remote_addr;
+
+        # Socket.IO keepalive
+        proxy_read_timeout 86400;
+    }
+}
+EOF
+
+    log_success "Nginx-Konfiguration geschrieben."
+
+    # Testen und laden
+    if sudo nginx -t; then
+        sudo nginx -s reload
+        log_success "Nginx erfolgreich neu geladen mit WebSocket-Support."
+    else
+        log_error "Nginx-Konfiguration ungültig — stelle Backup wieder her..."
+        [[ -f "${conf}.bak-"* ]] && sudo cp "${conf}.bak-"* "$conf" 2>/dev/null || true
+        sudo nginx -s reload 2>/dev/null || true
+        log_error "Bitte Konfiguration manuell prüfen: $conf"
+        exit 1
+    fi
+}
+
 show_status() {
     echo ""
     log_info "=== Deployment Status ==="
 
-    # Git Status
     cd "$PROJECT_DIR"
-    echo -e "${BLUE}Git Commit:${NC} $(git rev-parse --short HEAD)"
-    echo -e "${BLUE}Git Branch:${NC} $(git branch --show-current)"
+    echo -e "${BLUE}Git Commit:${NC}    $(git rev-parse --short HEAD)"
+    echo -e "${BLUE}Git Branch:${NC}    $(git branch --show-current)"
     echo -e "${BLUE}Letzter Commit:${NC} $(git log -1 --format='%s (%cr)')"
 
-    # Eingebettete Build-Version (nur wenn gesetzt)
     if [[ -n "${VITE_APP_VERSION:-}" ]]; then
         echo -e "${BLUE}Build-Version:${NC} $VITE_APP_VERSION ($VITE_GIT_SHA) – $VITE_BUILD_TIME"
     fi
 
-    # Service Status
     echo ""
     if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
-        echo -e "${GREEN}$SERVICE_NAME Service:${NC} Läuft"
+        echo -e "${GREEN}$SERVICE_NAME:${NC} Läuft (Port: ${PORT})"
     else
-        echo -e "${YELLOW}$SERVICE_NAME Service:${NC} Nicht aktiv (systemd)"
+        echo -e "${YELLOW}$SERVICE_NAME:${NC} Nicht aktiv"
     fi
 
     if [[ "$RESTART_CHATBOT" == true ]]; then
         if systemctl is-active --quiet "$CHATBOT_SERVICE_NAME" 2>/dev/null; then
-            echo -e "${GREEN}Chatbot Service:${NC} Läuft"
+            echo -e "${GREEN}Chatbot:${NC} Läuft"
         else
-            echo -e "${YELLOW}Chatbot Service:${NC} Nicht aktiv (systemd)"
+            echo -e "${YELLOW}Chatbot:${NC} Nicht aktiv"
+        fi
+    fi
+
+    if [[ "$SETUP_NGINX" == true ]] && command -v nginx &> /dev/null; then
+        if sudo nginx -t 2>/dev/null; then
+            echo -e "${GREEN}Nginx:${NC} Konfiguration OK"
+        else
+            echo -e "${RED}Nginx:${NC} Konfigurationsfehler"
         fi
     fi
 
@@ -402,37 +479,16 @@ show_status() {
 # Hauptprogramm
 #-------------------------------------------------------------------------------
 
-# Argumente parsen
 while [[ $# -gt 0 ]]; do
     case $1 in
-        -h|--help)
-            show_help
-            exit 0
-            ;;
-        -r|--repo)
-            GIT_REPO_URL="$2"
-            shift 2
-            ;;
-        -b|--branch)
-            GIT_BRANCH="$2"
-            shift 2
-            ;;
-        -s|--skip-git)
-            SKIP_GIT=true
-            shift
-            ;;
-        -n|--skip-build)
-            SKIP_BUILD=true
-            shift
-            ;;
-        -c|--chatbot)
-            RESTART_CHATBOT=true
-            shift
-            ;;
-        -d|--dry-run)
-            DRY_RUN=true
-            shift
-            ;;
+        -h|--help)      show_help; exit 0 ;;
+        -r|--repo)      GIT_REPO_URL="$2"; shift 2 ;;
+        -b|--branch)    GIT_BRANCH="$2"; shift 2 ;;
+        -s|--skip-git)  SKIP_GIT=true; shift ;;
+        -n|--skip-build) SKIP_BUILD=true; shift ;;
+        -c|--chatbot)   RESTART_CHATBOT=true; shift ;;
+        -x|--setup-nginx) SETUP_NGINX=true; shift ;;
+        -d|--dry-run)   DRY_RUN=true; shift ;;
         *)
             log_error "Unbekannte Option: $1"
             show_help
@@ -441,10 +497,9 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Lade Config (nach Argument-Parsing, damit CLI-Argumente Vorrang haben)
+# Config laden (nach Argument-Parsing → CLI hat Vorrang)
 load_config
 
-# Header
 echo ""
 echo "==============================================="
 echo "       EINFO Deployment Script"
@@ -452,26 +507,28 @@ echo "==============================================="
 echo ""
 
 if [[ "$DRY_RUN" == true ]]; then
-    log_warn "DRY-RUN Modus - keine Änderungen werden durchgeführt"
+    log_warn "DRY-RUN Modus - keine Änderungen"
     echo ""
     echo "Konfiguration:"
     echo "  Projektverz.:  $PROJECT_DIR"
     echo "  Branch:        $GIT_BRANCH"
     echo "  Service:       $SERVICE_NAME"
+    echo "  Port:          $PORT"
     echo ""
     echo "Geplante Aktionen:"
     echo "  1. Voraussetzungen prüfen"
-    [[ "$SKIP_GIT" != true ]] && echo "  2. Git pull von Branch: $GIT_BRANCH"
-    echo "  3. Backup der Daten erstellen"
-    echo "  4. npm ci --workspaces ausführen"
-    [[ "$SKIP_BUILD" != true ]] && echo "  5. Client bauen (npm run build)"
+    [[ "$SKIP_GIT" != true ]]    && echo "  2. Git pull (Branch: $GIT_BRANCH)"
+    echo "  3. Backup der Daten"
+    echo "  4. npm ci --workspaces"
+    [[ "$SKIP_BUILD" != true ]]  && echo "  5. Client bauen"
     echo "  6. $SERVICE_NAME Service neu starten"
     [[ "$RESTART_CHATBOT" == true ]] && echo "  7. Chatbot Service neu starten"
+    [[ "$SETUP_NGINX" == true ]]     && echo "  8. Nginx prüfen/konfigurieren ($NGINX_CONF_PATH)"
     echo ""
     exit 0
 fi
 
-# Deployment durchführen
+# Deployment
 ensure_git_repo
 check_prerequisites
 git_pull
@@ -481,4 +538,5 @@ build_client
 fix_permissions
 restart_service
 restart_chatbot
+setup_nginx
 show_status
