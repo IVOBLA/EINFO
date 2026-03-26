@@ -253,35 +253,69 @@ export function MapModal({ context, address, onClose }) {
           center,
           zoom: 18,
           mapTypeId: "roadmap",
+          // Erforderlich für AdvancedMarkerElement.
+          // "DEMO_MAP_ID" = offizieller Google-Platzhalter (Entwicklung/Test).
+          // Für Produktion: eigene Map ID in Google Cloud Console anlegen.
+          mapId: "DEMO_MAP_ID",
         });
         iw = new window.google.maps.InfoWindow();
 
-        // 3) Marker-Helfer (Pins für Einsätze)
+        // 3) Marker-Helfer (Pins für Einsätze) — AdvancedMarkerElement mit Fallback
+        const AdvancedPinCtor = window.google?.maps?.marker?.AdvancedMarkerElement;
+        const canUseAdvancedPin =
+          typeof AdvancedPinCtor === "function" &&
+          typeof AdvancedPinCtor?.prototype?.addListener === "function";
+
         const addPin = (pos, color, title, html, { hover = false } = {}) => {
-          const icon = {
-            path: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z",
-            fillColor: color,
-            fillOpacity: 1,
-            strokeColor: "#333",
-            strokeWeight: 1,
-            scale: 1.2,
-          };
-          const m = new window.google.maps.Marker({
-            position: pos,
-            map,
-            title,
-            icon,
-          });
-          if (html) {
-            const open = () => {
-              iw.setContent(html);
-              iw.open(map, m);
+          let m;
+          if (canUseAdvancedPin) {
+            // SVG-Pin als DOM-Element — entspricht optisch dem alten google.maps.Marker
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("width", "28");
+            svg.setAttribute("height", "28");
+            svg.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.5))";
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute(
+              "d",
+              "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
+            );
+            path.setAttribute("fill", color);
+            path.setAttribute("stroke", "#333");
+            path.setAttribute("stroke-width", "0.8");
+            svg.appendChild(path);
+            m = new AdvancedPinCtor({ map, position: pos, content: svg, title });
+            if (html) {
+              const open = () => {
+                iw.setContent(html);
+                iw.open({ map, anchor: m, shouldFocus: false });
+              };
+              if (hover) {
+                svg.addEventListener("mouseover", open);
+                svg.addEventListener("mouseout", () => iw.close());
+              } else {
+                m.addListener("click", open);
+              }
+            }
+          } else {
+            // Fallback: klassischer Marker (deprecated aber funktional)
+            const icon = {
+              path: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z",
+              fillColor: color,
+              fillOpacity: 1,
+              strokeColor: "#333",
+              strokeWeight: 1,
+              scale: 1.2,
             };
-            if (hover) {
-              m.addListener("mouseover", open);
-              m.addListener("mouseout", () => iw.close());
-            } else {
-              m.addListener("click", open);
+            m = new window.google.maps.Marker({ position: pos, map, title, icon });
+            if (html) {
+              const open = () => { iw.setContent(html); iw.open(map, m); };
+              if (hover) {
+                m.addListener("mouseover", open);
+                m.addListener("mouseout", () => iw.close());
+              } else {
+                m.addListener("click", open);
+              }
             }
           }
           return m;

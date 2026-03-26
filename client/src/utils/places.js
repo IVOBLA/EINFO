@@ -30,7 +30,7 @@ export async function loadGmapsPlacesIfNeeded(apiKey = getPlacesKey()) {
     s.id = "gmap-places";
     s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       apiKey
-    )}&libraries=places&language=de`;
+    )}&libraries=places,marker&language=de`;
     s.async = true;
     s.defer = true;
     s.onload = () => resolve(!!window.google?.maps?.places);

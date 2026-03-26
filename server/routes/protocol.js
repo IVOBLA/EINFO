@@ -577,6 +577,16 @@ function sumPrintHistory(history) {
 
 // ---------- API ----------
 
+// GET / – Liste aller Protokolleinträge (für UnreadProtocolIndicator)
+router.get("/", async (_req, res) => {
+  try {
+    const all = await readAllJson();
+    res.json({ ok: true, items: Array.isArray(all) ? all : [] });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // CSV-Download (Route vor '/:nr')
 router.get("/csv/file", async (_req, res) => {
   try {
@@ -585,15 +595,6 @@ router.get("/csv/file", async (_req, res) => {
     res.setHeader("Content-Disposition", 'attachment; filename="protocol.csv"');
     const buf = await fsp.readFile(CSV_FILE);
     res.send(buf);
-  } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
-  }
-});
-// Liste
-router.get("/", async (_req, res) => {
-  try {
-    const items = await readAllJson();
-    res.json({ ok: true, items });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }

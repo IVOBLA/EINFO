@@ -1219,7 +1219,7 @@ export default function User_AdminPanel() {
         <div className="space-y-1">
           {locked && <div className="text-amber-700">Gesperrt (Master-Lock aktiv).</div>}
           {err && <div className="text-rose-700">{err}</div>}
-          {msg && <div className="text-emerald-700">{msg}</div>}
+          {msg && <div className="text-emerald-700" style={{ whiteSpace: "pre-wrap" }}>{msg}</div>}
         </div>
       )}
 
@@ -2110,10 +2110,7 @@ export default function User_AdminPanel() {
                 try {
                   const r = await post("/admin/initialsetup");
                   if (r?.ok) {
-                    const details = (r.overwrittenCount != null && r.newCount != null)
-                      ? `\n${r.overwrittenCount} Dateien überschrieben, ${r.newCount} neu angelegt, ${r.deletedCount} CSV gelöscht.`
-                      : "";
-                    setMsg((r.message || "Initialsetup erfolgreich.") + details);
+                    setMsg(r.message || "Initialsetup erfolgreich.");
                   } else {
                     setMsg("Initialsetup ausgeführt.");
                   }
