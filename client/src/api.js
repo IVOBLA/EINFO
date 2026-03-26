@@ -152,6 +152,10 @@ export async function setCardPersonnel(cardId,manualPersonnel){
 }
 
 export async function resetBoard(){ return j("POST","/api/reset",{}); }
+// Alle Karten in "Erledigt" löschen
+export async function purgeErledigtCards() {
+  return j("DELETE", "/api/cards/erledigt");
+}
 
 // ---- Import (Button + Auto) ----
 export async function triggerImport(){ return j("POST","/api/import/trigger",{}); }
