@@ -44,6 +44,7 @@ import {
   transitionCard,
   unassignVehicle,
   resetBoard,
+  purgeErledigtCards,
   setCardPersonnel,
   pdfExportUrl,
   getAutoImportConfig,
@@ -1986,6 +1987,22 @@ useEffect(() => {
     } catch { alert("Reset fehlgeschlagen."); }
     finally { setLoadingReset(false); }
   };
+  const onPurgeErledigt = async () => {
+    const erledigtCount = safeBoard?.columns?.["erledigt"]?.items?.length ?? 0;
+    if (!erledigtCount) return;
+    if (!confirm(
+      `Alle ${erledigtCount} erledigten Kacheln löschen?\n\n` +
+      "Die Daten werden archiviert und können nicht wiederhergestellt werden."
+    )) return;
+    try {
+      await purgeErledigtCards();
+      const nextBoard = await fetchBoard();
+      setBoard(nextBoard);
+      rememberBoardSnapshot(nextBoard);
+    } catch {
+      alert("Erledigt leeren fehlgeschlagen.");
+    }
+  };
   const onPdf = () => window.open(pdfExportUrl(), "_blank", "noopener,noreferrer");
 
 
@@ -2508,6 +2525,18 @@ if (route.startsWith("/protokoll")) {
                       <span className="kpi-badge" data-variant="units">🚒 {totals.units}</span>
                       <span className="kpi-badge" data-variant="persons">👥 {totals.persons}</span>
                     </span>
+                    {canEdit &&
+                      id === "erledigt" &&
+                      (safeBoard?.columns?.["erledigt"]?.items?.length ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={onPurgeErledigt}
+                          className="ml-auto px-2 py-0.5 rounded text-[11px] border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors shrink-0"
+                          title="Alle erledigten Kacheln löschen (wird archiviert)"
+                        >
+                          🗑 Leeren
+                        </button>
+                      )}
                   </>
                 }
               >

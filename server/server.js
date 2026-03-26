@@ -3006,6 +3006,46 @@ async function archiveAndResetLog() {
   }
 }
 
+// ---- Erledigt-Spalte leeren -----------------------------------
+// Löscht alle Karten aus der "erledigt"-Spalte.
+// Archiviert den Board-Stand davor (wie beim normalen Reset).
+app.delete("/api/cards/erledigt", async (req, res) => {
+  const result = await fileMutex.withLock("board", async () => {
+    const board = await ensureBoard();
+    const erledigtItems = board.columns["erledigt"]?.items || [];
+    if (!erledigtItems.length) return { count: 0, board };
+
+    // Vor dem Löschen archivieren (gleiche Logik wie /api/reset)
+    await ensureDir(ARCHIVE_DIR);
+    await writeFileAtomic(
+      path.join(ARCHIVE_DIR, `board_erledigt_${tsFile()}.json`),
+      JSON.stringify(board, null, 2),
+      "utf8"
+    );
+
+    const count = erledigtItems.length;
+    board.columns["erledigt"].items = [];
+    await saveBoard(board);
+    return { count, board };
+  });
+
+  await appendCsvRow(
+    LOG_FILE,
+    EINSATZ_HEADERS,
+    buildEinsatzLog({
+      action: "Erledigt geleert",
+      card: { content: `${result.count} Karte(n) gelöscht`, id: "", humanId: "" },
+      note: `${result.count} Karte(n) aus Erledigt entfernt`,
+      board: result.board,
+    }),
+    req,
+    { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
+  );
+
+  markActivity("cards:purge-done");
+  res.json({ ok: true, count: result.count });
+});
+
 app.post("/api/reset", async (_req,res)=>{
   await fileMutex.withLock("board", async () => {
     const board=await ensureBoard();
