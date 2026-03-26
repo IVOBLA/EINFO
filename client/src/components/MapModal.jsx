@@ -236,9 +236,22 @@ export function MapModal({ context, address, onClose }) {
         }
 
         // 2) Map & InfoWindow
+        // Guard: Nach allen await-Aufrufen prüfen ob Container noch im DOM ist.
+        // Google Maps API ruft intern IntersectionObserver.observe(element) auf —
+        // wenn mapRef.current null ist (Modal geschlossen während async Geocoding),
+        // crasht das mit "IntersectionObserver.observe: Argument 1 is not an object".
+        if (cancelled || !mapRef.current) return;
+
+        // Einen Browser-Frame abwarten, damit das DOM-Element vollständig ins
+        // Layout-Tree eingehängt ist, bevor Google Maps seinen IntersectionObserver
+        // registriert. Notwendig bei schnellem Modal-Open auf HTTPS/Produktion
+        // (React 18 Concurrent Mode kann useEffect vor Browser-Paint feuern).
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (cancelled || !mapRef.current) return;
+
         map = new window.google.maps.Map(mapRef.current, {
           center,
-          zoom: 18, // direkt auf den aktuellen Einsatz hineinzoomen
+          zoom: 18,
           mapTypeId: "roadmap",
         });
         iw = new window.google.maps.InfoWindow();
