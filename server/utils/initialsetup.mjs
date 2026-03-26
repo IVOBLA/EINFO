@@ -57,7 +57,7 @@ async function deleteCsvFiles(root, skipDirs = SKIP_DIRS) {
  * from dataDir/initial back into dataDir.
  *
  * @param {{ dataDir: string }} options
- * @returns {Promise<{ deletedCount: number, copiedCount: number }>}
+ * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number }>}
  */
 export async function runInitialSetup({ dataDir }) {
   const baseDir = path.resolve(dataDir);
@@ -70,11 +70,16 @@ export async function runInitialSetup({ dataDir }) {
 
   // Copy ALL (csv+json) from initial/
   const files = await collectDataFiles(initialDir, toLowerSet([]));
+  let overwrittenCount = 0;
+  let newCount = 0;
   for (const f of files) {
     const dest = path.join(baseDir, f.rel);
     await fs.mkdir(path.dirname(dest), { recursive: true });
+    const exists = await fs.access(dest).then(() => true).catch(() => false);
+    if (exists) overwrittenCount++;
+    else newCount++;
     await fs.copyFile(f.abs, dest);
   }
 
-  return { deletedCount, copiedCount: files.length };
+  return { deletedCount, copiedCount: files.length, overwrittenCount, newCount };
 }
