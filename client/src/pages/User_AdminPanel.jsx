@@ -133,6 +133,18 @@ export default function User_AdminPanel() {
   const [apiScheduleDraft, setApiScheduleDraft] = useState(createEmptyApiSchedule());
   const [savingApiSchedule, setSavingApiSchedule] = useState(false);
   const [loadingApiSchedules, setLoadingApiSchedules] = useState(false);
+  const [mailConfig, setMailConfig] = useState(null);
+  const [mailDraft, setMailDraft] = useState({
+    host: "", port: "587", secure: false, starttls: true,
+    user: "", pass: "", from: "", replyTo: "", clientId: "",
+    timeoutMs: "15000", rejectUnauthorized: true,
+  });
+  const [mailMsg, setMailMsg] = useState("");
+  const [mailErr, setMailErr] = useState("");
+  const [savingMail, setSavingMail] = useState(false);
+  const [testingMail, setTestingMail] = useState(false);
+  const [mailTestAddr, setMailTestAddr] = useState("");
+  const [mailPasswordSet, setMailPasswordSet] = useState(false);
 
   // Chatbot & Worker State
   const [chatbotStatus, setChatbotStatus] = useState({ chatbot: { running: false }, worker: { running: false } });
@@ -348,6 +360,70 @@ export default function User_AdminPanel() {
     }
   }
 
+  async function saveMailConfig() {
+    setSavingMail(true);
+    setMailMsg("");
+    setMailErr("");
+    try {
+      const body = {
+        host:               mailDraft.host,
+        port:               Number(mailDraft.port),
+        secure:             mailDraft.secure,
+        starttls:           mailDraft.starttls,
+        user:               mailDraft.user,
+        from:               mailDraft.from,
+        replyTo:            mailDraft.replyTo,
+        clientId:           mailDraft.clientId,
+        timeoutMs:          Number(mailDraft.timeoutMs),
+        rejectUnauthorized: mailDraft.rejectUnauthorized,
+      };
+      // Passwort nur mitschicken wenn neu eingegeben
+      if (mailDraft.pass) body.pass = mailDraft.pass;
+
+      const res = await fetch("/api/admin/mail/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Speichern fehlgeschlagen");
+      setMailConfig(data.config || null);
+      setMailMsg("SMTP-Konfiguration gespeichert.");
+      setMailPasswordSet(!!data.config?.passwordSet);
+      setMailDraft(d => ({ ...d, pass: "" })); // Passwortfeld leeren
+    } catch (err) {
+      setMailErr(err.message);
+    } finally {
+      setSavingMail(false);
+    }
+  }
+
+  async function testMailConfig() {
+    if (!mailTestAddr || !mailTestAddr.includes("@")) {
+      setMailErr("Bitte eine gültige Test-Adresse eingeben.");
+      return;
+    }
+    setTestingMail(true);
+    setMailMsg("");
+    setMailErr("");
+    try {
+      const res = await fetch("/api/admin/mail/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ to: mailTestAddr }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Test fehlgeschlagen");
+      setMailMsg(`Test-Mail erfolgreich gesendet an ${mailTestAddr}`);
+    } catch (err) {
+      setMailErr(err.message);
+    } finally {
+      setTestingMail(false);
+    }
+  }
+
   // ---- Laden wie gehabt ----
   async function refresh() {
     setLoading(true);
@@ -463,6 +539,32 @@ export default function User_AdminPanel() {
         const themeData = await fetchUiTheme();
         setThemeDraft(themeData);
       } catch (_) {/* optional */}
+      try {
+        const mailRes = await fetch("/api/admin/mail/config", {
+          credentials: "include", cache: "no-store"
+        });
+        if (mailRes.ok) {
+          const data = await mailRes.json();
+          if (data.ok && data.config) {
+            const c = data.config;
+            setMailConfig(c);
+            setMailPasswordSet(!!c.passwordSet);
+            setMailDraft({
+              host:               c.host || "",
+              port:               String(c.port || "587"),
+              secure:             !!c.secure,
+              starttls:           c.starttls !== false,
+              user:               c.user || "",
+              pass:               "",   // Passwort nie vorausfüllen
+              from:               c.from || "",
+              replyTo:            c.replyTo || "",
+              clientId:           c.clientId || "",
+              timeoutMs:          String(c.timeoutMs || "15000"),
+              rejectUnauthorized: c.rejectUnauthorized !== false,
+            });
+          }
+        }
+      } catch (_) { /* optional */ }
       // PostGIS Config laden
       try {
         const pgRes = await fetch("/api/admin/postgis/config", { credentials: "include", cache: "no-store" });
@@ -2735,6 +2837,142 @@ export default function User_AdminPanel() {
         <summary className="cursor-pointer font-medium">Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)</summary>
         <div className="mt-3">
           <FilteringRulesPanel locked={locked} />
+        </div>
+      </details>
+
+      <details className="border rounded p-3">
+        <summary className="cursor-pointer font-medium">
+          E-Mail / SMTP
+          {mailConfig && (
+            <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
+              mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
+            }`}>
+              {mailConfig.host ? "konfiguriert" : "nicht konfiguriert"}
+            </span>
+          )}
+        </summary>
+        <div className="mt-3 space-y-4 text-sm">
+          {mailMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{mailMsg}</div>}
+          {mailErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1">{mailErr}</div>}
+
+          <fieldset className="border rounded p-3 space-y-2">
+            <legend className="text-xs font-semibold text-gray-500 px-1">SMTP Verbindung</legend>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label className="block col-span-2">
+                <span className="text-xs text-gray-500">Host</span>
+                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.host}
+                  placeholder="smtp.example.com"
+                  onChange={e => setMailDraft(d => ({ ...d, host: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-gray-500">Port</span>
+                <input type="number" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.port}
+                  onChange={e => setMailDraft(d => ({ ...d, port: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+              <div className="flex flex-col gap-1 pt-1">
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={mailDraft.starttls}
+                    onChange={e => setMailDraft(d => ({ ...d, starttls: e.target.checked }))}
+                    disabled={locked || savingMail} />
+                  STARTTLS (Port 587)
+                </label>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={mailDraft.secure}
+                    onChange={e => setMailDraft(d => ({ ...d, secure: e.target.checked }))}
+                    disabled={locked || savingMail} />
+                  SMTPS / TLS (Port 465)
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="border rounded p-3 space-y-2">
+            <legend className="text-xs font-semibold text-gray-500 px-1">Zugangsdaten</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-xs text-gray-500">Benutzername / E-Mail</span>
+                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.user}
+                  placeholder="postfach@domain.at"
+                  onChange={e => setMailDraft(d => ({ ...d, user: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-gray-500">
+                  Passwort {mailPasswordSet && !mailDraft.pass ? "(gesetzt)" : ""}
+                </span>
+                <input type="password" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.pass}
+                  placeholder={mailPasswordSet ? "••••••••" : "Passwort eingeben"}
+                  onChange={e => setMailDraft(d => ({ ...d, pass: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="border rounded p-3 space-y-2">
+            <legend className="text-xs font-semibold text-gray-500 px-1">Absender</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-xs text-gray-500">Absenderadresse (From)</span>
+                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.from}
+                  placeholder="Feuerwehr Leitstelle <postfach@domain.at>"
+                  onChange={e => setMailDraft(d => ({ ...d, from: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-gray-500">Reply-To (optional)</span>
+                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailDraft.replyTo}
+                  placeholder="antwort@domain.at"
+                  onChange={e => setMailDraft(d => ({ ...d, replyTo: e.target.value }))}
+                  disabled={locked || savingMail} />
+              </label>
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap gap-2 items-center">
+            <button
+              className="px-3 py-1.5 rounded bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50"
+              onClick={saveMailConfig}
+              disabled={locked || savingMail}>
+              {savingMail ? "Speichern…" : "Speichern"}
+            </button>
+          </div>
+
+          <fieldset className="border rounded p-3 space-y-2">
+            <legend className="text-xs font-semibold text-gray-500 px-1">Verbindungstest</legend>
+            <div className="flex gap-2 items-end">
+              <label className="block flex-1">
+                <span className="text-xs text-gray-500">Test-Mail senden an</span>
+                <input type="email" className="w-full border rounded px-2 py-1 text-sm"
+                  value={mailTestAddr}
+                  placeholder="test@domain.at"
+                  onChange={e => setMailTestAddr(e.target.value)}
+                  disabled={locked || testingMail} />
+              </label>
+              <button
+                className="px-3 py-1.5 rounded border border-blue-400 text-blue-700 text-sm hover:bg-blue-50 disabled:opacity-50 whitespace-nowrap"
+                onClick={testMailConfig}
+                disabled={locked || testingMail || !mailTestAddr}>
+                {testingMail ? "Sende…" : "Test senden"}
+              </button>
+            </div>
+            <p className="text-xs text-gray-400">
+              Sendet eine Test-Mail mit der aktuell gespeicherten Konfiguration.
+              Speichere zuerst, bevor du den Test verwendest.
+            </p>
+          </fieldset>
+
+          <p className="text-xs text-gray-400">
+            Änderungen werden sofort aktiv – kein Serverneustart erforderlich.
+            Env-Variablen (MAIL_HOST etc.) gelten als Fallback wenn keine Datei-Config vorhanden.
+          </p>
         </div>
       </details>
 

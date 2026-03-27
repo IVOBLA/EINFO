@@ -3,6 +3,7 @@ import tls from "node:tls";
 import os from "node:os";
 
 import { logMailEvent } from "./mailLogger.mjs";
+import { loadMailConfig, isMailConfigured as isMailConfiguredFromStore } from "../services/mailConfigStore.js";
 
 const BOOL_TRUE = new Set(["1", "true", "yes", "y", "on"]); 
 const BOOL_FALSE = new Set(["0", "false", "no", "n", "off"]);
@@ -169,36 +170,34 @@ function normalizeAttachments(attachments) {
   return normalized;
 }
 
+// Cache für synchronen Zugriff – wird durch reloadMailConfig() aktualisiert
+let _mailConfigCache = null;
+
+export async function reloadMailConfig() {
+  _mailConfigCache = await loadMailConfig();
+  return _mailConfigCache;
+}
+
+// Synchroner Zugriff (verwendet Cache) – für Abwärtskompatibilität
 export function getMailConfig() {
+  if (_mailConfigCache) return _mailConfigCache;
+  // Fallback: synchron aus process.env (vor erstem reload)
   const portFallback = process.env.MAIL_PORT ? null : 25;
-  const port = toInt(process.env.MAIL_PORT, portFallback);
+  const port = Number(process.env.MAIL_PORT) || portFallback || 25;
   const secureDefault = port === 465;
-  const secure = toBool(process.env.MAIL_SECURE, secureDefault);
-  const starttls = toBool(process.env.MAIL_STARTTLS, false);
-  const timeoutMs = Math.max(1000, toInt(process.env.MAIL_TIMEOUT_MS, 15000));
-  const rejectUnauthorized = toBool(process.env.MAIL_TLS_REJECT_UNAUTHORIZED, true);
-  const clientId = process.env.MAIL_CLIENT_ID || os.hostname() || "localhost";
-  const from = process.env.MAIL_FROM || process.env.MAIL_USER || "";
-  const allowedFrom = parseAddressList(process.env.MAIL_ALLOWED_FROM);
-  const parsedDefaultFrom = parseAddress(from);
-
-  if (!allowedFrom.length && parsedDefaultFrom) {
-    allowedFrom.push(parsedDefaultFrom);
-  }
-
   return {
     host: process.env.MAIL_HOST || "",
-    port: port || 25,
-    secure,
-    starttls,
-    user: process.env.MAIL_USER || process.env.MAIL_USERNAME || "",
-    pass: process.env.MAIL_PASSWORD || process.env.MAIL_PASS || "",
-    from,
-    allowedFrom,
+    port,
+    secure: toBool(process.env.MAIL_SECURE, secureDefault),
+    starttls: toBool(process.env.MAIL_STARTTLS, false),
+    user: process.env.MAIL_USER || "",
+    pass: process.env.MAIL_PASSWORD || "",
+    from: process.env.MAIL_FROM || process.env.MAIL_USER || "",
+    allowedFrom: [],
     replyTo: process.env.MAIL_REPLY_TO || "",
-    timeoutMs,
-    rejectUnauthorized,
-    clientId,
+    timeoutMs: Math.max(1000, Number(process.env.MAIL_TIMEOUT_MS) || 15000),
+    rejectUnauthorized: toBool(process.env.MAIL_TLS_REJECT_UNAUTHORIZED, true),
+    clientId: process.env.MAIL_CLIENT_ID || os.hostname() || "localhost",
   };
 }
 
@@ -448,8 +447,10 @@ function buildMessage({ from, to, cc, bcc, subject, text, html, replyTo, headers
 }
 
 export async function sendMail(options = {}) {
+  // Immer frisch aus Store laden (kein Neustart nötig nach Admin-Änderungen)
+  await reloadMailConfig();
   const cfg = getMailConfig();
-  if (!isMailConfigured()) {
+  if (!(await isMailConfiguredFromStore())) {
     throw new Error("Mail configuration is incomplete");
   }
 
@@ -547,24 +548,66 @@ export async function sendMail(options = {}) {
       throw err;
     }
 
+    // AUTH-Methoden aus EHLO-Response ermitteln
+    // Format der EHLO-Response z.B.: "250-AUTH LOGIN PLAIN\n250-SIZE 10240000\n250 OK"
+    const ehloLines = String(response.message || "")
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\d{3}[-\s]/, "").trim());
+    const authLine = ehloLines.find((l) => l.toUpperCase().startsWith("AUTH"));
+    const advertisedMethods = authLine
+      ? authLine.replace(/^AUTH\s+/i, "").toUpperCase().split(/\s+/)
+      : [];
+
+    await logMailEvent("SMTP AUTH-Methoden vom Server", {
+      advertised: advertisedMethods,
+      authLine: authLine || "(keine AUTH-Zeile in EHLO)",
+    });
+
     if (cfg.user && cfg.pass) {
-      const authResp = await writeCommand(socket, "AUTH LOGIN\r\n");
-      if (authResp.code !== 334) {
-        const err = new Error(`AUTH LOGIN nicht akzeptiert: ${authResp.message}`);
-        err.response = authResp;
-        throw err;
+      const supportsPlain = advertisedMethods.includes("PLAIN");
+      const supportsLogin = advertisedMethods.includes("LOGIN");
+
+      if (advertisedMethods.length > 0 && !supportsPlain && !supportsLogin) {
+        throw new Error(
+          `Server unterstützt keine bekannte AUTH-Methode. Verfügbar: ${advertisedMethods.join(", ")}`
+        );
       }
-      const userResp = await writeCommand(socket, `${Buffer.from(cfg.user, "utf8").toString("base64")}\r\n`);
-      if (userResp.code !== 334) {
-        const err = new Error(`SMTP akzeptiert Benutzer nicht: ${userResp.message}`);
-        err.response = userResp;
-        throw err;
-      }
-      const passResp = await writeCommand(socket, `${Buffer.from(cfg.pass, "utf8").toString("base64")}\r\n`);
-      if (passResp.code !== 235) {
-        const err = new Error(`SMTP akzeptiert Passwort nicht: ${passResp.message}`);
-        err.response = passResp;
-        throw err;
+
+      if (supportsPlain || !supportsLogin) {
+        // AUTH PLAIN: ein Schritt – "\0user\0password" base64-kodiert
+        const credentials = Buffer.from(`\0${cfg.user}\0${cfg.pass}`, "utf8").toString("base64");
+        const plainResp = await writeCommand(socket, `AUTH PLAIN ${credentials}\r\n`);
+        if (plainResp.code !== 235) {
+          const err = new Error(`AUTH PLAIN fehlgeschlagen: ${plainResp.message}`);
+          err.response = plainResp;
+          throw err;
+        }
+      } else {
+        // AUTH LOGIN Fallback (mehrstufig)
+        const authResp = await writeCommand(socket, "AUTH LOGIN\r\n");
+        if (authResp.code !== 334) {
+          const err = new Error(`AUTH LOGIN nicht akzeptiert: ${authResp.message}`);
+          err.response = authResp;
+          throw err;
+        }
+        const userResp = await writeCommand(
+          socket,
+          `${Buffer.from(cfg.user, "utf8").toString("base64")}\r\n`
+        );
+        if (userResp.code !== 334) {
+          const err = new Error(`SMTP akzeptiert Benutzer nicht: ${userResp.message}`);
+          err.response = userResp;
+          throw err;
+        }
+        const passResp = await writeCommand(
+          socket,
+          `${Buffer.from(cfg.pass, "utf8").toString("base64")}\r\n`
+        );
+        if (passResp.code !== 235) {
+          const err = new Error(`SMTP akzeptiert Passwort nicht: ${passResp.message}`);
+          err.response = passResp;
+          throw err;
+        }
       }
     }
 
