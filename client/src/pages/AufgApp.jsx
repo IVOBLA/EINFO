@@ -52,6 +52,14 @@ const NAV_BUTTONS = [
       window.location.href = "/#/protokoll";
     },
   },
+  {
+    key: "kontakte",
+    label: "K",
+    title: "Zu Kontakte",
+    onClick: () => {
+      window.location.href = "/#/kontakte";
+    },
+  },
 ];
 
 const normalizeDefaultDueOffset = (value) => ensureValidDueOffset(value);
