@@ -449,27 +449,23 @@ export function MapModal({ context, address, onClose }) {
               position,
               content: img,
               title,
+              gmpDraggable: canDrag,
             });
-            if (canDrag) {
-              try {
-                marker.draggable = true;
-              } catch {}
-              if (typeof marker.addListener === "function") {
-                // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-                marker.addListener("dragend", async (ev) => {
-                  const p = ev?.latLng || marker.position;
-                  const lat = typeof p.lat === "function" ? p.lat() : p.lat;
-                  const lng = typeof p.lng === "function" ? p.lng() : p.lng;
-                  try {
-                    await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  } catch (e) {
-                    // bei Fehler zurückspringen
-                    marker.__setPosition(position);
-                    console.error("setVehiclePosition failed:", e);
-                    alert("Position konnte nicht gespeichert werden.");
-                  }
-                });
-              }
+            if (canDrag && typeof marker.addListener === "function") {
+              // AdvancedMarkerElement verwendet "gmp-dragend" statt "dragend"
+              // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
+              marker.addListener("gmp-dragend", async (ev) => {
+                const p = ev?.latLng || marker.position;
+                const lat = typeof p.lat === "function" ? p.lat() : p.lat;
+                const lng = typeof p.lng === "function" ? p.lng() : p.lng;
+                try {
+                  await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
+                } catch (e) {
+                  marker.__setPosition(position);
+                  console.error("setVehiclePosition failed:", e);
+                  alert("Position konnte nicht gespeichert werden.");
+                }
+              });
             }
             // Kompatibles Interface für späteres Update:
             marker.__setPosition = (pos) => { marker.position = pos; };
