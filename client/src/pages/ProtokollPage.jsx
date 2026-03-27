@@ -481,7 +481,6 @@ export default function ProtokollPage({
   }, []);
 
   useEffect(() => {
-    if (!isEditMode) { setZuOptions([]); return; }
     let cancelled = false;
     setZuOptionsLoading(true);
     fetch("/api/protocol/", { credentials: "include" })
@@ -502,7 +501,7 @@ export default function ProtokollPage({
       })
       .finally(() => { if (!cancelled) setZuOptionsLoading(false); });
     return () => { cancelled = true; };
-  }, [isEditMode, nr]);
+  }, [nr]);
 
   // ---- Formular-State + Helper ----------------------------------------------
   const [form, setForm] = useState(initialForm());
@@ -1756,31 +1755,26 @@ const startPdfPrint = (fileUrl) => {
               </div>
               <div className="border-l-2 border-b-2">
                 <div className="px-2 py-1 text-[10px] text-gray-600 border-b-2">ZU</div>
-                {isEditMode ? (
-                  <div className="px-2 py-1">
-                    <select
-                      value={zu}
-                      onChange={e => setZu(e.target.value)}
-                      disabled={zuOptionsLoading || !canModify}
-                      className="border rounded px-1 h-7 text-sm w-full text-center"
-                      title="Verknüpfte Protokollnummer (nur bereits vergebene)"
-                    >
-                      <option value="">—</option>
-                      {zuOptions.map(opt => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                      {/* Aktuellen Wert anzeigen, falls er nicht mehr in der Liste ist */}
-                      {zu && !zuOptions.includes(zu) && (
-                        <option value={zu}>{zu}</option>
-                      )}
-                    </select>
-                    {zuOptionsLoading && (
-                      <div className="text-[10px] text-gray-400 text-center mt-0.5">lädt…</div>
+                <div className="px-2 py-1">
+                  <select
+                    value={zu}
+                    onChange={e => setZu(e.target.value)}
+                    disabled={zuOptionsLoading || !canModify}
+                    className="border rounded px-1 h-7 text-sm w-full text-center"
+                    title="Verknüpfte Protokollnummer (nur bereits vergebene)"
+                  >
+                    <option value="">—</option>
+                    {zuOptions.map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                    {zu && !zuOptions.includes(zu) && (
+                      <option value={zu}>{zu}</option>
                     )}
-                  </div>
-                ) : (
-                  <div className="px-2 py-1.5 text-center text-lg font-normal">{zu ? zu : "—"}</div>
-                )}
+                  </select>
+                  {zuOptionsLoading && (
+                    <div className="text-[10px] text-gray-400 text-center mt-0.5">lädt…</div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
