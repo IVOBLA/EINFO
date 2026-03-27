@@ -170,6 +170,15 @@ git_pull() {
 
     cd "$PROJECT_DIR"
 
+    # Remote-URL immer auf den konfigurierten Wert setzen (inkl. Token aus deploy.conf)
+    # Notwendig weil:
+    #   a) Das Repo die URL evtl. ohne Token gespeichert hat
+    #   b) sudo kein Credential-Caching des normalen Users nutzt
+    if [[ -n "$GIT_REPO_URL" ]]; then
+        git remote set-url origin "$GIT_REPO_URL"
+        log_info "Remote-URL aktualisiert (Token aus deploy.conf)"
+    fi
+
     if [[ -n "$(git status --porcelain)" ]]; then
         log_warn "Lokale Änderungen gefunden:"
         git status --short
@@ -185,9 +194,10 @@ git_pull() {
         log_info "Lokale Änderungen wurden gestasht"
     fi
 
-    git fetch origin "$GIT_BRANCH"
+    # GIT_TERMINAL_PROMPT=0 verhindert interaktive Passwortabfrage
+    GIT_TERMINAL_PROMPT=0 git fetch origin "$GIT_BRANCH"
     git checkout "$GIT_BRANCH"
-    git pull origin "$GIT_BRANCH"
+    GIT_TERMINAL_PROMPT=0 git pull origin "$GIT_BRANCH"
 
     log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
 }
