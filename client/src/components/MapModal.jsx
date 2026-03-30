@@ -451,10 +451,12 @@ export function MapModal({ context, address, onClose }) {
               title,
               gmpDraggable: canDrag,
             });
-            if (canDrag && typeof marker.addListener === "function") {
-              // AdvancedMarkerElement verwendet "gmp-dragend" statt "dragend"
+            if (canDrag) {
+              // "gmp-dragend" ist ein DOM CustomEvent (kein Google Maps MVC-Event).
+              // marker.addListener() kennt nur MVC-Events → Handler wurde nie aufgerufen.
+              // Fix: addEventListener() empfängt DOM CustomEvents korrekt.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addListener("gmp-dragend", async () => {
+              marker.addEventListener("gmp-dragend", async () => {
                 // gmp-dragend ist ein MouseEvent ohne latLng – Position immer aus marker.position lesen
                 const p = marker.position;
                 if (!p) return;
