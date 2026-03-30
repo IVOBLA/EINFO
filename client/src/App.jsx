@@ -2087,7 +2087,7 @@ if (route.startsWith("/protokoll/edit/")) {
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
 
       <CornerHelpLogout
-        helpHref="/Hilfe_Meldestelle.pdf"
+        helpHref="/Hilfe_Kontakte.pdf"
         helpTitle="Hilfe – Meldestelle/Protokoll"
         onAdd={() => { window.location.hash = "/protokoll/neu"; }}
         addTitle="Neuen Eintrag anlegen"
