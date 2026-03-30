@@ -433,6 +433,11 @@ export function MapModal({ context, address, onClose }) {
           return distKm > 0.1 ? ICON_DRIVE_URL : ICON_RED_URL; // >100 m → drive.gif
         };
 
+        // Client-seitige Zwischenspeicherung manueller Positionen.
+        // Verhindert Race Condition: Poll kann vor PATCH-Response feuern und
+        // die Position zurücksetzen, bevor der Server das Override bestätigt hat.
+        const localManualOverrides = new Map(); // vid -> { lat, lng }
+
         // Hilfsfunktion: Fahrzeug-Marker erzeugen (AdvancedMarker oder klassisch)
         const placeVehicleMarker = (position, isAssigned, title, gpsPos, assignedIncidentId, vid) => {
           const iconUrl = resolveIconUrl(isAssigned, gpsPos, assignedIncidentId);
@@ -478,6 +483,11 @@ export function MapModal({ context, address, onClose }) {
                 }
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
+                  // Override lokal merken und Marker explizit neu setzen.
+                  // Notwendig falls der 5s-Poll zwischen dragend und PATCH-Response
+                  // feuerte und den Marker bereits auf Orbit zurückgesetzt hat.
+                  localManualOverrides.set(vid, { lat, lng });
+                  marker.__setPosition({ lat, lng });
                 } catch (e) {
                   marker.__setPosition(position);
                   console.error("setVehiclePosition failed:", e);
@@ -724,10 +734,18 @@ export function MapModal({ context, address, onClose }) {
 
             // Position
             if (gps) {
+              // GPS vorhanden → lokalen Override löschen (GPS hat Vorrang)
+              localManualOverrides.delete(vid);
               gpsPos = { lat: Number(gps.lat), lng: Number(gps.lng) };
               marker.__setPosition(gpsPos);
             } else if (manualPosById.has(vid)) {
-              marker.__setPosition(manualPosById.get(vid));   // ← Override beibehalten
+              // Server hat Override bestätigt → lokalen Eintrag nicht mehr nötig
+              localManualOverrides.delete(vid);
+              marker.__setPosition(manualPosById.get(vid));
+            } else if (localManualOverrides.has(vid)) {
+              // Server noch nicht bestätigt (Race Condition), aber lokal bekannt →
+              // Position beibehalten bis nächster Poll den Server-Stand holt
+              marker.__setPosition(localManualOverrides.get(vid));
             } else if (assignedIncident) {
               const centerPos =
                 incidentPositions.get(assignedIncident) ||
