@@ -454,10 +454,16 @@ export function MapModal({ context, address, onClose }) {
             if (canDrag && typeof marker.addListener === "function") {
               // AdvancedMarkerElement verwendet "gmp-dragend" statt "dragend"
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addListener("gmp-dragend", async (ev) => {
-                const p = ev?.latLng || marker.position;
-                const lat = typeof p.lat === "function" ? p.lat() : p.lat;
-                const lng = typeof p.lng === "function" ? p.lng() : p.lng;
+              marker.addListener("gmp-dragend", async () => {
+                // gmp-dragend ist ein MouseEvent ohne latLng – Position immer aus marker.position lesen
+                const p = marker.position;
+                if (!p) return;
+                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
+                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+                  console.warn("gmp-dragend: ungültige Koordinaten", p);
+                  return;
+                }
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
                 } catch (e) {
