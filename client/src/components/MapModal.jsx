@@ -451,19 +451,29 @@ export function MapModal({ context, address, onClose }) {
               title,
               gmpDraggable: canDrag,
             });
-            if (canDrag) {
-              // "gmp-dragend" ist ein DOM CustomEvent (kein Google Maps MVC-Event).
-              // marker.addListener() kennt nur MVC-Events → Handler wurde nie aufgerufen.
-              // Fix: addEventListener() empfängt DOM CustomEvents korrekt.
+            if (canDrag && typeof marker.addListener === "function") {
+              // addListener("gmp-dragend") liefert einen MapMouseEvent mit ev.latLng.
+              // AdvancedMarkerElement implementiert das MVCObject-Interface vollständig
+              // (addListener ist am Prototype vorhanden – siehe Detection-Logik oben).
+              // addEventListener() darf hier NICHT verwendet werden: der DOM-CustomEvent
+              // feuert bevor marker.position aktualisiert ist → falsche Koordinaten.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addEventListener("gmp-dragend", async () => {
-                // gmp-dragend ist ein MouseEvent ohne latLng – Position immer aus marker.position lesen
-                const p = marker.position;
-                if (!p) return;
-                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
-                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
+              marker.addListener("gmp-dragend", async (ev) => {
+                const latLng = ev?.latLng;
+                let lat, lng;
+                if (latLng) {
+                  // Normalfall: MapMouseEvent mit LatLng-Objekt
+                  lat = typeof latLng.lat === "function" ? latLng.lat() : Number(latLng.lat);
+                  lng = typeof latLng.lng === "function" ? latLng.lng() : Number(latLng.lng);
+                } else {
+                  // Fallback für ältere Maps-API-Versionen ohne ev.latLng
+                  const p = marker.position;
+                  if (!p) return;
+                  lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
+                  lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
+                }
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten", p);
+                  console.warn("gmp-dragend: ungültige Koordinaten", ev?.latLng, marker.position);
                   return;
                 }
                 try {
