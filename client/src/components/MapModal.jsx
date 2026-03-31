@@ -261,10 +261,11 @@ export function MapModal({ context, address, onClose }) {
         iw = new window.google.maps.InfoWindow();
 
         // 3) Marker-Helfer (Pins für Einsätze) — AdvancedMarkerElement mit Fallback
+        // HINWEIS: Erkennung analog zu Advanced (siehe unten) — prototype.addListener
+        // existiert bei Web Components nicht. Wir prüfen nur ob der Konstruktor da ist.
+        // Die definitive Verifikation erfolgt weiter unten bei der Advanced-Probe.
         const AdvancedPinCtor = window.google?.maps?.marker?.AdvancedMarkerElement;
-        const canUseAdvancedPin =
-          typeof AdvancedPinCtor === "function" &&
-          typeof AdvancedPinCtor?.prototype?.addListener === "function";
+        const canUseAdvancedPin = typeof AdvancedPinCtor === "function";
 
         const addPin = (pos, color, title, html, { hover = false } = {}) => {
           let m;
@@ -294,7 +295,7 @@ export function MapModal({ context, address, onClose }) {
                 svg.addEventListener("mouseover", open);
                 svg.addEventListener("mouseout", () => iw.close());
               } else {
-                m.addListener("click", open);
+                m.addEventListener("gmp-click", open);
               }
             }
           } else {
@@ -416,11 +417,24 @@ export function MapModal({ context, address, onClose }) {
 
         // AdvancedMarkerElement?
         const AdvancedCtor = window.google?.maps?.marker?.AdvancedMarkerElement;
-        const Advanced =
-          typeof AdvancedCtor === "function" &&
-          typeof AdvancedCtor?.prototype?.addListener === "function"
-            ? AdvancedCtor
-            : null;
+        let Advanced = null;
+        if (typeof AdvancedCtor === "function") {
+          try {
+            // Probe-Instanz: prüft ob der Konstruktor tatsächlich funktioniert
+            const probe = new AdvancedCtor({ map, position: center });
+            probe.map = null; // sofort wieder entfernen
+            Advanced = AdvancedCtor;
+            console.log("[MapModal] AdvancedMarkerElement erkannt und verifiziert ✓");
+          } catch (e) {
+            console.warn(
+              "[MapModal] AdvancedMarkerElement Konstruktor fehlgeschlagen, Fallback auf classic Marker:",
+              e
+            );
+            Advanced = null;
+          }
+        } else {
+          console.warn("[MapModal] AdvancedMarkerElement nicht verfügbar, Fallback auf classic Marker");
+        }
 
         // Hilfsfunktion: Icon-URL je Status bestimmen
         const resolveIconUrl = (isAssigned, gpsPos, assignedIncidentId) => {
@@ -467,6 +481,7 @@ export function MapModal({ context, address, onClose }) {
               // marker.position ist nach gmp-dragend synchron aktualisiert.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
               marker.addEventListener("gmp-dragend", async () => {
+                console.log("[MapModal] gmp-dragend gefeuert für", vid);
                 const p = marker.position;
                 if (!p) {
                   console.warn("gmp-dragend: marker.position ist null");
@@ -516,6 +531,7 @@ export function MapModal({ context, address, onClose }) {
             if (canDrag) {
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
               marker.addListener("dragend", async (ev) => {
+                console.log("[MapModal] classic dragend gefeuert für", vid);
                 const p = ev?.latLng || marker.getPosition();
                 const lat = typeof p.lat === "function" ? p.lat() : p.lat;
                 const lng = typeof p.lng === "function" ? p.lng() : p.lng;
