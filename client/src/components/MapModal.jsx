@@ -457,20 +457,20 @@ export function MapModal({ context, address, onClose }) {
               gmpDraggable: canDrag,
             });
             if (canDrag) {
-              // gmp-dragend ist ein DOM CustomEvent (via element.dispatchEvent) –
-              // KEIN Google Maps MVC-Event. marker.addListener() kennt nur MVC-Events
-              // und ignoriert diesen Event vollständig → Callback wird nie aufgerufen.
-              // addEventListener() auf dem marker-Element empfängt DOM CustomEvents korrekt.
-              // Google Maps setzt marker.position VOR dem dispatchEvent()-Aufruf,
-              // d.h. marker.position ist zum Callback-Zeitpunkt bereits aktuell.
+              // gmp-dragend ist ein DOM CustomEvent auf AdvancedMarkerElement.
+              // Die neue (finale) Position steht in e.position (LatLngLiteral)
+              // direkt im Event-Objekt — marker.position ist zum Dispatch-Zeitpunkt
+              // noch NICHT aktualisiert und darf hier nicht verwendet werden.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addEventListener("gmp-dragend", async () => {
-                const p = marker.position;
-                if (!p) return;
-                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
-                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
+              marker.addEventListener("gmp-dragend", async (e) => {
+                // e.position = LatLngLiteral { lat, lng } – Primärquelle
+                // Fallback auf marker.position für mögliche ältere API-Versionen
+                const raw = e?.position ?? marker.position;
+                if (!raw) return;
+                const lat = typeof raw.lat === "function" ? raw.lat() : Number(raw.lat);
+                const lng = typeof raw.lng === "function" ? raw.lng() : Number(raw.lng);
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten", p);
+                  console.warn("gmp-dragend: ungültige Koordinaten", e?.position, marker.position);
                   return;
                 }
                 try {
@@ -480,9 +480,9 @@ export function MapModal({ context, address, onClose }) {
                   // Poll kann vor PATCH-Response feuern und Marker zurücksetzen.
                   localManualOverrides.set(vid, { lat, lng });
                   marker.__setPosition({ lat, lng });
-                } catch (e) {
+                } catch (err) {
                   marker.__setPosition(position);
-                  console.error("setVehiclePosition failed:", e);
+                  console.error("setVehiclePosition failed:", err);
                   alert("Position konnte nicht gespeichert werden.");
                 }
               });
