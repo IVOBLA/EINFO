@@ -457,25 +457,21 @@ export function MapModal({ context, address, onClose }) {
               gmpDraggable: canDrag,
             });
             if (canDrag) {
-              // gmp-dragend ist ein DOM CustomEvent auf marker.element.
-              // addListener() übergibt keinen latLng — nur addEventListener()
-              // auf dem DOM-Element empfängt den CustomEvent korrekt.
-              // marker.position wird nach requestAnimationFrame gelesen:
-              // damit ist der interne Google Maps Zustand garantiert aktualisiert.
+              // gmp-dragend wird vom AdvancedMarkerElement-Wrapper dispatched.
+              // marker.element ist das content-Element (img) — NICHT der richtige Knoten.
+              // addEventListener direkt auf marker (dem AdvancedMarkerElement) verwenden.
+              // marker.position ist nach gmp-dragend synchron aktualisiert.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              const dragTarget = marker.element ?? marker;
-              dragTarget.addEventListener("gmp-dragend", async () => {
-                // Einen Browser-Frame warten: marker.position erst danach aktuell
-                await new Promise((resolve) => requestAnimationFrame(resolve));
+              marker.addEventListener("gmp-dragend", async () => {
                 const p = marker.position;
                 if (!p) {
-                  console.warn("gmp-dragend: marker.position nach rAF noch null");
+                  console.warn("gmp-dragend: marker.position ist null");
                   return;
                 }
                 const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
                 const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten nach rAF", p);
+                  console.warn("gmp-dragend: ungültige Koordinaten", p);
                   return;
                 }
                 try {

@@ -1531,13 +1531,11 @@ const startPdfPrint = (fileUrl) => {
       const nrSaved = await saveCore();
       if (nrSaved) {
         if (typeof onSaveNew === "function") {
-          // Aufrufer hat explizites Verhalten für Speichern/Neu definiert
+          // Modal-Kontext: Aufrufer definiert was nach Speichern/Neu passiert
           emitSaved(nrSaved);
           onSaveNew(nrSaved);
-        } else if (closeAfterSave) {
-          emitSaved(nrSaved);
-          navigateToOverview();
         } else {
+          // Immer Formular leeren — closeAfterSave gilt nur für handleSaveClose
           showToast("success", `Gespeichert (NR ${nrSaved}) – neuer Eintrag`);
           setForm(initialForm()); setErrors({}); setNr(null); setId(null); setZu("");
           setTimeout(() => infoTypInfoRef.current?.focus(), 0); // Erstfokus nach Neu
