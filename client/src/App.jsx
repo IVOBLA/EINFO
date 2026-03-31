@@ -2136,7 +2136,11 @@ if (route.startsWith("/protokoll/neu")) {
         </button>
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <ProtokollPage mode="create" onRequestClose={() => { window.location.hash = neuOverviewHash; }} />
+        <ProtokollPage
+          mode="create"
+          onSaveNew={() => { window.location.hash = neuOverviewHash; }}
+          onRequestClose={() => { window.location.hash = neuOverviewHash; }}
+        />
       </div>
     </div>
   );
