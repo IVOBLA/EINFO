@@ -36,6 +36,7 @@ export default function TaskProtocolModal({ open, mode = "create", editNr = null
               mode={mode}
               editNr={mode === "edit" ? editNr : null}
               onRequestClose={handleClose}
+              onSaveNew={handleClose}
               onSaved={handleClose}
               taskPrefillPayload={mode === "create" ? payload : null}
             />
