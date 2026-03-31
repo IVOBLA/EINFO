@@ -223,6 +223,7 @@ export default function ProtokollPage({
   editNr = null,
   taskPrefillPayload = null,
   onRequestClose = null,
+  onSaveNew = null,
   onSaved = null,
 }) {
 
@@ -239,7 +240,10 @@ export default function ProtokollPage({
   const [taskPrefillToken] = useState(() => (taskPrefillPayload ? null : readTaskPrefillToken()));
   const taskPrefillStorageKey = taskPrefillToken ? `${TASK_PREFILL_STORAGE_KEY}:${taskPrefillToken}` : TASK_PREFILL_STORAGE_KEY;
   const taskPrefillNewTab = !!taskPrefillToken;
-  const closeAfterSave = typeof onRequestClose === "function";
+  // closeAfterSave nur wenn kein onSaveNew übergeben wurde.
+  // onSaveNew erlaubt der aufrufenden Komponente "Speichern/Neu"
+  // separat zu behandeln, ohne das neue Formular zu verhindern.
+  const closeAfterSave = typeof onRequestClose === "function" && typeof onSaveNew !== "function";
   const { roles: onlineRoles } = useOnlineRoles();
   const userRoleIds = useMemo(() => {
     const ids = new Set();
@@ -1526,7 +1530,11 @@ const startPdfPrint = (fileUrl) => {
     try {
       const nrSaved = await saveCore();
       if (nrSaved) {
-        if (closeAfterSave) {
+        if (typeof onSaveNew === "function") {
+          // Aufrufer hat explizites Verhalten für Speichern/Neu definiert
+          emitSaved(nrSaved);
+          onSaveNew(nrSaved);
+        } else if (closeAfterSave) {
           emitSaved(nrSaved);
           navigateToOverview();
         } else {
