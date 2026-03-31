@@ -390,8 +390,8 @@ export function MapModal({ context, address, onClose }) {
         const gpsList = await loadGpsList(); // /api/gps → [{ realname, lat, lng }, ...]
         const gpsByName = new Map(
           gpsList
-            .filter((g) => Number.isFinite(g?.lat) && Number.isFinite(g?.lng) && g?.realname)
-            .map((g) => [norm(g.realname), g])
+            .filter((g) => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
+            .map((g) => [norm(g.realname), { ...g, lat: Number(g.lat), lng: Number(g.lng) }])
         );
 
 
@@ -456,36 +456,28 @@ export function MapModal({ context, address, onClose }) {
               title,
               gmpDraggable: canDrag,
             });
-            if (canDrag && typeof marker.addListener === "function") {
-              // addListener("gmp-dragend") liefert einen MapMouseEvent mit ev.latLng.
-              // AdvancedMarkerElement implementiert das MVCObject-Interface vollständig
-              // (addListener ist am Prototype vorhanden – siehe Detection-Logik oben).
-              // addEventListener() darf hier NICHT verwendet werden: der DOM-CustomEvent
-              // feuert bevor marker.position aktualisiert ist → falsche Koordinaten.
+            if (canDrag) {
+              // gmp-dragend ist ein DOM CustomEvent (via element.dispatchEvent) –
+              // KEIN Google Maps MVC-Event. marker.addListener() kennt nur MVC-Events
+              // und ignoriert diesen Event vollständig → Callback wird nie aufgerufen.
+              // addEventListener() auf dem marker-Element empfängt DOM CustomEvents korrekt.
+              // Google Maps setzt marker.position VOR dem dispatchEvent()-Aufruf,
+              // d.h. marker.position ist zum Callback-Zeitpunkt bereits aktuell.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addListener("gmp-dragend", async (ev) => {
-                const latLng = ev?.latLng;
-                let lat, lng;
-                if (latLng) {
-                  // Normalfall: MapMouseEvent mit LatLng-Objekt
-                  lat = typeof latLng.lat === "function" ? latLng.lat() : Number(latLng.lat);
-                  lng = typeof latLng.lng === "function" ? latLng.lng() : Number(latLng.lng);
-                } else {
-                  // Fallback für ältere Maps-API-Versionen ohne ev.latLng
-                  const p = marker.position;
-                  if (!p) return;
-                  lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
-                  lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
-                }
+              marker.addEventListener("gmp-dragend", async () => {
+                const p = marker.position;
+                if (!p) return;
+                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
+                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten", ev?.latLng, marker.position);
+                  console.warn("gmp-dragend: ungültige Koordinaten", p);
                   return;
                 }
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  // Override lokal merken und Marker explizit neu setzen.
-                  // Notwendig falls der 5s-Poll zwischen dragend und PATCH-Response
-                  // feuerte und den Marker bereits auf Orbit zurückgesetzt hat.
+                  // Override lokal merken + Marker explizit neu setzen.
+                  // Schützt gegen Race Condition mit 5s-Poll:
+                  // Poll kann vor PATCH-Response feuern und Marker zurücksetzen.
                   localManualOverrides.set(vid, { lat, lng });
                   marker.__setPosition({ lat, lng });
                 } catch (e) {
@@ -635,8 +627,8 @@ export function MapModal({ context, address, onClose }) {
           );
           const idx = new Map(
             list
-              .filter((g) => Number.isFinite(g?.lat) && Number.isFinite(g?.lng) && g?.realname)
-              .map((g) => [norm(g.realname), g])
+              .filter((g) => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
+              .map((g) => [norm(g.realname), { ...g, lat: Number(g.lat), lng: Number(g.lng) }])
           );
 
           // Zuweisungen neu lesen
