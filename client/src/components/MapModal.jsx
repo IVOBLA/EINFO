@@ -449,6 +449,10 @@ export function MapModal({ context, address, onClose }) {
             img.height = ICON_SIZE;
             img.alt = title || "";
             img.decoding = "async";
+            // KRITISCH: Native HTML-Drag für <img> deaktivieren!
+            // Ohne dies fängt der Browser den Drag ab (Ghost-Image)
+            // und Google Maps' gmpDraggable bekommt die Events nie.
+            img.draggable = false;
             const marker = new Advanced({
               map,
               position,
@@ -517,6 +521,10 @@ export function MapModal({ context, address, onClose }) {
                 const lng = typeof p.lng === "function" ? p.lng() : p.lng;
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
+                  // Race-Condition-Schutz: Lokal merken, damit der 5s-Poll
+                  // die Position nicht zurücksetzt bevor der Server bestätigt.
+                  localManualOverrides.set(vid, { lat, lng });
+                  marker.__setPosition({ lat, lng });
                 } catch (e) {
                   marker.__setPosition(position); // revert
                   console.error("setVehiclePosition failed:", e);
@@ -657,8 +665,12 @@ export function MapModal({ context, address, onClose }) {
           for (const v of vehiclesNow) {
             const vid = String(v.id);
             const assignedIncident = assignedNow.get(vid);
-            const key = norm(`${v?.label || ""} ${v?.ort || ""}`);
-            if (assignedIncident && !idx.get(key) && !manualPosById.has(vid)) {
+            // Konsistent ALLE drei Keys prüfen — identisch zur GPS-Zuordnung weiter unten
+            const nk1 = norm(`${v?.label || ""} ${v?.ort || ""}`);
+            const nk2 = norm(v?.label || "");
+            const nk3 = norm(v?.ort || "");
+            const hasGpsInIdx = !!(idx.get(nk1) || idx.get(nk2) || idx.get(nk3));
+            if (assignedIncident && !hasGpsInIdx && !manualPosById.has(vid) && !localManualOverrides.has(vid)) {
               const arr = nonGpsByIncident.get(assignedIncident) || [];
               arr.push(vid);
               nonGpsByIncident.set(assignedIncident, arr);
@@ -684,9 +696,10 @@ export function MapModal({ context, address, onClose }) {
             let gpsPos = null;
 			
 			            const hasManual = manualPosById.has(vid);
+            const hasLocalOverride = localManualOverrides.has(vid);
 
             // Sichtbarkeitsregel analog initial:
-            const shouldBeVisible = !!assignedIncident || !!gps || !!hasManual;
+            const shouldBeVisible = !!assignedIncident || !!gps || !!hasManual || hasLocalOverride;
 
             // Falls sichtbar, aber noch kein Marker existiert → jetzt anlegen
             let marker = vehicleMarkers.get(vid);
@@ -697,6 +710,9 @@ export function MapModal({ context, address, onClose }) {
                 pos = gpsPos;
               } else if (hasManual) {
                 pos = manualPosById.get(vid);
+              } else if (hasLocalOverride) {
+                // Server hat Override noch nicht bestätigt, aber lokal bekannt
+                pos = localManualOverrides.get(vid);
               } else if (assignedIncident) {
                 const centerPos =
                   incidentPositions.get(assignedIncident) ||
