@@ -456,31 +456,32 @@ export function MapModal({ context, address, onClose }) {
               title,
               gmpDraggable: canDrag,
             });
-            if (canDrag && typeof marker.addListener === "function") {
-              // addListener("gmp-dragend") auf AdvancedMarkerElement liefert einen
-              // echten MapMouseEvent mit ev.latLng — die korrekte finale Position.
-              // AdvancedMarkerElement erbt addListener() von MVCObject und
-              // unterstützt gmp-* Events nativ über diesen Mechanismus.
-              // addEventListener() schlägt fehl weil e.position/e.detail.position
-              // beim CustomEvent nicht zuverlässig gesetzt ist.
+            if (canDrag) {
+              // gmp-dragend ist ein DOM CustomEvent auf marker.element.
+              // addListener() übergibt keinen latLng — nur addEventListener()
+              // auf dem DOM-Element empfängt den CustomEvent korrekt.
+              // marker.position wird nach requestAnimationFrame gelesen:
+              // damit ist der interne Google Maps Zustand garantiert aktualisiert.
               // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addListener("gmp-dragend", async (ev) => {
-                const latLng = ev?.latLng;
-                if (!latLng) {
-                  console.warn("gmp-dragend: kein latLng im Event", ev);
+              const dragTarget = marker.element ?? marker;
+              dragTarget.addEventListener("gmp-dragend", async () => {
+                // Einen Browser-Frame warten: marker.position erst danach aktuell
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                const p = marker.position;
+                if (!p) {
+                  console.warn("gmp-dragend: marker.position nach rAF noch null");
                   return;
                 }
-                const lat = typeof latLng.lat === "function" ? latLng.lat() : Number(latLng.lat);
-                const lng = typeof latLng.lng === "function" ? latLng.lng() : Number(latLng.lng);
+                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
+                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten", latLng);
+                  console.warn("gmp-dragend: ungültige Koordinaten nach rAF", p);
                   return;
                 }
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
                   // Override lokal merken + Marker explizit neu setzen.
-                  // Schützt gegen Race Condition mit 5s-Poll:
-                  // Poll kann vor PATCH-Response feuern und Marker zurücksetzen.
+                  // Schützt gegen Race Condition mit 5s-Poll.
                   localManualOverrides.set(vid, { lat, lng });
                   marker.__setPosition({ lat, lng });
                 } catch (err) {
