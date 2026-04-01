@@ -66,6 +66,7 @@ async function geocode(address) {
 }
 
 const norm = (s) => String(s || "").trim().toLowerCase();
+const vehicleGpsKey = (vehicle) => norm(`${vehicle?.label || ""} ${vehicle?.ort || ""}`);
 
 
 async function loadMergedVehicles() {
@@ -456,6 +457,21 @@ export function MapModal({ context, address, onClose }) {
         const placeVehicleMarker = (position, isAssigned, title, gpsPos, assignedIncidentId, vid) => {
           const iconUrl = resolveIconUrl(isAssigned, gpsPos, assignedIncidentId);
           const canDrag = !gpsPos; // ohne GPS darf manuell verschoben werden (manuelle Pos zählt als "kein GPS")
+          const markerType = Advanced ? "advanced" : "classic";
+          const dragReason = gpsPos ? "gps" : (isAssigned ? "assigned-no-gps" : "manual");
+          const readLatLng = (ev, currentMarker) => {
+            const fromEvent = ev?.latLng;
+            const fromMarker = Advanced ? currentMarker?.position : currentMarker?.getPosition?.();
+            const source = fromEvent || fromMarker;
+            if (!source) return null;
+            const lat = typeof source.lat === "function" ? source.lat() : Number(source.lat);
+            const lng = typeof source.lng === "function" ? source.lng() : Number(source.lng);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            return { lat, lng };
+          };
+          console.log(`[MapModal] markerType=${markerType} vid=${vid}`);
+          console.log(`[MapModal] draggable=${canDrag} vid=${vid} reason=${dragReason}`);
+
           if (Advanced) {
             const img = document.createElement("img");
             img.src = iconUrl;
@@ -475,33 +491,22 @@ export function MapModal({ context, address, onClose }) {
               gmpDraggable: canDrag,
             });
             if (canDrag) {
-              // gmp-dragend wird vom AdvancedMarkerElement-Wrapper dispatched.
-              // marker.element ist das content-Element (img) — NICHT der richtige Knoten.
-              // addEventListener direkt auf marker (dem AdvancedMarkerElement) verwenden.
-              // marker.position ist nach gmp-dragend synchron aktualisiert.
-              // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
-              marker.addEventListener("gmp-dragend", async () => {
-                console.log("[MapModal] gmp-dragend gefeuert für", vid);
-                const p = marker.position;
-                if (!p) {
-                  console.warn("gmp-dragend: marker.position ist null");
-                  return;
-                }
-                const lat = typeof p.lat === "function" ? p.lat() : Number(p.lat);
-                const lng = typeof p.lng === "function" ? p.lng() : Number(p.lng);
-                if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                  console.warn("gmp-dragend: ungültige Koordinaten", p);
-                  return;
-                }
+              marker.addListener("dragstart", () => {
+                console.log(`[MapModal] dragstart vid=${vid}`);
+              });
+              marker.addListener("dragend", async (ev) => {
+                const coords = readLatLng(ev, marker);
+                if (!coords) return;
+                const { lat, lng } = coords;
+                console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  // Override lokal merken + Marker explizit neu setzen.
-                  // Schützt gegen Race Condition mit 5s-Poll.
+                  console.log(`[MapModal] persist OK vid=${vid}`);
                   localManualOverrides.set(vid, { lat, lng });
                   marker.__setPosition({ lat, lng });
                 } catch (err) {
                   marker.__setPosition(position);
-                  console.error("setVehiclePosition failed:", err);
+                  console.error(`[MapModal] persist FAILED vid=${vid}`, err);
                   alert("Position konnte nicht gespeichert werden.");
                 }
               });
@@ -529,21 +534,22 @@ export function MapModal({ context, address, onClose }) {
               },
             });
             if (canDrag) {
-              // Persistiert via /api/vehicles/:id/position → server/data/vehicles-overrides.json
+              marker.addListener("dragstart", () => {
+                console.log(`[MapModal] dragstart vid=${vid}`);
+              });
               marker.addListener("dragend", async (ev) => {
-                console.log("[MapModal] classic dragend gefeuert für", vid);
-                const p = ev?.latLng || marker.getPosition();
-                const lat = typeof p.lat === "function" ? p.lat() : p.lat;
-                const lng = typeof p.lng === "function" ? p.lng() : p.lng;
+                const coords = readLatLng(ev, marker);
+                if (!coords) return;
+                const { lat, lng } = coords;
+                console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
                 try {
                   await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  // Race-Condition-Schutz: Lokal merken, damit der 5s-Poll
-                  // die Position nicht zurücksetzt bevor der Server bestätigt.
+                  console.log(`[MapModal] persist OK vid=${vid}`);
                   localManualOverrides.set(vid, { lat, lng });
                   marker.__setPosition({ lat, lng });
                 } catch (e) {
                   marker.__setPosition(position); // revert
-                  console.error("setVehiclePosition failed:", e);
+                  console.error(`[MapModal] persist FAILED vid=${vid}`, e);
                   alert("Position konnte nicht gespeichert werden.");
                 }
               });
@@ -565,10 +571,7 @@ export function MapModal({ context, address, onClose }) {
 
         for (const v of vehiclesArray) {
           const vid = String(v.id);
- const k1 = norm(`${v?.label || ""} ${v?.ort || ""}`);
- const k2 = norm(v?.label || "");
- const k3 = norm(v?.ort || "");
- const gps = gpsByName.get(k1) || gpsByName.get(k2) || gpsByName.get(k3);
+          const gps = gpsByName.get(vehicleGpsKey(v));
           const assignedIncident = assignedById.get(vid);
 
           // Sichtbarkeitsregel:
@@ -681,11 +684,7 @@ export function MapModal({ context, address, onClose }) {
           for (const v of vehiclesNow) {
             const vid = String(v.id);
             const assignedIncident = assignedNow.get(vid);
-            // Konsistent ALLE drei Keys prüfen — identisch zur GPS-Zuordnung weiter unten
-            const nk1 = norm(`${v?.label || ""} ${v?.ort || ""}`);
-            const nk2 = norm(v?.label || "");
-            const nk3 = norm(v?.ort || "");
-            const hasGpsInIdx = !!(idx.get(nk1) || idx.get(nk2) || idx.get(nk3));
+            const hasGpsInIdx = !!idx.get(vehicleGpsKey(v));
             if (assignedIncident && !hasGpsInIdx && !manualPosById.has(vid) && !localManualOverrides.has(vid)) {
               const arr = nonGpsByIncident.get(assignedIncident) || [];
               arr.push(vid);
@@ -702,12 +701,7 @@ export function MapModal({ context, address, onClose }) {
 
           for (const v of vehiclesNow) {
             const vid = String(v.id);
-
-
- const k1 = norm(`${v?.label || ""} ${v?.ort || ""}`);
- const k2 = norm(v?.label || "");
- const k3 = norm(v?.ort || "");
- const gps = idx.get(k1) || idx.get(k2) || idx.get(k3);
+            const gps = idx.get(vehicleGpsKey(v));
             const assignedIncident = assignedNow.get(vid);
             let gpsPos = null;
 			
