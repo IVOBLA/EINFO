@@ -1,11 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { setVehiclePosition, updateCard } from "../api";
 
- const getAssignedVehicles = (card) => {
-   if (Array.isArray(card?.assignedVehicles)) return card.assignedVehicles;
-   if (Array.isArray(card?.assigned_vehicle_ids)) return card.assigned_vehicle_ids;
-   return [];
- };
+const getAssignedVehicles = (card) => {
+  if (Array.isArray(card?.assignedVehicles)) return card.assignedVehicles;
+  if (Array.isArray(card?.assigned_vehicle_ids)) return card.assigned_vehicle_ids;
+  return [];
+};
+
+/* ---------------- Map Style (lokaler Caching-Proxy) ---------------- */
+const MAP_STYLE = {
+  version: 8,
+  sources: {
+    "base-tiles": {
+      type: "raster",
+      tiles: [
+        window.location.origin +
+          "/api/tileproxy/{z}/{x}/{y}.png?url=" +
+          encodeURIComponent("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    },
+  },
+  layers: [{ id: "base", type: "raster", source: "base-tiles" }],
+};
 
 /* ---------------- Geo Utils ---------------- */
 function haversineKm(a, b) {
@@ -48,26 +69,46 @@ function offsetLatLng(origin, meters, bearingDeg) {
   return { lat: lat2, lng: lng2 };
 }
 
-/* ---------------- Helpers ---------------- */
+/* ---------------- Geocoding (Nominatim-Fallback) ---------------- */
 async function geocode(address) {
-  if (!address || !window.google?.maps?.Geocoder) return null;
-  const geocoder = new window.google.maps.Geocoder();
-  return new Promise((resolve) => {
-    geocoder.geocode({ address, region: "AT" }, (results, status) => {
-      if (status === "OK" && results?.[0]?.geometry?.location) {
-        resolve({
-          lat: results[0].geometry.location.lat(),
-          lng: results[0].geometry.location.lng(),
-          formatted: results[0].formatted_address || address,
-        });
-      } else resolve(null);
+  if (!address) return null;
+  // Versuche Server-seitigen Geocode-Endpunkt
+  try {
+    const res = await fetch(`/api/geocode?q=${encodeURIComponent(address)}`, {
+      cache: "no-store",
+      credentials: "include",
     });
-  });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Number.isFinite(data.lat) && Number.isFinite(data.lng)) {
+        return { lat: Number(data.lat), lng: Number(data.lng), formatted: data.formatted || address };
+      }
+    }
+  } catch (_) {}
+  // Nominatim-Fallback
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.searchParams.set("format", "json");
+    url.searchParams.set("q", address);
+    url.searchParams.set("countrycodes", "at");
+    url.searchParams.set("limit", "1");
+    const res = await fetch(url.toString());
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return {
+          lat: Number(data[0].lat),
+          lng: Number(data[0].lon),
+          formatted: data[0].display_name || address,
+        };
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 const norm = (s) => String(s || "").trim().toLowerCase();
 const vehicleGpsKey = (vehicle) => norm(`${vehicle?.label || ""} ${vehicle?.ort || ""}`);
-
 
 async function loadMergedVehicles() {
   try {
@@ -162,7 +203,6 @@ const ICON_DRIVE_URL = "/vehicle-drive.gif"; // Fahr-Icon, wenn >100 m vom Einsa
 /* ---------------- Component ---------------- */
 export function MapModal({ context, address, onClose }) {
   const fallbackAddr = address || context?.card?.ort || context?.address || "";
-  const mapsAvailable = !!window.google?.maps;
 
   const mapRef = useRef(null);
   const persistedGeocodeRef = useRef(false);
@@ -179,13 +219,13 @@ export function MapModal({ context, address, onClose }) {
   }, [context]);
 
   useEffect(() => {
-    if (!mapsAvailable || !context?.card || !mapRef.current) return;
+    if (!context?.card || !mapRef.current) return;
 
     persistedGeocodeRef.current = false;
 
     let cancelled = false;
-    let map, iw;
-    const vehicleMarkers = new Map(); // key: vid -> marker/advancedMarker
+    let map;
+    const vehicleMarkers = new Map(); // key: vid -> marker
     let gpsPollTimer = null;
 
     const contextCardId = context?.card?.id != null ? String(context.card.id) : null;
@@ -202,7 +242,6 @@ export function MapModal({ context, address, onClose }) {
         await updateCard(contextCardId, payload);
         persistedGeocodeRef.current = true;
       } catch (e) {
-        // Bei Fehler erneut versuchen, sobald MapModal neu geöffnet wird
         console.error("Geocoding-Persistierung fehlgeschlagen:", e);
       }
     };
@@ -231,99 +270,46 @@ export function MapModal({ context, address, onClose }) {
           }
         }
         if (!center) {
-          // Fallback: neutrales Zentrum, damit Marker + Ring-Layout funktionieren
           center = { lat: 46.7227, lng: 14.0952 };
           setError("Einsatz-Position unbekannt – zeige Karte mit Default-Zentrum.");
         }
 
-        // 2) Map & InfoWindow
-        // Guard: Nach allen await-Aufrufen prüfen ob Container noch im DOM ist.
-        // Google Maps API ruft intern IntersectionObserver.observe(element) auf —
-        // wenn mapRef.current null ist (Modal geschlossen während async Geocoding),
-        // crasht das mit "IntersectionObserver.observe: Argument 1 is not an object".
+        // 2) Map initialisieren
         if (cancelled || !mapRef.current) return;
 
-        // Einen Browser-Frame abwarten, damit das DOM-Element vollständig ins
-        // Layout-Tree eingehängt ist, bevor Google Maps seinen IntersectionObserver
-        // registriert. Notwendig bei schnellem Modal-Open auf HTTPS/Produktion
-        // (React 18 Concurrent Mode kann useEffect vor Browser-Paint feuern).
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        if (cancelled || !mapRef.current) return;
-
-        map = new window.google.maps.Map(mapRef.current, {
-          center,
+        map = new maplibregl.Map({
+          container: mapRef.current,
+          style: MAP_STYLE,
+          center: [center.lng, center.lat],
           zoom: 18,
-          mapTypeId: "roadmap",
-          // Erforderlich für AdvancedMarkerElement.
-          // "DEMO_MAP_ID" = offizieller Google-Platzhalter (Entwicklung/Test).
-          // Für Produktion: eigene Map ID in Google Cloud Console anlegen.
-          mapId: "DEMO_MAP_ID",
         });
-        iw = new window.google.maps.InfoWindow();
 
-        // 3) Marker-Helfer (Pins für Einsätze) — AdvancedMarkerElement mit Fallback
-        // HINWEIS: Erkennung analog zu Advanced (siehe unten) — prototype.addListener
-        // existiert bei Web Components nicht. Wir prüfen nur ob der Konstruktor da ist.
-        // Die definitive Verifikation erfolgt weiter unten bei der Advanced-Probe.
-        const AdvancedPinCtor = window.google?.maps?.marker?.AdvancedMarkerElement;
-        const canUseAdvancedPin = typeof AdvancedPinCtor === "function";
+        await new Promise((resolve) => {
+          if (map.loaded()) resolve();
+          else map.on("load", resolve);
+        });
+        if (cancelled) { map.remove(); return; }
 
+        // 3) Marker-Helfer (Pins für Einsätze)
         const addPin = (pos, color, title, html, { hover = false } = {}) => {
-          let m;
-          if (canUseAdvancedPin) {
-            // SVG-Pin als DOM-Element — entspricht optisch dem alten google.maps.Marker
-            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-            svg.setAttribute("viewBox", "0 0 24 24");
-            svg.setAttribute("width", "28");
-            svg.setAttribute("height", "28");
-            svg.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.5))";
-            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            path.setAttribute(
-              "d",
-              "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
-            );
-            path.setAttribute("fill", color);
-            path.setAttribute("stroke", "#333");
-            path.setAttribute("stroke-width", "0.8");
-            svg.appendChild(path);
-            m = new AdvancedPinCtor({ map, position: pos, content: svg, title });
-            if (html) {
-              const open = () => {
-                iw.setContent(html);
-                iw.open({ map, anchor: m, shouldFocus: false });
-              };
-              if (hover) {
-                svg.addEventListener("mouseover", open);
-                svg.addEventListener("mouseout", () => iw.close());
-              } else {
-                m.addEventListener("gmp-click", open);
-              }
-            }
-          } else {
-            // Fallback: klassischer Marker (deprecated aber funktional)
-            const icon = {
-              path: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z",
-              fillColor: color,
-              fillOpacity: 1,
-              strokeColor: "#333",
-              strokeWeight: 1,
-              scale: 1.2,
-            };
-            m = new window.google.maps.Marker({ position: pos, map, title, icon });
-            if (html) {
-              const open = () => { iw.setContent(html); iw.open(map, m); };
-              if (hover) {
-                m.addListener("mouseover", open);
-                m.addListener("mouseout", () => iw.close());
-              } else {
-                m.addListener("click", open);
-              }
-            }
+          const el = document.createElement("div");
+          el.style.cursor = "pointer";
+          el.innerHTML = `<svg viewBox="0 0 24 24" width="28" height="28" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5))">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
+                  fill="${color}" stroke="#333" stroke-width="0.8"/>
+          </svg>`;
+          const marker = new maplibregl.Marker({ element: el })
+            .setLngLat([pos.lng, pos.lat])
+            .addTo(map);
+          if (hover && html) {
+            const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 }).setHTML(html);
+            el.addEventListener("mouseenter", () => popup.setLngLat([pos.lng, pos.lat]).addTo(map));
+            el.addEventListener("mouseleave", () => popup.remove());
           }
-          return m;
+          return marker;
         };
 
-        // 4) Aktueller Einsatz (rot) – Hover: kompletter Info-Block
+        // 4) Aktueller Einsatz (rot)
         addPin(
           center,
           "#d11a1a",
@@ -347,15 +333,11 @@ export function MapModal({ context, address, onClose }) {
         const boardSource = boardSnapshot || context?.board;
         const boardColumns = boardSource?.columns || {};
 
-        for (const inc of boardColumns?.["neu"]?.items || []) {
-          pushIncident(inc);
-        }
-        for (const inc of boardColumns?.["in-bearbeitung"]?.items || []) {
-          pushIncident(inc);
-        }
+        for (const inc of boardColumns?.["neu"]?.items || []) pushIncident(inc);
+        for (const inc of boardColumns?.["in-bearbeitung"]?.items || []) pushIncident(inc);
         if (contextCardId) pushIncident(context?.card);
 
-        // Positionen der Einsätze (Koords / Geocode)
+        // Positionen der Einsätze
         const incidentPositions = new Map();
         for (const inc of incidents) {
           const incKey = String(inc.id);
@@ -366,7 +348,6 @@ export function MapModal({ context, address, onClose }) {
             if (geo) incidentPositions.set(incKey, { lat: geo.lat, lng: geo.lng });
           }
         }
-		        // Fallback: aktueller Einsatz hat immer einen Mittelpunkt (z. B. wenn Geocode fehlt)
         if (contextCardId && center) {
           incidentPositions.set(contextCardId, center);
         }
@@ -380,193 +361,92 @@ export function MapModal({ context, address, onClose }) {
           addPin(pos, "#1e63d1", inc.content || "Einsatz", buildIncidentHtml(inc), { hover: true });
         }
 
-        // 7) Zuweisungen ermitteln (Neu & In Bearbeitung)
+        // 7) Zuweisungen ermitteln
         const assignedById = new Map(); // vehicleId -> incidentId
- for (const c of incidents) {
-   for (const vid of getAssignedVehicles(c)) {
-     assignedById.set(String(vid), String(c.id));
-   }
- }
+        for (const c of incidents) {
+          for (const vid of getAssignedVehicles(c)) {
+            assignedById.set(String(vid), String(c.id));
+          }
+        }
 
         // 8) GPS laden & indizieren
-        const gpsList = await loadGpsList(); // /api/gps → [{ realname, lat, lng }, ...]
+        const gpsList = await loadGpsList();
         const gpsByName = new Map(
           gpsList
             .filter((g) => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
             .map((g) => [norm(g.realname), { ...g, lat: Number(g.lat), lng: Number(g.lng) }])
         );
 
-
-        // 9a) Gemergte Fahrzeuge laden (liefert source: "gps"|"manual")
+        // 9a) Gemergte Fahrzeuge laden
         const mergedVehicles = await loadMergedVehicles();
         const manualPosById = new Map(
           mergedVehicles
-            .filter(v =>
+            .filter((v) =>
               v &&
               v.source !== "gps" &&
               Number.isFinite(v.latitude) &&
               Number.isFinite(v.longitude)
             )
-            .map(v => [String(v.id), { lat: Number(v.latitude), lng: Number(v.longitude) }])
+            .map((v) => [String(v.id), { lat: Number(v.latitude), lng: Number(v.longitude) }])
         );
 
-        // 9b) Fahrzeuge: nur anzeigen wenn assigned, im GPS oder mit manueller Position
+        // 9b) Fahrzeuge platzieren
         const vehiclesArray = mergeVehiclesForMap(context.vehiclesById, mergedVehicles);
-        const baseRadiusM = 10; // Ring-Abstand (fix)
-        const stepDeg = 50; // Winkel-Schritt
-        const angleByIncident = new Map(); // incidentId -> angle
+        const baseRadiusM = 10;
+        const stepDeg = 50;
+        const angleByIncident = new Map();
 
-        // AdvancedMarkerElement?
-        const AdvancedCtor = window.google?.maps?.marker?.AdvancedMarkerElement;
-        let Advanced = null;
-        if (typeof AdvancedCtor === "function") {
-          try {
-            // Probe-Instanz: prüft ob der Konstruktor tatsächlich funktioniert
-            const probe = new AdvancedCtor({ map, position: center });
-            probe.map = null; // sofort wieder entfernen
-            Advanced = AdvancedCtor;
-            console.log("[MapModal] AdvancedMarkerElement erkannt und verifiziert ✓");
-          } catch (e) {
-            console.warn(
-              "[MapModal] AdvancedMarkerElement Konstruktor fehlgeschlagen, Fallback auf classic Marker:",
-              e
-            );
-            Advanced = null;
-          }
-        } else {
-          console.warn("[MapModal] AdvancedMarkerElement nicht verfügbar, Fallback auf classic Marker");
-        }
-
-        // Hilfsfunktion: Icon-URL je Status bestimmen
+        // Hilfsfunktion: Icon-URL je Status
         const resolveIconUrl = (isAssigned, gpsPos, assignedIncidentId) => {
-          if (!isAssigned) return ICON_GRAY_URL; // unzugeordnet → grau
+          if (!isAssigned) return ICON_GRAY_URL;
           if (!gpsPos || !assignedIncidentId || !incidentPositions.has(assignedIncidentId)) {
-            return ICON_RED_URL; // kein GPS/keine Inc-Koords → rot
+            return ICON_RED_URL;
           }
           const incCenter = incidentPositions.get(assignedIncidentId);
           const distKm = haversineKm(gpsPos, incCenter);
-          return distKm > 0.1 ? ICON_DRIVE_URL : ICON_RED_URL; // >100 m → drive.gif
+          return distKm > 0.1 ? ICON_DRIVE_URL : ICON_RED_URL;
         };
 
-        // Client-seitige Zwischenspeicherung manueller Positionen.
-        // Verhindert Race Condition: Poll kann vor PATCH-Response feuern und
-        // die Position zurücksetzen, bevor der Server das Override bestätigt hat.
+        // Client-seitige Zwischenspeicherung manueller Positionen
         const localManualOverrides = new Map(); // vid -> { lat, lng }
 
-        // Hilfsfunktion: Fahrzeug-Marker erzeugen (AdvancedMarker oder klassisch)
+        // Hilfsfunktion: Fahrzeug-Marker erzeugen
         const placeVehicleMarker = (position, isAssigned, title, gpsPos, assignedIncidentId, vid) => {
           const iconUrl = resolveIconUrl(isAssigned, gpsPos, assignedIncidentId);
-          const canDrag = !gpsPos; // ohne GPS darf manuell verschoben werden (manuelle Pos zählt als "kein GPS")
-          const markerType = Advanced ? "advanced" : "classic";
-          const dragReason = gpsPos ? "gps" : (isAssigned ? "assigned-no-gps" : "manual");
-          const readLatLng = (ev, currentMarker) => {
-            const fromEvent = ev?.latLng;
-            const fromMarker = Advanced ? currentMarker?.position : currentMarker?.getPosition?.();
-            const source = fromEvent || fromMarker;
-            if (!source) return null;
-            const lat = typeof source.lat === "function" ? source.lat() : Number(source.lat);
-            const lng = typeof source.lng === "function" ? source.lng() : Number(source.lng);
-            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-            return { lat, lng };
-          };
-          console.log(`[MapModal] markerType=${markerType} vid=${vid}`);
-          console.log(`[MapModal] draggable=${canDrag} vid=${vid} reason=${dragReason}`);
+          const canDrag = !gpsPos;
 
-          if (Advanced) {
-            const img = document.createElement("img");
-            img.src = iconUrl;
-            img.width = ICON_SIZE;
-            img.height = ICON_SIZE;
-            img.alt = title || "";
-            img.decoding = "async";
-            // KRITISCH: Native HTML-Drag für <img> deaktivieren!
-            // Ohne dies fängt der Browser den Drag ab (Ghost-Image)
-            // und Google Maps' gmpDraggable bekommt die Events nie.
-            img.draggable = false;
-            const marker = new Advanced({
-              map,
-              position,
-              content: img,
-              title,
-              gmpDraggable: canDrag,
+          const img = document.createElement("img");
+          img.src = iconUrl;
+          img.width = ICON_SIZE;
+          img.height = ICON_SIZE;
+          img.alt = title || "";
+          img.draggable = false;
+          img.style.cursor = canDrag ? "grab" : "pointer";
+
+          const marker = new maplibregl.Marker({ element: img, draggable: canDrag })
+            .setLngLat([position.lng, position.lat])
+            .addTo(map);
+
+          if (canDrag) {
+            marker.on("dragstart", () => console.log(`[MapModal] dragstart vid=${vid}`));
+            marker.on("dragend", async () => {
+              const { lat, lng } = marker.getLngLat();
+              console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
+              try {
+                await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
+                localManualOverrides.set(vid, { lat, lng });
+              } catch (err) {
+                marker.setLngLat([position.lng, position.lat]);
+                console.error(`[MapModal] persist FAILED vid=${vid}`, err);
+                alert("Position konnte nicht gespeichert werden.");
+              }
             });
-            if (canDrag) {
-              marker.addListener("dragstart", () => {
-                console.log(`[MapModal] dragstart vid=${vid}`);
-              });
-              marker.addListener("dragend", async (ev) => {
-                const coords = readLatLng(ev, marker);
-                if (!coords) return;
-                const { lat, lng } = coords;
-                console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
-                try {
-                  await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  console.log(`[MapModal] persist OK vid=${vid}`);
-                  localManualOverrides.set(vid, { lat, lng });
-                  marker.__setPosition({ lat, lng });
-                } catch (err) {
-                  marker.__setPosition(position);
-                  console.error(`[MapModal] persist FAILED vid=${vid}`, err);
-                  alert("Position konnte nicht gespeichert werden.");
-                }
-              });
-            }
-            // Kompatibles Interface für späteres Update:
-            marker.__setPosition = (pos) => { marker.position = pos; };
-            marker.__setIcon = (assigned, gps, incId) => {
-              img.src = resolveIconUrl(assigned, gps, incId);
-            };
-            marker.__onOver = (open) => {
-              img.addEventListener("mouseover", open);
-              img.addEventListener("mouseout", () => iw.close());
-            };
-            return marker;
-          } else {
-            const marker = new window.google.maps.Marker({
-              position,
-              map,
-              title,
-              draggable: canDrag,
-              icon: {
-                url: iconUrl,
-                scaledSize: new window.google.maps.Size(ICON_SIZE, ICON_SIZE),
-                anchor: new window.google.maps.Point(ICON_SIZE / 2, ICON_SIZE / 2),
-              },
-            });
-            if (canDrag) {
-              marker.addListener("dragstart", () => {
-                console.log(`[MapModal] dragstart vid=${vid}`);
-              });
-              marker.addListener("dragend", async (ev) => {
-                const coords = readLatLng(ev, marker);
-                if (!coords) return;
-                const { lat, lng } = coords;
-                console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
-                try {
-                  await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
-                  console.log(`[MapModal] persist OK vid=${vid}`);
-                  localManualOverrides.set(vid, { lat, lng });
-                  marker.__setPosition({ lat, lng });
-                } catch (e) {
-                  marker.__setPosition(position); // revert
-                  console.error(`[MapModal] persist FAILED vid=${vid}`, e);
-                  alert("Position konnte nicht gespeichert werden.");
-                }
-              });
-            }
-            marker.__setPosition = (pos) => marker.setPosition(pos);
-            marker.__setIcon = (assigned, gps, incId) =>
-              marker.setIcon({
-                url: resolveIconUrl(assigned, gps, incId),
-                scaledSize: new window.google.maps.Size(ICON_SIZE, ICON_SIZE),
-                anchor: new window.google.maps.Point(ICON_SIZE / 2, ICON_SIZE / 2),
-              });
-            marker.__onOver = (open) => {
-              marker.addListener("mouseover", open);
-              marker.addListener("mouseout", () => iw.close());
-            };
-            return marker;
           }
+
+          marker.__setPosition = (pos) => marker.setLngLat([pos.lng, pos.lat]);
+          marker.__setIcon = (assigned, gps, incId) => { img.src = resolveIconUrl(assigned, gps, incId); };
+
+          return marker;
         };
 
         for (const v of vehiclesArray) {
@@ -574,10 +454,6 @@ export function MapModal({ context, address, onClose }) {
           const gps = gpsByName.get(vehicleGpsKey(v));
           const assignedIncident = assignedById.get(vid);
 
-          // Sichtbarkeitsregel:
-          // - Zeige, wenn assigned (egal ob GPS vorhanden)
-          // - Zeige, wenn nicht assigned, aber im GPS (grau)
-          // - Zeige, wenn manuelle Koordinaten existieren
           const hasManualOverride = manualPosById.has(vid);
           if (!assignedIncident && !gps && !hasManualOverride) continue;
 
@@ -588,12 +464,11 @@ export function MapModal({ context, address, onClose }) {
             gpsPos = { lat: Number(gps.lat), lng: Number(gps.lng) };
             pos = gpsPos;
           } else if (hasManualOverride) {
-            pos = manualPosById.get(vid); // ← manuelle Override-Position
- } else if (assignedIncident) {
-            // Ring um den zugeordneten Einsatz (mit Fallback auf "center" für aktuellen Einsatz)
+            pos = manualPosById.get(vid);
+          } else if (assignedIncident) {
             const centerPos =
               incidentPositions.get(assignedIncident) ||
-             (contextCardId === assignedIncident ? center : null);
+              (contextCardId === assignedIncident ? center : null);
             const old = angleByIncident.get(assignedIncident) || 0;
             const next = (old + stepDeg) % 360;
             angleByIncident.set(assignedIncident, next);
@@ -604,29 +479,25 @@ export function MapModal({ context, address, onClose }) {
           const isAssigned = !!assignedIncident;
           const marker = placeVehicleMarker(pos, isAssigned, v.label || v.id, gpsPos, assignedIncident, vid);
 
-          // Hover: Name + Ort + optional „zugeordnet: <Einsatz>“
+          // Hover-Popup
           const assignedCard =
             assignedIncident && incidents.find((c) => String(c.id) === assignedIncident);
           const assignedInfo = assignedCard ? `<br/><i>zugeordnet: ${assignedCard.content}</i>` : "";
-
-          marker.__onOver(() => {
-            const ort = v?.ort || "";
-            iw.setContent(
-              `<div style="min-width:220px"><b>${v.label || v.id}</b>${ort ? `<br/>${ort}` : ""}${assignedInfo}</div>`
-            );
-            // AdvancedMarkerElement öffnet InfoWindow an position:
-            const anchor = Advanced ? undefined : marker;
-            iw.open({ map, anchor, position: pos, shouldFocus: false });
-          });
+          const ort = v?.ort || "";
+          const popupHtml = `<div style="min-width:220px"><b>${v.label || v.id}</b>${ort ? `<br/>${ort}` : ""}${assignedInfo}</div>`;
+          const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 }).setHTML(popupHtml);
+          const markerEl = marker.getElement();
+          markerEl.addEventListener("mouseenter", () => popup.setLngLat(marker.getLngLat()).addTo(map));
+          markerEl.addEventListener("mouseleave", () => popup.remove());
 
           vehicleMarkers.set(vid, marker);
         }
 
-        // 10) Initial auf aktuellen Einsatz fokussieren
-        map.setCenter(center);
+        // 10) Initial fokussieren
+        map.setCenter([center.lng, center.lat]);
         map.setZoom(18);
 
-        // 11) Live-Update: alle 5 s GPS + Zuweisungen + Nicht-GPS-Layout neu berechnen
+        // 11) Live-Update: alle 5 s GPS + Zuweisungen
         gpsPollTimer = setInterval(async () => {
           const list = await loadGpsList();
           const merged = await loadMergedVehicles();
@@ -658,7 +529,6 @@ export function MapModal({ context, address, onClose }) {
               .map((g) => [norm(g.realname), { ...g, lat: Number(g.lat), lng: Number(g.lng) }])
           );
 
-          // Zuweisungen neu lesen
           const assignedNow = new Map();
           const assignedCards = [
             ...(boardSourceNow?.columns?.["neu"]?.items || []),
@@ -679,8 +549,8 @@ export function MapModal({ context, address, onClose }) {
 
           const vehiclesNow = mergeVehiclesForMap(context.vehiclesById, merged);
 
-          // Neu verteilen: Nicht-GPS Fahrzeuge pro Incident deterministisch anwinkeln
-          const nonGpsByIncident = new Map(); // incidentId -> vehicleIds[]
+          // Nicht-GPS Fahrzeuge pro Incident deterministisch anwinkeln
+          const nonGpsByIncident = new Map();
           for (const v of vehiclesNow) {
             const vid = String(v.id);
             const assignedIncident = assignedNow.get(vid);
@@ -691,10 +561,7 @@ export function MapModal({ context, address, onClose }) {
               nonGpsByIncident.set(assignedIncident, arr);
             }
           }
-          // Sortieren für stabile Winkel (nach vid)
-          for (const [incId, arr] of nonGpsByIncident.entries()) {
-            arr.sort();
-          }
+          for (const arr of nonGpsByIncident.values()) arr.sort();
 
           const baseRadiusM = 10;
           const stepDeg = 50;
@@ -704,14 +571,12 @@ export function MapModal({ context, address, onClose }) {
             const gps = idx.get(vehicleGpsKey(v));
             const assignedIncident = assignedNow.get(vid);
             let gpsPos = null;
-			
-			            const hasManual = manualPosById.has(vid);
+
+            const hasManual = manualPosById.has(vid);
             const hasLocalOverride = localManualOverrides.has(vid);
 
-            // Sichtbarkeitsregel analog initial:
             const shouldBeVisible = !!assignedIncident || !!gps || !!hasManual || hasLocalOverride;
 
-            // Falls sichtbar, aber noch kein Marker existiert → jetzt anlegen
             let marker = vehicleMarkers.get(vid);
             if (!marker && shouldBeVisible) {
               let pos = null;
@@ -721,7 +586,6 @@ export function MapModal({ context, address, onClose }) {
               } else if (hasManual) {
                 pos = manualPosById.get(vid);
               } else if (hasLocalOverride) {
-                // Server hat Override noch nicht bestätigt, aber lokal bekannt
                 pos = localManualOverrides.get(vid);
               } else if (assignedIncident) {
                 const centerPos =
@@ -735,34 +599,40 @@ export function MapModal({ context, address, onClose }) {
                 }
               }
               if (pos) {
-                marker = placeVehicleMarker(
-                  pos,
-                  !!assignedIncident,
-                  v.label || v.id,
-                  gpsPos,
-                 assignedIncident,
-                  vid
-                );
+                const isAssigned = !!assignedIncident;
+                marker = new maplibregl.Marker({
+                  element: (() => {
+                    const img = document.createElement("img");
+                    img.src = resolveIconUrl(isAssigned, gpsPos, assignedIncident);
+                    img.width = ICON_SIZE;
+                    img.height = ICON_SIZE;
+                    img.alt = v.label || v.id;
+                    img.draggable = false;
+                    img.style.cursor = !gpsPos ? "grab" : "pointer";
+                    return img;
+                  })(),
+                  draggable: !gpsPos,
+                })
+                  .setLngLat([pos.lng, pos.lat])
+                  .addTo(map);
+                marker.__setPosition = (p) => marker.setLngLat([p.lng, p.lat]);
+                marker.__setIcon = (assigned, g, incId) => {
+                  marker.getElement().src = resolveIconUrl(assigned, g, incId);
+                };
                 vehicleMarkers.set(vid, marker);
               }
             }
 
-            // Wenn weiterhin kein Marker → überspringen
             if (!marker) continue;
 
-            // Position
             if (gps) {
-              // GPS vorhanden → lokalen Override löschen (GPS hat Vorrang)
               localManualOverrides.delete(vid);
               gpsPos = { lat: Number(gps.lat), lng: Number(gps.lng) };
               marker.__setPosition(gpsPos);
             } else if (manualPosById.has(vid)) {
-              // Server hat Override bestätigt → lokalen Eintrag nicht mehr nötig
               localManualOverrides.delete(vid);
               marker.__setPosition(manualPosById.get(vid));
             } else if (localManualOverrides.has(vid)) {
-              // Server noch nicht bestätigt (Race Condition), aber lokal bekannt →
-              // Position beibehalten bis nächster Poll den Server-Stand holt
               marker.__setPosition(localManualOverrides.get(vid));
             } else if (assignedIncident) {
               const centerPos =
@@ -774,27 +644,16 @@ export function MapModal({ context, address, onClose }) {
                 const angle = ((idxIn + 1) * stepDeg) % 360;
                 marker.__setPosition(offsetLatLng(centerPos, baseRadiusM, angle));
               } else {
-                // kein brauchbarer Mittelpunkt → Marker entfernen
-                const m = vehicleMarkers.get(vid);
-                if (m) {
-                  if (m.setMap) m.setMap(null);
-                  else if (m.map) m.map = null;
-                  vehicleMarkers.delete(vid);
-                }
+                vehicleMarkers.get(vid)?.remove?.();
+                vehicleMarkers.delete(vid);
                 continue;
               }
             } else {
-              // weder GPS noch zugeordnet → nicht zeigen
-              const m = vehicleMarkers.get(vid);
-              if (m) {
-                if (m.setMap) m.setMap(null);
-                else if (m.map) m.map = null;
-                vehicleMarkers.delete(vid);
-              }
+              vehicleMarkers.get(vid)?.remove?.();
+              vehicleMarkers.delete(vid);
               continue;
             }
 
-            // Icon (rot, grau, drive.gif wenn >100 m)
             const isAssigned = !!assignedIncident;
             marker.__setIcon(isAssigned, gpsPos, assignedIncident);
           }
@@ -811,48 +670,13 @@ export function MapModal({ context, address, onClose }) {
     return () => {
       cancelled = true;
       if (gpsPollTimer) clearInterval(gpsPollTimer);
-for (const m of vehicleMarkers.values()) {
-   if (m?.setMap) m.setMap(null);
-   else if (m) m.map = null;
- }
- vehicleMarkers.clear();
-      // map/iw → GC
+      for (const m of vehicleMarkers.values()) m?.remove?.();
+      vehicleMarkers.clear();
+      map?.remove?.();
     };
-  }, [mapsAvailable, context, centerFromCard]);
+  }, [context, centerFromCard]);
 
-  /* --------- Fallback (kein Maps JS) --------- */
-  if (!mapsAvailable || !context?.card) {
-    const src = `https://www.google.com/maps?q=${encodeURIComponent(
-      fallbackAddr
-    )}&output=embed`;
-    return (
-      <div
-        className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-        onClick={onClose}
-      >
-        <div
-          className="bg-white rounded-xl shadow-2xl w-full max-w-4xl h-[70vh] p-2"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex justify-between items-center mb-2">
-            <h4 className="font-semibold text-sm">Karte: {fallbackAddr}</h4>
-            <button
-              className="px-2 py-1 rounded-md bg-gray-200 hover:bg-gray-300 text-sm"
-              onClick={onClose}
-            >
-              Schließen
-            </button>
-          </div>
-          <iframe
-            title="maps"
-            className="w-full h-full rounded-lg border"
-            src={src}
-            loading="lazy"
-          />
-        </div>
-      </div>
-    );
-  }
+  if (!context?.card) return null;
 
   /* --------------- Vollwertige Map --------------- */
   return (
