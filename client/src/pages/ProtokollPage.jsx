@@ -1398,30 +1398,36 @@ const startPdfPrint = (fileUrl) => {
     if (!snapshot.zeit) validationErrors.zeit = true;
     if (!snapshot.infoTyp) validationErrors.infoTyp = true;
     if (!snapshot.anvon.name) validationErrors.anvonName = true;
-    if (!snapshot.anvon.richtung) validationErrors.anvonDir = true;
     if (!snapshot.uebermittlungsart.richtung) validationErrors.richtung = true;
     if (!String(snapshot.information || "").trim()) validationErrors.information = true;
     const recipientsCheck = [...snapshot.ergehtAn];
     if (snapshot.ergehtAnText) recipientsCheck.push(snapshot.ergehtAnText);
     if (!recipientsCheck.length) validationErrors.ergehtAn = true;
+    if (snapshot.uebermittlungsart.richtung === "aus" && !String(snapshot.ergehtAnText || "").trim()) {
+      validationErrors.ergehtAnText = true;
+    }
 
     if (Object.keys(validationErrors).length) {
       setErrors(validationErrors);
-      const focusOrder = ["datum", "zeit", "infoTyp", "anvonName", "anvonDir", "richtung", "information", "ergehtAn"];
+      const focusOrder = ["datum", "zeit", "infoTyp", "anvonName", "richtung", "information", "ergehtAn", "ergehtAnText"];
       const firstKey = focusOrder.find((key) => validationErrors[key]);
       const focusMap = {
         datum: datumRef,
         zeit: zeitRef,
         infoTyp: infoTypInfoRef,
         anvonName: anvonInputRef,
-        anvonDir: anvonDirAnRef,
         richtung: richtungEinRef,
         information: informationRef,
         ergehtAn: ergehtAnTextRef,
+        ergehtAnText: ergehtAnTextRef,
       };
       const targetRef = focusMap[firstKey];
       if (targetRef?.current) setTimeout(() => targetRef.current?.focus(), 0);
-      showToast?.("error", "Bitte alle Pflichtfelder ausfüllen.");
+      if (validationErrors.ergehtAnText && Object.keys(validationErrors).length === 1) {
+        showToast?.("error", "Bei Ausgang: Externer Empfänger ist ein Pflichtfeld.");
+      } else {
+        showToast?.("error", "Bitte alle Pflichtfelder ausfüllen.");
+      }
       return null;
     }
 
@@ -1991,14 +1997,27 @@ const startPdfPrint = (fileUrl) => {
                 </label>
               ))}
 
-              <span className="ml-2 text-xs text-gray-600 shrink-0">sonstiger Empfänger:</span>
+              <span className="ml-2 text-xs text-gray-600 shrink-0">
+                Externer Empfänger:
+                {form.uebermittlungsart.richtung === "aus" && (
+                  <span className="text-red-500 ml-0.5" title="Pflichtfeld bei Ausgang">*</span>
+                )}
+              </span>
               <input
                 ref={ergehtAnTextRef}
                 name="ergehtAnText"
-                className={`border rounded px-2 h-9 flex-1 min-w-0 ${errors.ergehtAn ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                className={`border rounded px-2 h-9 flex-1 min-w-0 ${
+                  errors.ergehtAn || errors.ergehtAnText
+                    ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500"
+                    : ""
+                }`}
                 value={form.ergehtAnText}
-                onChange={(e) => { clearError("ergehtAn"); set("ergehtAnText", e.target.value); }}
-                placeholder="Name/Gruppe"
+                onChange={(e) => {
+                  clearError("ergehtAn");
+                  clearError("ergehtAnText");
+                  set("ergehtAnText", e.target.value);
+                }}
+                placeholder={form.uebermittlungsart.richtung === "aus" ? "Pflichtfeld bei Ausgang" : "Name/Gruppe"}
                 readOnly={!canModify}
               />
             </div>
