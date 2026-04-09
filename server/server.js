@@ -66,6 +66,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./Use
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
 import { syncAiAnalysisLoop } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
+import { createAssetProxyRouter } from "./assetProxy.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1759,6 +1760,7 @@ app.use((req,res,next)=>{
   if (req.path === "/api/activity/status") return next();
   if (req.path === "/api/incident-upload") return next();
   if (req.path.startsWith("/api/tileproxy/")) return next();
+  if (req.path.startsWith("/api/assetproxy/")) return next();
   if (req.path.startsWith("/api/print/server") && isInternalAutoPrintRequest(req)) return next();
   if (req.path === FELDKIRCHEN_MAP_PATH && isLoopbackAddress(req?.socket?.remoteAddress)) return next();
   if (!req.user) return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
@@ -4344,6 +4346,9 @@ app.use(incidentUploadsRoutes);
 
 // Generischer Tile-Caching-Proxy (offline-fähig, für MapModal + Lagekarte)
 app.use("/api/tileproxy", createTileProxyRouter());
+
+// Generischer Asset-Caching-Proxy (offline-fähig, Whitelist-gesichert)
+app.use("/api/assetproxy", createAssetProxyRouter());
 
 // ---- Static + SPA-Fallback -------------------------------------------
 app.use(express.static(PUBLIC_DIR));

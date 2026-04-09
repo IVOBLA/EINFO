@@ -1,0 +1,263 @@
+// server/assetProxy.mjs
+// Generischer Asset-Caching-Reverse-Proxy
+//
+// SICHERHEIT:
+//   Nur Domains in ALLOWED_DOMAINS sind erlaubt.
+//   Neue Domain hinzufügen: ALLOWED_DOMAINS-Array erweitern + Server neu starten.
+//
+// VERWENDUNG:
+//   GET /api/assetproxy/<pfad>?target=https%3A%2F%2Fwww.example.com
+//
+// EINSCHRÄNKUNGEN:
+//   ✅ Statische Assets (HTML, JS, CSS, Bilder, Fonts) werden gecacht
+//   ✅ Offline-Betrieb mit zuletzt gecachtem Stand
+//   ✅ Mehrere Domains über eine einzige Route
+//   ⚠️ Dynamische API-Calls der Ziel-App funktionieren offline nicht
+//   ⚠️ URL-Rewriting ist Best-Effort (keine tief verschachtelten JS-Strings)
+//   ❌ Kein POST/PUT-Support (nur lesender Zugriff)
+
+import { Router } from "express";
+import crypto from "node:crypto";
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CACHE_BASE = path.join(__dirname, "data", "assetcache");
+const FETCH_TIMEOUT_MS = 5000;
+const USER_AGENT = "ESAS-AssetProxy/1.0 (BFK Feldkirchen)";
+const PROXY_PREFIX = "/api/assetproxy";
+const MAX_TARGET_LEN = 300;
+
+const ALLOWED_DOMAINS = [
+  "www.lagekarte.info",
+  "lagekarte.info",
+  "basemap.at",
+  "www.basemap.at",
+];
+
+function isAllowedTarget(targetOrigin) {
+  try {
+    const u = new URL(targetOrigin);
+    return ALLOWED_DOMAINS.includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function cacheKeyFromRequest(targetOrigin, pathname, search) {
+  const hostname = new URL(targetOrigin).hostname;
+
+  // Normalisiere pathname
+  let normalized = (!pathname || pathname === "/") ? "index.html" : pathname;
+  // Entferne führende Slashes
+  normalized = normalized.replace(/^\/+/, "");
+
+  // Bei nicht-leerem search: hänge _sha256(search).slice(0,8) an den Dateinamen
+  if (search) {
+    const hash = crypto.createHash("sha256").update(search).digest("hex").slice(0, 8);
+    const ext = path.extname(normalized);
+    if (ext) {
+      const base = normalized.slice(0, normalized.length - ext.length);
+      normalized = `${base}_${hash}${ext}`;
+    } else {
+      normalized = `${normalized}_${hash}`;
+    }
+  }
+
+  return path.join(CACHE_BASE, hostname, normalized);
+}
+
+const TEXT_TYPES = ["text/html", "application/javascript", "text/css", "application/json"];
+
+function isTextType(contentType) {
+  if (!contentType) return false;
+  return TEXT_TYPES.some((t) => contentType.includes(t));
+}
+
+function rewriteBody(body, contentType, targetOrigin) {
+  if (!isTextType(contentType)) return body;
+
+  let result = body;
+  // Ersetze https:// Variante
+  result = result.replaceAll(targetOrigin, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
+  // Ersetze http:// Variante falls targetOrigin https ist
+  if (targetOrigin.startsWith("https://")) {
+    const httpVariant = "http://" + targetOrigin.slice("https://".length);
+    result = result.replaceAll(httpVariant, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
+  } else if (targetOrigin.startsWith("http://")) {
+    const httpsVariant = "https://" + targetOrigin.slice("http://".length);
+    result = result.replaceAll(httpsVariant, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
+  }
+
+  return result;
+}
+
+export function createAssetProxyRouter() {
+  const router = Router();
+
+  // CORS
+  router.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+  });
+
+  // Diagnose: Cache-Statistik
+  router.get("/stats", async (_req, res) => {
+    try {
+      const hosts = [];
+      let totalFiles = 0;
+      let totalBytes = 0;
+
+      let topEntries;
+      try { topEntries = await fs.readdir(CACHE_BASE, { withFileTypes: true }); }
+      catch { topEntries = []; }
+
+      for (const entry of topEntries) {
+        if (!entry.isDirectory()) continue;
+        const hostDir = path.join(CACHE_BASE, entry.name);
+        let fileCount = 0;
+        let bytes = 0;
+
+        const countDir = async (dir) => {
+          let items;
+          try { items = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+          for (const item of items) {
+            const full = path.join(dir, item.name);
+            if (item.isDirectory()) await countDir(full);
+            else if (item.isFile()) {
+              fileCount++;
+              try { const s = await fs.stat(full); bytes += s.size; } catch {}
+            }
+          }
+        };
+        await countDir(hostDir);
+
+        hosts.push({ host: entry.name, files: fileCount, sizeMB: +(bytes / 1048576).toFixed(2) });
+        totalFiles += fileCount;
+        totalBytes += bytes;
+      }
+
+      res.json({
+        ok: true,
+        totalFiles,
+        totalSizeMB: +(totalBytes / 1048576).toFixed(2),
+        hosts,
+        allowedDomains: ALLOWED_DOMAINS,
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Cache löschen
+  router.delete("/cache", async (req, res) => {
+    try {
+      const host = req.query.host;
+      const target = host ? path.join(CACHE_BASE, host) : CACHE_BASE;
+      await fs.rm(target, { recursive: true, force: true });
+      await fs.mkdir(CACHE_BASE, { recursive: true });
+      res.json({ ok: true, message: host ? `Cache für ${host} geleert` : "Gesamter Asset-Cache geleert" });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Hauptroute: Asset holen (online mit Cache, offline aus Cache)
+  router.get("/*", async (req, res) => {
+    const targetOrigin = req.query.target;
+
+    if (!targetOrigin || targetOrigin.length > MAX_TARGET_LEN || !isAllowedTarget(targetOrigin)) {
+      return res.status(400).json({
+        ok: false,
+        error: "Fehlender oder nicht erlaubter target-Parameter",
+        allowedDomains: ALLOWED_DOMAINS,
+      });
+    }
+
+    // Query-String ohne "target"-Parameter für upstream
+    const upstreamParams = new URLSearchParams(req.query);
+    upstreamParams.delete("target");
+    const upstreamSearch = upstreamParams.toString();
+    const upstreamUrl = targetOrigin + req.path + (upstreamSearch ? "?" + upstreamSearch : "");
+
+    const cachePath = cacheKeyFromRequest(targetOrigin, req.path, upstreamSearch);
+
+    // 1) Online-Fetch versuchen
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+
+      const upstream = await fetch(upstreamUrl, {
+        signal: ctrl.signal,
+        headers: { "User-Agent": USER_AGENT },
+      });
+      clearTimeout(timer);
+
+      if (upstream.ok) {
+        const contentType = upstream.headers.get("content-type") || "application/octet-stream";
+        let buf = Buffer.from(await upstream.arrayBuffer());
+
+        // Text-basierte Inhalte: URL-Rewriting
+        if (isTextType(contentType)) {
+          const text = buf.toString("utf-8");
+          const rewritten = rewriteBody(text, contentType, targetOrigin);
+          buf = Buffer.from(rewritten, "utf-8");
+        }
+
+        res.set("Content-Type", contentType);
+        res.set("Cache-Control", "public, max-age=3600");
+        res.set("X-Proxy-Source", "online");
+        res.send(buf);
+
+        // Fire-and-forget: auf Disk cachen
+        const dir = path.dirname(cachePath);
+        fs.mkdir(dir, { recursive: true })
+          .then(() => fs.writeFile(cachePath, buf))
+          .catch((err) => {
+            if (err.code !== "EEXIST") {
+              console.error("[AssetProxy] cache write error:", err.message);
+            }
+          });
+        return;
+      }
+      // HTTP-Fehler vom Upstream → Fallthrough zu Cache
+    } catch (_) {
+      // Netzwerk-Fehler, Timeout → Fallback auf Cache
+    }
+
+    // 2) Offline-Fallback: aus Disk-Cache lesen
+    try {
+      const buf = await fs.readFile(cachePath);
+      const ext = path.extname(cachePath).toLowerCase();
+      const mimeMap = {
+        ".html": "text/html", ".css": "text/css", ".js": "application/javascript",
+        ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml",
+        ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2",
+        ".ttf": "font/ttf", ".eot": "application/vnd.ms-fontobject",
+        ".webp": "image/webp", ".avif": "image/avif",
+      };
+      const contentType = mimeMap[ext] || "application/octet-stream";
+      res.set("Content-Type", contentType);
+      res.set("Cache-Control", "public, max-age=3600");
+      res.set("X-Proxy-Source", "cache");
+      res.send(buf);
+    } catch (e) {
+      if (e.code === "ENOENT") {
+        const hostname = new URL(targetOrigin).hostname;
+        res.status(502).json({
+          ok: false,
+          error: `Upstream ${hostname} nicht erreichbar und kein Cache vorhanden`,
+          host: hostname,
+        });
+      } else {
+        res.status(500).json({ ok: false, error: e.message });
+      }
+    }
+  });
+
+  return router;
+}
