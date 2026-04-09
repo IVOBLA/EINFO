@@ -80,7 +80,7 @@ function isTextType(contentType) {
   return TEXT_TYPES.some((t) => contentType.includes(t));
 }
 
-function rewriteBody(body, contentType, targetOrigin) {
+function rewriteBody(body, contentType, targetOrigin, basePath) {
   if (!isTextType(contentType)) return body;
 
   const encodedTarget = encodeURIComponent(targetOrigin);
@@ -112,8 +112,11 @@ function rewriteBody(body, contentType, targetOrigin) {
   if (contentType.includes("text/html")) {
     result = result.replace(
       /((?:src|href|action|data-src|data-href)=)(["'])\/(?!api\/assetproxy)([^"']*)\2/g,
-      (_, attr, quote, p) =>
-        `${attr}${quote}${PROXY_PREFIX}/${p}?target=${encodedTarget}${quote}`
+      (_, attr, quote, p) => {
+        // p kann Query-String enthalten: "foo.js?v=1" → separator korrekt wählen
+        const sep = p.includes("?") ? "&" : "?";
+        return `${attr}${quote}${PROXY_PREFIX}/${p}${sep}target=${encodedTarget}${quote}`;
+      }
     );
   }
 
@@ -122,6 +125,47 @@ function rewriteBody(body, contentType, targetOrigin) {
     result = result.replace(
       /url\((['"]?)\/(?!api\/assetproxy)([^)'"]*)(\1)\)/g,
       (_, q, p) => `url(${q}${PROXY_PREFIX}/${p}?target=${encodedTarget}${q})`
+    );
+  }
+
+  // --- Fix 3: Relative Pfade (./  ../) in HTML ---
+  // Benötigt basePath um ./  ../ korrekt in absolute Proxy-Pfade aufzulösen.
+  // Beispiel: basePath="/de/", href="./main.js?v=1"
+  //   → baseDir="/de/" → absPath="/de/main.js" → /api/assetproxy/de/main.js?v=1&target=...
+  if (contentType.includes("text/html") && basePath) {
+    // baseDir = Verzeichnis-Teil von basePath (immer mit trailing slash)
+    const baseDir = basePath.endsWith("/")
+      ? basePath
+      : basePath.slice(0, basePath.lastIndexOf("/") + 1) || "/";
+
+    // Hilfsfunktion: relativen Pfad + optionalen Query-String → Proxy-URL
+    const resolveRel = (relPath) => {
+      // Query-String vom Pfad trennen
+      const qIdx = relPath.indexOf("?");
+      const pathOnly = qIdx >= 0 ? relPath.slice(0, qIdx) : relPath;
+      const queryStr = qIdx >= 0 ? relPath.slice(qIdx) : ""; // inkl. "?"
+
+      // Relativen Pfad gegen baseDir auflösen (path.posix für URL-Pfade)
+      const absPath = path.posix.normalize(baseDir + pathOnly);
+
+      // target= anfügen: wenn bereits Query-String vorhanden → &, sonst ?
+      const sep = queryStr ? "&" : "?";
+      return `${PROXY_PREFIX}${absPath}${queryStr}${sep}target=${encodedTarget}`;
+    };
+
+    // Quoted: src="./..."  src="../..."  href="./..."  href="../..."
+    result = result.replace(
+      /((?:src|href|action|data-src|data-href)=)(["'])(\.\.?\/[^"']*)(\2)/g,
+      (_, attr, quote, relPath, closeQuote) =>
+        `${attr}${quote}${resolveRel(relPath)}${closeQuote}`
+    );
+
+    // Unquoted: href=../src/img/logo.png  (kein Anführungszeichen — invalides
+    // aber verbreitetes HTML; Wert endet an Whitespace, > oder ")
+    result = result.replace(
+      /((?:src|href|action|data-src|data-href)=)(\.\.?\/[^\s>"']*)/g,
+      (_, attr, relPath) =>
+        `${attr}"${resolveRel(relPath)}"`
     );
   }
 
@@ -244,7 +288,7 @@ export function createAssetProxyRouter() {
         let rewriteCount = 0;
         if (isTextType(contentType)) {
           const text = buf.toString("utf-8");
-          const rewritten = rewriteBody(text, contentType, targetOrigin);
+          const rewritten = rewriteBody(text, contentType, targetOrigin, req.path);
           rewriteCount = (rewritten.match(/api\/assetproxy/g) || []).length;
           buf = Buffer.from(rewritten, "utf-8");
         }
