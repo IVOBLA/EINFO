@@ -264,7 +264,9 @@ export function MapModal({ context, address, onClose }) {
       map.removeLayer(srcId);
       map.removeSource(srcId);
     }
-    const opacity = (100 - (layer.opacity ?? 0)) / 100;
+    // "opacity" field stores Transparenz (0=fully opaque, 100=fully transparent).
+    // For "Karte" type the transparency field doesn't apply — always fully opaque.
+    const opacity = layer.type === "map" ? 1 : (100 - (layer.opacity ?? 0)) / 100;
     map.addSource(srcId, {
       type: "raster",
       tiles: [buildTileUrl(layer)],

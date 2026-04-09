@@ -3273,7 +3273,7 @@ app.post("/api/map-layers", async (req, res) => {
       url: String(req.body.url || "").trim(),
       maxzoom: Number.isFinite(+req.body.maxzoom) ? Math.min(22, Math.max(0, +req.body.maxzoom)) : 19,
       tms: !!req.body.tms,
-      opacity: Number.isFinite(+req.body.opacity) ? Math.min(100, Math.max(0, +req.body.opacity)) : 100,
+      opacity: Number.isFinite(+req.body.opacity) ? Math.min(100, Math.max(0, +req.body.opacity)) : 0,
       subdomains: String(req.body.subdomains || "").trim(),
       attribution: String(req.body.attribution || "").trim(),
       type: req.body.type === "overlay" ? "overlay" : "map",

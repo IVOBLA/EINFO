@@ -5,7 +5,7 @@ const EMPTY = {
   url: "",
   maxzoom: 19,
   tms: false,
-  opacity: 100,
+  opacity: 0,
   subdomains: "",
   attribution: "",
   type: "map",
