@@ -21,6 +21,7 @@ import crypto from "node:crypto";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { loadAssetProxyConfig } from "./services/assetProxyConfigStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_BASE = path.join(__dirname, "data", "assetcache");
@@ -248,7 +249,7 @@ export function createAssetProxyRouter() {
     }
   });
 
-  // Hauptroute: Asset holen (online mit Cache, offline aus Cache)
+  // Hauptroute: Asset holen (online mit Cache, oder nur aus Cache je nach Konfiguration)
   router.get("/*", async (req, res) => {
     let targetOrigin = req.query.target;
 
@@ -286,67 +287,75 @@ export function createAssetProxyRouter() {
 
     const cachePath = cacheKeyFromRequest(targetOrigin, req.path, upstreamSearch);
 
-    // 1) Online-Fetch versuchen
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    // Aktuelle Proxy-Konfiguration lesen (kein Neustart nötig)
+    const proxyConfig = await loadAssetProxyConfig().catch(() => ({ mode: "online-first" }));
+    const offlineOnly = proxyConfig.mode === "offline-only";
 
-      const upstream = await fetch(upstreamUrl, {
-        signal: ctrl.signal,
-        headers: {
-          "User-Agent": USER_AGENT,
-          // Explizit unkomprimiert anfordern: verhindert dass
-          // Dekompressions-Edge-Cases das URL-Rewriting brechen
-          "Accept-Encoding": "identity",
-        },
-      });
-      clearTimeout(timer);
+    // 1) Online-Fetch – wird übersprungen wenn mode === "offline-only"
+    if (!offlineOnly) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
 
-      if (upstream.ok) {
-        const contentType = upstream.headers.get("content-type") || "application/octet-stream";
-        let buf = Buffer.from(await upstream.arrayBuffer());
+        const upstream = await fetch(upstreamUrl, {
+          signal: ctrl.signal,
+          headers: {
+            "User-Agent": USER_AGENT,
+            // Explizit unkomprimiert anfordern: verhindert dass
+            // Dekompressions-Edge-Cases das URL-Rewriting brechen
+            "Accept-Encoding": "identity",
+          },
+        });
+        clearTimeout(timer);
 
-        // Text-basierte Inhalte: URL-Rewriting
-        let rewriteCount = 0;
-        if (isTextType(contentType)) {
-          const text = buf.toString("utf-8");
-          const rewritten = rewriteBody(text, contentType, targetOrigin, req.path);
-          rewriteCount = (rewritten.match(/api\/assetproxy/g) || []).length;
-          buf = Buffer.from(rewritten, "utf-8");
+        if (upstream.ok) {
+          const contentType = upstream.headers.get("content-type") || "application/octet-stream";
+          let buf = Buffer.from(await upstream.arrayBuffer());
+
+          // Text-basierte Inhalte: URL-Rewriting
+          let rewriteCount = 0;
+          if (isTextType(contentType)) {
+            const text = buf.toString("utf-8");
+            const rewritten = rewriteBody(text, contentType, targetOrigin, req.path);
+            rewriteCount = (rewritten.match(/api\/assetproxy/g) || []).length;
+            buf = Buffer.from(rewritten, "utf-8");
+          }
+
+          console.log(
+            `[AssetProxy] online  ${req.path} (${contentType.split(";")[0]}, ${buf.length}B` +
+            (rewriteCount ? `, ${rewriteCount} URLs umgeschrieben` : "") + ")"
+          );
+
+          res.set("Content-Type", contentType);
+          res.set("Cache-Control", "no-store");
+          res.set("X-Proxy-Source", "online");
+          res.send(buf);
+
+          // Fire-and-forget: auf Disk cachen
+          const dir = path.dirname(cachePath);
+          fs.mkdir(dir, { recursive: true })
+            .then(() => fs.writeFile(cachePath, buf))
+            .catch((err) => {
+              if (err.code !== "EEXIST") {
+                console.error("[AssetProxy] cache write error:", err.message);
+              }
+            });
+          return;
         }
 
-        console.log(
-          `[AssetProxy] online  ${req.path} (${contentType.split(";")[0]}, ${buf.length}B` +
-          (rewriteCount ? `, ${rewriteCount} URLs umgeschrieben` : "") + ")"
-        );
+        // HTTP-Fehler vom Upstream (z.B. 404) → Logging + Fallthrough zu Cache
+        console.warn(`[AssetProxy] upstream ${upstream.status} für ${upstreamUrl}`);
 
-        res.set("Content-Type", contentType);
-        res.set("Cache-Control", "no-store");
-        res.set("X-Proxy-Source", "online");
-        res.send(buf);
-
-        // Fire-and-forget: auf Disk cachen
-        const dir = path.dirname(cachePath);
-        fs.mkdir(dir, { recursive: true })
-          .then(() => fs.writeFile(cachePath, buf))
-          .catch((err) => {
-            if (err.code !== "EEXIST") {
-              console.error("[AssetProxy] cache write error:", err.message);
-            }
-          });
-        return;
+      } catch (err) {
+        // Netzwerk-Fehler, Timeout, DNS → Logging + Fallback auf Cache
+        const reason = err.name === "AbortError" ? "timeout" : err.message;
+        console.warn(`[AssetProxy] fetch error für ${upstreamUrl}: ${reason}`);
       }
-
-      // HTTP-Fehler vom Upstream (z.B. 404) → Logging + Fallthrough zu Cache
-      console.warn(`[AssetProxy] upstream ${upstream.status} für ${upstreamUrl}`);
-
-    } catch (err) {
-      // Netzwerk-Fehler, Timeout, DNS → Logging + Fallback auf Cache
-      const reason = err.name === "AbortError" ? "timeout" : err.message;
-      console.warn(`[AssetProxy] fetch error für ${upstreamUrl}: ${reason}`);
+    } else {
+      console.log(`[AssetProxy] offline-only  ${req.path} → lese aus Cache`);
     }
 
-    // 2) Offline-Fallback: aus Disk-Cache lesen
+    // 2) Cache-Fallback: aus Disk-Cache lesen
     try {
       const buf = await fs.readFile(cachePath);
       const ext = path.extname(cachePath).toLowerCase();
@@ -368,7 +377,9 @@ export function createAssetProxyRouter() {
         const hostname = new URL(targetOrigin).hostname;
         res.status(502).json({
           ok: false,
-          error: `Upstream ${hostname} nicht erreichbar und kein Cache vorhanden`,
+          error: offlineOnly
+            ? `Kein Cache für ${hostname} vorhanden (Offline-Modus aktiv)`
+            : `Upstream ${hostname} nicht erreichbar und kein Cache vorhanden`,
           host: hostname,
         });
       } else {

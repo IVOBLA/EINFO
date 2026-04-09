@@ -20,6 +20,7 @@ import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import createAdminMailConfigRoutes from "./routes/adminMail.js";
+import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
 import createContactsRouter from "./routes/contacts.js";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
@@ -30,6 +31,7 @@ import { getProtocolCreatedAt, parseAutoPrintTimestamp } from "./utils/autoPrint
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
 import { initMailConfigStore } from "./services/mailConfigStore.js";
+import { initAssetProxyConfigStore } from "./services/assetProxyConfigStore.js";
 import {
   generateWeatherFileIfWarning,
   collectWarningDates,
@@ -101,6 +103,7 @@ const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
 const MAIL_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "mail-schedule.json");
 const API_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "api-schedule.json");
 initMailConfigStore(DATA_DIR);
+initAssetProxyConfigStore(DATA_DIR);
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
   path.join(DATA_DIR, "logs"),
@@ -1886,6 +1889,7 @@ const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, writeApiS
 app.use("/api/mail/inbox", createMailInboxRouter());
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
+app.use("/api/admin/assetproxy", createAdminAssetProxyRoutes());
 
 app.get("/api/mail/schedule", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {

@@ -218,6 +218,13 @@ export default function User_AdminPanel() {
   const [djiIframeHeight, setDjiIframeHeight] = useState(900);
   const [djiIframeLoading, setDjiIframeLoading] = useState(false);
 
+  // Asset Proxy Config State
+  const [assetProxyConfig, setAssetProxyConfig] = useState({ mode: "online-first" });
+  const [assetProxyDraft, setAssetProxyDraft] = useState({ mode: "online-first" });
+  const [savingAssetProxy, setSavingAssetProxy] = useState(false);
+  const [assetProxyMsg, setAssetProxyMsg] = useState("");
+  const [assetProxyErr, setAssetProxyErr] = useState("");
+
   // ---- capabilities ↔ apps Konvertierung ----
   const parseCapToken = (t) => {
     if (!t) return null;
@@ -573,6 +580,17 @@ export default function User_AdminPanel() {
           if (pgData.ok && pgData.config) {
             setPgConfig(pgData.config);
             setPgDraft({ ...pgData.config, password: "" });
+          }
+        }
+      } catch (_) {/* optional */}
+      // Asset Proxy Config laden
+      try {
+        const apRes = await fetch("/api/admin/assetproxy/config", { credentials: "include", cache: "no-store" });
+        if (apRes.ok) {
+          const apData = await apRes.json();
+          if (apData.ok && apData.config) {
+            setAssetProxyConfig(apData.config);
+            setAssetProxyDraft({ mode: apData.config.mode || "online-first" });
           }
         }
       } catch (_) {/* optional */}
@@ -2300,6 +2318,83 @@ export default function User_AdminPanel() {
           </div>
           <div className="text-xs text-gray-500">
             Hinweis: Nur <b>Admin</b>. Initialsetup überschreibt bestehende Dateien im Datenverzeichnis.
+          </div>
+        </div>
+      </details>
+
+      {/* Asset-Proxy Einstellungen */}
+      <details className="border rounded p-3">
+        <summary className="cursor-pointer font-medium">Asset-Proxy</summary>
+        <div className="mt-3 space-y-3 text-sm max-w-xl">
+          <p className="text-gray-600 text-xs">
+            Steuert, ob der Asset-Proxy externe Ressourcen über das Internet abruft
+            oder ausschließlich lokal gecachte Dateien verwendet.
+          </p>
+          <div className="flex flex-col gap-2">
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="assetProxyMode"
+                value="online-first"
+                checked={assetProxyDraft.mode === "online-first"}
+                onChange={() => setAssetProxyDraft({ mode: "online-first" })}
+                disabled={locked}
+                className="mt-0.5"
+              />
+              <span>
+                <strong>Online-First</strong>
+                <span className="text-gray-500 ml-1">– versucht zuerst das Internet, fällt bei Ausfall auf den lokalen Cache zurück</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="assetProxyMode"
+                value="offline-only"
+                checked={assetProxyDraft.mode === "offline-only"}
+                onChange={() => setAssetProxyDraft({ mode: "offline-only" })}
+                disabled={locked}
+                className="mt-0.5"
+              />
+              <span>
+                <strong>Nur lokaler Cache</strong>
+                <span className="text-gray-500 ml-1">– kein Internet-Zugriff, ausschließlich lokal gecachte Dateien werden verwendet</span>
+              </span>
+            </label>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="border rounded px-3 py-1 disabled:opacity-50"
+              disabled={locked || savingAssetProxy || assetProxyDraft.mode === assetProxyConfig.mode}
+              onClick={async () => {
+                setSavingAssetProxy(true);
+                setAssetProxyMsg(""); setAssetProxyErr("");
+                try {
+                  const res = await fetch("/api/admin/assetproxy/config", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mode: assetProxyDraft.mode }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok || !data.ok) throw new Error(data.error || "Fehler beim Speichern");
+                  setAssetProxyConfig(data.config);
+                  setAssetProxyMsg("Einstellung gespeichert.");
+                } catch (ex) {
+                  setAssetProxyErr(ex.message || "Speichern fehlgeschlagen");
+                } finally {
+                  setSavingAssetProxy(false);
+                }
+              }}
+            >
+              {savingAssetProxy ? "Speichern…" : "Speichern"}
+            </button>
+            {assetProxyMsg && <span className="text-green-700 text-xs">{assetProxyMsg}</span>}
+            {assetProxyErr && <span className="text-red-600 text-xs">{assetProxyErr}</span>}
+          </div>
+          <div className="text-xs text-gray-400">
+            Aktiver Modus: <strong>{assetProxyConfig.mode === "offline-only" ? "Nur lokaler Cache" : "Online-First"}</strong>
           </div>
         </div>
       </details>
