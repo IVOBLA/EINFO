@@ -4,8 +4,8 @@ const CSV_BOM = "\uFEFF";
 
 export const CSV_HEADER = [
   "ZEITPUNKT","AKTION","PROTOKOLL-NR","ZU","DRUCK","DATUM","ZEIT","BENUTZER","EING","AUSG","KANAL",
-  "AN/VON","PRIORITÄT","INFORMATION","RUECKMELDUNG1","TYP",
-  "ERGEHT_AN","ERGAENZUNG",
+  "AN/VON","PRIORITÄT","INFORMATION","RUECKMELDUNG1","LAGEBERICHT","TYP",
+  "ERGEHT_AN","EXT_EMPFAENGER","ERLEDIGT",
   "M1","V1","X1","M2","V2","X2","M3","V3","X3","M4","V4","X4","M5","V5","X5","BESTÄTIGT_DURCH",
   "ID"
 ];
@@ -62,10 +62,12 @@ export function toCsvRow(item, meta = {}) {
     item.prioritaet ? "x" : "",
     item.information ?? "",
     item.rueckmeldung1 ?? "",
+    item.lagebericht ?? "",
     item.infoTyp ?? "",
 
     ergehtAn,
     item?.ergehtAnText ?? "",
+    item?.DuMeBest ? "x" : "",
 
     M(0).massnahme ?? "", M(0).verantwortlich ?? "", M(0).done ? "x" : "",
     M(1).massnahme ?? "", M(1).verantwortlich ?? "", M(1).done ? "x" : "",

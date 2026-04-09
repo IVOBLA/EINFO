@@ -524,6 +524,21 @@ export default function ProtokollPage({
       return { ...prev, massnahmen: list };
     });
   }, [form.infoTyp, form.uebermittlungsart?.richtung, isEditMode]);
+
+  // ---- Von-Feld: Rolle des Erstellers vorbefüllen (außer MS/Meldestelle) ----
+  useEffect(() => {
+    if (isEditMode) return;          // nur bei neuen Einträgen
+    if (taskOverrideActive) return;  // Task-Prefill behandelt das selbst
+    const roleLabel = userRoleLabel;
+    if (!roleLabel) return;
+    const roleNorm = String(roleLabel).toUpperCase().replace(/[\s_-]/g, "");
+    if (roleNorm === "MS" || roleNorm === "MELDESTELLE") return;
+    setForm((prev) => {
+      if (String(prev.anvon?.name || "").trim()) return prev; // nicht überschreiben
+      return { ...prev, anvon: { ...prev.anvon, name: roleLabel } };
+    });
+  }, [isEditMode, taskOverrideActive, userRoleLabel]);
+
   const hasEditLock = !isEditMode || lockStatus === "acquired";
   const effectiveCanEdit = canEdit || taskOverrideActive;
   const clearError = (key) => {
