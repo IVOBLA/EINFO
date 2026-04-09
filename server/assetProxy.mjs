@@ -78,16 +78,46 @@ function isTextType(contentType) {
 function rewriteBody(body, contentType, targetOrigin) {
   if (!isTextType(contentType)) return body;
 
-  let result = body;
-  // Ersetze https:// Variante
-  result = result.replaceAll(targetOrigin, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
-  // Ersetze http:// Variante falls targetOrigin https ist
+  const encodedTarget = encodeURIComponent(targetOrigin);
+
+  // --- Fix 1: Absolute URLs ---
+  // Matche Origin + optionalen Pfad, erzeuge /api/assetproxy/PFAD?target=ORIGIN
+  // Beide Protokoll-Varianten abdecken (https + http)
+  const origins = [targetOrigin];
   if (targetOrigin.startsWith("https://")) {
-    const httpVariant = "http://" + targetOrigin.slice("https://".length);
-    result = result.replaceAll(httpVariant, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
+    origins.push("http://" + targetOrigin.slice("https://".length));
   } else if (targetOrigin.startsWith("http://")) {
-    const httpsVariant = "https://" + targetOrigin.slice("http://".length);
-    result = result.replaceAll(httpsVariant, PROXY_PREFIX + "?target=" + encodeURIComponent(targetOrigin));
+    origins.push("https://" + targetOrigin.slice("http://".length));
+  }
+
+  let result = body;
+  for (const origin of origins) {
+    // Escaped Origin für Regex
+    const esc = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Matche Origin gefolgt von optionalem Pfad (/...) bis zu Quote/Whitespace/Klammer
+    const re = new RegExp(esc + "(/[^\"'`\\s<>)]*)?", "g");
+    result = result.replace(re, (_, urlPath) => {
+      const proxyPath = urlPath || "/";
+      return PROXY_PREFIX + proxyPath + "?target=" + encodedTarget;
+    });
+  }
+
+  // --- Fix 2: Root-relative URLs in HTML und CSS ---
+  // Attribute: src="/  href="/  action="/  (nur wenn noch nicht umgeschrieben)
+  if (contentType.includes("text/html")) {
+    result = result.replace(
+      /((?:src|href|action|data-src|data-href)=)(["'])\/(?!api\/assetproxy)([^"']*)\2/g,
+      (_, attr, quote, p) =>
+        `${attr}${quote}${PROXY_PREFIX}/${p}?target=${encodedTarget}${quote}`
+    );
+  }
+
+  // CSS: url(/path) — in HTML-internem <style> und .css-Dateien
+  if (contentType.includes("text/html") || contentType.includes("text/css")) {
+    result = result.replace(
+      /url\((['"]?)\/(?!api\/assetproxy)([^)'"]*)(\1)\)/g,
+      (_, q, p) => `url(${q}${PROXY_PREFIX}/${p}?target=${encodedTarget}${q})`
+    );
   }
 
   return result;
