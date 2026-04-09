@@ -685,10 +685,10 @@ export function MapModal({ context, address, onClose }) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[75vh] p-2"
+        className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[75vh] p-2 flex flex-col relative"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-2">
+        <div className="flex justify-between items-center mb-2 flex-shrink-0">
           <h4 className="font-semibold text-sm">
             Karte: {context?.card?.content || "Einsatz"} · weitere Einsätze (Neu & In Bearbeitung)
           </h4>
@@ -701,7 +701,7 @@ export function MapModal({ context, address, onClose }) {
             </button>
           </div>
         </div>
-        <div ref={mapRef} className="w-full h-full rounded-lg border" />
+        <div ref={mapRef} className="flex-1 min-h-0 rounded-lg border" />
         {busy && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="px-3 py-1.5 rounded bg-white shadow text-sm">

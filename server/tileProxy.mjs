@@ -43,6 +43,14 @@ function isAllowedUrl(template) {
 export function createTileProxyRouter() {
   const router = Router();
 
+  // CORS: externe Kartenclient (z.B. Lagekarte.info) dürfen Tiles abrufen
+  router.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+  });
+
   // Hauptroute: Tile holen (online mit Cache, offline aus Cache)
   router.get("/:z/:x/:y.png", async (req, res) => {
     const z = Number(req.params.z);
