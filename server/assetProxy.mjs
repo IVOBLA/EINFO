@@ -32,6 +32,7 @@ const MAX_TARGET_LEN = 300;
 const ALLOWED_DOMAINS = [
   "www.lagekarte.info",
   "lagekarte.info",
+  "test.lagekarte.info",
   "basemap.at",
   "www.basemap.at",
 ];
