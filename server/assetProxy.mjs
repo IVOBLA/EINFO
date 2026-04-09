@@ -17,7 +17,6 @@
 //   ❌ Kein POST/PUT-Support (nur lesender Zugriff)
 
 import { Router } from "express";
-import crypto from "node:crypto";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -47,30 +46,18 @@ function isAllowedTarget(targetOrigin) {
   }
 }
 
-function cacheKeyFromRequest(targetOrigin, pathname, search) {
+function cacheKeyFromRequest(targetOrigin, pathname) {
   const hostname = new URL(targetOrigin).hostname;
 
-  // Normalisiere pathname
   let normalized = (!pathname || pathname === "/") ? "index.html" : pathname;
-  // Entferne führende Slashes
   normalized = normalized.replace(/^\/+/, "");
-  // Pfad endet mit "/" (z.B. "de/") → Verzeichnis, kein Dateiname
-  // → "index.html" anhängen damit writeFile nicht auf einen Ordner trifft
   if (!normalized || normalized.endsWith("/")) {
     normalized = normalized + "index.html";
   }
 
-  // Bei nicht-leerem search: hänge _sha256(search).slice(0,8) an den Dateinamen
-  if (search) {
-    const hash = crypto.createHash("sha256").update(search).digest("hex").slice(0, 8);
-    const ext = path.extname(normalized);
-    if (ext) {
-      const base = normalized.slice(0, normalized.length - ext.length);
-      normalized = `${base}_${hash}${ext}`;
-    } else {
-      normalized = `${normalized}_${hash}`;
-    }
-  }
+  // Query-String wird bewusst ignoriert:
+  // ?v=31072025 (Version-Busting) → Inhalt identisch, würde nur
+  // Duplikate im Cache erzeugen. Cache-Key = Hostname + Pfad.
 
   return path.join(CACHE_BASE, hostname, normalized);
 }
@@ -279,13 +266,11 @@ export function createAssetProxyRouter() {
       });
     }
 
-    // Query-String ohne "target"-Parameter für upstream
-    const upstreamParams = new URLSearchParams(req.query);
-    upstreamParams.delete("target");
-    const upstreamSearch = upstreamParams.toString();
-    const upstreamUrl = targetOrigin + req.path + (upstreamSearch ? "?" + upstreamSearch : "");
+    // Query-String wird nicht an upstream weitergegeben:
+    // ?v=... (Version-Busting) ist für den Server bedeutungslos.
+    const upstreamUrl = targetOrigin + req.path;
 
-    const cachePath = cacheKeyFromRequest(targetOrigin, req.path, upstreamSearch);
+    const cachePath = cacheKeyFromRequest(targetOrigin, req.path);
 
     // Aktuelle Proxy-Konfiguration lesen (kein Neustart nötig)
     const proxyConfig = await loadAssetProxyConfig().catch(() => ({ mode: "online-first" }));
