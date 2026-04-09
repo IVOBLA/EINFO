@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { setVehiclePosition, updateCard } from "../api";
-import { MapLayerEditModal } from "./MapLayerEditModal";
 
 const getAssignedVehicles = (card) => {
   if (Array.isArray(card?.assignedVehicles)) return card.assignedVehicles;
@@ -201,140 +200,14 @@ const ICON_RED_URL = "/vehicle-red.gif";
 const ICON_GRAY_URL = "/vehicle-gray.png";
 const ICON_DRIVE_URL = "/vehicle-drive.gif"; // Fahr-Icon, wenn >100 m vom Einsatz weg
 
-/* ---------------- Layer Helpers ---------------- */
-function buildTileUrl(layer) {
-  const params = new URLSearchParams();
-  params.set("url", layer.url);
-  if (layer.subdomains) params.set("subdomains", layer.subdomains);
-  if (layer.tms) params.set("tms", "true");
-  return `${window.location.origin}/api/tileproxy/{z}/{x}/{y}.png?${params.toString()}`;
-}
-
-async function fetchMapLayers() {
-  try {
-    const res = await fetch("/api/map-layers", { cache: "no-store", credentials: "include" });
-    if (res.ok) return await res.json();
-  } catch (_) {}
-  return [];
-}
-
-async function saveMapLayer(layer) {
-  const isNew = !layer.id;
-  const res = await fetch(
-    isNew ? "/api/map-layers" : `/api/map-layers/${layer.id}`,
-    {
-      method: isNew ? "POST" : "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(layer),
-    }
-  );
-  if (!res.ok) throw new Error("Speichern fehlgeschlagen");
-  return res.json();
-}
-
-async function deleteMapLayer(id) {
-  await fetch(`/api/map-layers/${id}`, { method: "DELETE", credentials: "include" });
-}
-
 /* ---------------- Component ---------------- */
 export function MapModal({ context, address, onClose }) {
   const fallbackAddr = address || context?.card?.ort || context?.address || "";
 
   const mapRef = useRef(null);
-  const mapInstanceRef = useRef(null);
   const persistedGeocodeRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const [layers, setLayers] = useState([]);
-  const [layerPanelOpen, setLayerPanelOpen] = useState(false);
-  const [editingLayer, setEditingLayer] = useState(null); // null = closed, {} = new, {...} = edit
-  const activeLayers = useRef(new Set()); // track which layer ids are currently on the map
-
-  // Load saved layers on mount
-  useEffect(() => {
-    fetchMapLayers().then(setLayers);
-  }, []);
-
-  // Apply/remove a single layer on the live map
-  const applyLayerToMap = useCallback((layer, map) => {
-    const srcId = `custom-${layer.id}`;
-    if (map.getSource(srcId)) {
-      map.removeLayer(srcId);
-      map.removeSource(srcId);
-    }
-    // "opacity" field stores Transparenz (0=fully opaque, 100=fully transparent).
-    // For "Karte" type the transparency field doesn't apply — always fully opaque.
-    const opacity = layer.type === "map" ? 1 : (100 - (layer.opacity ?? 0)) / 100;
-    map.addSource(srcId, {
-      type: "raster",
-      tiles: [buildTileUrl(layer)],
-      tileSize: 256,
-      maxzoom: layer.maxzoom ?? 19,
-      attribution: layer.attribution || "",
-    });
-    map.addLayer({ id: srcId, type: "raster", source: srcId, paint: { "raster-opacity": opacity } });
-    activeLayers.current.add(layer.id);
-  }, []);
-
-  const removeLayerFromMap = useCallback((layerId, map) => {
-    const srcId = `custom-${layerId}`;
-    if (map.getSource(srcId)) {
-      map.removeLayer(srcId);
-      map.removeSource(srcId);
-    }
-    activeLayers.current.delete(layerId);
-  }, []);
-
-  // When layers state changes, sync with live map
-  const syncLayers = useCallback(
-    (newLayers) => {
-      const map = mapInstanceRef.current;
-      if (!map || !map.loaded()) return;
-      // Remove layers no longer in list
-      for (const id of [...activeLayers.current]) {
-        if (!newLayers.find((l) => l.id === id)) {
-          removeLayerFromMap(id, map);
-        }
-      }
-      // Add/update existing layers
-      for (const layer of newLayers) {
-        applyLayerToMap(layer, map);
-      }
-    },
-    [applyLayerToMap, removeLayerFromMap]
-  );
-
-  const handleSaveLayer = useCallback(
-    async (layerData) => {
-      try {
-        const saved = await saveMapLayer(layerData);
-        setLayers((prev) => {
-          const idx = prev.findIndex((l) => l.id === saved.id);
-          const next = idx >= 0 ? prev.map((l, i) => (i === idx ? saved : l)) : [...prev, saved];
-          syncLayers(next);
-          return next;
-        });
-        setEditingLayer(null);
-      } catch (e) {
-        alert(e.message);
-      }
-    },
-    [syncLayers]
-  );
-
-  const handleDeleteLayer = useCallback(
-    async (id) => {
-      await deleteMapLayer(id);
-      setLayers((prev) => {
-        const next = prev.filter((l) => l.id !== id);
-        syncLayers(next);
-        return next;
-      });
-    },
-    [syncLayers]
-  );
 
   const centerFromCard = useMemo(() => {
     const c = context?.card;
@@ -416,16 +289,6 @@ export function MapModal({ context, address, onClose }) {
           else map.on("load", resolve);
         });
         if (cancelled) { map.remove(); return; }
-
-        mapInstanceRef.current = map;
-        // Apply saved custom layers
-        const currentLayers = await fetchMapLayers();
-        if (!cancelled) {
-          setLayers(currentLayers);
-          for (const layer of currentLayers) {
-            applyLayerToMap(layer, map);
-          }
-        }
 
         // 3) Marker-Helfer (Pins für Einsätze)
         const addPin = (pos, color, title, html, { hover = false } = {}) => {
@@ -810,10 +673,8 @@ export function MapModal({ context, address, onClose }) {
       for (const m of vehicleMarkers.values()) m?.remove?.();
       vehicleMarkers.clear();
       map?.remove?.();
-      mapInstanceRef.current = null;
-      activeLayers.current.clear();
     };
-  }, [context, centerFromCard, applyLayerToMap]);
+  }, [context, centerFromCard]);
 
   if (!context?.card) return null;
 
@@ -824,20 +685,14 @@ export function MapModal({ context, address, onClose }) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[75vh] p-2"
+        className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[75vh] p-2 flex flex-col relative"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-2">
+        <div className="flex justify-between items-center mb-2 flex-shrink-0">
           <h4 className="font-semibold text-sm">
             Karte: {context?.card?.content || "Einsatz"} · weitere Einsätze (Neu & In Bearbeitung)
           </h4>
           <div className="flex items-center gap-2">
-            <button
-              className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 text-sm border"
-              onClick={() => setLayerPanelOpen((v) => !v)}
-            >
-              Ebenen {layers.length > 0 ? `(${layers.length})` : ""}
-            </button>
             <button
               className="px-2 py-1 rounded-md bg-gray-200 hover:bg-gray-300 text-sm"
               onClick={onClose}
@@ -846,47 +701,7 @@ export function MapModal({ context, address, onClose }) {
             </button>
           </div>
         </div>
-
-        {layerPanelOpen && (
-          <div className="absolute top-12 right-2 z-10 bg-white border rounded-lg shadow-lg p-3 w-72 text-sm">
-            <div className="flex justify-between items-center mb-2">
-              <span className="font-semibold">Kartenlayer</span>
-              <button
-                className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs hover:bg-blue-700"
-                onClick={() => setEditingLayer({})}
-              >
-                + Hinzufügen
-              </button>
-            </div>
-            {layers.length === 0 && (
-              <p className="text-gray-400 text-xs">Keine eigenen Layer gespeichert.</p>
-            )}
-            {layers.map((l) => (
-              <div key={l.id} className="flex items-center justify-between py-1 border-b last:border-0">
-                <div className="truncate flex-1 mr-2">
-                  <span className="font-medium">{l.name}</span>
-                  <span className="ml-1 text-gray-400 text-xs">{l.type === "overlay" ? "Overlay" : "Karte"}</span>
-                </div>
-                <div className="flex gap-1">
-                  <button
-                    className="px-1.5 py-0.5 rounded bg-gray-100 hover:bg-gray-200 text-xs"
-                    onClick={() => setEditingLayer(l)}
-                  >
-                    Bearb.
-                  </button>
-                  <button
-                    className="px-1.5 py-0.5 rounded bg-red-100 hover:bg-red-200 text-xs text-red-700"
-                    onClick={() => handleDeleteLayer(l.id)}
-                  >
-                    Löschen
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div ref={mapRef} className="w-full h-full rounded-lg border" />
+        <div ref={mapRef} className="flex-1 min-h-0 rounded-lg border" />
         {busy && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="px-3 py-1.5 rounded bg-white shadow text-sm">
@@ -900,14 +715,6 @@ export function MapModal({ context, address, onClose }) {
           </div>
         )}
       </div>
-
-      {editingLayer !== null && (
-        <MapLayerEditModal
-          layer={editingLayer.id ? editingLayer : null}
-          onSave={handleSaveLayer}
-          onClose={() => setEditingLayer(null)}
-        />
-      )}
     </div>
   );
 }
