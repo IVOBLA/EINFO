@@ -1191,7 +1191,8 @@ try {
   };
 
   const openLagekarte = () => {
-    const url = "https://www.lagekarte.info/de/";
+    const target = encodeURIComponent("https://www.lagekarte.info");
+    const url = `/api/assetproxy/de/?target=${target}`;
     const w = window.open(url, "_blank", "noopener,noreferrer");
     if (w) w.opener = null;
   };
