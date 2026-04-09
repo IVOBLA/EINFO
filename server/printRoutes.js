@@ -345,9 +345,10 @@ function sheetHtml(item, recipient, nr) {
 
   .vstack { display:flex; flex-direction:column; gap:6px; }
 
-  /* An/Von */
-  .anvon-row { display:grid; grid-template-columns:auto 1fr; align-items:start; column-gap:10px; }
-  .anvon-radios { display:flex; flex-direction:column; gap:6px; white-space:nowrap; line-height:20px; }
+  /* Von + Priorität */
+  .prio-badge { display:inline-block; background:#fff3cd; border:1px solid #e67e22;
+                color:#c0392b; font-weight:700; font-size:10px; padding:1px 6px;
+                border-radius:4px; letter-spacing:.3px; }
 
   .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -395,18 +396,12 @@ function sheetHtml(item, recipient, nr) {
     </div>
   </div>
 
-  <!-- Zweite Zeile: An/Von | Kanal | Richtung (Typ steht oben drüber) -->
+  <!-- Zweite Zeile: Von | Kanal | Richtung (Typ steht oben drüber) -->
   <div class="row3 cell">
     <div>
-      <div class="label">An/Von</div>
-      <div class="anvon-row">
-        <div class="anvon-radios">
-          <div>${yes(dir === "an")} An</div>
-          <div>${yes(dir === "von")} Von</div>
-        </div>
-        <div class="input">
-          ${esc(dir ? (item?.anvon || "").replace(/^(an|von)\s*:/i, "").trim() : item?.anvon || "")}
-        </div>
+      <div class="label">Von${item?.prioritaet ? ' &nbsp;<span class="prio-badge">PRIORITÄT</span>' : ''}</div>
+      <div class="input">
+        ${esc((item?.anvon || "").replace(/^(an|von)\s*:/i, "").trim())}
       </div>
     </div>
 

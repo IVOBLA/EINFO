@@ -192,12 +192,13 @@ const initialForm = () => ({
   datum: new Date().toISOString().slice(0, 10),
   zeit: new Date().toTimeString().slice(0, 5),
   uebermittlungsart: { richtung: "", kanalNr: "" }, // "", "ein", "aus"
-  anvon: { richtung: "", name: "" },
+  anvon: { richtung: "von", name: "" },
   infoTyp: "",
   information: "",
   rueckmeldung1: "",
   ergehtAn: [],
   ergehtAnText: "",
+  prioritaet: false,
   otherRecipientConfirmation: defaultConfirmation(),
   lagebericht: "",
   massnahmen: Array.from({ length: 5 }, () => ({
@@ -842,6 +843,7 @@ export default function ProtokollPage({
             rueckmeldung1: it.rueckmeldung1 || "",
             ergehtAn: Array.isArray(it.ergehtAn) ? it.ergehtAn : [],
             ergehtAnText: it.ergehtAnText || "",
+            prioritaet: !!it.prioritaet,
             otherRecipientConfirmation: (() => {
               const src = it.otherRecipientConfirmation;
               if (!src || typeof src !== "object") return defaultConfirmation();
@@ -1319,10 +1321,10 @@ const startPdfPrint = (fileUrl) => {
     snapshot.datum = normDate(fd?.get("datum") || form.datum);
     snapshot.zeit  = normTime(fd?.get("zeit")  || form.zeit);
 
-    // An/Von
-    const domAnvonDir  = (fd?.get("anvonDir")  || form.anvon.richtung || "").toString();
-    const domAnvonName = (fd?.get("anvonName") || form.anvon.name     || "").toString();
-    snapshot.anvon = { richtung: domAnvonDir, name: domAnvonName };
+    // Von (Richtung immer "von")
+    const domAnvonName = (fd?.get("anvonName") || form.anvon.name || "").toString();
+    snapshot.anvon = { richtung: "von", name: domAnvonName };
+    snapshot.prioritaet = !!form.prioritaet;
 
     // Richtung/Kanal
     const domRichtung = (fd?.get("richtung") || form.uebermittlungsart.richtung || "").toString();
@@ -1854,42 +1856,39 @@ const startPdfPrint = (fileUrl) => {
           {/* An/Von – Kanal – Richtung (6/3/3), Richtung unter Typ */}
           <div className="col-span-12 border-y-2 p-2">
             <div className="grid grid-cols-12 gap-0 items-end">
-              {/* An/Von */}
+              {/* Von */}
               <div className="col-span-6 border-r-2 p-2">
-                <div className="text-[11px] text-gray-600 mb-1">An/Von</div>
+                <div className="text-[11px] text-gray-600 mb-1">Von</div>
                 <div className="flex items-center gap-2.5">
                   <input
                     ref={anvonInputRef}
                     name="anvonName"
-                    className={`border rounded px-2 h-6 text-[13px] w-full flex-1 ${errors.anvonName ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                    className={`border rounded px-2 h-6 text-[13px] w-full flex-1 ${errors.anvonName ?
+                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
                     placeholder="Name / Stelle"
-                    required
                     list="dl-anvon"
                     value={form.anvon.name}
                     onChange={(e) => {
                       clearError("anvonName");
-                      let v = e.target.value;
-                      const raw = v.trim();
-                      if (/^an\s*:/i.test(raw)) { clearError("anvonDir"); set(["anvon","richtung"], "an");  v = raw.replace(/^an\s*:/i, "").trim(); }
-                      else if (/^von\s*:/i.test(raw)) { clearError("anvonDir"); set(["anvon","richtung"], "von"); v = raw.replace(/^von\s*:/i, "").trim(); }
-                      set(["anvon","name"], v);
+                      set(["anvon","name"], e.target.value);
                     }}
-                    title='Optional mit Präfix "an: …" oder "von: …"'
+                    title="Name / Stelle der meldenden Person oder Stelle"
+                    readOnly={!canModify}
                   />
-                  <div className={`flex items-center gap-2.5 pl-2 min-w-[128px] shrink-0 text-[13px] ${errors.anvonDir ? "outline outline-2 outline-red-500 rounded-md" : ""}`}>
-                    <label className="inline-flex items-center gap-1.5">
-                      <input ref={anvonDirAnRef} type="radio" name="anvonDir" value="an" required
-                        checked={form.anvon.richtung === "an"}
-                        onChange={() => { clearError("anvonDir"); set(["anvon","richtung"], "an"); }} />
-                      <span>An</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5">
-                      <input type="radio" name="anvonDir" value="von"
-                        checked={form.anvon.richtung === "von"}
-                        onChange={() => { clearError("anvonDir"); set(["anvon","richtung"], "von"); }} />
-                      <span>Von</span>
-                    </label>
-                  </div>
+                  <label
+                    className="inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 cursor-pointer"
+                    title="Eintrag als Priorität markieren – wird in der Übersicht oben angezeigt"
+                  >
+                    <input
+                      type="checkbox"
+                      name="prioritaet"
+                      checked={!!form.prioritaet}
+                      onChange={(e) => set("prioritaet", e.target.checked)}
+                      disabled={!canModify}
+                      className="w-4 h-4 accent-orange-500"
+                    />
+                    <span>Priorität</span>
+                  </label>
                 </div>
                 <datalist id="dl-anvon">{suggAnvon.map((v) => <option key={v} value={v} />)}</datalist>
               </div>
@@ -1940,10 +1939,12 @@ const startPdfPrint = (fileUrl) => {
             <textarea
               ref={informationRef}
               name="information"
-              className={`border rounded px-2 py-2 w-full min-h-[420px] md:min-h-[520px] text-[15px] leading-relaxed ${errors.information ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+              className={`border rounded px-2 py-2 w-full min-h-[420px] md:min-h-[520px] text-[15px] leading-relaxed ${errors.information ?
+              "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
               value={form.information}
-              onChange={(e) => { clearError("information"); set("information", e.target.value); }}
-              title="Sachverhalt / Meldetext"
+              onChange={(e) => { if (!isEditMode) { clearError("information"); set("information", e.target.value); } }}
+              readOnly={isEditMode}
+              title={isEditMode ? "Inhalt nach dem Speichern gesperrt – kann nicht mehr bearbeitet werden" : "Sachverhalt / Meldetext"}
             />
           </div>
 
@@ -1990,11 +1991,11 @@ const startPdfPrint = (fileUrl) => {
                 </label>
               ))}
 
-              <span className="ml-2 text-xs text-gray-600">sonstiger Empfänger:</span>
+              <span className="ml-2 text-xs text-gray-600 shrink-0">sonstiger Empfänger:</span>
               <input
                 ref={ergehtAnTextRef}
                 name="ergehtAnText"
-                className={`border rounded px-2 h-9 ${errors.ergehtAn ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                className={`border rounded px-2 h-9 flex-1 min-w-0 ${errors.ergehtAn ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
                 value={form.ergehtAnText}
                 onChange={(e) => { clearError("ergehtAn"); set("ergehtAnText", e.target.value); }}
                 placeholder="Name/Gruppe"
