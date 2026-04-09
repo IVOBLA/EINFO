@@ -659,7 +659,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       }
 
       return searchableFields.some((field) => match(field));
-    });
+    }).sort((a, b) => (b?.prioritaet ? 1 : 0) - (a?.prioritaet ? 1 : 0));
   }, [data, showFilter, hasSearch, searchNeedle, roleFilter]);
 
 return (
@@ -704,7 +704,7 @@ return (
               <th className="whitespace-nowrap w-1">Zeit</th>
               <th className="whitespace-nowrap w-1">Kanal</th>
               <th className="whitespace-nowrap w-1">Richtung</th>
-              <th className="whitespace-nowrap w-1">An/Von</th>
+              <th className="whitespace-nowrap w-1">Von</th>
               <th>Information</th>
              <th className="whitespace-nowrap w-1">Meldungstyp</th>
             </tr>
@@ -812,11 +812,14 @@ const hoverTitle = changeDetails
                   ? "text-red-600"
                   : "";
               const confirmedByLtStb = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "LTSTBSTV");
+              const isPriority = !!r?.prioritaet;
               const rowClasses = [
-                "border-b  cursor-pointer",
-                isHighlighted
-                  ? "bg-yellow-50 hover:bg-yellow-100"
-                  : "hover:bg-gray-50",
+                "border-b cursor-pointer",
+                isPriority && isHighlighted
+                  ? "bg-red-50 hover:bg-red-100"
+                  : isHighlighted
+                    ? "bg-yellow-50 hover:bg-yellow-100"
+                    : "hover:bg-gray-50",
                 awaitingConfirmation ? "text-gray-400 [&>td]:text-gray-400" : "",
               ].join(" ");
               return (
