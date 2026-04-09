@@ -222,7 +222,12 @@ export function createAssetProxyRouter() {
 
       const upstream = await fetch(upstreamUrl, {
         signal: ctrl.signal,
-        headers: { "User-Agent": USER_AGENT },
+        headers: {
+          "User-Agent": USER_AGENT,
+          // Explizit unkomprimiert anfordern: verhindert dass
+          // Dekompressions-Edge-Cases das URL-Rewriting brechen
+          "Accept-Encoding": "identity",
+        },
       });
       clearTimeout(timer);
 
@@ -231,14 +236,21 @@ export function createAssetProxyRouter() {
         let buf = Buffer.from(await upstream.arrayBuffer());
 
         // Text-basierte Inhalte: URL-Rewriting
+        let rewriteCount = 0;
         if (isTextType(contentType)) {
           const text = buf.toString("utf-8");
           const rewritten = rewriteBody(text, contentType, targetOrigin);
+          rewriteCount = (rewritten.match(/api\/assetproxy/g) || []).length;
           buf = Buffer.from(rewritten, "utf-8");
         }
 
+        console.log(
+          `[AssetProxy] online  ${req.path} (${contentType.split(";")[0]}, ${buf.length}B` +
+          (rewriteCount ? `, ${rewriteCount} URLs umgeschrieben` : "") + ")"
+        );
+
         res.set("Content-Type", contentType);
-        res.set("Cache-Control", "public, max-age=3600");
+        res.set("Cache-Control", "no-store");
         res.set("X-Proxy-Source", "online");
         res.send(buf);
 
@@ -253,9 +265,14 @@ export function createAssetProxyRouter() {
           });
         return;
       }
-      // HTTP-Fehler vom Upstream → Fallthrough zu Cache
-    } catch (_) {
-      // Netzwerk-Fehler, Timeout → Fallback auf Cache
+
+      // HTTP-Fehler vom Upstream (z.B. 404) → Logging + Fallthrough zu Cache
+      console.warn(`[AssetProxy] upstream ${upstream.status} für ${upstreamUrl}`);
+
+    } catch (err) {
+      // Netzwerk-Fehler, Timeout, DNS → Logging + Fallback auf Cache
+      const reason = err.name === "AbortError" ? "timeout" : err.message;
+      console.warn(`[AssetProxy] fetch error für ${upstreamUrl}: ${reason}`);
     }
 
     // 2) Offline-Fallback: aus Disk-Cache lesen
@@ -272,7 +289,7 @@ export function createAssetProxyRouter() {
       };
       const contentType = mimeMap[ext] || "application/octet-stream";
       res.set("Content-Type", contentType);
-      res.set("Cache-Control", "public, max-age=3600");
+      res.set("Cache-Control", "no-store");
       res.set("X-Proxy-Source", "cache");
       res.send(buf);
     } catch (e) {
