@@ -249,7 +249,25 @@ export function createAssetProxyRouter() {
 
   // Hauptroute: Asset holen (online mit Cache, offline aus Cache)
   router.get("/*", async (req, res) => {
-    const targetOrigin = req.query.target;
+    let targetOrigin = req.query.target;
+
+    // Fallback: target aus Referer-Header extrahieren wenn nicht in Query.
+    // Tritt auf bei dynamisch per JS geladenen CSS-Dateien und darin
+    // referenzierten Fonts/Icons — diese haben kein ?target= in der URL.
+    // Beispiel Referer:
+    //   http://host/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info
+    if (!targetOrigin) {
+      const referer = req.headers["referer"] || req.headers["referrer"] || "";
+      if (referer) {
+        try {
+          const refUrl = new URL(referer);
+          const refTarget = refUrl.searchParams.get("target");
+          if (refTarget) targetOrigin = refTarget;
+        } catch {
+          // ungültiger Referer — ignorieren
+        }
+      }
+    }
 
     if (!targetOrigin || targetOrigin.length > MAX_TARGET_LEN || !isAllowedTarget(targetOrigin)) {
       return res.status(400).json({
