@@ -16,12 +16,13 @@ function templateHash(template) {
   return crypto.createHash("sha256").update(template).digest("hex").slice(0, 8);
 }
 
-function resolveTemplate(template, z, x, y, subdomains) {
+function resolveTemplate(template, z, x, y, subdomains, tms = false) {
   const tmsY = (1 << z) - 1 - y;
+  const yVal = tms ? String(tmsY) : String(y);
   let url = template
     .replace(/\{z\}/g, String(z))
     .replace(/\{x\}/g, String(x))
-    .replace(/\{y\}/g, String(y))
+    .replace(/\{y\}/g, yVal)
     .replace(/\{-y\}/g, String(tmsY));
 
   if (subdomains && url.includes("{s}")) {
@@ -56,17 +57,18 @@ export function createTileProxyRouter() {
 
     const template = req.query.url || DEFAULT_TEMPLATE;
     const subdomains = req.query.subdomains || "";
+    const tms = req.query.tms === "true" || req.query.tms === "1";
 
     if (!isAllowedUrl(template)) {
       return res.status(400).end("Invalid URL template");
     }
 
-    const hash = templateHash(template);
+    const hash = templateHash(template + (tms ? "|tms" : ""));
     const cachePath = path.join(CACHE_BASE, hash, String(z), String(x), `${y}.png`);
 
     // 1) Online-Fetch versuchen
     try {
-      const upstreamUrl = resolveTemplate(template, z, x, y, subdomains);
+      const upstreamUrl = resolveTemplate(template, z, x, y, subdomains, tms);
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
 

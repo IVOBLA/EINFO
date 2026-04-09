@@ -114,6 +114,7 @@ const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
 const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
 const AUTO_PRINT_CFG_FILE = path.join(DATA_DIR, "conf", "auto-print.json");
 const AI_ANALYSIS_CFG_FILE = path.join(DATA_DIR, "conf", "ai-analysis.json");
+const MAP_LAYERS_FILE = path.join(DATA_DIR, "map-layers.json");
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
   process.env.KANBAN_PROTOKOLL_PRINT_DIR || path.join(DATA_DIR, "prints", "protokoll"),
 );
@@ -3245,6 +3246,78 @@ app.delete("/api/vehicles/:id/position", async (req,res)=>{
   const ov = await readOverrides();
   if (ov[id]) { delete ov[id]; await writeOverrides(ov); }
   res.json({ ok:true });
+});
+
+// ===================================================================
+// =                        MAP LAYERS                               =
+// ===================================================================
+
+async function readMapLayers() {
+  return readJson(MAP_LAYERS_FILE, []);
+}
+
+app.get("/api/map-layers", async (_req, res) => {
+  try {
+    res.json(await readMapLayers());
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/map-layers", async (req, res) => {
+  try {
+    const layers = await readMapLayers();
+    const layer = {
+      id: crypto.randomUUID(),
+      name: String(req.body.name || "").trim() || "Unbenannt",
+      url: String(req.body.url || "").trim(),
+      maxzoom: Number.isFinite(+req.body.maxzoom) ? Math.min(22, Math.max(0, +req.body.maxzoom)) : 19,
+      tms: !!req.body.tms,
+      opacity: Number.isFinite(+req.body.opacity) ? Math.min(100, Math.max(0, +req.body.opacity)) : 100,
+      subdomains: String(req.body.subdomains || "").trim(),
+      attribution: String(req.body.attribution || "").trim(),
+      type: req.body.type === "overlay" ? "overlay" : "map",
+    };
+    layers.push(layer);
+    await writeJson(MAP_LAYERS_FILE, layers);
+    res.json(layer);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put("/api/map-layers/:id", async (req, res) => {
+  try {
+    const layers = await readMapLayers();
+    const idx = layers.findIndex((l) => l.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: "Layer nicht gefunden" });
+    layers[idx] = {
+      ...layers[idx],
+      name: String(req.body.name || "").trim() || layers[idx].name,
+      url: String(req.body.url || "").trim() || layers[idx].url,
+      maxzoom: Number.isFinite(+req.body.maxzoom) ? Math.min(22, Math.max(0, +req.body.maxzoom)) : layers[idx].maxzoom,
+      tms: req.body.tms !== undefined ? !!req.body.tms : layers[idx].tms,
+      opacity: Number.isFinite(+req.body.opacity) ? Math.min(100, Math.max(0, +req.body.opacity)) : layers[idx].opacity,
+      subdomains: req.body.subdomains !== undefined ? String(req.body.subdomains).trim() : layers[idx].subdomains,
+      attribution: req.body.attribution !== undefined ? String(req.body.attribution).trim() : layers[idx].attribution,
+      type: req.body.type === "overlay" ? "overlay" : (req.body.type === "map" ? "map" : layers[idx].type),
+    };
+    await writeJson(MAP_LAYERS_FILE, layers);
+    res.json(layers[idx]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.delete("/api/map-layers/:id", async (req, res) => {
+  try {
+    const layers = await readMapLayers();
+    const filtered = layers.filter((l) => l.id !== req.params.id);
+    await writeJson(MAP_LAYERS_FILE, filtered);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // ===================================================================
