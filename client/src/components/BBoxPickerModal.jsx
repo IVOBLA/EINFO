@@ -13,7 +13,11 @@ const OSM_RASTER_STYLE = {
   sources: {
     osm: {
       type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tiles: [
+        window.location.origin +
+          "/api/tileproxy/{z}/{x}/{y}.png?url=" +
+          encodeURIComponent("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+      ],
       tileSize: 256,
       attribution: "© OpenStreetMap contributors",
       maxzoom: 19,

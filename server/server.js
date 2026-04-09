@@ -65,6 +65,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./Use
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
 import { syncAiAnalysisLoop } from "./chatbotRunner.js";
+import { createTileProxyRouter } from "./tileProxy.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4339,6 +4340,9 @@ app.get("/Hilfe.pdf", async (_req,res)=>{
 app.get("/status", (_req,res)=>res.sendFile(path.join(DIST_DIR,"index.html")));
 
 app.use(incidentUploadsRoutes);
+
+// Generischer Tile-Caching-Proxy (offline-fähig, für MapModal + Lagekarte)
+app.use("/api/tileproxy", createTileProxyRouter());
 
 // ---- Static + SPA-Fallback -------------------------------------------
 app.use(express.static(PUBLIC_DIR));
