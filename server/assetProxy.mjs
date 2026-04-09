@@ -96,15 +96,18 @@ function rewriteBody(body, contentType, targetOrigin, basePath) {
   }
 
   let result = body;
-  for (const origin of origins) {
-    // Escaped Origin für Regex
-    const esc = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // Matche Origin gefolgt von optionalem Pfad (/...) bis zu Quote/Whitespace/Klammer
-    const re = new RegExp(esc + "(/[^\"'`\\s<>)]*)?", "g");
-    result = result.replace(re, (_, urlPath) => {
-      const proxyPath = urlPath || "/";
-      return PROXY_PREFIX + proxyPath + "?target=" + encodedTarget;
-    });
+  // Fix 1 nur für HTML und CSS — in JavaScript würde die Regex-Ersetzung
+  // JS-Syntax (Funktionsargumente, Template-Literals, Ausdrücke) zerstören.
+  // JS-interne API-Calls zu lagekarte.info laufen weiterhin direkt.
+  if (contentType.includes("text/html") || contentType.includes("text/css")) {
+    for (const origin of origins) {
+      const esc = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(esc + "(/[^\"'`\\s<>)]*)?", "g");
+      result = result.replace(re, (_, urlPath) => {
+        const proxyPath = urlPath || "/";
+        return PROXY_PREFIX + proxyPath + "?target=" + encodedTarget;
+      });
+    }
   }
 
   // --- Fix 2: Root-relative URLs in HTML und CSS ---
