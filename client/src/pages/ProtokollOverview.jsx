@@ -114,8 +114,25 @@ function buildLastUpdateChangeDetails(item) {
   const changes = Array.isArray(entry.changes) ? entry.changes : [];
   if (!changes.length) return null;
 
+  // Wenn ALLE Änderungen zur Bestätigung gehören → eine leserliche Zeile
+  const allConfirmation = changes.every(
+    (ch) => String(ch?.path || "").startsWith("otherRecipientConfirmation")
+  );
+  if (allConfirmation) {
+    const after = entry?.after?.otherRecipientConfirmation
+      || item?.otherRecipientConfirmation
+      || {};
+    if (after.confirmed) {
+      const who = after.by || after.byRole || "Unbekannt";
+      return `Empfängerbestätigung: gesetzt durch ${who}`;
+    }
+    return "Empfängerbestätigung: entfernt";
+  }
+
   const lines = [];
   for (const ch of changes) {
+    // Confirmation-Unterfelder in gemischten Änderungen überspringen
+    if (String(ch?.path || "").startsWith("otherRecipientConfirmation")) continue;
     const label = describeHistoryPath(ch.path);
     const beforeStr = formatChangeValueForTooltip(ch.before);
     const afterStr = formatChangeValueForTooltip(ch.after);
@@ -625,6 +642,11 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       });
     }
 
+    // Priorität-Einträge immer oben – VOR beiden return-Pfaden
+    filtered = [...filtered].sort((a, b) =>
+      (b?.prioritaet === true ? 1 : 0) - (a?.prioritaet === true ? 1 : 0)
+    );
+
     if (!hasSearch) return filtered;
 
     const match = (value) => normalizeNameValue(value).includes(searchNeedle);
@@ -659,10 +681,6 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       }
 
       return searchableFields.some((field) => match(field));
-    }).sort((a, b) => {
-      const ap = a?.prioritaet === true ? 1 : 0;
-      const bp = b?.prioritaet === true ? 1 : 0;
-      return bp - ap;
     });
   }, [data, showFilter, hasSearch, searchNeedle, roleFilter]);
 
