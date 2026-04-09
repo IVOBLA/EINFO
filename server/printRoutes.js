@@ -437,7 +437,7 @@ function sheetHtml(item, recipient, nr) {
         ${EA.map(k => `<span>${yes(ergehtSet.has(k))} ${k}</span>`).join("")}
       </div>
       <div class="ea-right">
-        <span style="color:#555">sonst. Empf.:</span>
+        <span style="color:#555">Externer Empf.:</span>
         <span class="input ea-input">${esc(displayOtherRecipient)}</span>
       </div>
     </div>

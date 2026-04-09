@@ -659,7 +659,11 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       }
 
       return searchableFields.some((field) => match(field));
-    }).sort((a, b) => (b?.prioritaet ? 1 : 0) - (a?.prioritaet ? 1 : 0));
+    }).sort((a, b) => {
+      const ap = a?.prioritaet === true ? 1 : 0;
+      const bp = b?.prioritaet === true ? 1 : 0;
+      return bp - ap;
+    });
   }, [data, showFilter, hasSearch, searchNeedle, roleFilter]);
 
 return (
