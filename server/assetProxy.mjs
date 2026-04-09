@@ -52,6 +52,11 @@ function cacheKeyFromRequest(targetOrigin, pathname, search) {
   let normalized = (!pathname || pathname === "/") ? "index.html" : pathname;
   // Entferne führende Slashes
   normalized = normalized.replace(/^\/+/, "");
+  // Pfad endet mit "/" (z.B. "de/") → Verzeichnis, kein Dateiname
+  // → "index.html" anhängen damit writeFile nicht auf einen Ordner trifft
+  if (!normalized || normalized.endsWith("/")) {
+    normalized = normalized + "index.html";
+  }
 
   // Bei nicht-leerem search: hänge _sha256(search).slice(0,8) an den Dateinamen
   if (search) {
