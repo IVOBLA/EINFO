@@ -1576,6 +1576,12 @@ const startPdfPrint = (fileUrl) => {
     return userRoleIds.has("S3") && !ltStbOnline;
   }, [userRoleIds, ltStbOnline]);
 
+  // Priorität darf LtStb/LtStbStv immer ändern, S3 wenn LtStb nicht online
+  const canEditPrioritaet = useMemo(() => {
+    if (userRoleIds.has("LTSTB") || userRoleIds.has("LTSTBSTV")) return true;
+    return userRoleIds.has("S3") && !ltStbOnline;
+  }, [userRoleIds, ltStbOnline]);
+
   // Save without closing/navigating – used by createTaskFromMeasure
   const saveForTaskCreation = async () => {
     if (!canModify) { showModificationDenied(); return null; }
@@ -1817,12 +1823,13 @@ const startPdfPrint = (fileUrl) => {
                 <input
                   ref={datumRef}
                   name="datum" type="text"
-                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.datum ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.datum ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
                   placeholder="yyyy-mm-dd"
                   value={form.datum}
-                  onChange={(e) => { clearError("datum"); set("datum", e.target.value); }}
-                  onBlur={(e) => set("datum", normDate(e.target.value))}
-                  title="Datum (auch 101025 oder 10.10.2025 möglich)"
+                  onChange={(e) => { if (!isEditMode) { clearError("datum"); set("datum", e.target.value); } }}
+                  onBlur={(e) => { if (!isEditMode) set("datum", normDate(e.target.value)); }}
+                  readOnly={isEditMode}
+                  title={isEditMode ? "Datum nach dem Speichern gesperrt" : "Datum (auch 101025 oder 10.10.2025 möglich)"}
                 />
               </div>
               {/* Uhrzeit */}
@@ -1831,40 +1838,44 @@ const startPdfPrint = (fileUrl) => {
                 <input
                   ref={zeitRef}
                   name="zeit" type="text"
-                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.zeit ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.zeit ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
                   placeholder="hh:mm"
                   value={form.zeit}
-                  onChange={(e) => { clearError("zeit"); set("zeit", e.target.value); }}
-                  onBlur={(e) => set("zeit", normTime(e.target.value))}
-                  title="Uhrzeit (915, 09:15 oder 0915 möglich)"
+                  onChange={(e) => { if (!isEditMode) { clearError("zeit"); set("zeit", e.target.value); } }}
+                  onBlur={(e) => { if (!isEditMode) set("zeit", normTime(e.target.value)); }}
+                  readOnly={isEditMode}
+                  title={isEditMode ? "Uhrzeit nach dem Speichern gesperrt" : "Uhrzeit (915, 09:15 oder 0915 möglich)"}
                 />
               </div>
               {/* Typ → exakt über Richtung */}
               <div className="col-span-3 p-2">
                 <div className="text-[11px] text-gray-600 mb-1">Typ</div>
-                <div className={`grid grid-cols-3 gap-x-4 h-6 items-center text-[13px] ${errors.infoTyp ? "outline outline-2 outline-red-500 rounded-md" : ""}`}>
-                  <label className="inline-flex items-center gap-1.5">
+                <div className={`grid grid-cols-3 gap-x-4 h-6 items-center text-[13px] ${errors.infoTyp ? "outline outline-2 outline-red-500 rounded-md" : ""}${isEditMode ? " opacity-60" : ""}`}>
+                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
                     <input
                       ref={infoTypInfoRef}
                       type="radio" name="infoTyp" value="Information" required
                       checked={form.infoTyp === "Information"}
-                      onChange={() => { clearError("infoTyp"); set("infoTyp", "Information"); }}
+                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Information"); } }}
+                      disabled={isEditMode}
                     />
                     <span>Info</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
                     <input
                       type="radio" name="infoTyp" value="Auftrag"
                       checked={form.infoTyp === "Auftrag"}
-                      onChange={() => { clearError("infoTyp"); set("infoTyp", "Auftrag"); }}
+                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Auftrag"); } }}
+                      disabled={isEditMode}
                     />
                     <span>Auftrag</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
                     <input
                       type="radio" name="infoTyp" value="Lagemeldung"
                       checked={form.infoTyp === "Lagemeldung"}
-                      onChange={() => { clearError("infoTyp"); set("infoTyp", "Lagemeldung"); }}
+                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Lagemeldung"); } }}
+                      disabled={isEditMode}
                     />
                     <span>Lage</span>
                   </label>
@@ -1885,27 +1896,32 @@ const startPdfPrint = (fileUrl) => {
                     ref={anvonInputRef}
                     name="anvonName"
                     className={`border rounded px-2 h-6 text-[13px] w-full flex-1 ${errors.anvonName ?
-                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}`}
+                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
                     placeholder="Name / Stelle"
                     list="dl-anvon"
                     value={form.anvon.name}
                     onChange={(e) => {
-                      clearError("anvonName");
-                      set(["anvon","name"], e.target.value);
+                      if (!isEditMode) { clearError("anvonName"); set(["anvon","name"], e.target.value); }
                     }}
-                    title="Name / Stelle der meldenden Person oder Stelle"
-                    readOnly={!canModify}
+                    title={isEditMode ? "Von-Feld nach dem Speichern gesperrt" : "Name / Stelle der meldenden Person oder Stelle"}
+                    readOnly={isEditMode || !canModify}
                   />
                   <label
-                    className="inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 cursor-pointer"
-                    title="Eintrag als Priorität markieren – wird in der Übersicht oben angezeigt"
+                    className={`inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 ${(!canEditPrioritaet && isEditMode) ? "opacity-60 cursor-default" : "cursor-pointer"}`}
+                    title={
+                      !canEditPrioritaet && isEditMode
+                        ? "Priorität kann nur durch LtStb geändert werden"
+                        : "Eintrag als Priorität markieren – wird in der Übersicht oben angezeigt"
+                    }
                   >
                     <input
                       type="checkbox"
                       name="prioritaet"
                       checked={!!form.prioritaet}
-                      onChange={(e) => set("prioritaet", e.target.checked)}
-                      disabled={!canModify}
+                      onChange={(e) => {
+                        if (canEditPrioritaet || !isEditMode) set("prioritaet", e.target.checked);
+                      }}
+                      disabled={(!canEditPrioritaet && isEditMode) || !canModify}
                       className="w-4 h-4 accent-orange-500"
                     />
                     <span>Priorität</span>
@@ -1919,11 +1935,12 @@ const startPdfPrint = (fileUrl) => {
                 <div className="text-[11px] text-gray-600 mb-1">Kanal</div>
                 <input
                   name="kanalNr"
-                  className="border rounded px-2 h-6 text-[13px] w-full"
+                  className={`border rounded px-2 h-6 text-[13px] w-full${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
                   list="dl-kanal"
                   value={form.uebermittlungsart.kanalNr}
-                  onChange={(e) => set(["uebermittlungsart","kanalNr"], e.target.value)}
-                  title="z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"
+                  onChange={(e) => { if (!isEditMode) set(["uebermittlungsart","kanalNr"], e.target.value); }}
+                  readOnly={isEditMode}
+                  title={isEditMode ? "Kanal nach dem Speichern gesperrt" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
                 />
                 <datalist id="dl-kanal">{suggKanal.map((v) => <option key={v} value={v} />)}</datalist>
               </div>
@@ -1931,21 +1948,23 @@ const startPdfPrint = (fileUrl) => {
               {/* Richtung → exakt unter „Typ“ */}
               <div className="col-span-3 p-2">
                 <div className="text-[11px] text-gray-600 mb-1">Richtung</div>
-                <div className={`grid grid-cols-2 gap-x-4 h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}`}>
-                  <label className="inline-flex items-center gap-1.5" title="Meldung wurde empfangen">
+                <div className={`grid grid-cols-2 gap-x-4 h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}${isEditMode ? " opacity-60" : ""}`}>
+                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Richtung nach dem Speichern gesperrt" : "Meldung wurde empfangen"}>
                     <input
                       ref={richtungEinRef}
                       type="radio" name="richtung" value="ein"
                       checked={form.uebermittlungsart.richtung === "ein"}
-                      onChange={() => { clearError("richtung"); set(["uebermittlungsart","richtung"], "ein"); }}
+                      onChange={() => { if (!isEditMode) { clearError("richtung"); set(["uebermittlungsart","richtung"], "ein"); } }}
+                      disabled={isEditMode}
                     />
                     <span>Eingang</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5" title="Meldung wurde gesendet">
+                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Richtung nach dem Speichern gesperrt" : "Meldung wurde gesendet"}>
                     <input
                       type="radio" name="richtung" value="aus"
                       checked={form.uebermittlungsart.richtung === "aus"}
-                      onChange={() => { clearError("richtung"); set(["uebermittlungsart","richtung"], "aus"); }}
+                      onChange={() => { if (!isEditMode) { clearError("richtung"); set(["uebermittlungsart","richtung"], "aus"); } }}
+                      disabled={isEditMode}
                     />
                     <span>Ausgang</span>
                   </label>
