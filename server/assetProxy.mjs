@@ -20,7 +20,7 @@ import { Router } from "express";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
-import { loadAssetProxyConfig } from "./services/assetProxyConfigStore.js";
+import { loadAssetProxyConfig, getModeForHost } from "./services/assetProxyConfigStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_BASE = path.join(__dirname, "data", "assetcache");
@@ -273,8 +273,9 @@ export function createAssetProxyRouter() {
     const cachePath = cacheKeyFromRequest(targetOrigin, req.path);
 
     // Aktuelle Proxy-Konfiguration lesen (kein Neustart nötig)
-    const proxyConfig = await loadAssetProxyConfig().catch(() => ({ mode: "online-first" }));
-    const offlineOnly = proxyConfig.mode === "offline-only";
+    const proxyConfig = await loadAssetProxyConfig().catch(() => ({ mode: "offline-only" }));
+    const upstreamHost = new URL(upstreamUrl).hostname;
+    const offlineOnly = getModeForHost(proxyConfig, upstreamHost) === "offline-only";
 
     // 1) Online-Fetch – wird übersprungen wenn mode === "offline-only"
     if (!offlineOnly) {
