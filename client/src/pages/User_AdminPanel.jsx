@@ -102,6 +102,40 @@ const createEmptyApiSchedule = () => ({
   enabled: true,
 });
 
+function AddUrlOverride({ onAdd, disabled }) {
+  const [host, setHost] = React.useState("");
+  const [mode, setMode] = React.useState("offline-only");
+  return (
+    <div className="flex items-center gap-2 mt-1">
+      <input
+        type="text"
+        placeholder="hostname z.B. www.lagekarte.info"
+        value={host}
+        disabled={disabled}
+        onChange={(e) => setHost(e.target.value)}
+        className="border rounded px-2 py-0.5 text-xs flex-1 font-mono"
+      />
+      <select
+        value={mode}
+        disabled={disabled}
+        onChange={(e) => setMode(e.target.value)}
+        className="border rounded px-1 py-0.5 text-xs"
+      >
+        <option value="offline-only">Nur Cache</option>
+        <option value="online-first">Online-First</option>
+      </select>
+      <button
+        type="button"
+        disabled={disabled || !host.trim()}
+        className="border rounded px-2 py-0.5 text-xs disabled:opacity-50"
+        onClick={() => { if (host.trim()) { onAdd(host.trim(), mode); setHost(""); } }}
+      >
+        + Hinzufügen
+      </button>
+    </div>
+  );
+}
+
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
 
@@ -590,7 +624,11 @@ export default function User_AdminPanel() {
           const apData = await apRes.json();
           if (apData.ok && apData.config) {
             setAssetProxyConfig(apData.config);
-            setAssetProxyDraft({ mode: apData.config.mode || "online-first" });
+            setAssetProxyDraft({
+              mode: apData.config.mode || "offline-only",
+              urlOverrides: apData.config.urlOverrides || {},
+              lagekartUrl: apData.config.lagekartUrl || "",
+            });
           }
         }
       } catch (_) {/* optional */}
@@ -2322,51 +2360,108 @@ export default function User_AdminPanel() {
         </div>
       </details>
 
-      {/* Asset-Proxy Einstellungen */}
+          {/* Asset-Proxy Einstellungen */}
       <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">Asset-Proxy</summary>
-        <div className="mt-3 space-y-3 text-sm max-w-xl">
-          <p className="text-gray-600 text-xs">
-            Steuert, ob der Asset-Proxy externe Ressourcen über das Internet abruft
-            oder ausschließlich lokal gecachte Dateien verwendet.
-          </p>
-          <div className="flex flex-col gap-2">
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="assetProxyMode"
-                value="online-first"
-                checked={assetProxyDraft.mode === "online-first"}
-                onChange={() => setAssetProxyDraft({ mode: "online-first" })}
-                disabled={locked}
-                className="mt-0.5"
-              />
-              <span>
-                <strong>Online-First</strong>
-                <span className="text-gray-500 ml-1">– versucht zuerst das Internet, fällt bei Ausfall auf den lokalen Cache zurück</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="assetProxyMode"
-                value="offline-only"
-                checked={assetProxyDraft.mode === "offline-only"}
-                onChange={() => setAssetProxyDraft({ mode: "offline-only" })}
-                disabled={locked}
-                className="mt-0.5"
-              />
-              <span>
-                <strong>Nur lokaler Cache</strong>
-                <span className="text-gray-500 ml-1">– kein Internet-Zugriff, ausschließlich lokal gecachte Dateien werden verwendet</span>
-              </span>
-            </label>
+        <summary className="cursor-pointer font-medium">Asset-Proxy & Lagekarte</summary>
+        <div className="mt-3 space-y-4 text-sm max-w-xl">
+
+          {/* Globaler Modus */}
+          <div>
+            <p className="text-gray-600 text-xs mb-2">
+              Globaler Standard-Modus (gilt für alle URLs ohne eigene Einstellung):
+            </p>
+            <div className="flex flex-col gap-2">
+              {[
+                { value: "offline-only", label: "Nur lokaler Cache", desc: "kein Internet-Zugriff, ausschließlich lokal gecachte Dateien" },
+                { value: "online-first", label: "Online-First", desc: "versucht zuerst das Internet, fällt bei Ausfall auf Cache zurück" },
+              ].map(({ value, label, desc }) => (
+                <label key={value} className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="assetProxyMode"
+                    value={value}
+                    checked={assetProxyDraft.mode === value}
+                    onChange={() => setAssetProxyDraft((d) => ({ ...d, mode: value }))}
+                    disabled={locked}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <strong>{label}</strong>
+                    <span className="text-gray-500 ml-1">– {desc}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </div>
+
+          {/* Per-URL Overrides */}
+          <div>
+            <p className="text-gray-600 text-xs mb-2 font-medium">
+              Modus pro URL (überschreibt globalen Standard):
+            </p>
+            <div className="space-y-2">
+              {Object.entries(assetProxyDraft.urlOverrides || {}).map(([host, mode]) => (
+                <div key={host} className="flex items-center gap-2">
+                  <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded flex-1 truncate">
+                    {host}
+                  </span>
+                  <select
+                    value={mode}
+                    disabled={locked}
+                    onChange={(e) => setAssetProxyDraft((d) => ({
+                      ...d,
+                      urlOverrides: { ...d.urlOverrides, [host]: e.target.value },
+                    }))}
+                    className="border rounded px-1 py-0.5 text-xs"
+                  >
+                    <option value="offline-only">Nur Cache</option>
+                    <option value="online-first">Online-First</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    className="text-red-500 text-xs hover:underline disabled:opacity-50"
+                    onClick={() => setAssetProxyDraft((d) => {
+                      const next = { ...d.urlOverrides };
+                      delete next[host];
+                      return { ...d, urlOverrides: next };
+                    })}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+              <AddUrlOverride
+                disabled={locked}
+                onAdd={(host, mode) => setAssetProxyDraft((d) => ({
+                  ...d,
+                  urlOverrides: { ...d.urlOverrides, [host]: mode },
+                }))}
+              />
+            </div>
+          </div>
+
+          {/* Lagekarte URL */}
+          <div>
+            <p className="text-gray-600 text-xs mb-1 font-medium">
+              URL für Button „Lagekarte":
+            </p>
+            <input
+              type="text"
+              className="border rounded px-2 py-1 w-full text-xs font-mono"
+              disabled={locked}
+              value={assetProxyDraft.lagekartUrl || ""}
+              onChange={(e) => setAssetProxyDraft((d) => ({ ...d, lagekartUrl: e.target.value }))}
+              placeholder="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info"
+            />
+          </div>
+
+          {/* Speichern */}
           <div className="flex items-center gap-3">
             <button
               type="button"
               className="border rounded px-3 py-1 disabled:opacity-50"
-              disabled={locked || savingAssetProxy || assetProxyDraft.mode === assetProxyConfig.mode}
+              disabled={locked || savingAssetProxy}
               onClick={async () => {
                 setSavingAssetProxy(true);
                 setAssetProxyMsg(""); setAssetProxyErr("");
@@ -2375,12 +2470,16 @@ export default function User_AdminPanel() {
                     method: "POST",
                     credentials: "include",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ mode: assetProxyDraft.mode }),
+                    body: JSON.stringify({
+                      mode: assetProxyDraft.mode,
+                      urlOverrides: assetProxyDraft.urlOverrides || {},
+                      lagekartUrl: assetProxyDraft.lagekartUrl || "",
+                    }),
                   });
                   const data = await res.json();
                   if (!res.ok || !data.ok) throw new Error(data.error || "Fehler beim Speichern");
                   setAssetProxyConfig(data.config);
-                  setAssetProxyMsg("Einstellung gespeichert.");
+                  setAssetProxyMsg("Einstellungen gespeichert.");
                 } catch (ex) {
                   setAssetProxyErr(ex.message || "Speichern fehlgeschlagen");
                 } finally {
@@ -2394,8 +2493,11 @@ export default function User_AdminPanel() {
             {assetProxyErr && <span className="text-red-600 text-xs">{assetProxyErr}</span>}
           </div>
           <div className="text-xs text-gray-400">
-            Aktiver Modus: <strong>{assetProxyConfig.mode === "offline-only" ? "Nur lokaler Cache" : "Online-First"}</strong>
+            Aktiver Modus: <strong>
+              {assetProxyConfig.mode === "offline-only" ? "Nur lokaler Cache" : "Online-First"}
+            </strong>
           </div>
+
         </div>
       </details>
 

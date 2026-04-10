@@ -1190,11 +1190,25 @@ try {
 
   };
 
-  const openLagekarte = () => {
-    const target = encodeURIComponent("https://www.lagekarte.info");
-    const url = `/api/assetproxy/de/?target=${target}`;
-    const w = window.open(url, "_blank", "noopener,noreferrer");
-    if (w) w.opener = null;
+  const openLagekarte = async () => {
+    try {
+      const res = await fetch("/api/admin/assetproxy/config", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = res.ok ? await res.json() : {};
+      const url = data?.config?.lagekartUrl
+        || "/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info";
+      const w = window.open(url, "_blank", "noopener,noreferrer");
+      if (w) w.opener = null;
+    } catch {
+      const w = window.open(
+        "/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info",
+        "_blank",
+        "noopener,noreferrer"
+      );
+      if (w) w.opener = null;
+    }
   };
 
   // Clone-Funktionen Fahrzeuge
