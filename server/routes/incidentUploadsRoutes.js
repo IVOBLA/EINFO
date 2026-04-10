@@ -305,6 +305,10 @@ router.get("/m/einsatz-upload", (req, res) => {
         if (!fileList || !fileList.length) return;
         setStatus("Upload läuft…", "");
         for (const file of fileList) {
+          if (file.size > 20 * 1024 * 1024) {
+            setStatus("Datei zu groß (max 20 MB). Bitte kleinere Auflösung wählen.", "error");
+            return;
+          }
           const fd = new FormData();
           fd.append("files", file);
           try {
@@ -313,16 +317,26 @@ router.get("/m/einsatz-upload", (req, res) => {
               body: fd,
             });
             if (response.status === 401 || response.status === 403) {
-              setStatus("Link ungültig/abgelaufen", "error");
+              setStatus("Link ungültig oder abgelaufen.", "error");
+              return;
+            }
+            if (response.status === 413) {
+              setStatus("Datei zu groß für den Server (max 20 MB).", "error");
               return;
             }
             if (!response.ok) {
-              setStatus("Upload fehlgeschlagen, erneut versuchen", "error");
+              let msg = "Upload fehlgeschlagen";
+              try {
+                const data = await response.json();
+                if (data?.error) msg += ": " + data.error;
+              } catch { /* ignorieren */ }
+              msg += " (HTTP " + response.status + ")";
+              setStatus(msg, "error");
               return;
             }
-            setStatus("✅ Hochgeladen", "ok");
+            setStatus("✅ Hochgeladen: " + file.name, "ok");
           } catch (_err) {
-            setStatus("Upload fehlgeschlagen, erneut versuchen", "error");
+            setStatus("Netzwerkfehler – Verbindung prüfen.", "error");
             return;
           }
         }
@@ -447,6 +461,28 @@ router.get("/api/incidents/:incidentId/uploads/:filename", User_requireAuth, asy
     const status = Number(err?.status) || 500;
     res.status(status).json({ ok: false, error: err?.message || String(err) });
   }
+});
+
+// Multer-Fehlerhandler – muss als letztes vor export stehen
+router.use((err, _req, res, _next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({
+        ok: false,
+        error: `Datei zu groß (max ${MAX_FILE_SIZE_MB} MB)`,
+        code: "FILE_TOO_LARGE",
+      });
+    }
+    if (err.code === "LIMIT_FILE_COUNT") {
+      return res.status(413).json({
+        ok: false,
+        error: `Zu viele Dateien (max ${MAX_FILES_PER_REQUEST})`,
+        code: "TOO_MANY_FILES",
+      });
+    }
+    return res.status(400).json({ ok: false, error: err.message, code: err.code });
+  }
+  res.status(500).json({ ok: false, error: err?.message || String(err) });
 });
 
 export default router;
