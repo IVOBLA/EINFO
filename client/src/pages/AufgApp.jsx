@@ -985,7 +985,10 @@ export default function AufgApp() {
                 onAdded={async (created) => {
                   try {
                     const saved = await createItemOnServer(created);
-                    if (saved) setItems((prev) => [saved, ...prev]);
+                    if (saved) {
+                      myCreatedIdsRef.current.add(String(saved.id));
+                      setItems((prev) => [saved, ...prev]);
+                    }
                   } catch (e) {
                     setError(String(e?.message || e));
                   }

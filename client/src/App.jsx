@@ -2053,7 +2053,7 @@ const createIncident = async ({
       payload.description = noteText;
     }
     const r = await createCard(title, "neu", 0, ort, typ, payload);
-        suppressSoundUntilRef.current = Date.now()// + 15000;
+        suppressSoundUntilRef.current = Date.now() + 15000;
    if (r?.card?.id != null) markLocalChange(r.card.id);
     setBoard((prev) => {
       if (!prev) return prev;
