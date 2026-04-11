@@ -2595,14 +2595,16 @@ if (route.startsWith("/protokoll")) {
                           address: c.ort, card: c, board: safeBoard, vehiclesById: vehiclesByIdObj,
                         })}
                         onAdvance={canEdit ? async (card) => {
+                        suppressSoundUntilRef.current = Date.now() + 15000;
+                        markLocalChange(card.id);
                         if (id === "neu") {
                           await transitionCard({ cardId: card.id, from: "neu", to: "in-bearbeitung", toIndex: 0 });
-                          markLocalChange(card.id);
                           const nextBoard = await fetchBoard();
                           setBoard(nextBoard);
                           rememberBoardSnapshot(nextBoard);
                         } else if (id === "in-bearbeitung") {
                           if (!confirmDoneTransition()) {
+                            suppressSoundUntilRef.current = 0;
                             return;
                           }
                           await transitionCard({ cardId: card.id, from: "in-bearbeitung", to: "erledigt", toIndex: 0 });
@@ -2610,7 +2612,6 @@ if (route.startsWith("/protokoll")) {
                             fetchBoard(),
                             fetchVehicles(),
                           ]);
-                          markLocalChange(card.id);
                           setBoard(nextBoard);
                           setVehicles(nextVehicles);
                           rememberBoardSnapshot(nextBoard);

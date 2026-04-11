@@ -24,6 +24,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
   const [protocolData, setProtocolData] = useState([]);
   const prevUnreadRef = useRef(0);
   const initialLoadRef = useRef(true);
+  const prevKnownNrsRef = useRef(new Set());
   const savedTitleRef = useRef(null);
   const socketRef = useRef(null);
 
@@ -141,18 +142,47 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
     return count;
   }, [roleId, protocolData, seenEntries, user]);
 
-  // Sound + title effects
+  // Sound: nur bei genuinely NEUEN Protokolleinträgen (neue NR, nicht nur Token-Änderung)
   useEffect(() => {
-    const prev = prevUnreadRef.current;
     const isInitial = initialLoadRef.current;
+    const roleUpper = roleId ? roleId.toUpperCase() : "";
+    const userIds = [user?.displayName, user?.username, user?.name, user?.id]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
 
-    if (!isInitial && unreadCount > prev && unreadCount > 0) {
-      playGong().catch(() => {});
+    const currentNrs = new Set();
+    for (const item of protocolData) {
+      const nr = String(item?.nr ?? "");
+      if (nr) currentNrs.add(nr);
     }
 
+    if (!isInitial && roleUpper) {
+      const prevKnown = prevKnownNrsRef.current;
+      let hasNewRelevant = false;
+
+      for (const item of protocolData) {
+        const nr = String(item?.nr ?? "");
+        if (!nr || prevKnown.has(nr)) continue;
+        if (!Array.isArray(item?.ergehtAn)) continue;
+        if (!item.ergehtAn.some((r) => String(r).toUpperCase() === roleUpper)) continue;
+        const creatorRole = item.meta?.createdByRole;
+        if (creatorRole && String(creatorRole).toUpperCase() === roleUpper) continue;
+        if (!creatorRole && item.createdBy && userIds.length) {
+          if (userIds.includes(String(item.createdBy).trim().toLowerCase())) continue;
+        }
+        hasNewRelevant = true;
+        break;
+      }
+
+      if (hasNewRelevant) {
+        playGong().catch(() => {});
+      }
+    }
+
+    prevKnownNrsRef.current = currentNrs;
     prevUnreadRef.current = unreadCount;
     initialLoadRef.current = false;
-  }, [unreadCount]);
+  }, [protocolData, roleId, user, unreadCount]);
 
   // Update browser tab title
   useEffect(() => {
