@@ -146,7 +146,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   // ---- Initialsetup -------------------------------------------------
   router.post("/initialsetup", async (_req, res) => {
     try {
-      const { deletedCount, copiedCount, overwrittenCount, newCount } =
+      const { deletedCount, copiedCount, overwrittenCount, newCount, deletedImagesCount } =
         await runInitialSetup({ dataDir: BASE_DIR });
 
       if (typeof onSetupComplete === "function") {
@@ -159,11 +159,12 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
 
       res.json({
         ok: true,
-        message: `Initialsetup abgeschlossen. ${deletedCount} CSV gelöscht, ${overwrittenCount} Dateien überschrieben, ${newCount} neu angelegt (${copiedCount} gesamt).`,
+        message: `Initialsetup abgeschlossen. ${deletedCount} CSV gelöscht, ${overwrittenCount} Dateien überschrieben, ${newCount} neu angelegt (${copiedCount} gesamt), ${deletedImagesCount} Bilderverzeichnisse gelöscht.`,
         deletedCount,
         copiedCount,
         overwrittenCount,
         newCount,
+        deletedImagesCount,
         baseDir: BASE_DIR.replaceAll("\\", "/"),
       });
     } catch (err) {

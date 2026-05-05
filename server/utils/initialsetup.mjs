@@ -53,20 +53,41 @@ async function deleteCsvFiles(root, skipDirs = SKIP_DIRS) {
 }
 
 /**
- * Runs the initial-setup: deletes CSVs in dataDir, then copies all files
- * from dataDir/initial back into dataDir.
+ * Runs the initial-setup: deletes CSVs in dataDir, copies all files
+ * from dataDir/initial back into dataDir, and deletes all incident upload images.
  *
  * @param {{ dataDir: string }} options
- * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number }>}
+ * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number, deletedImagesCount: number }>}
  */
 export async function runInitialSetup({ dataDir }) {
   const baseDir = path.resolve(dataDir);
   const initialDir = path.join(baseDir, "initial");
+  const einsatzDir = path.join(baseDir, "Einsatz");
 
   await ensureDir(baseDir);
   await ensureDir(initialDir);
 
   const deletedCount = await deleteCsvFiles(baseDir);
+
+  // Delete all incident upload images
+  let deletedImagesCount = 0;
+  try {
+    const entries = await fs.readdir(einsatzDir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const fullPath = path.join(einsatzDir, entry.name);
+      if (entry.isDirectory()) {
+        await fs.rm(fullPath, { recursive: true, force: true });
+        deletedImagesCount++;
+      } else if (entry.isFile()) {
+        await fs.unlink(fullPath).catch(() => {});
+        deletedImagesCount++;
+      }
+    }
+  } catch (err) {
+    if (err?.code !== "ENOENT") {
+      console.warn("[initialsetup] Fehler beim Löschen des Einsatz-Verzeichnisses:", err?.message);
+    }
+  }
 
   // Copy ALL (csv+json) from initial/
   const files = await collectDataFiles(initialDir, toLowerSet([]));
@@ -81,5 +102,5 @@ export async function runInitialSetup({ dataDir }) {
     await fs.copyFile(f.abs, dest);
   }
 
-  return { deletedCount, copiedCount: files.length, overwrittenCount, newCount };
+  return { deletedCount, copiedCount: files.length, overwrittenCount, newCount, deletedImagesCount };
 }
