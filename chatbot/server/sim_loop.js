@@ -734,6 +734,9 @@ export async function stepSimulation(options = {}) {
       )
     : [];
 
+  // FIX: stepId im Funktions-Scope, damit es auch im catch-Block gilt
+  let stepId = null;
+
   try {
     // ============================================================
     // ROLLEN-SYNCHRONISATION: Aktuelle Online-Rollen vom Server holen
@@ -773,7 +776,7 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
     // NEU: Audit-Trail - Schritt-Start loggen
     // ============================================================
     const stepStartTime = Date.now();
-    const stepId = `step_${stepStartTime}_${Math.random().toString(36).slice(2, 6)}`;
+    stepId = `step_${stepStartTime}_${Math.random().toString(36).slice(2, 6)}`;
     
     logEvent("simulation", "step_start", {
       stepId,
@@ -1144,6 +1147,13 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
     return { ok: true, operations, analysis };
   } catch (err) {
     // ERROR HANDLING (REFACTORED)
+    // FIX: vollständigen Stacktrace ausgeben + genaue Fehlerzeile extrahieren
+    console.error("[sim_loop] Simulationsschritt-Fehler:", err && err.stack ? err.stack : err);
+    const stackLine = (err && err.stack ? err.stack : "")
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l.includes("sim_loop.js")) || "";
+
     const decision = handleSimulationError(err, { source, stepId });
 
     // NEU: Fehler im Audit loggen
@@ -1161,10 +1171,8 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
       1
     );
 
-    return { ok: false, error: String(err), decision };
+    return { ok: false, error: String(err) + (stackLine ? " @ " + stackLine : ""), decision };
   } finally {
     simulationState.stepInProgress = false;
   }
 }
-
-
