@@ -1147,12 +1147,15 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
     return { ok: true, operations, analysis };
   } catch (err) {
     // ERROR HANDLING (REFACTORED)
-    // FIX: vollständigen Stacktrace ausgeben + genaue Fehlerzeile extrahieren
-    console.error("[sim_loop] Simulationsschritt-Fehler:", err && err.stack ? err.stack : err);
-    const stackLine = (err && err.stack ? err.stack : "")
+    // FIX v2: vollständigen Stacktrace ausgeben + ECHTEN obersten Frame extrahieren
+    // (vorherige Version filterte fälschlich nach "sim_loop.js" und zeigte nur den Aufrufer, nicht die Fehlerstelle)
+    console.error("[sim_loop] Simulationsschritt-Fehler (voller Stack):", err && err.stack ? err.stack : err);
+    const stackLines = (err && err.stack ? err.stack : "")
       .split("\n")
       .map((l) => l.trim())
-      .find((l) => l.includes("sim_loop.js")) || "";
+      .filter(Boolean);
+    // Index 0 ist die Fehlermeldung selbst, Index 1 ist der ECHTE oberste Frame
+    const stackLine = stackLines.slice(1, 4).join(" | ");
 
     const decision = handleSimulationError(err, { source, stepId });
 
