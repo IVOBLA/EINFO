@@ -69,6 +69,40 @@ const normalizeAutoPrintScope = (value) => {
   return "interval";
 };
 
+// Auto-Druck-Konfiguration vom Server vereinheitlichen (beide Varianten)
+const sanitizeAutoPrintConfig = (cfg = {}, fallbackInterval = 10) => {
+  const intervalMinutes = Number(cfg.intervalMinutes);
+  const lastRunAt = Number(cfg.lastRunAt);
+  const lineLastRunAt = Number(cfg.lineLastRunAt);
+  const lineCols = Number(cfg.lineCols);
+  const linePollSec = Number(cfg.linePollSec);
+  const scope = normalizeAutoPrintScope(cfg.entryScope ?? cfg.scope ?? cfg.mode);
+  return {
+    enabled: !!cfg.enabled,
+    intervalMinutes: Number.isFinite(intervalMinutes) && intervalMinutes > 0 ? Math.floor(intervalMinutes) : fallbackInterval,
+    lastRunAt: Number.isFinite(lastRunAt) && lastRunAt > 0 ? lastRunAt : null,
+    entryScope: scope,
+    scope,
+    printer: typeof cfg.printer === "string" ? cfg.printer : "",
+    lineEnabled: !!cfg.lineEnabled,
+    linePrinter: typeof cfg.linePrinter === "string" ? cfg.linePrinter : "",
+    lineCols: Number.isFinite(lineCols) && lineCols > 0 ? Math.floor(lineCols) : 80,
+    linePollSec: Number.isFinite(linePollSec) && linePollSec > 0 ? Math.floor(linePollSec) : 15,
+    lineLastRunAt: Number.isFinite(lineLastRunAt) && lineLastRunAt > 0 ? lineLastRunAt : null,
+  };
+};
+
+const autoPrintDraftFromConfig = (c) => ({
+  enabled: c.enabled,
+  intervalMinutes: String(c.intervalMinutes || ""),
+  entryScope: c.entryScope,
+  printer: c.printer,
+  lineEnabled: c.lineEnabled,
+  linePrinter: c.linePrinter,
+  lineCols: String(c.lineCols || ""),
+  linePollSec: String(c.linePollSec || ""),
+});
+
 const getDownloadFilename = (disposition, fallback) => {
   if (typeof disposition === "string") {
     const match = disposition.match(/filename="([^"]+)"/);
@@ -153,9 +187,11 @@ export default function User_AdminPanel() {
   const [autoConfigDraft, setAutoConfigDraft] = useState({ enabled:false, intervalSec:"30", demoMode:false });
   const [savingAutoConfig, setSavingAutoConfig] = useState(false);
   const [resettingBoard, setResettingBoard] = useState(false);
-  const [autoPrintConfig, setAutoPrintConfig] = useState({ enabled:false, intervalMinutes:10, lastRunAt:null, entryScope:"interval", scope:"interval" });
-  const [autoPrintDraft, setAutoPrintDraft] = useState({ enabled:false, intervalMinutes:"10", entryScope:"interval" });
+  const [autoPrintConfig, setAutoPrintConfig] = useState(() => sanitizeAutoPrintConfig({}));
+  const [autoPrintDraft, setAutoPrintDraft] = useState(() => autoPrintDraftFromConfig(sanitizeAutoPrintConfig({})));
   const [savingAutoPrintConfig, setSavingAutoPrintConfig] = useState(false);
+  const [serverPrinters, setServerPrinters] = useState({ printers: [], defaultPrinter: null, error: "" });
+  const [testingPrint, setTestingPrint] = useState("");
   const [analysisConfig, setAnalysisConfig] = useState({ enabled: true, intervalMinutes: 5, useRagContext: false });
   const [analysisConfigDraft, setAnalysisConfigDraft] = useState({ enabled: true, intervalMinutes: "5", useRagContext: false });
   const [savingAnalysisConfig, setSavingAnalysisConfig] = useState(false);
@@ -503,31 +539,12 @@ export default function User_AdminPanel() {
         const autoPrintRes = await fetch("/api/protocol/auto-print-config", { credentials: "include", cache: "no-store" });
         if (autoPrintRes.ok) {
           const cfg = await autoPrintRes.json().catch(() => ({}));
-          const intervalMinutes = Number(cfg.intervalMinutes);
-          const sanitizedInterval = Number.isFinite(intervalMinutes) && intervalMinutes > 0 ? Math.floor(intervalMinutes) : 10;
-          const lastRunAt = Number(cfg.lastRunAt);
-          const sanitizedLastRun = Number.isFinite(lastRunAt) && lastRunAt > 0 ? lastRunAt : null;
-          const scopeRaw = typeof cfg.entryScope === "string"
-            ? cfg.entryScope
-            : (typeof cfg.scope === "string"
-              ? cfg.scope
-              : (typeof cfg.mode === "string" ? cfg.mode : null));
-          const normalizedScope = normalizeAutoPrintScope(scopeRaw);
-          const sanitized = {
-            enabled: !!cfg.enabled,
-            intervalMinutes: sanitizedInterval,
-            lastRunAt: sanitizedLastRun,
-            entryScope: normalizedScope,
-            scope: normalizedScope,
-          };
+          const sanitized = sanitizeAutoPrintConfig(cfg);
           setAutoPrintConfig(sanitized);
-          setAutoPrintDraft({
-            enabled: sanitized.enabled,
-            intervalMinutes: String(sanitized.intervalMinutes || ""),
-            entryScope: sanitized.entryScope,
-          });
+          setAutoPrintDraft(autoPrintDraftFromConfig(sanitized));
         }
       } catch (_) {/* optional */}
+      await loadServerPrinters();
       try {
         const analysisRes = await fetch("/api/situation/analysis-config", { credentials: "include", cache: "no-store" });
         if (analysisRes.ok) {
@@ -1027,6 +1044,20 @@ export default function User_AdminPanel() {
     }
     const intervalMinutes = Math.max(1, parsedMinutes);
     const entryScope = normalizeAutoPrintScope(autoPrintDraft.entryScope);
+    const lineCols = Number.parseInt(autoPrintDraft.lineCols, 10);
+    const linePollSec = Number.parseInt(autoPrintDraft.linePollSec, 10);
+    if (!Number.isFinite(lineCols) || lineCols < 40 || lineCols > 160) {
+      setErr("Zeichen pro Zeile (Zeilendruck) muss zwischen 40 und 160 liegen.");
+      return;
+    }
+    if (!Number.isFinite(linePollSec) || linePollSec < 5) {
+      setErr("Prüfintervall (Zeilendruck) muss mindestens 5 Sekunden betragen.");
+      return;
+    }
+    if (autoPrintDraft.lineEnabled && !autoPrintDraft.linePrinter) {
+      setErr("Für den Zeilendruck muss ein Drucker ausgewählt werden.");
+      return;
+    }
     setErr("");
     setMsg("");
     setSavingAutoPrintConfig(true);
@@ -1040,32 +1071,65 @@ export default function User_AdminPanel() {
           intervalMinutes,
           entryScope,
           scope: entryScope,
+          printer: autoPrintDraft.printer || "",
+          lineEnabled: !!autoPrintDraft.lineEnabled,
+          linePrinter: autoPrintDraft.linePrinter || "",
+          lineCols,
+          linePollSec,
         }),
       });
       const js = await res.json().catch(() => ({}));
       if (!res.ok || js?.error) throw new Error(js?.error || "Speichern fehlgeschlagen");
-      const interval = Number(js.intervalMinutes);
-      const sanitizedInterval = Number.isFinite(interval) && interval > 0 ? Math.floor(interval) : intervalMinutes;
-      const lastRunAt = Number(js.lastRunAt);
-      const savedScope = normalizeAutoPrintScope(js.entryScope ?? js.scope ?? js.mode);
-      const sanitized = {
-        enabled: !!js.enabled,
-        intervalMinutes: sanitizedInterval,
-        lastRunAt: Number.isFinite(lastRunAt) && lastRunAt > 0 ? lastRunAt : null,
-        entryScope: savedScope,
-        scope: savedScope,
-      };
+      const sanitized = sanitizeAutoPrintConfig(js, intervalMinutes);
       setAutoPrintConfig(sanitized);
-      setAutoPrintDraft({
-        enabled: sanitized.enabled,
-        intervalMinutes: String(sanitized.intervalMinutes || ""),
-        entryScope: sanitized.entryScope,
-      });
+      setAutoPrintDraft(autoPrintDraftFromConfig(sanitized));
       setMsg("Auto-Druck Einstellungen gespeichert.");
     } catch (ex) {
       setErr(ex.message || "Speichern fehlgeschlagen");
     } finally {
       setSavingAutoPrintConfig(false);
+    }
+  }
+
+  async function loadServerPrinters() {
+    try {
+      const res = await fetch("/api/protocol/auto-print-printers", { credentials: "include", cache: "no-store" });
+      const js = await res.json().catch(() => ({}));
+      setServerPrinters({
+        printers: Array.isArray(js.printers) ? js.printers : [],
+        defaultPrinter: js.defaultPrinter || null,
+        error: js.ok === false ? (js.error || "Druckerliste nicht verfügbar") : "",
+      });
+    } catch (ex) {
+      setServerPrinters({ printers: [], defaultPrinter: null, error: ex.message || "Druckerliste nicht verfügbar" });
+    }
+  }
+
+  // Testdruck mit dem aktuell im Formular gewählten Drucker (auch ungespeichert)
+  async function onTestAutoPrint(variant) {
+    if (testingPrint) return;
+    const printer = variant === "line" ? autoPrintDraft.linePrinter : autoPrintDraft.printer;
+    if (variant === "line" && !printer) {
+      setErr("Bitte zuerst einen Drucker für den Zeilendruck auswählen.");
+      return;
+    }
+    setErr("");
+    setMsg("");
+    setTestingPrint(variant);
+    try {
+      const res = await fetch("/api/protocol/auto-print-test", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variant, printer: printer || "", cols: Number.parseInt(autoPrintDraft.lineCols, 10) || 80 }),
+      });
+      const js = await res.json().catch(() => ({}));
+      if (!res.ok || js?.ok === false) throw new Error(js?.error || "Testdruck fehlgeschlagen");
+      setMsg(js.message || "Testdruck gesendet.");
+    } catch (ex) {
+      setErr(ex.message || "Testdruck fehlgeschlagen");
+    } finally {
+      setTestingPrint("");
     }
   }
 
@@ -1226,6 +1290,15 @@ export default function User_AdminPanel() {
   const autoPrintLastRunLabel = autoPrintConfig.lastRunAt
     ? new Date(autoPrintConfig.lastRunAt).toLocaleString("de-AT", { hour12: false })
     : null;
+  const linePrintLastRunLabel = autoPrintConfig.lineLastRunAt
+    ? new Date(autoPrintConfig.lineLastRunAt).toLocaleString("de-AT", { hour12: false })
+    : null;
+  // Druckerliste für die Auswahlfelder; gespeicherter, aber nicht (mehr) vorhandener Drucker bleibt sichtbar
+  const printerOptionsFor = (current) => {
+    const list = [...serverPrinters.printers];
+    if (current && !list.includes(current)) list.push(current);
+    return list;
+  };
   const mailScheduleLastRunLabel = (value) => {
     const ts = Number(value);
     if (!Number.isFinite(ts) || ts <= 0) return "—";
@@ -1697,6 +1770,7 @@ export default function User_AdminPanel() {
       <details className="border rounded p-3" open>
         <summary className="cursor-pointer font-medium">Auto-Druck (Protokoll)</summary>
         <div className="mt-3 space-y-3 text-sm">
+          <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
           <label className="inline-flex items-center gap-2">
             <input
               type="checkbox"
@@ -1706,6 +1780,35 @@ export default function User_AdminPanel() {
             />
             Automatischen Druck aktivieren
           </label>
+          <div className="flex items-center gap-3 flex-wrap">
+            <label htmlFor="autoPrintPrinter" className="text-sm text-gray-700">
+              Drucker
+            </label>
+            <select
+              id="autoPrintPrinter"
+              className="border px-2 py-1 rounded w-64"
+              value={autoPrintDraft.printer}
+              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, printer: e.target.value }))}
+              disabled={locked || savingAutoPrintConfig}
+            >
+              <option value="">
+                Systemstandard{serverPrinters.defaultPrinter ? ` (${serverPrinters.defaultPrinter})` : ""}
+              </option>
+              {printerOptionsFor(autoPrintDraft.printer).map((name) => (
+                <option key={name} value={name}>
+                  {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="border rounded px-3 py-1"
+              onClick={() => onTestAutoPrint("pdf")}
+              disabled={locked || !!testingPrint}
+            >
+              {testingPrint === "pdf" ? "Druckt…" : "Testdruck"}
+            </button>
+          </div>
           <div className="flex items-center gap-3">
             <label htmlFor="autoPrintInterval" className="text-sm text-gray-700">
               Intervall (Minuten)
@@ -1750,6 +1853,92 @@ export default function User_AdminPanel() {
             <span>Letzter Lauf:</span>
             <span>{autoPrintLastRunLabel || "—"}</span>
           </div>
+
+          <hr className="my-2" />
+
+          <div className="font-medium text-gray-800">Variante 2: Zeilendruck (Nadeldrucker, jede Meldung einzeln)</div>
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={!!autoPrintDraft.lineEnabled}
+              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, lineEnabled: e.target.checked }))}
+              disabled={locked || savingAutoPrintConfig}
+            />
+            Zeilendruck aktivieren
+          </label>
+          <div className="flex items-center gap-3 flex-wrap">
+            <label htmlFor="linePrintPrinter" className="text-sm text-gray-700">
+              Drucker
+            </label>
+            <select
+              id="linePrintPrinter"
+              className="border px-2 py-1 rounded w-64"
+              value={autoPrintDraft.linePrinter}
+              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, linePrinter: e.target.value }))}
+              disabled={locked || savingAutoPrintConfig}
+            >
+              <option value="">– bitte wählen –</option>
+              {printerOptionsFor(autoPrintDraft.linePrinter).map((name) => (
+                <option key={name} value={name}>
+                  {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="border rounded px-3 py-1"
+              onClick={() => onTestAutoPrint("line")}
+              disabled={locked || !!testingPrint || !autoPrintDraft.linePrinter}
+            >
+              {testingPrint === "line" ? "Druckt…" : "Testzeile"}
+            </button>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <label htmlFor="linePrintCols" className="text-sm text-gray-700">
+              Zeichen pro Zeile
+            </label>
+            <input
+              id="linePrintCols"
+              type="number"
+              min={40}
+              max={160}
+              className="border px-2 py-1 rounded w-24"
+              value={autoPrintDraft.lineCols}
+              onChange={(e) => {
+                const value = e.target.value.replace(/[^0-9]/g, "");
+                setAutoPrintDraft((prev) => ({ ...prev, lineCols: value }));
+              }}
+              disabled={locked || savingAutoPrintConfig}
+            />
+            <label htmlFor="linePrintPoll" className="text-sm text-gray-700">
+              Prüfintervall (Sekunden)
+            </label>
+            <input
+              id="linePrintPoll"
+              type="number"
+              min={5}
+              className="border px-2 py-1 rounded w-24"
+              value={autoPrintDraft.linePollSec}
+              onChange={(e) => {
+                const value = e.target.value.replace(/[^0-9]/g, "");
+                setAutoPrintDraft((prev) => ({ ...prev, linePollSec: value }));
+              }}
+              disabled={locked || savingAutoPrintConfig}
+            />
+          </div>
+          <div className="text-xs text-gray-500">
+            Jede neu angelegte Meldung wird als Text ohne Seitenvorschub gedruckt (80 Zeichen = 10 cpi).
+            Der Drucker muss in CUPS als RAW-Warteschlange eingerichtet sein. Beim Aktivieren wird der
+            bisherige Bestand nicht nachgedruckt.
+          </div>
+          <div className="flex items-center gap-3 text-xs text-gray-500">
+            <span>Letzte Prüfung:</span>
+            <span>{linePrintLastRunLabel || "—"}</span>
+          </div>
+
+          {serverPrinters.error && (
+            <div className="text-xs text-red-600">Druckerliste: {serverPrinters.error}</div>
+          )}
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -1758,6 +1947,14 @@ export default function User_AdminPanel() {
               disabled={locked || savingAutoPrintConfig}
             >
               Einstellungen speichern
+            </button>
+            <button
+              type="button"
+              className="border rounded px-3 py-1"
+              onClick={loadServerPrinters}
+              disabled={locked}
+            >
+              Druckerliste aktualisieren
             </button>
           </div>
         </div>
