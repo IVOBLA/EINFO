@@ -28,6 +28,17 @@ import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.
 import { appendCsvRow } from "./auditLog.mjs";
 import createServerPrintRoutes from "./routes/serverPrintRoutes.js";
 import { getProtocolCreatedAt, parseAutoPrintTimestamp } from "./utils/autoPrintHelpers.js";
+import { listSystemPrinters, sanitizePrinterName } from "./utils/printerUtils.mjs";
+import {
+  printNewProtocolLines,
+  resetLinePrintState,
+  sendRawText,
+  formatProtocolLines,
+  sanitizeLineCols,
+  sanitizeLinePollSec,
+  LINE_COLS_DEFAULT,
+  LINE_POLL_SEC_DEFAULT,
+} from "./utils/linePrinter.mjs";
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
 import { initMailConfigStore } from "./services/mailConfigStore.js";
@@ -117,6 +128,7 @@ const GROUP_ALERTED_FILE = path.join(DATA_DIR, "conf", "group-alerted.json");
 const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
 const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
 const AUTO_PRINT_CFG_FILE = path.join(DATA_DIR, "conf", "auto-print.json");
+const LINE_PRINT_STATE_FILE = path.join(DATA_DIR, "conf", "line-print-state.json");
 const AI_ANALYSIS_CFG_FILE = path.join(DATA_DIR, "conf", "ai-analysis.json");
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
   process.env.KANBAN_PROTOKOLL_PRINT_DIR || path.join(DATA_DIR, "prints", "protokoll"),
@@ -259,7 +271,12 @@ const AUTO_CFG_FILE         = path.join(DATA_DIR, "conf","auto-import.json");
 const AUTO_DEFAULT_FILENAME = "list_filtered.json";
 const AUTO_DEFAULT          = { enabled:false, intervalSec:AUTO_IMPORT_DEFAULT_INTERVAL_SEC, filename:AUTO_DEFAULT_FILENAME, demoMode:false };
 const AUTO_IMPORT_USER      = "EinsatzInfo";
-const AUTO_PRINT_DEFAULT    = { enabled:false, intervalMinutes:AUTO_PRINT_DEFAULT_INTERVAL_MINUTES, lastRunAt:null, entryScope:"interval", scope:"interval" };
+const AUTO_PRINT_DEFAULT    = {
+  enabled:false, intervalMinutes:AUTO_PRINT_DEFAULT_INTERVAL_MINUTES, lastRunAt:null, entryScope:"interval", scope:"interval",
+  printer:"",                                   // Variante 1: PDF-Sammeldruck – "" = Systemstandard
+  lineEnabled:false, linePrinter:"",            // Variante 2: Zeilendruck (Nadeldrucker, RAW)
+  lineCols:LINE_COLS_DEFAULT, linePollSec:LINE_POLL_SEC_DEFAULT,
+};
 
 function resolveAutoIntervalSeconds(value) {
   const numeric = Number(value);
@@ -276,6 +293,9 @@ let importLastFile     = null;   // string
 let autoNextAt         = null;   // ms – nächster geplanter Auto-Import
 let autoPrintTimer     = null;
 let autoPrintRunning   = false;
+let linePrintTimer     = null;
+let linePrintRunning   = false;
+let linePrintLastRunAt = null;   // nur im Speicher – NICHT in auto-print.json (sonst Schreibkonflikt mit PDF-lastRunAt)
 
 // ----------------- Helpers -----------------
 async function ensureDir(p){ await fs.mkdir(p,{ recursive:true }); }
@@ -3395,7 +3415,17 @@ async function readAutoPrintCfg(){
     lastRunAt: lastRunAt ?? null,
     entryScope,
     scope: entryScope,
+    printer: safePrinterName(raw?.printer),
+    lineEnabled: parseAutoPrintEnabled(raw?.lineEnabled),
+    linePrinter: safePrinterName(raw?.linePrinter),
+    lineCols: sanitizeLineCols(raw?.lineCols),
+    linePollSec: sanitizeLinePollSec(raw?.linePollSec),
   };
+}
+
+// Ungültige gespeicherte Namen nicht crashen lassen → Systemstandard
+function safePrinterName(value){
+  try { return sanitizePrinterName(value); } catch { return ""; }
 }
 
 async function writeAutoPrintCfg(next = {}){
@@ -3413,6 +3443,11 @@ async function writeAutoPrintCfg(next = {}){
       return ts ?? null;
     })(),
     entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
+    printer: safePrinterName(merged.printer),
+    lineEnabled: parseAutoPrintEnabled(merged.lineEnabled),
+    linePrinter: safePrinterName(merged.linePrinter),
+    lineCols: sanitizeLineCols(merged.lineCols, current.lineCols),
+    linePollSec: sanitizeLinePollSec(merged.linePollSec, current.linePollSec),
   };
   sanitized.scope = sanitized.entryScope;
   await writeJson(AUTO_PRINT_CFG_FILE, sanitized);
@@ -3590,7 +3625,7 @@ async function renderAutoPrintPdf(entries, { since, until, scope }){
   return { fileName, filePath };
 }
 
-async function sendAutoPrintToPrinter(fileName){
+async function sendAutoPrintToPrinter(fileName, printerName = ""){
   const url = `http://127.0.0.1:${PORT}/api/print/server`;
   const res = await fetch(url, {
     method: "POST",
@@ -3598,7 +3633,7 @@ async function sendAutoPrintToPrinter(fileName){
       "Content-Type": "application/json",
       "x-internal-auto-print": "1",
     },
-    body: JSON.stringify({ file: fileName, scope: "protokoll" }),
+    body: JSON.stringify({ file: fileName, scope: "protokoll", printer: printerName || "" }),
   });
   if (!res.ok){
     const text = await res.text().catch(() => "");
@@ -3655,9 +3690,9 @@ async function runAutoPrintCycle(){
     }
     const { fileName } = await renderAutoPrintPdf(relevant, { since: rangeSince, until: now, scope });
     try {
-      await sendAutoPrintToPrinter(fileName);
+      await sendAutoPrintToPrinter(fileName, cfg.printer);
     } catch (err) {
-      await appendError("auto-print/print", err, { file: fileName });
+      await appendError("auto-print/print", err, { file: fileName, printer: cfg.printer || "(Standard)" });
       throw err;
     }
     await writeAutoPrintCfg({ lastRunAt: now });
@@ -3685,6 +3720,56 @@ async function startAutoPrintTimer({ immediate = false } = {}){
     if (immediate) await runner();
   } catch (err) {
     await appendError("auto-print/start", err);
+  }
+}
+
+// ----------------- Variante 2: Zeilendruck (jede Meldung einzeln) -----------------
+function clearLinePrintTimer(){
+  if (linePrintTimer){
+    clearInterval(linePrintTimer);
+    linePrintTimer = null;
+  }
+}
+
+async function runLinePrintCycle(){
+  if (linePrintRunning) return;
+  linePrintRunning = true;
+  try {
+    const cfg = await readAutoPrintCfg();
+    if (!cfg.lineEnabled || !cfg.linePrinter) return;
+    const entries = await readJson(PROTOCOL_JSON_FILE, []);
+    await printNewProtocolLines({
+      entries,
+      stateFile: LINE_PRINT_STATE_FILE,
+      printerName: cfg.linePrinter,
+      cols: cfg.lineCols,
+      normalizeChannel: normalizeProtocolChannel,
+      normalizeDirection: normalizeProtocolDirection,
+      normalizeNr: normalizeNrLabel,
+    });
+    linePrintLastRunAt = Date.now();
+  } finally {
+    linePrintRunning = false;
+  }
+}
+
+async function startLinePrintTimer(){
+  clearLinePrintTimer();
+  try {
+    const cfg = await readAutoPrintCfg();
+    if (!cfg.lineEnabled || !cfg.linePrinter) return;
+    const runner = async () => {
+      try {
+        await runLinePrintCycle();
+      } catch (err) {
+        await appendError("auto-print/line", err, { printer: cfg.linePrinter });
+      }
+    };
+    linePrintTimer = setInterval(runner, cfg.linePollSec * 1000);
+    linePrintTimer.unref?.();
+    await runner(); // sofort einmal: beim ersten Mal wird nur der aktuelle Stand gemerkt
+  } catch (err) {
+    await appendError("auto-print/line-start", err);
   }
 }
 
@@ -4132,12 +4217,62 @@ app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) =>
   }
 });
 
+// Liste der am Server eingerichteten Drucker (für die Auswahl im Admin-Panel)
+app.get("/api/protocol/auto-print-printers", async (req, res) => {
+  if (!User_hasRole(req?.user, "Admin")) {
+    return res.status(403).json({ ok:false, error:"FORBIDDEN" });
+  }
+  try {
+    const { printers, defaultPrinter } = await listSystemPrinters();
+    res.json({ ok:true, printers, defaultPrinter, platform: process.platform });
+  } catch (err) {
+    await appendError("auto-print/printers", err);
+    res.json({ ok:false, printers:[], defaultPrinter:null, error: err?.message || "Druckerliste nicht verfügbar" });
+  }
+});
+
+// Testdruck für eine Variante mit dem im Formular gewählten (noch nicht gespeicherten) Drucker
+app.post("/api/protocol/auto-print-test", async (req, res) => {
+  if (!User_hasRole(req?.user, "Admin")) {
+    return res.status(403).json({ ok:false, error:"FORBIDDEN" });
+  }
+  try {
+    const variant = req.body?.variant === "line" ? "line" : "pdf";
+    const now = new Date();
+    const testEntry = {
+      nr: 0,
+      datum: now.toLocaleDateString("de-AT"),
+      zeit: now.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }),
+      anvon: "EINFO Testdruck",
+      infoTyp: "Info",
+      uebermittlungsart: { ein: true },
+      information: "Testdruck – Umlaute: ÄÖÜ äöü ß. Wenn diese Zeile korrekt lesbar ist, passt der Drucker.",
+    };
+    if (variant === "line") {
+      const printerName = sanitizePrinterName(req.body?.printer);
+      const cols = sanitizeLineCols(req.body?.cols);
+      const text = formatProtocolLines(testEntry, {
+        channel: "Test", direction: "Eingang", nrLabel: "TEST", cols,
+      });
+      await sendRawText(text, { printerName });
+      return res.json({ ok:true, message:`Testzeile an ${printerName} gesendet.` });
+    }
+    const printerName = sanitizePrinterName(req.body?.printer);
+    const { fileName } = await renderAutoPrintPdf([testEntry], { since: now.getTime(), until: now.getTime(), scope: "interval" });
+    await sendAutoPrintToPrinter(fileName, printerName);
+    return res.json({ ok:true, message:`Test-PDF an ${printerName || "Standarddrucker"} gesendet.` });
+  } catch (err) {
+    await appendError("auto-print/test", err);
+    res.status(400).json({ ok:false, error: err?.message || "Testdruck fehlgeschlagen" });
+  }
+});
+
 app.get("/api/protocol/auto-print-config", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
   const cfg = await readAutoPrintCfg();
-  res.json(cfg);
+  res.json({ ...cfg, lineLastRunAt: linePrintLastRunAt });
 });
 
 app.post("/api/protocol/auto-print-config", async (req, res) => {
@@ -4161,15 +4296,35 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     if (body.entryScope !== undefined) {
       update.entryScope = parseAutoPrintScope(body.entryScope);
     }
+    // Variante 1: Drucker für den PDF-Sammeldruck
+    if (body.printer !== undefined) update.printer = sanitizePrinterName(body.printer);
+    // Variante 2: Zeilendruck
+    if (body.lineEnabled !== undefined) update.lineEnabled = parseAutoPrintEnabled(body.lineEnabled);
+    if (body.linePrinter !== undefined) update.linePrinter = sanitizePrinterName(body.linePrinter);
+    if (body.lineCols !== undefined) update.lineCols = sanitizeLineCols(body.lineCols);
+    if (body.linePollSec !== undefined) update.linePollSec = sanitizeLinePollSec(body.linePollSec);
+
     const before = await readAutoPrintCfg();
     if (update.enabled === true && !before.enabled) {
       update.lastRunAt = Date.now();
     } else if (update.enabled === false) {
       update.lastRunAt = null;
     }
+    const lineWillBeEnabled = update.lineEnabled ?? before.lineEnabled;
+    const linePrinterAfter = update.linePrinter ?? before.linePrinter;
+    if (lineWillBeEnabled && !linePrinterAfter) {
+      return res.status(400).json({ ok:false, error:"Für den Zeilendruck muss ein Drucker ausgewählt werden." });
+    }
+    if (update.lineEnabled === true && !before.lineEnabled) {
+      // Beim Einschalten nicht das ganze bisherige Protokoll nachdrucken
+      await resetLinePrintState(LINE_PRINT_STATE_FILE);
+    } else if (update.lineEnabled === false) {
+      linePrintLastRunAt = null;
+    }
     const next = await writeAutoPrintCfg(update);
     await startAutoPrintTimer();
-    res.json(next);
+    await startLinePrintTimer();
+    res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
   } catch (err) {
     await appendError("auto-print/config", err);
     res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
@@ -4400,6 +4555,7 @@ httpServer.listen(PORT, async ()=>{
   markActivity("startup:autoimport-disabled");
   console.log("[auto-import] beim Start automatisch deaktiviert");
   await startAutoPrintTimer();
+  await startLinePrintTimer();
   await startMailScheduleTimer({ immediate: true });
   await startApiScheduleTimer({ immediate: true });
 });

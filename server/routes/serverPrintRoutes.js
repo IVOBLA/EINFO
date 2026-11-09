@@ -11,6 +11,7 @@ import {
   SERVER_PRINT_PDF_DIR,
   ensurePdfDirectories,
 } from "../utils/pdfPaths.mjs";
+import { sanitizePrinterName } from "../utils/printerUtils.mjs";
 const { print: winPrint } = printer;
 
 /**
@@ -78,11 +79,19 @@ export default function createServerPrintRoutes({ baseDir, printSubDir = "print-
 
   /**
    * POST /api/print/server
-   * Body: { "file": "protokoll_4711.pdf" }
+   * Body: { "file": "protokoll_4711.pdf", "printer": "Laser_Stab" }
+   *   printer ist optional – leer/fehlend = Standarddrucker des Systems
    */
   router.post("/", async (req, res, next) => {
     try {
       const { file } = req.body || {};
+
+      let printerName = "";
+      try {
+        printerName = sanitizePrinterName(req.body?.printer);
+      } catch (e) {
+        return res.status(400).json({ ok: false, error: e.message });
+      }
 
       if (!file || typeof file !== "string") {
         return res
@@ -119,10 +128,10 @@ export default function createServerPrintRoutes({ baseDir, printSubDir = "print-
       // ---------------- Windows (win32) ----------------
       if (platform === "win32") {
         // pdf-to-printer → Standarddrucker, wenn kein "printer"-Name angegeben
-        await winPrint(absPath, {});
+        await winPrint(absPath, printerName ? { printer: printerName } : {});
         return res.json({
           ok: true,
-          message: "Druck an Standarddrucker unter Windows gesendet",
+          message: `Druck an ${printerName || "Standarddrucker"} unter Windows gesendet`,
           file,
           scope: scopeKey,
         });
@@ -133,7 +142,8 @@ export default function createServerPrintRoutes({ baseDir, printSubDir = "print-
 
       // lp (oder alternativer Befehl) nutzt den Standarddrucker, wenn kein -d angegeben ist
       await new Promise((resolve, reject) => {
-        execFile(printCommand, [absPath], (err, stdout, stderr) => {
+        const printArgs = printerName ? ["-d", printerName, absPath] : [absPath];
+        execFile(printCommand, printArgs, (err, stdout, stderr) => {
           if (err) {
             if (err.code === "ENOENT") {
               const error = new Error(
@@ -159,7 +169,7 @@ export default function createServerPrintRoutes({ baseDir, printSubDir = "print-
 
       return res.json({
         ok: true,
-        message: `Druck an Standarddrucker (${printCommand}) gesendet`,
+        message: `Druck an ${printerName || "Standarddrucker"} (${printCommand}) gesendet`,
         file,
         scope: scopeKey,
       });
