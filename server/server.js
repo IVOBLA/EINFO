@@ -1802,6 +1802,7 @@ app.use((req,res,next)=>{
   if (req.path === "/api/incident-upload") return next();
   if (req.path.startsWith("/api/tileproxy/")) return next();
   if (req.path.startsWith("/api/assetproxy/")) return next();
+  if (req.path === "/api/wms") return next(); // ESAS-WMS wie Tile-Proxy ohne Login
   if (req.path.startsWith("/api/print/server") && isInternalAutoPrintRequest(req)) return next();
   if (req.path === FELDKIRCHEN_MAP_PATH && isLoopbackAddress(req?.socket?.remoteAddress)) return next();
   if (!req.user) return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
@@ -4526,6 +4527,63 @@ app.use("/api/tileproxy", createTileProxyRouter());
 
 // Generischer Asset-Caching-Proxy (offline-fähig, Whitelist-gesichert)
 app.use("/api/assetproxy", createAssetProxyRouter());
+
+// ESAS-WMS (wms-board.mjs, Port 8090) same-origin über den Hauptserver bereitstellen.
+// So braucht die Lagekarte keinen offenen Port 8090, kein CORS, kein Mixed-Content.
+const WMS_UPSTREAM = process.env.WMS_BASE_URL || `http://127.0.0.1:${process.env.WMS_PORT || 8090}`;
+app.get("/api/wms", async (req, res) => {
+  try {
+    const qIdx = req.originalUrl.indexOf("?");
+    const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : "";
+    const upstream = await fetch(`${WMS_UPSTREAM}/wms${qs}`);
+    res.status(upstream.status);
+    const ct = upstream.headers.get("content-type");
+    if (ct) res.set("Content-Type", ct);
+    res.set("Cache-Control", "no-store");
+    res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch (err) {
+    res.status(502).json({ ok: false, error: "ESAS-WMS nicht erreichbar: " + err.message });
+  }
+});
+
+// Automatischer Lagekarte-Export: EINE feste Datei wird überschrieben.
+// Vom injizierten Skript aufgerufen; Server + Client am selben Rechner.
+app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), async (req, res) => {
+  try {
+    const buf = req.body;
+    if (!buf || !buf.length) return res.status(400).json({ ok: false, error: "Leerer Export-Inhalt" });
+    const ext = String(req.query.ext || "dat").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "dat";
+    const dir = path.join(DATA_DIR, "lage_export");
+    await fs.mkdir(dir, { recursive: true });
+    const fileName = `lagekarte_aktuell.${ext}`;
+    await fs.writeFile(path.join(dir, fileName), buf); // überschreibt die vorhandene Datei
+    console.log(`[Lagekarte] Export überschrieben: ${fileName} (${buf.length} B)`);
+    res.json({ ok: true, file: fileName, bytes: buf.length });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Aktuelle Lagekarte-Export-Datei herunterladen (neueste lagekarte_aktuell.*)
+app.get("/api/lagekarte/export", async (req, res) => {
+  try {
+    const dir = path.join(DATA_DIR, "lage_export");
+    let files;
+    try { files = await fs.readdir(dir); } catch { files = []; }
+    const matches = files.filter((f) => f.startsWith("lagekarte_aktuell."));
+    if (!matches.length) return res.status(404).json({ ok: false, error: "Noch kein Export vorhanden" });
+    let newest = null, newestMs = -1;
+    for (const f of matches) {
+      const st = await fs.stat(path.join(dir, f)).catch(() => null);
+      if (st && st.mtimeMs > newestMs) { newestMs = st.mtimeMs; newest = f; }
+    }
+    res.set("Content-Disposition", `attachment; filename="${newest}"`);
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(dir, newest));
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 // ---- Static + SPA-Fallback -------------------------------------------
 app.use(express.static(PUBLIC_DIR));

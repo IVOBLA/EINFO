@@ -182,6 +182,14 @@ function rewriteBody(body, contentType, targetOrigin, basePath) {
   return result;
 }
 
+// ESAS-Integrationsskript (WMS-Overlays + Auto-Export) in die Lagekarte-HTML einhängen.
+// Als letzter Schritt eingefügt, damit der /esas/-Pfad nicht umgeschrieben wird.
+function injectEsasScript(html) {
+  if (html.includes("/esas/lagekarte-integration.js")) return html;
+  const tag = '<script defer src="/esas/lagekarte-integration.js"></script>';
+  return html.includes("</body>") ? html.replace("</body>", tag + "</body>") : html + tag;
+}
+
 export function createAssetProxyRouter() {
   const router = Router();
 
@@ -342,8 +350,9 @@ export function createAssetProxyRouter() {
           let rewriteCount = 0;
           if (isTextType(contentType)) {
             const text = buf.toString("utf-8");
-            const rewritten = rewriteBody(text, contentType, targetOrigin, req.path);
+            let rewritten = rewriteBody(text, contentType, targetOrigin, req.path);
             rewriteCount = (rewritten.match(/api\/assetproxy/g) || []).length;
+            if (contentType.includes("text/html")) rewritten = injectEsasScript(rewritten);
             buf = Buffer.from(rewritten, "utf-8");
           }
 
@@ -397,7 +406,12 @@ export function createAssetProxyRouter() {
       res.set("Content-Type", contentType);
       res.set("Cache-Control", "no-store");
       res.set("X-Proxy-Source", "cache");
-      res.send(buf);
+      // HTML aus dem Cache: ESAS-Skript beim Ausliefern einhängen (Offline-Betrieb!)
+      if (contentType === "text/html") {
+        res.send(injectEsasScript(buf.toString("utf-8")));
+      } else {
+        res.send(buf);
+      }
     } catch (e) {
       if (e.code === "ENOENT") {
         const hostname = new URL(targetOrigin).hostname;
