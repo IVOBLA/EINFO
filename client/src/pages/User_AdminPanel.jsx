@@ -3878,7 +3878,7 @@ export default function User_AdminPanel() {
       <details className="border rounded p-3" open>
         <summary className="cursor-pointer font-medium">KI-Modell-Verwaltung</summary>
         <div className="mt-3">
-          <LLMModelManager />
+          <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
         </div>
       </details>
 
