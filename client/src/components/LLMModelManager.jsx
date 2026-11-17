@@ -214,7 +214,7 @@ function MetricsGraph({ data, dataKey, label, unit, color, minY = 0, maxY = 100,
  * - Verfügbare Ollama-Modelle
  * - Modell-Testing mit GPU/CPU/RAM-Metriken-Verlauf
  */
-export default function LLMModelManager() {
+export default function LLMModelManager({ chatbotReady = true }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(null); // taskType beim Speichern
   const [msg, setMsg] = useState("");
@@ -269,6 +269,14 @@ export default function LLMModelManager() {
 
   // Daten laden mit Auto-Retry bei Netzwerkfehlern
   useEffect(() => {
+    // Chatbot-Server gestoppt → keine Requests (kein Polling, kein Retry).
+    // Sobald chatbotReady wieder true wird, läuft dieser Effect neu und lädt alles.
+    if (!chatbotReady) {
+      setRetrying(false);
+      setLoading(false);
+      return undefined;
+    }
+
     loadAll();
     const gpuInterval = setInterval(loadGpuStatus, updateInterval); // GPU-Status mit gewähltem Intervall
 
@@ -283,7 +291,7 @@ export default function LLMModelManager() {
       clearInterval(gpuInterval);
       clearInterval(retryInterval);
     };
-  }, [retrying, updateInterval]);
+  }, [retrying, updateInterval, chatbotReady]);
 
   async function loadAll() {
     // Beim ersten Laden oder manuellen Reload: zeige Loading-Spinner
@@ -679,6 +687,15 @@ export default function LLMModelManager() {
     const draft = taskDrafts[taskType];
     if (!original || !draft) return false;
     return JSON.stringify(original) !== JSON.stringify(draft);
+  }
+
+  if (!chatbotReady) {
+    return (
+      <div className="p-4 text-gray-500">
+        Chatbot-Server ist gestoppt. Die KI-Modell-Verwaltung ist verfügbar,
+        sobald der Chatbot unter „Chatbot &amp; Worker“ gestartet wurde.
+      </div>
+    );
   }
 
   if (loading) {

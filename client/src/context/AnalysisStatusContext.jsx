@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
 import { buildChatbotApiUrl } from "../utils/http.js";
+import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
 
 const AnalysisStatusContext = createContext({
   analysisInProgress: false,
@@ -19,7 +20,10 @@ export function useAnalysisStatus() {
  *
  * Fallback: Bei SSE-Fehler wird auf leichtgewichtiges Polling (alle 5 Sekunden) umgestellt.
  */
-export default function AnalysisStatusProvider({ role, enabled = true, children }) {
+export default function AnalysisStatusProvider({ role, enabled: enabledProp = true, children }) {
+  // Kein SSE/Polling solange der Chatbot-Server nicht läuft
+  const chatbotAvailable = useChatbotAvailable();
+  const enabled = enabledProp && chatbotAvailable;
   const [analysisInProgress, setAnalysisInProgress] = useState(false);
   const [timerStatus, setTimerStatus] = useState(null);
   const [connected, setConnected] = useState(false);

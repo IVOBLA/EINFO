@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { buildChatbotApiUrl } from "../utils/http.js";
 import { useAnalysisStatus } from "../context/AnalysisStatusContext.jsx";
+import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
 import AufgAddModal from "./AufgAddModal.jsx";
 
 const PRIORITY_COLORS = {
@@ -596,7 +597,9 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
     enabled: true,
     intervalMinutes: 5,
   });
-  const resolvedEnabled = enabled && analysisConfig.enabled;
+  // Ohne laufenden Chatbot: Panel ausblenden, keine SSE-/Analyse-Requests
+  const chatbotAvailable = useChatbotAvailable();
+  const resolvedEnabled = enabled && analysisConfig.enabled && chatbotAvailable;
 
   // State für ausgeblendete Vorschläge
   const [dismissedSuggestions, setDismissedSuggestions] = useState(() => loadDismissedSuggestions());
