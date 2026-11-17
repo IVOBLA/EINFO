@@ -7,7 +7,7 @@ import fsPromises from "fs/promises";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { CONFIG, normalizeGeoConfig, getTaskConfig } from "./config.js";
+import { CONFIG, normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 // isSimulationRunning nicht mehr benötigt - KI-Analyse ist immer verfügbar
 import { getFilteredDisasterContextSummary, getCurrentDisasterContext, getLLMSummarizedContext, getCachedLLMSummary } from "./disaster_context.js";
@@ -925,6 +925,12 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         reason: explicitScope.reason,
       });
     }
+  }
+
+  // Geo-Quelle "db": Geo-Dokumente (Adressen/POI/Gebaeude) NICHT aus dem RAG
+  // ziehen - Geodaten kommen ausschliesslich live aus PostGIS (getEnhancedContext).
+  if (taskGeo.geoSource === "db") {
+    ragFilters = { ...ragFilters, excludeDocTypes: GEO_RAG_EXCLUDE_DOC_TYPES };
   }
 
   // RAG-Context holen (parallel für Performance) - use task-specific limits

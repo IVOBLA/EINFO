@@ -20,12 +20,16 @@ const DEFAULT_GEO_CONFIG = {
   bboxFilterEnabled: true,
   bboxFilterMode: "both",
   bboxFilterDocTypes: ["address", "poi", "building"],
-  geoScope: "BBOX"  // "BBOX" = nur Einsatzbereich, "GLOBAL" = gesamtes Wissen
+  geoScope: "BBOX",  // "BBOX" = nur Einsatzbereich, "GLOBAL" = gesamtes Wissen
+  geoSource: "db"    // "db" = Geo nur aus PostGIS, "rag" = nur RAG, "both" = beides
 };
 
 const GEO_FILTER_MODES = new Set(["request_only", "auto_municipality", "both"]);
 const GEO_FILTER_DOC_TYPES = new Set(["address", "poi", "building"]);
 const GEO_SCOPES = new Set(["BBOX", "GLOBAL"]);
+const GEO_SOURCES = new Set(["db", "rag", "both"]);
+// Doc-Typen, die bei geoSource="db" NICHT mehr aus dem RAG kommen (nur PostGIS)
+export const GEO_RAG_EXCLUDE_DOC_TYPES = ["address", "poi", "building", "geo_address"];
 
 // ============================================================
 // RAG-Config: Defaults, Merge, Normalize
@@ -169,12 +173,16 @@ function normalizeGeoConfig(geo) {
   const geoScope = GEO_SCOPES.has(geo?.geoScope)
     ? geo.geoScope
     : DEFAULT_GEO_CONFIG.geoScope;
+  const geoSource = GEO_SOURCES.has(geo?.geoSource)
+    ? geo.geoSource
+    : DEFAULT_GEO_CONFIG.geoSource;
 
   return {
     bboxFilterEnabled,
     bboxFilterMode,
     bboxFilterDocTypes: docTypes.length ? docTypes : [...DEFAULT_GEO_CONFIG.bboxFilterDocTypes],
-    geoScope
+    geoScope,
+    geoSource
   };
 }
 
@@ -201,6 +209,9 @@ function mergeTaskGeoConfig(baseGeo, overrideGeo) {
   }
   if (GEO_SCOPES.has(overrideGeo.geoScope)) {
     merged.geoScope = overrideGeo.geoScope;
+  }
+  if (GEO_SOURCES.has(overrideGeo.geoSource)) {
+    merged.geoSource = overrideGeo.geoSource;
   }
 
   return merged;
