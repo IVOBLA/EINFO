@@ -40,7 +40,7 @@ import {
   getAllModels
 } from "./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
-import { initMemoryStore, searchMemory } from "./memory_manager.js";
+import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
 import { loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
 import { getExcludeContextForPrompt } from "./suggestion_filter.js";
 import { getGpuStatus } from "./gpu_status.js";
@@ -415,6 +415,19 @@ app.get("/api/user/online-roles", async (_req, res) => {
 // ============================================================
 // API-Routen für Szenarien
 // ============================================================
+
+// Memory (ERINNERUNGEN) leeren - wird vom Initialsetup aufgerufen, damit nach dem
+// Zuruecksetzen keine Szenario-Erinnerungen im Speicher zurueckbleiben.
+app.post("/api/memory/reset", async (_req, res) => {
+  try {
+    await clearMemory();
+    logInfo("Memory-Store geleert (Initialsetup)");
+    res.json({ ok: true });
+  } catch (err) {
+    logError("Fehler beim Leeren des Memory-Stores", { error: String(err) });
+    res.status(500).json({ ok: false, error: String(err) });
+  }
+});
 
 app.get("/api/scenarios", async (_req, res) => {
   try {

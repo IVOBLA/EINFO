@@ -171,6 +171,7 @@ async function fetchSimulationStatus() {
     if (!res.ok) {
       log("Status-Check fehlgeschlagen:", res.status);
       return {
+        available: false,
         running: false,
         paused: false,
         stoppedReason: null,
@@ -180,6 +181,7 @@ async function fetchSimulationStatus() {
     }
     const data = await res.json();
     return {
+      available: true,
       running: data?.simulation?.running || false,
       paused: data?.simulation?.paused || false,
       stoppedReason: data?.simulation?.stoppedReason || null,
@@ -189,6 +191,7 @@ async function fetchSimulationStatus() {
   } catch (err) {
     log("Fehler beim Laden des Simulationsstatus:", err?.message || err);
     return {
+      available: false,
       running: false,
       paused: false,
       stoppedReason: null,
@@ -1399,6 +1402,19 @@ async function processInitialPendingOps() {
       // Datei löschen wenn leer oder ungültig
       await fsPromises.unlink(PENDING_INITIAL_OPS_FILE).catch(() => {});
       return { processed: false, reason: "invalid_content" };
+    }
+
+    // Nur anwenden, wenn tatsächlich eine Simulation läuft/gestartet wird.
+    // Sonst würde eine verwaiste Datei (z.B. nach Initialsetup oder nach einem
+    // früheren Lauf) beim normalen Worker-Start die Einsätze erneut anlegen.
+    const pendingSimStatus = await fetchSimulationStatus();
+    // Nur bei gesichert inaktivem Status verwerfen. Bei unbekanntem Status
+    // (Status-Abfrage fehlgeschlagen) die Datei NICHT loeschen, sonst gingen
+    // gueltige Initial-Operationen eines echten Sim-Starts verloren.
+    if (pendingSimStatus.available && !pendingSimStatus.running && !pendingSimStatus.paused && !pendingSimStatus.justStarted) {
+      log("Keine aktive Simulation - verwaiste pending_initial_ops.json wird verworfen (nicht angewendet).");
+      await fsPromises.unlink(PENDING_INITIAL_OPS_FILE).catch(() => {});
+      return { processed: false, reason: "no_active_simulation" };
     }
 
     log("Verarbeite initiale Operationen vom Chatbot-Server...", {

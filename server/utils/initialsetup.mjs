@@ -102,5 +102,26 @@ export async function runInitialSetup({ dataDir }) {
     await fs.copyFile(f.abs, dest);
   }
 
+  // Simulationsreste entfernen (betrifft BEIDE Einstiege: Admin-Initialsetup UND
+  // /api/protocol/stab/hochfahren, der runInitialSetup ebenfalls aufruft).
+  // Die Situationsanalyse laeuft fuer echte Einsaetze weiter, nur ohne alte
+  // Szenario-Rahmung. scenario_config.json wird von hochfahren danach neu geschrieben.
+  const simResidue = [
+    path.join(baseDir, "scenario_config.json"),
+    path.join(baseDir, "pending_initial_ops.json"),
+    path.join(baseDir, "..", "..", "chatbot", "data", "memory_store.jsonl"),
+  ];
+  for (const f of simResidue) {
+    await fs.unlink(f).catch((e) => {
+      if (e?.code !== "ENOENT") console.warn("[initialsetup] Rest nicht loeschbar:", f, e?.message);
+    });
+  }
+  // In-RAM-Memory des laufenden Chatbots leeren (Datei-Loeschen allein reicht nicht:
+  // der Prozess haelt memoryItems im Speicher). Best-effort; Chatbot evtl. gestoppt.
+  try {
+    const chatbotBase = process.env.CHATBOT_BASE_URL || "http://127.0.0.1:3100";
+    await fetch(`${chatbotBase}/api/memory/reset`, { method: "POST" });
+  } catch { /* Chatbot nicht erreichbar - Datei ist bereits geloescht */ }
+
   return { deletedCount, copiedCount: files.length, overwrittenCount, newCount, deletedImagesCount };
 }
