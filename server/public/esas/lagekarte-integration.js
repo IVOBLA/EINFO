@@ -19,6 +19,10 @@
   // ---------------------------------------------------------------------------
   // Konfiguration
   // ---------------------------------------------------------------------------
+  // ACHTUNG: Diese Layer (lage:incidents/lage:vehicles) über Standard-WMS-GetMap
+  // liefert nur die VOLLE Variante "wms-board.mjs". Die Lite-Variante
+  // "wms-board-lite.mjs" kennt nur Einsatz/FZG und antwortet auf GetMap mit 400.
+  // Auf dem Zielsystem muss daher wms-board.mjs (Port 8090) laufen.
   var WMS_URL = "/api/wms";                 // ESAS-WMS über den Hauptserver (same-origin)
   var WMS_REFRESH_MS = 30000;               // Overlays alle 30 s neu laden (Board ändert sich)
   var EXPORT_ENDPOINT = "/api/lagekarte/export";
@@ -105,6 +109,10 @@
     if (!a) return;
     var href = a.getAttribute("href") || a.href || "";
     if (!href) return;
+    // Nur Exporte erfassen, die ESAS selbst ausgelöst hat (Jetzt sichern / Auto).
+    // Sonst würden auch fremde Downloads (z.B. Meldungen-CSV) hochgeladen.
+    if (!window.__esasCapture) return;
+    window.__esasCapture = false;
     var name = a.getAttribute("download") || "";
     var suppress = window.__esasSuppressNext === true;
     window.__esasSuppressNext = false;
@@ -153,9 +161,11 @@
             }
           }
         }
-        window.__esasSuppressNext = true;       // Download unterdrücken, nur ESAS-Kopie
+        window.__esasCapture = true;             // ab jetzt den folgenden Export-Download erfassen
+        window.__esasSuppressNext = true;        // und den lokalen Download unterdrücken
+        setTimeout(function () { window.__esasCapture = false; }, 8000); // Sicherung, falls kein Download kommt
         var ok = document.querySelector("#btn-custom");
-        if (ok) ok.click(); else window.__esasSuppressNext = false;
+        if (ok) ok.click(); else { window.__esasSuppressNext = false; window.__esasCapture = false; }
       } catch (e) { console.error("[ESAS] Auto-Export:", e); }
       setTimeout(cleanup, 500);
     }, 300);
