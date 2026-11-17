@@ -1401,6 +1401,16 @@ async function processInitialPendingOps() {
       return { processed: false, reason: "invalid_content" };
     }
 
+    // Nur anwenden, wenn tatsächlich eine Simulation läuft/gestartet wird.
+    // Sonst würde eine verwaiste Datei (z.B. nach Initialsetup oder nach einem
+    // früheren Lauf) beim normalen Worker-Start die Einsätze erneut anlegen.
+    const pendingSimStatus = await fetchSimulationStatus();
+    if (!pendingSimStatus.running && !pendingSimStatus.paused && !pendingSimStatus.justStarted) {
+      log("Keine aktive Simulation - verwaiste pending_initial_ops.json wird verworfen (nicht angewendet).");
+      await fsPromises.unlink(PENDING_INITIAL_OPS_FILE).catch(() => {});
+      return { processed: false, reason: "no_active_simulation" };
+    }
+
     log("Verarbeite initiale Operationen vom Chatbot-Server...", {
       timestamp: pendingOps.timestamp,
       source: pendingOps.source
