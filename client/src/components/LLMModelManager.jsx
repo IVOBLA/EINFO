@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { buildChatbotApiUrl, CHATBOT_SERVER_ERROR_MESSAGE } from "../utils/http.js";
+import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
 
 const DEFAULT_GEO_CONFIG = {
   bboxFilterEnabled: false,
@@ -214,7 +215,9 @@ function MetricsGraph({ data, dataKey, label, unit, color, minY = 0, maxY = 100,
  * - Verfügbare Ollama-Modelle
  * - Modell-Testing mit GPU/CPU/RAM-Metriken-Verlauf
  */
-export default function LLMModelManager({ chatbotReady = true }) {
+export default function LLMModelManager() {
+  // Health-basiert (CHATBOT_BASE_URL), funktioniert auch für extern betriebene Chatbots
+  const chatbotReady = useChatbotAvailable();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(null); // taskType beim Speichern
   const [msg, setMsg] = useState("");
@@ -224,6 +227,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
   // Config-Daten
   const [globalModelOverride, setGlobalModelOverride] = useState(null);
   const [tasks, setTasks] = useState({});
+  const tasksRef = useRef({}); // zuletzt geladener Server-Stand, für Draft-Vergleich in loadAll
   const [ragDefaults, setRagDefaults] = useState({}); // defaults.tasks from API
   const [ollamaModels, setOllamaModels] = useState([]);
 
@@ -308,8 +312,20 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
       setGlobalModelOverride(configData.globalModelOverride);
       const tasksWithGeo = ensureGeoDefaultsForTasks(configData.tasks || {});
+      // Ungespeicherte Änderungen (Draft != zuletzt geladener Stand) beim Neuladen behalten,
+      // z.B. wenn der Chatbot kurz nicht erreichbar war und die Komponente neu lädt.
+      const prevTasks = tasksRef.current;
+      setTaskDrafts((prevDrafts) => {
+        const next = { ...tasksWithGeo };
+        for (const [key, draft] of Object.entries(prevDrafts || {})) {
+          if (key in next && prevTasks[key] && JSON.stringify(draft) !== JSON.stringify(prevTasks[key])) {
+            next[key] = draft;
+          }
+        }
+        return next;
+      });
+      tasksRef.current = tasksWithGeo;
       setTasks(tasksWithGeo);
-      setTaskDrafts(tasksWithGeo); // Initialisiere Drafts
       if (configData.defaults?.tasks) {
         setRagDefaults(configData.defaults.tasks);
       }

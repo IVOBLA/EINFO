@@ -77,7 +77,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./Use
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop, chatbotStatusWithHealth } from "./chatbotRunner.js";
+import { syncAiAnalysisLoop, checkChatbotHealth } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -1701,14 +1701,15 @@ async function proxyChatbotRequest(req, res) {
 
 // Leichter Verfügbarkeits-Check für den Client (wird NICHT an den Chatbot weitergeleitet).
 // Client ruft Chatbot-Endpunkte nur auf, wenn ready === true.
+// Bewusst reiner Health-Check auf CHATBOT_BASE_URL (nicht der lokale Prozess-Status):
+// funktioniert auch für extern gestartete Chatbots bzw. nach Neustart des kanban-servers.
 // Ergebnis 3 s gecacht, damit viele Clients nicht je einen Health-Check auslösen.
 let chatbotAvailCache = { at: 0, ready: false };
 app.get("/api/chatbot/available", async (_req, res) => {
   const now = Date.now();
   if (now - chatbotAvailCache.at > 3000) {
     try {
-      const st = await chatbotStatusWithHealth();
-      chatbotAvailCache = { at: now, ready: !!st?.chatbot?.ready };
+      chatbotAvailCache = { at: now, ready: await checkChatbotHealth() };
     } catch {
       chatbotAvailCache = { at: now, ready: false };
     }

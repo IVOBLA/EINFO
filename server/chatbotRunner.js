@@ -32,7 +32,7 @@ const CHATBOT_BASE_URL = process.env.CHATBOT_BASE_URL
   || `http://127.0.0.1:${process.env.CHATBOT_PORT || "3100"}`;
 
 // Health-Check: Prüft ob der Chatbot-Server tatsächlich auf Port 3100 antwortet
-async function checkChatbotHealth() {
+export async function checkChatbotHealth() {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);

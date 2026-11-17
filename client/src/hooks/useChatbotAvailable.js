@@ -6,8 +6,13 @@ import { useEffect, useState } from "react";
 // - Chatbot-Endpunkte (/api/sim, /api/situation, /api/llm, /api/events) werden
 //   von den Komponenten nur aufgerufen, wenn available === true
 const POLL_MS = 10000;
+// Hysterese: erst nach N Fehlschlägen in Folge als "nicht verfügbar" werten.
+// Ein einzelner Timeout (z.B. Health-Check unter GPU-Last) soll keine
+// SSE-Verbindungen schließen und keine Komponenten neu laden.
+const FAILS_BEFORE_UNAVAILABLE = 2;
 
 let available = false;
+let failCount = 0;
 let timer = null;
 const listeners = new Set();
 
@@ -21,6 +26,13 @@ async function check() {
     }
   } catch {
     next = false;
+  }
+  if (next) {
+    failCount = 0;
+  } else {
+    failCount += 1;
+    // Initial (noch nie verfügbar) sofort false lassen; sonst erst nach N Fehlschlägen
+    if (available && failCount < FAILS_BEFORE_UNAVAILABLE) return;
   }
   if (next !== available) {
     available = next;
