@@ -4535,6 +4535,19 @@ app.get("/api/wms", async (req, res) => {
   try {
     const qIdx = req.originalUrl.indexOf("?");
     const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : "";
+    // DoS-Schutz: wms-board erzeugt ein Canvas in WIDTH x HEIGHT ohne Obergrenze.
+    // /api/wms ist login-frei, daher hier begrenzen (Leaflet fordert 256er-Kacheln).
+    const WMS_MAX_DIM = 2048;
+    const wmsParams = new URLSearchParams(qs);
+    for (const key of ["WIDTH", "HEIGHT", "width", "height"]) {
+      const v = wmsParams.get(key);
+      if (v != null) {
+        const n = parseInt(v, 10);
+        if (!Number.isFinite(n) || n < 1 || n > WMS_MAX_DIM) {
+          return res.status(400).json({ ok: false, error: `Ungültige ${key} (1..${WMS_MAX_DIM})` });
+        }
+      }
+    }
     const upstream = await fetch(`${WMS_UPSTREAM}/wms${qs}`);
     res.status(upstream.status);
     const ct = upstream.headers.get("content-type");
