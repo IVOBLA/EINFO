@@ -1,0 +1,2342 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <link rel="shortcut icon" type="image/x-icon" href="/api/assetproxy/src/img/lagekarte_logo.png?target=https%3A%2F%2Fwww.lagekarte.info">
+    <link rel="canonical" href="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info" />
+    <link rel="alternate" hreflang="de" href="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info" />
+    <link rel="alternate" hreflang="en" href="/api/assetproxy/en/?target=https%3A%2F%2Fwww.lagekarte.info" />
+    <link rel="alternate" hreflang="x-default" href="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info" />
+
+    <title>Lagekarte.info | Einsatzkarte</title>
+
+    <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+    <meta content="text/html; charset=UTF-8" http-equiv="content-type">
+    <meta name="author" content="Florian Bischof | Team 122.at">
+    <meta name="publisher" content="Florian Bischof | Team122.at">
+    <meta name="copyright" content="Florian Bischof">
+    <meta name="description" content="Kostenloses Tool um während einem Einsatz, auf der Lagekarte, eine Lageführung führen zu können. Kann auch vor einem Einsatz, um sich vorzubereiten, verwendet werden.">
+    <meta name="keywords" content="Lagekarte, Feuerwehr, Lageführung, Einsatz, Feuerwehreinsatz, Team122.at, Florian, Bischof">
+    <meta name="page-type" content="Software Download">
+    <meta name="robots" content="index, follow">
+
+    <!-- Matomo -->
+    <script>
+      var _paq = window._paq = window._paq || [];
+      /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
+      _paq.push(["disableCookies"]);
+      _paq.push(['trackPageView']);
+      _paq.push(['enableLinkTracking']);
+      _paq.push(['enableHeartBeatTimer']);
+      (function() {
+        var u="//analytics.team122.at/";
+        _paq.push(['setTrackerUrl', u+'matomo.php']);
+        _paq.push(['setSiteId', '7']);
+        var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
+        g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
+      })();
+    </script>
+  <!-- End Matomo Code -->
+    <script src="/api/assetproxy/de/main.js?v=06092026&target=https%3A%2F%2Fwww.lagekarte.info"></script>
+</head>
+<noscript>
+    <style>
+        html, body{
+            font-family: "Calibri", "Trebuchet MS", "Ubuntu", serif;
+        }
+
+        .wrapper{
+            display: none;
+        }
+
+        .no-js-wrapper{
+            text-align: center;
+        }
+
+        .no-js-wrapper > img{
+            max-height: 240px;
+        }
+    </style>
+    <div class="no-js-wrapper">
+        <div>
+            <img src="/api/assetproxy/src/img/lagekarte_lang.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Lagekarte.info Logo" />
+        </div>
+        <div>
+            <h1>JavaScript ist deaktiviert</h1>
+            <p>Zum Verwenden der Lagekarte.info muss das Ausführen von JavaScript erlaubt sein.<br>Ursachen können Ad-Blocker oder Browser-Einstellungen, sowie auch Richtlinien in Firmennetzwerken sein.</p>
+        </div>
+    </div>
+</noscript>
+<body>
+    <div class="wrapper">
+        <div class="error-container">
+            <div id="msg-success" class="hidden alert alert-success"></div>
+            <div id="msg-error" class="hidden alert alert-danger"></div>
+            <div id="msg-info" class="hidden alert alert-info"></div>
+            <div id="msg-warning" class="hidden alert alert-warning"></div>
+        </div>
+        <div id="pumpen-container" class="hidden">
+            <div class="pumpen-box">
+                <div class="pumpen-mode" data-attr="1" title="An Straße anhaken"><img src="/api/assetproxy/src/img/icons/pin.svg?target=https%3A%2F%2Fwww.lagekarte.info" style="padding: 5px;"></div>
+                <div class="pumpen-mode" data-attr="2"><img src="/api/assetproxy/src/img/icons/fastcar.svg?target=https%3A%2F%2Fwww.lagekarte.info" style="padding: 8px;margin-left: -2px;" title="Kürzester Weg berechnen"/></div>
+                <div class="pumpen-mode" data-attr="3"><img src="/api/assetproxy/src/img/icons/freehand.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Freihand"/></div>
+                <div class="pumpen-mode" data-attr="4"><img src="/api/assetproxy/src/img/icons/pumpe_help.svg?target=https%3A%2F%2Fwww.lagekarte.info" title="Hilfe / Einstellungen"/></div>
+                <select id="pumpen-route-type">
+                  <option value="foot">Zu Fuß</option>
+                  <option value="bike">Fahrrad</option>
+                  <option value="car">Auto</option>
+                </select>
+            </div>
+        </div>
+        <div id="crssimple-container" class="hidden">
+            <div class="crssimple-box alert">
+                <button id="btn-crssimple-exit">Zum Standard Modus zurückkehren</button>
+            </div>
+        </div>
+        <div class="leaflet-map hide" id="map2"><div id="drag"></div></div>
+        <div class="leaflet-map pather" id="map"></div>
+        <div class="sidebar collapsed" id="sidebar">
+            <!-- Nav tabs -->
+            <div class="sidebar-tabs">
+                <ul role="tablist" style="z-index: 1;">
+                    <li title="Zeichnen"><a href="#draw" id="draw-tab" role="tab"><i class="fa fa-pen"></i></a></li>
+                    <li title="Funktionen" class="tab-list-functions"><a href="#functions" id="functions-tab" role="tab"><i class="fa fa-pencil-ruler"></i></a></li>
+                    <li class="hidden"><a href="#quick-link" id="quick-link-tab" role="tab"><i class="fa fa-link"></i></a></li>
+                    <li title="Layers"><a href="#layer" id="layer-tab" role="tab"><i class="fa fa-layer-group"></i></a></li>
+                    <li title="Karten" class="tab-list-map"><a href="#maps" id="map-tab" role="tab"><i class="fa fa-map"></i></a></li>
+                    <li title="Meldungen"><a href="#message" id="message-tab" role="tab"><i class="fas fa-envelope"></i></a></li>
+                    <li title="Speichern und Teilen"><a href="#save" id="save-tab" role="tab"><i class="fa fa-save"></i></a></li>
+                    <li title="Links"><a href="#link" id="link-tab" role="tab"><i class="fa fa-link"></i></a></li>
+                    <li title="Einstellungen / Profil"><a href="#settings" id="settings-tab" role="tab" style="font-size: 14px;"><i class="fa fa-user"></i><i class="fa fa-cog "></i></a></li>
+                    <li title="Hilfe"><a href="#help" id="help-tab" role="tab"><i class="fa fa-question-circle "></i></a></li>
+                    <li title="Informationen zu der Lagekarte"><a href="#info" id="info-tab" role="tab"><i class="fa fa-info-circle "></i></a></li>
+                    <li class="hidden"><a href="#user" id="user-tab" role="tab"><i class="fa fa-user"></i></a></li>
+<!--                    <li class=""><a href="#language" id="language-tab" role="tab"><span class="language-de"></span></a></li>-->
+                    <li class=""><a style="display: none;"></a><img class="language" src="/api/assetproxy/src/img/icons/de.svg?target=https%3A%2F%2Fwww.lagekarte.info" /></li>
+                </ul>
+                <ul id="bottom-tablist" class="" role="tablist" style="z-index: 1;">
+                    <li id="donate-tab-link" popovertarget="bmc-tooltip" popovertargetaction="toggle"><a href="#donate" id="donate-tab" role="tab" title=" Unterstütze das Projekt"><span id="donate-span">🤝</span></a></li>
+                    <div id="bmc-tooltip" class="html-tooltip" popover="manual">
+                      Unterstütze Lagekarte.info
+                      </div>
+                </ul>
+                <ul id="version-tablist" class="" role="tablist" style="z-index: 1;">
+                    <li id="version-tab-link"><a href="#version" id="version-tab" role="tab"><span
+                            id="version-span">V5.17</span></a></li>
+                </ul>
+                <div id="team-logo-box">
+                        <img id="team-logo-img" src="/api/assetproxy/src/img/lagekarte_logo_hochformat.svg  ?target=https%3A%2F%2Fwww.lagekarte.info" alt="Team122.at Logo">
+                </div>
+            </div>
+
+            <!-- Tab panes -->
+            <div class="sidebar-content">
+                <div class="sidebar-pane" id="draw"></div>
+                <div class="sidebar-pane" id="functions"></div>
+                <div class="sidebar-pane" id="quick-link"></div>
+                <div class="sidebar-pane" id="layer"></div>
+                <div class="sidebar-pane" id="maps"></div>
+                <div class="sidebar-pane" id="message"></div>
+                <div class="sidebar-pane" id="save"></div>
+                <div class="sidebar-pane" id="link"></div>
+                <div class="sidebar-pane" id="user"></div>
+                <div class="sidebar-pane" id="settings"></div>
+                <div class="sidebar-pane" id="help"></div>
+                <div class="sidebar-pane" id="info"></div>
+                <div class="sidebar-pane" id="version"></div>
+                <div class="sidebar-pane" id="donate"></div>
+            </div>
+        </div>
+
+        <div class="hidden" id="draw-window">
+            <h2 class="sidebar-header">
+                Zeichnen
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <ul class="draw-options leaflet-pm-toolbar">
+                <li id="draw-move">
+                    <div title="Bewegen (M)" class="control-icon leaflet-pm-icon-drag"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-edit">
+                    <div title="Bearbeiten (E)" class="control-icon leaflet-pm-icon-edit"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-cut">
+                    <div title="Ausschneiden (C)" class="control-icon leaflet-pm-icon-cut"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-color">
+                    <div title="Einfärben (F)" class="control-icon icon-color"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-pipette">
+                    <div title="Pipette (P)" class="control-icon icon-pipette"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-delete">
+                    <div title="Löschen (ENTF)" class="control-icon leaflet-pm-icon-delete"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-ruler">
+                    <div title="Messen (H)" class="control-icon icon-ruler"></div>
+                </li>
+            </ul>
+            <ul class="draw-options leaflet-pm-toolbar">
+                <li id="draw-rotate">
+                    <div title="Drehen (B)" class="control-icon icon-rotate"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-rectangle">
+                    <div title="Rechteck (R)" class="control-icon leaflet-pm-icon-rectangle"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-circle">
+                    <div title="Kreis (K)" class="control-icon leaflet-pm-icon-circle"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-circle2">
+                    <div title="Kreis 2-Punkt" class="control-icon icon-circle2"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-circle3">
+                    <div title="Kreis 3-Punkt" class="control-icon icon-circle3"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-circle-gefahrgut">
+                    <div title="Gefahrgutzonen einzeichnen (G)" class="control-icon icon-gefahrgutcircle"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-circle-dis">
+                    <div title="Distanz Kreis (I)" class="control-icon icon-distancecircle"></div>
+                </li>
+                <br>
+                <li id="draw-polygon">
+                    <div title="Polygon (N)" class="control-icon leaflet-pm-icon-polygon"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-line">
+                    <div title="Linie (L)" class="control-icon leaflet-pm-icon-polyline"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-line-dis">
+                    <div title="Distanz Linie (J)" class="control-icon icon-distanceline"></div>
+                </li>
+                <hr class="v hidden">
+                <li id="draw-triangle" class="hidden">
+                    <div title="Dreieck (B)" class="control-icon leaflet-pm-icon-triangle"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-arrow">
+                    <div title="Pfeil (A)" class="control-icon icon-arrow"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-freehand">
+                    <div title="Freihand (D)" class="control-icon icon-freedraw"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-text">
+                    <div title="Text (T)" class="control-icon icon-text"></div>
+                </li>
+                <hr class="v">
+                <li id="draw-expand">
+                    <div title="Mehr" class="control-icon icon-more"></div>
+                </li>
+            </ul>
+            <div class="draw-options">
+                <span id="draw-cancel" title="Abbrechen (ESC)">
+                    Abbrechen</span><span id="draw-remove" title="Schritt zurück (Z)">
+                Schritt zurück</span><span id="draw-finish" title="Fertig (Enter)">
+                Fertig</span><span id="redraw" title="Weiterzeichnen (W)"><img src="/api/assetproxy/src/img/icons/weiterzeichnen-disabled.svg?target=https%3A%2F%2Fwww.lagekarte.info"
+                                                                           alt="Weiterzeichnen Icon"/></span>
+            </div>
+            <div id="draw-group-box">
+                <span id="draw-group-span">Gruppe auswählen:</span>
+                <div id="draw-group-div">
+                    <select class="form-control" id="draw-group-select">
+                        <option>Keine Gruppe ausgewählt</option>
+                    </select>
+                    <i id="draw-group-add" class="fa fa-plus"></i>
+                </div>
+            </div>
+            <hr style="clear: both;">
+            <div>
+                <div id="colorbox">
+                    <div id="colorPicker" class="colorPicker"></div>
+                    <div class="swatch-box" style="position: relative;">
+                        <span title="Farbfeld hinzufügen (Q)" id="add-color" class="fas fa-plus"></span>
+                        <span title="Farben verlinken (V)" id="link-color" class="fas fa-link"></span>
+                        <span title="Farben tauschen (X)" class="fas fa-exchange-alt" id="switch-color"></span>
+                        <div style="position: relative;height: 90px;">
+                            <div class="swatch color-box active"></div>
+                            <div class="swatch-border color-box"></div>
+                        </div>
+                        <div>
+                            <div id="color-black" class="coloring-box">
+                            </div>
+                            <div id="color-white" class="coloring-box"></div>
+                            <div id="color-transparent" class="hidden coloring-box " style="height: 30px;width: 30px;background: #fff;border: #000 1px solid;display: inline-block;margin-right: 5px;"></div>
+                        </div>
+                        <input id="dashcheck" type="checkbox"><label for="dashcheck"
+                                                                     class="overlay-label">Strichliert</label><br>
+                        <input id="colorinput" class="swatch-input" type="text" maxlength="7" onchange="">
+                    </div>
+                </div>
+                <span id="weightvalue" style="text-align: center;display: block;margin-top: 7px;">Stärke: 3</span>
+                <input type="range" id="weightrange" value="3" min="0" max="10" style="width: 100%;height: 40px;">
+                <div class="fill-container">
+                    <div class="fill-box">
+                        <img id="full" class="" alt="Voll" src="/api/assetproxy/src/img/fills/full.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Voll (1)">
+                    </div><div class="fill-box">
+                        <img id="border" class="" alt="Rahmen" src="/api/assetproxy/src/img/fills/border.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Rahmen (2)">
+                    </div><div class="fill-box">
+                        <img id="linev" class="" alt="Striche Vertikal" src="/api/assetproxy/src/img/fills/line_v.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Striche Vertikal (3)">
+                    </div><div class="fill-box">
+                        <img id="lineh" class="" alt="Striche Horizontal" src="/api/assetproxy/src/img/fills/line_h.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Striche Horizontal (4)">
+                    </div><div class="fill-box">
+                        <img id="linebltr" class="" alt="Striche Diagonal Links" src="/api/assetproxy/src/img/fills/line_bltr.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Striche Diagonal Links (5)">
+                    </div><div class="fill-box">
+                        <img id="linetlbr" class="" alt="Striche Diagonal Rechts" src="/api/assetproxy/src/img/fills/line_tlbr.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Striche Diagonal Rechts (6)">
+                    </div><div class="fill-box">
+                        <img id="dottedbig" class="" alt="Punkte Groß" src="/api/assetproxy/src/img/fills/dotted_big.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Punkte Groß (7)">
+                    </div><div class="fill-box">
+                        <img id="dottedsmall" class="" alt="Punkte Klein" src="/api/assetproxy/src/img/fills/dotted_small.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Punkte Klein (8)">
+                    </div><div class="fill-box">
+                        <img id="pfeil" class="" alt="Pfeile" src="/api/assetproxy/src/img/fills/pfeil_2.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Muster Pfeile (9)">
+                    </div>
+                </div>
+                <div>
+                    <div id="search-box">
+                        <label for="search">Suchen:</label><input id="search"/>
+                        <span id="delete-search" class="fa fa-times"></span>
+                        <div id="search-results" class="card-body card-farbfelder"></div>
+                    </div>
+                    <div class="accordion" id="accordionExample">
+                        <div class="card">
+                            <div class="card-header" id="headingTwo">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseTwo" data-toggle="collapse" type="button">
+                                        Funktionen / Farbfelder
+                                    </button>
+                                </h2>
+                               <i class="fa fa-cog zeichen-settings"></i>
+                            </div>
+                            <div aria-labelledby="headingTwo" class="collapse" data-parent="#accordionExample" id="collapseTwo">
+                                <div class="card-body card-farbfelder">
+
+                                </div>
+
+                            </div>
+                        </div>
+                        <div class="card card-oenorm">
+                            <div class="card-header" id="headingGefahrOENORM">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseGefahrOENORM" data-toggle="collapse" type="button" id="btnGefahrOENORM">
+                                        Taktische Zeichen ÖNORM
+                                    </button>
+                                </h2>
+                                <span id="oenorm" class="card-quelle"><a href="#">ÖNORM S 2308:2015</a></span>
+                            </div>
+                            <div aria-labelledby="headingGefahrOENORM" class="collapse" data-parent="#accordionExample"
+                                 id="collapseGefahrOENORM">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-oebfv">
+                            <div class="card-header" id="headingOEBFV">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseOEBFV" data-toggle="collapse" type="button">
+                                        Taktische Zeichen ÖBFV
+                                    </button>
+                                </h2>
+                                <span id="oebfv" class="card-quelle"><a href="#">RL E-27</a></span>
+                            </div>
+                            <div aria-labelledby="headingOEBFV" class="collapse" data-parent="#accordionExample"
+                                 id="collapseOEBFV">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-oerk">
+                          <div class="card-header" id="headingGefahrOERK">
+                            <h2 class="mb-0">
+                              <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                      data-target="#collapseGefahrOERK" data-toggle="collapse" type="button" id="btnGefahrOERK">
+                                Taktische Zeichen ÖRK
+                              </button>
+                            </h2>
+                            <span id="oerk" class="card-quelle"><a href="#">ÖRK</a></span>
+                          </div>
+                          <div aria-labelledby="headingGefahrOERK" class="collapse" data-parent="#accordionExample"
+                               id="collapseGefahrOERK">
+                            <div class="card-body">
+                              <!-- Insert by Code -->
+                            </div>
+                          </div>
+                        </div>
+                        <div class="card card-eniso">
+                            <div class="card-header" id="headingENISO7010">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseENISO7010" data-toggle="collapse" type="button">
+                                        Sicherheitszeichen EN ISO 7010
+                                    </button>
+                                </h2>
+                                <span id="eniso7010" class="card-quelle"><a href="#">EN ISO 7010</a></span>
+                            </div>
+                            <div aria-labelledby="headingENISO7010" class="collapse" data-parent="#accordionExample"
+                                 id="collapseENISO7010">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card card-bevsch">
+                            <div class="card-header" id="headingBevsch">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseBevsch" data-toggle="collapse" type="button">
+                                        Taktische Zeichen Bevölkerungsschutz (DE)
+                                    </button>
+                                </h2>
+                                <span id="bevsch" class="card-quelle"><a href="#">Quelle</a></span>
+                            </div>
+                            <div aria-labelledby="headingEBevsch" class="collapse" data-parent="#accordionExample"
+                                 id="collapseBevsch">
+                                <div class="card-body">
+
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-babs">
+                          <div class="card-header" id="headingBabs">
+                            <h2 class="mb-0">
+                              <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                      data-target="#collapseBabs" data-toggle="collapse" type="button">
+                                Taktische Zeichen Bevölkerungsschutz (CH)
+                              </button>
+                            </h2>
+                            <span id="babs" class="card-quelle"><a href="#">Quelle</a></span>
+                          </div>
+                          <div aria-labelledby="headingBabs" class="collapse" data-parent="#accordionExample"
+                               id="collapseBabs">
+                            <div class="card-body">
+
+                              <!-- Insert by Code -->
+                            </div>
+                          </div>
+                        </div>
+                        <div class="card card-oedvbh">
+                          <div class="card-header" id="headingOEDVBH">
+                            <h2 class="mb-0">
+                              <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                      data-target="#collapseOEDVBH" data-toggle="collapse" type="button">
+                                Taktische Zeichen Bundesheer (AT)
+                              </button>
+                            </h2>
+                          </div>
+                          <div aria-labelledby="headingOEDVBH" class="collapse" data-parent="#accordionExample"
+                               id="collapseOEDVBH">
+                            <div class="card-body">
+                              <!-- Insert by Code -->
+                            </div>
+                          </div>
+                        </div>
+                      <div class="card card-jonaskoeritz">
+                        <div class="card-header" id="headingJONASKOERITZ">
+                          <h2 class="mb-0">
+                            <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                    data-target="#collapseJONASKOERITZ" data-toggle="collapse" type="button">
+                              Taktische Zeichen von Jonas Köritz
+                            </button>
+                          </h2>
+                          <span id="jonaskoeritz" class="card-quelle"><a href="#">Quelle</a></span>
+                        </div>
+                        <div aria-labelledby="headingJONASKOERITZ" class="collapse" data-parent="#accordionExample"
+                             id="collapseJONASKOERITZ">
+                          <div class="card-body">
+                            <!-- Insert by Code -->
+                          </div>
+                        </div>
+                      </div>
+
+                        <div class="card card-fahrzeuge">
+                            <div class="card-header" id="headingFahrzeuge">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseFahrzeuge" data-toggle="collapse" type="button">
+                                        Fahrzeuge
+                                    </button>
+                                </h2>
+                            </div>
+                            <div aria-labelledby="headingFahrzeuge" class="collapse" data-parent="#accordionExample"
+                                 id="collapseFahrzeuge">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-geraete">
+                            <div class="card-header" id="headingGeraete">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseGeraete" data-toggle="collapse" type="button">
+                                        Geräte
+                                    </button>
+                                </h2>
+                            </div>
+                            <div aria-labelledby="headingGeraete" class="collapse" data-parent="#accordionExample"
+                                 id="collapseGeraete">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-stvo">
+                          <div class="card-header" id="headingStvo">
+                            <h2 class="mb-0">
+                              <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                      data-target="#collapseStvo" data-toggle="collapse" type="button">
+                                Verkehrszeichen
+                              </button>
+                            </h2>
+                            <span id="stvo" class="card-quelle"><a href="#">Quelle</a></span>
+                          </div>
+                          <div aria-labelledby="headingStvo" class="collapse" data-parent="#accordionExample"
+                               id="collapseStvo">
+                            <div class="card-body">
+                              <!-- Insert by Code -->
+                            </div>
+                          </div>
+                        </div>
+                        <div class="card card-sonstiges">
+                            <div class="card-header" id="headingSonstiges">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseSonstiges" data-toggle="collapse" type="button">
+                                        Sonstiges
+                                    </button>
+                                </h2>
+                            </div>
+                            <div aria-labelledby="headingSonstiges" class="collapse" data-parent="#accordionExample"
+                                 id="collapseSonstiges">
+                                <div class="card-body">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card card-templates">
+                            <div class="card-header" id="headingTemplates">
+                                <h2 class="mb-0">
+                                    <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                            data-target="#collapseTemplates" data-toggle="collapse" type="button">
+                                        Vorlagen
+                                    </button>
+                                    <i class="fa fa-plus add-template"></i>
+                                </h2>
+                            </div>
+                            <div aria-labelledby="headingTemplates" class="collapse" data-parent="#accordionExample"
+                                 id="collapseTemplates">
+                                <div class="card-body template-list">
+                                    <!-- Insert by Code -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="hidden" id="function-window">
+            <h1 class="sidebar-header">
+                Funktionen
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h1>
+            <div>
+                <div class="function-list">
+
+                </div>
+            </div>
+        </div>
+
+
+        <div class="hidden" id="layer-window">
+            <div id="layer-box">
+                <h2 class="sidebar-header">
+                    Layers
+                    <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+                </h2>
+                <div id="container-layers">
+                    <div class="layer-item">
+                        <div id="cate-all" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Alles</span>
+                        </div>
+                    </div>
+                    <hr class="layer-hr">
+                    <div class="layer-item">
+                        <div id="cate-allzeichnungen" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Zeichnungen</span>
+                        </div>
+                    </div>
+                    <hr class="layer-hr">
+                    <div class="layer-item">
+                      <div id="cate-allmarker" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                      <div class="layer-text card-text">
+                        <span>Alle Marker</span>
+                      </div>
+                    </div>
+                    <hr class="layer-hr">
+                    <div class="layer-item">
+                        <div id="taktischezeichen" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Taktische Zeichen</span>
+                        </div>
+                    </div>
+                    <hr class="layer-hr">
+                    <div class="layer-item">
+                        <div id="cate-fahrzeuge" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Fahrzeuge</span>
+                        </div>
+                    </div>
+                    <hr class="layer-hr">
+                    <div id="layer-odb-div" class="layer-item hidden">
+                        <div id="cate-odb" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Objektdatenbank</span>
+                        </div>
+                    </div>
+                    <hr id="layer-odb-hr" class="layer-hr hidden">
+                    <div id="layer-odb-ex-div" class="layer-item hidden">
+                        <div id="cate-odb-ex" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Objektdatenbank Extern</span>
+                        </div>
+                    </div>
+                    <hr id="layer-odb-ex-hr" class="layer-hr hidden">
+                    <div id="layer-wasserkarte-div" class="layer-item hidden">
+                        <div id="cate-wasserkarte" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                        <div class="layer-text card-text">
+                            <span>Wasserkarte.info</span>
+                        </div>
+                    </div>
+                    <hr id="layer-wasserkarte-hr" class="layer-hr hidden">
+                    <div id="layer-hydrantenmap-div" class="layer-item hidden">
+                      <div id="cate-hydrantenmap" class="layer-img-box cate-layer icon-eye active-eye"></div>
+                      <div class="layer-text card-text">
+                        <span>Hydrantenkarte</span>
+                      </div>
+                    </div>
+                    <hr id="layer-hydrantenmap-hr" class="layer-hr hidden">
+                </div>
+                <div class="sidebar-header" style="margin-top: 15px;position: relative">
+                    <div id="toggle-all-group-visibility" class="icon-eye-title-header icon-eye icon-eye-closed"></div>
+                    Gruppen<span class="sidebar-add"
+                                                                                                     id="add-group"
+                                                                                                     style="right: 23px;"><i
+                        class="fa fa-plus"></i></span></div>
+                <div id="container-gruop"></div>
+                <div id="container-odb-title" class="sidebar-header hidden" style="margin-top: 15px;position: relative;display: flex;justify-content: space-between;">
+                    <span>ODB</span>
+                    <div style="display: inline;font-size: 14px;margin-right: 10px;"><input type="checkbox" id="cbx-odb-export" style="vertical-align: middle;margin-right: 2px;"><label for="cbx-odb-export">mit exportieren</label></div>
+                </div>
+                <div id="container-odb" class="hidden"></div>
+                <div class="sidebar-header wms-header" style="margin-top: 15px;position: relative">WMS Layer<span class="sidebar-add"
+                                                                                                       id="add-wms-link"
+                                                                                                       style="right: 23px;"><i
+                        class="fa fa-plus"></i></span></div>
+                <div id="container-wms"></div>
+              <div id="geotiff-header" class="sidebar-header hidden" style="margin-top: 15px;position: relative">GeoTIFF Layer</div>
+              <div id="container-geotiff" class="hidden"></div>
+            </div>
+        </div>
+
+        <div class="hidden" id="maps-window">
+            <h2 class="sidebar-header">
+                Karten
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <div id="container-maps">
+                <div class="layer-item">
+                    <div id="openstreetmap" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">openstreetmap</span>
+                        <span>OpenStreetMap</span>
+                        <br>
+                        <p class="layer-des">Standardkarte</p>
+                    </div>
+                </div>
+                <hr class="layer-hr hidden">
+                <div class="layer-item hidden">
+                    <div id="streets" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">streets</span>
+                        <span>Straßenkarte</span>
+                        <br>
+                        <p class="layer-des">Karte mit allen Straßennamen</p>
+                    </div>
+                </div>
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="landscape" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">landscape</span>
+                        <span>Geländekarte</span>
+                        <br>
+                        <p class="layer-des">Zeigt Uferbereiche, Waldgebiete, etc. an</p>
+                    </div>
+                </div>
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="topo" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">topo</span>
+                        <span>Topographische Karte</span>
+                        <br>
+                        <p class="layer-des">Geländeformen und andere sichtbare Details der Erdoberfläche</p>
+                    </div>
+                </div>
+<!--                <hr class="layer-hr">-->
+<!--                <div class="layer-item">-->
+<!--                    <div id="toner" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>-->
+<!--                    <div class="layer-text card-text">-->
+<!--                        <span class="layer-id">toner</span>-->
+<!--                        <span>Druckerkarte</span>-->
+<!--                        <br>-->
+<!--                        <p class="layer-des">Schwarz-Weiß Karte</p>-->
+<!--                    </div>-->
+<!--                </div>-->
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="esriworld" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">esriworld</span>
+                        <span>Satellitenkarte</span>
+                    </div>
+                </div>
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="cartovoyager" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">cartovoyager</span>
+                        <span>Voyager-Karte</span>
+                        <br>
+                        <p class="layer-des">Übersichtliche Straßen- und Häuserübersichts Karte</p>
+                    </div>
+                </div>
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="basemapat" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span class="layer-id">basemapat</span>
+                        <span>Basemap (AT)</span>
+                        <br>
+                        <p class="layer-des">Straßen- und Häuserübersichts Karte</p>
+                    </div>
+                </div>
+<!--                <hr class="layer-hr">-->
+<!--                <div class="layer-item">-->
+<!--                    <div id="wikimedia" class="layer-img-box map-layer icon-eye icon-eye-closed"></div>-->
+<!--                    <div class="layer-text card-text">-->
+<!--                        <span class="layer-id">wikimedia</span>-->
+<!--                        <span>Wikimedia</span>-->
+<!--                        <br>-->
+<!--                        <p class="layer-des">Straßen- und Häuserübersichts Karte</p>-->
+<!--                    </div>-->
+<!--                </div>-->
+            </div>
+            <div class="sidebar-header" style="margin-top: 15px;position: relative">Overlays</div>
+            <div id="overlays">
+                <!-- DEPECRATED -->
+                <div class="layer-item hidden">
+                    <div id="contours" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span>Höhenlinien</span>
+                    </div>
+                </div>
+                <hr class="layer-hr hidden">
+
+                <div class="layer-item">
+                    <div id="secondmap" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span>Zusätzliche Übersichtskarte</span>
+                    </div>
+                </div>
+                <hr class="layer-hr">
+                <div class="layer-item">
+                    <div id="basemapoverlay" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                    <div class="layer-text card-text">
+                        <span>Straßennamen (AT)</span>
+                    </div>
+                </div>
+              <hr class="layer-hr">
+              <div class="layer-item">
+                <div id="defioverlay" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                <div class="layer-text card-text">
+                  <span>Defibrillatoren (AT)</span>
+                </div>
+              </div>
+              <hr class="layer-hr">
+              <div class="layer-item">
+                <div id="opensenseoverlay" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                <div class="layer-text card-text">
+                  <span>Sensordaten</span>
+                </div>
+              </div>
+              <hr class="layer-hr">
+              <div class="layer-item">
+                <div id="pegelalarmoverlay" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                <div class="layer-text card-text">
+                  <span>Wasserpegel Stationen</span>
+                </div>
+              </div>
+              <hr class="layer-hr">
+              <div class="layer-item">
+                <div id="osmhydrantenoverlay" class="layer-img-box overlayer icon-eye icon-eye-closed"></div>
+                <div class="layer-text card-text">
+                  <span>OSM Hydranten</span>
+                </div>
+                <span class="card-quelle" style="bottom: 0;">Selber hinzufügen unter: <a target="_blank" href="https://www.osmhydrant.org">OSMHydrant.org</a></span>
+              </div>
+            </div>
+            <div style="text-align: center; margin-top: 30px">
+                <button id="btn-add-tiles" class="btn btn-primary" style="padding-left: 80px;padding-right: 80px;">Hinzufügen</button>
+            </div>
+        </div>
+
+        <div class="hidden" id="save-window">
+            <h2 class="sidebar-header">
+                Speichern und Teilen
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <div>
+                <div class="shared-project-info hidden">
+                  <div class="sproject-openbox" style="height: fit-content;">
+                    <strong>
+                      <span>Offenes Projekt:</span>
+                      <span class="shared-project-name"></span>
+                    </strong>
+                  </div>
+                  <hr>
+                </div>
+                <div style="position: relative;">
+                    <span>Zeitleiste:</span>
+                    <button title="Zeitleiste bearbeiten" style="right: 0;position: absolute;top: 0;" class="fa fa-cog iconbtn iconbtnpad timeline-edit"></button>
+                </div>
+                <br>
+                <div class="timeline-box">
+                    <input type="range" id="savepointsrange" step="1" list="savepointTickMarks"/>
+                    <datalist id="savepointTickMarks">
+                      <option value="0"></option>
+                      <option value="1"></option>
+                    </datalist>
+
+                    <div>
+                        <button id="now" title="Aktueller Zeitpunkt" class="fa fa-history iconbtnpad iconbtn"></button>
+                        <button title="Zeitpunkt speichern" class="fa fa-save iconbtn iconbtnpad create-savepoint"></button>
+                    </div>
+                </div>
+                <div id="savepointname"></div>
+                <hr>
+                <div class="saveBox hidden">
+                    <span><strong>Projekt</strong><span class="fa fa-plus iconbtn sproject-add"></span> </span>
+                    <div class="save-projects">
+                        <div class="sproject-openbox">
+                            <span>Offenes Projekt:</span>
+                            <span class="sproject-open-project"></span>
+                            <button title="Projekt Speichern" class="fa fa-save iconbtn iconbtnpad sproject-save"></button>
+                            <button title="Projekt Schließen" class="fa fa-times iconbtn iconbtnpad sproject-close"></button>
+                        </div>
+                        <div class="save-projects-box">
+                            <span class="nosavedprojects hidden" >Keine gespeicherten Projekte</span>
+                            <table class="project-table">
+                                <tbody>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <hr class="hr-saveBox hidden">
+                <div class="account-tipp" style="color: #0074d9;margin-bottom: 10px;">
+                    <strong style="display: block;">Tipp:</strong>
+                    <span style="font-size: 13px;">Mit einem kostenlosen Account können mehrere Projekte gespeichert werden.</span><span class="account-add-save account-add" style="margin-left: 3px;display: inline-block;font-size: 13px;text-decoration: underline;">Beantragen</span>
+                </div>
+
+                <div>
+                    <button id="btn-export-data">Daten exportieren</button>
+                    <button id="btn-import-data">Daten importieren</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="hidden" id="help-window">
+            <h2 class="sidebar-header">
+                Hilfe
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <div class="help-list">
+                Mehr Informationen findest du auf der offiziellen <a href="https://docs.lagekarte.info" target='_blank'>Lagekarte Dokumentation</a>
+                <hr>
+                <ul>
+                    <li>Verwende Tastaturkürzel um schneller zu arbeiten: <a href="#" id="shortcut-link">Tastaturkürzel</a></li>
+                    <li>Folgende URL-Parameter stehen zur Verfügung:</li>
+                    <ul>
+                        <li>< center> = lat,lng,zoom (optional)</li>
+                        <a href="/api/assetproxy/?center=47.488847,9.741011?target=https%3A%2F%2Fwww.lagekarte.info">/api/assetproxy/?center=47.488847,9.741011,5?target=https%3A%2F%2Fwww.lagekarte.info</a>
+                        <li>< zoom> = zoom</li>
+                        <a href="/api/assetproxy/?zoom=18?target=https%3A%2F%2Fwww.lagekarte.info">/api/assetproxy/?zoom=18?target=https%3A%2F%2Fwww.lagekarte.info</a>
+                        <li>< s> = Stadt</li>
+                        <a href="/api/assetproxy/?s=Wien?target=https%3A%2F%2Fwww.lagekarte.info">/api/assetproxy/?s=Wien?target=https%3A%2F%2Fwww.lagekarte.info</a>
+                        <li>< map> = Kartenname (Rechts im Kartentab, z.B. topo)</li>
+                        <a href="/api/assetproxy/?map=topo?target=https%3A%2F%2Fwww.lagekarte.info">/api/assetproxy/?map=topo?target=https%3A%2F%2Fwww.lagekarte.info</a>
+                        <li>< einsatz> = lat,lng</li>
+                        <a href="/api/assetproxy/?einsatz=47.488847,9.741011?target=https%3A%2F%2Fwww.lagekarte.info">/api/assetproxy/?einsatz=47.488847,9.741011?target=https%3A%2F%2Fwww.lagekarte.info</a>
+                        <li>< shash> = ID</li>
+                        Geteilter Link eines Projekts. Der Link / die Id kann unter "Speichern & Teilen" erstellt werden.
+                    </ul>
+                </ul>
+            </div>
+        </div>
+
+        <div class="hidden" id="info-window">
+            <h1 class="sidebar-header">
+                Informationen zu der Lagekarte
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h1>
+            <div>
+                <div style="text-align: center;">
+                    <img src="/api/assetproxy/src/img/lagekarte_lang.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Logo" alt="Logo" style="width: 90%;">
+                </div>
+                <br>
+                <p>Dieses Projekt wurde von <a href="https://www.florian-bischof.at/">Florian Bischof</a> (FF Kennelbach / Vorarlberg) realisiert, mit Projektunterstützung von:<br><br>Paul Schriebl (FF Edelstauden / Steiermark)<br>Christoph Feistritzer (FF Spittal / Kärnten)<br>Stefan Hofer (FF Saalfelden / Salzburg)<br>Stefan Vötter (FF Kuchl / Salzburg)<br>und Inspiration vom <a href="http://www.team122.at/">Team122.at</a><br><br>Danke an Samuel Jost (FF Abtei und FF TUGraz) für die Ausarbeitung der Pumpenstandorte (<a target="_blank" href="https://elevation.geocode.at/">Elevation-Service</a>)
+                    <br>
+                    <br>
+                    <a href="#" id="used-plugins">Installierte Plugins</a>
+                </p>
+                <hr>
+                <div class="impressum">
+                    <strong><span>Impressum:</span></strong>
+                    <span>Inhaber und Betreiber der Webseite:</span>
+                    <span>Non-Profit Projekt</span>
+                    <span>Florian Bischof</span>
+                    <span>Kornweg 10</span>
+                    <span>6923 Lauterach</span>
+                    <span id="impressum-mail"></span>
+                    <br>
+                    <span><a href="/api/assetproxy/de/dsgvo.html?target=https%3A%2F%2Fwww.lagekarte.info">Datenschutzerklärung</a></span>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="hidden" id="settings-window">
+            <h2 class="sidebar-header">
+                Einstellungen / Profil
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <div>
+                <div class="login-box">
+                    <form onsubmit='return false'>
+                        <div class="login-table">
+                            <div class="tr">
+                                <label class="tc" for="login-user">Benutzer:</label>
+                                <input class="tc" id="login-user" type="text">
+                            </div>
+                            <div class="tr">
+                                <label class="tc" for="login-pw">Passwort:</label>
+                                <input class="tc" id="login-pw" type="password">
+                            </div>
+                        </div>
+                        <button id="login-submit" class="btn btn-primary">Anmelden</button>
+                        <a href="#" id="pw-forgot">Passwort vergessen?</a>
+                        <br>
+                        <br>
+                        <button id="account-add" class="btn btn-primary">Kostenloser Account beantragen</button>
+                        <a href="/api/assetproxy/login.html?target=https%3A%2F%2Fwww.lagekarte.info" target="_blank" class="btn btn-primary" style="margin: 4px;">Dashboard</a>
+                    </form>
+                </div>
+                <div id="login-container" class="hidden login-container">
+                  <div id="apis-wrapper">
+                    <span class="check-title">Autom. laden</span>
+                    <div id="apis-container"></div>
+                  </div>
+                  <button id="apis-add-btn" class="submit-btn">API hinzufügen / ändern</button>
+                  <hr>
+                  <div class="grid-profil-data hidden">
+                    <div><span>Benutzer:</span></div><div class="profil-data-user"></div>
+                    <div><span>Organisation:</span></div><div class="profil-data-organisation"></div>
+                  </div>
+                  <hr>
+                  <div>
+                      <button id="setstartpoint" class="startpoint larger-btn">Startpunkt festlegen</button>
+                      <span class="startpointspan"></span><i class="fa fa-times startpointdelete hidden"></i>
+                  </div>
+                  <a href="/api/assetproxy/de/login.html?target=https%3A%2F%2Fwww.lagekarte.info" target="_blank"><button class="larger-btn">Dashboard</button></a>
+                  <button id="login-changepw" class="submit-btn changepw">Passwort ändern</button>
+                  <button id="login-logout" class="submit-btn logout">Abmelden</button>
+                </div>
+                <span id="login-error"></span>
+                <span id="login-success"></span>
+                <hr>
+                <div>
+                    <button id="zeichen-verwaltung">Symbol Verwaltung</button>
+                    <br>
+                    <button id="reset-soft">Auf Voreinstellungen zurücksetzen</button>
+                    <br>
+                    <button id="reset-map">Karte zurücksetzen</button>
+                    <br>
+                    <button id="reset-hard">Projekt zurücksetzen</button>
+                    <br>
+                </div>
+            </div>
+        </div>
+
+        <div class="hidden" id="link-window">
+            <h2 class="sidebar-header">
+                Links
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h2>
+            <div>
+                <a target="_blank" href="https://www.team122.at/" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/team122_logo_quadrat.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="team122.at Logo"/>
+                    </div><span>team122.at</span>
+                </a>
+                <a target="_blank" href="https://feuerwehreinsatz.at/app/" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/feuerwehreinsatz.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Feuerwehreinsatz.info Logo"/>
+                    </div><span>Feuerwehreinsatz.info</span>
+                </a>
+                <a target="_blank" href="https://objektdaten.feuerwehreinsatz.at/" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/odb.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Objektdatenbank.at Logo"/>
+                    </div><span>Objektdatenbank</span>
+                </a>
+                <a target="_blank" href="http://www.aufzugdatenbank.at/" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/aufzug.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Aufzugsdatenbank.at Logo"/>
+                    </div><span>Aufzugsdatenbank</span>
+                </a>
+                <a target="_blank" href="http://www.ericards.net/psp/ericards.psp_search?p_lang=3" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/warntafel.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Gefahrgut-Datenbank Logo"/>
+                    </div><span>Gefahrgut-Datenbank</span>
+                </a>
+                <a target="_blank" href="http://www.thw-hamburg-nord.de/sandsackberechnung/index.htm" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/sandsackberechnung.svg?target=https%3A%2F%2Fwww.lagekarte.info" alt="Sandsackberechnung Logo"/>
+                    </div><span>Sandsackberechnung</span>
+                </a>
+                <a target="_blank" href="https://www.wasserkarte.info" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/wasserkarte_logo.jpg?target=https%3A%2F%2Fwww.lagekarte.info" alt="Wasserkarte.info Logo"/>
+                    </div><span>Wasserkarte.info</span>
+                </a>
+                <a target="_blank" href="https://www.fahrzeugbergung.at/" class="link-box">
+                    <div>
+                        <img src="/api/assetproxy/src/img/app_logos/fahrzeugbergung_logo.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="Fahrzeugbergung.at Logo"/>
+                    </div><span>Fahrzeugbergung.at</span>
+                </a>
+                <a target="_blank" href="https://definetzwerk.at/" class="link-box">
+                  <div>
+                    <img src="/api/assetproxy/src/img/app_logos/definetzwerk_logo.jpg?target=https%3A%2F%2Fwww.lagekarte.info" alt="Definetzwerk.at Logo"/>
+                  </div><span>Definetzwerk.at</span>
+                </a>
+                <a target="_blank" href="https://opensensemap.org/" class="link-box">
+                  <div>
+                    <img src="/api/assetproxy/src/img/app_logos/opensensemap.svg?target=https%3A%2F%2Fwww.lagekarte.info" alt="OpenSenseMap.at Logo"/>
+                  </div><span>OpenSenseMap.org</span>
+                </a>
+                <a target="_blank" href="https://pegelalarm.at/" class="link-box">
+                  <div>
+                    <img src="/api/assetproxy/src/img/app_logos/pegelalarm_logo.png?target=https%3A%2F%2Fwww.lagekarte.info" alt="PegelAlarm.at Logo"/>
+                  </div><span>PegelAlarm.at</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="hidden" id="message-window">
+            <h1 class="sidebar-header">
+                Meldungen
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h1>
+            <div id="msgbox">
+                <div>
+                    <div id="msgbox-add-div">
+                        <div style="display: inline;position: relative;">
+                          <input id="msgbox-input" type="text" placeholder="Meldungen" />
+                          <i class="msgbox-date-picker fas fa-calendar-alt" style="right: 16px;position: absolute;top: 4px;color: #646464;font-size: 14px;cursor:pointer"></i>
+                        </div>
+                        <button id="msgbox-send">
+                            Senden
+                        </button>
+                        <span id="msgbox-download"><i class="fas fa-file-download"></i></span>
+                        <button id="btn-delete-msgbox">Löschen</button>
+                        <div class="msgbox-global">
+                            <input type="checkbox" id="input-global-msgbox" checked />
+                            <label for="input-global-msgbox"> Mit anderen teilen / speichern</label>
+                        </div>
+                        </span>
+                      <hr>
+                    </div>
+                    <div id="msgbox-wrapper">
+                        <div class="msgbox-table-header">
+                            <div>
+                                <span>Zeitstempel</span>
+                                <span>Meldungen</span>
+                            </div>
+                        </div>
+                        <div class="msgbox-table">
+                        </div>
+                    </div>
+                </div>
+                <div>
+                  <h2 class="sidebar-header" style="margin-top: 15px;position: relative;">
+                    Notizen
+                    <span class="sidebar-close"></span>
+                  </h2>
+                  <div id="container-notes">
+                    <label for="notes-on-map">Notizen auf der Karte anzeigen:</label>
+                    <input type="checkbox" id="notes-on-map" />
+                    <div id="notes-textarea"></div>
+                  </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hidden" id="donate-window">
+            <h1 class="sidebar-header">
+                Unterstütze das Projekt
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h1>
+            <div>
+                <div style="text-align: center;">
+                    <img src="/api/assetproxy/src/img/lagekarte_lang.png?target=https%3A%2F%2Fwww.lagekarte.info" title="Logo" alt="Logo" style="width: 70%;">
+                </div>
+                <p>
+                  Lagekarte.info ist ein Herzensprojekt, das ich seit vielen Jahren in meiner Freizeit entwickle und betreue. Die Plattform wächst ständig weiter, um Einsatzkräfte und Organisationen bestmöglich zu unterstützen. Wenn dir meine Arbeit gefällt und du mich bei der Weiterentwicklung unterstützen möchtest, freue ich mich über einen Beitrag.
+                </p>
+                <br>
+                <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="lagekarte" data-color="#0074d9" data-emoji=""  data-font="Lato" data-text="Unterstütze das Projekt" data-outline-color="#000000" data-font-color="#ffffff" data-coffee-color="#FFDD00" ></script>
+                <br>
+                <br>
+                <span>Deaktiviere die Meldung "Unterstütze Lagekarte.info" mittels dem Code aus der Antwort nach der Überweisung:</span>
+                <input id="donation-msg-disable-code"><button id="donation-msg-disable-btn">OK</button>
+            </div>
+        </div>
+
+        <div class="hidden" id="version-window">
+            <h1 class="sidebar-header">
+                Version V5.17 (06.09.2026)
+                <span class="sidebar-close"><i class="fa fa-caret-left"></i></span>
+            </h1>
+            <div>
+              <span>Neu in dieser Version:</span>
+              <ul class="list">
+                <ul class="list">
+                  <li>Unterstützen Button hinzugefügt: <a href='https://buymeacoffee.com/lagekarte' target='_blank'>www.buymeacoffee.com/lagekarte</a></li>
+                  <li>Einstellungen der Symbolverwaltung werden jetzt auf der Datenbank gespeichert</li>
+                  <li>Symbolverwaltung kann auf die ganze Organisation angewendet werden</li>
+                  <li>Objektdatenbank und Wasserkarte API-Tokens können jetzt auf die ganze Organisation angewendet werden</li>
+                  <li>Fehler beim Ausblenden von zu vielen Symbolen in der Symbolverwaltung behoben</li>
+                  <li>Fehler beim Laden der Voyager-Karte behoben</li>
+                  <li>Fehler beim Laden von OSM-Hydranten behoben</li>
+                  <li>ODB und Wasserkarte Laden-Buttons werden nur angezeigt, wenn auch ein Token verwaltet ist</li>
+                </ul>
+                <hr><span>Version 5.16 (25.06.2026)</span>
+                <ul class="list">
+                  <li>Zeichenbibliotheken können wieder ausgeblendet werden</li>
+                </ul>
+                <hr><span>Version 5.15 (18.06.2026)</span>
+                <ul class="list">
+                  <li><strong>Taktische Zeichen ÖBFV wurden erweitert - Danke Michael Gombotz</strong></li>
+                  <li>Rechtschreibfehler behoben</li>
+                  <li>Marker-Labels können jetzt wieder entfernt werden</li>
+                  <li>Polygon-Labels werden in der eigenen Karte beim Zoomen wieder richtig dargestellt</li>
+                  <li>Fehler beim Duplizieren von gesperrten Objekten behoben</li>
+                  <li>Pfeilspitzenfarbe kann nach dem Laden aus der Datenbank wieder umgefärbt werden</li>
+                  <li>Laden von Daten per URL alle X Minuten wird jetzt beim Projektwechsel gestoppt</li>
+                  <li>Fehler beim Fokussieren auf die Wasserkarte-Marker behoben</li>
+                  <li>Fehler beim Hinzufügen von Layern zur Gruppe per Lasso behoben</li>
+                  <li>Wasserkarte-Marker können nicht mehr per Lasso ausgewählt werden</li>
+                  <li>Fehler beim Schneiden von Polygonen und Linien behoben</li>
+                  <li>Hintergrundfarbe von Marker-Labels wird jetzt auch beim Duplizieren übernommen</li>
+                  <li>Fehler bei der Zeichensuche mit Sonderzeichen behoben</li>
+                  <li>Fehler beim Importieren von verschachtelten Daten behoben</li>
+                </ul>
+                <hr><span>Version 5.14 (12.04.2026)</span>
+                <ul class="list">
+                  <li>Ausgeblendetes Label in Polygon wird nicht mehr angezeigt, wenn Tab gewechselt wird</li>
+                  <li>Fehler beim Laden von OSM Tiles behoben</li>
+                  <li>Beim GPX Export werden jetzt die Metadaten (Name, Beschreibung) mit exportiert</li>
+                </ul>
+                <hr><span>Version 5.13 (31.07.2025)</span>
+                <ul class="list">
+                  <li>Duplizieren von Kreisen wird die Hilfslinie jetzt richtig eingefärbt</li>
+                  <li>Fehler beim Auflösen von Request URLs ohne Proxy behoben</li>
+                  <li>Fehler beim Konvertieren zu Distanzlinien über das Contextmenü behoben</li>
+                  <li>Ein Layer kann nicht mehr zu einer Objektdatenbank Gruppe hinzugefügt werden</li>
+                  <li>Es gab einen Fehler beim Laden von Symbolen, wenn die Gruppe ausgeblendet war</li>
+                </ul>
+                <hr><span>Version 5.12 (22.07.2025)</span>
+                <ul class="list">
+                  <li><strong>Neue Funktion 'Aktueller Standort' in der rechten Toolbar hinzugefügt, um den aktuellen Standort auf der Karte anzuzeigen</strong></li>
+                  <li><strong>Beim Drucken kann jetzt auch 'Exakte Auswahl' ausgewählt werden, um nur die ausgewählte Fläche zu drucken</strong></li>
+                  <li>Zur Zeitleiste wurden Markierungen hinzugefügt und der Zeitpunkt wird erst nach dem verschieben gespeichert</li>
+                  <li>Fehler beim editieren von gespeicherten Kreisen behoben (Radius, Hilfslinie)</li>
+                  <li>Fehler beim schneiden von gespeichertem Polygonen behoben</li>
+                  <li>Vertex Marker werden jetzt immer über anderen Objekten angezeigt</li>
+                  <li>Beim bearbeiten von Pfeilen wird die Pfeilspitze jetzt mit bewegt</li>
+                  <li>Fehler beim bearbeiten und der History von Gefahrgutkreisen behoben</li>
+                  <li>Speichern von der Relaisleitung angepasst und kann nach einem Import nicht mehr bearbeitet werden</li>
+                  <li>Doppelklick auf History Controls zoomt nicht mehr auf der Karte</li>
+                  <li>Die History hat jetzt keine zwei leeren Anfangseinträge mehr</li>
+                  <li>Objektdatenbank Objekte können nicht mehr bearbeitet werden und werden nicht mehr in der History gespeichert.</li>
+                  <li>Die Größe von Objektdatenbank Marker wird jetzt auch mit dem Dynamischen Zoom verändert.</li>
+                  <li>Auf alle Objekte zoomen funktioniert jetzt auch für Marker</li>
+                  <li>Die Popup-Bilder werden wieder richtig geladen</li>
+                  <li>Duplizieren von Objekten wird jetzt in der History gespeichert</li>
+                  <li>Nach dem Passwort zurücksetzen, muss der User ein neues Passwort setzen</li>
+                </ul>
+                <hr><span>Version 5.11 (19.06.2025)</span>
+                <ul class="list">
+                  <li>Es können jetzt mehrere API-Tokens von Objektdatenbank und Wasserkarte.info verwaltet werden</li>
+                  <li>Neue Symbole wurden hinzugefügt: Abwasser, Drohne, Drohnenlandeplatz, Kläranlage, Schnelleinsatzzelt, Stromanschluss, Stromoberleitung, Toiletten, Trinkwasser, Wasseraufbereitung, Wasserleitung</li>
+                  <li>Beim laden von Projekten, wurde der Titel von Icons nicht angezeigt</li>
+                  <li>Beim erstellen eines TextLayers wird der Fokus auf das Eingabefeld gesetzt</li>
+                  <li>Beim laden von Projekten, wurde die Gruppenzuweisung von Text-Layern nicht übernommen</li>
+                  <li>Daten können jetzt auch aus dem Intranet (Lokal) geladen werden</li>
+                  <li>Die Taktischen Zeichen von Jonas Koeritz wurden teilweise angepasst</li>
+                  <li>Die Validierung von neuen Benutzernamen wurde angepasst.</li>
+                </ul>
+                <hr><span>Version 5.10 (23.02.2025)</span>
+                <ul class="list">
+                  <li>Mehrere kleine Fehler behoben: DistanceLine, DistanceCircle, Fit-All Control, Pumpenberechnung History, Messen-Layer löschen, Unbekannter Status, Dialog 'Automatisch laden' nur wenn Projekt existiert, Standard-Marker Icon bei hochauflösenden Bildschirmen</li>
+                  <li>Drucken auf hochauflösenden Bildschirmen gefixt</li>
+                  <li>Hilfslinie beim Rotieren gefixt</li>
+                  <li>OneDrive Link gefixt</li>
+                  <li>Labels können jetzt wieder gelöscht werden</li>
+                  <li>Ausgeblendete Gruppen werden jetzt auch exportiert und in der History berücksichtigt</li>
+                  <li>OSM Hydranten Layer - Löschwasserentnahmestellen</li>
+                  <li>Neue Funktion 'Route'</li>
+                  <li>Pumpenberechnung: Typ (Zu Fuß, Fahrrad, Auto) auswählbar</li>
+                  <li>Verkehrszeichen Fahrverbot Höhe & Breite hinzugefügt</li>
+                  <li>Neue Funktion 'Raster'</li>
+                  <li>Sensibledaten werden beim Importieren von ODB Dateien jetzt auch angezeigt</li>
+                  <li>Um einen 'Präsentationsmodus' zu aktivieren, können die URL Parameter hidecontrols=1, fitAllLayers=1, alwaysLoadProject=1, showwelcome=false verwendet werden.</li>
+                </ul>
+                <hr><span>Version 5.9 (17.11.2024)</span>
+                <ul class="list">
+                  <li>Die URL von Basemap.at wurde angepasst</li>
+                  <li>Die Notizen können wieder eingegeben werden</li>
+                  <li>In der Bild hinzufügen kann wieder ein Bild ausgewählt werden</li>
+                  <li>Das Registrierungsformular versendet direkt aus dem Formular heraus eine E-Mail. Der Organisationstyp muss jetzt auch ausgewählt werden.</li>
+                </ul>
+                <hr><span>Version 5.8 (05.11.2024)</span>
+                <ul class="list">
+                  <li>Eigene Karte / Bild Einfügen wurde optimiert und auf 5MB begrenzt</li>
+                  <li>Fehler vom Maßstab auf der Eigenen Karte beim Drucken behoben</li>
+                  <li>Alle Gruppen ein-/ausblenden Icon fix</li>
+                  <li>Rotieren von einem Kreis, erzeugt kein Fehler mehr</li>
+                  <li>Invalider SHASH erzeugt keinen Fehler mehr</li>
+                  <li>Pfeile können nicht mehr geschnitten werden</li>
+                  <li>Funktion Fluchtline wurde verbessert</li>
+                  <li>Wenn die Option 'Weiterzeichnen' deaktiviert wurde, konnte keine Pumpenberechnung mehr durchgeführt werden</li>
+                </ul>
+                <hr><span>Version 5.7 (13.10.2024)</span>
+                <ul class="list">
+                  <li>Die Sicherheitszeichen werden jetzt wieder mit der Richtigen Größe dargestellt</li>
+                  <li>Beim bearbeiten von einem Label von einem Symbol, wird die Farbe nicht mehr als Weiß übernommen</li>
+                  <li>Polizeifahrzeuge wurden hinzugefügt</li>
+                  <li>Bundesheersymbole für AT hinzugefügt (müssen aktiviert werden)</li>
+                  <li>Symbolbibliothek von <a href='https://github.com/jonas-koeritz/Taktische-Zeichen'>Jonas Koeritz</a> hinzugefügt</li>
+                  <li>Das Notizfeld auf der Karte vergrößert sich jetzt automatisch und kann auch manuell auf eine Größe fixiert werden</li>
+                  <li>Beim Gefahrgutkreis können jetzt die Abstände geändert werden</li>
+                  <li>Name und Uhrzeit/Datum der Einträge in der Zeitleiste können jetzt bearbeitet werden</li>
+                  <li>Im Such-Dialog kann das Symbol geändert werden und permanent platziert werden</li>
+                </ul>
+                <hr><span>Version 5.6 (20.07.2024)</span>
+                <ul class="list">
+                  <li>Der Text von einem Textmarker kann jetzt formatiert werden</li>
+                  <li>In dem Tab Meldungen wurde ein Notiz Feld hinzugefügt, welches auch auf der Karte angezeigt werden kann</li>
+                  <li>Verkehrszeichensymbole wurden hinzugefügt</li>
+                </ul>
+                <hr><span>Version 5.5 (23.06.2024)</span>
+                <ul class="list">
+                  <li>Fehler beim kopieren eines Projekts über einen Share-Link gefixt</li>
+                  <li>Durch einen Fehler, konnte kein Label für Kreise angezeigt werden</li>
+                  <li>TALIS Funktion funktioniert im Readonly Modus wieder</li>
+                </ul>
+                <hr><span>Version 5.4 (17.06.2024)</span>
+                <ul class="list">
+                  <li>Fehler mit älteren Safari Browsern behoben</li>
+                  <li>Fehler beim bearbeiten von TALIS Polygonen behoben</li>
+                  <li>Fehler von Hilfslinien beim rotieren von Markern behoben</li>
+                  <li>Wenn versucht wird, ein Kreis zu rotieren, wird kein Fehler mehr geworfen</li>
+                  <li>Fehler mit Distanz-Kreisen beim verwenden von "Alle Objekte auf Karte anzeigen" behoben</li>
+                </ul>
+                <hr><span>Version 5.3 (09.06.2024)</span>
+                <ul class="list">
+                  <li>Probleme beim einfügen von Bildern behoben</li>
+                  <li>Verbesserte API Fehler Behandlung im Hintergrund</li>
+                  <li>Checkbox 'Automatisches laden' von APIs funktioniert wieder richtig</li>
+                  <li>Fehler beim ausblenden der zweiten Karte gefixt</li>
+                  <li>Laden Bildern von OneDrive funktioniert wieder</li>
+                  <li>Der Property-Dialog beim Importieren von Daten wird nur noch angezeigt, wenn auch was ausgewählt werden kann</li>
+                  <li>Es können jetzt auch Daten / Bilder aus dem Intranet geladen werden</li>
+                  <li>Im Read-Only Modus wird der Funktionen-Tab mit ausgewählten Tools wieder angezeigt</li>
+                </ul>
+                <hr><span>Version 5.2 (15.05.2024)</span>
+                <ul class="list">
+                  <li>Suche funktioniert jetzt auch wieder mit Koordinaten</li>
+                  <li>Fix beim alle Gruppen ein- / ausblenden</li>
+                  <li>Geteiltes Projekt kann jetzt wieder geladen werden</li>
+                  <li>Distanz-Kreis Einstellungs-Oberfläche angepasst</li>
+                  <li>Ein eingefügtes Bild erzeugte manchmal Fehler auf Apple Geräten</li>
+                  <li>Fehler mit Mehrpunkt-Kreise gefixt</li>
+                  <li>Fehler wenn die letzte Meldung gelöscht wurde gefixt</li>
+                  <li>Fehler beim entfernen von der generierten Pumpenleitung gefixt</li>
+                  <li>User erstellen gefixt</li>
+                  <li>Beim anzeigen / erstellen von Zeitpunkten, gab es manchmal Fehler</li>
+                  <li>Fehler beim importieren von Daten behoben</li>
+                  <li>Labels werden jetzt auf allen Zoom-Stufen mit dem Objekt entfernt</li>
+                  <li>Fehler mit dem Contextmenü nach dem Duplizieren behoben</li>
+                  <li>Gruppe kann jetzt auch von Objekt entfernt werden, wenn nur eine Gruppe existiert</li>
+                </ul>
+                <hr><span>Version 5.1 (05.05.2024)</span>
+                <ul class="list">
+                  <li>Die Taktischen Zeichen aus dem Schweizer Bevölkerungsschutz (BABS) wurden hinzugefügt</li>
+                  <li>Die E-Mail Adresse wurde auf help@lagekarte.info geändert</li>
+                  <li>Dashboard / Userverwaltung kann über einen Button in den Einstellungen aufgerufen werden</li>
+                  <li>Account Beantragungsformular wurde abgeändert</li>
+                  <li>Im "Layer" Tab können alle Gruppen Ein- bzw. Ausgeblendet werden</li>
+                  <li>Beim Distanz-Kreis kann die Position des Markers ausgewählt werden</li>
+                  <li>In den Einstellungen wird jetzt auch der angemeldete User und die Organisation angezeigt</li>
+                  <li>Bei geteilten Projekten wird der Projektname und der Erstellungsuser angezeigt</li>
+                  <li>Meldungsfunktionen wurden überarbeitet. Es wird jetzt das Datum mit angezeigt und kann bearbeitet werden und die Meldungsmarker können verschoben werden</li>
+                  <li>Der Read-Only Modus bei geteilten Projekten wurde überarbeitet. Grundlegende Funktionen stehen wieder zur Verfügung.</li>
+                  <li>Fehler mit Karte an alle Objekte anpassen wurde behoben</li>
+                  <li>Beim neu erstellen eines Layers kann dieser wieder direkt einer Gruppe hinzugefügt werden</li>
+                  <li>Fehler mit der Druckfunktion auf Mobilen Geräten wurde behoben</li>
+                  <li>Fehler beim Drucken von Kreisen wurde behoben</li>
+                </ul>
+                <hr><span>Version 5 (03.03.2024)</span>
+                <ul class="list">
+                  <li>Die Symbole HLF1, HLF2, HLF3, HLF4, Hydrant und die Symbole aus der ÖRK Großeinsatzmanagement Rahmenvorschrift wurden hinzugefügt</li>
+                  <li>Beim Öffnen eines geteilten Projektes, wird gefragt ob Updates gar nicht oder automatisch neu geladen werden sollen oder ob jedes Mal nachgefragt werden soll</li>
+                  <li>Standardmäßig werden geteilte Projekte jetzt im Lese-Modus geöffnet. Es werden dadurch keine Bearbeitungstools angezeigt. In den Projekteinstellungen können die Bearbeitungstools aktiviert werden, es kann aber immer noch nicht gemeinsamen an einem Projekt gearbeitet werden.</li>
+                  <li>In der Mannschaftsliste wird jetzt die Gesamt Anzahl an Fahrzeugen und der Mannschaft angezeigt und es können die Fahrzeuge zusammengefasst angezeigt werden</li>
+                  <li>Der Overlay OSM-Hydranten wurde hinzugefügt. Es werden Hydranten basierend auf den Daten von OpenStreetMap angezeigt.</li>
+                  <li>Beim verschieben der Zeitleiste können nicht mehr die Undo & Redo Funktionen verwendet werden.</li>
+                  <li>Beim Rotieren hatte manchmal die Abbrechen Funktionen nicht richtig funktioniert</li>
+                  <li>Die Druckerkarte ist nicht mehr Verfügbar und wurde daher entfernt.</li>
+                </ul>
+                <hr><span>Version 4.9 (16.09.2023)</span>
+                <ul class="list">
+                  <li>Dynamische Verkleinerung funktioniert jetzt auch bei Text</li>
+                  <li>Option für basis Zoom bei dynamische Verkleinerung hinzugefügt</li>
+                  <li>Nach dem laden eines Projekts, konnte der Gefahrgutkreis nicht mehr entfernt werden</li>
+                  <li>Beim bearbeiten der Objektinfos wird der Fehler "Ungültige URL" nicht mehr angezeigt</li>
+                </ul>
+                <hr><span>Version 4.8 (12.09.2023)</span>
+                <ul class="list">
+                  <li>Symbole können jetzt in der <a href="https://docs.lagekarte.info/#/sidebar/settings?id=projekt-einstellungen">Symbolverwaltung</a> größer / kleiner gemacht werden und dynamisch mit dem Zoom verkleinert werden</li>
+                  <li>Fehlende Bilddateien beim Daten import wurden hinzugefügt</li>
+                  <li>In manchen fällen blieb Löschen / Bearbeiten aktiv obwohl ein anderer Modus aktiviert wurde</li>
+                  <li>Manche Projekte konnten nach dem letzten Update nicht mehr geladen werden</li>
+                  <li>Externe Projekte werden jetzt per Link direkt geladen</li>
+                </ul>
+                <hr><span>Version 4.7 (15.08.2023)</span>
+                <ul class="list">
+                  <li>Zum teilen eines Projekts steht jetzt ein QR-Code in den Projekteinstellungen zur Verfügung</li>
+                  <li>WMS-Layer</li>
+                  <ul class="list">
+                    <li>Anbieter-Liste geupdated</li>
+                    <li>Können jetzt gelöscht werden</li>
+                    <li>Werden jetzt auch deaktiviert gespeichert</li>
+                    <li>Das laden von WMS-Layern wurde verbessert</li>
+                  </ul>
+                  <li>Daten importieren</li>
+                  <ul class="list">
+                    <li>Symbole können ausgewählt werden</li>
+                    <li>Eigenschaften können mit dem Label / Bezeichnung verknüpft werden</li>
+                    <li>Es können GeoTIFF Dateien importiert werden</li>
+                  </ul>
+                  <li>Im Tab 'Funktionen' steht die Funktion 'Bildmarker' zur Verfügung, welches das Positionieren eines Bildes anhand der hinterlegten GPS-Position ermöglicht</li>
+                  <li>In den Objektinfos kann dem Layer ein Bild als Popup zugewiesen werden</li>
+                  <li>ÖRK Symbole hinzugefügt</li>
+                  <li>Symbol Tippfehler ausgebessert</li>
+                  <li>Bugfix Fluchtlinie</li>
+                </ul>
+                <hr><span>Version 4.6 (10.05.2023)</span>
+                <ul class="list">
+                  <li>Neues Fahrzeug-Icon (PSNV-E)</li>
+                  <li>Es wurde die Funktion Fluchtlinie hinzugefügt: <a href='https://docs.lagekarte.info/#/sidebar/funktionen?id=fluchtlinie'>Doku</a></li>
+                  <li>Gesperrte Objekte werden jetzt gesperrt exportiert und gesperrt importiert</li>
+                  <li>Fix: Beim importieren eines Projekts, verschwanden Flächen manchmal</li>
+                  <li>Fix: Beim erstellen eines Text-Layers, wird der Text der ausgewählten Gruppe hinzugefügt</li>
+                  <li>Fix: Beim laden eines Projekts, werden die bestehenden Gruppen entfernt und die neuen geladen</li>
+                  <li>Fix: Labels werden beim ausblenden von Symbolen auch mit ausgeblendet</li>
+                </ul>
+                <hr><span>Version 4.5 (29.03.2023)</span>
+                  <ul class="list">
+                  <li>Neue Fahrzeug-Icons (AKF, PTF, NFS)</li>
+                  <li>Fix: Beim zeichnen von Objekten über die Farbfelder, verschwanden die Objekte dann manchmal</li>
+                </ul>
+                <hr><span>Version 4.4 (23.03.2023)</span>
+                <ul class="list">
+                  <li>Dokumentation erstellt: <a href='https://docs.lagekarte.info'>https://docs.lagekarte.info</a></li>
+                  <li>Das Icon zum Weiterzeichnen wurde falsch dargestellt</li>
+                  <li>TALIS zeichnen geht nun wieder</li>
+                  <li>GeoDaten Kärnten Name angepasst</li>
+                  <li>WMS getCapabilities import klappt jetzt auch mit Sonderzeichen</li>
+                  <li>Wikimedia Karte wurde entfernt</li>
+                  <li>Bei der Basemap wurde die Info (AT) ergänzt</li>
+                  <li>Die Ausrichtung beim Drucken wurde auf "Hochformat" / "Querformat" geändert.</li>
+                  <li>Link zu i122.at entfernt</li>
+                </ul>
+                <hr><span>Version 4.3 (03.02.2023)</span>
+                <ul class="list">
+                  <li>Fix Polyline bearbeiten</li>
+                </ul>
+                <hr>
+                <span>Version 4.2 (01.12.2022)</span>
+                <ul class="list">
+                  <li>Suche für Fahrzeuge wurde gefixt.</li>
+                  <li>API-Buttons wurden direkt nach dem Anmelden nicht angezeigt.</li>
+                </ul>
+                <hr>
+                <span>Version 4.1 (23.11.2022)</span>
+                <ul class="list">
+                  <li>Im Tab "Karten" wurden folgende Overlays hinzugefügt:<br><ul class='list'><li><strong><a href='https://pegelalarm.at/'>PegelAlarm</a></strong> - Pegelstände aus der ganzen Welt</li><li><strong><a href='https://definetzwerk.at/'>Definetzwerk</a></strong> - Defibrilatoren aus Österreich</li><li><strong><a href='https://opensensemap.org/'>OpenSenseMap</a></strong> - Sensordaten von öffentlichen Stationen</li></ul></li>
+                  <li>Maßstab & Datum können mit gedruckt werden</li>
+                  <li>Bug beim Druckbereich auswählen wurde gefixt</li>
+                  <li>Beim Laden von Objekten wurde die Mannschaftsanzahl nicht übernommen</li>
+                </ul>
+                <hr>
+                <span>Version 4.0 (01.10.2022)</span>
+                <ul class="list">
+                    <li>Durch einen größeren Umbau, ist es jetzt möglich die Sprache auf Englisch zu wechseln.</li>
+                </ul>
+                <hr>
+                <span>Version 3.2 (07.09.2022)</span>
+                <ul class="list">
+                  <li>Objektinfos (Rechts-Klick auf Layer):</li>
+                  <ul class="list">
+                    <li>Bezeichnung</li>
+                    <li>Label (erscheint auf der Karte)</li>
+                      <ul class="list">
+                          <li>Farbe</li>
+                          <li>Textgröße</li>
+                      </ul>
+                    <li>Status (ändert die Farbe je nach Status)</li>
+                    <li>Mannschaft</li>
+                    <li>Zusätzliche Informationen</li>
+                    <li>Layer als GeoJSON, GPX oder KML exportieren</li>
+                  </ul>
+                  <li>Bei Text-Layern kann jetzt auch die Größe und Farbe verändert werden</li>
+                    <li>Messpolygon wird jetzt neuberechnet beim bearbeiten</li>
+                    <li>Bei der Suche wird jetzt die Quelle mitangezeigt</li>
+                    <li>Beim WMS GetCapabilities wurden Verbesserungen gemacht</li>
+                    <li>Export / Import komplett überarbeitet</li>
+                    <ul class="list">
+                        <li>Das ganze Projekt kann jetzt als Typ Lagekarte (Standard), GeoJSON, GPX und KML heruntergeladen werden.</li>
+                        <li>Einzelne Layer können über die Objektinfos (Rechts-Klick auf Layer) als GeoJSON, GPX oder KML exportiert werden.</li>
+                        <li>Import von Layern vom Typ GeoJSON, GPX oder KML als Datei, Text oder Link.</li>
+                        <li>Beim Import von Layern über einen Link, kann auch eine Neuladen-Zeit eingestellt werden. Z.B. alle 5 Minuten neu laden.</li>
+                    </ul>
+                    <li>Die <a href="https://hydranten.ffnd.at">Hydrantenkarte-API</a> kann jetzt verwendet werden</li>
+                    <li>API Handhabung wurde im Einstellugnen-Tab überarbeitet</li>
+                  <li>Beim Hovern von Symbolen wird der Symbolename angezeigt</li>
+                  <li>Startpunkt auswahl kann jetzt abgebrochen werden</li>
+                  <li>Der Zeichen-Tab kann jetzt wieder über den "Zuklapp-Pfeil" Rechts geschlossen werden</li>
+                  <li>Drucken Button wird zurückgesetzt beim abbrechen</li>
+                  <li>Standortsuche Button wurde das Design leicht angepasst</li>
+                  <li>Lasso Auswahl bleibt bestehen</li>
+                  <li>Mannschaftsliste funktioniert jetzt mit allen Layern</li>
+                </ul>
+                <hr>
+                <span>Version 3.1 (23.06.2022)</span>
+                <ul class="list">
+                    <li>Fix beim laden von WMS GetCapabilities</li>
+                </ul>
+                <hr>
+                <span>Version 3 (10.04.2022):</span>
+                <ul class="list">
+                  <li>Große Hintergrund & Datenbank anpassungen. Dabei wurden die Funktionen "Fahrzeuge" & "Objekte" entfernt, welche in die "Vorlagen" migriert wurden.</li>
+                  <li>Tokens (ODB & Wasserkarte) können jetzt auch gelöscht werden.</li>
+                  <li>Die Admin Seite (<a href="/api/assetproxy/login.html?target=https%3A%2F%2Fwww.lagekarte.info">login.html</a>) wurde überarbeitet.</li>
+                </ul>
+                <hr>
+                <span>Version 2.4 (13.12.2021):</span>
+                <ul class="list">
+                    <li>Lazy Loading wurde eingebaut. Somit ladet die Seite beim starten um bis zu 70% schneller. Bilder / Symbole werden nachträglich geladen</li>
+                    <li>Eigene Karten / Overlay Tiles können jetzt bearbeiten werden, sowie die Transparenz und Attribution verwaltet werden</li>
+                    <li>Druckfunktionen haben nicht mehr wie erwartet funktioniert</li>
+                </ul>
+                <hr>
+                <span> Version 2.3.2 (21.10.2021):</span>
+                <ul class="list">
+                    <li>Es können eigene Karten / Overlay Tiles hinzugefügt werden und auf dem Account gespeichert werden</li>
+                    <li>Wenn JavaScript deaktiviert ist, wird eine Meldung angezeigt</li>
+                    <li>Fehler beim bewegen von Objekten + Contextmenü auf Touch-Geräten behoben</li>
+                    <li>Fehler beim speichern von Schlauchleitungen behoben</li>
+                    <li>Leerzeichen werden jetzt bei Wasserkarten.info-Tokens entfernt</li>
+                </ul>
+                <hr>
+                <span>Version 2.3.1 (07.10.2021):</span>
+                <ul class="list">
+                    <li>Anpassungen für Mobile Geräte: Bewegen von Objekten, Contextmenü</li>
+                </ul>
+                <hr>
+                <span>Version 2.3 (19.09.2021):</span>
+                <ul class="list">
+                    <li>Openstreetmap als Grundkarte</li>
+                    <li>Mapbox Karten "Streets" & "Grey" wurden aufgrund von Lizenzkosten entfernt</li>
+                    <li>Funktionen-Tab hinzugefügt:</li>
+                    <ul class="list">
+                        <li style="list-style: circle;">Relais Leitung</li>
+                        <li style="list-style: circle;">Bild einfügen | Eigene Karte</li>
+                        <li style="list-style: circle;">TALIS | MAR</li>
+                        <li style="list-style: circle;">Tankpendelverkehr</li>
+                        <li style="list-style: circle;">Suche | Koordinaten konverter</li>
+                        <li style="list-style: circle;">Gefahrgutzonen</li>
+                        <li style="list-style: circle;">Fahrzeugliste</li>
+                        <li style="list-style: circle;">WMS Layer</li>
+                    </ul>
+                </ul>
+                <hr>
+                <span>Version 2.2 (19.07.2021):</span>
+                <ul class="list">
+                    <li>Bugfixes:</li>
+                    <ul class="list">
+                        <li style="list-style: circle;">Beim bewegen von Fahrzeugen, werden jetzt auch die Namen mit bewegt</li>
+                        <li style="list-style: circle;">Messen-Tool: bekommt jetzt die richtige Farbe und lässt sich jetzt auch ausblenden</li>
+                        <li style="list-style: circle;">Auto-Speichern / Shared-Projekt laden funktioniert wieder</li>
+                    </ul>
+                    <li><a href="https://www.wasserkarte.info">Wasserkarte.info</a> API eingebaut. Kann unter Einstellungen zu dem eigenen Account hinzugefügt werden.</li>
+                </ul>
+                <hr>
+                <span>Version 2.1 (24.05.2021):</span>
+                <ul class="list">
+                    <li>Drucken:</li>
+                    <ul class="list">
+                        <li style="list-style: circle;">Es können jetzt verschiedenste Parameter eingestellt werden z.B. Papierformat</li>
+                        <li style="list-style: circle;">Mit Shift + Klick auf den Drucken Button, aktiviert man "QuickPrint", es werden die Einstellungen vom letzten druck übernommen</li>
+                    </ul>
+                    <li>Drehen wurde in den Zeichen "Tab" eingefügt und es wird jetzt eine andere Drehen-Logik verwendet</li>
+                    <li>Dreieck entfernt</li>
+                    <li>Pumpenberechnung</li>
+                    <ul class="list">
+                        <li style="list-style: circle;">Shortcut: (Ä)</li>
+                        <li style="list-style: circle;">Es wird jetzt die Meereshöhe der Pumpenstandorte angezeigt</li>
+                    </ul>
+                    <li>Neue Symbole (LAST Fahrzeug, Windrichtung, Lotse, Sperre, Allgemeine Zeichen / Formen, Hinweismarker) </li>
+                </ul>
+                <hr>
+                <span>Version 2.0:</span>
+                <ul class="list">
+                    <li>Taktische Zeichen Bevölkerungsschutz (DE) eingefügt</li>
+                    <li>Zeichenverwaltung hinzugefügt</li>
+                    <li>Im Hintergrund wurde das Zeichenplugin überarbeitet</li>
+                    <li>Speicherfunktionen komplett überarbeitet (Wenn man angemeldet ist)</li>
+                    <ul class="list">
+                        <li style="list-style: circle;">Es können mehrere Projekte gespeichert werden</li>
+                        <li style="list-style: circle;">Automatische Speicherung (Kann über das Contextmenu beim Speicherbutton aktiviert werden)</li>
+                        <li style="list-style: circle;">Eine geteilte Karte wird neugeladen, sobald sich was verändert hat</li>
+                    </ul>
+                    <li>Bei der Pumpenberechnung können mit gedrückter Shift-Taste weitere Punkte gesetzt werden</li>
+                    <li>Bugfixes</li>
+                </ul>
+                <hr>
+                <span>Version 1.7:</span>
+                <ul class="list">
+                    <li>ÖBFV Symbole eingefügt - RL E-27</li>
+                    <li>Ortsuche auf Deutschland und Schweiz erweitert</li>
+                    <li>Suchmaske beim Start hinzugefügt</li>
+                    <li>Erweiterte Suchfunktion mit Koordinatensuche und Koordinatenumrechnung</li>
+                    <li>Beschriftung Feuerwehr durch Organisation ersetzt</li>
+                    <li>Die Größe der zusätzlichen Übersichtskarte kann jetzt verändert werdern</li>
+                    <li>Höhenmeter außerhalb Österreichs hinzugefügt</li>
+                    <li>Jedem Symbol kann jetzt ein Name hinzugefügt werden</li>
+                    <li>Pumpenberechnung Hilfe & Einstellungen hinzugefügt</li>
+                    <li>Bei einer Meldung mit Standort wird ein Symbol patziert</li>
+                </ul>
+                <hr>
+                <span>Version 1.6.1: </span>
+                <ul class="list">
+                    <li>Weitere Geräte hinzugefügt</li>
+                    <li>Parameter Zoom eingefügt</li>
+                </ul>
+                <hr>
+                <span>Version 1.6: </span>
+                <ul class="list">
+                    <li>Unter dem Tab "Zeichnen" können jetzt Vorlagen angelegt werden und wenn man eingeloggt ist gespeichert
+                        werden.
+                    </li>
+                    <li>Unter dem Tab "Zeichnen" unter "Funktionen / Farbfelder" gibt es die Funktion Pumpenstandortberechnung
+                    </li>
+                    <li>Es gibt einen neuen Tab "Meldungen"</li>
+                    <li>Die ÖNORM Symbole wurden dicker gemacht</li>
+                </ul>
+              </ul>
+            </div>
+        </div>
+
+        <div id="box-distance" class="box hidden">
+            <div class="inner-box">
+                <span class="box-distance-span">Distanz eingeben:</span>
+                <input id="box-distance-input" value="1" size="3" maxlength="3" type="number"
+                       min="0.01"
+                       step="0.01"
+                       class="box-distance-span" style="width: 62px;" >
+                <div id="box-distance-marker-div" class="hidden" style="display: inline;">
+                  <span class="box-distance-span">Marker am Rand anzeigen:</span>
+                  <input id="box-distance-markeratborder" type="checkbox" class="box-distance-span" />
+                </div>
+                <button id="box-distance-ok">OK</button>
+            </div>
+        </div>
+
+      <div id="box-route" class="box hidden">
+        <div class="inner-box" style="justify-content: space-evenly;display: flex;">
+<!--          <button class="box-route-btn btn">{modal.route-box.step-back}}</button>-->
+          <div><img class='route-prop-marker-icon' src='/api/assetproxy/src/icons/marker-icon.png?target=https%3A%2F%2Fwww.lagekarte.info' style='height: 40px;' /></div>
+          <select id="box-route-type">
+            <option value="foot">Zu Fuß</option>
+            <option value="bike">Fahrrad</option>
+            <option value="car">Auto</option>
+          </select>
+          <button id="box-route-stepBack">Schritt zurück</button>
+          <button id="box-route-ok">Fertig</button>
+        </div>
+      </div>
+
+      <div id="box-grid" class="box hidden box-700">
+        <div class="inner-box" style="justify-content: space-evenly;display: flex;">
+          <div style="width: 100%;padding: 4px 10px;display: flex;align-items: center;">
+            <div style="display: flex;justify-content: space-between;align-items: center;">
+            <div>
+              <div id='box-grid-color' class="color-box-label" style="align-self: center;background-color:#000"></div>
+            </div>
+            <div>
+              <label style="margin-bottom: 0;">Größe [m]:</label>
+              <input id="box-grid-cellsize" value="100" style="width: 65px;margin-left: 7px;" type="number"/>
+            </div>
+            <div>
+              <label style="margin-bottom: 0;">Strichstärke:</label>
+              <select id="box-grid-stroke-weight" value="1" style="width: 40px;margin-left: 7px;">
+                <option>1</option>
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+                <option>5</option>
+              </select>
+            </div>
+            <div>
+              <select id="box-grid-namesOutside" value="1" style="width: 110px;margin-left: 7px;">
+                <option value="out">Text außen</option>
+                <option value="in">Text innen</option>
+              </select>
+            </div>
+          </div>
+          <div style="display: flex;justify-content: space-between;align-items: center;">
+            <div>
+              <label style="margin-bottom: 0;">Vertikal:</label>
+              <input id="box-grid-start-vertikal" value="1" style="width: 65px;margin-left: 7px;" type="number"/>
+            </div>
+            <div>
+              <label style="margin-bottom: 0;">Horizontal:</label>
+              <input id="box-grid-start-horizontal" value="A" style="width: 65px;margin-left: 7px;"/>
+            </div> 
+          </div>
+            <div>
+              <button id="box-grid-cancel">Abbrechen</button>
+            </div>
+          </div> 
+        </div>
+      </div>
+<!-- 
+      <div id="box-grid" class="box hidden box-700">
+        <div class="inner-box" style="justify-content: space-evenly;display: flex;">
+          <div id='box-grid-color' class="color-box-label" style="align-self: center;background-color:#000" ></div>
+          <div style="align-content: center;">
+            <label style="margin-bottom: 0;">Größe [m]:</label>
+            <input id="box-grid-cellsize" value="100" style="width: 65px;margin-left: 7px;"/>
+          </div>
+          <div style="align-content: center;">
+            <label style="margin-bottom: 0;">Strichstärke</label>
+            <select id="box-grid-stroke-weight" value="1" style="width: 40px;margin-left: 7px;">
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select>
+          </div>
+          <div style="align-content: center;">
+            <select id="box-grid-namesOutside" value="1" style="width: 110px;margin-left: 7px;">
+              <option value="out">Text außen</option>
+              <option value="in">Text innen</option>
+            </select>
+          </div>
+          <button id="box-grid-cancel">Abbrechen</button>
+        </div>
+      </div> -->
+
+      <!-- Modal Custom -->
+      <div class="modal fade" id="customModal" tabindex="-2" role="dialog" aria-labelledby="customModalLabel"
+           aria-hidden="true">
+        <div class="modal-dialog" role="document">
+          <div class="modal-content">
+            <div class="modal-header">
+              <div>
+                <h3 class="modal-title" id="customModalLabel">Lagekarte.info für Feuerwehreinsätze und andere Einsätze</h3></div>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
+            <div id="customBody" class="modal-body">
+            </div>
+            <div class="modal-footer">
+              <button id="btn-custom-cancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+              <button id="btn-custom" type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- Modal Besatzung -->
+        <div class="modal fade" id="besatzungModal" tabindex="-1" role="dialog" aria-labelledby="besatzungModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3 class="modal-title" id="besatzungModalLabel">Mannschaft eintragen</h3>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="besatzungBody" class="modal-body">
+                        <input id="besatzunginput" type="text" placeholder="Name"/>
+                        <button id="btn-ok-besatzung">OK</button>
+                        <div id="besatzungList"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-save-besatzung" type="button" class="btn btn-primary" data-dismiss="modal">
+                            Speichern
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Print -->
+        <div class="modal fade" id="printModal" tabindex="-1" role="dialog" aria-labelledby="printModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h3 class="modal-title" id="printModalLabel">Mannschaftsliste</h3>
+                            <span class="printspanhead"><i>In dem Objektinfo Dialog von einem Objekt (Rechts-Klick -> Objektinfos), kann die Mannschaft eingetragen werden.</i></span>
+                        </div>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="printBody" class="modal-body">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-print" type="button" class="btn btn-primary" data-dismiss="modal">Drucken</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Select Group -->
+        <div class="modal fade" id="groupModal" tabindex="-2" role="dialog" aria-labelledby="groupModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h3 class="modal-title" id="groupModalLabel">Gruppenoptionen</h3></div>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="groupBody" class="modal-body">
+                        <select class="form-control" id="groupselect">
+                        </select>
+                        <div id="selected-groups"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-add-group" type="button" class="btn btn-primary" data-dismiss="modal">Hinzufügen
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- Modal SharedMap -->
+        <div class="modal fade" id="sharedMapModal" tabindex="-2" role="dialog" aria-labelledby="sharedMapModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document" style="max-width: 600px;">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h3 class="modal-title" id="sharedMapModalLabel">Neue Karte verfügbar</h3></div>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="sharedMapBody" class="modal-body">
+                        <span>Es ist eine neue Version von der geladenen Karte verfügbar</span>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="btn-sharedMapOff"  type="button" class="btn btn-secondary" data-dismiss="modal">Nicht mehr anzeigen</button>
+                        <button id="btn-sharedMapCancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-sharedMapAlwaysLoad" type="button" class="btn btn-primary" data-dismiss="modal">Automatisch laden</button>
+                        <button id="btn-sharedMapLoad" type="button" class="btn btn-primary" data-dismiss="modal">Laden</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal SharedMap -->
+        <div class="modal fade" id="sharedMapStartModal" tabindex="-2" role="dialog" aria-labelledby="sharedMapStartModalLabel"
+             aria-hidden="true" data-backdrop="static" data-keyboard="false">
+          <div class="modal-dialog" role="document" style="max-width: 600px;">
+            <div class="modal-content">
+              <div class="modal-header">
+                <div>
+                  <h3 class="modal-title" id="sharedMapStartModalLabel">Wie sollen neue Versionen der Karte geladen werden?</h3></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                  <span aria-hidden="true">&times;</span>
+                </button>
+              </div>
+              <div class="modal-footer">
+                <button id="btn-sharedMapStartOff" type="button" class="btn btn-secondary" data-dismiss="modal">Neue Versionen nicht laden</button>
+                <button id="btn-sharedMapStartAlwaysLoad" type="button" class="btn btn-primary" data-dismiss="modal">Automatisch laden</button>
+                <button id="btn-sharedMapStartAsk" type="button" class="btn btn-primary" data-dismiss="modal">Nachfragen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Printing -->
+        <div class="modal fade" id="printingModal" tabindex="-2" role="dialog" aria-labelledby="printingModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h3 class="modal-title" id="printingModalLabel">Druckeinstellungen</h3></div>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="printingModalBody" class="modal-body">
+                        <div>
+                            <!-- Map -->
+                        </div>
+                            <table id="print-table">
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            <label for="print-zoom">Auswahl</label>
+                                        </td>
+                                        <td>
+                                            <select id="print-zoom">
+                                                <option value="zoom" selected>Auswahl an Seitengröße anpassen - mit automatischem Zoom</option>
+                                                <option value="exact">Exakte Auswahl</option>
+                                                <option value="no-zoom">Auswahl an Seitengröße anpassen - ohne Zoom</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <span>Seitengröße</span>
+                                        </td>
+                                        <td>
+                                            <select id="print-size" value>
+                                                <option value="A5">A5</option>
+                                                <option value="A4" selected>A4</option>
+                                                <option value="A3">A3</option>
+                                                <option value="A2">A2</option>
+                                                <option value="A1">A1</option>
+                                                <option value="A0">A0</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <span>Ausrichtung</span>
+                                        </td>
+                                        <td>
+                                            <select id="print-orientation">
+                                                <option value="auto" selected>Automatisch</option>
+                                                <option value="Landscape">Querformat</option>
+                                                <option value="Portrait">Hochformat</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="2">
+                                            <span>Seitenränder (mm)</span>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="print-table-tab">
+                                            <label for="print-margin-default">Standardwerte</label>
+                                        </td>
+                                        <td>
+                                            <input id="print-margin-default" type="checkbox" checked>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="print-table-tab">
+                                            <span>Oben & Unten</span>
+                                        </td>
+                                        <td>
+                                            <input id="print-margin-topbottom" type="number" min="0">
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="print-table-tab">
+                                            <span>Links & Rechts</span>
+                                        </td>
+                                        <td>
+                                            <input id="print-margin-leftright" type="number" min="0">
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            Skalieren (Default: 100)
+                                        </td>
+                                        <td>
+                                            <input id="print-scale" type="number" min="0" value="100">
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            Drehen (Default: 0)
+                                        </td>
+                                        <td>
+                                            90°x <input id="print-rotate" type="number" min="0" max="3" value="0">
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <label for="print-scalecontrol">Maßstab anzeigen</label>
+                                        </td>
+                                        <td>
+                                            <input id="print-scalecontrol" type="checkbox" checked>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <label for="print-datetimecontrol">Datum anzeigen</label>
+                                        </td>
+                                        <td>
+                                            <input id="print-datetimecontrol" type="checkbox" checked>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                      <td>
+                                        <label for="print-notescontrol">Notizen anzeigen</label>
+                                      </td>
+                                      <td>
+                                        <select id="print-notescontrol">
+                                          <option value=""></option>
+                                          <option value="onmap">Auf der Karte</option>
+                                          <option value="page">Eigene Seite</option>
+                                        </select>
+                                      </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-printing" type="button" class="btn btn-primary" data-dismiss="modal">Auswählen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Modal Custom Map-->
+        <div class="modal fade" id="customMapModal" tabindex="-2" role="dialog" aria-labelledby="customModalLabel"
+             aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h3 class="modal-title" id="customMapModalLabel">Wähle ein PDF oder ein Bild aus</h3></div>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div id="customMapBody" class="modal-body">
+                        <input type="file" name="customMapFiles[]" id="customMapFileUpload" accept="image/*,.pdf" style="width: 450px;">
+                        <div id="customMap-pdf-controls">
+                            <div id="customMap-pdf-controls-site-box" class="hidden"><span>Seite: </span><input id="customMap-pdf-controls-site" type="number" value="1" min="1" max="1" width="50"></div><button id="customMap-pdf-controls-btn--90">-90°</button><button id="customMap-pdf-controls-btn-90">+90°</button>
+                        </div>
+                        <div class="customMap-preview-container">
+                            <span id="customMap-loading" class="hidden">Laden ...</span>
+                            <img id="customMap-preview" src="#" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="btn-custommap-cancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                        <button id="btn-custommap-add" type="button" class="btn btn-primary" data-dismiss="modal">Hinzufügen</button>
+                        <button id="btn-custommap-open" type="button" class="btn btn-primary" data-dismiss="modal">Öffnen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+      <div class="modal fade" id="labelModal" tabindex="-2" role="dialog"
+           aria-hidden="true">
+        <div class="modal-dialog" role="document">
+          <div class="modal-content">
+            <!--
+            <div class="modal-header">
+              <div>
+                <h3 class="modal-title">Wähle ein PDF oder ein Bild aus</h3></div>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
+            -->
+            <div id="labelBody" class="modal-body" >
+              <table id='label-table'>
+                <tr id="label-text-row" class="hidden"><td>Text:</td><td><input type='text' id='label-text' /></td></tr>
+                <tr id="label-text-marker-row" class="hidden"><td>Text:</td><td><div id='label-text-marker'></div></td></tr>
+                <tr id="text-color-row"><td>Textfarbe:</td><td><div id='label-color-text' class="color-box-label"></div></td></tr>
+                <tr id="bg-color-row"><td>Hintergrundfarbe:</td><td><div id='label-color-bg' class="color-box-label"></div></td></tr>
+                <tr><td>Schriftgröße:</td><td><input type='number' id='label-text-size' min="5" max="99" maxlength="2"  /></td></tr>
+              </table>
+            </div>
+            <div class="modal-footer">
+              <button id="btn-label-cancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+              <button id="btn-label-ok" type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal fade" id="statusModal" tabindex="-2" role="dialog"
+           aria-hidden="true">
+        <div class="modal-dialog" role="document">
+          <div class="modal-content">
+            <div class="modal-header">
+              <div>
+                <h3 class="modal-title">Status Übersicht</h3></div>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
+            <div id="statusBody" class="modal-body" >
+              <table id='status-table'>
+<!--                <tr><th>Status</th><th>Farbe</th><th></th></tr>-->
+              </table>
+              <div style="margin-top: 15px;">
+                <span><strong>Hinzufügen:</strong></span>
+                <div>Name: <input type="text" id="input-status-name" style="margin-left: 21px;"></div>
+                <div style="display: inline-block;vertical-align: middle;">Farbe:<div id='status-color-fill' class="color-box-label" style="display: inline-block;vertical-align: middle;margin-left: 29px;" ></div></div>
+                <div style="display: inline-block;margin-left: 20px;vertical-align: middle;">Rahmen:<div id='status-color-border' class="color-box-label" style="display: inline-block;vertical-align: middle;margin-left: 10px;"></div></div>
+                <button id="btn-status-save" style="display: block;" class="btn btn-primary">Speichern</button>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button id="btn-status-ok" type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+        <div class="modal fade" id="colorPickerModal" tabindex="-2" role="dialog"
+             aria-hidden="true">
+          <div class="modal-dialog" role="document" style="width: 200px;">
+            <div class="modal-content">
+              <!--
+              <div class="modal-header">
+                <div>
+                  <h3 class="modal-title">Wähle ein PDF oder ein Bild aus</h3></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                  <span aria-hidden="true">&times;</span>
+                </button>
+              </div>
+              -->
+              <div id="colorPickerBody" class="modal-body" >
+                <div id="colorPickerDialog" class="colorPicker" style="width: auto;"></div>
+                <div style="margin-top: 5px;display: block;text-align: center;">
+                  <div id="colorPickerWhite"></div>
+                  <div id="colorPickerBlack"></div>
+                </div>
+                <div id="colorPickerDialogResult" style="width: 100%;height: 25px;display: block;border-radius: 4px;margin-top: 10px;"></div>
+                <input id="colorPickerColorText" type="text" />
+              </div>
+              <div class="modal-footer">
+                <button id="btn-colorpicker-cancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+                <button id="btn-colorpicker-ok" type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      <div class="modal fade" id="imagePickerModal" tabindex="-2" role="dialog"
+           aria-hidden="true">
+        <div class="modal-dialog" role="document">
+          <div class="modal-content">
+            <div id="imagePickerBody" class="modal-body" >
+              <div>
+                <div id="search-box-image-picker">
+                  <label for="search-image-picker" style="margin-right: 10px;">Suchen:</label><input id="search-image-picker"/>
+                  <span id="delete-search-image-picker" class="fa fa-times"></span>
+                  <div id="search-results-image-picker" class="card-body card-farbfelder"></div>
+                </div>
+                <div class="accordion" id="accordion-image-picker">
+                  <div class="card card-oenorm">
+                    <div class="card-header" id="headingGefahrOENORM-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseGefahrOENORM-image-picker" data-toggle="collapse" type="button" id="btnGefahrOENORM-image-picker">
+                          Taktische Zeichen ÖNORM
+                        </button>
+                      </h2>
+                      <span id="oenorm-image-picker" class="card-quelle"><a href="#">ÖNORM S 2308:2015</a></span>
+                    </div>
+                    <div aria-labelledby="headingGefahrOENORM-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseGefahrOENORM-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-oebfv">
+                    <div class="card-header" id="headingOEBFV-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseOEBFV-image-picker" data-toggle="collapse" type="button">
+                          Taktische Zeichen ÖBFV
+                        </button>
+                      </h2>
+                      <span id="oebfv-image-picker" class="card-quelle"><a href="#">RL E-27</a></span>
+                    </div>
+                    <div aria-labelledby="headingOEBFV-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseOEBFV-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-oerk">
+                    <div class="card-header" id="headingGefahrOERK-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseGefahrOERK-image-picker" data-toggle="collapse" type="button" id="btnGefahrOERK-image-picker">
+                          Taktische Zeichen ÖRK
+                        </button>
+                      </h2>
+                      <span id="oerk-image-picker" class="card-quelle"><a href="#">ÖRK</a></span>
+                    </div>
+                    <div aria-labelledby="headingGefahrOERK-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseGefahrOERK-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-eniso">
+                    <div class="card-header" id="headingENISO7010-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseENISO7010-image-picker" data-toggle="collapse" type="button">
+                          Sicherheitszeichen EN ISO 7010
+                        </button>
+                      </h2>
+                      <span id="eniso7010-image-picker" class="card-quelle"><a href="#">EN ISO 7010</a></span>
+                    </div>
+                    <div aria-labelledby="headingENISO7010-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseENISO7010-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card card-bevsch">
+                    <div class="card-header" id="headingBevsch-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseBevsch-image-picker" data-toggle="collapse" type="button">
+                          Taktische Zeichen Bevölkerungsschutz (DE)
+                        </button>
+                      </h2>
+                      <span id="bevsch-image-picker" class="card-quelle"><a href="#">Quelle</a></span>
+                    </div>
+                    <div aria-labelledby="headingEBevsch-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseBevsch-image-picker">
+                      <div class="card-body">
+
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card card-babs">
+                    <div class="card-header" id="headingBabs-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseBabs-image-picker" data-toggle="collapse" type="button">
+                          Taktische Zeichen Bevölkerungsschutz (CH)
+                        </button>
+                      </h2>
+                      <span id="babs-image-picker" class="card-quelle"><a href="#">Quelle</a></span>
+                    </div>
+                    <div aria-labelledby="headingBabs-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseBabs-image-picker">
+                      <div class="card-body">
+
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+
+
+                  <div class="card card-oedvbh">
+                    <div class="card-header" id="headingOEDVBH-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseOEDVBH-image-picker" data-toggle="collapse" type="button">
+                          Taktische Zeichen Bundesheer (AT)
+                        </button>
+                      </h2>
+                    </div>
+                    <div aria-labelledby="headingOEDVBH-image-picker" class="collapse" data-parent="#accordionExample"
+                         id="collapseOEDVBH-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-jonaskoeritz">
+                    <div class="card-header" id="headingJONASKOERITZ-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseJONASKOERITZ-image-picker" data-toggle="collapse" type="button">
+                          Taktische Zeichen von Jonas Köritz
+                        </button>
+                      </h2>
+                      <span id="jonaskoeritz-image-picker" class="card-quelle"><a href="#">Quelle</a></span>
+                    </div>
+                    <div aria-labelledby="headingJONASKOERITZ-image-picker" class="collapse" data-parent="#accordionExample"
+                         id="collapseJONASKOERITZ-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card card-fahrzeuge">
+                    <div class="card-header" id="headingFahrzeuge-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseFahrzeuge-image-picker" data-toggle="collapse" type="button">
+                          Fahrzeuge
+                        </button>
+                      </h2>
+                    </div>
+                    <div aria-labelledby="headingFahrzeuge-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseFahrzeuge-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-geraete">
+                    <div class="card-header" id="headingGeraete-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseGeraete-image-picker" data-toggle="collapse" type="button">
+                          Geräte
+                        </button>
+                      </h2>
+                    </div>
+                    <div aria-labelledby="headingGeraete-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseGeraete-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card card-stvo">
+                    <div class="card-header" id="headingStvo-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseStvo-image-picker" data-toggle="collapse" type="button">
+                          Verkehrszeichen
+                        </button>
+                      </h2>
+                      <span id="stvo-image-picker" class="card-quelle"><a href="#">Quelle</a></span>
+                    </div>
+                    <div aria-labelledby="headingStvo-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseStvo-image-picker">
+                      <div class="card-body">
+
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card card-sonstiges">
+                    <div class="card-header" id="headingSonstiges-image-picker">
+                      <h2 class="mb-0">
+                        <button aria-controls="collapseTwo" aria-expanded="false" class="btn btn-link collapsed"
+                                data-target="#collapseSonstiges-image-picker" data-toggle="collapse" type="button">
+                          Sonstiges
+                        </button>
+                      </h2>
+                    </div>
+                    <div aria-labelledby="headingSonstiges-image-picker" class="collapse" data-parent="#accordion-image-picker"
+                         id="collapseSonstiges-image-picker">
+                      <div class="card-body">
+                        <!-- Insert by Code -->
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button id="btn-imagepicker-cancel" type="button" class="btn btn-secondary" data-dismiss="modal">Abbrechen</button>
+              <button id="btn-imagepicker-ok" type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+        <div id="testdiv"></div>
+        <canvas id="pdf-canvas" class="hidden"></canvas>
+    </div>
+</body>
+</html>
