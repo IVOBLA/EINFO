@@ -769,6 +769,63 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
 }
 
 /**
+ * Adress-Suche gegen einfo.addr_src (Strasse + optional Hausnummer).
+ * Quelle fuer GEO_ADDRESS im db-Modus (ersetzt den JSONL-GeoIndex).
+ */
+export async function findAddress({ street, housenumber, municipalityName, bbox, limit = 10 }) {
+  const p = getPool();
+  if (!p) return [];
+  if (!street || !String(street).trim()) return [];
+
+  const params = [];
+  const conditions = [];
+
+  params.push(`%${String(street).trim()}%`);
+  conditions.push(`street ILIKE $${params.length}`);
+
+  if (housenumber && String(housenumber).trim()) {
+    params.push(String(housenumber).trim());
+    conditions.push(`housenumber ILIKE $${params.length}`);
+  }
+  if (municipalityName) {
+    params.push(municipalityName);
+    conditions.push(`LOWER(municipality) = LOWER($${params.length})`);
+  }
+  if (bbox && bbox.length === 4) {
+    const bboxStart = params.length + 1;
+    params.push(bbox[0], bbox[1], bbox[2], bbox[3]);
+    conditions.push(buildBboxCondition(bboxStart));
+  }
+
+  const whereClause = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
+  params.push(limit);
+  const limitIdx = params.length;
+
+  const sql = `
+    SELECT
+      osm_id, osm_type,
+      NULL AS name,
+      'address' AS category_norm,
+      street, housenumber, postcode, city, address_full,
+      municipality, lat, lon,
+      '{}'::jsonb AS tags_json,
+      NULL AS distance_m
+    FROM einfo.addr_src
+    ${whereClause}
+    ORDER BY address_full ASC
+    LIMIT $${limitIdx}
+  `;
+
+  try {
+    const res = await queryWithLogging(p, sql, params);
+    return res.rows.map(formatPoiRow);
+  } catch (err) {
+    logError("PostGIS findAddress Fehler", { error: String(err) });
+    return [];
+  }
+}
+
+/**
  * Zählt Gebäude in bbox/radius/municipality.
  */
 export async function countBuildings({ bbox, radiusM, center, municipalityName }) {

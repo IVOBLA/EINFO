@@ -377,10 +377,12 @@ function filterChunkIndices(chunks, filters = {}) {
     municipality,
     bbox,
     useMunicipalityOrBbox,
-    bboxDocTypes
+    bboxDocTypes,
+    excludeDocTypes
   } = filters;
 
   const docTypes = normalizeFilterValues(docTypeFilter);
+  const excludedDocTypes = normalizeFilterValues(excludeDocTypes);
   const categories = normalizeFilterValues(categoryFilter);
   const bboxApplyDocTypes = normalizeFilterValues(bboxDocTypes);
 
@@ -388,6 +390,10 @@ function filterChunkIndices(chunks, filters = {}) {
   for (let i = 0; i < chunks.length; i++) {
     const ch = chunks[i];
     const metaInfo = ch?.meta || {};
+
+    if (excludedDocTypes.length && excludedDocTypes.includes(metaInfo.doc_type)) {
+      continue; // geoSource="db": Geo-Dokumente nicht aus dem RAG
+    }
 
     if (docTypes.length) {
       if (!docTypes.includes(metaInfo.doc_type)) continue;

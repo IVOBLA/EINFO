@@ -7,11 +7,11 @@ import { getCurrentSession } from "./session_rag.js";
 import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityInQuery, getMunicipalityIndex, getGeoIndex, haversineDistance, formatDistance } from "./geo_search.js";
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
-import { CONFIG } from "../config.js";
+import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError } from "../geo/geo_context_formatter.js";
 
@@ -98,6 +98,13 @@ function extractCategoryFromQuery(query) {
     }
   }
   return null;
+}
+
+// Geo-Quelle aus der Task-Config lesen (Default "db"): "db"=nur PostGIS,
+// "rag"=nur RAG, "both"=beides.
+function resolveGeoSource(taskKey) {
+  const v = CONFIG.llm?.tasks?.[taskKey]?.geo?.geoSource;
+  return (v === "db" || v === "rag" || v === "both") ? v : "db";
 }
 
 function normalizeGeoConfig(geo) {
@@ -492,6 +499,7 @@ export async function routeQuery(query, context = {}) {
   const intent = detectIntent(query);
   const taskKey = context?.taskType || "chat";
   const taskGeo = normalizeGeoConfig(CONFIG.llm.tasks?.[taskKey]?.geo);
+  const geoSource = resolveGeoSource(taskKey);
 
   // Geo-Fence-Entscheidung über zentrale Logik
   const explicitScope = detectExplicitScope(query);
@@ -575,37 +583,37 @@ export async function routeQuery(query, context = {}) {
     switch (intent.type) {
       case IntentTypes.GEO_RADIUS:
         results.data = await handleGeoRadius(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_NEAREST:
         results.data = await handleGeoNearest(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_NEAREST_POI:
         results.data = await handleGeoNearestPoi(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_COUNT:
         results.data = await handleGeoCount(query, intent.params, context, bboxFilter, pgCtx);
-        results.context = results.data._postgisContext || formatGeoCountContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoCountContext(results.data));
         break;
 
       case IntentTypes.GEO_LIST:
         results.data = await handleGeoList(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_ADDRESS:
-        results.data = await handleGeoAddress(intent.params.address, bboxFilter);
-        results.context = formatGeoContext(results.data);
+        results.data = await handleGeoAddress(intent.params.address, bboxFilter, pgCtx);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_PROVIDER_SEARCH:
         results.data = await handleGeoProviderSearch(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.RESOURCE:
@@ -761,9 +769,44 @@ async function handleGeoNearest(query, params, context, bboxFilter, centerPoint,
   };
 }
 
-async function handleGeoAddress(address, bboxFilter) {
-  const locations = await geocodeAddress(address, bboxFilter);
+// Zerlegt "Hauptstrasse 5" in { street, housenumber } fuer die PostGIS-Suche.
+function parseAddress(address) {
+  const raw = String(address || "").trim();
+  const m = raw.match(/^(.*?)[\s,]+(\d+\s*[a-zA-Z]?)\s*$/);
+  if (m) return { street: m[1].trim(), housenumber: m[2].replace(/\s+/g, "") };
+  return { street: raw, housenumber: null };
+}
 
+async function handleGeoAddress(address, bboxFilter, pgCtx = {}) {
+  // db-Modus: Adresse aus PostGIS (addr_src)
+  if (pgCtx.postgisReady) {
+    const { street, housenumber } = parseAddress(address);
+    const muniName = pgCtx.municipalityScope?.name || null;
+    const rows = await findAddress({
+      street,
+      housenumber,
+      municipalityName: muniName,
+      bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
+      limit: 10,
+    });
+    if (rows.length) {
+      const scope = muniName
+        ? `Gemeinde ${muniName}`
+        : (bboxFilter?.applyBbox ? "Einsatzbereich (BBox)" : "");
+      return {
+        type: "geo_address",
+        query: address,
+        locations: rows,
+        count: rows.length,
+        _postgisContext: formatPoiContext(rows, { type: "geo_address", scope }),
+      };
+    }
+    // PostGIS verfuegbar, aber kein Treffer -> kein _postgisContext.
+    // Im db-Modus verwirft der Router den JSONL-Fallback trotzdem.
+  }
+
+  // Fallback JSONL-GeoIndex (nur relevant bei geoSource != db)
+  const locations = await geocodeAddress(address, bboxFilter);
   return {
     type: "geo_address",
     query: address,
@@ -1203,6 +1246,10 @@ async function handleSemanticQuery(query, context, bboxFilter) {
   if (bboxFilter?.applyBbox && bboxFilter?.bbox) {
     filters.bbox = bboxFilter.bbox;
     filters.bboxDocTypes = bboxFilter.docTypes;
+  }
+  // geoSource="db": Geo-Dokumente nicht aus dem RAG ziehen
+  if (resolveGeoSource(context?.taskType || "chat") === "db") {
+    filters.excludeDocTypes = GEO_RAG_EXCLUDE_DOC_TYPES;
   }
 
   logDebug("handleSemanticQuery: BBOX-Status", {

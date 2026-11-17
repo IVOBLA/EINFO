@@ -7,7 +7,7 @@ import fsPromises from "fs/promises";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { CONFIG, normalizeGeoConfig, getTaskConfig } from "./config.js";
+import { CONFIG, normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 // isSimulationRunning nicht mehr benötigt - KI-Analyse ist immer verfügbar
 import { getFilteredDisasterContextSummary, getCurrentDisasterContext, getLLMSummarizedContext, getCachedLLMSummary } from "./disaster_context.js";
@@ -927,6 +927,12 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     }
   }
 
+  // Geo-Quelle "db": Geo-Dokumente (Adressen/POI/Gebaeude) NICHT aus dem RAG
+  // ziehen - Geodaten kommen ausschliesslich live aus PostGIS (getEnhancedContext).
+  if (taskGeo.geoSource === "db") {
+    ragFilters = { ...ragFilters, excludeDocTypes: GEO_RAG_EXCLUDE_DOC_TYPES };
+  }
+
   // RAG-Context holen (parallel für Performance) - use task-specific limits
   const knowledgeTopK = rag.knowledgeTopK ?? 3;
   const knowledgeMaxChars = rag.knowledgeMaxChars ?? 1500;
@@ -978,7 +984,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
-  if (postgisReady && geoContext) {
+  if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
       const geoResult = await getEnhancedContext(question, {
