@@ -11,7 +11,7 @@ import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError } from "../geo/geo_context_formatter.js";
 
@@ -607,8 +607,8 @@ export async function routeQuery(query, context = {}) {
         break;
 
       case IntentTypes.GEO_ADDRESS:
-        results.data = await handleGeoAddress(intent.params.address, bboxFilter);
-        results.context = geoSource === "db" ? "" : formatGeoContext(results.data);
+        results.data = await handleGeoAddress(intent.params.address, bboxFilter, pgCtx);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_PROVIDER_SEARCH:
@@ -769,9 +769,44 @@ async function handleGeoNearest(query, params, context, bboxFilter, centerPoint,
   };
 }
 
-async function handleGeoAddress(address, bboxFilter) {
-  const locations = await geocodeAddress(address, bboxFilter);
+// Zerlegt "Hauptstrasse 5" in { street, housenumber } fuer die PostGIS-Suche.
+function parseAddress(address) {
+  const raw = String(address || "").trim();
+  const m = raw.match(/^(.*?)[\s,]+(\d+\s*[a-zA-Z]?)\s*$/);
+  if (m) return { street: m[1].trim(), housenumber: m[2].replace(/\s+/g, "") };
+  return { street: raw, housenumber: null };
+}
 
+async function handleGeoAddress(address, bboxFilter, pgCtx = {}) {
+  // db-Modus: Adresse aus PostGIS (addr_src)
+  if (pgCtx.postgisReady) {
+    const { street, housenumber } = parseAddress(address);
+    const muniName = pgCtx.municipalityScope?.name || null;
+    const rows = await findAddress({
+      street,
+      housenumber,
+      municipalityName: muniName,
+      bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
+      limit: 10,
+    });
+    if (rows.length) {
+      const scope = muniName
+        ? `Gemeinde ${muniName}`
+        : (bboxFilter?.applyBbox ? "Einsatzbereich (BBox)" : "");
+      return {
+        type: "geo_address",
+        query: address,
+        locations: rows,
+        count: rows.length,
+        _postgisContext: formatPoiContext(rows, { type: "geo_address", scope }),
+      };
+    }
+    // PostGIS verfuegbar, aber kein Treffer -> kein _postgisContext.
+    // Im db-Modus verwirft der Router den JSONL-Fallback trotzdem.
+  }
+
+  // Fallback JSONL-GeoIndex (nur relevant bei geoSource != db)
+  const locations = await geocodeAddress(address, bboxFilter);
   return {
     type: "geo_address",
     query: address,
