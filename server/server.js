@@ -4665,22 +4665,6 @@ app.use(
       if (typeof invalidateVehiclesCache === "function") {
         invalidateVehiclesCache();
       }
-      // Simulationsreste entfernen, damit Initialsetup die Szenario-Daten wirklich loescht.
-      // Die Situationsanalyse laeuft danach fuer ECHTE Einsaetze weiter - nur ohne
-      // Szenario-Rahmung (readScenarioBbox/disaster_context fallen sauber auf "kein
-      // Szenario" zurueck). Betrifft: aktives Szenario, verwaiste Initial-Ops, ERINNERUNGEN.
-      const simLeftovers = [
-        path.join(DATA_DIR, "scenario_config.json"),
-        path.join(DATA_DIR, "pending_initial_ops.json"),
-        path.join(ROOT, "..", "chatbot", "data", "memory_store.jsonl"),
-      ];
-      for (const f of simLeftovers) {
-        await fs.unlink(f).catch((e) => {
-          if (e?.code !== "ENOENT") {
-            console.warn("[Initialsetup] Simulationsrest nicht loeschbar:", f, e?.message);
-          }
-        });
-      }
     },
   })
 );

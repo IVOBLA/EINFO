@@ -48,6 +48,13 @@ export async function initMemoryStore() {
     .filter(Boolean);
 }
 
+export async function clearMemory() {
+  memoryItems = [];
+  await fsPromises.unlink(MEMORY_FILE).catch((e) => {
+    if (e?.code !== "ENOENT") throw e;
+  });
+}
+
 export async function addMemory({ text, meta }) {
   if (!text || !text.trim()) return;
 
