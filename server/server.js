@@ -4564,6 +4564,27 @@ app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), a
   }
 });
 
+// Aktuelle Lagekarte-Export-Datei herunterladen (neueste lagekarte_aktuell.*)
+app.get("/api/lagekarte/export", async (req, res) => {
+  try {
+    const dir = path.join(DATA_DIR, "lage_export");
+    let files;
+    try { files = await fs.readdir(dir); } catch { files = []; }
+    const matches = files.filter((f) => f.startsWith("lagekarte_aktuell."));
+    if (!matches.length) return res.status(404).json({ ok: false, error: "Noch kein Export vorhanden" });
+    let newest = null, newestMs = -1;
+    for (const f of matches) {
+      const st = await fs.stat(path.join(dir, f)).catch(() => null);
+      if (st && st.mtimeMs > newestMs) { newestMs = st.mtimeMs; newest = f; }
+    }
+    res.set("Content-Disposition", `attachment; filename="${newest}"`);
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(dir, newest));
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // ---- Static + SPA-Fallback -------------------------------------------
 app.use(express.static(PUBLIC_DIR));
 app.use(express.static(DIST_DIR));

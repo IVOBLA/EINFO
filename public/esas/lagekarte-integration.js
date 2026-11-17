@@ -181,7 +181,8 @@
     box.innerHTML =
       '<label style="cursor:pointer;display:flex;gap:6px;align-items:center">' +
       '<input type="checkbox" ' + (auto ? "checked" : "") + '> ESAS Auto-Export (5&nbsp;min)</label>' +
-      '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>';
+      '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
+      '<a href="/api/lagekarte/export" download style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
     var cb = box.querySelector("input");
     cb.addEventListener("change", function () {
       localStorage.setItem(LS_AUTO, cb.checked ? "1" : "0");
