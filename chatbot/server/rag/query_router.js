@@ -7,7 +7,7 @@ import { getCurrentSession } from "./session_rag.js";
 import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityInQuery, getMunicipalityIndex, getGeoIndex, haversineDistance, formatDistance } from "./geo_search.js";
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
-import { CONFIG } from "../config.js";
+import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
@@ -98,6 +98,13 @@ function extractCategoryFromQuery(query) {
     }
   }
   return null;
+}
+
+// Geo-Quelle aus der Task-Config lesen (Default "db"): "db"=nur PostGIS,
+// "rag"=nur RAG, "both"=beides.
+function resolveGeoSource(taskKey) {
+  const v = CONFIG.llm?.tasks?.[taskKey]?.geo?.geoSource;
+  return (v === "db" || v === "rag" || v === "both") ? v : "db";
 }
 
 function normalizeGeoConfig(geo) {
@@ -492,6 +499,7 @@ export async function routeQuery(query, context = {}) {
   const intent = detectIntent(query);
   const taskKey = context?.taskType || "chat";
   const taskGeo = normalizeGeoConfig(CONFIG.llm.tasks?.[taskKey]?.geo);
+  const geoSource = resolveGeoSource(taskKey);
 
   // Geo-Fence-Entscheidung über zentrale Logik
   const explicitScope = detectExplicitScope(query);
@@ -575,37 +583,37 @@ export async function routeQuery(query, context = {}) {
     switch (intent.type) {
       case IntentTypes.GEO_RADIUS:
         results.data = await handleGeoRadius(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_NEAREST:
         results.data = await handleGeoNearest(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_NEAREST_POI:
         results.data = await handleGeoNearestPoi(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_COUNT:
         results.data = await handleGeoCount(query, intent.params, context, bboxFilter, pgCtx);
-        results.context = results.data._postgisContext || formatGeoCountContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoCountContext(results.data));
         break;
 
       case IntentTypes.GEO_LIST:
         results.data = await handleGeoList(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.GEO_ADDRESS:
         results.data = await handleGeoAddress(intent.params.address, bboxFilter);
-        results.context = formatGeoContext(results.data);
+        results.context = geoSource === "db" ? "" : formatGeoContext(results.data);
         break;
 
       case IntentTypes.GEO_PROVIDER_SEARCH:
         results.data = await handleGeoProviderSearch(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
-        results.context = results.data._postgisContext || formatGeoContext(results.data);
+        results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
         break;
 
       case IntentTypes.RESOURCE:
@@ -1203,6 +1211,10 @@ async function handleSemanticQuery(query, context, bboxFilter) {
   if (bboxFilter?.applyBbox && bboxFilter?.bbox) {
     filters.bbox = bboxFilter.bbox;
     filters.bboxDocTypes = bboxFilter.docTypes;
+  }
+  // geoSource="db": Geo-Dokumente nicht aus dem RAG ziehen
+  if (resolveGeoSource(context?.taskType || "chat") === "db") {
+    filters.excludeDocTypes = GEO_RAG_EXCLUDE_DOC_TYPES;
   }
 
   logDebug("handleSemanticQuery: BBOX-Status", {

@@ -984,7 +984,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
-  if (postgisReady && geoContext) {
+  if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
       const geoResult = await getEnhancedContext(question, {
