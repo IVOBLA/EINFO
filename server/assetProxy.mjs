@@ -46,6 +46,24 @@ function isAllowedTarget(targetOrigin) {
   }
 }
 
+// Cookie, in dem sich der Proxy das zuletzt verwendete target merkt.
+// Nötig für Folge-Requests ohne ?target= UND ohne verwertbaren Referer,
+// z.B. Icons aus einer per JS nachgeladenen CSS-Datei (Referer = CSS-URL
+// ohne target) oder per JS gesetzte <img src="../src/icons/...">.
+const TARGET_COOKIE = "ap_target";
+
+function readCookie(req, name) {
+  const raw = req.headers?.cookie || "";
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 0) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try { return decodeURIComponent(part.slice(idx + 1).trim()); } catch { return null; }
+    }
+  }
+  return null;
+}
+
 function cacheKeyFromRequest(targetOrigin, pathname) {
   const hostname = new URL(targetOrigin).hostname;
 
@@ -239,6 +257,7 @@ export function createAssetProxyRouter() {
   // Hauptroute: Asset holen (online mit Cache, oder nur aus Cache je nach Konfiguration)
   router.get("/*", async (req, res) => {
     let targetOrigin = req.query.target;
+    let targetSource = targetOrigin ? "query" : null;
 
     // Fallback: target aus Referer-Header extrahieren wenn nicht in Query.
     // Tritt auf bei dynamisch per JS geladenen CSS-Dateien und darin
@@ -251,18 +270,39 @@ export function createAssetProxyRouter() {
         try {
           const refUrl = new URL(referer);
           const refTarget = refUrl.searchParams.get("target");
-          if (refTarget) targetOrigin = refTarget;
+          if (refTarget) { targetOrigin = refTarget; targetSource = "referer"; }
         } catch {
           // ungültiger Referer — ignorieren
         }
       }
     }
 
+    // Fallback 2: target aus Cookie (zuletzt gültiges target dieses Browsers)
+    if (!targetOrigin) {
+      const cookieTarget = readCookie(req, TARGET_COOKIE);
+      if (cookieTarget) { targetOrigin = cookieTarget; targetSource = "cookie"; }
+    }
+
     if (!targetOrigin || targetOrigin.length > MAX_TARGET_LEN || !isAllowedTarget(targetOrigin)) {
+      console.warn(
+        `[AssetProxy] 400 kein gültiges target für ${req.path} ` +
+        `(referer=${req.headers["referer"] || "-"})`
+      );
       return res.status(400).json({
         ok: false,
         error: "Fehlender oder nicht erlaubter target-Parameter",
         allowedDomains: ALLOWED_DOMAINS,
+      });
+    }
+
+    // Gültiges target aus Query merken → Folge-Requests ohne target funktionieren.
+    // Path auf den Proxy beschränkt, kein Zugriff aus JS nötig.
+    if (targetSource === "query") {
+      res.cookie(TARGET_COOKIE, targetOrigin, {
+        path: PROXY_PREFIX,
+        sameSite: "lax",
+        httpOnly: true,
+        maxAge: 12 * 60 * 60 * 1000, // 12 h
       });
     }
 
@@ -361,6 +401,10 @@ export function createAssetProxyRouter() {
     } catch (e) {
       if (e.code === "ENOENT") {
         const hostname = new URL(targetOrigin).hostname;
+        console.warn(
+          `[AssetProxy] 502 Cache-Miss ${hostname}${req.path}` +
+          (offlineOnly ? " (offline-only)" : " (upstream nicht erreichbar)")
+        );
         res.status(502).json({
           ok: false,
           error: offlineOnly
