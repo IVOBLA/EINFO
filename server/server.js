@@ -77,7 +77,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./Use
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop } from "./chatbotRunner.js";
+import { syncAiAnalysisLoop, chatbotStatusWithHealth } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -1698,6 +1698,24 @@ async function proxyChatbotRequest(req, res) {
     });
   }
 }
+
+// Leichter Verfügbarkeits-Check für den Client (wird NICHT an den Chatbot weitergeleitet).
+// Client ruft Chatbot-Endpunkte nur auf, wenn ready === true.
+// Ergebnis 3 s gecacht, damit viele Clients nicht je einen Health-Check auslösen.
+let chatbotAvailCache = { at: 0, ready: false };
+app.get("/api/chatbot/available", async (_req, res) => {
+  const now = Date.now();
+  if (now - chatbotAvailCache.at > 3000) {
+    try {
+      const st = await chatbotStatusWithHealth();
+      chatbotAvailCache = { at: now, ready: !!st?.chatbot?.ready };
+    } catch {
+      chatbotAvailCache = { at: now, ready: false };
+    }
+  }
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true, ready: chatbotAvailCache.ready });
+});
 
 // Proxy für /api/llm/* Anfragen an Chatbot Server
 app.use("/api/llm", proxyChatbotRequest);
