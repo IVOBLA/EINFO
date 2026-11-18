@@ -816,14 +816,20 @@ export function extractWaterCandidates(query) {
     add(m[1]);
     if (m[1].includes(" ")) add(m[1].split(/\s+/)[0]);
   }
-  const lower = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+(?:der|die|des|dem|den|vom|von|von der)\s+([a-zäöüß][\wäöüß\-]+)/i);
+  const lower = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+(?:von der|von dem|der|die|des|dem|den|vom|von)\s+([a-zäöüß][\wäöüß\-]+)/i);
   if (lower) add(lower[1]);
   // Ohne Artikel direkt nach dem Auslöser: "Einzugsgebiet Tiebel", "Oberlieger Tiebel"
   const STOP = new Set(["der", "die", "das", "des", "dem", "den", "vom", "von", "zur", "zum", "bei", "beim", "für", "an", "am",
     "im", "in", "auf", "ist", "sind", "hat", "haben", "wie", "was", "welche", "welcher", "welches", "gibt", "es",
     "groß", "gross", "fläche", "hier", "dort", "und", "oder", "einer", "eines", "ein", "eine", "unseres", "meines"]);
   const bare = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+([A-Za-zÄÖÜäöüß][\wäöüß\-]+)/i);
-  if (bare && !STOP.has(bare[1].toLowerCase())) add(bare[1]);
+  if (bare && !STOP.has(bare[1].toLowerCase())) {
+    // Zweiwortige Namen ("Glan Kanal") wie oben nur bei echter Großschreibung
+    const rest = query.slice(bare.index + bare[0].length - bare[1].length);
+    const multi = rest.match(/^([A-ZÄÖÜ][\wäöüß\-]+\s+[A-ZÄÖÜ][\wäöüß\-]+)/);
+    if (multi) add(multi[1]);
+    add(bare[1]);
+  }
   return out.slice(0, 4);
 }
 
