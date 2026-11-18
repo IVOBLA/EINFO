@@ -444,17 +444,24 @@ EOF
     local tmp; tmp="$(mktemp)"
     # gpu: feste GPU-Layer der Referenz-Hardware beibehalten. Alle anderen Profile:
     #   numGpu null (Ollama verteilt selbst), auf der CPU längere Zeitlimits (x3, 10–30 min).
-    # Zusammenfassungen: eigenes Modell nur im Profil gpu, sonst das Chat-Modell (bereits geladen)
-    jq --arg m "$CHAT_MODEL" --arg p "$KI_PROFIL" --arg s "${SUMMARY_MODEL:-$CHAT_MODEL}" '
-      .tasks.chat = ((.tasks.chat // {}) + {model:$m, numGpu:null})
-      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m, numGpu:null})
+    # Zusammenfassungen: eigenes Modell nur im Profil gpu, sonst das Chat-Modell (bereits geladen).
+    # Zeitlimits und GPU-Layer werden IMMER aus der eingecheckten task-config.json (bzw. den
+    # Code-Standardwerten) abgeleitet, nicht aus der vorhandenen lokalen Datei – sonst würden
+    # sich CPU-Zeitlimits bei jedem --nur-modelle vervielfachen, und ein Wechsel zurück auf
+    # "gpu" behielte CPU-Werte. Andere Admin-Einstellungen der lokalen Datei bleiben erhalten.
+    jq --arg m "$CHAT_MODEL" --arg p "$KI_PROFIL" --arg s "${SUMMARY_MODEL:-$CHAT_MODEL}" \
+       --slurpfile base "$tdir/task-config.json" '
+      ($base[0].tasks // {}) as $bt
+      | {"situation-question": 240000, "summarization": 60000} as $dflt
+      | (($p | startswith("cpu")) or $p == "minimal") as $cpu
+      | .tasks.chat = ((.tasks.chat // {}) + {model:$m})
+      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m})
       | .tasks.summarization = ((.tasks.summarization // {}) + {model:$s})
-      | if $p == "gpu" then . else
-          .tasks |= with_entries(.value.numGpu = null)
-        end
-      | if ($p | startswith("cpu")) or $p == "minimal" then
-          .tasks |= with_entries(.value.timeout = ([([((.value.timeout // 120000) * 3), 600000] | max), 1800000] | min))
-        else . end
+      | .tasks |= with_entries(
+          (($bt[.key].timeout // $dflt[.key] // 120000)) as $t
+          | .value.timeout = (if $cpu then ([([$t * 3, 600000] | max), 1800000] | min) else $t end)
+          | .value.numGpu = (if $p == "gpu" and (.key != "chat" and .key != "situation-question")
+                             then ($bt[.key].numGpu // null) else null end))
       | .kiProfil = $p
     ' "$tbase" > "$tmp" && mv "$tmp" "$tlocal"
     chown "$APP_USER:$APP_USER" "$tlocal"
