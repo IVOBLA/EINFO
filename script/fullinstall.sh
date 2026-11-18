@@ -401,6 +401,24 @@ EOF
 }
 
 # ------------------------------------------------- 8. nginx + Firewall --
+# Ältere Installationen proxyten auf Port 4000 – Upstream auf APP_PORT angleichen,
+# sonst liefert nginx 502, obwohl Konfiguration und Zertifikat gültig sind.
+reconcile_upstream() {
+  local conf="$1"
+  [[ -f "$conf" ]] || return 0
+  if grep -qE 'proxy_pass http://127\.0\.0\.1:[0-9]+' "$conf" \
+     && ! grep -qE "proxy_pass http://127\.0\.0\.1:${APP_PORT}[;/]" "$conf"; then
+    cp "$conf" "${conf}.bak-$(date +%Y%m%d%H%M%S)"
+    sed -i -E "s#proxy_pass http://127\.0\.0\.1:(4000|4040)([;/])#proxy_pass http://127.0.0.1:${APP_PORT}\2#g" "$conf"
+    if nginx -t >/dev/null 2>&1; then
+      systemctl reload nginx
+      ok "nginx-Upstream auf Port ${APP_PORT} angeglichen"
+    else
+      warn "nginx-Konfiguration nach Anpassung ungültig – bitte prüfen: sudo nginx -t"
+    fi
+  fi
+}
+
 # HTTPS gilt nur als eingerichtet, wenn die Konfiguration existiert, nginx sie akzeptiert
 # und alle darin genannten Zertifikatsdateien vorhanden sind (ein früher gescheiterter
 # Domain-Lauf kann eine Konfiguration ohne gültiges Zertifikat hinterlassen).
@@ -414,12 +432,15 @@ https_proxy_ok() {
     found=1
     [[ -f "$cert" ]] || return 1
   done < <(sed -nE 's/^\s*ssl_certificate(_key)?\s+([^;]+);.*/\2/p' "$conf")
-  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx
+  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx || return 1
+  # Upstream muss tatsächlich antworten (sonst 502 trotz gültiger Konfiguration)
+  curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${APP_PORT}/api/chatbot/available"
 }
 
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
+  reconcile_upstream "$nginx_conf"
   if [[ -z "$DOMAIN" ]] && https_proxy_ok "$nginx_conf"; then
     # Erneuter Lauf (z. B. KI nachrüsten) auf einer funktionierenden HTTPS-Installation:
     # Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
@@ -429,6 +450,12 @@ setup_web() {
   if [[ -z "$DOMAIN" ]]; then
     # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen
     ufw allow "${APP_PORT}/tcp" >/dev/null
+    # Secure-Cookies (von einem früheren Domain-Lauf) würden über HTTP verworfen -> Login unmöglich
+    if grep -qE '^KANBAN_COOKIE_SECURE=1' "$APP_DIR/server/.env"; then
+      set_env KANBAN_COOKIE_SECURE 0
+      systemctl restart kanban-server
+      warn "KANBAN_COOKIE_SECURE auf 0 gesetzt (Betrieb über HTTP)."
+    fi
     warn "Keine Domain angegeben – Zugriff per http://<server-ip>:${APP_PORT} (Port in ufw freigegeben)."
     warn "HTTPS später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x, danach: sudo ufw delete allow ${APP_PORT}/tcp"
     return
