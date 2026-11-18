@@ -1,13 +1,35 @@
 # ESAS/EINFO – Installation auf einem leeren Ubuntu-Server
 
-Stand 11/2026. Diese Anleitung ersetzt die Installationskapitel des `Installationshandbuch_ESAS.pdf`
-(Kapitel 2, 3.2, 6, 8.6, 8.7, 9.3, 13). `server/dist/LinuxInstall.pdf` und `client/public/LinuxInstall.pdf`
-sind veraltete Chat-Mitschriften (Port 4000, Node 18) und gelten nicht mehr.
+Installationshandbuch für Systemadministratoren und IT-Verantwortliche (S6). Version 2.0, Stand 11/2026.
 
-Die Installation erledigt das Skript `script/fullinstall.sh`. Die Anleitung beschreibt, was **vorher** nötig ist,
-wie das Skript aufgerufen wird und was **danach** zu tun ist.
+Diese Datei ist die **einzige Quelle** des Handbuchs. `Installationshandbuch_ESAS.docx` und
+`Installationshandbuch_ESAS.pdf` im Repository-Wurzelverzeichnis werden daraus erzeugt
+(`node docs/build_handbuch.mjs`, siehe Abschnitt 15). Änderungen deshalb nur hier vornehmen.
+Die Version 1.0 des Handbuchs (Node 20, Port 4000, `kanban.service`) sowie `server/dist/LinuxInstall.pdf` und
+`client/public/LinuxInstall.pdf` gelten nicht mehr.
+
+Die Installation erledigt das Skript `script/fullinstall.sh`. Teil A beschreibt, was **vorher** nötig ist,
+wie das Skript aufgerufen wird und was **danach** zu tun ist. Teil B (ab Abschnitt 12) ist die Referenz für
+Konfiguration, Daten, Module, Skripte und Sicherheit.
+
+## Schnellstart
+
+```bash
+# 1. Ubuntu Server 24.04 aktualisieren, git installieren (Abschnitt 2)
+sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get install -y git curl
+# 2. Repository mit GitHub-Token holen (Abschnitt 3.1)
+read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN
+printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
+# 3. Installieren: mit KI (oder --ohne-ki), mit Domain für HTTPS (oder ohne --domain für HTTP im LAN)
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+# 4. Aufräumen, im Browser /user-firststart öffnen (Abschnitt 5)
+rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN
+```
 
 ---
+
+# Teil A – Installation und Betrieb
 
 ## 1. Voraussetzungen
 
@@ -402,11 +424,169 @@ Backups regelmäßig auf ein **anderes** Gerät kopieren.
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
 | `deploy.sh` bricht bei sudo ab | `bfkdo` braucht ein Passwort (`sudo passwd bfkdo`) und die Gruppe `sudo` |
 
-Logs: `journalctl -u kanban-server -f`, `journalctl -u kanban-wms -f`, `journalctl -u ollama -f`.
+### Logs
+
+| Quelle | Befehl / Ort |
+|---|---|
+| Server | `journalctl -u kanban-server -f` |
+| WMS | `journalctl -u kanban-wms -f` |
+| Ollama | `journalctl -u ollama -f` |
+| Chatbot | `/home/bfkdo/kanban/chatbot/logs/chatbot.log` |
+| nginx | `/var/log/nginx/error.log`, `/var/log/nginx/access.log` |
+| Datensicherung | `/var/log/esas-backup.log` (bei Cron-Sicherung, Abschnitt 10) |
+| Lage- und Aufgabenprotokoll | `server/data/Lage_log.csv`, `server/data/Aufg_log_S2.csv` |
 
 ---
 
-## 12. Tests (Entwicklung)
+# Teil B – Referenz
+
+## 12. Konfiguration (`server/.env`)
+
+`fullinstall.sh` legt `server/.env` aus der Vorlage `script/dot.env.linux` an (Rechte 600) und setzt `PORT`,
+`DATA_DIR`, `EINFO_AI_ENABLED` und mit Domain `KANBAN_COOKIE_SECURE=1`. Bestehende Werte bleiben bei einem erneuten
+Lauf erhalten. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS-Werte: `kanban-wms`).
+
+### 12.1 Allgemein
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `4040` | Port des Servers (nginx leitet dorthin weiter) |
+| `DATA_DIR` | `/home/bfkdo/kanban/server/data` | Laufzeitdaten (Abschnitt 13) |
+| `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
+| `USER_SESSION_IDLE_TIMEOUT_MIN` | `15` | automatische Abmeldung nach Inaktivität (Minuten) |
+| `NEARBY_RADIUS_KM` | `1` | Standardradius der Umkreissuche (Grenzen `NEARBY_RADIUS_MIN_KM`/`_MAX_KM`) |
+| `PUPPETEER_EXECUTABLE_PATH` | leer | eigener Chrome/Chromium für Drucke; leer = von Puppeteer mitgeliefert |
+| `KANBAN_*_PRINT_DIR` | `server/data/prints/…` | Ablage der Meldungs-, Einsatz- und Protokolldrucke |
+| `KANBAN_LOG_DIR` | `./logs` | optionaler Ordner für Server-Logdateien |
+
+### 12.2 Einsatz-Import (Feuerwehr-Feed)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FF_POLL_INTERVAL_MS` | `60000` | Abrufintervall des Einsatz-Feeds |
+| `FF_CA_FILE` | `./feuerwehr_fullchain.pem` | Zertifikatskette des Datenlieferanten |
+| `FF_LIST_PATH`, `FF_GPS_PATH` | `/list`, `/status/gps` | Endpunkte am Feed |
+| `FF_DEBUG` | `1` | ausführliche Logs des Abrufs |
+
+Die Zugangsdaten zum Feed werden im Admin-Panel hinterlegt und verschlüsselt in `ff-credentials.enc.json`
+gespeichert, nicht in `server/.env`.
+
+### 12.3 WMS-Kartendienst
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `WMS_PORT` | `8090` | Port von `kanban-wms` (nur lokal) |
+| `WMS_LABELS` | `1` | Beschriftungen in der Karte |
+| `WMS_TITLE`, `WMS_ABSTRACT` | | Metadaten in den Capabilities |
+
+### 12.4 E-Mail
+
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_STARTTLS`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`,
+`MAIL_ALLOWED_FROM`. Werte vom eigenen Mail-Anbieter eintragen. Regeln und Zeitpläne für den Mailversand stehen in
+`server/data/conf/mail-rules.json` und `mail-schedule.json`.
+
+### 12.5 KI (nur mit `--mit-ki`)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `EINFO_AI_ENABLED` | `1` mit KI, sonst `0` | Hauptschalter aller KI-Funktionen (Abschnitt 7) |
+| `WEB_SEARCH_ENABLED` | leer | `0` schaltet die Websuche des Chats hart ab (Abschnitt 8.1) |
+| `OLLAMA_API_KEY` | leer | alternativ zu `ollamaApiKey` in `web_sources.json` |
+| `LLM_BASE_URL` | `http://127.0.0.1:11434` | Ollama-Adresse |
+| `LLM_EMBED_MODEL` | `mxbai-embed-large` | Modell für den RAG-Index |
+| `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
+| `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
+
+Modelle, GPU-Layer und Zeitlimits je Aufgabe stehen in `chatbot/server/data/task-config.local.json`
+(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Diese Datei hat Vorrang vor der eingecheckten `task-config.json`.
+
+### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
+
+Der Schlüssel steht im Client in `client/index.html`:
+
+```html
+<meta name="google-places-key" content="IHR_SCHLUESSEL">
+```
+
+In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places API beschränken. Nach einer
+Änderung den Client neu bauen: `bash script/deploy.sh -s` (ohne Git-Abruf, mit Build).
+
+---
+
+## 13. Datenverzeichnis (`server/data/`)
+
+| Datei / Ordner | Inhalt |
+|---|---|
+| `board.json` | Einsatzboard (Einsatzstellen, Spalten, zugeordnete Einheiten) |
+| `protocol.json`, `protocol.csv` | Meldungsprotokoll |
+| `Aufg_board_<Rolle>.json` | Aufgaben je Stabsstelle (`S1`–`S6`, `LTSTB`, `LTSTBSTV`) |
+| `User_*.json`, `User_users.enc.json` | Benutzer, Rollen, Master-Passwort (verschlüsselt) |
+| `ff-credentials.enc.json` | Zugang zum Einsatz-Feed (verschlüsselt) |
+| `list_filtered.json`, `vehicles_gps.json` | importierte Einsätze und Fahrzeugpositionen |
+| `group_locations.json`, `group-availability.json`, `vehicles-availability.json` | Standorte und Verfügbarkeit |
+| `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
+| `initial/` | Ausgangszustand für den Reset einer Übung |
+| `prints/` | erzeugte Drucke |
+| `conf/vehicles.json`, `conf/types.json` | Einheiten mit Ausgangsstandort, Einsatzarten |
+| `conf/postgis.json` | Datenbankzugang |
+| `conf/web_sources.json` | Websuche des Chats |
+| `conf/auto-import.json`, `conf/auto-print.json` | Auto-Import und Auto-Druck |
+| `conf/mail-rules.json`, `conf/mail-schedule.json` | E-Mail-Regeln |
+
+Alle Dateien sichert `script/backup.sh` (Abschnitt 10). Nicht bei laufendem Server von Hand bearbeiten: Der Server
+überschreibt Änderungen. Vorher `sudo systemctl stop kanban-server`.
+
+---
+
+## 14. Module und Adressen
+
+| Adresse | Modul |
+|---|---|
+| `/` | Einsatzboard mit Lagekarte, KI-Panel (mit KI) |
+| `/aufgaben` | Aufgabenboard der angemeldeten Stabsstelle |
+| `/protokoll`, `/protokoll/neu` | Meldungsprotokoll, neue Meldung |
+| `/kontakte` | Kontakte (PostgreSQL) |
+| `/user-firststart` | Ersteinrichtung (nur beim ersten Start) |
+| `/user-login` | Anmeldung mit Rolle |
+| `/user-admin` | Admin-Panel: Benutzer, Rollen, Chatbot/Worker, LLM-Modelle, Szenarien |
+| `/status` | Systemstatus |
+
+**Rollen** legt der Admin unter `/user-admin` an, z. B. `Admin`, `LtStb`, `S1`–`S6` und `MS` (Meldestelle).
+Jeder Benutzer meldet sich mit einer Rolle an. In der Simulation übernimmt die KI alle
+Stabsstellen, die gerade nicht angemeldet sind. Die Meldestelle wird nicht simuliert.
+
+**Lagekarte:** Einsätze und Fahrzeuge kommen vom WMS (`kanban-wms`). Der Layer „Einzugsgebiete“ ist im
+ESAS-Bedienfeld schaltbar (braucht `--mit-geo`).
+
+---
+
+## 15. Skripte
+
+| Skript | Zweck |
+|---|---|
+| `script/fullinstall.sh` | Neuinstallation, KI nachrüsten, KI-Profil wechseln (`--nur-modelle`); Abschnitte 3 und 7 |
+| `script/deploy.sh` | Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
+| `script/backup.sh` | Datensicherung von Dateien und Datenbank; Abschnitt 10 |
+| `script/run_tests.sh` | Tests (`--server`, `--chatbot`, `--coverage`) |
+| `script/feldkirchen-map-example.sh` | lädt die SVG-Übersichtskarte vom Server (Test) |
+| `chatbot/setup_kanban_models.sh` | baut `einfo-balanced`/`einfo-analysis` (von `fullinstall.sh` aufgerufen) |
+| `feldkirchen-adressen/postgis_pipeline/run_all.sh` | OSM-Import (`--reimport` lädt neu); Schritte `00`–`11` |
+| `docs/build_handbuch.mjs` | erzeugt dieses Handbuch als DOCX und PDF |
+
+`deploy.sh`-Optionen: `-s` ohne Git-Abruf, `-n` ohne Build, `-x` nginx prüfen/setzen (mit `NGINX_DOMAIN=<domain>`),
+`-b <branch>` anderer Branch, `-d` nur anzeigen. **Nicht** `-c` verwenden (Abschnitt 9).
+Die Konfiguration steht in `/home/bfkdo/deploy.conf` (Vorlage `script/deploy.conf.example`).
+
+Veraltet und nicht mehr verwenden: `script/install_service.sh` (Dienst `kanban` unter `/opt/kanban`),
+`script/start.sh` (Port 4000), `chatbot/start_ubuntu.sh` (eigener Chatbot-Prozess), die `*.cmd`-Dateien (Windows-Entwicklung).
+
+**Handbuch neu erzeugen** (nach Änderungen an dieser Datei; braucht LibreOffice für das PDF):
+
+```bash
+cd /home/bfkdo/kanban && node docs/build_handbuch.mjs
+```
+
+**Tests:**
 
 ```bash
 cd /home/bfkdo/kanban && npm test        # Server (node --test) + Chatbot (vitest)
@@ -414,3 +594,21 @@ cd /home/bfkdo/kanban && npm test        # Server (node --test) + Chatbot (vites
 
 Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest der Einzugsgebiete aktivierst du mit
 `HYDRO_TEST_PG='{"host":"127.0.0.1","database":"…","user":"…","password":"…"}'`.
+
+---
+
+## 16. Sicherheitshinweise
+
+* **Firewall:** Von außen sind nur SSH, 80 und 443 offen (ohne Domain zusätzlich 4040 im LAN). Ollama, PostgreSQL,
+  WMS und Chatbot lauschen nur lokal.
+* **HTTPS:** Mit Domain richtet das Skript Let's Encrypt ein. Die Erneuerung läuft automatisch
+  (`systemctl list-timers | grep certbot`).
+* **Geheimnisse:** `server/.env`, `deploy.conf`, `.einfo_db_pass` und `conf/postgis.json` haben die Rechte 600.
+  Keine echten Passwörter oder API-Schlüssel in die Vorlagen im Repository (`script/dot.env.linux`,
+  `client/index.html`) schreiben, sondern nur in die installierten Dateien.
+* **GitHub-Token:** nur Leserecht auf `IVOBLA/EINFO`, mit Ablaufdatum. Er steht nur in `deploy.conf`.
+* **Master-Passwort:** sicher verwahren. Ohne es lassen sich die verschlüsselten Benutzer- und Feed-Daten nicht lesen.
+* **Websuche:** standardmäßig aus. An externe Dienste gehen nur freigegebene Begriffe (Abschnitt 8.1).
+* **Updates:** Ubuntu-Sicherheitsupdates einspielen (`sudo apt-get update && sudo apt-get -y upgrade`), ESAS mit
+  `deploy.sh`.
+* **Backups** regelmäßig auf ein anderes Gerät kopieren (Abschnitt 10).
