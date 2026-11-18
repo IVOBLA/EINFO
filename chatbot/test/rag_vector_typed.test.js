@@ -60,4 +60,21 @@ describe("Vector-RAG mit Float32Array-Embeddings", () => {
     }
     expect(fs.readdirSync(indexDir).some((f) => f.endsWith(".tmp"))).toBe(false);
   });
+
+  it("erkennt ein halb veröffentlichtes Datei-Paar und schreibt dann nicht weiter", async () => {
+    const { addToVectorRAG } = await import("../server/rag/rag_vector.js");
+    const embPath = path.join(indexDir, "embeddings.json");
+    const emb = JSON.parse(fs.readFileSync(embPath, "utf8"));
+    emb.generation = "fremde_generation";
+    emb.vectors.push([0.9, 0.9, 0.9]);
+    fs.writeFileSync(embPath, JSON.stringify(emb));
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(embPath, later, later);
+
+    const res = await addToVectorRAG("Soll nicht geschrieben werden", { fileName: "x", id: "t_mixed" });
+    expect(res.success).toBe(false);
+    expect(String(res.error)).toMatch(/inkonsistent/);
+    const meta = JSON.parse(fs.readFileSync(path.join(indexDir, "meta.json"), "utf8"));
+    expect(meta.chunks.some((c) => c.id === "t_mixed")).toBe(false);
+  });
 });

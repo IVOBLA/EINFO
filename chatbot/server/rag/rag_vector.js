@@ -28,8 +28,15 @@ let lastMetaMtimeMs = 0;
 let lastEmbeddingsMtimeMs = 0;
 let entityIndex = null;
 let lastEntityMtimeMs = 0;
+// true, solange dieser Prozess die Index-Dateien schreibt: Leser verwenden dann den
+// (neueren) Stand im Speicher und laden NICHT ein halb geschriebenes Datei-Paar.
+let indexWriting = false;
+// true, wenn das zuletzt gelesene Datei-Paar nicht zusammenpasst (z.B. Absturz zwischen
+// den beiden Renames). Schreiber verweigern dann, um den Mischzustand nicht zu verfestigen.
+let indexInconsistent = false;
 
 async function ensureLoaded() {
+  if (indexWriting && meta && vectors) return;
   const metaExists = fs.existsSync(metaPath);
   const embExists = fs.existsSync(embeddingsPath);
   if (!metaExists || !embExists) {
@@ -64,23 +71,36 @@ async function ensureLoaded() {
       fsPromises.readFile(embeddingsPath, "utf8")
     ]);
 
-    meta = JSON.parse(rawMeta);
+    const newMeta = JSON.parse(rawMeta);
     const embData = JSON.parse(rawEmb);
 
     if (!Array.isArray(embData.vectors)) {
       throw new Error("Embeddings-Datei hat kein gültiges Format");
     }
 
+    // Beide Dateien müssen zur selben Generation gehören (von writeIndexFiles gesetzt).
+    // Ohne Generation (z.B. frisch von index_builder.js) zählt nur die Längengleichheit.
+    const genMismatch = (newMeta.generation || embData.generation) && newMeta.generation !== embData.generation;
+    const lenMismatch = !Array.isArray(newMeta.chunks) || newMeta.chunks.length !== embData.vectors.length;
+    if (genMismatch || lenMismatch) {
+      logError("Vector-Index: meta.json und embeddings.json passen nicht zusammen", {
+        chunks: newMeta.chunks?.length,
+        vectors: embData.vectors.length,
+        metaGeneration: newMeta.generation || null,
+        embeddingsGeneration: embData.generation || null
+      });
+      indexInconsistent = true;
+      if (meta && vectors) return; // letzten konsistenten Stand behalten, später erneut prüfen
+      meta = newMeta;
+      vectors = embData.vectors;
+      return; // mtimes NICHT übernehmen -> nächster Aufruf liest erneut
+    }
+
+    meta = newMeta;
     vectors = embData.vectors;
+    indexInconsistent = false;
     lastMetaMtimeMs = metaStat.mtimeMs;
     lastEmbeddingsMtimeMs = embStat.mtimeMs;
-
-    if (meta.chunks.length !== vectors.length) {
-      logError("Anzahl Chunks != Anzahl Vektoren", {
-        chunks: meta.chunks.length,
-        vectors: vectors.length
-      });
-    }
 
     logDebug("Vector-Index (JS) geladen", {
       elements: meta.chunks.length,
@@ -676,9 +696,26 @@ async function writeFileAtomic(target, content) {
 }
 
 async function writeIndexFiles() {
-  // embeddings zuerst, meta zuletzt: der Loader prüft beide mtimes und lädt dann neu
-  await writeFileAtomic(embeddingsPath, JSON.stringify({ dim: meta.dim, vectors }, null, 2));
-  await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
+  // Beide Dateien tragen dieselbe Generation -> Leser (auch andere Prozesse) erkennen
+  // ein halb veröffentlichtes Paar und verwerfen es (siehe ensureLoaded).
+  const generation = `${Date.now()}_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+  meta.generation = generation;
+  indexWriting = true;
+  try {
+    await writeFileAtomic(embeddingsPath, JSON.stringify({ dim: meta.dim, generation, vectors }, null, 2));
+    await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
+    const [metaStat, embStat] = await Promise.all([fsPromises.stat(metaPath), fsPromises.stat(embeddingsPath)]);
+    lastMetaMtimeMs = metaStat.mtimeMs;
+    lastEmbeddingsMtimeMs = embStat.mtimeMs;
+  } finally {
+    indexWriting = false;
+  }
+}
+
+function assertIndexWritable() {
+  if (indexInconsistent) {
+    throw new Error("Vector-Index inkonsistent (meta/embeddings) – bitte Index neu aufbauen (npm run build-index)");
+  }
 }
 
 // ============================================================
@@ -719,6 +756,7 @@ async function addToVectorRAGUnlocked(text, { fileName = "user_feedback", id = n
 
   try {
     await ensureLoaded();
+    assertIndexWritable();
 
     // Embedding generieren
     const embedding = toVector(await embedText(text.trim()));
@@ -789,6 +827,7 @@ async function addManyToVectorRAGUnlocked(entries, { fileName = "user_feedback" 
 
   try {
     await ensureLoaded();
+    assertIndexWritable();
     const existingIds = new Set(meta.chunks.map((c) => c.id));
     let added = 0;
     let duplicates = 0;
@@ -845,6 +884,7 @@ async function removeFromVectorRAGUnlocked(id) {
 
   try {
     await ensureLoaded();
+    assertIndexWritable();
 
     const index = meta.chunks.findIndex(c => c.id === id);
     if (index < 0) {

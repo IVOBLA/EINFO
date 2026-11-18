@@ -265,6 +265,19 @@ EOF
   # Simulationsmodelle (einfo-balanced / einfo-analysis auf Basis qwen2.5:14b)
   bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
 
+  # Gewähltes Chat-Modell in der Task-Konfiguration eintragen (Chat + Situationsfragen;
+  # die Simulation bleibt unverändert). numGpu null = Ollama verteilt selbst.
+  local tcfg="$APP_DIR/chatbot/server/data/task-config.json"
+  if [[ -f "$tcfg" ]]; then
+    local tmp; tmp="$(mktemp)"
+    jq --arg m "$CHAT_MODEL" '
+      .tasks.chat = ((.tasks.chat // {}) + {model:$m, numGpu:null})
+      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m, numGpu:null})
+    ' "$tcfg" > "$tmp" && mv "$tmp" "$tcfg"
+    chown "$APP_USER:$APP_USER" "$tcfg"
+    ok "Chat-Modell $CHAT_MODEL in task-config.json eingetragen"
+  fi
+
   info "RAG-Index aufbauen ..."
   as_app "cd '$APP_DIR/chatbot' && npm run build-index" || warn "RAG-Index konnte nicht gebaut werden"
 }
