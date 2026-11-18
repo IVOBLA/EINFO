@@ -34,6 +34,7 @@ REPO_URL="https://github.com/IVOBLA/EINFO.git"
 GH_TOKEN="${GH_TOKEN:-}"
 BRANCH="main"
 DOMAIN=""
+LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
 APP_PORT="4040"
 WITH_AI=""                      # "1" | "0" | "" (fragen)
@@ -69,6 +70,8 @@ Optionen:
   --ohne-hydro             Einzugsgebiete nicht laden
   --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Kärnten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
+  --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
+                           (Standard: private Netze der Netzwerkschnittstellen)
   --repo URL / --branch B  Quelle des Repositorys
   --token TOKEN            GitHub-Token für das private Repository (besser: Umgebung GH_TOKEN)
   --ki-profil NAME         auto (Standard) | gpu | gpu-klein | cpu | cpu-klein | minimal
@@ -89,6 +92,7 @@ while [[ $# -gt 0 ]]; do
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
+    --lan)         LAN_CIDRS="$2"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
     --token)       GH_TOKEN="$2"; shift 2 ;;
     --branch)      BRANCH="$2"; shift 2 ;;
@@ -596,6 +600,28 @@ https_proxy_ok() {
   curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${APP_PORT}/api/chatbot/available"
 }
 
+# Private IPv4-Netze, aus denen Port $APP_PORT erreichbar sein soll (eine CIDR pro Zeile).
+# --lan hat Vorrang; sonst die Netze der Schnittstellen, aber nur private (RFC 1918 usw.).
+lan_cidrs() {
+  local raw
+  if [[ -n "$LAN_CIDRS" ]]; then raw="${LAN_CIDRS//,/ }"
+  else raw="$(ip -o -f inet addr show scope global 2>/dev/null | awk '{print $4}')"; fi
+  # shellcheck disable=SC2086
+  python3 - $raw <<'PYEOF'
+import ipaddress, sys
+seen = []
+for a in sys.argv[1:]:
+    try:
+        net = ipaddress.ip_interface(a).network
+    except ValueError:
+        print(f"[WARN] ungültiges Netz ignoriert: {a}", file=sys.stderr); continue
+    if not net.is_private or net.is_loopback or net.is_link_local:
+        print(f"[WARN] kein privates Netz, nicht freigegeben: {net}", file=sys.stderr); continue
+    if net not in seen:
+        seen.append(net); print(net)
+PYEOF
+}
+
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
@@ -607,16 +633,29 @@ setup_web() {
     return
   fi
   if [[ -z "$DOMAIN" ]]; then
-    # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen
-    ufw allow "${APP_PORT}/tcp" >/dev/null
+    # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen.
+    # NUR für private Netze freigeben (nicht "from any"): Bis zur Ersteinrichtung ist
+    # /user-firststart ohne Anmeldung erreichbar – aus dem Internet darf das niemand.
+    ufw delete allow "${APP_PORT}/tcp" >/dev/null 2>&1 || true   # breite Regel älterer Versionen entfernen
+    local cidrs=()
+    mapfile -t cidrs < <(lan_cidrs)
+    if [[ ${#cidrs[@]} -eq 0 ]]; then
+      warn "Kein privates Netz erkannt – Port ${APP_PORT} bleibt gesperrt. Freigeben mit: --lan <CIDR> (z. B. 192.168.1.0/24)"
+    else
+      local c
+      for c in "${cidrs[@]}"; do
+        ufw allow from "$c" to any port "$APP_PORT" proto tcp >/dev/null
+      done
+      ok "Port ${APP_PORT} nur aus dem LAN freigegeben: ${cidrs[*]}"
+    fi
     # Secure-Cookies (von einem früheren Domain-Lauf) würden über HTTP verworfen -> Login unmöglich
     if grep -qE '^KANBAN_COOKIE_SECURE=1' "$APP_DIR/server/.env"; then
       set_env KANBAN_COOKIE_SECURE 0
       systemctl restart kanban-server
       warn "KANBAN_COOKIE_SECURE auf 0 gesetzt (Betrieb über HTTP)."
     fi
-    warn "Keine Domain angegeben – Zugriff per http://<server-ip>:${APP_PORT} (Port in ufw freigegeben)."
-    warn "HTTPS später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x, danach: sudo ufw delete allow ${APP_PORT}/tcp"
+    warn "Keine Domain angegeben – Zugriff aus dem LAN per http://<server-ip>:${APP_PORT}."
+    warn "HTTPS später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x, danach die Port-${APP_PORT}-Regeln entfernen (sudo ufw status numbered; sudo ufw delete <Nr>)"
     return
   fi
   if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then

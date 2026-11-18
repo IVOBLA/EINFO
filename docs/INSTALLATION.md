@@ -118,9 +118,13 @@ sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --do
 sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
 ```
 
-Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, und der
-Server ist im LAN unter `http://<server-ip>:4040` erreichbar. HTTPS lässt sich später nachrüsten
-(Abschnitt 11, Zertifikat), danach die Freigabe entfernen: `sudo ufw delete allow 4040/tcp`.
+Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
+für private Netze** (z. B. `192.168.x.x`, `10.x.x.x`) der Netzwerkschnittstellen. Der Server ist im LAN unter
+`http://<server-ip>:4040` erreichbar, aus dem Internet nicht. Grund: Bis zur Ersteinrichtung ist
+`/user-firststart` ohne Anmeldung erreichbar. Andere Netze gibst du mit `--lan 192.168.10.0/24,10.20.0.0/16` an.
+Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS lässt sich später nachrüsten
+(Abschnitt 11, Zertifikat). Danach die Port-4040-Regeln entfernen: `sudo ufw status numbered`, dann
+`sudo ufw delete <Nummer>`.
 
 | Option | Wirkung |
 |---|---|
@@ -129,6 +133,7 @@ Server ist im LAN unter `http://<server-ip>:4040` erreichbar. HTTPS lässt sich 
 | `--ohne-hydro` | Einzugsgebiete nicht laden |
 | `--pbf PFAD` | eigene OSM-Datei statt Download Kärnten (Geofabrik) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
+| `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
 | `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
 | `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
 | `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
@@ -210,7 +215,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Dienst | Port | Erreichbar von |
 |---|---|---|
 | nginx | 80/443 | außen (ufw erlaubt nur SSH, 80, 443) |
-| `kanban-server` | 4040 | lokal über nginx; **ohne Domain** direkt im LAN (ufw-Freigabe) |
+| `kanban-server` | 4040 | lokal über nginx; **ohne Domain** direkt aus privaten Netzen (ufw-Freigabe nur für das LAN) |
 | `kanban-wms` | 8090 | lokal, über `/api/wms` |
 | Chatbot (vom Server gestartet) | 3100 | lokal |
 | `ollama` | 11434 | nur lokal (`OLLAMA_HOST=127.0.0.1`) |
@@ -601,7 +606,7 @@ Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest de
 
 ## 16. Sicherheitshinweise
 
-* **Firewall:** Von außen sind nur SSH, 80 und 443 offen (ohne Domain zusätzlich 4040 im LAN). Ollama, PostgreSQL,
+* **Firewall:** Von außen sind nur SSH, 80 und 443 offen (ohne Domain zusätzlich 4040, nur aus privaten Netzen). Ollama, PostgreSQL,
   WMS und Chatbot lauschen nur lokal.
 * **HTTPS:** Mit Domain richtet das Skript Let's Encrypt ein. Die Erneuerung läuft automatisch
   (`systemctl list-timers | grep certbot`).
