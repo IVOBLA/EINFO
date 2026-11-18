@@ -2,9 +2,11 @@
 #===============================================================================
 # ESAS/EINFO – Vollinstallation auf frischem Ubuntu 24.04 LTS
 #
-# Aufruf (als root):
-#   sudo bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
-#   sudo bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
+# Anleitung: docs/INSTALLATION.md (leeres Ubuntu Server 24.04 LTS)
+#
+# Aufruf (als root, Repository ist privat -> GitHub-Token über GH_TOKEN):
+#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
+#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
 #   Ohne --mit-ki/--ohne-ki wird interaktiv gefragt.
 #
 # Komponenten:
@@ -27,8 +29,12 @@ APP_USER="bfkdo"
 APP_HOME="/home/${APP_USER}"
 APP_DIR="${APP_HOME}/kanban"
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
+# Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
+# Übergabe per Umgebung (nicht in Shell-History/Prozessliste): sudo --preserve-env=GH_TOKEN bash fullinstall.sh ...
+GH_TOKEN="${GH_TOKEN:-}"
 BRANCH="main"
 DOMAIN=""
+LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
 APP_PORT="4040"
 WITH_AI=""                      # "1" | "0" | "" (fragen)
@@ -36,8 +42,14 @@ WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
 PBF_PATH=""
 PBF_URL="https://download.geofabrik.de/europe/austria/kaernten-latest.osm.pbf"
-CHAT_MODEL="gemma4:26b"
+# KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
+# --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
+KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
+CHAT_MODEL=""
+SIM_MODEL=""
+SUMMARY_MODEL=""
 EMBED_MODEL="mxbai-embed-large"
+ONLY_MODELS=false               # --nur-modelle: nur KI-Profil/Modelle neu wählen
 ASSUME_YES=false
 DB_NAME="einfo_osm"
 DB_USER="einfo"
@@ -58,8 +70,15 @@ Optionen:
   --ohne-hydro             Einzugsgebiete nicht laden
   --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Kärnten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
+  --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
+                           (Standard: private Netze der Netzwerkschnittstellen)
   --repo URL / --branch B  Quelle des Repositorys
-  --chat-model NAME        Ollama-Modell für den Chat (Standard: ${CHAT_MODEL})
+  --token TOKEN            GitHub-Token für das private Repository (besser: Umgebung GH_TOKEN)
+  --ki-profil NAME         auto (Standard) | gpu | gpu-klein | cpu | cpu-klein | minimal
+                           auto = nach erkannter Hardware; ohne Angabe wird interaktiv gefragt
+  --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b)
+  --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
+  --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
   -y | --yes               keine Rückfragen
 EOF
 }
@@ -73,9 +92,14 @@ while [[ $# -gt 0 ]]; do
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
+    --lan)         LAN_CIDRS="$2"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
+    --token)       GH_TOKEN="$2"; shift 2 ;;
     --branch)      BRANCH="$2"; shift 2 ;;
     --chat-model)  CHAT_MODEL="$2"; shift 2 ;;
+    --sim-model)   SIM_MODEL="$2"; shift 2 ;;
+    --ki-profil)   KI_PROFIL="$2"; shift 2 ;;
+    --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             die "Unbekannte Option: $1 (siehe --help)" ;;
@@ -90,9 +114,111 @@ ask_yes_no() {  # $1=Frage -> 0=ja 1=nein
   local a; read -r -p "$1 [j/n] " a; [[ "$a" =~ ^[jJyY] ]]
 }
 
+# ------------------------------------------------------ Hardware & KI-Profil --
+detect_hardware() {
+  RAM_GB="$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)"
+  CPU_CORES="$(nproc)"
+  DISK_FREE_GB="$(df -BG --output=avail /home 2>/dev/null | tail -1 | tr -dc '0-9')"
+  GPU_NAME=""; VRAM_GB=0; VRAM_KNOWN=false
+  if command -v lspci >/dev/null; then
+    # ohne NVIDIA liefert grep Status 1 -> unter set -e/pipefail nicht abbrechen
+    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i nvidia | head -1 | sed -E 's/^[^:]+: //' || true)"
+  fi
+  if [[ -n "$GPU_NAME" ]] && command -v nvidia-smi >/dev/null \
+     && nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits >/dev/null 2>&1; then
+    VRAM_GB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | awk '{printf "%d", $1/1024 + 0.5}')"
+    VRAM_KNOWN=true
+  fi
+}
+
+# Empfehlung: NVIDIA mit >= 8 GB VRAM und >= 32 GB RAM -> gpu (Referenz: NUC, RTX 4070 8 GB)
+recommend_profile() {
+  if [[ -n "$GPU_NAME" ]]; then
+    if { ! $VRAM_KNOWN || [[ $VRAM_GB -ge 8 ]]; } && [[ $RAM_GB -ge 30 ]]; then echo gpu; else echo gpu-klein; fi
+  elif [[ $RAM_GB -ge 30 ]]; then echo cpu
+  elif [[ $RAM_GB -ge 15 ]]; then echo cpu-klein
+  else echo minimal; fi
+}
+
+# Setzt CHAT/SIM/SUMMARY-Modell, Mindest-RAM, Download-Größe und Ollama-Parallelität je Profil.
+# Gemma 4 26B ist ein MoE-Modell (nur ~4B Parameter je Token aktiv) und läuft deshalb auch
+# ohne GPU noch brauchbar, braucht aber ~18 GB RAM.
+ki_profile_models() {
+  case "$1" in
+    gpu)       P_CHAT="gemma4:26b"; P_SIM="qwen2.5:14b"; P_SUMMARY="llama3.1:8b"; P_MIN_RAM=30; P_DL=40; P_LOADED=2
+               P_DESC="NVIDIA ≥ 8 GB VRAM, ≥ 32 GB RAM (Referenz-NUC)" ;;
+    gpu-klein) P_CHAT="gemma4:12b"; P_SIM="qwen2.5:7b";  P_SUMMARY="llama3.1:8b"; P_MIN_RAM=15; P_DL=25; P_LOADED=1
+               P_DESC="NVIDIA mit wenig VRAM oder 16–31 GB RAM" ;;
+    cpu)       P_CHAT="gemma4:26b"; P_SIM="qwen2.5:7b";  P_SUMMARY="";            P_MIN_RAM=30; P_DL=25; P_LOADED=1
+               P_DESC="ohne GPU, ≥ 32 GB RAM (langsamer, Antworten 1–3 min)" ;;
+    cpu-klein) P_CHAT="gemma4:e4b"; P_SIM="qwen2.5:7b";  P_SUMMARY="";            P_MIN_RAM=15; P_DL=16; P_LOADED=1
+               P_DESC="ohne GPU, 16–31 GB RAM (einfachere Antworten, langsam)" ;;
+    minimal)   P_CHAT="gemma4:e2b"; P_SIM="qwen2.5:3b";  P_SUMMARY="";            P_MIN_RAM=8;  P_DL=11; P_LOADED=1
+               P_DESC="< 16 GB RAM – nur zum Testen, Simulation unzuverlässig" ;;
+    *) return 1 ;;
+  esac
+}
+
+choose_ki_profile() {
+  detect_hardware
+  local rec; rec="$(recommend_profile)"
+  echo ""
+  info "Erkannte Hardware: ${RAM_GB} GB RAM, ${CPU_CORES} CPU-Kerne, ${DISK_FREE_GB:-?} GB frei unter /home"
+  if [[ -n "$GPU_NAME" ]]; then
+    info "GPU: $GPU_NAME ($($VRAM_KNOWN && echo "${VRAM_GB} GB VRAM" || echo "VRAM unbekannt – Treiber noch nicht geladen"))"
+  else
+    info "GPU: keine NVIDIA-GPU – KI läuft auf der CPU"
+  fi
+  if [[ "$KI_PROFIL" == "auto" ]]; then
+    if $ASSUME_YES; then
+      KI_PROFIL="$rec"
+    else
+      echo ""
+      echo "  KI-Profile (Chat-Modell / Simulation, Mindest-RAM, Download):"
+      local p
+      for p in gpu gpu-klein cpu cpu-klein minimal; do
+        ki_profile_models "$p"
+        printf "   %-10s %-12s / %-12s  ≥%2s GB RAM  ~%2s GB  %s%s\n" "$p" "$P_CHAT" "$P_SIM" "$P_MIN_RAM" "$P_DL" "$P_DESC" \
+          "$([[ $p == "$rec" ]] && echo '  <- empfohlen')"
+      done
+      local a; read -r -p "Profil wählen [${rec}]: " a
+      KI_PROFIL="${a:-$rec}"
+    fi
+  fi
+  ki_profile_models "$KI_PROFIL" || die "Unbekanntes KI-Profil: $KI_PROFIL (gpu | gpu-klein | cpu | cpu-klein | minimal)"
+  CHAT_MODEL="${CHAT_MODEL:-$P_CHAT}"
+  SIM_MODEL="${SIM_MODEL:-$P_SIM}"
+  SUMMARY_MODEL="$P_SUMMARY"
+  OLLAMA_LOADED="$P_LOADED"
+  if [[ "$KI_PROFIL" == gpu* && -z "$GPU_NAME" ]]; then
+    warn "Profil $KI_PROFIL gewählt, aber keine NVIDIA-GPU erkannt – die Modelle laufen auf der CPU und sind dafür zu groß/langsam."
+    $ASSUME_YES || ask_yes_no "Trotzdem fortfahren?" || die "Abgebrochen – für Geräte ohne GPU: --ki-profil cpu oder cpu-klein."
+  fi
+  if [[ $RAM_GB -lt $P_MIN_RAM ]]; then
+    warn "Profil $KI_PROFIL braucht ≥ ${P_MIN_RAM} GB RAM, vorhanden: ${RAM_GB} GB – Modelle können abstürzen oder sehr langsam sein."
+    $ASSUME_YES || ask_yes_no "Trotzdem fortfahren?" || die "Abgebrochen – kleineres Profil wählen (--ki-profil)."
+  fi
+  if [[ -n "${DISK_FREE_GB:-}" && $DISK_FREE_GB -lt $((P_DL + 10)) ]]; then
+    warn "Wenig Speicherplatz: ~${P_DL} GB Modelle + Reserve, frei: ${DISK_FREE_GB} GB"
+  fi
+  ok "KI-Profil: $KI_PROFIL  (Chat: $CHAT_MODEL, Simulation/Analyse: $SIM_MODEL)"
+}
+
 if [[ -z "$WITH_AI" ]]; then
-  if $ASSUME_YES; then die "Mit -y muss --mit-ki oder --ohne-ki angegeben werden."; fi
-  if ask_yes_no "KI-Komponenten (Ollama, Modelle, Chatbot, Simulation) installieren?"; then WITH_AI=1; else WITH_AI=0; fi
+  if $ASSUME_YES; then
+    # KI ist optional: ohne ausdrückliche Wahl wird das Kernsystem ohne KI installiert
+    WITH_AI=0
+    info "Keine KI-Option angegeben – Installation OHNE KI (nachrüsten: --mit-ki oder --nur-modelle)."
+  else
+    detect_hardware
+    hint=""
+    if [[ $RAM_GB -lt 15 ]]; then hint=" (bei ${RAM_GB} GB RAM nicht empfohlen)"; fi
+    if ask_yes_no "KI-Komponenten (Chatbot, Simulation, Lageanalyse) installieren?${hint}"; then WITH_AI=1; else WITH_AI=0; fi
+  fi
+fi
+if [[ "$WITH_AI" == 1 ]]; then
+  command -v lspci >/dev/null || { apt-get update -q && apt-get install -y -q pciutils; }
+  choose_ki_profile
 fi
 if [[ -z "$WITH_GEO" ]]; then
   if [[ "$WITH_AI" == 1 ]]; then WITH_GEO=1
@@ -114,7 +240,8 @@ install_base() {
     libreoffice-writer fonts-dejavu fonts-liberation \
     postgresql postgresql-contrib \
     libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
-    libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2
+    libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2 \
+    pciutils sudo
   ok "Systempakete installiert"
 }
 
@@ -129,11 +256,72 @@ install_node() {
 }
 
 # ------------------------------------------------- 2. Benutzer + Repository --
+# Liefert die Clone-URL mit Token (nur für github.com-HTTPS-URLs ohne eigene Zugangsdaten)
+auth_repo_url() {
+  if [[ -n "$GH_TOKEN" && "$REPO_URL" =~ ^https://github\.com/ ]]; then
+    echo "https://x-access-token:${GH_TOKEN}@${REPO_URL#https://}"
+  else
+    echo "$REPO_URL"
+  fi
+}
+
+# Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben:
+# GIT_ASKPASS liest ihn aus GIT_CRED_PASS. $1 = Benutzer, unter dem git läuft.
+git_as_with_token() {
+  local run_user="$1"; shift
+  local dir rc=0
+  dir="$(mktemp -d)"
+  cat > "$dir/askpass" <<'ASKPASS'
+#!/bin/sh
+case "$1" in *[Uu]sername*) printf '%s\n' "x-access-token" ;; *) printf '%s\n' "$GIT_CRED_PASS" ;; esac
+ASKPASS
+  chmod 700 "$dir" "$dir/askpass"
+  chown -R "$run_user" "$dir"
+  GIT_ASKPASS="$dir/askpass" GIT_CRED_PASS="$GH_TOKEN" GIT_TERMINAL_PROMPT=0 \
+    sudo --preserve-env=GIT_ASKPASS,GIT_CRED_PASS,GIT_TERMINAL_PROMPT -u "$run_user" -H \
+    git -c credential.helper= "$@" || rc=$?
+  rm -rf "$dir"
+  return $rc
+}
+
+ensure_repo_access() {
+  # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
+  if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
+    return
+  fi
+  if [[ -z "$GH_TOKEN" ]] && ! $ASSUME_YES; then
+    warn "Repository nicht ohne Zugangsdaten erreichbar (privat)."
+    read -r -s -p "GitHub-Token (Eingabe unsichtbar): " GH_TOKEN; echo
+  fi
+  git_as_with_token root ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
+    || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH). Token/Branch prüfen (siehe docs/INSTALLATION.md, Abschnitt 1)."
+}
+
+setup_user() {
+  # Normaler Benutzer mit sudo-Rechten – so erwartet es deploy.sh (sudo für nginx/chown,
+  # systemctl restart per polkit). Ein Systembenutzer ohne Passwort könnte keine Updates einspielen.
+  if ! id "$APP_USER" >/dev/null 2>&1; then
+    adduser --disabled-password --gecos "ESAS/EINFO" "$APP_USER"
+    ok "Benutzer $APP_USER angelegt"
+  fi
+  usermod -aG sudo "$APP_USER"
+  if passwd -S "$APP_USER" 2>/dev/null | awk '{print $2}' | grep -qE '^(L|NP)$'; then
+    if $ASSUME_YES; then
+      warn "Benutzer $APP_USER hat noch kein Passwort – vor dem ersten Update setzen: sudo passwd $APP_USER"
+    else
+      info "Passwort für $APP_USER festlegen (wird für Updates mit deploy.sh benötigt):"
+      passwd "$APP_USER"
+    fi
+  fi
+}
+
 setup_app() {
-  id "$APP_USER" >/dev/null 2>&1 || adduser --system --group --home "$APP_HOME" --shell /bin/bash "$APP_USER"
+  setup_user
   if [[ ! -d "$APP_DIR/.git" ]]; then
+    ensure_repo_access
     info "Repository klonen ($BRANCH) ..."
-    as_app "git clone --branch '$BRANCH' '$REPO_URL' '$APP_DIR'"
+    # URL ohne Token -> .git/config bleibt frei; Token nur in deploy.conf (chmod 600)
+    git_as_with_token "$APP_USER" clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
   else
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
@@ -240,7 +428,7 @@ setup_ai() {
       NEED_REBOOT=true
     fi
   else
-    warn "Keine NVIDIA-GPU erkannt – KI läuft auf CPU (sehr langsam)"
+    info "Keine NVIDIA-GPU – Ollama läuft auf der CPU (Profil $KI_PROFIL)"
   fi
 
   if ! command -v ollama >/dev/null; then
@@ -252,18 +440,21 @@ setup_ai() {
   cat > /etc/systemd/system/ollama.service.d/einfo.conf <<EOF
 [Service]
 Environment=OLLAMA_HOST=127.0.0.1:11434
-Environment=OLLAMA_MAX_LOADED_MODELS=2
+Environment=OLLAMA_MAX_LOADED_MODELS=${OLLAMA_LOADED}
+Environment=OLLAMA_NUM_PARALLEL=1
 Environment=OLLAMA_KEEP_ALIVE=30m
 EOF
   systemctl daemon-reload
   systemctl enable --now ollama
+  systemctl restart ollama          # neue Profil-Einstellungen übernehmen
   sleep 3
 
-  info "Modelle laden (mehrere GB) ..."
+  info "Modelle laden (Profil $KI_PROFIL, ca. ${P_DL} GB) ..."
   ollama pull "$EMBED_MODEL"
   ollama pull "$CHAT_MODEL"
-  # Simulationsmodelle (einfo-balanced / einfo-analysis auf Basis qwen2.5:14b)
-  bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
+  # Simulationsmodelle einfo-balanced / einfo-analysis auf Basis des Profil-Modells
+  SIM_BASE_MODEL="$SIM_MODEL" SUMMARY_MODEL="$SUMMARY_MODEL" \
+    bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
 
   # Gewähltes Chat-Modell in der Task-Konfiguration eintragen (Chat + Situationsfragen;
   # die Simulation bleibt unverändert). numGpu null = Ollama verteilt selbst.
@@ -275,12 +466,30 @@ EOF
   [[ -f "$tlocal" ]] && tbase="$tlocal"
   if [[ -f "$tbase" ]]; then
     local tmp; tmp="$(mktemp)"
-    jq --arg m "$CHAT_MODEL" '
-      .tasks.chat = ((.tasks.chat // {}) + {model:$m, numGpu:null})
-      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m, numGpu:null})
+    # gpu: feste GPU-Layer der Referenz-Hardware beibehalten. Alle anderen Profile:
+    #   numGpu null (Ollama verteilt selbst), auf der CPU längere Zeitlimits (x3, 10–30 min).
+    # Zusammenfassungen: eigenes Modell nur im Profil gpu, sonst das Chat-Modell (bereits geladen).
+    # Zeitlimits und GPU-Layer werden IMMER aus der eingecheckten task-config.json (bzw. den
+    # Code-Standardwerten) abgeleitet, nicht aus der vorhandenen lokalen Datei – sonst würden
+    # sich CPU-Zeitlimits bei jedem --nur-modelle vervielfachen, und ein Wechsel zurück auf
+    # "gpu" behielte CPU-Werte. Andere Admin-Einstellungen der lokalen Datei bleiben erhalten.
+    jq --arg m "$CHAT_MODEL" --arg p "$KI_PROFIL" --arg s "${SUMMARY_MODEL:-$CHAT_MODEL}" \
+       --slurpfile base "$tdir/task-config.json" '
+      ($base[0].tasks // {}) as $bt
+      | {"situation-question": 240000, "summarization": 60000} as $dflt
+      | (($p | startswith("cpu")) or $p == "minimal") as $cpu
+      | .tasks.chat = ((.tasks.chat // {}) + {model:$m})
+      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m})
+      | .tasks.summarization = ((.tasks.summarization // {}) + {model:$s})
+      | .tasks |= with_entries(
+          (($bt[.key].timeout // $dflt[.key] // 120000)) as $t
+          | .value.timeout = (if $cpu then ([([$t * 3, 600000] | max), 1800000] | min) else $t end)
+          | .value.numGpu = (if $p == "gpu" and (.key != "chat" and .key != "situation-question")
+                             then ($bt[.key].numGpu // null) else null end))
+      | .kiProfil = $p
     ' "$tbase" > "$tmp" && mv "$tmp" "$tlocal"
     chown "$APP_USER:$APP_USER" "$tlocal"
-    ok "Chat-Modell $CHAT_MODEL in task-config.local.json eingetragen"
+    ok "task-config.local.json: Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
   fi
 
   info "RAG-Index aufbauen ..."
@@ -341,19 +550,114 @@ EOF
 
   # deploy.conf für spätere Updates
   if [[ ! -f "$APP_HOME/deploy.conf" ]]; then
-    sed -e "s|^GIT_REPO_URL=.*|GIT_REPO_URL=\"$REPO_URL\"|" \
-        -e "s|^GIT_BRANCH=.*|GIT_BRANCH=\"$BRANCH\"|" \
-        -e "s|^PORT=.*|PORT=\"$APP_PORT\"|" \
-        "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf"
+    # Nur Bash-Builtins (kein sed): der Token taucht in keinen Prozessargumenten auf
+    local line
+    ( umask 077
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$(auth_repo_url)" ;;
+          GIT_BRANCH=*)   printf 'GIT_BRANCH="%s"\n' "$BRANCH" ;;
+          PORT=*)         printf 'PORT="%s"\n' "$APP_PORT" ;;
+          *)              printf '%s\n' "$line" ;;
+        esac
+      done < "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf" )
     chown "$APP_USER:$APP_USER" "$APP_HOME/deploy.conf"; chmod 600 "$APP_HOME/deploy.conf"
   fi
 }
 
 # ------------------------------------------------- 8. nginx + Firewall --
+# Ältere Installationen proxyten auf Port 4000 – Upstream auf APP_PORT angleichen,
+# sonst liefert nginx 502, obwohl Konfiguration und Zertifikat gültig sind.
+reconcile_upstream() {
+  local conf="$1"
+  [[ -f "$conf" ]] || return 0
+  if grep -qE 'proxy_pass http://127\.0\.0\.1:[0-9]+' "$conf" \
+     && ! grep -qE "proxy_pass http://127\.0\.0\.1:${APP_PORT}[;/]" "$conf"; then
+    cp "$conf" "${conf}.bak-$(date +%Y%m%d%H%M%S)"
+    sed -i -E "s#proxy_pass http://127\.0\.0\.1:(4000|4040)([;/])#proxy_pass http://127.0.0.1:${APP_PORT}\2#g" "$conf"
+    if nginx -t >/dev/null 2>&1; then
+      systemctl reload nginx
+      ok "nginx-Upstream auf Port ${APP_PORT} angeglichen"
+    else
+      warn "nginx-Konfiguration nach Anpassung ungültig – bitte prüfen: sudo nginx -t"
+    fi
+  fi
+}
+
+# HTTPS gilt nur als eingerichtet, wenn die Konfiguration existiert, nginx sie akzeptiert
+# und alle darin genannten Zertifikatsdateien vorhanden sind (ein früher gescheiterter
+# Domain-Lauf kann eine Konfiguration ohne gültiges Zertifikat hinterlassen).
+https_proxy_ok() {
+  local conf="$1" cert
+  [[ -f "$conf" ]] || return 1
+  nginx -t >/dev/null 2>&1 || return 1
+  local found=0
+  while read -r cert; do
+    [[ -n "$cert" ]] || continue
+    found=1
+    [[ -f "$cert" ]] || return 1
+  done < <(sed -nE 's/^\s*ssl_certificate(_key)?\s+([^;]+);.*/\2/p' "$conf")
+  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx || return 1
+  # Upstream muss tatsächlich antworten (sonst 502 trotz gültiger Konfiguration)
+  curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${APP_PORT}/api/chatbot/available"
+}
+
+# Private IPv4-Netze, aus denen Port $APP_PORT erreichbar sein soll (eine CIDR pro Zeile).
+# --lan hat Vorrang; sonst die Netze der Schnittstellen, aber nur private (RFC 1918 usw.).
+lan_cidrs() {
+  local raw
+  if [[ -n "$LAN_CIDRS" ]]; then raw="${LAN_CIDRS//,/ }"
+  else raw="$(ip -o -f inet addr show scope global 2>/dev/null | awk '{print $4}')"; fi
+  # shellcheck disable=SC2086
+  python3 - $raw <<'PYEOF'
+import ipaddress, sys
+seen = []
+for a in sys.argv[1:]:
+    try:
+        net = ipaddress.ip_interface(a).network
+    except ValueError:
+        print(f"[WARN] ungültiges Netz ignoriert: {a}", file=sys.stderr); continue
+    if not net.is_private or net.is_loopback or net.is_link_local:
+        print(f"[WARN] kein privates Netz, nicht freigegeben: {net}", file=sys.stderr); continue
+    if net not in seen:
+        seen.append(net); print(net)
+PYEOF
+}
+
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
+  local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
+  reconcile_upstream "$nginx_conf"
+  if [[ -z "$DOMAIN" ]] && https_proxy_ok "$nginx_conf"; then
+    # Erneuter Lauf (z. B. KI nachrüsten) auf einer funktionierenden HTTPS-Installation:
+    # Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
+    ok "HTTPS-Proxy aktiv ($nginx_conf) – keine Änderung an Firewall/SSL"
+    return
+  fi
   if [[ -z "$DOMAIN" ]]; then
-    warn "Keine Domain angegeben – nginx/SSL später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x"
+    # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen.
+    # NUR für private Netze freigeben (nicht "from any"): Bis zur Ersteinrichtung ist
+    # /user-firststart ohne Anmeldung erreichbar – aus dem Internet darf das niemand.
+    ufw delete allow "${APP_PORT}/tcp" >/dev/null 2>&1 || true   # breite Regel älterer Versionen entfernen
+    local cidrs=()
+    mapfile -t cidrs < <(lan_cidrs)
+    if [[ ${#cidrs[@]} -eq 0 ]]; then
+      warn "Kein privates Netz erkannt – Port ${APP_PORT} bleibt gesperrt. Freigeben mit: --lan <CIDR> (z. B. 192.168.1.0/24)"
+    else
+      local c
+      for c in "${cidrs[@]}"; do
+        ufw allow from "$c" to any port "$APP_PORT" proto tcp >/dev/null
+      done
+      ok "Port ${APP_PORT} nur aus dem LAN freigegeben: ${cidrs[*]}"
+    fi
+    # Secure-Cookies (von einem früheren Domain-Lauf) würden über HTTP verworfen -> Login unmöglich
+    if grep -qE '^KANBAN_COOKIE_SECURE=1' "$APP_DIR/server/.env"; then
+      set_env KANBAN_COOKIE_SECURE 0
+      systemctl restart kanban-server
+      warn "KANBAN_COOKIE_SECURE auf 0 gesetzt (Betrieb über HTTP)."
+    fi
+    warn "Keine Domain angegeben – Zugriff aus dem LAN per http://<server-ip>:${APP_PORT}."
+    warn "HTTPS später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x, danach die Port-${APP_PORT}-Regeln entfernen (sudo ufw status numbered; sudo ufw delete <Nr>)"
     return
   fi
   if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
@@ -371,6 +675,15 @@ NEED_REBOOT=false
 DB_PASS=""
 GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
+if $ONLY_MODELS; then
+  [[ -d "$APP_DIR/.git" ]] || die "--nur-modelle braucht eine bestehende Installation in $APP_DIR"
+  set_env EINFO_AI_ENABLED 1
+  setup_ai
+  chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+  systemctl restart kanban-server
+  ok "KI-Modelle auf Profil $KI_PROFIL umgestellt. Chatbot im Admin-Panel neu starten."
+  exit 0
+fi
 install_base
 install_node
 setup_app
@@ -384,11 +697,17 @@ setup_web
 
 echo ""
 ok "Installation abgeschlossen."
-echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert (Chatbot im Admin-Panel starten)" || echo "deaktiviert (EINFO_AI_ENABLED=0)")"
+echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert, Profil $KI_PROFIL (Chat: $CHAT_MODEL, Simulation: $SIM_MODEL) – Chatbot im Admin-Panel starten" || echo "nicht installiert (EINFO_AI_ENABLED=0) – nachrüsten: --mit-ki")"
 echo "  Geo/PostGIS:   $GEO_STATUS"
 echo "  Einzugsgebiete: $HYDRO_STATUS"
-echo "  Ersteinrichtung: https://${DOMAIN:-<server>}/user-firststart"
+if [[ -n "$DOMAIN" ]]; then
+  echo "  Ersteinrichtung: https://${DOMAIN}/user-firststart"
+else
+  echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
+fi
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
+echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN"
+echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0

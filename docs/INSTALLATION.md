@@ -1,113 +1,621 @@
-# ESAS/EINFO – Installation (Stand 11/2026)
+# ESAS/EINFO – Installation auf einem leeren Ubuntu-Server
 
-Ersetzt die Kapitel 2, 3.2, 6, 8.6, 8.7, 9.3 und 13 des `Installationshandbuch_ESAS.pdf`.
-`server/dist/LinuxInstall.pdf` / `client/public/LinuxInstall.pdf` sind veraltete Chat-Mitschriften
-(Port 4000, Node 18) und sollten entfernt werden.
+Installationshandbuch für Systemadministratoren und IT-Verantwortliche (S6). Version 2.0, Stand 11/2026.
 
-## 1. Vollinstallation (empfohlen)
+Diese Datei ist die **einzige Quelle** des Handbuchs. `Installationshandbuch_ESAS.docx` und
+`Installationshandbuch_ESAS.pdf` im Repository-Wurzelverzeichnis werden daraus erzeugt
+(`node docs/build_handbuch.mjs`, siehe Abschnitt 15). Änderungen deshalb nur hier vornehmen.
+Die Version 1.0 des Handbuchs (Node 20, Port 4000, `kanban.service`) sowie `server/dist/LinuxInstall.pdf` und
+`client/public/LinuxInstall.pdf` gelten nicht mehr.
 
-Frisches Ubuntu 24.04 LTS, als root:
+Die Installation erledigt das Skript `script/fullinstall.sh`. Teil A beschreibt, was **vorher** nötig ist,
+wie das Skript aufgerufen wird und was **danach** zu tun ist. Teil B (ab Abschnitt 12) ist die Referenz für
+Konfiguration, Daten, Module, Skripte und Sicherheit.
+
+## Schnellstart
 
 ```bash
-git clone https://github.com/IVOBLA/EINFO.git /tmp/einfo
-sudo bash /tmp/einfo/script/fullinstall.sh --mit-ki  --domain einsatz.bfkdo-fe.at
-# oder ohne KI:
-sudo bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
+# 1. Ubuntu Server 24.04 aktualisieren, git installieren (Abschnitt 2)
+sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get install -y git curl
+# 2. Repository mit GitHub-Token holen (Abschnitt 3.1)
+read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN
+printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
+# 3. Installieren: mit KI (oder --ohne-ki), mit Domain für HTTPS (oder ohne --domain für HTTP im LAN)
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+# 4. Aufräumen, im Browser /user-firststart öffnen (Abschnitt 5)
+rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN
 ```
+
+---
+
+# Teil A – Installation und Betrieb
+
+## 1. Voraussetzungen
+
+### Hardware
+
+Die KI ist **optional**. Das Kernsystem (Board, Protokoll, Aufgaben, Kontakte, Lagekarte) braucht weder GPU noch
+viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Hardware. Eine GPU ist nicht nötig.
+
+| Einsatz | Mindestens | Profil | Chat-Modell / Simulation | Download |
+|---|---|---|---|---|
+| **Ohne KI** | 2 Kerne, 4 GB RAM (8 GB mit Geo-Import), 20 GB Platte (30 GB mit Geo) | – | – | – |
+| Referenz: NVIDIA ≥ 8 GB VRAM | 32 GB RAM, 100 GB Platte | `gpu` | `gemma4:26b` / `qwen2.5:14b` | ~40 GB |
+| NVIDIA mit wenig VRAM | 16 GB RAM, 60 GB Platte | `gpu-klein` | `gemma4:12b` / `qwen2.5:7b` | ~25 GB |
+| **Ohne GPU**, viel RAM | 32 GB RAM, 60 GB Platte | `cpu` | `gemma4:26b` / `qwen2.5:7b` | ~25 GB |
+| **Ohne GPU** | 16 GB RAM, 50 GB Platte | `cpu-klein` | `gemma4:e4b` / `qwen2.5:7b` | ~16 GB |
+| Nur zum Testen | 8 GB RAM, 40 GB Platte | `minimal` | `gemma4:e2b` / `qwen2.5:3b` | ~11 GB |
+
+* `gemma4:26b` ist ein MoE-Modell: Pro Wort rechnet nur ein kleiner Teil der Parameter. Deshalb ist es auch ohne GPU
+  noch nutzbar, braucht aber ~18 GB RAM.
+* Ohne GPU läuft die KI auf der CPU. Antworten dauern dann eher Minuten als Sekunden. Das Skript verlängert die
+  Zeitlimits automatisch (×3, 10–30 min). Die **Simulation** ist auf der CPU nur eingeschränkt übungstauglich, der
+  **Chat** funktioniert.
+* Referenzsystem: ASUS NUC 14 ROG (Core Ultra 9 185H, RTX 4070 8 GB, 32 GB RAM), Profil `gpu`.
+
+### Software und Netz
+
+* **Ubuntu Server 24.04 LTS**, frisch installiert (minimale Installation reicht). Während der Ubuntu-Installation
+  einen Administrator-Benutzer mit sudo anlegen und **OpenSSH** aktivieren.
+* **Internetzugang** während der Installation (Pakete, Node.js, npm, Ollama-Modelle, OSM- und INSPIRE-Daten).
+  Im Betrieb ist der Server danach vollständig offline lauffähig.
+* Für HTTPS: ein **DNS-Eintrag** (z. B. `einsatz.bfkdo-fe.at`), der auf den Server zeigt, und die Ports **80/443**
+  von außen erreichbar (Let's-Encrypt-Prüfung). Ohne Domain läuft das System per HTTP im LAN.
+* **Secure Boot:** Ist Secure Boot im BIOS aktiv, verlangt die NVIDIA-Treiberinstallation einen MOK-Schlüssel
+  (Bildschirmabfrage beim Neustart). Einfacher: Secure Boot vor der Installation deaktivieren.
+
+### GitHub-Token (das Repository ist privat)
+
+Auf github.com → *Settings → Developer settings → Fine-grained personal access tokens → Generate new token*:
+
+* *Repository access:* **Only select repositories** → `IVOBLA/EINFO`
+* *Permissions → Repository permissions → Contents:* **Read-only**
+* Ablaufdatum bewusst wählen. Der Token wird für spätere Updates in `/home/bfkdo/deploy.conf` gespeichert
+  (Dateirechte 600). Nach Ablauf dort ersetzen.
+
+---
+
+## 2. Ubuntu vorbereiten
+
+Als Administrator per SSH anmelden:
+
+```bash
+sudo apt-get update && sudo apt-get -y full-upgrade
+sudo timedatectl set-timezone Europe/Vienna
+sudo hostnamectl set-hostname stabserver          # optional
+sudo apt-get install -y git curl
+sudo reboot                                        # falls ein neuer Kernel installiert wurde
+```
+
+---
+
+## 3. Installation
+
+### 3.1 Installationsskript holen
+
+```bash
+read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN     # Eingabe bleibt unsichtbar
+printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone \
+  https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
+```
+
+Git holt den Token über `GIT_ASKPASS` aus der Umgebungsvariable. So steht er weder in der Prozessliste (`ps`) noch in
+`/tmp/einfo/.git/config`.
+
+### 3.2 Skript starten
+
+**Mit KI** (Chatbot, Simulation, Lageanalyse, Geo-Daten, Einzugsgebiete):
+
+```bash
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+```
+
+**Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte):
+
+```bash
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
+```
+
+Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
+für private Netze** (z. B. `192.168.x.x`, `10.x.x.x`) der Netzwerkschnittstellen. Der Server ist im LAN unter
+`http://<server-ip>:4040` erreichbar, aus dem Internet nicht. Grund: Bis zur Ersteinrichtung ist
+`/user-firststart` ohne Anmeldung erreichbar. Andere Netze gibst du mit `--lan 192.168.10.0/24,10.20.0.0/16` an.
+Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS lässt sich später nachrüsten
+(Abschnitt 11, Zertifikat). Danach die Port-4040-Regeln entfernen: `sudo ufw status numbered`, dann
+`sudo ufw delete <Nummer>`.
 
 | Option | Wirkung |
 |---|---|
-| `--mit-ki` / `--ohne-ki` | KI installieren oder nicht. Ohne Angabe wird gefragt. |
-| `--mit-geo` / `--ohne-geo` | PostGIS + OSM-Adressen + Einzugsgebiete. Standard: wie KI-Auswahl. |
+| `--mit-ki` / `--ohne-ki` | KI installieren oder nicht. Ohne Angabe fragt das Skript. |
+| `--mit-geo` / `--ohne-geo` | PostGIS, OSM-Adressen und Einzugsgebiete. Standard: wie die KI-Auswahl. Auch ohne KI sinnvoll, weil die Lagekarte die Einzugsgebiete anzeigt. |
 | `--ohne-hydro` | Einzugsgebiete nicht laden |
 | `--pbf PFAD` | eigene OSM-Datei statt Download Kärnten (Geofabrik) |
-| `--chat-model NAME` | Chat-Modell (Standard `gemma4:26b`) |
-| `-y` | keine Rückfragen |
+| `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
+| `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
+| `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
+| `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
+| `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
+| `--nur-modelle` | bestehende Installation: nur KI-Profil/Modelle neu wählen (Abschnitt 7) |
+| `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `GH_TOKEN` (siehe oben). |
+| `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
+| `-y` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
-Das Skript ist wiederholbar. Vorhandene `server/.env`, `postgis.json`, `deploy.conf` bleiben erhalten.
+### 3.3 Ablauf und Dauer
 
-### Was wird installiert?
+Das Skript fragt nach:
+1. **KI ja/nein**, falls weder `--mit-ki` noch `--ohne-ki` angegeben ist.
+2. **KI-Profil:** Das Skript zeigt die erkannte Hardware (RAM, CPU, GPU, VRAM, freier Speicher) und die Profile mit
+   Empfehlung. Enter übernimmt die Empfehlung. Reicht der RAM für das gewählte Profil nicht oder fehlt für ein
+   GPU-Profil die GPU, warnt es und fragt nach.
+3. **Passwort für den Benutzer `bfkdo`.** Unter diesem Benutzer laufen die Dienste, und mit ihm werden später
+   Updates eingespielt.
+4. **GitHub-Token**, falls weder `GH_TOKEN` noch `--token` gesetzt sind.
+
+Beispiele ohne Rückfragen:
+
+```bash
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --ohne-ki                         # Kernsystem
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki                          # Profil nach Hardware
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
+```
+
+| Schritt | Dauer (ca.) |
+|---|---|
+| Systempakete, Node.js 22, nginx, PostgreSQL | 5–10 min |
+| Repository, `npm ci`, Client-Build | 5–10 min |
+| OSM-Import + Einzugsgebiete (mit Geo) | 10–20 min |
+| NVIDIA-Treiber (nur mit NVIDIA-GPU), Ollama, Modelle (11–40 GB je Profil) | 15–60 min |
+| RAG-Index (mit KI) | 5–15 min |
+
+Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten.
+
+### 3.4 Neustart und Aufräumen
+
+```bash
+sudo reboot                      # nur nötig, wenn das Skript es meldet (NVIDIA-Treiber)
+rm -rf /tmp/einfo /tmp/askpass
+unset GH_TOKEN
+```
+
+Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüsten. Vorhandene `server/.env`,
+`postgis.json`, `deploy.conf` und das DB-Passwort bleiben dabei erhalten.
+
+---
+
+## 4. Was wird installiert?
 
 | Komponente | ohne KI | mit KI | Hinweis |
 |---|---|---|---|
-| Node.js 22 LTS, nginx, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | Node 20 ist End-of-Life |
-| Server + Client, Dienst `kanban-server` (Port 4040) | ✓ | ✓ | |
-| WMS-Dienst `kanban-wms` (`wms-board.mjs`, Port 8090) | ✓ | ✓ | nötig für Einsätze/Fahrzeuge in der Lagekarte |
+| Node.js 22 LTS, nginx, certbot, ufw, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | |
+| Benutzer `bfkdo` (Mitglied der Gruppe `sudo`) | ✓ | ✓ | `deploy.sh` braucht sudo für nginx und Dateirechte |
+| Server + Client, Dienst `kanban-server` | ✓ | ✓ | Port 4040 |
+| WMS-Dienst `kanban-wms` (`wms-board.mjs`) | ✓ | ✓ | Port 8090, Einsätze und Fahrzeuge in der Lagekarte |
 | **PostgreSQL** (DB `einfo_osm`, User `einfo`) | ✓ | ✓ | **Pflicht für „Kontakte“** |
-| PostGIS, OSM-Import, Einzugsgebiete | optional (`--mit-geo`) | ✓ | Lagekarte-Layer „Einzugsgebiete“ |
-| NVIDIA-Treiber, Ollama, Modelle, RAG-Index | – | ✓ | Neustart nach Treiberinstallation |
+| PostGIS, OSM-Import, Einzugsgebiete | mit `--mit-geo` | ✓ | |
+| Ollama, Modelle je KI-Profil, RAG-Index | – | ✓ | NVIDIA-Treiber nur, wenn eine NVIDIA-GPU erkannt wird |
 | `EINFO_AI_ENABLED` in `server/.env` | `0` | `1` | |
 
-### System ohne KI
+### Verzeichnisse und Dateien
 
-`EINFO_AI_ENABLED=0` in `server/.env`:
-* Chatbot und Worker lassen sich nicht starten (Admin-Panel meldet „KI-Funktionen sind deaktiviert“).
-* `/api/chatbot/available` liefert `ready:false`. Der Client blendet das KI-Panel (Lageanalyse/Fragen) aus;
-  die KI-Steuerung im Admin-Panel bleibt sichtbar, ein Start wird aber abgelehnt.
-* Board, Protokoll, Aufgaben, Kontakte, Lagekarte (inkl. Einzugsgebiete, falls Geo installiert) laufen normal.
+| Pfad | Inhalt |
+|---|---|
+| `/home/bfkdo/kanban` | Programm (Git-Checkout) |
+| `/home/bfkdo/kanban/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
+| `/home/bfkdo/kanban/server/data/` | Laufzeitdaten: Board, Protokoll, Aufgaben, Benutzer |
+| `/home/bfkdo/kanban/server/data/conf/postgis.json` | Datenbankzugang (Kontakte, Geo, Einzugsgebiete) |
+| `/home/bfkdo/kanban/server/data/conf/web_sources.json` | Websuche des Chats (wird beim ersten Chat angelegt) |
+| `/home/bfkdo/kanban/chatbot/server/data/task-config.local.json` | Modell-Einstellungen aus dem Admin-Panel |
+| `/home/bfkdo/.einfo_db_pass` | Passwort des DB-Benutzers `einfo` |
+| `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
 
-KI nachrüsten: `sudo bash script/fullinstall.sh --mit-ki` erneut ausführen.
+### Dienste und Ports
 
-## 2. Nach der Installation
+| Dienst | Port | Erreichbar von |
+|---|---|---|
+| nginx | 80/443 | außen (ufw erlaubt nur SSH, 80, 443) |
+| `kanban-server` | 4040 | lokal über nginx; **ohne Domain** direkt aus privaten Netzen (ufw-Freigabe nur für das LAN) |
+| `kanban-wms` | 8090 | lokal, über `/api/wms` |
+| Chatbot (vom Server gestartet) | 3100 | lokal |
+| `ollama` | 11434 | nur lokal (`OLLAMA_HOST=127.0.0.1`) |
+| `postgresql` | 5432 | nur lokal |
 
-1. `https://<domain>/user-firststart`: Master-Passwort und Admin anlegen.
-2. KI: Admin-Panel → Chatbot starten. Der Chatbot startet **nicht** automatisch nach einem Neustart.
-3. KI-Modelle: Admin-Panel → LLM-Modelle. Für Chat und Situationsfragen `gemma4:26b`, „Num GPU“ **leer** lassen (Ollama verteilt dann selbst auf GPU/RAM). Die Simulation bleibt auf `einfo-balanced`/`einfo-analysis`. Einstellungen aus dem Admin-Panel und `--chat-model` werden in `chatbot/server/data/task-config.local.json`
-   gespeichert. Die Datei ist nicht eingecheckt und übersteht deshalb `deploy.sh`. Ist sie vorhanden, hat sie Vorrang vor der
-   eingecheckten `task-config.json`.
+---
 
-## 3. Websuche im Chat (optional, nur Chat, nie Simulation)
+## 5. Nach der Installation
 
-Datei `server/data/conf/web_sources.json` (wird beim ersten Chat automatisch angelegt):
+1. **Ersteinrichtung:** die Adresse `/user-firststart` öffnen und Master-Passwort sowie Admin anlegen:
+   * mit Domain: `https://<domain>/user-firststart`
+   * ohne Domain: `http://<server-ip>:4040/user-firststart`
+2. **Funktion prüfen** (Abschnitt 6).
+3. **Nur mit KI:**
+   * Admin-Panel → **Chatbot starten**. Der Chatbot startet nach einem Neustart des Servers **nicht** von selbst.
+   * Admin-Panel → **LLM-Modelle**: Dort stehen die Modelle des gewählten KI-Profils (Chat und Situationsfragen:
+     Chat-Modell; Simulation: `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer**
+     lassen, dann verteilt Ollama selbst auf GPU und RAM (ohne GPU: CPU). Änderungen landen in
+     `task-config.local.json`, die nicht eingecheckt ist und deshalb Updates übersteht.
+4. **Optional – Websuche im Chat** (Abschnitt 8.1).
+5. **Datensicherung einrichten** (Abschnitt 10).
+
+---
+
+## 6. Funktion prüfen
+
+```bash
+systemctl status kanban-server kanban-wms nginx postgresql --no-pager
+curl -s http://127.0.0.1:4040/api/chatbot/available        # {"ok":true,"ready":...,"aiEnabled":...}
+curl -s "http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetCapabilities" | head -3
+export PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass)
+psql -h 127.0.0.1 -U einfo -d einfo_osm -c "select current_user;"   # DB-Zugang für Kontakte
+# Die Kontakte-Tabellen legt der Server beim ersten Öffnen der Kontakte an.
+```
+
+Mit Geo bzw. Einzugsgebieten:
+
+```bash
+psql -h 127.0.0.1 -U einfo -d einfo_osm -c "select count(*) from einfo.addr_src;"
+psql -h 127.0.0.1 -U einfo -d einfo_osm -f /home/bfkdo/kanban/feldkirchen-adressen/postgis_pipeline/11_check_hydro.sql
+```
+
+Mit KI:
+
+```bash
+nvidia-smi                      # nur mit NVIDIA-GPU: Treiber geladen?
+ollama list                     # Chat-Modell des Profils, mxbai-embed-large, einfo-balanced, einfo-analysis
+ollama ps                       # nach einer Chat-Frage: Spalte PROCESSOR zeigt GPU- bzw. CPU-Anteil
+systemctl status ollama --no-pager
+```
+
+Im Browser: Board öffnen, Lagekarte öffnen, im ESAS-Bedienfeld „Einzugsgebiete“ einschalten und auf ein
+Teilgebiet klicken.
+
+---
+
+## 7. KI optional: ohne KI betreiben, nachrüsten, Modell wechseln
+
+### Ohne KI
+
+Mit `EINFO_AI_ENABLED=0` in `server/.env` (Standard bei `--ohne-ki` und bei `-y` ohne KI-Option):
+* Chatbot und Worker lassen sich nicht starten. Das Admin-Panel meldet dann „KI-Funktionen sind deaktiviert“.
+* `/api/chatbot/available` liefert `ready:false`, und der Client blendet das KI-Panel (Lageanalyse, Fragen) aus.
+* Board, Protokoll, Aufgaben, Kontakte und Lagekarte (inkl. Einzugsgebiete, falls Geo installiert) laufen normal.
+* Es wird nichts KI-Bezogenes installiert: kein Ollama, keine Modelle, kein NVIDIA-Treiber.
+
+KI vorübergehend abschalten: `EINFO_AI_ENABLED=0` setzen und `sudo systemctl restart kanban-server`.
+
+### KI nachrüsten
+
+```bash
+cd /home/bfkdo/kanban && sudo bash script/fullinstall.sh --mit-ki
+```
+
+Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Zertifikat.
+
+### Modell an die Hardware anpassen (z. B. neue GPU, mehr RAM, zu langsam)
+
+```bash
+cd /home/bfkdo/kanban
+sudo bash script/fullinstall.sh --nur-modelle                          # Profil neu wählen (mit Empfehlung)
+sudo bash script/fullinstall.sh --nur-modelle -y --ki-profil cpu       # direkt ein Profil
+sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das Chat-Modell tauschen
+```
+
+`--nur-modelle` lädt die Modelle des Profils, baut `einfo-balanced`/`einfo-analysis` auf dem neuen Basismodell neu,
+passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und `task-config.local.json` an (Modelle, GPU-Layer,
+Zeitlimits) und startet den Server neu. Danach den Chatbot im Admin-Panel neu starten. Nicht mehr benötigte Modelle
+entfernst du mit `ollama rm <name>`.
+
+Einzelne Modelle lassen sich auch im Admin-Panel unter **LLM-Modelle** pro Aufgabe einstellen. Das Modell muss dafür
+mit `ollama pull <name>` geladen sein.
+
+## 8. Optionale Funktionen
+
+### 8.1 Websuche im Chat (nur Chat, nie Simulation)
+
+Datei `server/data/conf/web_sources.json` (wird beim ersten Chat angelegt, Websuche ist darin **aus**):
 
 ```json
-{ "enabled": true, "provider": "ollama", "ollamaApiKey": "<Key von ollama.com>", "...": "..." }
+{ "enabled": true, "provider": "ollama", "ollamaApiKey": "<Key von ollama.com>" }
 ```
 
 * Vorrangige Quellen: `sources[]` mit `keywords`, `type` (`site`/`fetch`), `priority`, `zeitgebunden`.
   Die mitgelieferten Domains sind Beispiele. **Vor dem Einsatz prüfen.**
 * **Datenschutz:** An externe Suchdienste gehen nur Wörter aus `allowedQueryTerms` (Themen) und `allowedPlaces`
   (öffentliche Orte). Namen, Einrichtungen, Adressen und Einsatzdetails fallen weg. Ohne Themenwort wird nicht gesucht.
-  Vorrangige Quellen suchen nur mit ihren Stichwörtern + `searchRegion`. Beide Listen kannst du erweitern.
-* Alternative ohne Cloud-Konto: `"provider": "searxng"` + eigene SearXNG-Instanz.
-* „Hilfreich“ übernimmt nicht zeitgebundene Inhalte nach `chatbot/knowledge/web/` und ins RAG,
-  gefundene Adressen nach PostGIS `einfo_local.web_places` (bleibt bei OSM-Neuimport erhalten).
+* Alternative ohne Cloud-Konto: `"provider": "searxng"` mit eigener SearXNG-Instanz.
+* „Hilfreich“ übernimmt nicht zeitgebundene Inhalte nach `chatbot/knowledge/web/` und ins RAG, gefundene Adressen
+  nach PostGIS `einfo_local.web_places` (bleibt bei einem OSM-Neuimport erhalten).
 * Not-Aus: `WEB_SEARCH_ENABLED=0` in `server/.env`.
 
-## 4. Einzugsgebiete
-
-Pipeline `feldkirchen-adressen/postgis_pipeline/`:
+### 8.2 Einzugsgebiete neu laden
 
 ```bash
-export EINFO_DB_PASS=$(cat ~/.einfo_db_pass)
-bash 09_load_hydro_static.sh                      # INSPIRE-Download + Rohimport
+cd /home/bfkdo/kanban/feldkirchen-adressen/postgis_pipeline
+export EINFO_DB_PASS=$(sudo cat /home/bfkdo/.einfo_db_pass) PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass)
+bash 09_load_hydro_static.sh
 psql -h 127.0.0.1 -U einfo -d einfo_osm -f 10_build_hydro_catchments.sql
-psql -h 127.0.0.1 -U einfo -d einfo_osm -f 11_check_hydro.sql   # Abnahme
+psql -h 127.0.0.1 -U einfo -d einfo_osm -f 11_check_hydro.sql
+sudo systemctl restart kanban-server            # Cache der Einzugsgebiete leeren
 ```
 
-Vor dem ersten Lauf die Spaltennamen prüfen (`\d einfo.hydro_basins_raw`, `\d einfo.hydro_flowlines_raw`).
-Bei Abweichungen nur die zwei Views am Anfang von `10_…sql` anpassen.
-Lizenz und Nutzungsbedingungen der INSPIRE-Datensätze in den Metadaten prüfen.
+* Vor dem ersten Lauf die Spaltennamen prüfen (`\d einfo.hydro_basins_raw`, `\d einfo.hydro_flowlines_raw`).
+  Bei Abweichungen nur die zwei Views am Anfang von `10_…sql` anpassen.
+* Meldet `11_check_hydro.sql` `edges = 0`, fehlt das Richtungsattribut der Gewässerlinien. Ist sicher, dass sie in
+  Fließrichtung digitalisiert sind: `psql … -v assume_digitized=1 -f 10_build_hydro_catchments.sql`.
+* Lizenz und Nutzungsbedingungen der INSPIRE-Datensätze in deren Metadaten prüfen.
 
-* API: `GET /api/hydro/basins?bbox=w,s,e,n`, `GET /api/hydro/catchment?lon=&lat=`, `GET /api/hydro/basins/:id/upstream`
-* Lagekarte: Bedienfeld unten links → „Einzugsgebiete“. Klick auf ein Teilgebiet zeigt das oberliegende Gebiet.
-* Chatbot: Fragen mit „Einzugsgebiet …“ werden deterministisch aus PostGIS beantwortet.
-  Bezugspunkt ist die Adresse in der Frage, sonst das genannte Gewässer, sonst Gemeinde/Einsatzmittelpunkt.
+---
 
-## 5. Datensicherung
+## 9. Updates
 
-`server/data/` allein reicht **nicht**. Die Kontakte liegen in PostgreSQL:
+Als `bfkdo` (**ohne** `sudo`, sonst stimmen die Git-Rechte nicht mehr):
 
 ```bash
-tar -czf /backup/esas-data-$(date +%Y%m%d).tar.gz /home/bfkdo/kanban/server/data/ /home/bfkdo/kanban/chatbot/knowledge/web/
-PGPASSWORD=$(cat /home/bfkdo/.einfo_db_pass) pg_dump -h 127.0.0.1 -U einfo -d einfo_osm \
-  -n public -n einfo_local -t 'einfo.hydro_basins' -t 'einfo.hydro_basin_edges' -Fc \
-  -f /backup/esas-db-$(date +%Y%m%d).dump
+sudo -iu bfkdo
+cd ~/kanban && bash script/deploy.sh
 ```
 
-## 6. Updates
+* **Kein `-c`:** Diese Option startet den Chatbot über `start_ubuntu.sh` als eigenen Prozess. Der kollidiert mit dem
+  Chatbot, den der Server startet (Port 3100). Den Chatbot nach dem Update im **Admin-Panel** neu starten.
+* `deploy.sh` startet `kanban-server` und `kanban-wms` neu und fragt dabei das Passwort von `bfkdo` ab.
+* Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
+  Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
+* Abgelaufener GitHub-Token: `GIT_REPO_URL` in `~/deploy.conf` ersetzen. Der Token steht nur dort (Rechte 600).
+  `deploy.sh` legt ihn nicht in `.git/config` ab und entfernt ihn dort, falls ihn ein älteres Deployment
+  hinterlassen hat.
 
-`bash script/deploy.sh` (ohne sudo). Danach bei KI-Installation den RAG-Index neu bauen:
-`cd chatbot && npm run build-index`. Der Index ist im Repo eingecheckt, deshalb kann ein `git pull` Einträge aus
-„Hilfreich“-Feedback überschreiben. Die Webinhalte liegen als Dateien in `chatbot/knowledge/web/` und kommen
-beim Neuaufbau wieder in den Index.
+---
+
+## 10. Datensicherung und Wiederherstellung
+
+`server/data/` allein reicht **nicht**: Die Kontakte liegen in PostgreSQL. Das Skript `script/backup.sh` sichert beides:
+
+```bash
+sudo bash /home/bfkdo/kanban/script/backup.sh /backup
+```
+
+| Datei | Inhalt |
+|---|---|
+| `esas-data-<Zeit>.tar.gz` | `server/data` (inkl. Uploads), `server/.env`, `chatbot/knowledge` (hochgeladenes und gelerntes Wissen), `task-config.local.json`, `deploy.conf`, DB-Passwort |
+| `esas-db-<Zeit>.dump` | Kontakte (Schema `public`) und Web-Adressen (`einfo_local`), ohne OSM-Rohdaten |
+
+Die Dienste laufen während der Sicherung weiter. Das Skript kopiert die Dateien zuerst in einen Zwischenordner
+und vergleicht danach jede Kopie mit dem Original (Größe, Änderungszeit). Hat sich eine Datei während der Kopie
+geändert, wird ein Upload gerade noch geschrieben (Änderung in den letzten 3 s) oder ist eine JSON-Datei
+unvollständig, kopiert es diese Datei erneut, bis zu 20-mal (ca. 40 s). Ändert sich eine Datei laufend, bricht es ab.
+Scheitert ein Teil (z. B. Datenbank nicht erreichbar), bricht es mit einem Fehlercode ab und hinterlässt keine
+Dateien. Beide Dateien entstehen also nur gemeinsam. Damit eignet sich das Skript für eine automatische Sicherung:
+
+```bash
+echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' \
+  | sudo tee /etc/cron.d/esas-backup
+```
+
+Hinweise zum Datenbank-Teil: Bei `pg_dump` heben Angaben mit `-t` die Angaben mit `-n` auf. Deshalb nutzt das
+Skript `-T` (ausschließen). Die Tabelle `spatial_ref_sys` gehört zu PostGIS und wird bei der Installation angelegt.
+OSM-Daten und Einzugsgebiete werden nicht gesichert, sie lassen sich jederzeit neu laden (Abschnitt 8.2 bzw.
+`run_all.sh --reimport`).
+
+Wiederherstellen auf einem neu installierten System:
+
+```bash
+sudo systemctl stop kanban-server kanban-wms
+sudo tar -xzf /backup/esas-data-JJJJMMTT-HHMMSS.tar.gz -C /
+# Das Backup bringt das alte DB-Passwort mit (.einfo_db_pass, postgis.json) -> Datenbankrolle angleichen
+sudo -u postgres psql -c "ALTER ROLE einfo PASSWORD '$(sudo cat /home/bfkdo/.einfo_db_pass)';"
+# Schema "public" aus der Wiederherstellungsliste nehmen: sonst versucht --clean "DROP SCHEMA public"
+# (dort liegen auch PostGIS und die OSM-Daten)
+pg_restore -l /backup/esas-db-JJJJMMTT-HHMMSS.dump | grep -vE "SCHEMA - public |SCHEMA public " > /tmp/esas-restore.list
+PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass) pg_restore -h 127.0.0.1 -U einfo -d einfo_osm \
+  --clean --if-exists -L /tmp/esas-restore.list /backup/esas-db-JJJJMMTT-HHMMSS.dump
+sudo systemctl start kanban-server kanban-wms
+```
+
+Backups regelmäßig auf ein **anderes** Gerät kopieren.
+
+---
+
+## 11. Fehlerbehebung
+
+| Problem | Ursache / Lösung |
+|---|---|
+| `Kein Zugriff auf … (Branch main)` | Token fehlt, abgelaufen oder ohne Zugriff auf `IVOBLA/EINFO` (Abschnitt 1) |
+| Zertifikat konnte nicht erstellt werden | DNS zeigt nicht auf den Server, oder Port 80 ist von außen nicht erreichbar. Danach: `sudo certbot certonly --nginx -d <domain>` und `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` |
+| KI sehr langsam, `nvidia-smi` fehlt (mit NVIDIA-GPU) | Treiber nicht geladen: neu starten, Secure Boot prüfen |
+| KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
+| Ollama bricht ab / „out of memory“ | Profil zu groß für den RAM: kleineres Profil wählen (Abschnitt 7) |
+| Chat antwortet nicht / Zeitüberschreitung | Admin-Panel: Chatbot starten; `ollama list` prüfen; das erste Laden von `gemma4:26b` dauert bis zu 1 min |
+| Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
+| Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
+| Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
+| `deploy.sh` bricht bei sudo ab | `bfkdo` braucht ein Passwort (`sudo passwd bfkdo`) und die Gruppe `sudo` |
+
+### Logs
+
+| Quelle | Befehl / Ort |
+|---|---|
+| Server | `journalctl -u kanban-server -f` |
+| WMS | `journalctl -u kanban-wms -f` |
+| Ollama | `journalctl -u ollama -f` |
+| Chatbot | `/home/bfkdo/kanban/chatbot/logs/chatbot.log` |
+| nginx | `/var/log/nginx/error.log`, `/var/log/nginx/access.log` |
+| Datensicherung | `/var/log/esas-backup.log` (bei Cron-Sicherung, Abschnitt 10) |
+| Lage- und Aufgabenprotokoll | `server/data/Lage_log.csv`, `server/data/Aufg_log_S2.csv` |
+
+---
+
+# Teil B – Referenz
+
+## 12. Konfiguration (`server/.env`)
+
+`fullinstall.sh` legt `server/.env` aus der Vorlage `script/dot.env.linux` an (Rechte 600) und setzt `PORT`,
+`DATA_DIR`, `EINFO_AI_ENABLED` und mit Domain `KANBAN_COOKIE_SECURE=1`. Bestehende Werte bleiben bei einem erneuten
+Lauf erhalten. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS-Werte: `kanban-wms`).
+
+### 12.1 Allgemein
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `4040` | Port des Servers (nginx leitet dorthin weiter) |
+| `DATA_DIR` | `/home/bfkdo/kanban/server/data` | Laufzeitdaten (Abschnitt 13) |
+| `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
+| `USER_SESSION_IDLE_TIMEOUT_MIN` | `15` | automatische Abmeldung nach Inaktivität (Minuten) |
+| `NEARBY_RADIUS_KM` | `1` | Standardradius der Umkreissuche (Grenzen `NEARBY_RADIUS_MIN_KM`/`_MAX_KM`) |
+| `PUPPETEER_EXECUTABLE_PATH` | leer | eigener Chrome/Chromium für Drucke; leer = von Puppeteer mitgeliefert |
+| `KANBAN_*_PRINT_DIR` | `server/data/prints/…` | Ablage der Meldungs-, Einsatz- und Protokolldrucke |
+| `KANBAN_LOG_DIR` | `./logs` | optionaler Ordner für Server-Logdateien |
+
+### 12.2 Einsatz-Import (Feuerwehr-Feed)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FF_POLL_INTERVAL_MS` | `60000` | Abrufintervall des Einsatz-Feeds |
+| `FF_CA_FILE` | `./feuerwehr_fullchain.pem` | Zertifikatskette des Datenlieferanten |
+| `FF_LIST_PATH`, `FF_GPS_PATH` | `/list`, `/status/gps` | Endpunkte am Feed |
+| `FF_DEBUG` | `1` | ausführliche Logs des Abrufs |
+
+Die Zugangsdaten zum Feed werden im Admin-Panel hinterlegt und verschlüsselt in `ff-credentials.enc.json`
+gespeichert, nicht in `server/.env`.
+
+### 12.3 WMS-Kartendienst
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `WMS_PORT` | `8090` | Port von `kanban-wms` (nur lokal) |
+| `WMS_LABELS` | `1` | Beschriftungen in der Karte |
+| `WMS_TITLE`, `WMS_ABSTRACT` | | Metadaten in den Capabilities |
+
+### 12.4 E-Mail
+
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_STARTTLS`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`,
+`MAIL_ALLOWED_FROM`. Werte vom eigenen Mail-Anbieter eintragen. Regeln und Zeitpläne für den Mailversand stehen in
+`server/data/conf/mail-rules.json` und `mail-schedule.json`.
+
+### 12.5 KI (nur mit `--mit-ki`)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `EINFO_AI_ENABLED` | `1` mit KI, sonst `0` | Hauptschalter aller KI-Funktionen (Abschnitt 7) |
+| `WEB_SEARCH_ENABLED` | leer | `0` schaltet die Websuche des Chats hart ab (Abschnitt 8.1) |
+| `OLLAMA_API_KEY` | leer | alternativ zu `ollamaApiKey` in `web_sources.json` |
+| `LLM_BASE_URL` | `http://127.0.0.1:11434` | Ollama-Adresse |
+| `LLM_EMBED_MODEL` | `mxbai-embed-large` | Modell für den RAG-Index |
+| `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
+| `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
+
+Modelle, GPU-Layer und Zeitlimits je Aufgabe stehen in `chatbot/server/data/task-config.local.json`
+(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Diese Datei hat Vorrang vor der eingecheckten `task-config.json`.
+
+### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
+
+Der Schlüssel steht im Client in `client/index.html`:
+
+```html
+<meta name="google-places-key" content="IHR_SCHLUESSEL">
+```
+
+In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places API beschränken. Nach einer
+Änderung den Client neu bauen: `bash script/deploy.sh -s` (ohne Git-Abruf, mit Build).
+
+---
+
+## 13. Datenverzeichnis (`server/data/`)
+
+| Datei / Ordner | Inhalt |
+|---|---|
+| `board.json` | Einsatzboard (Einsatzstellen, Spalten, zugeordnete Einheiten) |
+| `protocol.json`, `protocol.csv` | Meldungsprotokoll |
+| `Aufg_board_<Rolle>.json` | Aufgaben je Stabsstelle (`S1`–`S6`, `LTSTB`, `LTSTBSTV`) |
+| `User_*.json`, `User_users.enc.json` | Benutzer, Rollen, Master-Passwort (verschlüsselt) |
+| `ff-credentials.enc.json` | Zugang zum Einsatz-Feed (verschlüsselt) |
+| `list_filtered.json`, `vehicles_gps.json` | importierte Einsätze und Fahrzeugpositionen |
+| `group_locations.json`, `group-availability.json`, `vehicles-availability.json` | Standorte und Verfügbarkeit |
+| `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
+| `initial/` | Ausgangszustand für den Reset einer Übung |
+| `prints/` | erzeugte Drucke |
+| `conf/vehicles.json`, `conf/types.json` | Einheiten mit Ausgangsstandort, Einsatzarten |
+| `conf/postgis.json` | Datenbankzugang |
+| `conf/web_sources.json` | Websuche des Chats |
+| `conf/auto-import.json`, `conf/auto-print.json` | Auto-Import und Auto-Druck |
+| `conf/mail-rules.json`, `conf/mail-schedule.json` | E-Mail-Regeln |
+
+Alle Dateien sichert `script/backup.sh` (Abschnitt 10). Nicht bei laufendem Server von Hand bearbeiten: Der Server
+überschreibt Änderungen. Vorher `sudo systemctl stop kanban-server`.
+
+---
+
+## 14. Module und Adressen
+
+| Adresse | Modul |
+|---|---|
+| `/` | Einsatzboard mit Lagekarte, KI-Panel (mit KI) |
+| `/aufgaben` | Aufgabenboard der angemeldeten Stabsstelle |
+| `/protokoll`, `/protokoll/neu` | Meldungsprotokoll, neue Meldung |
+| `/kontakte` | Kontakte (PostgreSQL) |
+| `/user-firststart` | Ersteinrichtung (nur beim ersten Start) |
+| `/user-login` | Anmeldung mit Rolle |
+| `/user-admin` | Admin-Panel: Benutzer, Rollen, Chatbot/Worker, LLM-Modelle, Szenarien |
+| `/status` | Systemstatus |
+
+**Rollen** legt der Admin unter `/user-admin` an, z. B. `Admin`, `LtStb`, `S1`–`S6` und `MS` (Meldestelle).
+Jeder Benutzer meldet sich mit einer Rolle an. In der Simulation übernimmt die KI alle
+Stabsstellen, die gerade nicht angemeldet sind. Die Meldestelle wird nicht simuliert.
+
+**Lagekarte:** Einsätze und Fahrzeuge kommen vom WMS (`kanban-wms`). Der Layer „Einzugsgebiete“ ist im
+ESAS-Bedienfeld schaltbar (braucht `--mit-geo`).
+
+---
+
+## 15. Skripte
+
+| Skript | Zweck |
+|---|---|
+| `script/fullinstall.sh` | Neuinstallation, KI nachrüsten, KI-Profil wechseln (`--nur-modelle`); Abschnitte 3 und 7 |
+| `script/deploy.sh` | Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
+| `script/backup.sh` | Datensicherung von Dateien und Datenbank; Abschnitt 10 |
+| `script/run_tests.sh` | Tests (`--server`, `--chatbot`, `--coverage`) |
+| `script/feldkirchen-map-example.sh` | lädt die SVG-Übersichtskarte vom Server (Test) |
+| `chatbot/setup_kanban_models.sh` | baut `einfo-balanced`/`einfo-analysis` (von `fullinstall.sh` aufgerufen) |
+| `feldkirchen-adressen/postgis_pipeline/run_all.sh` | OSM-Import (`--reimport` lädt neu); Schritte `00`–`11` |
+| `docs/build_handbuch.mjs` | erzeugt dieses Handbuch als DOCX und PDF |
+
+`deploy.sh`-Optionen: `-s` ohne Git-Abruf, `-n` ohne Build, `-x` nginx prüfen/setzen (mit `NGINX_DOMAIN=<domain>`),
+`-b <branch>` anderer Branch, `-d` nur anzeigen. **Nicht** `-c` verwenden (Abschnitt 9).
+Die Konfiguration steht in `/home/bfkdo/deploy.conf` (Vorlage `script/deploy.conf.example`).
+
+Veraltet und nicht mehr verwenden: `script/install_service.sh` (Dienst `kanban` unter `/opt/kanban`),
+`script/start.sh` (Port 4000), `chatbot/start_ubuntu.sh` (eigener Chatbot-Prozess), die `*.cmd`-Dateien (Windows-Entwicklung).
+
+**Handbuch neu erzeugen** (nach Änderungen an dieser Datei; braucht LibreOffice für das PDF):
+
+```bash
+cd /home/bfkdo/kanban && node docs/build_handbuch.mjs
+```
+
+**Tests:**
+
+```bash
+cd /home/bfkdo/kanban && npm test        # Server (node --test) + Chatbot (vitest)
+```
+
+Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest der Einzugsgebiete aktivierst du mit
+`HYDRO_TEST_PG='{"host":"127.0.0.1","database":"…","user":"…","password":"…"}'`.
+
+---
+
+## 16. Sicherheitshinweise
+
+* **Firewall:** Von außen sind nur SSH, 80 und 443 offen (ohne Domain zusätzlich 4040, nur aus privaten Netzen). Ollama, PostgreSQL,
+  WMS und Chatbot lauschen nur lokal.
+* **HTTPS:** Mit Domain richtet das Skript Let's Encrypt ein. Die Erneuerung läuft automatisch
+  (`systemctl list-timers | grep certbot`).
+* **Geheimnisse:** `server/.env`, `deploy.conf`, `.einfo_db_pass` und `conf/postgis.json` haben die Rechte 600.
+  Keine echten Passwörter oder API-Schlüssel in die Vorlagen im Repository (`script/dot.env.linux`,
+  `client/index.html`) schreiben, sondern nur in die installierten Dateien.
+* **GitHub-Token:** nur Leserecht auf `IVOBLA/EINFO`, mit Ablaufdatum. Er steht nur in `deploy.conf`.
+* **Master-Passwort:** sicher verwahren. Ohne es lassen sich die verschlüsselten Benutzer- und Feed-Daten nicht lesen.
+* **Websuche:** standardmäßig aus. An externe Dienste gehen nur freigegebene Begriffe (Abschnitt 8.1).
+* **Updates:** Ubuntu-Sicherheitsupdates einspielen (`sudo apt-get update && sudo apt-get -y upgrade`), ESAS mit
+  `deploy.sh`.
+* **Backups** regelmäßig auf ein anderes Gerät kopieren (Abschnitt 10).

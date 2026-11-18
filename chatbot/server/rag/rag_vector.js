@@ -225,8 +225,17 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   const structuredIndexSet = new Set(structuredIndices);
 
   let embeddingResults = [];
+  // Embedding-Fehler (Ollama nicht erreichbar, Modell nicht geladen) dürfen den Chat nicht
+  // abbrechen – wie in getKnowledgeContextVector: ohne Vektorsuche weiter, nur strukturierte Treffer.
+  let queryEmbedding = null;
   if (structured.matches.length < topK) {
-    const queryEmbedding = await embedText(query);
+    try {
+      queryEmbedding = await embedText(query);
+    } catch (error) {
+      logError("RAG: Embedding für Query fehlgeschlagen – nur strukturierte Treffer", { error: String(error) });
+    }
+  }
+  if (queryEmbedding) {
     const results = [];
 
     for (const i of candidateIndices) {

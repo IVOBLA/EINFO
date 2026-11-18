@@ -23,4 +23,4 @@ SERVICE_NAME="kanban-server"
 CHATBOT_SERVICE_NAME="chatbot"
 
 # Server Port (falls kein systemd Service verwendet wird)
-PORT="4000"
+PORT="4040"

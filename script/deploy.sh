@@ -41,6 +41,36 @@ SETUP_NGINX=false
 # Hilfsfunktionen
 #-------------------------------------------------------------------------------
 
+# Entfernt Zugangsdaten aus einer URL: https://user:token@host/... -> https://host/...
+strip_credentials() {
+    printf '%s\n' "$1" | sed -E 's#^(https?://)[^/@]+@#\1#'
+}
+
+# Führt git mit den Zugangsdaten aus GIT_REPO_URL aus, OHNE dass der Token in
+# Prozessargumenten (ps, /proc/<pid>/cmdline – für alle Benutzer lesbar) oder in
+# .git/config landet: Übergabe per GIT_ASKPASS + Umgebungsvariablen (nur für den
+# eigenen Benutzer lesbar). Credential-Helper sind abgeschaltet (kein ~/.git-credentials).
+git_with_creds() {
+    local auth="${GIT_REPO_URL#*://}"
+    if [[ "$GIT_REPO_URL" != *://*@* ]]; then
+        GIT_TERMINAL_PROMPT=0 git -c credential.helper= "$@"
+        return
+    fi
+    auth="${auth%%@*}"
+    local user pass rc=0 dir
+    if [[ "$auth" == *:* ]]; then user="${auth%%:*}"; pass="${auth#*:}"; else user="x-access-token"; pass="$auth"; fi
+    dir="$(mktemp -d)"; chmod 700 "$dir"
+    cat > "$dir/askpass" <<'ASKPASS'
+#!/bin/sh
+case "$1" in *[Uu]sername*) printf '%s\n' "$GIT_CRED_USER" ;; *) printf '%s\n' "$GIT_CRED_PASS" ;; esac
+ASKPASS
+    chmod 700 "$dir/askpass"
+    GIT_ASKPASS="$dir/askpass" GIT_CRED_USER="$user" GIT_CRED_PASS="$pass" GIT_TERMINAL_PROMPT=0 \
+        git -c credential.helper= "$@" || rc=$?
+    rm -rf "$dir"
+    return $rc
+}
+
 log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
 log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
 log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
@@ -73,7 +103,7 @@ ensure_git_repo() {
     fi
 
     log_info "Klone Repository nach $target_dir (Branch: $GIT_BRANCH)"
-    git clone --branch "$GIT_BRANCH" --single-branch "$GIT_REPO_URL" "$target_dir"
+    git_with_creds clone --branch "$GIT_BRANCH" --single-branch "$(strip_credentials "$GIT_REPO_URL")" "$target_dir"
 
     rsync -a "${target_dir}_backup_${ts}/server/data/" "$target_dir/server/data/" 2>/dev/null || true
 
@@ -171,13 +201,13 @@ git_pull() {
 
     cd "$PROJECT_DIR"
 
-    # Remote-URL immer auf den konfigurierten Wert setzen (inkl. Token aus deploy.conf)
-    # Notwendig weil:
-    #   a) Das Repo die URL evtl. ohne Token gespeichert hat
-    #   b) sudo kein Credential-Caching des normalen Users nutzt
+    # Token nur aus deploy.conf (chmod 600) verwenden, NICHT in .git/config ablegen:
+    # origin zeigt immer auf die URL ohne Zugangsdaten (entfernt auch Token aus älteren
+    # Deployments); fetch/pull holen den Token per git_with_creds (GIT_ASKPASS).
+    local fetch_url="origin"
     if [[ -n "$GIT_REPO_URL" ]]; then
-        git remote set-url origin "$GIT_REPO_URL"
-        log_info "Remote-URL aktualisiert (Token aus deploy.conf)"
+        fetch_url="$(strip_credentials "$GIT_REPO_URL")"
+        git remote set-url origin "$fetch_url"
     fi
 
     if [[ -n "$(git status --porcelain)" ]]; then
@@ -196,9 +226,11 @@ git_pull() {
     fi
 
     # GIT_TERMINAL_PROMPT=0 verhindert interaktive Passwortabfrage
-    GIT_TERMINAL_PROMPT=0 git fetch origin "$GIT_BRANCH"
+    git_with_creds fetch "$fetch_url" "$GIT_BRANCH"
+    # Tracking-Ref aktualisieren, da fetch per URL origin/<branch> nicht setzt
+    git update-ref "refs/remotes/origin/$GIT_BRANCH" FETCH_HEAD
     git checkout "$GIT_BRANCH"
-    GIT_TERMINAL_PROMPT=0 git pull origin "$GIT_BRANCH"
+    git_with_creds pull "$fetch_url" "$GIT_BRANCH"
 
     log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
 }
