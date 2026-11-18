@@ -404,7 +404,10 @@ EOF
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   if [[ -z "$DOMAIN" ]]; then
-    warn "Keine Domain angegeben – nginx/SSL später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x"
+    # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen
+    ufw allow "${APP_PORT}/tcp" >/dev/null
+    warn "Keine Domain angegeben – Zugriff per http://<server-ip>:${APP_PORT} (Port in ufw freigegeben)."
+    warn "HTTPS später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x, danach: sudo ufw delete allow ${APP_PORT}/tcp"
     return
   fi
   if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then

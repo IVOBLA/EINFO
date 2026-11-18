@@ -81,7 +81,9 @@ sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh --mit-ki --domai
 sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
 ```
 
-Ohne `--domain` wird nginx nicht eingerichtet. Der Server ist dann unter `http://<server-ip>:4040` erreichbar.
+Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, und der
+Server ist im LAN unter `http://<server-ip>:4040` erreichbar. HTTPS lässt sich später nachrüsten
+(Abschnitt 11, Zertifikat), danach die Freigabe entfernen: `sudo ufw delete allow 4040/tcp`.
 
 | Option | Wirkung |
 |---|---|
@@ -156,7 +158,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Dienst | Port | Erreichbar von |
 |---|---|---|
 | nginx | 80/443 | außen (ufw erlaubt nur SSH, 80, 443) |
-| `kanban-server` | 4040 | lokal, über nginx |
+| `kanban-server` | 4040 | lokal über nginx; **ohne Domain** direkt im LAN (ufw-Freigabe) |
 | `kanban-wms` | 8090 | lokal, über `/api/wms` |
 | Chatbot (vom Server gestartet) | 3100 | lokal |
 | `ollama` | 11434 | nur lokal (`OLLAMA_HOST=127.0.0.1`) |
@@ -278,29 +280,35 @@ cd ~/kanban && bash script/deploy.sh
 * `deploy.sh` startet `kanban-server` und `kanban-wms` neu und fragt dabei das Passwort von `bfkdo` ab.
 * Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
   Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
-* Abgelaufener GitHub-Token: `GIT_REPO_URL` in `~/deploy.conf` ersetzen.
+* Abgelaufener GitHub-Token: `GIT_REPO_URL` in `~/deploy.conf` ersetzen. Der Token steht nur dort (Rechte 600).
+  `deploy.sh` legt ihn nicht in `.git/config` ab und entfernt ihn dort, falls ihn ein älteres Deployment
+  hinterlassen hat.
 
 ---
 
 ## 10. Datensicherung und Wiederherstellung
 
-`server/data/` allein reicht **nicht**: Die Kontakte liegen in PostgreSQL.
+`server/data/` allein reicht **nicht**: Die Kontakte liegen in PostgreSQL. Das Skript `script/backup.sh` sichert beides:
 
 ```bash
-sudo mkdir -p /backup
-# Dateien (Board, Protokoll, Aufgaben, Benutzer, Konfiguration, gelernte Webinhalte)
-sudo tar -czf /backup/esas-data-$(date +%Y%m%d).tar.gz \
-  /home/bfkdo/kanban/server/data /home/bfkdo/kanban/server/.env \
-  /home/bfkdo/kanban/chatbot/knowledge/web /home/bfkdo/kanban/chatbot/server/data/task-config.local.json \
-  /home/bfkdo/deploy.conf /home/bfkdo/.einfo_db_pass 2>/dev/null
-# Datenbank: Kontakte (Schema public) und Web-Adressen (einfo_local) – ohne die OSM-Rohdaten
-PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass) pg_dump -h 127.0.0.1 -U einfo -d einfo_osm \
-  -n public -n einfo_local -T 'public.planet_osm_*' -T public.spatial_ref_sys -Fc \
-  | sudo tee /backup/esas-db-$(date +%Y%m%d).dump > /dev/null
+sudo bash /home/bfkdo/kanban/script/backup.sh /backup
 ```
 
-Achtung: Bei `pg_dump` heben Angaben mit `-t` die Angaben mit `-n` auf. Deshalb hier `-T` (ausschließen) statt `-t`.
-`spatial_ref_sys` gehört zu PostGIS und wird bei der Installation angelegt.
+| Datei | Inhalt |
+|---|---|
+| `esas-data-<Zeit>.tar.gz` | `server/data`, `server/.env`, gelernte Webinhalte, `task-config.local.json`, `deploy.conf`, DB-Passwort |
+| `esas-db-<Zeit>.dump` | Kontakte (Schema `public`) und Web-Adressen (`einfo_local`), ohne OSM-Rohdaten |
+
+Das Skript bricht mit einem Fehlercode ab, wenn ein Teil scheitert (z. B. Datenbank nicht erreichbar).
+Halbfertige Dateien werden dabei gelöscht. Damit eignet es sich für eine automatische Sicherung:
+
+```bash
+echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' \
+  | sudo tee /etc/cron.d/esas-backup
+```
+
+Hinweise zum Datenbank-Teil: Bei `pg_dump` heben Angaben mit `-t` die Angaben mit `-n` auf. Deshalb nutzt das
+Skript `-T` (ausschließen). Die Tabelle `spatial_ref_sys` gehört zu PostGIS und wird bei der Installation angelegt.
 OSM-Daten und Einzugsgebiete werden nicht gesichert, sie lassen sich jederzeit neu laden (Abschnitt 8.2 bzw.
 `run_all.sh --reimport`).
 
@@ -308,14 +316,14 @@ Wiederherstellen auf einem neu installierten System:
 
 ```bash
 sudo systemctl stop kanban-server kanban-wms
-sudo tar -xzf /backup/esas-data-JJJJMMTT.tar.gz -C /
+sudo tar -xzf /backup/esas-data-JJJJMMTT-HHMMSS.tar.gz -C /
 # Das Backup bringt das alte DB-Passwort mit (.einfo_db_pass, postgis.json) -> Datenbankrolle angleichen
 sudo -u postgres psql -c "ALTER ROLE einfo PASSWORD '$(sudo cat /home/bfkdo/.einfo_db_pass)';"
 # Schema "public" aus der Wiederherstellungsliste nehmen: sonst versucht --clean "DROP SCHEMA public"
 # (dort liegen auch PostGIS und die OSM-Daten)
-pg_restore -l /backup/esas-db-JJJJMMTT.dump | grep -vE "SCHEMA - public |SCHEMA public " > /tmp/esas-restore.list
+pg_restore -l /backup/esas-db-JJJJMMTT-HHMMSS.dump | grep -vE "SCHEMA - public |SCHEMA public " > /tmp/esas-restore.list
 PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass) pg_restore -h 127.0.0.1 -U einfo -d einfo_osm \
-  --clean --if-exists -L /tmp/esas-restore.list /backup/esas-db-JJJJMMTT.dump
+  --clean --if-exists -L /tmp/esas-restore.list /backup/esas-db-JJJJMMTT-HHMMSS.dump
 sudo systemctl start kanban-server kanban-wms
 ```
 

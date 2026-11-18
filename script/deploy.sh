@@ -41,6 +41,11 @@ SETUP_NGINX=false
 # Hilfsfunktionen
 #-------------------------------------------------------------------------------
 
+# Entfernt Zugangsdaten aus einer URL: https://user:token@host/... -> https://host/...
+strip_credentials() {
+    printf '%s\n' "$1" | sed -E 's#^(https?://)[^/@]+@#\1#'
+}
+
 log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
 log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
 log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
@@ -74,6 +79,7 @@ ensure_git_repo() {
 
     log_info "Klone Repository nach $target_dir (Branch: $GIT_BRANCH)"
     git clone --branch "$GIT_BRANCH" --single-branch "$GIT_REPO_URL" "$target_dir"
+    git -C "$target_dir" remote set-url origin "$(strip_credentials "$GIT_REPO_URL")"
 
     rsync -a "${target_dir}_backup_${ts}/server/data/" "$target_dir/server/data/" 2>/dev/null || true
 
@@ -171,13 +177,12 @@ git_pull() {
 
     cd "$PROJECT_DIR"
 
-    # Remote-URL immer auf den konfigurierten Wert setzen (inkl. Token aus deploy.conf)
-    # Notwendig weil:
-    #   a) Das Repo die URL evtl. ohne Token gespeichert hat
-    #   b) sudo kein Credential-Caching des normalen Users nutzt
+    # Token nur aus deploy.conf (chmod 600) verwenden, NICHT in .git/config ablegen:
+    # origin zeigt immer auf die URL ohne Zugangsdaten (entfernt auch Token aus älteren
+    # Deployments); fetch/pull nutzen die URL mit Token direkt, ohne sie zu speichern.
+    local fetch_url="${GIT_REPO_URL:-origin}"
     if [[ -n "$GIT_REPO_URL" ]]; then
-        git remote set-url origin "$GIT_REPO_URL"
-        log_info "Remote-URL aktualisiert (Token aus deploy.conf)"
+        git remote set-url origin "$(strip_credentials "$GIT_REPO_URL")"
     fi
 
     if [[ -n "$(git status --porcelain)" ]]; then
@@ -196,9 +201,11 @@ git_pull() {
     fi
 
     # GIT_TERMINAL_PROMPT=0 verhindert interaktive Passwortabfrage
-    GIT_TERMINAL_PROMPT=0 git fetch origin "$GIT_BRANCH"
+    GIT_TERMINAL_PROMPT=0 git fetch "$fetch_url" "$GIT_BRANCH"
+    # Tracking-Ref aktualisieren, da fetch per URL origin/<branch> nicht setzt
+    git update-ref "refs/remotes/origin/$GIT_BRANCH" FETCH_HEAD
     git checkout "$GIT_BRANCH"
-    GIT_TERMINAL_PROMPT=0 git pull origin "$GIT_BRANCH"
+    GIT_TERMINAL_PROMPT=0 git pull "$fetch_url" "$GIT_BRANCH"
 
     log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
 }
