@@ -121,7 +121,8 @@ detect_hardware() {
   DISK_FREE_GB="$(df -BG --output=avail /home 2>/dev/null | tail -1 | tr -dc '0-9')"
   GPU_NAME=""; VRAM_GB=0; VRAM_KNOWN=false
   if command -v lspci >/dev/null; then
-    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i nvidia | head -1 | sed -E 's/^[^:]+: //')"
+    # ohne NVIDIA liefert grep Status 1 -> unter set -e/pipefail nicht abbrechen
+    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i nvidia | head -1 | sed -E 's/^[^:]+: //' || true)"
   fi
   if [[ -n "$GPU_NAME" ]] && command -v nvidia-smi >/dev/null \
      && nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits >/dev/null 2>&1; then
@@ -210,7 +211,8 @@ if [[ -z "$WITH_AI" ]]; then
     info "Keine KI-Option angegeben – Installation OHNE KI (nachrüsten: --mit-ki oder --nur-modelle)."
   else
     detect_hardware
-    hint="$( [[ $RAM_GB -lt 15 ]] && echo " (bei ${RAM_GB} GB RAM nicht empfohlen)" )"
+    hint=""
+    if [[ $RAM_GB -lt 15 ]]; then hint=" (bei ${RAM_GB} GB RAM nicht empfohlen)"; fi
     if ask_yes_no "KI-Komponenten (Chatbot, Simulation, Lageanalyse) installieren?${hint}"; then WITH_AI=1; else WITH_AI=0; fi
   fi
 fi
