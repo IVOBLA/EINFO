@@ -401,13 +401,29 @@ EOF
 }
 
 # ------------------------------------------------- 8. nginx + Firewall --
+# HTTPS gilt nur als eingerichtet, wenn die Konfiguration existiert, nginx sie akzeptiert
+# und alle darin genannten Zertifikatsdateien vorhanden sind (ein früher gescheiterter
+# Domain-Lauf kann eine Konfiguration ohne gültiges Zertifikat hinterlassen).
+https_proxy_ok() {
+  local conf="$1" cert
+  [[ -f "$conf" ]] || return 1
+  nginx -t >/dev/null 2>&1 || return 1
+  local found=0
+  while read -r cert; do
+    [[ -n "$cert" ]] || continue
+    found=1
+    [[ -f "$cert" ]] || return 1
+  done < <(sed -nE 's/^\s*ssl_certificate(_key)?\s+([^;]+);.*/\2/p' "$conf")
+  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx
+}
+
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
-  if [[ -z "$DOMAIN" && -f "$nginx_conf" ]]; then
-    # Erneuter Lauf (z. B. KI nachrüsten) auf einer HTTPS-Installation: nginx-Proxy besteht
-    # bereits -> Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
-    ok "nginx bereits eingerichtet ($nginx_conf) – keine Änderung an Firewall/SSL"
+  if [[ -z "$DOMAIN" ]] && https_proxy_ok "$nginx_conf"; then
+    # Erneuter Lauf (z. B. KI nachrüsten) auf einer funktionierenden HTTPS-Installation:
+    # Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
+    ok "HTTPS-Proxy aktiv ($nginx_conf) – keine Änderung an Firewall/SSL"
     return
   fi
   if [[ -z "$DOMAIN" ]]; then

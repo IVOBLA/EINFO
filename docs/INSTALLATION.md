@@ -168,7 +168,9 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 
 ## 5. Nach der Installation
 
-1. **Ersteinrichtung:** `https://<domain>/user-firststart` öffnen, Master-Passwort und Admin anlegen.
+1. **Ersteinrichtung:** die Adresse `/user-firststart` öffnen und Master-Passwort sowie Admin anlegen:
+   * mit Domain: `https://<domain>/user-firststart`
+   * ohne Domain: `http://<server-ip>:4040/user-firststart`
 2. **Funktion prüfen** (Abschnitt 6).
 3. **Nur mit KI:**
    * Admin-Panel → **Chatbot starten**. Der Chatbot startet nach einem Neustart des Servers **nicht** von selbst.
@@ -301,8 +303,10 @@ sudo bash /home/bfkdo/kanban/script/backup.sh /backup
 | `esas-data-<Zeit>.tar.gz` | `server/data`, `server/.env`, gelernte Webinhalte, `task-config.local.json`, `deploy.conf`, DB-Passwort |
 | `esas-db-<Zeit>.dump` | Kontakte (Schema `public`) und Web-Adressen (`einfo_local`), ohne OSM-Rohdaten |
 
-Das Skript bricht mit einem Fehlercode ab, wenn ein Teil scheitert (z. B. Datenbank nicht erreichbar).
-Halbfertige Dateien werden dabei gelöscht. Damit eignet es sich für eine automatische Sicherung:
+Die Dienste laufen während der Sicherung weiter. Das Skript kopiert die Dateien zuerst in einen Zwischenordner,
+prüft dort jede JSON-Datei und kopiert eine Datei neu, falls der Server sie gerade geschrieben hat.
+Scheitert ein Teil (z. B. Datenbank nicht erreichbar), bricht es mit einem Fehlercode ab und hinterlässt keine
+Dateien. Beide Dateien entstehen also nur gemeinsam. Damit eignet sich das Skript für eine automatische Sicherung:
 
 ```bash
 echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' \
