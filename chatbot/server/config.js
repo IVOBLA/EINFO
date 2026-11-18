@@ -248,12 +248,13 @@ const DEFAULT_TASK_CONFIG = {
       geo: { ...DEFAULT_GEO_CONFIG }
     },
     chat: {
-      model: "llama3.1:8b",
+      // Chat (nicht Simulation): Qualität vor Tempo. MoE-Modell, Ollama verteilt GPU/RAM selbst (numGpu: null)
+      model: "gemma4:26b",
       temperature: 0.4,
       maxTokens: 2048,
-      timeout: 120000,
-      numGpu: 20,
-      numCtx: 4096,
+      timeout: 240000,
+      numGpu: null,
+      numCtx: 8192,
       topP: 0.9,
       topK: 40,
       repeatPenalty: 1.1,
@@ -272,12 +273,13 @@ const DEFAULT_TASK_CONFIG = {
       geo: { ...DEFAULT_GEO_CONFIG }
     },
     "situation-question": {
-      model: "einfo-analysis",
+      // Chat-Fragen inkl. Websuche: größeres Kontextfenster für RAG + Webinhalte
+      model: "gemma4:26b",
       temperature: 0.3,
       maxTokens: 1000,
-      timeout: 60000,
-      numGpu: 20,
-      numCtx: 4096,
+      timeout: 240000,
+      numGpu: null,
+      numCtx: 8192,
       topP: 0.9,
       topK: 40,
       repeatPenalty: 1.1,

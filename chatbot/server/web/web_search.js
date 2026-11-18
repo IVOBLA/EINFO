@@ -1,0 +1,265 @@
+// chatbot/server/web/web_search.js
+// Websuche für den Chat (Situationsfragen). Wird NIE von der Simulation aufgerufen.
+//
+// Ablauf pro Frage:
+//   1. Vorrangige Quellen (web_sources.json) per Stichwort ermitteln und abfragen
+//   2. Optional: Modell entscheidet per Tool-Call, ob/was zusätzlich gesucht wird
+//   3. Ergebnisse gekürzt als Kontextblock + Quellenliste zurückgeben
+// Fehler (offline, kein API-Key, Timeout) führen nie zum Abbruch des Chats.
+
+import { CONFIG, getTaskConfig } from "../config.js";
+import { logDebug, logInfo } from "../logger.js";
+import { getWebConfig, isZeitgebunden } from "./web_config.js";
+
+const OLLAMA_CLOUD = "https://ollama.com/api";
+
+// ------------------------------------------------------------
+// HTTP-Helfer
+// ------------------------------------------------------------
+async function fetchJson(url, init, timeoutMs) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} bei ${url}`);
+  return res.json();
+}
+
+function htmlToText(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function hostOf(url) {
+  try { return new URL(url).hostname.toLowerCase(); } catch { return ""; }
+}
+
+function matchesDomain(url, domain) {
+  const host = hostOf(url);
+  const d = String(domain || "").toLowerCase();
+  return !!d && (host === d || host.endsWith("." + d));
+}
+
+// ------------------------------------------------------------
+// Provider
+// ------------------------------------------------------------
+async function providerSearch(query, cfg) {
+  if (cfg.provider === "searxng") {
+    const url = `${cfg.searxngUrl.replace(/\/$/, "")}/search?q=${encodeURIComponent(query)}&format=json&language=de`;
+    const data = await fetchJson(url, {}, cfg.timeoutMs);
+    return (data.results || []).slice(0, cfg.maxResults).map((r) => ({
+      title: r.title || "", url: r.url || "", content: r.content || ""
+    }));
+  }
+  if (!cfg.ollamaApiKey) throw new Error("Kein Ollama-API-Key konfiguriert");
+  const data = await fetchJson(`${OLLAMA_CLOUD}/web_search`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.ollamaApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query, max_results: cfg.maxResults })
+  }, cfg.timeoutMs);
+  return (data.results || []).map((r) => ({
+    title: r.title || "", url: r.url || "", content: r.content || ""
+  }));
+}
+
+async function providerFetch(url, cfg) {
+  if (cfg.provider === "ollama" && cfg.ollamaApiKey) {
+    const data = await fetchJson(`${OLLAMA_CLOUD}/web_fetch`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.ollamaApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
+    }, cfg.timeoutMs);
+    return { title: data.title || url, url, content: data.content || "" };
+  }
+  const res = await fetch(url, { signal: AbortSignal.timeout(cfg.timeoutMs) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} bei ${url}`);
+  const html = await res.text();
+  const title = (html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || url;
+  return { title: title.trim(), url, content: htmlToText(html) };
+}
+
+// ------------------------------------------------------------
+// 1. Vorrangige Quellen
+// ------------------------------------------------------------
+export function matchPrioritySources(question, cfg = getWebConfig()) {
+  const q = String(question || "").toLowerCase();
+  return cfg.sources
+    .filter((s) => s && s.enabled !== false)
+    .filter((s) => (s.keywords || []).some((kw) => q.includes(String(kw).toLowerCase())))
+    .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+}
+
+async function querySource(source, question, cfg) {
+  if (source.type === "fetch" && source.url) {
+    const page = await providerFetch(source.url, cfg);
+    return [page];
+  }
+  if (source.type === "site" && source.domain) {
+    const hits = await providerSearch(`${question} site:${source.domain}`, cfg);
+    // Ergebnisse strikt auf die Domain filtern (falls der Provider "site:" ignoriert)
+    return hits.filter((h) => matchesDomain(h.url, source.domain));
+  }
+  return [];
+}
+
+// ------------------------------------------------------------
+// 2. Modell entscheidet über zusätzliche Suchanfragen
+// ------------------------------------------------------------
+const SEARCH_TOOL = {
+  type: "function",
+  function: {
+    name: "web_search",
+    description:
+      "Sucht aktuelle, öffentliche Informationen im Internet. Nur verwenden, wenn die Frage " +
+      "Wissen braucht, das nicht im Einsatzkontext oder der Wissensbasis steht (z.B. Wetter, " +
+      "Pegel, Verkehr, Kontaktdaten von Firmen/Behörden, aktuelle Meldungen). " +
+      "NIEMALS Namen, Telefonnummern oder Adressen von Privatpersonen oder Einsatzdetails suchen.",
+    parameters: {
+      type: "object",
+      properties: { query: { type: "string", description: "Kurzer Suchbegriff auf Deutsch" } },
+      required: ["query"]
+    }
+  }
+};
+
+async function llmDecideQueries(question, knowledgeHint, cfg) {
+  const taskCfg = getTaskConfig("situation-question");
+  const body = {
+    model: taskCfg.model,
+    stream: false,
+    tools: [SEARCH_TOOL],
+    options: { temperature: 0, num_ctx: 4096, num_predict: 200 },
+    messages: [
+      {
+        role: "system",
+        content:
+          "Du entscheidest nur, ob für die Frage eine Websuche nötig ist. " +
+          "Wenn ja, rufe web_search mit höchstens 2 kurzen Suchbegriffen auf. " +
+          "Wenn die vorhandenen Informationen reichen, antworte nur mit 'KEINE'."
+      },
+      {
+        role: "user",
+        content: `Frage: ${question}\n\nVorhandene Informationen (Auszug):\n${String(knowledgeHint || "").slice(0, 1500) || "(keine)"}`
+      }
+    ]
+  };
+  const data = await fetchJson(`${CONFIG.llmBaseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }, Math.max(taskCfg.timeout || 60000, 60000));
+
+  const calls = data?.message?.tool_calls || [];
+  return calls
+    .filter((c) => c?.function?.name === "web_search")
+    .map((c) => String(c.function.arguments?.query || "").trim())
+    .filter(Boolean)
+    .slice(0, 2);
+}
+
+// ------------------------------------------------------------
+// 3. Hauptfunktion
+// ------------------------------------------------------------
+/**
+ * @param {string} question
+ * @param {object} [opts]
+ * @param {string} [opts.knowledgeHint] - bereits vorhandener RAG-Kontext (für die Entscheidung)
+ * @returns {Promise<{context:string, sources:Array, results:Array, used:boolean}>}
+ */
+export async function getWebContext(question, { knowledgeHint = "" } = {}) {
+  const empty = { context: "", sources: [], results: [], used: false };
+  const cfg = getWebConfig();
+  if (!cfg.enabled) return empty;
+
+  const results = [];
+  const seen = new Set();
+  const add = (hit, meta) => {
+    if (!hit?.url || seen.has(hit.url)) return;
+    seen.add(hit.url);
+    const zeitgebunden = meta.zeitgebunden === true
+      || isZeitgebunden(question, cfg)
+      || isZeitgebunden(hit.title, cfg);
+    results.push({
+      title: hit.title || hit.url,
+      url: hit.url,
+      content: String(hit.content || "").slice(0, cfg.maxFetchChars),
+      sourceId: meta.sourceId,
+      sourceName: meta.sourceName,
+      priority: meta.priority,
+      zeitgebunden,
+      retrievedAt: new Date().toISOString()
+    });
+  };
+
+  // 1. Vorrangige Quellen
+  const prio = matchPrioritySources(question, cfg);
+  for (const src of prio) {
+    try {
+      const hits = await querySource(src, question, cfg);
+      hits.slice(0, 2).forEach((h) => add(h, {
+        sourceId: src.id, sourceName: src.name, priority: src.priority ?? 100,
+        zeitgebunden: src.zeitgebunden === true
+      }));
+    } catch (err) {
+      logDebug("Web: vorrangige Quelle nicht erreichbar", { source: src.id, error: String(err) });
+    }
+  }
+
+  // 2. Allgemeine Suche
+  if (cfg.decision !== "sources_only") {
+    let queries = [];
+    try {
+      queries = cfg.decision === "always"
+        ? [question]
+        : await llmDecideQueries(question, knowledgeHint, cfg);
+    } catch (err) {
+      logDebug("Web: Tool-Entscheidung fehlgeschlagen", { error: String(err) });
+    }
+    for (const q of queries) {
+      try {
+        const hits = await providerSearch(q, cfg);
+        hits.forEach((h) => add(h, { sourceId: "web", sourceName: hostOf(h.url), priority: 100 }));
+      } catch (err) {
+        logDebug("Web: Suche fehlgeschlagen (offline?)", { query: q, error: String(err) });
+        break;
+      }
+    }
+  }
+
+  if (!results.length) return empty;
+
+  // Kontextblock bauen (vorrangige Quellen zuerst, Gesamtlänge begrenzt)
+  results.sort((a, b) => a.priority - b.priority);
+  let context = "AKTUELLE WEBINFORMATIONEN (Quelle immer nennen; bei Widerspruch zur Wissensbasis darauf hinweisen):\n";
+  for (const [i, r] of results.entries()) {
+    const block = `[W${i + 1}] ${r.title} (${r.url}, abgerufen ${r.retrievedAt.slice(0, 16).replace("T", " ")})` +
+      `${r.zeitgebunden ? " [zeitgebunden]" : ""}\n${r.content.slice(0, 1200)}\n\n`;
+    if (context.length + block.length > cfg.maxContextChars) break;
+    context += block;
+  }
+
+  logInfo("Web: Kontext erstellt", {
+    prioritySources: prio.map((s) => s.id),
+    results: results.length,
+    zeitgebunden: results.filter((r) => r.zeitgebunden).length
+  });
+
+  return {
+    context,
+    used: true,
+    results,
+    sources: results.map((r) => ({
+      type: "web",
+      fileName: r.title,
+      url: r.url,
+      relevance: r.priority < 100 ? 90 : 70,
+      zeitgebunden: r.zeitgebunden,
+      preview: r.sourceName
+    }))
+  };
+}
+
+export { htmlToText as _htmlToText };

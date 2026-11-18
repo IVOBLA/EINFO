@@ -108,6 +108,30 @@ psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
 echo "[07] Indices erstellt."
 echo ""
 
+# Schritt 7b: Lokale Tabellen (Web-Adressen) - bleiben bei Neuimport erhalten
+echo "=== [07b] Lokale Tabellen (einfo_local) sicherstellen ==="
+psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+  -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+  -f "${SCRIPT_DIR}/08_create_local_tables.sql"
+echo "[07b] einfo_local bereit."
+echo ""
+
+# Schritt 7c (optional): Einzugsgebiete aus INSPIRE (WITH_HYDRO=1)
+# Unabhängig vom OSM-Import; Tabellen einfo.hydro_* bleiben bei --reimport erhalten.
+if [ "${WITH_HYDRO:-0}" = "1" ]; then
+  echo "=== [07c] Einzugsgebiete (INSPIRE) ==="
+  bash "${SCRIPT_DIR}/09_load_hydro_static.sh"
+  psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+    -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+    -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
+    -f "${SCRIPT_DIR}/10_build_hydro_catchments.sql"
+  psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+    -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+    -f "${SCRIPT_DIR}/11_check_hydro.sql"
+  echo "[07c] Einzugsgebiete geladen."
+  echo ""
+fi
+
 # Schritt 8: Sanity Checks
 echo "=== [08] Sanity Checks ==="
 echo ""

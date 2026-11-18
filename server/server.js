@@ -23,6 +23,7 @@ import createAdminMailConfigRoutes from "./routes/adminMail.js";
 import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
 import createContactsRouter from "./routes/contacts.js";
+import createHydroRoutes from "./routes/hydroRoutes.js";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow } from "./auditLog.mjs";
@@ -77,7 +78,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./Use
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop, chatbotStatusWithHealth } from "./chatbotRunner.js";
+import { syncAiAnalysisLoop, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -1704,6 +1705,10 @@ async function proxyChatbotRequest(req, res) {
 // Ergebnis 3 s gecacht, damit viele Clients nicht je einen Health-Check auslösen.
 let chatbotAvailCache = { at: 0, ready: false };
 app.get("/api/chatbot/available", async (_req, res) => {
+  if (!isAiEnabled()) {
+    res.set("Cache-Control", "no-store");
+    return res.json({ ok: true, ready: false, aiEnabled: false });
+  }
   const now = Date.now();
   if (now - chatbotAvailCache.at > 3000) {
     try {
@@ -1714,7 +1719,7 @@ app.get("/api/chatbot/available", async (_req, res) => {
     }
   }
   res.set("Cache-Control", "no-store");
-  res.json({ ok: true, ready: chatbotAvailCache.ready });
+  res.json({ ok: true, ready: chatbotAvailCache.ready, aiEnabled: true });
 });
 
 // Proxy für /api/llm/* Anfragen an Chatbot Server
@@ -4681,3 +4686,5 @@ app.use("/api/admin/postgis", createAdminPostgisRoutes({ dataDir: DATA_DIR, serv
 import uiThemeRouter from "./routes/ui_theme.js";
 app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
+// Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
+app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));

@@ -48,6 +48,10 @@ export EINFO_DB_PASS="mein_sicheres_passwort"
 | `05_load_municipalities.sh` | Gemeindegrenzen nach PostGIS laden |
 | `06_create_views.sql` | SQL-Views erstellen (poi_src, building_src, addr_src, provider_src) |
 | `07_create_indices.sql` | Performance-Indices anlegen |
+| `08_create_local_tables.sql` | Schema `einfo_local` (Web-Adressen aus dem Chat) – bleibt bei `--reimport` erhalten |
+| `09_load_hydro_static.sh` | INSPIRE-Einzugsgebiete + Gewässerlinien laden (optional, `WITH_HYDRO=1`) |
+| `10_build_hydro_catchments.sql` | Einzugsgebiete, Fließtopologie, Funktionen `einfo.hydro_*` |
+| `11_check_hydro.sql` | Abnahme-/Plausibilitätsprüfungen nach dem Hydro-Import |
 
 ## Umgebungsvariablen
 

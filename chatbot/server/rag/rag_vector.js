@@ -728,6 +728,63 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
 }
 
 /**
+ * Fügt mehrere Einträge in einem Durchgang hinzu und schreibt den Index nur EINMAL.
+ * (addToVectorRAG schreibt bei jedem Aufruf meta.json + embeddings.json komplett neu –
+ * bei vielen Chunks einer Webseite wäre das unnötig teuer.)
+ * @param {Array<{text:string, id?:string}>} entries
+ * @param {object} options - { fileName }
+ * @returns {Promise<{success:boolean, added:number, duplicates:number, failed:number, error?:string}>}
+ */
+export async function addManyToVectorRAG(entries, { fileName = "user_feedback" } = {}) {
+  const list = (entries || []).filter((e) => e && typeof e.text === "string" && e.text.trim());
+  if (!list.length) return { success: true, added: 0, duplicates: 0, failed: 0 };
+
+  try {
+    await ensureLoaded();
+    const existingIds = new Set(meta.chunks.map((c) => c.id));
+    let added = 0;
+    let duplicates = 0;
+    let failed = 0;
+
+    for (const entry of list) {
+      if (entry.id && existingIds.has(entry.id)) {
+        duplicates++;
+        continue;
+      }
+      const embedding = await embedText(entry.text.trim());
+      if (!embedding || !Array.isArray(embedding)) {
+        failed++;
+        continue;
+      }
+      const entryId = entry.id || `vrag_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      meta.chunks.push({ id: entryId, text: entry.text.trim(), fileName, addedAt: Date.now() });
+      vectors.push(Array.from(embedding));
+      existingIds.add(entryId);
+      added++;
+    }
+
+    if (added > 0) {
+      await Promise.all([
+        fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
+        fsPromises.writeFile(embeddingsPath, JSON.stringify({ dim: meta.dim, vectors }, null, 2), "utf8")
+      ]);
+      const [metaStat, embStat] = await Promise.all([
+        fsPromises.stat(metaPath),
+        fsPromises.stat(embeddingsPath)
+      ]);
+      lastMetaMtimeMs = metaStat.mtimeMs;
+      lastEmbeddingsMtimeMs = embStat.mtimeMs;
+    }
+
+    logDebug("Vector-RAG: Einträge hinzugefügt", { fileName, added, duplicates, failed, totalChunks: meta.chunks.length });
+    return { success: failed === 0, added, duplicates, failed };
+  } catch (error) {
+    logError("Vector-RAG: Fehler beim Hinzufügen (Batch)", { error: String(error) });
+    return { success: false, added: 0, duplicates: 0, failed: list.length, error: String(error) };
+  }
+}
+
+/**
  * Entfernt einen Eintrag aus dem Vector-RAG anhand der ID
  * @param {string} id - Die ID des Eintrags
  * @returns {Promise<{success: boolean, error?: string}>}

@@ -1,0 +1,333 @@
+#!/usr/bin/env bash
+#===============================================================================
+# ESAS/EINFO – Vollinstallation auf frischem Ubuntu 24.04 LTS
+#
+# Aufruf (als root):
+#   sudo bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
+#   sudo bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
+#   Ohne --mit-ki/--ohne-ki wird interaktiv gefragt.
+#
+# Komponenten:
+#   Immer (Kernsystem, auch OHNE KI vollständig lauffähig):
+#     Node.js, nginx, LibreOffice, Puppeteer-Abhängigkeiten, Git, Server+Client,
+#     systemd-Dienst, PostgreSQL (Pflicht für das Modul "Kontakte"!)
+#   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) +
+#              Einzugsgebiete (INSPIRE) -> Geo-Abfragen + Lagekarte-Layer
+#   --mit-ki:  NVIDIA-Treiber, Ollama, Modelle, RAG-Index, KI-Chatbot
+#   --ohne-ki: setzt EINFO_AI_ENABLED=0 -> keine KI-Prozesse, KI-Funktionen ausgeblendet
+#
+# Das Skript ist wiederholbar (idempotent): vorhandene Konfigurationen werden
+# nicht überschrieben.
+#===============================================================================
+set -euo pipefail
+
+# ------------------------------------------------------------------ Defaults --
+APP_USER="bfkdo"
+APP_HOME="/home/${APP_USER}"
+APP_DIR="${APP_HOME}/kanban"
+REPO_URL="https://github.com/IVOBLA/EINFO.git"
+BRANCH="main"
+DOMAIN=""
+NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
+APP_PORT="4040"
+WITH_AI=""                      # "1" | "0" | "" (fragen)
+WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
+WITH_HYDRO="1"
+PBF_PATH=""
+PBF_URL="https://download.geofabrik.de/europe/austria/kaernten-latest.osm.pbf"
+CHAT_MODEL="gemma4:26b"
+EMBED_MODEL="mxbai-embed-large"
+ASSUME_YES=false
+DB_NAME="einfo_osm"
+DB_USER="einfo"
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+ok()   { echo -e "${GREEN}[OK]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+die()  { echo -e "${RED}[FEHLER]${NC} $*" >&2; exit 1; }
+as_app() { sudo -u "$APP_USER" -H bash -c "$*"; }
+
+usage() {
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  cat <<EOF
+Optionen:
+  --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
+  --mit-geo | --ohne-geo   PostGIS + OSM + Einzugsgebiete (Standard: wie KI-Auswahl)
+  --ohne-hydro             Einzugsgebiete nicht laden
+  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Kärnten)
+  --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
+  --repo URL / --branch B  Quelle des Repositorys
+  --chat-model NAME        Ollama-Modell für den Chat (Standard: ${CHAT_MODEL})
+  -y | --yes               keine Rückfragen
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --mit-ki)      WITH_AI=1; shift ;;
+    --ohne-ki)     WITH_AI=0; shift ;;
+    --mit-geo)     WITH_GEO=1; shift ;;
+    --ohne-geo)    WITH_GEO=0; shift ;;
+    --ohne-hydro)  WITH_HYDRO=0; shift ;;
+    --pbf)         PBF_PATH="$2"; shift 2 ;;
+    --domain)      DOMAIN="$2"; shift 2 ;;
+    --repo)        REPO_URL="$2"; shift 2 ;;
+    --branch)      BRANCH="$2"; shift 2 ;;
+    --chat-model)  CHAT_MODEL="$2"; shift 2 ;;
+    -y|--yes)      ASSUME_YES=true; shift ;;
+    -h|--help)     usage; exit 0 ;;
+    *)             die "Unbekannte Option: $1 (siehe --help)" ;;
+  esac
+done
+
+[[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+. /etc/os-release
+[[ "${ID:-}" == "ubuntu" ]] || warn "Getestet für Ubuntu 24.04 – erkannt: ${PRETTY_NAME:-unbekannt}"
+
+ask_yes_no() {  # $1=Frage -> 0=ja 1=nein
+  local a; read -r -p "$1 [j/n] " a; [[ "$a" =~ ^[jJyY] ]]
+}
+
+if [[ -z "$WITH_AI" ]]; then
+  if $ASSUME_YES; then die "Mit -y muss --mit-ki oder --ohne-ki angegeben werden."; fi
+  if ask_yes_no "KI-Komponenten (Ollama, Modelle, Chatbot, Simulation) installieren?"; then WITH_AI=1; else WITH_AI=0; fi
+fi
+if [[ -z "$WITH_GEO" ]]; then
+  if [[ "$WITH_AI" == 1 ]]; then WITH_GEO=1
+  elif $ASSUME_YES; then WITH_GEO=0
+  elif ask_yes_no "PostGIS + OSM-Adressen + Einzugsgebiete (Lagekarte-Layer) installieren?"; then WITH_GEO=1
+  else WITH_GEO=0; fi
+fi
+[[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
+
+info "Installation: KI=$WITH_AI  Geo=$WITH_GEO  Hydro=$WITH_HYDRO  Domain=${DOMAIN:-(keine)}"
+
+# ------------------------------------------------------------- 1. Pakete --
+install_base() {
+  info "Systempakete installieren ..."
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq \
+    nginx certbot python3-certbot-nginx ufw \
+    libreoffice-writer fonts-dejavu fonts-liberation \
+    postgresql postgresql-contrib \
+    libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
+    libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2
+  ok "Systempakete installiert"
+}
+
+install_node() {
+  if command -v node >/dev/null && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge "$NODE_MAJOR" ]]; then
+    ok "Node.js $(node --version) vorhanden"; return
+  fi
+  info "Node.js ${NODE_MAJOR} LTS installieren ..."
+  curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+  apt-get install -y -q nodejs
+  ok "Node.js $(node --version)"
+}
+
+# ------------------------------------------------- 2. Benutzer + Repository --
+setup_app() {
+  id "$APP_USER" >/dev/null 2>&1 || adduser --system --group --home "$APP_HOME" --shell /bin/bash "$APP_USER"
+  if [[ ! -d "$APP_DIR/.git" ]]; then
+    info "Repository klonen ($BRANCH) ..."
+    as_app "git clone --branch '$BRANCH' '$REPO_URL' '$APP_DIR'"
+  else
+    ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
+  fi
+  info "Abhängigkeiten installieren und Client bauen ..."
+  as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && npm run build"
+  ok "Server + Client gebaut"
+}
+
+# ------------------------------------------------------------- 3. .env --
+set_env() {  # $1=KEY $2=VALUE  (setzt oder ergänzt in server/.env)
+  local f="$APP_DIR/server/.env"
+  if grep -qE "^#?\s*$1=" "$f"; then
+    sed -i -E "s|^#?\s*$1=.*|$1=$2|" "$f"
+  else
+    echo "$1=$2" >> "$f"
+  fi
+}
+
+setup_env() {
+  local f="$APP_DIR/server/.env"
+  if [[ ! -f "$f" ]]; then
+    cp "$APP_DIR/script/dot.env.linux" "$f"
+    ok "server/.env aus Vorlage erstellt"
+  fi
+  set_env PORT "$APP_PORT"
+  set_env DATA_DIR "$APP_DIR/server/data"
+  set_env EINFO_AI_ENABLED "$WITH_AI"
+  [[ -n "$DOMAIN" ]] && set_env KANBAN_COOKIE_SECURE 1
+  chown "$APP_USER:$APP_USER" "$f"; chmod 600 "$f"
+  ok "server/.env: PORT=$APP_PORT, EINFO_AI_ENABLED=$WITH_AI"
+}
+
+# ------------------------------------------------- 4. PostgreSQL (Kontakte) --
+setup_postgres() {
+  systemctl enable --now postgresql
+  local pass_file="$APP_HOME/.einfo_db_pass"
+  local pass
+  if [[ -s "$pass_file" ]]; then
+    pass="$(cat "$pass_file")"
+  else
+    pass="$(openssl rand -hex 24)"
+    echo -n "$pass" > "$pass_file"
+    chown "$APP_USER:$APP_USER" "$pass_file"; chmod 600 "$pass_file"
+  fi
+  sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 \
+    || sudo -u postgres psql -c "CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${pass}';"
+  sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 \
+    || sudo -u postgres psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
+
+  # Verbindung für Server (Kontakte, Hydro) und Chatbot (Geo): server/data/conf/postgis.json
+  local conf="$APP_DIR/server/data/conf/postgis.json"
+  if [[ ! -f "$conf" ]]; then
+    mkdir -p "$(dirname "$conf")"
+    jq -n --arg p "$pass" --arg d "$DB_NAME" --arg u "$DB_USER" \
+      '{host:"127.0.0.1", port:5432, database:$d, user:$u, password:$p, schema:"public", sslMode:"disabled"}' > "$conf"
+    chown "$APP_USER:$APP_USER" "$conf"; chmod 600 "$conf"
+    ok "PostgreSQL-Verbindung in server/data/conf/postgis.json eingetragen"
+  else
+    ok "postgis.json vorhanden – nicht verändert"
+  fi
+  DB_PASS="$pass"
+}
+
+# ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
+setup_geo() {
+  local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
+  local pbf="$PBF_PATH"
+  if [[ -z "$pbf" ]]; then
+    pbf="$pipe/tmp/kaernten-latest.osm.pbf"
+    if [[ ! -s "$pbf" ]]; then
+      info "OSM-Daten Kärnten herunterladen ..."
+      mkdir -p "$pipe/tmp"
+      curl -fL --retry 2 -o "$pbf" "$PBF_URL"
+    fi
+  fi
+  info "PostGIS-Pipeline (Import dauert 5–15 min) ..."
+  (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
+     WITH_HYDRO="$WITH_HYDRO" bash ./run_all.sh --pbf "$pbf") \
+    || warn "PostGIS-Pipeline mit Fehler beendet – Kernsystem läuft trotzdem. Log oben prüfen."
+  chown -R "$APP_USER:$APP_USER" "$pipe"
+}
+
+# ------------------------------------------------------------- 6. KI --
+setup_ai() {
+  if lspci 2>/dev/null | grep -qi nvidia; then
+    if ! command -v nvidia-smi >/dev/null; then
+      info "NVIDIA-Treiber installieren (Neustart danach nötig) ..."
+      apt-get install -y -q ubuntu-drivers-common
+      ubuntu-drivers install || warn "Treiberinstallation fehlgeschlagen – Ollama läuft dann auf CPU"
+      NEED_REBOOT=true
+    fi
+  else
+    warn "Keine NVIDIA-GPU erkannt – KI läuft auf CPU (sehr langsam)"
+  fi
+
+  if ! command -v ollama >/dev/null; then
+    info "Ollama installieren ..."
+    curl -fsSL https://ollama.com/install.sh | sh
+  fi
+  # Ollama nur lokal erreichbar; Chat- und Simulationsmodell dürfen gleichzeitig geladen sein
+  mkdir -p /etc/systemd/system/ollama.service.d
+  cat > /etc/systemd/system/ollama.service.d/einfo.conf <<EOF
+[Service]
+Environment=OLLAMA_HOST=127.0.0.1:11434
+Environment=OLLAMA_MAX_LOADED_MODELS=2
+Environment=OLLAMA_KEEP_ALIVE=30m
+EOF
+  systemctl daemon-reload
+  systemctl enable --now ollama
+  sleep 3
+
+  info "Modelle laden (mehrere GB) ..."
+  ollama pull "$EMBED_MODEL"
+  ollama pull "$CHAT_MODEL"
+  # Simulationsmodelle (einfo-balanced / einfo-analysis auf Basis qwen2.5:14b)
+  bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
+
+  info "RAG-Index aufbauen ..."
+  as_app "cd '$APP_DIR/chatbot' && npm run build-index" || warn "RAG-Index konnte nicht gebaut werden"
+}
+
+# ------------------------------------------------------- 7. systemd --
+setup_service() {
+  cat > /etc/systemd/system/kanban-server.service <<EOF
+[Unit]
+Description=ESAS/EINFO Server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${APP_USER}
+Group=${APP_USER}
+WorkingDirectory=${APP_DIR}/server
+EnvironmentFile=${APP_DIR}/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node ${APP_DIR}/server/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now kanban-server
+  ok "Dienst kanban-server aktiv (Port $APP_PORT)"
+
+  # deploy.conf für spätere Updates
+  if [[ ! -f "$APP_HOME/deploy.conf" ]]; then
+    sed -e "s|^GIT_REPO_URL=.*|GIT_REPO_URL=\"$REPO_URL\"|" \
+        -e "s|^GIT_BRANCH=.*|GIT_BRANCH=\"$BRANCH\"|" \
+        -e "s|^PORT=.*|PORT=\"$APP_PORT\"|" \
+        "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf"
+    chown "$APP_USER:$APP_USER" "$APP_HOME/deploy.conf"; chmod 600 "$APP_HOME/deploy.conf"
+  fi
+}
+
+# ------------------------------------------------- 8. nginx + Firewall --
+setup_web() {
+  ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
+  if [[ -z "$DOMAIN" ]]; then
+    warn "Keine Domain angegeben – nginx/SSL später: NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x"
+    return
+  fi
+  if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+    certbot certonly --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email \
+      || warn "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
+  fi
+  # deploy.sh -x schreibt nach /etc/nginx (braucht root). -s = kein git pull, -n = kein Build.
+  (cd "$APP_DIR" && NGINX_DOMAIN="$DOMAIN" NGINX_CONF_PATH="/etc/nginx/sites-enabled/einsatz.conf" \
+     bash script/deploy.sh -s -n -x) || warn "nginx-Setup prüfen: sudo nginx -t"
+  chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
+}
+
+# -------------------------------------------------------------- Ablauf --
+NEED_REBOOT=false
+DB_PASS=""
+install_base
+install_node
+setup_app
+setup_env
+setup_postgres
+[[ "$WITH_GEO" == 1 ]] && setup_geo
+[[ "$WITH_AI" == 1 ]] && setup_ai
+chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+setup_service
+setup_web
+
+echo ""
+ok "Installation abgeschlossen."
+echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert (Chatbot im Admin-Panel starten)" || echo "deaktiviert (EINFO_AI_ENABLED=0)")"
+echo "  Geo/PostGIS:   $([[ $WITH_GEO == 1 ]] && echo installiert || echo "nicht installiert (Kontakte laufen mit PostgreSQL)")"
+echo "  Ersteinrichtung: https://${DOMAIN:-<server>}/user-firststart"
+echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
+[[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
+$NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
+exit 0

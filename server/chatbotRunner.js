@@ -125,9 +125,24 @@ export async function chatbotStatusWithHealth() {
   return status;
 }
 
+// ===================== KI EIN/AUS =====================
+// EINFO_AI_ENABLED=0 in server/.env -> System läuft vollständig ohne KI
+// (kein Chatbot-/Worker-Start, Client blendet KI-Funktionen aus).
+export function isAiEnabled() {
+  const v = String(process.env.EINFO_AI_ENABLED ?? "1").trim().toLowerCase();
+  return !(v === "0" || v === "false" || v === "nein" || v === "off");
+}
+
+function assertAiEnabled() {
+  if (!isAiEnabled()) {
+    throw new Error("KI-Funktionen sind deaktiviert (EINFO_AI_ENABLED=0 in server/.env).");
+  }
+}
+
 // ===================== CHATBOT SERVER =====================
 
 export async function chatbotServerStart() {
+  assertAiEnabled();
   if (chatbotStarting) throw new Error("Chatbot-Start läuft bereits…");
   if (chatbotStopping) throw new Error("Chatbot-Stop läuft noch – bitte kurz warten.");
   if (processIsAlive(chatbotProcess)) throw new Error("Chatbot läuft bereits.");
@@ -238,6 +253,7 @@ export async function chatbotServerStop() {
 // ===================== WORKER =====================
 
 export async function workerStart() {
+  assertAiEnabled();
   if (workerStarting) throw new Error("Worker-Start läuft bereits…");
   if (workerStopping) throw new Error("Worker-Stop läuft noch – bitte kurz warten.");
   if (processIsAlive(workerProcess)) throw new Error("Worker läuft bereits.");
@@ -329,6 +345,9 @@ export async function workerStop() {
 
 export async function syncAiAnalysisLoop() {
   const status = chatbotStatus();
+  if (!isAiEnabled()) {
+    return { ok: false, skipped: "KI deaktiviert.", status };
+  }
   if (!status.chatbot.running) {
     return { ok: false, skipped: "Chatbot läuft nicht.", status };
   }

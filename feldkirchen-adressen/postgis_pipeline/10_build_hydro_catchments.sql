@@ -1,0 +1,176 @@
+-- 10_build_hydro_catchments.sql
+-- Baut aus einfo.hydro_*_raw die Tabellen + Funktionen für Einzugsgebiete.
+--
+-- Aufruf:
+--   psql -h 127.0.0.1 -U einfo -d einfo_osm -f 10_build_hydro_catchments.sql
+-- Optional, wenn das Richtungsattribut fehlt, die Linien aber in Fließrichtung
+-- digitalisiert sind (vorher mit 11_check_hydro.sql + Stichprobe prüfen!):
+--   psql ... -v assume_digitized=1 -f 10_build_hydro_catchments.sql
+--
+-- Die Tabellen liegen im Schema einfo, hängen aber NICHT von planet_osm_* ab
+-- -> ein OSM-Neuimport (03 --reimport, 06) lässt sie unverändert.
+\set ON_ERROR_STOP on
+\if :{?assume_digitized}
+\else
+  \set assume_digitized 0
+\endif
+
+CREATE EXTENSION IF NOT EXISTS postgis;
+
+-- ============================================================
+-- 0) ANPASSUNGSSTELLE: Mapping Rohspalten -> normierte Namen
+--    Spaltennamen mit  \d einfo.hydro_basins_raw  /  \d einfo.hydro_flowlines_raw
+--    prüfen und NUR HIER anpassen (ogr2ogr schreibt Spaltennamen klein).
+-- ============================================================
+CREATE OR REPLACE VIEW einfo.v_hydro_basins_src AS
+SELECT COALESCE(NULLIF(hydroid::text, ''), 'generated_basin_' || ogc_fid::text) AS basin_id,
+       geom
+FROM einfo.hydro_basins_raw;
+
+CREATE OR REPLACE VIEW einfo.v_hydro_flowlines_src AS
+SELECT COALESCE(NULLIF(hydroid::text, ''), 'generated_fl_' || ogc_fid::text) AS flowline_id,
+       lower(COALESCE(flowdirection::text, ''))  AS flowdirection,
+       NULLIF(startnode_href::text, '')          AS start_node,
+       NULLIF(endnode_href::text, '')            AS end_node,
+       lower(COALESCE(innetwork::text, ''))      AS in_network,
+       geom
+FROM einfo.hydro_flowlines_raw;
+
+-- ============================================================
+-- 1) Teileinzugsgebiete
+-- ============================================================
+DROP TABLE IF EXISTS einfo.hydro_basins CASCADE;
+CREATE TABLE einfo.hydro_basins (
+  basin_id text PRIMARY KEY,
+  geom     geometry(MultiPolygon, 4326) NOT NULL,
+  area_km2 double precision NOT NULL
+);
+
+INSERT INTO einfo.hydro_basins (basin_id, geom, area_km2)
+SELECT DISTINCT ON (basin_id)
+       basin_id, g, ST_Area(ST_Transform(g, 3416)) / 1e6
+FROM (
+  SELECT basin_id,
+         ST_Multi(ST_CollectionExtract(ST_MakeValid(geom), 3)) AS g
+  FROM einfo.v_hydro_basins_src
+  WHERE geom IS NOT NULL
+) s
+WHERE g IS NOT NULL AND NOT ST_IsEmpty(g)
+ORDER BY basin_id;
+
+CREATE INDEX hydro_basins_geom_gix ON einfo.hydro_basins USING GIST (geom);
+
+-- ============================================================
+-- 2) Gewässerlinien mit Fließrichtung
+--    INSPIRE LinkDirectionValue: inDirection | inOppositeDirection | bothDirections
+--    (als Text oder als Codelist-URL). "inOppositeDirection" zuerst prüfen,
+--    da es "direction" ebenfalls enthält.
+-- ============================================================
+DROP TABLE IF EXISTS einfo.hydro_flowlines CASCADE;
+CREATE TABLE einfo.hydro_flowlines AS
+SELECT flowline_id,
+       CASE
+         WHEN flowdirection ~ '(opposite|against|reverse|end_?to_?start|^-1$|^negative$)'           THEN 'reverse'
+         WHEN flowdirection ~ '(both)'                                                              THEN 'unknown'
+         WHEN flowdirection ~ '(indirection|in_direction|forward|start_?to_?end|^with|^1$|^true$|^positive$)' THEN 'forward'
+         WHEN :assume_digitized = 1                                                                 THEN 'forward'
+         ELSE 'unknown'
+       END AS direction,
+       start_node,
+       end_node,
+       in_network NOT IN ('0','false','f','no','n','nein') AS in_network_ok,
+       ST_LineMerge(ST_Force2D(geom)) AS line
+FROM einfo.v_hydro_flowlines_src
+WHERE geom IS NOT NULL;
+
+ALTER TABLE einfo.hydro_flowlines ADD COLUMN directed boolean
+  GENERATED ALWAYS AS (direction <> 'unknown' AND in_network_ok) STORED;
+CREATE INDEX hydro_flowlines_line_gix ON einfo.hydro_flowlines USING GIST (line);
+
+-- Je gerichteter, zusammenhängender Linie: Ober- und Unterlauf-Punkt (2 % / 98 %)
+-- und das (kleinste) Teileinzugsgebiet, in dem diese Punkte liegen.
+DROP TABLE IF EXISTS einfo.hydro_flowline_ends;
+CREATE TABLE einfo.hydro_flowline_ends AS
+WITH pts AS (
+  SELECT flowline_id, start_node, end_node, direction,
+         ST_LineInterpolatePoint(line, CASE WHEN direction = 'reverse' THEN 0.98 ELSE 0.02 END) AS up_pt,
+         ST_LineInterpolatePoint(line, CASE WHEN direction = 'reverse' THEN 0.02 ELSE 0.98 END) AS down_pt,
+         CASE WHEN direction = 'reverse' THEN end_node   ELSE start_node END AS up_node,
+         CASE WHEN direction = 'reverse' THEN start_node ELSE end_node   END AS down_node
+  FROM einfo.hydro_flowlines
+  WHERE directed AND GeometryType(line) = 'LINESTRING'   -- Multi-Linien bewusst ausgelassen
+)
+SELECT p.flowline_id, p.up_node, p.down_node,
+       (SELECT b.basin_id FROM einfo.hydro_basins b WHERE ST_Covers(b.geom, p.up_pt)   ORDER BY b.area_km2 LIMIT 1) AS up_basin,
+       (SELECT b.basin_id FROM einfo.hydro_basins b WHERE ST_Covers(b.geom, p.down_pt) ORDER BY b.area_km2 LIMIT 1) AS down_basin
+FROM pts p;
+
+CREATE INDEX hydro_flowline_ends_up_node_ix ON einfo.hydro_flowline_ends (up_node);
+
+-- ============================================================
+-- 3) Kanten Oberlieger -> Unterlieger
+--    (A) Eine Linie quert eine Gebietsgrenze: Gebiet am Oberlauf -> Gebiet am Unterlauf
+--    (B) Linien enden genau an der Grenze: Unterlauf-Knoten von L1 = Oberlauf-Knoten von L2
+--        -> Gebiet am Unterlauf von L1 -> Gebiet am Oberlauf von L2
+--    (B) ist nötig, weil Gewässerlinien oft an Gebietsgrenzen geteilt sind und
+--    dann keine einzelne Linie zwei Gebiete schneidet.
+-- ============================================================
+DROP TABLE IF EXISTS einfo.hydro_basin_edges;
+CREATE TABLE einfo.hydro_basin_edges AS
+SELECT DISTINCT from_basin_id, to_basin_id
+FROM (
+  SELECT up_basin AS from_basin_id, down_basin AS to_basin_id
+  FROM einfo.hydro_flowline_ends
+  WHERE up_basin IS NOT NULL AND down_basin IS NOT NULL AND up_basin <> down_basin
+  UNION ALL
+  SELECT a.down_basin, b.up_basin
+  FROM einfo.hydro_flowline_ends a
+  JOIN einfo.hydro_flowline_ends b ON b.up_node = a.down_node AND b.flowline_id <> a.flowline_id
+  WHERE a.down_node IS NOT NULL
+    AND a.down_basin IS NOT NULL AND b.up_basin IS NOT NULL
+    AND a.down_basin <> b.up_basin
+) e;
+
+CREATE INDEX hydro_basin_edges_to_ix   ON einfo.hydro_basin_edges (to_basin_id);
+CREATE INDEX hydro_basin_edges_from_ix ON einfo.hydro_basin_edges (from_basin_id);
+
+-- ============================================================
+-- 4) Funktionen
+-- ============================================================
+-- Teileinzugsgebiet eines Punktes (bei Überlappung das kleinste). Kein Nächster-Nachbar-Ersatz.
+CREATE OR REPLACE FUNCTION einfo.hydro_basin_at(p_lon double precision, p_lat double precision)
+RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT basin_id FROM einfo.hydro_basins
+  WHERE ST_Covers(geom, ST_SetSRID(ST_MakePoint(p_lon, p_lat), 4326))
+  ORDER BY area_km2 ASC
+  LIMIT 1;
+$$;
+
+-- Start-Gebiet + alle oberliegenden Gebiete. UNION -> terminiert auch bei Zyklen.
+CREATE OR REPLACE FUNCTION einfo.hydro_upstream_ids(p_start text)
+RETURNS TABLE (upstream_basin_id text) LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE up(bid) AS (
+    SELECT p_start
+    UNION
+    SELECT e.from_basin_id FROM einfo.hydro_basin_edges e JOIN up ON e.to_basin_id = up.bid
+  )
+  SELECT bid FROM up;
+$$;
+
+-- Gesamtes oberliegendes Einzugsgebiet als eine Geometrie (für die Karte; teuer)
+CREATE OR REPLACE FUNCTION einfo.hydro_catchment_geom(p_start text)
+RETURNS geometry LANGUAGE sql STABLE AS $$
+  SELECT ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Union(b.geom)), 3))
+  FROM einfo.hydro_basins b
+  JOIN einfo.hydro_upstream_ids(p_start) u ON u.upstream_basin_id = b.basin_id;
+$$;
+
+-- Kennzahlen ohne Union (schnell, für die KI)
+CREATE OR REPLACE FUNCTION einfo.hydro_catchment_stats(p_start text)
+RETURNS TABLE (basin_count int, area_km2 double precision) LANGUAGE sql STABLE AS $$
+  SELECT count(*)::int, COALESCE(sum(b.area_km2), 0)
+  FROM einfo.hydro_basins b
+  JOIN einfo.hydro_upstream_ids(p_start) u ON u.upstream_basin_id = b.basin_id;
+$$;
+
+ANALYZE einfo.hydro_basins; ANALYZE einfo.hydro_flowlines; ANALYZE einfo.hydro_basin_edges;

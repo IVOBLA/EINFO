@@ -525,8 +525,22 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
                     <ul className="mt-1 ml-4 list-disc">
                       {answer.sources.map((src, i) => (
                         <li key={i} className="text-gray-600">
-                          <span className="font-medium">{src.fileName}</span>
+                          {src.type === "web" && src.url ? (
+                            <a
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-blue-700 underline"
+                            >
+                              🌐 {src.fileName}
+                            </a>
+                          ) : (
+                            <span className="font-medium">{src.fileName}</span>
+                          )}
                           {src.relevance && <span className="text-gray-400"> ({src.relevance}%)</span>}
+                          {src.zeitgebunden && (
+                            <span className="text-orange-600"> – zeitgebunden, wird nicht gespeichert</span>
+                          )}
                         </li>
                       ))}
                     </ul>

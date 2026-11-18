@@ -114,7 +114,9 @@ const SERVER_DATA_DIR = "/home/bfkdo/kanban/server/data";
 // ============================================================
 // Worker-Steuerung (Worker läuft nur während aktiver Simulation)
 // ============================================================
-const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || "http://127.0.0.1:4000";
+// Haupt-Server läuft standardmäßig auf 4040 (server.js). PORT wird vom Haupt-Server an den
+// Chatbot-Kindprozess vererbt; der Chatbot selbst lauscht auf CHATBOT_PORT.
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || `http://127.0.0.1:${process.env.PORT || 4040}`;
 
 async function startWorker() {
   try {
@@ -1543,7 +1545,7 @@ ${ragResult.context}`;
     options: {
       temperature: taskConfig.temperature,
       num_ctx: taskConfig.numCtx,
-      num_gpu: taskConfig.numGpu,
+      num_gpu: Number.isFinite(taskConfig.numGpu) ? taskConfig.numGpu : undefined,
       num_predict: taskConfig.maxTokens,
       top_p: taskConfig.topP,
       top_k: taskConfig.topK,

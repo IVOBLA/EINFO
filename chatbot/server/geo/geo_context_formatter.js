@@ -142,3 +142,40 @@ export function formatGeoError(message) {
     `Geo-basierte Abfragen können aktuell nicht beantwortet werden.\n`
   );
 }
+
+/**
+ * Formatiert das Einzugsgebiet eines Punktes als Kontextblock.
+ * Formulierung bewusst auf das begrenzt, was die Daten hergeben.
+ * @param {object} result - Ergebnis von catchmentAtPoint()
+ * @param {object} [meta] - { pointLabel } z.B. "Adresse Hauptstraße 12" / "Mündung der Tiebel"
+ */
+export function formatCatchmentContext(result, meta = {}) {
+  const pointLine = meta.pointLabel ? `Bezugspunkt: ${meta.pointLabel}\n` : "";
+  if (!result || !result.found) {
+    return (
+      `### EINZUGSGEBIET (PostGIS) ###\n` +
+      pointLine +
+      `Status: nicht ermittelbar (${result?.error || "unbekannt"})\n` +
+      `Es darf KEIN Einzugsgebiet geschätzt oder erfunden werden.\n`
+    );
+  }
+  const lines = [
+    `### EINZUGSGEBIET (PostGIS) ###`,
+    ...(meta.pointLabel ? [`Bezugspunkt: ${meta.pointLabel}`] : []),
+    `Teileinzugsgebiet am Punkt: ${result.basinId} (Fläche ${result.ownAreaKm2} km²)`,
+  ];
+  if (result.topologyAvailable) {
+    lines.push(
+      `Gesamtes oberliegendes Einzugsgebiet am Auslauf dieses Teilgebiets: ${result.catchmentAreaKm2} km² (${result.upstreamBasinCount} Teilgebiete inkl. dem eigenen).`,
+      `Unterliegendes Teilgebiet: ${result.downstreamBasinIds.length ? result.downstreamBasinIds.join(", ") : "keines ermittelt"}.`
+    );
+  } else {
+    lines.push("Oberliegende Teilgebiete: nicht ermittelbar (keine Fließtopologie geladen). Nur das eigene Teilgebiet ist bekannt.");
+  }
+  if (result.watercourses?.length) lines.push(`Gewässer im Teilgebiet (OSM): ${result.watercourses.join(", ")}.`);
+  lines.push(
+    "Hinweis: Die Fläche gilt für das Teilgebiet am Auslauf, nicht punktgenau für den abgefragten Ort. " +
+    "Quelle: amtliche INSPIRE-Hydrografiedaten (statisch, keine Live-Pegelwerte). Keine Hochwasserprognose."
+  );
+  return lines.join("\n") + "\n";
+}

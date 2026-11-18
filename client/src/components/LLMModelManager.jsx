@@ -1149,10 +1149,15 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         min="0"
                         max="99"
                         className="w-full border rounded px-3 py-2"
-                        value={draft.numGpu ?? 0}
-                        onChange={(e) => updateTaskDraft(task.key, "numGpu", Number(e.target.value))}
+                        placeholder="auto"
+                        value={draft.numGpu ?? ""}
+                        onChange={(e) => updateTaskDraft(
+                          task.key,
+                          "numGpu",
+                          e.target.value === "" ? null : Number(e.target.value)
+                        )}
                       />
-                      <div className="text-xs text-gray-500 mt-1">0 = CPU, 20+ = GPU</div>
+                      <div className="text-xs text-gray-500 mt-1">leer = automatisch (empfohlen für große Modelle), 0 = nur CPU, 20+ = GPU</div>
                     </div>
 
                     {/* Num Ctx */}

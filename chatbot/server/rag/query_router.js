@@ -11,9 +11,9 @@ import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress, catchmentAtPoint, riverOutletPoint } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
-import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError } from "../geo/geo_context_formatter.js";
+import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
 
 /**
  * Intent-Typen
@@ -27,6 +27,7 @@ export const IntentTypes = {
   GEO_LIST: "geo_list",              // Liste Geo-Objekte (deterministisch)
   GEO_ADDRESS: "geo_address",        // Adresse suchen/geocoden
   GEO_PROVIDER_SEARCH: "geo_provider_search", // Provider/Ressourcen geo-Suche
+  GEO_CATCHMENT: "geo_catchment",    // Einzugsgebiet an einem Punkt (deterministisch, INSPIRE)
   RESOURCE: "resource",              // Ressourcen-Suche
   RELATIONAL: "relational",          // Beziehungs-Abfrage
   SESSION: "session",                // Aktuelle Session-Daten
@@ -144,6 +145,8 @@ async function resolveMunicipalityBbox(municipality) {
 }
 
 // Hardcoded fallback keywords (used when postgis.json has no geoKeywords)
+const CATCHMENT_RE = /(einzugsgebiet|oberlieger|unterlieger|entw(ä|ae)sserungsgebiet|oberliegend|unterliegend)/i;
+
 const DEFAULT_GEO_KEYWORDS = [
   "adresse", "straße", "strasse", "plz", "postleitzahl",
   "ort", "gemeinde", "stadt",
@@ -164,6 +167,9 @@ const DEFAULT_GEO_KEYWORDS = [
 export function hasGeoContext(query) {
   if (!query || typeof query !== "string") return false;
   const lower = query.toLowerCase();
+
+  // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
+  if (CATCHMENT_RE.test(query)) return true;
 
   // Prüfe CATEGORY_KEYWORDS
   if (extractCategoryFromQuery(query)) return true;
@@ -268,6 +274,19 @@ export function detectIntent(query) {
       },
       confidence: 0.95,
       pattern: "critical_infrastructure",
+    };
+  }
+
+  // ============================================================
+  // Geo-Intent: Deterministisch - GEO_CATCHMENT (Einzugsgebiet)
+  // Muss VOR GEO_COUNT stehen ("wie viele km² hat das Einzugsgebiet ...")
+  // ============================================================
+  if (CATCHMENT_RE.test(query)) {
+    return {
+      type: IntentTypes.GEO_CATCHMENT,
+      params: { query: lowerQuery },
+      confidence: 0.95,
+      pattern: "geo_catchment"
     };
   }
 
@@ -601,6 +620,11 @@ export async function routeQuery(query, context = {}) {
         results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoCountContext(results.data));
         break;
 
+      case IntentTypes.GEO_CATCHMENT:
+        results.data = await handleGeoCatchment(query, bboxFilter, centerPoint, pgCtx);
+        results.context = results.data._postgisContext;
+        break;
+
       case IntentTypes.GEO_LIST:
         results.data = await handleGeoList(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
         results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoContext(results.data));
@@ -775,6 +799,71 @@ function parseAddress(address) {
   const m = raw.match(/^(.*?)[\s,]+(\d+\s*[a-zA-Z]?)\s*$/);
   if (m) return { street: m[1].trim(), housenumber: m[2].replace(/\s+/g, "") };
   return { street: raw, housenumber: null };
+}
+
+/**
+ * Einzugsgebiet: Bezugspunkt auflösen, dann deterministisch aus PostGIS.
+ * Reihenfolge: 1) Adresse in der Frage  2) Gewässername ("der Tiebel")
+ *              3) genannte Gemeinde / Einsatzmittelpunkt (centerPoint)
+ */
+async function handleGeoCatchment(query, bboxFilter, centerPoint, pgCtx = {}) {
+  if (!pgCtx.postgisReady) {
+    return {
+      type: "geo_catchment",
+      found: false,
+      _postgisContext: formatGeoError("PostGIS ist nicht verfügbar – Einzugsgebiete können nicht abgefragt werden."),
+    };
+  }
+
+  const bbox = bboxFilter?.applyBbox ? bboxFilter.bbox : null;
+  let point = null;
+  let pointLabel = "";
+
+  // 1) Adresse ("... Hauptstraße 12 ...")
+  // Ohne i-Flag: Straßennamen beginnen groß, sonst würde "der Hauptstraße" als Straße erkannt
+  const addrMatch = query.match(/((?:(?:St|Dr|Hl)\.\s*)?[A-ZÄÖÜ][\wäöüßÄÖÜ\-]*\s+(?:Straße|Strasse|Gasse|Weg|Platz|Allee|Ring)|[A-ZÄÖÜ0-9][\wäöüßÄÖÜ.\-]*(?:straße|strasse|str\.|gasse|weg|platz|allee|ring))\s*(\d+\s*[a-zA-Z]?)?/);
+  if (addrMatch) {
+    const rows = await findAddress({
+      street: addrMatch[1].trim(),
+      housenumber: addrMatch[2] ? addrMatch[2].replace(/\s+/g, "") : null,
+      municipalityName: pgCtx.municipalityScope?.name || null,
+      bbox,
+      limit: 1,
+    });
+    if (rows[0] && Number.isFinite(rows[0].lat)) {
+      point = { lat: rows[0].lat, lon: rows[0].lon };
+      pointLabel = `Adresse ${rows[0].address_full || addrMatch[0]}`;
+    }
+  }
+
+  // 2) Gewässer ("Einzugsgebiet der Tiebel", "... des Ossiacher Sees" wird nicht aufgelöst)
+  if (!point) {
+    const riverMatch = query.match(/einzugsgebiet\s+(?:der|des|vom|von der|von)\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s+[A-ZÄÖÜ][\wäöüß\-]+)?)/i);
+    if (riverMatch) {
+      const outlet = await riverOutletPoint({ name: riverMatch[1].trim(), bbox });
+      if (outlet) {
+        point = { lat: outlet.lat, lon: outlet.lon };
+        pointLabel = `Unterlauf/Mündung des Gewässers ${outlet.name} (OSM)`;
+      }
+    }
+  }
+
+  // 3) Gemeinde bzw. Einsatzmittelpunkt
+  if (!point && centerPoint && Number.isFinite(centerPoint.lat)) {
+    point = { lat: centerPoint.lat, lon: centerPoint.lon };
+    pointLabel = pgCtx.municipalityScope?.name
+      ? `Gemeinde ${pgCtx.municipalityScope.name} (Mittelpunkt)`
+      : `Einsatzmittelpunkt (${centerPoint.source || "Standard"})`;
+  }
+
+  const cat = point ? await catchmentAtPoint({ center: point }) : { found: false, error: "Kein Bezugspunkt ermittelbar" };
+  logDebug("GEO_CATCHMENT", { pointLabel, found: cat.found, basinId: cat.basinId || null });
+  return {
+    type: "geo_catchment",
+    point,
+    ...cat,
+    _postgisContext: formatCatchmentContext(cat, { pointLabel }),
+  };
 }
 
 async function handleGeoAddress(address, bboxFilter, pgCtx = {}) {
