@@ -52,5 +52,8 @@ describe("extractWaterCandidates", () => {
     expect(extractWaterCandidates("Welche Oberlieger hat die Tiebel?")).toEqual(["Tiebel"]);
     expect(extractWaterCandidates("Einzugsgebiet der Tiebel in Feldkirchen")).toEqual(["Tiebel"]);
     expect(extractWaterCandidates("einzugsgebiet der tiebel")).toEqual(["tiebel"]);
+    expect(extractWaterCandidates("Einzugsgebiet Tiebel")).toEqual(["Tiebel"]);
+    expect(extractWaterCandidates("Oberlieger Tiebel?")).toEqual(["Tiebel"]);
+    expect(extractWaterCandidates("Wie groß ist das Einzugsgebiet hier?")).toEqual([]);
   });
 });

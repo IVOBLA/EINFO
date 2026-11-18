@@ -818,6 +818,12 @@ export function extractWaterCandidates(query) {
   }
   const lower = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+(?:der|die|des|dem|den|vom|von|von der)\s+([a-zäöüß][\wäöüß\-]+)/i);
   if (lower) add(lower[1]);
+  // Ohne Artikel direkt nach dem Auslöser: "Einzugsgebiet Tiebel", "Oberlieger Tiebel"
+  const STOP = new Set(["der", "die", "das", "des", "dem", "den", "vom", "von", "zur", "zum", "bei", "beim", "für", "an", "am",
+    "im", "in", "auf", "ist", "sind", "hat", "haben", "wie", "was", "welche", "welcher", "welches", "gibt", "es",
+    "groß", "gross", "fläche", "hier", "dort", "und", "oder", "einer", "eines", "ein", "eine", "unseres", "meines"]);
+  const bare = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+([A-Za-zÄÖÜäöüß][\wäöüß\-]+)/i);
+  if (bare && !STOP.has(bare[1].toLowerCase())) add(bare[1]);
   return out.slice(0, 4);
 }
 
