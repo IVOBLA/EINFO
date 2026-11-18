@@ -14,6 +14,7 @@ import { logError, logInfo } from "../logger.js";
 import { chunkText } from "../rag/chunk.js";
 import { addManyToVectorRAG } from "../rag/rag_vector.js";
 import { saveAddressesFromWebResults } from "../geo/local_places.js";
+import { buildSafeQuery } from "./web_search.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PENDING_DIR = path.resolve(__dirname, "../../data/web_pending");
@@ -44,7 +45,8 @@ export async function rememberWebResults(questionId, question, results) {
     await fs.mkdir(PENDING_DIR, { recursive: true });
     await fs.writeFile(
       path.join(PENDING_DIR, `${safeId(questionId)}.json`),
-      JSON.stringify({ questionId, question, results, createdAt: Date.now() }),
+      // Frage nicht ablegen (Einsatzdetails) – nur das Thema aus der Positivliste
+      JSON.stringify({ questionId, topic: buildSafeQuery(question), results, createdAt: Date.now() }),
       "utf8"
     );
     void cleanupPending();
@@ -103,7 +105,10 @@ export async function commitWebKnowledge(questionId, { confirmedBy = "unknown" }
       `# ${r.title}\n\n` +
       `Quelle: ${r.sourceName || ""} – ${r.url}\n` +
       `Abgerufen: ${r.retrievedAt}\n` +
-      `Bestätigt von: ${confirmedBy} (Frage: ${pending.question})\n\n`;
+      // Die Frage selbst wird NICHT gespeichert (kann Einsatzdetails enthalten) –
+      // nur das Thema aus der Positivliste.
+      `Bestätigt von: ${confirmedBy}\n` +
+      `Thema: ${pending.topic || "-"}\n\n`;
     try {
       // 1. Datei -> überlebt einen kompletten Neuaufbau des Index (npm run build-index)
       await fs.writeFile(path.join(KNOWLEDGE_WEB_DIR, fileName), header + r.content, "utf8");

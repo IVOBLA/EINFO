@@ -802,6 +802,26 @@ function parseAddress(address) {
 }
 
 /**
+ * Mögliche Gewässernamen aus einer Frage (max. 4, Reihenfolge = Priorität).
+ * Großgeschriebene Namen nach Artikel/Präposition (zweiwortig nur bei echter
+ * Großschreibung, z.B. "Glan Kanal"), danach jeweils das erste Wort allein.
+ * Kleingeschriebene Eingabe: Wort nach "einzugsgebiet der/des/..." bzw. "oberlieger/unterlieger der/des/...".
+ */
+export function extractWaterCandidates(query) {
+  const out = [];
+  const add = (n) => { const v = String(n || "").trim(); if (v && !out.includes(v)) out.push(v); };
+  const re = /\b(?:der|die|des|dem|den|vom|von|zur|zum)\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s+[A-ZÄÖÜ][\wäöüß\-]+)?)/g;
+  let m;
+  while ((m = re.exec(query))) {
+    add(m[1]);
+    if (m[1].includes(" ")) add(m[1].split(/\s+/)[0]);
+  }
+  const lower = query.match(/(?:einzugsgebiet(?:es)?|oberlieger|unterlieger|oberliegend\w*|unterliegend\w*)\s+(?:der|die|des|dem|den|vom|von|von der)\s+([a-zäöüß][\wäöüß\-]+)/i);
+  if (lower) add(lower[1]);
+  return out.slice(0, 4);
+}
+
+/**
  * Einzugsgebiet: Bezugspunkt auflösen, dann deterministisch aus PostGIS.
  * Reihenfolge: 1) Adresse in der Frage  2) Gewässername ("der Tiebel")
  *              3) genannte Gemeinde / Einsatzmittelpunkt (centerPoint)
@@ -836,19 +856,15 @@ async function handleGeoCatchment(query, bboxFilter, centerPoint, pgCtx = {}) {
     }
   }
 
-  // 2) Gewässer ("Einzugsgebiet der Tiebel", "... des Ossiacher Sees" wird nicht aufgelöst)
+  // 2) Gewässer – für alle Formulierungen ("Einzugsgebiet der Tiebel", "Welche Oberlieger hat die Tiebel?").
+  //    Kandidaten nach Artikel/Präposition, jeweils gegen OSM geprüft (kein Treffer -> nächster Kandidat).
   if (!point) {
-    // Zweiwortige Namen ("Glan Kanal") nur bei echter Großschreibung (ohne i-Flag),
-    // sonst würde "Tiebel in Feldkirchen" als "Tiebel in" erfasst.
-    // Fallback (auch kleingeschrieben): genau EIN Wort.
-    const riverMatch =
-      query.match(/[Ee]inzugsgebiet(?:es)?\s+(?:der|des|vom|von der|von)\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s+[A-ZÄÖÜ][\wäöüß\-]+)?)/) ||
-      query.match(/einzugsgebiet(?:es)?\s+(?:der|des|vom|von der|von)\s+([a-zäöüß][\wäöüß\-]+)/i);
-    if (riverMatch) {
-      const outlet = await riverOutletPoint({ name: riverMatch[1].trim(), bbox });
+    for (const name of extractWaterCandidates(query)) {
+      const outlet = await riverOutletPoint({ name, bbox });
       if (outlet) {
         point = { lat: outlet.lat, lon: outlet.lon };
         pointLabel = `Unterlauf/Mündung des Gewässers ${outlet.name} (OSM)`;
+        break;
       }
     }
   }
