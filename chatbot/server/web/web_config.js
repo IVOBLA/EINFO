@@ -53,6 +53,27 @@ export const DEFAULT_WEB_CONFIG = {
     "aktuell", "heute", "morgen", "gestern", "jetzt", "live", "stau", "sperre",
     "verkehrslage", "stromausfall", "störung"
   ],
+  // Positivliste für Suchbegriffe an externe Dienste (Datenschutz):
+  // Ein Suchbegriff besteht NUR aus Wörtern dieser beiden Listen. Alles andere
+  // (Namen, Einrichtungen, Adressen, Einsatzdetails) wird verworfen. Enthält der
+  // Begriff danach kein Themenwort, wird gar nicht gesucht.
+  allowedQueryTerms: [
+    "wetter", "unwetter", "warnung", "warnungen", "prognose", "vorhersage", "niederschlag", "regen",
+    "schnee", "sturm", "gewitter", "hagel", "hitze", "frost", "glatteis", "wind",
+    "pegel", "wasserstand", "hochwasser", "abfluss", "durchfluss", "lawine", "lawinenwarnung", "mure",
+    "verkehr", "verkehrslage", "straßensperre", "sperre", "stau", "umleitung", "zugverkehr",
+    "stromausfall", "störung", "netzstörung", "trinkwasser",
+    "bezirkshauptmannschaft", "gemeindeamt", "landesregierung", "landeswarnzentrale", "katastrophenschutz",
+    "krisenmanagement", "feuerwehr", "landesfeuerwehrverband", "rotes", "kreuz", "polizei", "bundesheer",
+    "krankenhaus", "apotheke", "notdienst", "telefonnummer", "kontakt", "öffnungszeiten",
+    "baufirma", "erdbau", "bagger", "kran", "tieflader", "notstrom", "notstromaggregat", "aggregat",
+    "sandsäcke", "pumpe", "pumpen", "verleih", "gesetz", "verordnung", "richtlinie"
+  ],
+  allowedPlaces: [
+    "kärnten", "österreich", "bezirk", "feldkirchen", "albeck", "glanegg", "gnesau", "himmelberg",
+    "ossiach", "reichenau", "st", "urban", "steindorf", "steuerberg", "klagenfurt", "villach", "veit",
+    "tiebel", "glan", "gurk", "drau", "ossiacher", "see", "gerlitzen", "turracher", "höhe"
+  ],
   sources: [
     {
       id: "land-kaernten",
@@ -98,7 +119,13 @@ function mergeConfig(parsed) {
     sources: Array.isArray(parsed?.sources) ? parsed.sources : DEFAULT_WEB_CONFIG.sources,
     zeitgebundenKeywords: Array.isArray(parsed?.zeitgebundenKeywords)
       ? parsed.zeitgebundenKeywords
-      : DEFAULT_WEB_CONFIG.zeitgebundenKeywords
+      : DEFAULT_WEB_CONFIG.zeitgebundenKeywords,
+    allowedQueryTerms: Array.isArray(parsed?.allowedQueryTerms)
+      ? parsed.allowedQueryTerms
+      : DEFAULT_WEB_CONFIG.allowedQueryTerms,
+    allowedPlaces: Array.isArray(parsed?.allowedPlaces)
+      ? parsed.allowedPlaces
+      : DEFAULT_WEB_CONFIG.allowedPlaces
   };
 }
 

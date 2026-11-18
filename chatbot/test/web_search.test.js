@@ -102,11 +102,17 @@ describe("getWebContext", () => {
 });
 
 describe("Datenschutz und Kontextgrenzen (Codex-Review)", () => {
-  it("sanitizeQuery entfernt Adressen, Nummern, Personen und Einsatzbegriffe", async () => {
-    const { sanitizeQuery } = await import("../server/web/web_search.js");
-    const q = sanitizeQuery("Wetter bei Einsatz Hauptstraße 12, vermisste Person Max Muster, Tel 0664 1234567, test@x.at");
-    expect(q).not.toMatch(/Hauptstraße|12|Muster|0664|1234567|@|Einsatz|vermisst/i);
-    expect(q).toMatch(/Wetter/);
+  it("buildSafeQuery lässt nur Positivliste durch (Codex-Beispiele)", async () => {
+    const { buildSafeQuery } = await import("../server/web/web_search.js");
+    const { getWebConfig } = await import("../server/web/web_config.js");
+    const cfg = getWebConfig();
+    const q = buildSafeQuery("Wetter bei Einsatz Hauptstraße 12, vermisste Person Max Muster, Tel 0664 1234567, test@x.at", cfg);
+    expect(q).toBe("wetter");
+    // Einrichtung + Ort ohne Themenwort -> gar keine Suche
+    expect(buildSafeQuery("Brand im Kindergarten Sonnenschein in Feldkirchen", cfg)).toBe("");
+    // mehrteilige Adresse fällt komplett weg, öffentlicher Ort bleibt
+    expect(buildSafeQuery("Pegel St. Veiter Straße 12 Feldkirchen", cfg)).toBe("pegel st feldkirchen");
+    expect(buildSafeQuery("Telefonnummer Bezirkshauptmannschaft Feldkirchen?", cfg)).toBe("telefonnummer bezirkshauptmannschaft feldkirchen");
   });
 
   it("vorrangige Quellen bekommen nur Stichwörter + Region, nie die Frage", async () => {
@@ -128,14 +134,18 @@ describe("Datenschutz und Kontextgrenzen (Codex-Review)", () => {
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       new Response(JSON.stringify({ results: many }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const { getWebContext } = await import("../server/web/web_search.js");
-    const res = await getWebContext("Allgemeine Frage zur Brandschutzordnung");
+    const res = await getWebContext("Telefonnummer der Bezirkshauptmannschaft Feldkirchen bei Einsatz Hauptstraße 12?");
     expect(res.used).toBe(true);
     expect(res.results.length).toBe(1);
     expect(res.sources.length).toBe(1);
     expect(res.results[0].content.length).toBeLessThanOrEqual(1200);
     // Suchbegriff an den Provider ist bereinigt
-    const body = JSON.parse(spy.mock.calls[0][1].body);
-    expect(body.query).not.toMatch(/\?/);
+    const queries = spy.mock.calls.map((c) => JSON.parse(c[1].body).query);
+    // vorrangige Quelle (Land Kärnten): nur Stichwort + Region
+    expect(queries).toContain("bezirkshauptmannschaft Kärnten site:ktn.gv.at");
+    // allgemeine Suche: nur Positivliste, keine Adresse / kein "Einsatz"
+    expect(queries).toContain("telefonnummer bezirkshauptmannschaft feldkirchen");
+    expect(queries.join(" ")).not.toMatch(/hauptstraße|12|einsatz/i);
     spy.mockRestore();
   });
 });

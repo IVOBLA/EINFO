@@ -63,6 +63,9 @@ Datei `server/data/conf/web_sources.json` (wird beim ersten Chat automatisch ang
 
 * Vorrangige Quellen: `sources[]` mit `keywords`, `type` (`site`/`fetch`), `priority`, `zeitgebunden`.
   Die mitgelieferten Domains sind Beispiele. **Vor dem Einsatz prüfen.**
+* **Datenschutz:** An externe Suchdienste gehen nur Wörter aus `allowedQueryTerms` (Themen) und `allowedPlaces`
+  (öffentliche Orte). Namen, Einrichtungen, Adressen und Einsatzdetails fallen weg. Ohne Themenwort wird nicht gesucht.
+  Vorrangige Quellen suchen nur mit ihren Stichwörtern + `searchRegion`. Beide Listen kannst du erweitern.
 * Alternative ohne Cloud-Konto: `"provider": "searxng"` + eigene SearXNG-Instanz.
 * „Hilfreich“ übernimmt nicht zeitgebundene Inhalte nach `chatbot/knowledge/web/` und ins RAG,
   gefundene Adressen nach PostGIS `einfo_local.web_places` (bleibt bei OSM-Neuimport erhalten).

@@ -36,27 +36,30 @@ function htmlToText(html) {
 // ------------------------------------------------------------
 // Datenschutz: keine Einsatzdetails an externe Suchdienste
 // ------------------------------------------------------------
-const STREET_RE = /[A-ZÄÖÜa-zäöüß.\-]*(?:straße|strasse|str\.|gasse|weg|platz|allee|ring|zeile|siedlung)\s*\d+\s*[a-zA-Z]?/gi;
+function tokenize(text) {
+  return String(text || "")
+    .toLowerCase()
+    .split(/[^a-zäöüß-]+/)
+    .map((t) => t.replace(/^-+|-+$/g, ""))
+    .filter(Boolean);
+}
 
 /**
- * Entfernt aus einem Suchbegriff alles, was einen Einsatz oder Personen identifizieren kann:
- * Adressen mit Hausnummer, Zahlen ab 3 Stellen (Hausnr., Telefon, PLZ, Einsatznummern),
- * E-Mail-Adressen, Namen nach Herr/Frau/Person und Einsatz-Schlagworte.
- * Ergebnis ist auf 8 Wörter begrenzt.
+ * Baut einen Suchbegriff für externe Dienste ausschließlich aus der Positivliste
+ * (allowedQueryTerms = Themen, allowedPlaces = öffentliche Orte). Alles andere –
+ * Namen, Einrichtungen, Adressen, Hausnummern, Einsatzdetails – fällt weg.
+ * Ohne mindestens ein Themenwort wird "" geliefert (= nicht suchen).
  */
-export function sanitizeQuery(text) {
-  return String(text || "")
-    .replace(/\S+@\S+/g, " ")
-    .replace(STREET_RE, " ")
-    .replace(/\b(herr|frau|person|patient(?:in)?|name|familie)\s+[A-ZÄÖÜ][\wäöüß\-]*(\s+[A-ZÄÖÜ][\wäöüß\-]*)?/gi, " ")
-    .replace(/\b(vermisst\w*|verletzt\w*|tot\w*|verstorben\w*|einsatz\w*|alarm\w*)\b/gi, " ")
-    .replace(/\+?\d[\d\s/\-]{2,}\d/g, " ")
-    .replace(/\b\d{3,}\b/g, " ")
-    .replace(/[?!.,;:()"']/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 8)
-    .join(" ");
+export function buildSafeQuery(text, cfg = getWebConfig()) {
+  const topics = new Set((cfg.allowedQueryTerms || []).map((t) => String(t).toLowerCase()));
+  const places = new Set((cfg.allowedPlaces || []).map((t) => String(t).toLowerCase()));
+  const kept = [];
+  let hasTopic = false;
+  for (const tok of tokenize(text)) {
+    if (topics.has(tok)) { hasTopic = true; if (!kept.includes(tok)) kept.push(tok); }
+    else if (places.has(tok) && !kept.includes(tok)) kept.push(tok);
+  }
+  return hasTopic ? kept.slice(0, 8).join(" ") : "";
 }
 
 function hostOf(url) {
@@ -251,8 +254,9 @@ export async function getWebContext(question, { knowledgeHint = "" } = {}) {
       queries = cfg.decision === "always"
         ? [question]
         : await llmDecideQueries(question, knowledgeHint, cfg);
-      // Auch Suchbegriffe des Modells bereinigen – die Tool-Beschreibung allein ist kein Schutz
-      queries = [...new Set(queries.map(sanitizeQuery).filter((q) => q.length >= 3))];
+      // Auch Suchbegriffe des Modells nur über die Positivliste – die Tool-Beschreibung allein ist kein Schutz
+      queries = [...new Set(queries.map((q) => buildSafeQuery(q, cfg)).filter(Boolean))];
+      if (!queries.length) logDebug("Web: kein zulässiger Suchbegriff (Positivliste) – keine allgemeine Suche");
     } catch (err) {
       logDebug("Web: Tool-Entscheidung fehlgeschlagen", { error: String(err) });
     }

@@ -108,7 +108,7 @@ install_base() {
   info "Systempakete installieren ..."
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq \
+  apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq unzip gdal-bin \
     nginx certbot python3-certbot-nginx ufw \
     libreoffice-writer fonts-dejavu fonts-liberation \
     postgresql postgresql-contrib \
@@ -209,9 +209,23 @@ setup_geo() {
     fi
   fi
   info "PostGIS-Pipeline (Import dauert 5–15 min) ..."
-  (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
-     WITH_HYDRO="$WITH_HYDRO" bash ./run_all.sh --pbf "$pbf") \
-    || warn "PostGIS-Pipeline mit Fehler beendet – Kernsystem läuft trotzdem. Log oben prüfen."
+  if (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
+        WITH_HYDRO="$WITH_HYDRO" bash ./run_all.sh --pbf "$pbf"); then
+    GEO_STATUS="installiert"
+  else
+    GEO_STATUS="FEHLER – Pipeline abgebrochen (Log oben prüfen, Kernsystem läuft trotzdem)"
+    warn "PostGIS-Pipeline mit Fehler beendet."
+  fi
+  # Tatsächlichen Stand prüfen statt nur den Exit-Code zu melden
+  if [[ "$WITH_HYDRO" == 1 ]]; then
+    if PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
+         "SELECT count(*) > 0 FROM einfo.hydro_basins" 2>/dev/null | grep -q t; then
+      HYDRO_STATUS="geladen"
+    else
+      HYDRO_STATUS="FEHLT – Lagekarte-Layer/KI-Einzugsgebiete nicht verfügbar"
+      warn "Einzugsgebiete nicht geladen (Download/Spaltennamen prüfen, siehe docs/INSTALLATION.md)."
+    fi
+  fi
   chown -R "$APP_USER:$APP_USER" "$pipe"
 }
 
@@ -311,6 +325,8 @@ setup_web() {
 # -------------------------------------------------------------- Ablauf --
 NEED_REBOOT=false
 DB_PASS=""
+GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
+HYDRO_STATUS="nicht geladen"
 install_base
 install_node
 setup_app
@@ -325,7 +341,8 @@ setup_web
 echo ""
 ok "Installation abgeschlossen."
 echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert (Chatbot im Admin-Panel starten)" || echo "deaktiviert (EINFO_AI_ENABLED=0)")"
-echo "  Geo/PostGIS:   $([[ $WITH_GEO == 1 ]] && echo installiert || echo "nicht installiert (Kontakte laufen mit PostgreSQL)")"
+echo "  Geo/PostGIS:   $GEO_STATUS"
+echo "  Einzugsgebiete: $HYDRO_STATUS"
 echo "  Ersteinrichtung: https://${DOMAIN:-<server>}/user-firststart"
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
