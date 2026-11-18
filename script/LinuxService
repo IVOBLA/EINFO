@@ -1,28 +1,24 @@
-
+# systemd-Unit für den ESAS/EINFO-Server.
+# Installation: sudo cp script/LinuxService /etc/systemd/system/kanban-server.service
+#               sudo systemctl daemon-reload && sudo systemctl enable --now kanban-server
+# (Name "kanban-server" = SERVICE_NAME in deploy.conf; script/fullinstall.sh erzeugt diese Unit automatisch.)
 [Unit]
-Description=Kanban Server (Node.js)
-After=network.target
+Description=ESAS/EINFO Server
+After=network-online.target postgresql.service
+Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/bfkdo/kanban
-Environment=NODE_ENV=production
-Environment=PORT=4000
-EnvironmentFile=/home/bfkdo/kanban/server/dot.env
-Environment=DATA_DIR=/home/bfkdo/kanban/server/data
-ExecStart=/usr/bin/node server/server.js
-Restart=on-failure
-RestartSec=5
 User=bfkdo
 Group=bfkdo
-AmbientCapabilities=
+WorkingDirectory=/home/bfkdo/kanban/server
+# PORT, DATA_DIR, EINFO_AI_ENABLED usw. kommen aus server/.env (Vorlage: script/dot.env.linux)
+EnvironmentFile=/home/bfkdo/kanban/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /home/bfkdo/kanban/server/server.js
+Restart=on-failure
+RestartSec=5
 NoNewPrivileges=yes
 
 [Install]
 WantedBy=multi-user.target
-
-
-
-
-
-

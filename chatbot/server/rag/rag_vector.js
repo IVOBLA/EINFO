@@ -28,8 +28,15 @@ let lastMetaMtimeMs = 0;
 let lastEmbeddingsMtimeMs = 0;
 let entityIndex = null;
 let lastEntityMtimeMs = 0;
+// true, solange dieser Prozess die Index-Dateien schreibt: Leser verwenden dann den
+// (neueren) Stand im Speicher und laden NICHT ein halb geschriebenes Datei-Paar.
+let indexWriting = false;
+// true, wenn das zuletzt gelesene Datei-Paar nicht zusammenpasst (z.B. Absturz zwischen
+// den beiden Renames). Schreiber verweigern dann, um den Mischzustand nicht zu verfestigen.
+let indexInconsistent = false;
 
 async function ensureLoaded() {
+  if (indexWriting && meta && vectors) return;
   const metaExists = fs.existsSync(metaPath);
   const embExists = fs.existsSync(embeddingsPath);
   if (!metaExists || !embExists) {
@@ -64,23 +71,36 @@ async function ensureLoaded() {
       fsPromises.readFile(embeddingsPath, "utf8")
     ]);
 
-    meta = JSON.parse(rawMeta);
+    const newMeta = JSON.parse(rawMeta);
     const embData = JSON.parse(rawEmb);
 
     if (!Array.isArray(embData.vectors)) {
       throw new Error("Embeddings-Datei hat kein gültiges Format");
     }
 
+    // Beide Dateien müssen zur selben Generation gehören (von writeIndexFiles gesetzt).
+    // Ohne Generation (z.B. frisch von index_builder.js) zählt nur die Längengleichheit.
+    const genMismatch = (newMeta.generation || embData.generation) && newMeta.generation !== embData.generation;
+    const lenMismatch = !Array.isArray(newMeta.chunks) || newMeta.chunks.length !== embData.vectors.length;
+    if (genMismatch || lenMismatch) {
+      logError("Vector-Index: meta.json und embeddings.json passen nicht zusammen", {
+        chunks: newMeta.chunks?.length,
+        vectors: embData.vectors.length,
+        metaGeneration: newMeta.generation || null,
+        embeddingsGeneration: embData.generation || null
+      });
+      indexInconsistent = true;
+      if (meta && vectors) return; // letzten konsistenten Stand behalten, später erneut prüfen
+      meta = newMeta;
+      vectors = embData.vectors;
+      return; // mtimes NICHT übernehmen -> nächster Aufruf liest erneut
+    }
+
+    meta = newMeta;
     vectors = embData.vectors;
+    indexInconsistent = false;
     lastMetaMtimeMs = metaStat.mtimeMs;
     lastEmbeddingsMtimeMs = embStat.mtimeMs;
-
-    if (meta.chunks.length !== vectors.length) {
-      logError("Anzahl Chunks != Anzahl Vektoren", {
-        chunks: meta.chunks.length,
-        vectors: vectors.length
-      });
-    }
 
     logDebug("Vector-Index (JS) geladen", {
       elements: meta.chunks.length,
@@ -654,6 +674,51 @@ async function getStructuredMatches(query, options, baseFilters, chunks) {
 }
 
 // ============================================================
+// Index-Schreibzugriffe serialisieren
+// addToVectorRAG / addManyToVectorRAG / removeFromVectorRAG verändern dieselben
+// Modul-Arrays (meta/vectors) und schreiben meta.json + embeddings.json komplett neu.
+// Laufen zwei Aufrufe gleichzeitig (z.B. Web-Übernahme im Hintergrund + verifizierte
+// Antwort), können sich die Schreibvorgänge überkreuzen. -> Warteschlange + atomares
+// Schreiben (temp-Datei + rename).
+// ============================================================
+let indexWriteQueue = Promise.resolve();
+
+function withIndexLock(fn) {
+  const run = indexWriteQueue.then(fn, fn);
+  indexWriteQueue = run.catch(() => {});
+  return run;
+}
+
+async function writeFileAtomic(target, content) {
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  await fsPromises.writeFile(tmp, content, "utf8");
+  await fsPromises.rename(tmp, target);
+}
+
+async function writeIndexFiles() {
+  // Beide Dateien tragen dieselbe Generation -> Leser (auch andere Prozesse) erkennen
+  // ein halb veröffentlichtes Paar und verwerfen es (siehe ensureLoaded).
+  const generation = `${Date.now()}_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+  meta.generation = generation;
+  indexWriting = true;
+  try {
+    await writeFileAtomic(embeddingsPath, JSON.stringify({ dim: meta.dim, generation, vectors }, null, 2));
+    await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
+    const [metaStat, embStat] = await Promise.all([fsPromises.stat(metaPath), fsPromises.stat(embeddingsPath)]);
+    lastMetaMtimeMs = metaStat.mtimeMs;
+    lastEmbeddingsMtimeMs = embStat.mtimeMs;
+  } finally {
+    indexWriting = false;
+  }
+}
+
+function assertIndexWritable() {
+  if (indexInconsistent) {
+    throw new Error("Vector-Index inkonsistent (meta/embeddings) – bitte Index neu aufbauen (npm run build-index)");
+  }
+}
+
+// ============================================================
 // Funktion zum Hinzufügen von Einträgen ins Vector-RAG
 // ============================================================
 
@@ -665,17 +730,37 @@ async function getStructuredMatches(query, options, baseFilters, chunks) {
  * @param {string} options.id - Optionale eindeutige ID zur Duplikat-Erkennung
  * @returns {Promise<{success: boolean, id?: string, error?: string}>}
  */
-export async function addToVectorRAG(text, { fileName = "user_feedback", id = null } = {}) {
+/**
+ * Normalisiert ein Embedding zu einem normalen Array.
+ * embedText() liefert Float32Array – Array.isArray() ist dafür immer false.
+ * Leere oder reine Null-Vektoren (Fehler-Platzhalter von embedTextBatch) werden verworfen.
+ * @returns {number[]|null}
+ */
+function toVector(embedding) {
+  if (!embedding) return null;
+  const arr = Array.isArray(embedding)
+    ? embedding
+    : (ArrayBuffer.isView(embedding) ? Array.from(embedding) : null);
+  if (!arr || !arr.length || !arr.some((v) => v !== 0)) return null;
+  return arr;
+}
+
+export function addToVectorRAG(text, options = {}) {
+  return withIndexLock(() => addToVectorRAGUnlocked(text, options));
+}
+
+async function addToVectorRAGUnlocked(text, { fileName = "user_feedback", id = null } = {}) {
   if (!text || !text.trim()) {
     return { success: false, error: "Leerer Text" };
   }
 
   try {
     await ensureLoaded();
+    assertIndexWritable();
 
     // Embedding generieren
-    const embedding = await embedText(text.trim());
-    if (!embedding || !Array.isArray(embedding)) {
+    const embedding = toVector(await embedText(text.trim()));
+    if (!embedding) {
       return { success: false, error: "Embedding fehlgeschlagen" };
     }
 
@@ -700,10 +785,7 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
     vectors.push(Array.from(embedding));
 
     // Persistieren
-    await Promise.all([
-      fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
-      fsPromises.writeFile(embeddingsPath, JSON.stringify({ vectors }, null, 2), "utf8")
-    ]);
+    await writeIndexFiles();
 
     // Cache-Zeiten aktualisieren
     const [metaStat, embStat] = await Promise.all([
@@ -728,17 +810,81 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
 }
 
 /**
+ * Fügt mehrere Einträge in einem Durchgang hinzu und schreibt den Index nur EINMAL.
+ * (addToVectorRAG schreibt bei jedem Aufruf meta.json + embeddings.json komplett neu –
+ * bei vielen Chunks einer Webseite wäre das unnötig teuer.)
+ * @param {Array<{text:string, id?:string}>} entries
+ * @param {object} options - { fileName }
+ * @returns {Promise<{success:boolean, added:number, duplicates:number, failed:number, error?:string}>}
+ */
+export function addManyToVectorRAG(entries, options = {}) {
+  return withIndexLock(() => addManyToVectorRAGUnlocked(entries, options));
+}
+
+async function addManyToVectorRAGUnlocked(entries, { fileName = "user_feedback" } = {}) {
+  const list = (entries || []).filter((e) => e && typeof e.text === "string" && e.text.trim());
+  if (!list.length) return { success: true, added: 0, duplicates: 0, failed: 0 };
+
+  try {
+    await ensureLoaded();
+    assertIndexWritable();
+    const existingIds = new Set(meta.chunks.map((c) => c.id));
+    let added = 0;
+    let duplicates = 0;
+    let failed = 0;
+
+    for (const entry of list) {
+      if (entry.id && existingIds.has(entry.id)) {
+        duplicates++;
+        continue;
+      }
+      const embedding = toVector(await embedText(entry.text.trim()));
+      if (!embedding) {
+        failed++;
+        continue;
+      }
+      const entryId = entry.id || `vrag_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      meta.chunks.push({ id: entryId, text: entry.text.trim(), fileName, addedAt: Date.now() });
+      vectors.push(Array.from(embedding));
+      existingIds.add(entryId);
+      added++;
+    }
+
+    if (added > 0) {
+      await writeIndexFiles();
+      const [metaStat, embStat] = await Promise.all([
+        fsPromises.stat(metaPath),
+        fsPromises.stat(embeddingsPath)
+      ]);
+      lastMetaMtimeMs = metaStat.mtimeMs;
+      lastEmbeddingsMtimeMs = embStat.mtimeMs;
+    }
+
+    logDebug("Vector-RAG: Einträge hinzugefügt", { fileName, added, duplicates, failed, totalChunks: meta.chunks.length });
+    return { success: failed === 0, added, duplicates, failed };
+  } catch (error) {
+    logError("Vector-RAG: Fehler beim Hinzufügen (Batch)", { error: String(error) });
+    return { success: false, added: 0, duplicates: 0, failed: list.length, error: String(error) };
+  }
+}
+
+/**
  * Entfernt einen Eintrag aus dem Vector-RAG anhand der ID
  * @param {string} id - Die ID des Eintrags
  * @returns {Promise<{success: boolean, error?: string}>}
  */
-export async function removeFromVectorRAG(id) {
+export function removeFromVectorRAG(id) {
+  return withIndexLock(() => removeFromVectorRAGUnlocked(id));
+}
+
+async function removeFromVectorRAGUnlocked(id) {
   if (!id) {
     return { success: false, error: "Keine ID angegeben" };
   }
 
   try {
     await ensureLoaded();
+    assertIndexWritable();
 
     const index = meta.chunks.findIndex(c => c.id === id);
     if (index < 0) {
@@ -751,10 +897,7 @@ export async function removeFromVectorRAG(id) {
     vectors.splice(index, 1);
 
     // Persistieren
-    await Promise.all([
-      fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
-      fsPromises.writeFile(embeddingsPath, JSON.stringify({ vectors }, null, 2), "utf8")
-    ]);
+    await writeIndexFiles();
 
     // Cache-Zeiten aktualisieren
     const [metaStat, embStat] = await Promise.all([

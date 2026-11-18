@@ -23,6 +23,8 @@ import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
+import { getWebContext } from "./web/web_search.js";
+import { rememberWebResults, getPendingWebResults, commitWebKnowledge, discardWebResults } from "./web/web_knowledge.js";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -1011,6 +1013,19 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     }
   }
 
+  // Websuche (nur Chat/Situationsfragen - answerQuestion ist bei laufender Simulation gesperrt)
+  // Vorrangige Quellen + optional Tool-Entscheidung des Modells. Fehler/offline -> ohne Web weiter.
+  let webResult = { context: "", sources: [], results: [], used: false };
+  try {
+    webResult = await getWebContext(question, { knowledgeHint: ragContextSection });
+    if (webResult.used) {
+      ragContextSection = webResult.context + "\n" + ragContextSection;
+      allSources.push(...webResult.sources);
+    }
+  } catch (webErr) {
+    logError("answerQuestion: Websuche fehlgeschlagen", { error: String(webErr) });
+  }
+
   // Truncate combined context to totalMaxChars safety cap
   const totalMaxChars = rag.totalMaxChars ?? 12000;
   if (ragContextSection.length > totalMaxChars) {
@@ -1064,6 +1079,11 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     }
 
     const questionId = `q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    // Web-Ergebnisse bis zum Feedback merken (Übernahme ins RAG/PostGIS erst bei "Hilfreich")
+    if (webResult.used) {
+      await rememberWebResults(questionId, question, webResult.results);
+    }
 
     // Confidence basierend auf RAG-Quellen berechnen
     const hasRagSources = allSources.length > 0;
@@ -1194,7 +1214,22 @@ export async function saveQuestionFeedback({
     timestamp: Date.now()
   };
 
+  // Web-Ergebnisse dieser Antwort: bei "Hilfreich" übernehmen, sonst verwerfen
+  const pendingWeb = await getPendingWebResults(questionId);
+  const answerIsZeitgebunden = !!pendingWeb?.results?.some((r) => r.zeitgebunden);
+  if (pendingWeb) {
+    if (helpful) {
+      feedbackData.webCommit = "gestartet";
+      // Im Hintergrund: LLM-Namenszuordnung + Geocoding dauern, Feedback soll sofort zurückkommen
+      commitWebKnowledge(questionId, { confirmedBy: userRole || userId || "unknown" })
+        .catch((err) => logError("Web-Übernahme fehlgeschlagen", { questionId, error: String(err) }));
+    } else {
+      await discardWebResults(questionId);
+    }
+  }
+
   // Bei "Hilfreich" -> Frage+Antwort ins Session-RAG + Vector-RAG speichern
+  // Ausnahme: Antwort beruht auf zeitgebundenen Webdaten (Wetter, Pegel ...) -> nicht dauerhaft speichern
   if (helpful && question && answer) {
     const ragEntryId = `qa_${questionId}`;
     const ragText = `Frage: ${question}\nAntwort: ${answer}`;
@@ -1210,17 +1245,20 @@ export async function saveQuestionFeedback({
         source: "user_verified"
       });
 
-      // 2. Ins Vector-RAG speichern (persistent für alle Sessions)
-      const vectorResult = await addToVectorRAG(ragText, {
-        fileName: "verified_answers",
-        id: ragEntryId
-      });
+      // 2. Ins Vector-RAG speichern (persistent für alle Sessions) - nicht bei zeitgebundenen Webdaten
+      const vectorResult = answerIsZeitgebunden
+        ? { success: false, skipped: "zeitgebunden" }
+        : await addToVectorRAG(ragText, {
+          fileName: "verified_answers",
+          id: ragEntryId
+        });
 
       logInfo("Hilfreiche Antwort ins RAG aufgenommen", {
         feedbackId,
         questionId,
         ragEntryId,
-        vectorSuccess: vectorResult.success
+        vectorSuccess: vectorResult.success,
+        vectorSkipped: vectorResult.skipped || null
       });
     } catch (err) {
       logError("Fehler beim Speichern ins RAG", {

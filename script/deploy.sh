@@ -24,6 +24,7 @@ SERVICE_USER="${SERVICE_USER:-bfkdo}"
 
 NGINX_CONF_PATH="${NGINX_CONF_PATH:-/etc/nginx/sites-enabled/einsatz.conf}"
 NGINX_DOMAIN="${NGINX_DOMAIN:-einsatz.bfkdo-fe.at}"
+WMS_SERVICE_NAME="${WMS_SERVICE_NAME:-kanban-wms}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -278,6 +279,11 @@ restart_service() {
         export PORT="${PORT:-4000}"
         nohup npm run start > /tmp/kanban.log 2>&1 &
         log_success "Server manuell gestartet (Log: /tmp/kanban.log)"
+    fi
+
+    # WMS-Dienst (Lagekarte) mit neu starten, falls eingerichtet (script/LinuxServiceWms)
+    if systemctl is-enabled --quiet "$WMS_SERVICE_NAME" 2>/dev/null; then
+        systemctl restart "$WMS_SERVICE_NAME" && log_success "$WMS_SERVICE_NAME Service neu gestartet"
     fi
 }
 

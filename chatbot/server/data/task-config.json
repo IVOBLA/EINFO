@@ -24,12 +24,12 @@
       "repeatPenalty": 1.15
     },
     "chat": {
-      "model": "llama3.1:8b",
+      "model": "gemma4:26b",
       "temperature": 0.4,
       "maxTokens": 2048,
-      "timeout": 120000,
-      "numGpu": 20,
-      "numCtx": 4096,
+      "timeout": 240000,
+      "numGpu": null,
+      "numCtx": 8192,
       "topP": 0.9,
       "topK": 40,
       "repeatPenalty": 1.1

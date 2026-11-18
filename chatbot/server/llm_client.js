@@ -58,7 +58,8 @@ function buildModelOptions(taskConfig, overrides = {}) {
     seed: overrides.seed ?? Math.floor(Math.random() * 1000000),
     num_ctx: overrides.numCtx ?? taskConfig.numCtx,
     num_batch: CONFIG.llmNumBatch || 512,
-    num_gpu: overrides.numGpu ?? taskConfig.numGpu,
+    // null/leer = Ollama entscheidet selbst, wie viele Layer auf die GPU passen (wichtig für große MoE-Modelle)
+    num_gpu: Number.isFinite(overrides.numGpu ?? taskConfig.numGpu) ? (overrides.numGpu ?? taskConfig.numGpu) : undefined,
     num_predict: overrides.maxTokens ?? taskConfig.maxTokens,
     top_p: overrides.topP ?? taskConfig.topP,
     top_k: overrides.topK ?? taskConfig.topK,

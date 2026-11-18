@@ -617,6 +617,69 @@ async function checkSridGuardrail(p) {
 }
 
 // ============================================================
+// Lokale Orte aus Websuche (einfo_local.web_places)
+// Eigenes Schema -> bleibt bei OSM-Neuimport erhalten (siehe geo/local_places.js)
+// ============================================================
+
+/** Pool für andere Geo-Module (z.B. local_places.js). null wenn PostGIS nicht konfiguriert. */
+export function getGeoPool() {
+  return getPool();
+}
+
+let localPlacesState = { checkedAt: 0, available: false };
+const LOCAL_PLACES_TTL_MS = 60000;
+
+/** Cache zurücksetzen, nachdem die Tabelle angelegt wurde. */
+export function resetLocalPlacesCache() {
+  localPlacesState = { checkedAt: 0, available: false };
+}
+
+async function hasLocalPlaces(p) {
+  const now = Date.now();
+  if (now - localPlacesState.checkedAt < LOCAL_PLACES_TTL_MS) return localPlacesState.available;
+  try {
+    const res = await p.query("SELECT to_regclass('einfo_local.web_places') IS NOT NULL AS ok");
+    localPlacesState = { checkedAt: now, available: res.rows[0]?.ok === true };
+  } catch {
+    localPlacesState = { checkedAt: now, available: false };
+  }
+  return localPlacesState.available;
+}
+
+const LOCAL_POI_SELECT = `
+  SELECT -id AS osm_id, 'web'::text AS osm_type, COALESCE(name, '') AS name, category_norm,
+         street, housenumber, postcode, city, address_full, municipality, geom, lat, lon,
+         jsonb_build_object('source_url', source_url, 'source', 'websuche') AS tags_json
+  FROM einfo_local.web_places`;
+
+/** FROM-Quelle für POI-Abfragen: OSM-POIs, ergänzt um bestätigte Web-Orte. */
+async function poiSource(p) {
+  if (!(await hasLocalPlaces(p))) return "einfo.poi_src";
+  return `(
+    SELECT osm_id, osm_type, name, category_norm, street, housenumber, postcode, city,
+           address_full, municipality, geom, lat, lon, tags_json
+    FROM einfo.poi_src
+    UNION ALL ${LOCAL_POI_SELECT}
+  ) AS poi_all`;
+}
+
+/** FROM-Quelle für Adress-Abfragen: OSM-Adressen, ergänzt um bestätigte Web-Adressen. */
+async function addrSource(p) {
+  if (!(await hasLocalPlaces(p))) {
+    return "(SELECT osm_id, osm_type, NULL::text AS name, street, housenumber, postcode, city, address_full, municipality, geom, lat, lon FROM einfo.addr_src) AS addr_all";
+  }
+  return `(
+    SELECT osm_id, osm_type, NULL::text AS name, street, housenumber, postcode, city,
+           address_full, municipality, geom, lat, lon
+    FROM einfo.addr_src
+    UNION ALL
+    SELECT -id, 'web'::text, name, street, housenumber, postcode, city,
+           address_full, municipality, geom, lat, lon
+    FROM einfo_local.web_places
+  ) AS addr_all`;
+}
+
+// ============================================================
 // Helper
 // ============================================================
 
@@ -686,7 +749,7 @@ export async function nearestPoi({ categoryNorms, center, bbox, limit = 10 }) {
       street, housenumber, postcode, city, address_full,
       municipality, lat, lon, tags_json,
       ${distExpr} AS distance_m
-    FROM einfo.poi_src
+    FROM ${await poiSource(p)}
     ${whereClause}
     ORDER BY ${distExpr} ASC
     LIMIT $${limitIdx}
@@ -753,7 +816,7 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
       street, housenumber, postcode, city, address_full,
       municipality, lat, lon, tags_json,
       ${distExpr} AS distance_m
-    FROM einfo.poi_src
+    FROM ${await poiSource(p)}
     ${whereClause}
     ORDER BY ${center ? distExpr + " ASC" : "name ASC"}
     LIMIT $${limitIdx}
@@ -804,13 +867,13 @@ export async function findAddress({ street, housenumber, municipalityName, bbox,
   const sql = `
     SELECT
       osm_id, osm_type,
-      NULL AS name,
-      'address' AS category_norm,
+      name,
+      CASE WHEN osm_type = 'web' THEN 'web:address' ELSE 'address' END AS category_norm,
       street, housenumber, postcode, city, address_full,
       municipality, lat, lon,
       '{}'::jsonb AS tags_json,
       NULL AS distance_m
-    FROM einfo.addr_src
+    FROM ${await addrSource(p)}
     ${whereClause}
     ORDER BY address_full ASC
     LIMIT $${limitIdx}
@@ -869,6 +932,102 @@ export async function countBuildings({ bbox, radiusM, center, municipalityName }
   } catch (err) {
     logError("PostGIS countBuildings Fehler", { error: String(err) });
     return { count: 0, scope, error: String(err) };
+  }
+}
+
+// ============================================================
+// Einzugsgebiete (INSPIRE, Tabellen einfo.hydro_*; Pipeline 09–11)
+// ============================================================
+
+/**
+ * Bezugspunkt für "Einzugsgebiet der <Gewässer>": Punkt kurz vor der Mündung.
+ * OSM-Gewässerlinien sind per Konvention in Fließrichtung digitalisiert ->
+ * Endpunkt der längsten zusammenhängenden Linie im Ausschnitt = Mündung/Ausfluss.
+ * @returns {Promise<{lat:number, lon:number, name:string}|null>}
+ */
+export async function riverOutletPoint({ name, bbox }) {
+  const p = getPool();
+  if (!p || !name) return null;
+  const params = [String(name).trim()];
+  let bboxCond = "";
+  if (bbox && bbox.length === 4) {
+    params.push(bbox[0], bbox[1], bbox[2], bbox[3]);
+    bboxCond = "AND ST_Intersects(ST_Transform(way, 4326), ST_MakeEnvelope($2,$3,$4,$5,4326))";
+  }
+  const sql = `
+    WITH l AS (
+      SELECT (ST_Dump(ST_LineMerge(ST_Collect(ST_Transform(way, 4326))))).geom AS g, max(name) AS name
+      FROM planet_osm_line
+      WHERE waterway IN ('river','stream','canal') AND name ILIKE $1 ${bboxCond}
+    )
+    SELECT name,
+           ST_Y(ST_LineInterpolatePoint(g, 0.995)) AS lat,
+           ST_X(ST_LineInterpolatePoint(g, 0.995)) AS lon
+    FROM l
+    ORDER BY ST_Length(g::geography) DESC
+    LIMIT 1`;
+  try {
+    const res = await queryWithLogging(p, sql, params);
+    const r = res.rows[0];
+    if (!r || !Number.isFinite(Number(r.lat))) return null;
+    return { lat: Number(r.lat), lon: Number(r.lon), name: r.name };
+  } catch (err) {
+    logDebug("PostGIS riverOutletPoint nicht möglich", { error: String(err) });
+    return null;
+  }
+}
+
+/**
+ * Einzugsgebiet an einem Punkt: Teileinzugsgebiet + gesamtes oberliegendes Gebiet.
+ * Nur Kennzahlen (keine Geometrie) – reicht für die KI.
+ * Kein Nächster-Nachbar-Ersatz: liegt der Punkt in keinem Teilgebiet -> found=false.
+ */
+export async function catchmentAtPoint({ center }) {
+  const p = getPool();
+  if (!p) return { found: false, error: "PostGIS nicht verfügbar" };
+  if (!center || !Number.isFinite(center.lon) || !Number.isFinite(center.lat)) {
+    return { found: false, error: "Kein Punkt angegeben" };
+  }
+  try {
+    const t = await queryWithLogging(p, "SELECT to_regclass('einfo.hydro_basins') IS NOT NULL AS ok", []);
+    if (!t.rows[0]?.ok) return { found: false, error: "Hydro-Daten nicht geladen" };
+
+    const b = await queryWithLogging(p, "SELECT einfo.hydro_basin_at($1,$2) AS basin_id", [center.lon, center.lat]);
+    const basinId = b.rows[0]?.basin_id || null;
+    if (!basinId) return { found: false, error: "Kein Teileinzugsgebiet an diesem Punkt" };
+
+    const own = await queryWithLogging(p, "SELECT area_km2 FROM einfo.hydro_basins WHERE basin_id = $1", [basinId]);
+    const st = await queryWithLogging(p, "SELECT basin_count, area_km2 FROM einfo.hydro_catchment_stats($1)", [basinId]);
+    const down = await queryWithLogging(p, "SELECT to_basin_id FROM einfo.hydro_basin_edges WHERE from_basin_id = $1 ORDER BY 1 LIMIT 5", [basinId]);
+    const edges = await queryWithLogging(p, "SELECT EXISTS (SELECT 1 FROM einfo.hydro_basin_edges) AS any", []);
+
+    // Gewässernamen im Teilgebiet (OSM). SRID der OSM-Tabelle dynamisch (3857 oder 4326 bei --latlong).
+    let waters = [];
+    try {
+      const w = await queryWithLogging(p,
+        `SELECT DISTINCT l.name
+           FROM planet_osm_line l,
+                (SELECT ST_Transform(geom, Find_SRID('public','planet_osm_line','way')) AS g
+                   FROM einfo.hydro_basins WHERE basin_id = $1) b
+          WHERE l.waterway IN ('river','stream','canal') AND l.name IS NOT NULL
+            AND ST_Intersects(l.way, b.g)
+          ORDER BY 1 LIMIT 15`, [basinId]);
+      waters = w.rows.map((r) => r.name);
+    } catch { /* OSM-Linien nicht vorhanden -> ohne Namen */ }
+
+    return {
+      found: true,
+      basinId,
+      ownAreaKm2: Number(Number(own.rows[0].area_km2).toFixed(2)),
+      upstreamBasinCount: st.rows[0].basin_count,
+      catchmentAreaKm2: Number(Number(st.rows[0].area_km2).toFixed(2)),
+      downstreamBasinIds: down.rows.map((r) => r.to_basin_id),
+      topologyAvailable: edges.rows[0].any === true,
+      watercourses: waters,
+    };
+  } catch (err) {
+    logError("PostGIS catchmentAtPoint Fehler", { error: String(err) });
+    return { found: false, error: String(err) };
   }
 }
 

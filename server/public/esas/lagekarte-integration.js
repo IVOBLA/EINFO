@@ -3,6 +3,9 @@
  *
  *  1) WMS-Overlays "lage:incidents" (Einsätze) und "lage:vehicles" (Fahrzeuge)
  *     aus dem ESAS-WMS fest in die Hauptkarte einbinden (über /api/wms).
+ *  1b) Zusatz-Layer "Einzugsgebiete" (GeoJSON aus /api/hydro, INSPIRE-Daten in
+ *      PostGIS). Ein-/Ausschalten im ESAS-Bedienfeld, Klick auf ein Teilgebiet
+ *      zeigt das gesamte oberliegende Einzugsgebiet.
  *  2) Automatischer Export: fängt den Datei-Download der Lagekarte-Export-
  *     Funktion ab und schickt ihn an ESAS, wo EINE feste Datei überschrieben
  *     wird. Zusätzlich optional alle 5 Minuten automatisch ausgelöst.
@@ -31,6 +34,9 @@
   // Format, das die Auto-Sicherung wählt. Muss einem Wert der Format-Auswahl im
   // Export-Dialog entsprechen (Lagekarte / GeoJSON / GPX / KML).
   var AUTO_FORMAT = "GeoJSON";
+  var HYDRO_API = "/api/hydro";
+  var LS_HYDRO = "esas_hydro_layer";        // "1" = Layer Einzugsgebiete an
+  var HYDRO_MIN_ZOOM = 9;                   // darunter keine Teilgebiete laden (Datenmenge)
 
   function log() { try { console.log.apply(console, ["[ESAS]"].concat([].slice.call(arguments))); } catch (e) {} }
 
@@ -70,11 +76,123 @@
       map.whenReady(function () {
         try {
           var id = map._container && map._container.id;
-          if (id === "map") addWmsOverlays(map); // nur Hauptkarte, nicht Modal/Übersicht
+          if (id === "map") {                    // nur Hauptkarte, nicht Modal/Übersicht
+            addWmsOverlays(map);
+            setupHydroLayer(map);
+          }
         } catch (e) { console.error("[ESAS] WMS-Hook:", e); }
       });
     });
     return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1b) Layer "Einzugsgebiete" (GeoJSON, unabhängig vom WMS)
+  // ---------------------------------------------------------------------------
+  var hydro = { map: null, basins: null, upstream: null, timer: null, ctrl: null, lastKey: "" };
+
+  function hydroStatus(text) {
+    if (hydro.ctrl) hydro.ctrl.textContent = text || "";
+  }
+
+  function hydroFetch(url) {
+    return fetch(url, { credentials: "include" }).then(function (r) {
+      if (r.status === 503) throw new Error("Einzugsgebiete nicht geladen (PostGIS/Import prüfen)");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+
+  function hydroEnabled() { return localStorage.getItem(LS_HYDRO) === "1"; }
+
+  function showUpstream(basinId) {
+    var map = hydro.map;
+    hydroStatus("Einzugsgebiet wird berechnet …");
+    hydroFetch(HYDRO_API + "/basins/" + encodeURIComponent(basinId) + "/upstream").then(function (f) {
+      if (!hydroEnabled()) return;           // inzwischen ausgeschaltet -> nichts anzeigen
+      if (hydro.upstream) { map.removeLayer(hydro.upstream); hydro.upstream = null; }
+      var p = f.properties || {};
+      hydro.upstream = L.geoJSON(f, {
+        pane: "esasHydro",
+        style: { color: "#0b3d91", weight: 2.5, fillColor: "#1f6fd1", fillOpacity: 0.18 }
+      }).addTo(map);
+      hydro.upstream.bindPopup(
+        "<b>Oberliegendes Einzugsgebiet</b><br>" +
+        "Fläche: " + p.catchment_area_km2 + " km²<br>" +
+        "Teilgebiete: " + p.upstream_basin_count + " (inkl. Ausgangsgebiet)<br>" +
+        "<small>Gilt am Auslauf des Teilgebiets " + p.basin_id + ".<br>" +
+        "Statische INSPIRE-Daten – keine Pegel/Prognose.</small><br>" +
+        '<a href="#" data-esas-hydro-clear="1">Ausblenden</a>'
+      ).openPopup();
+      hydroStatus("");
+    }).catch(function (e) { hydroStatus(e.message); });
+  }
+
+  function loadBasins() {
+    var map = hydro.map;
+    if (!map || !hydroEnabled()) return;
+    if (map.getZoom() < HYDRO_MIN_ZOOM) {
+      if (hydro.basins) hydro.basins.clearLayers();
+      hydro.lastKey = "";
+      hydroStatus("Einzugsgebiete: näher zoomen");
+      return;
+    }
+    var b = map.getBounds();
+    var bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (n) { return n.toFixed(3); }).join(",");
+    if (bbox === hydro.lastKey) return;
+    hydro.lastKey = bbox;
+    hydroFetch(HYDRO_API + "/basins?bbox=" + bbox + "&limit=800").then(function (fc) {
+      if (!hydroEnabled() || hydro.lastKey !== bbox) return;   // ausgeschaltet oder veraltete Antwort
+      hydro.basins.clearLayers();
+      hydro.basins.addData(fc);
+      hydroStatus("");
+    }).catch(function (e) { hydro.lastKey = ""; hydroStatus(e.message); });
+  }
+
+  function applyHydroState() {
+    var map = hydro.map;
+    if (!map) return;
+    if (hydroEnabled()) {
+      if (!map.hasLayer(hydro.basins)) hydro.basins.addTo(map);
+      loadBasins();
+    } else {
+      if (map.hasLayer(hydro.basins)) map.removeLayer(hydro.basins);
+      if (hydro.upstream) { map.removeLayer(hydro.upstream); hydro.upstream = null; }
+      hydro.lastKey = "";
+      hydroStatus("");
+    }
+  }
+
+  function setupHydroLayer(map) {
+    if (map.__esasHydro) return;
+    map.__esasHydro = true;
+    hydro.map = map;
+    // Eigene Ebene unter den WMS-Overlays (overlayPane = 400) und unter Markern
+    var pane = map.createPane("esasHydro");
+    pane.style.zIndex = 380;
+    hydro.basins = L.geoJSON(null, {
+      pane: "esasHydro",
+      renderer: L.canvas({ pane: "esasHydro" }),
+      style: { color: "#2b7bb9", weight: 1, fillColor: "#7fb8e6", fillOpacity: 0.06 },
+      onEachFeature: function (f, layer) {
+        var p = f.properties || {};
+        layer.bindTooltip("Teileinzugsgebiet " + p.basin_id + " – " + p.area_km2 + " km²", { sticky: true });
+        layer.on("click", function () { showUpstream(p.basin_id); });
+      }
+    });
+    map.on("moveend", function () {
+      clearTimeout(hydro.timer);
+      hydro.timer = setTimeout(loadBasins, 400);
+    });
+    document.addEventListener("click", function (ev) {
+      var a = ev.target && ev.target.closest ? ev.target.closest("[data-esas-hydro-clear]") : null;
+      if (!a) return;
+      ev.preventDefault();
+      if (hydro.upstream) { map.removeLayer(hydro.upstream); hydro.upstream = null; }
+      map.closePopup();
+    });
+    applyHydroState();
+    log("Layer Einzugsgebiete bereit");
   }
 
   // ---------------------------------------------------------------------------
@@ -191,9 +309,18 @@
     box.innerHTML =
       '<label style="cursor:pointer;display:flex;gap:6px;align-items:center">' +
       '<input type="checkbox" ' + (auto ? "checked" : "") + '> ESAS Auto-Export (5&nbsp;min)</label>' +
+      '<label style="cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:4px">' +
+      '<input type="checkbox" data-esas-hydro ' + (hydroEnabled() ? "checked" : "") + '> Einzugsgebiete</label>' +
+      '<div data-esas-hydro-status style="font-size:11px;opacity:.85;max-width:190px"></div>' +
       '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
       '<a href="/api/lagekarte/export" download style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
     var cb = box.querySelector("input");
+    var hydroCb = box.querySelector("input[data-esas-hydro]");
+    hydro.ctrl = box.querySelector("[data-esas-hydro-status]");
+    hydroCb.addEventListener("change", function () {
+      localStorage.setItem(LS_HYDRO, hydroCb.checked ? "1" : "0");
+      applyHydroState();
+    });
     cb.addEventListener("change", function () {
       localStorage.setItem(LS_AUTO, cb.checked ? "1" : "0");
       setupAuto();

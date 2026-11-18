@@ -1,0 +1,25 @@
+# systemd-Unit für den ESAS-WMS (volle Variante wms-board.mjs, Port WMS_PORT=8090).
+# Die Lagekarte bindet Einsätze/Fahrzeuge über /api/wms ein – server.js leitet nur weiter,
+# daher muss dieser Dienst laufen. wms-board-lite.mjs beantwortet GetMap NICHT.
+# Installation: sudo cp script/LinuxServiceWms /etc/systemd/system/kanban-wms.service
+#               sudo systemctl daemon-reload && sudo systemctl enable --now kanban-wms
+# (script/fullinstall.sh legt diese Unit automatisch an.)
+[Unit]
+Description=ESAS/EINFO WMS (Einsätze/Fahrzeuge für die Lagekarte)
+After=network-online.target kanban-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bfkdo
+Group=bfkdo
+WorkingDirectory=/home/bfkdo/kanban/server
+EnvironmentFile=/home/bfkdo/kanban/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /home/bfkdo/kanban/server/wms-board.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
