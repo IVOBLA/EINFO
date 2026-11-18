@@ -100,3 +100,43 @@ describe("getWebContext", () => {
     spy.mockRestore();
   });
 });
+
+describe("Datenschutz und Kontextgrenzen (Codex-Review)", () => {
+  it("sanitizeQuery entfernt Adressen, Nummern, Personen und Einsatzbegriffe", async () => {
+    const { sanitizeQuery } = await import("../server/web/web_search.js");
+    const q = sanitizeQuery("Wetter bei Einsatz Hauptstraße 12, vermisste Person Max Muster, Tel 0664 1234567, test@x.at");
+    expect(q).not.toMatch(/Hauptstraße|12|Muster|0664|1234567|@|Einsatz|vermisst/i);
+    expect(q).toMatch(/Wetter/);
+  });
+
+  it("vorrangige Quellen bekommen nur Stichwörter + Region, nie die Frage", async () => {
+    const { buildSourceQuery } = await import("../server/web/web_search.js");
+    const src = { keywords: ["pegel", "tiebel", "glan"] };
+    const q = buildSourceQuery(src, "Pegel der Tiebel bei Einsatz Hauptstraße 12?", { searchRegion: "Kärnten" });
+    expect(q).toBe("pegel tiebel Kärnten");
+  });
+
+  it("gibt nur Ergebnisse zurück, die in den Kontext passen", async () => {
+    const confFile = path.join(tmpDir, "conf", "web_sources.json");
+    const cfg = JSON.parse(fs.readFileSync(confFile, "utf8"));
+    Object.assign(cfg, { enabled: true, ollamaApiKey: "k", decision: "always", maxContextChars: 1500 });
+    fs.writeFileSync(confFile, JSON.stringify(cfg));
+    const future = new Date(Date.now() + 10000);
+    fs.utimesSync(confFile, future, future);
+
+    const many = Array.from({ length: 5 }, (_, i) => ({ title: `Seite ${i}`, url: `https://ex${i}.at/a`, content: "x".repeat(1500) }));
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ results: many }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const { getWebContext } = await import("../server/web/web_search.js");
+    const res = await getWebContext("Allgemeine Frage zur Brandschutzordnung");
+    expect(res.used).toBe(true);
+    expect(res.results.length).toBe(1);
+    expect(res.sources.length).toBe(1);
+    expect(res.results[0].content.length).toBeLessThanOrEqual(1200);
+    // Suchbegriff an den Provider ist bereinigt
+    const body = JSON.parse(spy.mock.calls[0][1].body);
+    expect(body.query).not.toMatch(/\?/);
+    spy.mockRestore();
+  });
+});
+

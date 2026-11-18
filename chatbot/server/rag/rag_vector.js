@@ -665,6 +665,21 @@ async function getStructuredMatches(query, options, baseFilters, chunks) {
  * @param {string} options.id - Optionale eindeutige ID zur Duplikat-Erkennung
  * @returns {Promise<{success: boolean, id?: string, error?: string}>}
  */
+/**
+ * Normalisiert ein Embedding zu einem normalen Array.
+ * embedText() liefert Float32Array – Array.isArray() ist dafür immer false.
+ * Leere oder reine Null-Vektoren (Fehler-Platzhalter von embedTextBatch) werden verworfen.
+ * @returns {number[]|null}
+ */
+function toVector(embedding) {
+  if (!embedding) return null;
+  const arr = Array.isArray(embedding)
+    ? embedding
+    : (ArrayBuffer.isView(embedding) ? Array.from(embedding) : null);
+  if (!arr || !arr.length || !arr.some((v) => v !== 0)) return null;
+  return arr;
+}
+
 export async function addToVectorRAG(text, { fileName = "user_feedback", id = null } = {}) {
   if (!text || !text.trim()) {
     return { success: false, error: "Leerer Text" };
@@ -674,8 +689,8 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
     await ensureLoaded();
 
     // Embedding generieren
-    const embedding = await embedText(text.trim());
-    if (!embedding || !Array.isArray(embedding)) {
+    const embedding = toVector(await embedText(text.trim()));
+    if (!embedding) {
       return { success: false, error: "Embedding fehlgeschlagen" };
     }
 
@@ -751,8 +766,8 @@ export async function addManyToVectorRAG(entries, { fileName = "user_feedback" }
         duplicates++;
         continue;
       }
-      const embedding = await embedText(entry.text.trim());
-      if (!embedding || !Array.isArray(embedding)) {
+      const embedding = toVector(await embedText(entry.text.trim()));
+      if (!embedding) {
         failed++;
         continue;
       }

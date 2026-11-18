@@ -33,6 +33,32 @@ function htmlToText(html) {
     .trim();
 }
 
+// ------------------------------------------------------------
+// Datenschutz: keine Einsatzdetails an externe Suchdienste
+// ------------------------------------------------------------
+const STREET_RE = /[A-ZÄÖÜa-zäöüß.\-]*(?:straße|strasse|str\.|gasse|weg|platz|allee|ring|zeile|siedlung)\s*\d+\s*[a-zA-Z]?/gi;
+
+/**
+ * Entfernt aus einem Suchbegriff alles, was einen Einsatz oder Personen identifizieren kann:
+ * Adressen mit Hausnummer, Zahlen ab 3 Stellen (Hausnr., Telefon, PLZ, Einsatznummern),
+ * E-Mail-Adressen, Namen nach Herr/Frau/Person und Einsatz-Schlagworte.
+ * Ergebnis ist auf 8 Wörter begrenzt.
+ */
+export function sanitizeQuery(text) {
+  return String(text || "")
+    .replace(/\S+@\S+/g, " ")
+    .replace(STREET_RE, " ")
+    .replace(/\b(herr|frau|person|patient(?:in)?|name|familie)\s+[A-ZÄÖÜ][\wäöüß\-]*(\s+[A-ZÄÖÜ][\wäöüß\-]*)?/gi, " ")
+    .replace(/\b(vermisst\w*|verletzt\w*|tot\w*|verstorben\w*|einsatz\w*|alarm\w*)\b/gi, " ")
+    .replace(/\+?\d[\d\s/\-]{2,}\d/g, " ")
+    .replace(/\b\d{3,}\b/g, " ")
+    .replace(/[?!.,;:()"']/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 8)
+    .join(" ");
+}
+
 function hostOf(url) {
   try { return new URL(url).hostname.toLowerCase(); } catch { return ""; }
 }
@@ -92,13 +118,23 @@ export function matchPrioritySources(question, cfg = getWebConfig()) {
     .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
 }
 
+/**
+ * Suchbegriff für eine vorrangige Quelle: NUR die getroffenen Stichwörter der Quelle
+ * + konfigurierte Region – die Frage selbst verlässt das System nicht.
+ */
+export function buildSourceQuery(source, question, cfg) {
+  const q = String(question || "").toLowerCase();
+  const hits = (source.keywords || []).filter((kw) => q.includes(String(kw).toLowerCase()));
+  return [...new Set(hits), cfg.searchRegion || ""].join(" ").trim();
+}
+
 async function querySource(source, question, cfg) {
   if (source.type === "fetch" && source.url) {
     const page = await providerFetch(source.url, cfg);
     return [page];
   }
   if (source.type === "site" && source.domain) {
-    const hits = await providerSearch(`${question} site:${source.domain}`, cfg);
+    const hits = await providerSearch(`${buildSourceQuery(source, question, cfg)} site:${source.domain}`, cfg);
     // Ergebnisse strikt auf die Domain filtern (falls der Provider "site:" ignoriert)
     return hits.filter((h) => matchesDomain(h.url, source.domain));
   }
@@ -215,6 +251,8 @@ export async function getWebContext(question, { knowledgeHint = "" } = {}) {
       queries = cfg.decision === "always"
         ? [question]
         : await llmDecideQueries(question, knowledgeHint, cfg);
+      // Auch Suchbegriffe des Modells bereinigen – die Tool-Beschreibung allein ist kein Schutz
+      queries = [...new Set(queries.map(sanitizeQuery).filter((q) => q.length >= 3))];
     } catch (err) {
       logDebug("Web: Tool-Entscheidung fehlgeschlagen", { error: String(err) });
     }
@@ -234,24 +272,31 @@ export async function getWebContext(question, { knowledgeHint = "" } = {}) {
   // Kontextblock bauen (vorrangige Quellen zuerst, Gesamtlänge begrenzt)
   results.sort((a, b) => a.priority - b.priority);
   let context = "AKTUELLE WEBINFORMATIONEN (Quelle immer nennen; bei Widerspruch zur Wissensbasis darauf hinweisen):\n";
-  for (const [i, r] of results.entries()) {
-    const block = `[W${i + 1}] ${r.title} (${r.url}, abgerufen ${r.retrievedAt.slice(0, 16).replace("T", " ")})` +
+  // Nur Ergebnisse, die tatsächlich im Kontext des Modells landen, werden zurückgegeben
+  // (Quellenanzeige) und später bei "Hilfreich" gespeichert.
+  const used = [];
+  for (const r of results) {
+    const block = `[W${used.length + 1}] ${r.title} (${r.url}, abgerufen ${r.retrievedAt.slice(0, 16).replace("T", " ")})` +
       `${r.zeitgebunden ? " [zeitgebunden]" : ""}\n${r.content.slice(0, 1200)}\n\n`;
     if (context.length + block.length > cfg.maxContextChars) break;
     context += block;
+    // Gespeichert wird genau der Ausschnitt, den das Modell gesehen hat
+    used.push({ ...r, content: r.content.slice(0, 1200) });
   }
+  if (!used.length) return empty;
 
   logInfo("Web: Kontext erstellt", {
     prioritySources: prio.map((s) => s.id),
-    results: results.length,
-    zeitgebunden: results.filter((r) => r.zeitgebunden).length
+    results: used.length,
+    verworfen: results.length - used.length,
+    zeitgebunden: used.filter((r) => r.zeitgebunden).length
   });
 
   return {
     context,
     used: true,
-    results,
-    sources: results.map((r) => ({
+    results: used,
+    sources: used.map((r) => ({
       type: "web",
       fileName: r.title,
       url: r.url,

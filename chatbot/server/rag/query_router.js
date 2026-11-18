@@ -838,7 +838,12 @@ async function handleGeoCatchment(query, bboxFilter, centerPoint, pgCtx = {}) {
 
   // 2) Gewässer ("Einzugsgebiet der Tiebel", "... des Ossiacher Sees" wird nicht aufgelöst)
   if (!point) {
-    const riverMatch = query.match(/einzugsgebiet\s+(?:der|des|vom|von der|von)\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s+[A-ZÄÖÜ][\wäöüß\-]+)?)/i);
+    // Zweiwortige Namen ("Glan Kanal") nur bei echter Großschreibung (ohne i-Flag),
+    // sonst würde "Tiebel in Feldkirchen" als "Tiebel in" erfasst.
+    // Fallback (auch kleingeschrieben): genau EIN Wort.
+    const riverMatch =
+      query.match(/[Ee]inzugsgebiet(?:es)?\s+(?:der|des|vom|von der|von)\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s+[A-ZÄÖÜ][\wäöüß\-]+)?)/) ||
+      query.match(/einzugsgebiet(?:es)?\s+(?:der|des|vom|von der|von)\s+([a-zäöüß][\wäöüß\-]+)/i);
     if (riverMatch) {
       const outlet = await riverOutletPoint({ name: riverMatch[1].trim(), bbox });
       if (outlet) {

@@ -36,6 +36,7 @@ export const DEFAULT_WEB_CONFIG = {
   ollamaApiKey: "",                // alternativ ENV OLLAMA_API_KEY
   searxngUrl: "http://127.0.0.1:8888",
   decision: "llm",                 // "llm" = Modell entscheidet per Tool-Call | "always" | "sources_only"
+  searchRegion: "Kärnten",         // wird an Suchen in vorrangigen Quellen angehängt (statt der Frage)
   maxResults: 5,
   maxFetchChars: 6000,
   maxContextChars: 5000,
