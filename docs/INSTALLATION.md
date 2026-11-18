@@ -32,6 +32,7 @@ Das Skript ist wiederholbar. Vorhandene `server/.env`, `postgis.json`, `deploy.c
 |---|---|---|---|
 | Node.js 22 LTS, nginx, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | Node 20 ist End-of-Life |
 | Server + Client, Dienst `kanban-server` (Port 4040) | ✓ | ✓ | |
+| WMS-Dienst `kanban-wms` (`wms-board.mjs`, Port 8090) | ✓ | ✓ | nötig für Einsätze/Fahrzeuge in der Lagekarte |
 | **PostgreSQL** (DB `einfo_osm`, User `einfo`) | ✓ | ✓ | **Pflicht für „Kontakte“** |
 | PostGIS, OSM-Import, Einzugsgebiete | optional (`--mit-geo`) | ✓ | Lagekarte-Layer „Einzugsgebiete“ |
 | NVIDIA-Treiber, Ollama, Modelle, RAG-Index | – | ✓ | Neustart nach Treiberinstallation |

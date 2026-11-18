@@ -654,6 +654,34 @@ async function getStructuredMatches(query, options, baseFilters, chunks) {
 }
 
 // ============================================================
+// Index-Schreibzugriffe serialisieren
+// addToVectorRAG / addManyToVectorRAG / removeFromVectorRAG verändern dieselben
+// Modul-Arrays (meta/vectors) und schreiben meta.json + embeddings.json komplett neu.
+// Laufen zwei Aufrufe gleichzeitig (z.B. Web-Übernahme im Hintergrund + verifizierte
+// Antwort), können sich die Schreibvorgänge überkreuzen. -> Warteschlange + atomares
+// Schreiben (temp-Datei + rename).
+// ============================================================
+let indexWriteQueue = Promise.resolve();
+
+function withIndexLock(fn) {
+  const run = indexWriteQueue.then(fn, fn);
+  indexWriteQueue = run.catch(() => {});
+  return run;
+}
+
+async function writeFileAtomic(target, content) {
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  await fsPromises.writeFile(tmp, content, "utf8");
+  await fsPromises.rename(tmp, target);
+}
+
+async function writeIndexFiles() {
+  // embeddings zuerst, meta zuletzt: der Loader prüft beide mtimes und lädt dann neu
+  await writeFileAtomic(embeddingsPath, JSON.stringify({ dim: meta.dim, vectors }, null, 2));
+  await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
+}
+
+// ============================================================
 // Funktion zum Hinzufügen von Einträgen ins Vector-RAG
 // ============================================================
 
@@ -680,7 +708,11 @@ function toVector(embedding) {
   return arr;
 }
 
-export async function addToVectorRAG(text, { fileName = "user_feedback", id = null } = {}) {
+export function addToVectorRAG(text, options = {}) {
+  return withIndexLock(() => addToVectorRAGUnlocked(text, options));
+}
+
+async function addToVectorRAGUnlocked(text, { fileName = "user_feedback", id = null } = {}) {
   if (!text || !text.trim()) {
     return { success: false, error: "Leerer Text" };
   }
@@ -715,10 +747,7 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
     vectors.push(Array.from(embedding));
 
     // Persistieren
-    await Promise.all([
-      fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
-      fsPromises.writeFile(embeddingsPath, JSON.stringify({ vectors }, null, 2), "utf8")
-    ]);
+    await writeIndexFiles();
 
     // Cache-Zeiten aktualisieren
     const [metaStat, embStat] = await Promise.all([
@@ -750,7 +779,11 @@ export async function addToVectorRAG(text, { fileName = "user_feedback", id = nu
  * @param {object} options - { fileName }
  * @returns {Promise<{success:boolean, added:number, duplicates:number, failed:number, error?:string}>}
  */
-export async function addManyToVectorRAG(entries, { fileName = "user_feedback" } = {}) {
+export function addManyToVectorRAG(entries, options = {}) {
+  return withIndexLock(() => addManyToVectorRAGUnlocked(entries, options));
+}
+
+async function addManyToVectorRAGUnlocked(entries, { fileName = "user_feedback" } = {}) {
   const list = (entries || []).filter((e) => e && typeof e.text === "string" && e.text.trim());
   if (!list.length) return { success: true, added: 0, duplicates: 0, failed: 0 };
 
@@ -779,10 +812,7 @@ export async function addManyToVectorRAG(entries, { fileName = "user_feedback" }
     }
 
     if (added > 0) {
-      await Promise.all([
-        fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
-        fsPromises.writeFile(embeddingsPath, JSON.stringify({ dim: meta.dim, vectors }, null, 2), "utf8")
-      ]);
+      await writeIndexFiles();
       const [metaStat, embStat] = await Promise.all([
         fsPromises.stat(metaPath),
         fsPromises.stat(embeddingsPath)
@@ -804,7 +834,11 @@ export async function addManyToVectorRAG(entries, { fileName = "user_feedback" }
  * @param {string} id - Die ID des Eintrags
  * @returns {Promise<{success: boolean, error?: string}>}
  */
-export async function removeFromVectorRAG(id) {
+export function removeFromVectorRAG(id) {
+  return withIndexLock(() => removeFromVectorRAGUnlocked(id));
+}
+
+async function removeFromVectorRAGUnlocked(id) {
   if (!id) {
     return { success: false, error: "Keine ID angegeben" };
   }
@@ -823,10 +857,7 @@ export async function removeFromVectorRAG(id) {
     vectors.splice(index, 1);
 
     // Persistieren
-    await Promise.all([
-      fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8"),
-      fsPromises.writeFile(embeddingsPath, JSON.stringify({ vectors }, null, 2), "utf8")
-    ]);
+    await writeIndexFiles();
 
     // Cache-Zeiten aktualisieren
     const [metaStat, embStat] = await Promise.all([

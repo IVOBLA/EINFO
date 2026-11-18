@@ -10,7 +10,8 @@
 # Komponenten:
 #   Immer (Kernsystem, auch OHNE KI vollständig lauffähig):
 #     Node.js, nginx, LibreOffice, Puppeteer-Abhängigkeiten, Git, Server+Client,
-#     systemd-Dienst, PostgreSQL (Pflicht für das Modul "Kontakte"!)
+#     systemd-Dienste kanban-server + kanban-wms (Lagekarte),
+#     PostgreSQL (Pflicht für das Modul "Kontakte"!)
 #   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) +
 #              Einzugsgebiete (INSPIRE) -> Geo-Abfragen + Lagekarte-Layer
 #   --mit-ki:  NVIDIA-Treiber, Ollama, Modelle, RAG-Index, KI-Chatbot
@@ -291,9 +292,34 @@ NoNewPrivileges=yes
 [Install]
 WantedBy=multi-user.target
 EOF
+  # WMS-Dienst (volle Variante wms-board.mjs, Port WMS_PORT=8090). Die Lagekarte bindet
+  # Einsätze/Fahrzeuge über /api/wms ein; server.js leitet nur dorthin weiter.
+  # Die Lite-Variante beantwortet GetMap nicht und reicht für die Lagekarte NICHT.
+  cat > /etc/systemd/system/kanban-wms.service <<EOF
+[Unit]
+Description=ESAS/EINFO WMS (Einsätze/Fahrzeuge für die Lagekarte)
+After=network-online.target kanban-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${APP_USER}
+Group=${APP_USER}
+WorkingDirectory=${APP_DIR}/server
+EnvironmentFile=${APP_DIR}/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node ${APP_DIR}/server/wms-board.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
   systemctl daemon-reload
   systemctl enable --now kanban-server
-  ok "Dienst kanban-server aktiv (Port $APP_PORT)"
+  systemctl enable --now kanban-wms
+  ok "Dienste kanban-server (Port $APP_PORT) und kanban-wms (Port 8090) aktiv"
 
   # deploy.conf für spätere Updates
   if [[ ! -f "$APP_HOME/deploy.conf" ]]; then

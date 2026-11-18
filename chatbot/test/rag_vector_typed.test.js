@@ -44,4 +44,20 @@ describe("Vector-RAG mit Float32Array-Embeddings", () => {
     const res = await addToVectorRAG("Frage: x\nAntwort: y", { fileName: "verified_answers", id: "t_typed_c" });
     expect(res.success).toBe(true);
   });
+
+  it("serialisiert gleichzeitige Index-Updates (meta und embeddings bleiben konsistent)", async () => {
+    const { addToVectorRAG, addManyToVectorRAG } = await import("../server/rag/rag_vector.js");
+    await Promise.all([
+      addManyToVectorRAG([{ text: "P1", id: "t_par_1" }, { text: "P2", id: "t_par_2" }], { fileName: "web/p.md" }),
+      addToVectorRAG("P3", { fileName: "verified_answers", id: "t_par_3" }),
+      addManyToVectorRAG([{ text: "P4", id: "t_par_4" }], { fileName: "web/p.md" })
+    ]);
+    const meta = JSON.parse(fs.readFileSync(path.join(indexDir, "meta.json"), "utf8"));
+    const emb = JSON.parse(fs.readFileSync(path.join(indexDir, "embeddings.json"), "utf8"));
+    expect(meta.chunks.length).toBe(emb.vectors.length);
+    for (const id of ["t_par_1", "t_par_2", "t_par_3", "t_par_4"]) {
+      expect(meta.chunks.some((c) => c.id === id)).toBe(true);
+    }
+    expect(fs.readdirSync(indexDir).some((f) => f.endsWith(".tmp"))).toBe(false);
+  });
 });
