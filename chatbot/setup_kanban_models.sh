@@ -9,6 +9,12 @@ set -e
 PROJECT_DIR="/home/bfkdo/kanban/chatbot"
 MODELFILE_DIR="$PROJECT_DIR/modelfiles"
 
+# Basismodelle – passend zur Hardware wählbar (script/fullinstall.sh setzt sie je KI-Profil):
+#   SIM_BASE_MODEL  Basis für einfo-balanced (Simulation) und einfo-analysis (Lageanalyse)
+#   SUMMARY_MODEL   Zusammenfassungen der Lageanalyse
+SIM_BASE_MODEL="${SIM_BASE_MODEL:-qwen2.5:14b}"
+SUMMARY_MODEL="${SUMMARY_MODEL-llama3.1:8b}"   # leer = keins laden
+
 # Farben
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -68,8 +74,8 @@ echo -e "${GREEN}✅ $MODELFILE_DIR${NC}"
 echo ""
 echo -e "${YELLOW}[3/5] Erstelle einfo-balanced.Modelfile...${NC}"
 
-cat > "$MODELFILE_DIR/einfo-balanced.Modelfile" << 'EOF'
-FROM qwen2.5:14b
+cat > "$MODELFILE_DIR/einfo-balanced.Modelfile" << EOF
+FROM ${SIM_BASE_MODEL}
 
 # Parameter werden zur Laufzeit aus .env übernommen (LLM_TASK_*_NUM_GPU, etc.)
 # Keine PARAMETER-Zeilen nötig - diese würden ohnehin überschrieben
@@ -86,8 +92,8 @@ echo -e "${GREEN}✅ einfo-balanced.Modelfile erstellt${NC}"
 echo ""
 echo -e "${YELLOW}Erstelle einfo-analysis.Modelfile...${NC}"
 
-cat > "$MODELFILE_DIR/einfo-analysis.Modelfile" << 'EOF'
-FROM qwen2.5:14b
+cat > "$MODELFILE_DIR/einfo-analysis.Modelfile" << EOF
+FROM ${SIM_BASE_MODEL}
 
 # Optimiert für Situationsanalyse und strukturierte JSON-Ausgabe
 # Parameter werden zur Laufzeit aus .env übernommen (LLM_TASK_ANALYSIS_NUM_GPU, etc.)
@@ -112,23 +118,16 @@ echo "  - einfo-analysis.Modelfile (KI-Situationsanalyse)"
 echo ""
 echo -e "${YELLOW}[4/5] Lade Base-Modelle...${NC}"
 
-# llama3.1:8b
-if ollama list | grep -q "llama3.1:8b"; then
-    echo -e "${GREEN}  ✅ llama3.1:8b bereits vorhanden${NC}"
-else
-    echo "  Lade llama3.1:8b (~4.7 GB)..."
-    ollama pull llama3.1:8b
-    echo -e "${GREEN}  ✅ llama3.1:8b geladen${NC}"
-fi
-
-# qwen2.5:14b
-if ollama list | grep -q "qwen2.5:14b"; then
-    echo -e "${GREEN}  ✅ qwen2.5:14b bereits vorhanden${NC}"
-else
-    echo "  Lade qwen2.5:14b (~8.4 GB)..."
-    ollama pull qwen2.5:14b
-    echo -e "${GREEN}  ✅ qwen2.5:14b geladen${NC}"
-fi
+for model in "$SUMMARY_MODEL" "$SIM_BASE_MODEL"; do
+    [[ -n "$model" ]] || continue          # SUMMARY_MODEL leer = Profil ohne eigenes Zusammenfassungsmodell
+    if ollama list | awk 'NR>1 {print $1}' | grep -qx "$model"; then
+        echo -e "${GREEN}  ✅ $model bereits vorhanden${NC}"
+    else
+        echo "  Lade $model ..."
+        ollama pull "$model"
+        echo -e "${GREEN}  ✅ $model geladen${NC}"
+    fi
+done
 
 # ============================================================
 # 5. CUSTOM-MODELLE ERSTELLEN
@@ -197,7 +196,7 @@ echo -e "${GREEN}✅ INSTALLATION ABGESCHLOSSEN${NC}"
 echo "=================================================="
 echo ""
 echo "Installierte Modelle:"
-ollama list | grep -E "llama3.1:8b|qwen2.5:14b|einfo-balanced|einfo-analysis"
+ollama list | grep -E "${SIM_BASE_MODEL}|einfo-balanced|einfo-analysis${SUMMARY_MODEL:+|$SUMMARY_MODEL}"
 echo ""
 echo "Modelfiles in:"
 echo "  $MODELFILE_DIR/einfo-balanced.Modelfile  (Operations/Simulation)"
@@ -209,7 +208,8 @@ echo "=================================================="
 echo ""
 echo "  • einfo-balanced:  Operations, Simulation, Start-Tasks"
 echo "  • einfo-analysis:  KI-Situationsanalyse (strukturierte JSON-Ausgabe)"
-echo "  • llama3.1:8b:     Chat"
+echo "  • Basis:           ${SIM_BASE_MODEL}"
+[[ -n "$SUMMARY_MODEL" ]] && echo "  • ${SUMMARY_MODEL}: Zusammenfassungen der Lageanalyse"
 echo ""
 echo "=================================================="
 echo "NÄCHSTE SCHRITTE:"

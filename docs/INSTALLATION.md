@@ -13,14 +13,24 @@ wie das Skript aufgerufen wird und was **danach** zu tun ist.
 
 ### Hardware
 
-| | Ohne KI | Mit KI (Chat + Simulation) |
-|---|---|---|
-| CPU | 4 Kerne | 8+ Kerne |
-| RAM | 8 GB | **32 GB** (das Chat-Modell `gemma4:26b` braucht ~18 GB, teils im RAM) |
-| GPU | – | NVIDIA mit 8 GB VRAM (Referenz: RTX 4070) |
-| Festplatte | 30 GB | **120 GB** (Modelle ~35 GB, OSM/PostGIS ~10 GB, Backups) |
+Die KI ist **optional**. Das Kernsystem (Board, Protokoll, Aufgaben, Kontakte, Lagekarte) braucht weder GPU noch
+viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Hardware. Eine GPU ist nicht nötig.
 
-Referenzsystem: ASUS NUC 14 ROG (Core Ultra 9 185H, RTX 4070 8 GB, 32 GB RAM).
+| Einsatz | Mindestens | Profil | Chat-Modell / Simulation | Download |
+|---|---|---|---|---|
+| **Ohne KI** | 2 Kerne, 4 GB RAM (8 GB mit Geo-Import), 20 GB Platte (30 GB mit Geo) | – | – | – |
+| Referenz: NVIDIA ≥ 8 GB VRAM | 32 GB RAM, 100 GB Platte | `gpu` | `gemma4:26b` / `qwen2.5:14b` | ~40 GB |
+| NVIDIA mit wenig VRAM | 16 GB RAM, 60 GB Platte | `gpu-klein` | `gemma4:12b` / `qwen2.5:7b` | ~25 GB |
+| **Ohne GPU**, viel RAM | 32 GB RAM, 60 GB Platte | `cpu` | `gemma4:26b` / `qwen2.5:7b` | ~25 GB |
+| **Ohne GPU** | 16 GB RAM, 50 GB Platte | `cpu-klein` | `gemma4:e4b` / `qwen2.5:7b` | ~16 GB |
+| Nur zum Testen | 8 GB RAM, 40 GB Platte | `minimal` | `gemma4:e2b` / `qwen2.5:3b` | ~11 GB |
+
+* `gemma4:26b` ist ein MoE-Modell: Pro Wort rechnet nur ein kleiner Teil der Parameter. Deshalb ist es auch ohne GPU
+  noch nutzbar, braucht aber ~18 GB RAM.
+* Ohne GPU läuft die KI auf der CPU. Antworten dauern dann eher Minuten als Sekunden. Das Skript verlängert die
+  Zeitlimits automatisch (×3, 10–30 min). Die **Simulation** ist auf der CPU nur eingeschränkt übungstauglich, der
+  **Chat** funktioniert.
+* Referenzsystem: ASUS NUC 14 ROG (Core Ultra 9 185H, RTX 4070 8 GB, 32 GB RAM), Profil `gpu`.
 
 ### Software und Netz
 
@@ -92,24 +102,39 @@ Server ist im LAN unter `http://<server-ip>:4040` erreichbar. HTTPS lässt sich 
 | `--ohne-hydro` | Einzugsgebiete nicht laden |
 | `--pbf PFAD` | eigene OSM-Datei statt Download Kärnten (Geofabrik) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
-| `--chat-model NAME` | Chat-Modell (Standard `gemma4:26b`) |
+| `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
+| `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
+| `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
+| `--nur-modelle` | bestehende Installation: nur KI-Profil/Modelle neu wählen (Abschnitt 7) |
 | `--token TOKEN` | GitHub-Token als Option (besser über `GH_TOKEN`, siehe oben) |
 | `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
-| `-y` | keine Rückfragen (dann muss `--mit-ki` oder `--ohne-ki` angegeben sein) |
+| `-y` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
 ### 3.3 Ablauf und Dauer
 
-Das Skript fragt höchstens zweimal nach:
-1. **Passwort für den Benutzer `bfkdo`.** Unter diesem Benutzer laufen die Dienste, und mit ihm werden später
+Das Skript fragt nach:
+1. **KI ja/nein**, falls weder `--mit-ki` noch `--ohne-ki` angegeben ist.
+2. **KI-Profil:** Das Skript zeigt die erkannte Hardware (RAM, CPU, GPU, VRAM, freier Speicher) und die Profile mit
+   Empfehlung. Enter übernimmt die Empfehlung. Reicht der RAM für das gewählte Profil nicht oder fehlt für ein
+   GPU-Profil die GPU, warnt es und fragt nach.
+3. **Passwort für den Benutzer `bfkdo`.** Unter diesem Benutzer laufen die Dienste, und mit ihm werden später
    Updates eingespielt.
-2. **GitHub-Token**, falls weder `GH_TOKEN` noch `--token` gesetzt sind.
+4. **GitHub-Token**, falls weder `GH_TOKEN` noch `--token` gesetzt sind.
+
+Beispiele ohne Rückfragen:
+
+```bash
+sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --ohne-ki                         # Kernsystem
+sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --mit-ki                          # Profil nach Hardware
+sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
+```
 
 | Schritt | Dauer (ca.) |
 |---|---|
 | Systempakete, Node.js 22, nginx, PostgreSQL | 5–10 min |
 | Repository, `npm ci`, Client-Build | 5–10 min |
 | OSM-Import + Einzugsgebiete (mit Geo) | 10–20 min |
-| NVIDIA-Treiber, Ollama, Modelle (mit KI, ~35 GB Download) | 20–60 min |
+| NVIDIA-Treiber (nur mit NVIDIA-GPU), Ollama, Modelle (11–40 GB je Profil) | 15–60 min |
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten.
@@ -137,7 +162,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | WMS-Dienst `kanban-wms` (`wms-board.mjs`) | ✓ | ✓ | Port 8090, Einsätze und Fahrzeuge in der Lagekarte |
 | **PostgreSQL** (DB `einfo_osm`, User `einfo`) | ✓ | ✓ | **Pflicht für „Kontakte“** |
 | PostGIS, OSM-Import, Einzugsgebiete | mit `--mit-geo` | ✓ | |
-| NVIDIA-Treiber, Ollama, Modelle, RAG-Index | – | ✓ | |
+| Ollama, Modelle je KI-Profil, RAG-Index | – | ✓ | NVIDIA-Treiber nur, wenn eine NVIDIA-GPU erkannt wird |
 | `EINFO_AI_ENABLED` in `server/.env` | `0` | `1` | |
 
 ### Verzeichnisse und Dateien
@@ -174,9 +199,10 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 2. **Funktion prüfen** (Abschnitt 6).
 3. **Nur mit KI:**
    * Admin-Panel → **Chatbot starten**. Der Chatbot startet nach einem Neustart des Servers **nicht** von selbst.
-   * Admin-Panel → **LLM-Modelle**: Für Chat und Situationsfragen ist `gemma4:26b` eingetragen. „Num GPU“ **leer**
-     lassen, dann verteilt Ollama selbst auf GPU und RAM. Die Simulation bleibt auf `einfo-balanced`/`einfo-analysis`.
-     Änderungen landen in `task-config.local.json`, die nicht eingecheckt ist und deshalb Updates übersteht.
+   * Admin-Panel → **LLM-Modelle**: Dort stehen die Modelle des gewählten KI-Profils (Chat und Situationsfragen:
+     Chat-Modell; Simulation: `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer**
+     lassen, dann verteilt Ollama selbst auf GPU und RAM (ohne GPU: CPU). Änderungen landen in
+     `task-config.local.json`, die nicht eingecheckt ist und deshalb Updates übersteht.
 4. **Optional – Websuche im Chat** (Abschnitt 8.1).
 5. **Datensicherung einrichten** (Abschnitt 10).
 
@@ -203,8 +229,9 @@ psql -h 127.0.0.1 -U einfo -d einfo_osm -f /home/bfkdo/kanban/feldkirchen-adress
 Mit KI:
 
 ```bash
-nvidia-smi                      # GPU erkannt?
-ollama list                     # gemma4:26b, mxbai-embed-large, einfo-balanced, einfo-analysis
+nvidia-smi                      # nur mit NVIDIA-GPU: Treiber geladen?
+ollama list                     # Chat-Modell des Profils, mxbai-embed-large, einfo-balanced, einfo-analysis
+ollama ps                       # nach einer Chat-Frage: Spalte PROCESSOR zeigt GPU- bzw. CPU-Anteil
 systemctl status ollama --no-pager
 ```
 
@@ -213,14 +240,19 @@ Teilgebiet klicken.
 
 ---
 
-## 7. Betrieb ohne KI und KI nachrüsten
+## 7. KI optional: ohne KI betreiben, nachrüsten, Modell wechseln
 
-Mit `EINFO_AI_ENABLED=0` in `server/.env`:
+### Ohne KI
+
+Mit `EINFO_AI_ENABLED=0` in `server/.env` (Standard bei `--ohne-ki` und bei `-y` ohne KI-Option):
 * Chatbot und Worker lassen sich nicht starten. Das Admin-Panel meldet dann „KI-Funktionen sind deaktiviert“.
 * `/api/chatbot/available` liefert `ready:false`, und der Client blendet das KI-Panel (Lageanalyse, Fragen) aus.
 * Board, Protokoll, Aufgaben, Kontakte und Lagekarte (inkl. Einzugsgebiete, falls Geo installiert) laufen normal.
+* Es wird nichts KI-Bezogenes installiert: kein Ollama, keine Modelle, kein NVIDIA-Treiber.
 
-KI nachrüsten:
+KI vorübergehend abschalten: `EINFO_AI_ENABLED=0` setzen und `sudo systemctl restart kanban-server`.
+
+### KI nachrüsten
 
 ```bash
 cd /home/bfkdo/kanban && sudo bash script/fullinstall.sh --mit-ki
@@ -228,9 +260,22 @@ cd /home/bfkdo/kanban && sudo bash script/fullinstall.sh --mit-ki
 
 Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Zertifikat.
 
-KI vorübergehend abschalten: `EINFO_AI_ENABLED=0` setzen und `sudo systemctl restart kanban-server`.
+### Modell an die Hardware anpassen (z. B. neue GPU, mehr RAM, zu langsam)
 
----
+```bash
+cd /home/bfkdo/kanban
+sudo bash script/fullinstall.sh --nur-modelle                          # Profil neu wählen (mit Empfehlung)
+sudo bash script/fullinstall.sh --nur-modelle -y --ki-profil cpu       # direkt ein Profil
+sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das Chat-Modell tauschen
+```
+
+`--nur-modelle` lädt die Modelle des Profils, baut `einfo-balanced`/`einfo-analysis` auf dem neuen Basismodell neu,
+passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und `task-config.local.json` an (Modelle, GPU-Layer,
+Zeitlimits) und startet den Server neu. Danach den Chatbot im Admin-Panel neu starten. Nicht mehr benötigte Modelle
+entfernst du mit `ollama rm <name>`.
+
+Einzelne Modelle lassen sich auch im Admin-Panel unter **LLM-Modelle** pro Aufgabe einstellen. Das Modell muss dafür
+mit `ollama pull <name>` geladen sein.
 
 ## 8. Optionale Funktionen
 
@@ -343,7 +388,9 @@ Backups regelmäßig auf ein **anderes** Gerät kopieren.
 |---|---|
 | `Kein Zugriff auf … (Branch main)` | Token fehlt, abgelaufen oder ohne Zugriff auf `IVOBLA/EINFO` (Abschnitt 1) |
 | Zertifikat konnte nicht erstellt werden | DNS zeigt nicht auf den Server, oder Port 80 ist von außen nicht erreichbar. Danach: `sudo certbot certonly --nginx -d <domain>` und `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` |
-| KI sehr langsam, `nvidia-smi` fehlt | Treiber nicht geladen: neu starten, Secure Boot prüfen |
+| KI sehr langsam, `nvidia-smi` fehlt (mit NVIDIA-GPU) | Treiber nicht geladen: neu starten, Secure Boot prüfen |
+| KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
+| Ollama bricht ab / „out of memory“ | Profil zu groß für den RAM: kleineres Profil wählen (Abschnitt 7) |
 | Chat antwortet nicht / Zeitüberschreitung | Admin-Panel: Chatbot starten; `ollama list` prüfen; das erste Laden von `gemma4:26b` dauert bis zu 1 min |
 | Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |

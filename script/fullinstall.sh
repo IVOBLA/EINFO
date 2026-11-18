@@ -41,8 +41,14 @@ WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
 PBF_PATH=""
 PBF_URL="https://download.geofabrik.de/europe/austria/kaernten-latest.osm.pbf"
-CHAT_MODEL="gemma4:26b"
+# KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
+# --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
+KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
+CHAT_MODEL=""
+SIM_MODEL=""
+SUMMARY_MODEL=""
 EMBED_MODEL="mxbai-embed-large"
+ONLY_MODELS=false               # --nur-modelle: nur KI-Profil/Modelle neu wählen
 ASSUME_YES=false
 DB_NAME="einfo_osm"
 DB_USER="einfo"
@@ -65,7 +71,11 @@ Optionen:
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --repo URL / --branch B  Quelle des Repositorys
   --token TOKEN            GitHub-Token für das private Repository (besser: Umgebung GH_TOKEN)
-  --chat-model NAME        Ollama-Modell für den Chat (Standard: ${CHAT_MODEL})
+  --ki-profil NAME         auto (Standard) | gpu | gpu-klein | cpu | cpu-klein | minimal
+                           auto = nach erkannter Hardware; ohne Angabe wird interaktiv gefragt
+  --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b)
+  --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
+  --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
   -y | --yes               keine Rückfragen
 EOF
 }
@@ -83,6 +93,9 @@ while [[ $# -gt 0 ]]; do
     --token)       GH_TOKEN="$2"; shift 2 ;;
     --branch)      BRANCH="$2"; shift 2 ;;
     --chat-model)  CHAT_MODEL="$2"; shift 2 ;;
+    --sim-model)   SIM_MODEL="$2"; shift 2 ;;
+    --ki-profil)   KI_PROFIL="$2"; shift 2 ;;
+    --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             die "Unbekannte Option: $1 (siehe --help)" ;;
@@ -97,9 +110,109 @@ ask_yes_no() {  # $1=Frage -> 0=ja 1=nein
   local a; read -r -p "$1 [j/n] " a; [[ "$a" =~ ^[jJyY] ]]
 }
 
+# ------------------------------------------------------ Hardware & KI-Profil --
+detect_hardware() {
+  RAM_GB="$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)"
+  CPU_CORES="$(nproc)"
+  DISK_FREE_GB="$(df -BG --output=avail /home 2>/dev/null | tail -1 | tr -dc '0-9')"
+  GPU_NAME=""; VRAM_GB=0; VRAM_KNOWN=false
+  if command -v lspci >/dev/null; then
+    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i nvidia | head -1 | sed -E 's/^[^:]+: //')"
+  fi
+  if [[ -n "$GPU_NAME" ]] && command -v nvidia-smi >/dev/null \
+     && nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits >/dev/null 2>&1; then
+    VRAM_GB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | awk '{printf "%d", $1/1024 + 0.5}')"
+    VRAM_KNOWN=true
+  fi
+}
+
+# Empfehlung: NVIDIA mit >= 8 GB VRAM und >= 32 GB RAM -> gpu (Referenz: NUC, RTX 4070 8 GB)
+recommend_profile() {
+  if [[ -n "$GPU_NAME" ]]; then
+    if { ! $VRAM_KNOWN || [[ $VRAM_GB -ge 8 ]]; } && [[ $RAM_GB -ge 30 ]]; then echo gpu; else echo gpu-klein; fi
+  elif [[ $RAM_GB -ge 30 ]]; then echo cpu
+  elif [[ $RAM_GB -ge 15 ]]; then echo cpu-klein
+  else echo minimal; fi
+}
+
+# Setzt CHAT/SIM/SUMMARY-Modell, Mindest-RAM, Download-Größe und Ollama-Parallelität je Profil.
+# Gemma 4 26B ist ein MoE-Modell (nur ~4B Parameter je Token aktiv) und läuft deshalb auch
+# ohne GPU noch brauchbar, braucht aber ~18 GB RAM.
+ki_profile_models() {
+  case "$1" in
+    gpu)       P_CHAT="gemma4:26b"; P_SIM="qwen2.5:14b"; P_SUMMARY="llama3.1:8b"; P_MIN_RAM=30; P_DL=40; P_LOADED=2
+               P_DESC="NVIDIA ≥ 8 GB VRAM, ≥ 32 GB RAM (Referenz-NUC)" ;;
+    gpu-klein) P_CHAT="gemma4:12b"; P_SIM="qwen2.5:7b";  P_SUMMARY="llama3.1:8b"; P_MIN_RAM=15; P_DL=25; P_LOADED=1
+               P_DESC="NVIDIA mit wenig VRAM oder 16–31 GB RAM" ;;
+    cpu)       P_CHAT="gemma4:26b"; P_SIM="qwen2.5:7b";  P_SUMMARY="";            P_MIN_RAM=30; P_DL=25; P_LOADED=1
+               P_DESC="ohne GPU, ≥ 32 GB RAM (langsamer, Antworten 1–3 min)" ;;
+    cpu-klein) P_CHAT="gemma4:e4b"; P_SIM="qwen2.5:7b";  P_SUMMARY="";            P_MIN_RAM=15; P_DL=16; P_LOADED=1
+               P_DESC="ohne GPU, 16–31 GB RAM (einfachere Antworten, langsam)" ;;
+    minimal)   P_CHAT="gemma4:e2b"; P_SIM="qwen2.5:3b";  P_SUMMARY="";            P_MIN_RAM=8;  P_DL=11; P_LOADED=1
+               P_DESC="< 16 GB RAM – nur zum Testen, Simulation unzuverlässig" ;;
+    *) return 1 ;;
+  esac
+}
+
+choose_ki_profile() {
+  detect_hardware
+  local rec; rec="$(recommend_profile)"
+  echo ""
+  info "Erkannte Hardware: ${RAM_GB} GB RAM, ${CPU_CORES} CPU-Kerne, ${DISK_FREE_GB:-?} GB frei unter /home"
+  if [[ -n "$GPU_NAME" ]]; then
+    info "GPU: $GPU_NAME ($($VRAM_KNOWN && echo "${VRAM_GB} GB VRAM" || echo "VRAM unbekannt – Treiber noch nicht geladen"))"
+  else
+    info "GPU: keine NVIDIA-GPU – KI läuft auf der CPU"
+  fi
+  if [[ "$KI_PROFIL" == "auto" ]]; then
+    if $ASSUME_YES; then
+      KI_PROFIL="$rec"
+    else
+      echo ""
+      echo "  KI-Profile (Chat-Modell / Simulation, Mindest-RAM, Download):"
+      local p
+      for p in gpu gpu-klein cpu cpu-klein minimal; do
+        ki_profile_models "$p"
+        printf "   %-10s %-12s / %-12s  ≥%2s GB RAM  ~%2s GB  %s%s\n" "$p" "$P_CHAT" "$P_SIM" "$P_MIN_RAM" "$P_DL" "$P_DESC" \
+          "$([[ $p == "$rec" ]] && echo '  <- empfohlen')"
+      done
+      local a; read -r -p "Profil wählen [${rec}]: " a
+      KI_PROFIL="${a:-$rec}"
+    fi
+  fi
+  ki_profile_models "$KI_PROFIL" || die "Unbekanntes KI-Profil: $KI_PROFIL (gpu | gpu-klein | cpu | cpu-klein | minimal)"
+  CHAT_MODEL="${CHAT_MODEL:-$P_CHAT}"
+  SIM_MODEL="${SIM_MODEL:-$P_SIM}"
+  SUMMARY_MODEL="$P_SUMMARY"
+  OLLAMA_LOADED="$P_LOADED"
+  if [[ "$KI_PROFIL" == gpu* && -z "$GPU_NAME" ]]; then
+    warn "Profil $KI_PROFIL gewählt, aber keine NVIDIA-GPU erkannt – die Modelle laufen auf der CPU und sind dafür zu groß/langsam."
+    $ASSUME_YES || ask_yes_no "Trotzdem fortfahren?" || die "Abgebrochen – für Geräte ohne GPU: --ki-profil cpu oder cpu-klein."
+  fi
+  if [[ $RAM_GB -lt $P_MIN_RAM ]]; then
+    warn "Profil $KI_PROFIL braucht ≥ ${P_MIN_RAM} GB RAM, vorhanden: ${RAM_GB} GB – Modelle können abstürzen oder sehr langsam sein."
+    $ASSUME_YES || ask_yes_no "Trotzdem fortfahren?" || die "Abgebrochen – kleineres Profil wählen (--ki-profil)."
+  fi
+  if [[ -n "${DISK_FREE_GB:-}" && $DISK_FREE_GB -lt $((P_DL + 10)) ]]; then
+    warn "Wenig Speicherplatz: ~${P_DL} GB Modelle + Reserve, frei: ${DISK_FREE_GB} GB"
+  fi
+  ok "KI-Profil: $KI_PROFIL  (Chat: $CHAT_MODEL, Simulation/Analyse: $SIM_MODEL)"
+}
+
 if [[ -z "$WITH_AI" ]]; then
-  if $ASSUME_YES; then die "Mit -y muss --mit-ki oder --ohne-ki angegeben werden."; fi
-  if ask_yes_no "KI-Komponenten (Ollama, Modelle, Chatbot, Simulation) installieren?"; then WITH_AI=1; else WITH_AI=0; fi
+  if $ASSUME_YES; then
+    # KI ist optional: ohne ausdrückliche Wahl wird das Kernsystem ohne KI installiert
+    WITH_AI=0
+    info "Keine KI-Option angegeben – Installation OHNE KI (nachrüsten: --mit-ki oder --nur-modelle)."
+  else
+    detect_hardware
+    hint="$( [[ $RAM_GB -lt 15 ]] && echo " (bei ${RAM_GB} GB RAM nicht empfohlen)" )"
+    if ask_yes_no "KI-Komponenten (Chatbot, Simulation, Lageanalyse) installieren?${hint}"; then WITH_AI=1; else WITH_AI=0; fi
+  fi
+fi
+if [[ "$WITH_AI" == 1 ]]; then
+  command -v lspci >/dev/null || { apt-get update -q && apt-get install -y -q pciutils; }
+  choose_ki_profile
 fi
 if [[ -z "$WITH_GEO" ]]; then
   if [[ "$WITH_AI" == 1 ]]; then WITH_GEO=1
@@ -291,7 +404,7 @@ setup_ai() {
       NEED_REBOOT=true
     fi
   else
-    warn "Keine NVIDIA-GPU erkannt – KI läuft auf CPU (sehr langsam)"
+    info "Keine NVIDIA-GPU – Ollama läuft auf der CPU (Profil $KI_PROFIL)"
   fi
 
   if ! command -v ollama >/dev/null; then
@@ -303,18 +416,21 @@ setup_ai() {
   cat > /etc/systemd/system/ollama.service.d/einfo.conf <<EOF
 [Service]
 Environment=OLLAMA_HOST=127.0.0.1:11434
-Environment=OLLAMA_MAX_LOADED_MODELS=2
+Environment=OLLAMA_MAX_LOADED_MODELS=${OLLAMA_LOADED}
+Environment=OLLAMA_NUM_PARALLEL=1
 Environment=OLLAMA_KEEP_ALIVE=30m
 EOF
   systemctl daemon-reload
   systemctl enable --now ollama
+  systemctl restart ollama          # neue Profil-Einstellungen übernehmen
   sleep 3
 
-  info "Modelle laden (mehrere GB) ..."
+  info "Modelle laden (Profil $KI_PROFIL, ca. ${P_DL} GB) ..."
   ollama pull "$EMBED_MODEL"
   ollama pull "$CHAT_MODEL"
-  # Simulationsmodelle (einfo-balanced / einfo-analysis auf Basis qwen2.5:14b)
-  bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
+  # Simulationsmodelle einfo-balanced / einfo-analysis auf Basis des Profil-Modells
+  SIM_BASE_MODEL="$SIM_MODEL" SUMMARY_MODEL="$SUMMARY_MODEL" \
+    bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
 
   # Gewähltes Chat-Modell in der Task-Konfiguration eintragen (Chat + Situationsfragen;
   # die Simulation bleibt unverändert). numGpu null = Ollama verteilt selbst.
@@ -326,12 +442,23 @@ EOF
   [[ -f "$tlocal" ]] && tbase="$tlocal"
   if [[ -f "$tbase" ]]; then
     local tmp; tmp="$(mktemp)"
-    jq --arg m "$CHAT_MODEL" '
+    # gpu: feste GPU-Layer der Referenz-Hardware beibehalten. Alle anderen Profile:
+    #   numGpu null (Ollama verteilt selbst), auf der CPU längere Zeitlimits (x3, 10–30 min).
+    # Zusammenfassungen: eigenes Modell nur im Profil gpu, sonst das Chat-Modell (bereits geladen)
+    jq --arg m "$CHAT_MODEL" --arg p "$KI_PROFIL" --arg s "${SUMMARY_MODEL:-$CHAT_MODEL}" '
       .tasks.chat = ((.tasks.chat // {}) + {model:$m, numGpu:null})
       | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m, numGpu:null})
+      | .tasks.summarization = ((.tasks.summarization // {}) + {model:$s})
+      | if $p == "gpu" then . else
+          .tasks |= with_entries(.value.numGpu = null)
+        end
+      | if ($p | startswith("cpu")) or $p == "minimal" then
+          .tasks |= with_entries(.value.timeout = ([([((.value.timeout // 120000) * 3), 600000] | max), 1800000] | min))
+        else . end
+      | .kiProfil = $p
     ' "$tbase" > "$tmp" && mv "$tmp" "$tlocal"
     chown "$APP_USER:$APP_USER" "$tlocal"
-    ok "Chat-Modell $CHAT_MODEL in task-config.local.json eingetragen"
+    ok "task-config.local.json: Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
   fi
 
   info "RAG-Index aufbauen ..."
@@ -475,6 +602,15 @@ NEED_REBOOT=false
 DB_PASS=""
 GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
+if $ONLY_MODELS; then
+  [[ -d "$APP_DIR/.git" ]] || die "--nur-modelle braucht eine bestehende Installation in $APP_DIR"
+  set_env EINFO_AI_ENABLED 1
+  setup_ai
+  chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+  systemctl restart kanban-server
+  ok "KI-Modelle auf Profil $KI_PROFIL umgestellt. Chatbot im Admin-Panel neu starten."
+  exit 0
+fi
 install_base
 install_node
 setup_app
@@ -488,10 +624,14 @@ setup_web
 
 echo ""
 ok "Installation abgeschlossen."
-echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert (Chatbot im Admin-Panel starten)" || echo "deaktiviert (EINFO_AI_ENABLED=0)")"
+echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert, Profil $KI_PROFIL (Chat: $CHAT_MODEL, Simulation: $SIM_MODEL) – Chatbot im Admin-Panel starten" || echo "nicht installiert (EINFO_AI_ENABLED=0) – nachrüsten: --mit-ki")"
 echo "  Geo/PostGIS:   $GEO_STATUS"
 echo "  Einzugsgebiete: $HYDRO_STATUS"
-echo "  Ersteinrichtung: https://${DOMAIN:-<server>}/user-firststart"
+if [[ -n "$DOMAIN" ]]; then
+  echo "  Ersteinrichtung: https://${DOMAIN}/user-firststart"
+else
+  echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
+fi
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
 echo "  Aufräumen:       ein temporärer Checkout (z. B. /tmp/einfo) enthält den Token -> rm -rf /tmp/einfo"
