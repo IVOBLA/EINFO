@@ -830,6 +830,13 @@ export function extractWaterCandidates(query) {
     if (multi) add(multi[1]);
     add(bare[1]);
   }
+  // Kleingeschrieben mit Verb dazwischen: "welches einzugsgebiet hat die tiebel?"
+  // -> jedes "Artikel + Wort" ist ein Kandidat (wird gegen OSM geprüft)
+  const anyLower = /\b(?:von der|von dem|der|die|des|dem|den|vom|von)\s+([a-zäöüß][\wäöüß\-]+)/gi;
+  let lm;
+  while ((lm = anyLower.exec(query))) {
+    if (!STOP.has(lm[1].toLowerCase())) add(lm[1]);
+  }
   return out.slice(0, 4);
 }
 

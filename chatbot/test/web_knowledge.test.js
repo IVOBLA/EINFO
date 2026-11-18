@@ -57,5 +57,7 @@ describe("extractWaterCandidates", () => {
     expect(extractWaterCandidates("Wie groß ist das Einzugsgebiet hier?")).toEqual([]);
     expect(extractWaterCandidates("einzugsgebiet von der tiebel")).toEqual(["tiebel"]);
     expect(extractWaterCandidates("Einzugsgebiet Glan Kanal")).toEqual(["Glan Kanal", "Glan"]);
+    expect(extractWaterCandidates("welches einzugsgebiet hat die tiebel?")).toContain("tiebel");
+    expect(extractWaterCandidates("welche oberlieger hat die tiebel?")).toContain("tiebel");
   });
 });

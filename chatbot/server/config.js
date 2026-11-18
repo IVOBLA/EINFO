@@ -15,6 +15,10 @@ const supportedModelKeys = new Set(["fast", "balanced"]);
 // Task-Config Persistenz (JSON-Datei als einzige Quelle)
 // ============================================================
 const TASK_CONFIG_PATH = path.join(__dirname, "data", "task-config.json");
+// Lokale Überschreibung (NICHT im Git, über "data/" in .gitignore ausgeschlossen):
+// Änderungen aus dem Admin-Panel und von script/fullinstall.sh landen hier und überleben
+// damit deploy.sh (git stash/pull setzt nur die eingecheckte Datei zurück).
+const TASK_CONFIG_LOCAL_PATH = path.join(__dirname, "data", "task-config.local.json");
 
 const DEFAULT_GEO_CONFIG = {
   bboxFilterEnabled: true,
@@ -318,10 +322,11 @@ const DEFAULT_TASK_CONFIG = {
  */
 function loadTaskConfigFromFile() {
   try {
-    if (fs.existsSync(TASK_CONFIG_PATH)) {
-      const data = fs.readFileSync(TASK_CONFIG_PATH, "utf8");
+    const sourcePath = fs.existsSync(TASK_CONFIG_LOCAL_PATH) ? TASK_CONFIG_LOCAL_PATH : TASK_CONFIG_PATH;
+    if (fs.existsSync(sourcePath)) {
+      const data = fs.readFileSync(sourcePath, "utf8");
       const parsed = JSON.parse(data);
-      console.log("[CONFIG] Task-Konfiguration aus task-config.json geladen");
+      console.log(`[CONFIG] Task-Konfiguration aus ${path.basename(sourcePath)} geladen`);
       const mergedTasks = {};
       const mergedEntries = { ...DEFAULT_TASK_CONFIG.tasks, ...(parsed.tasks || {}) };
 
@@ -353,12 +358,12 @@ function loadTaskConfigFromFile() {
  */
 function saveTaskConfigToFile(taskConfig) {
   try {
-    const dir = path.dirname(TASK_CONFIG_PATH);
+    const dir = path.dirname(TASK_CONFIG_LOCAL_PATH);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(TASK_CONFIG_PATH, JSON.stringify(taskConfig, null, 2), "utf8");
-    console.log("[CONFIG] Task-Konfiguration in task-config.json gespeichert");
+    fs.writeFileSync(TASK_CONFIG_LOCAL_PATH, JSON.stringify(taskConfig, null, 2), "utf8");
+    console.log("[CONFIG] Task-Konfiguration in task-config.local.json gespeichert");
     return true;
   } catch (err) {
     console.error("[CONFIG] Fehler beim Speichern von task-config.json:", err.message);

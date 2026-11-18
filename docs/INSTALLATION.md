@@ -52,7 +52,9 @@ KI nachrüsten: `sudo bash script/fullinstall.sh --mit-ki` erneut ausführen.
 
 1. `https://<domain>/user-firststart`: Master-Passwort und Admin anlegen.
 2. KI: Admin-Panel → Chatbot starten. Der Chatbot startet **nicht** automatisch nach einem Neustart.
-3. KI-Modelle: Admin-Panel → LLM-Modelle. Für Chat und Situationsfragen `gemma4:26b`, „Num GPU“ **leer** lassen (Ollama verteilt dann selbst auf GPU/RAM). Die Simulation bleibt auf `einfo-balanced`/`einfo-analysis`. Eine bestehende `task-config.json` überschreibt die neuen Standardwerte.
+3. KI-Modelle: Admin-Panel → LLM-Modelle. Für Chat und Situationsfragen `gemma4:26b`, „Num GPU“ **leer** lassen (Ollama verteilt dann selbst auf GPU/RAM). Die Simulation bleibt auf `einfo-balanced`/`einfo-analysis`. Einstellungen aus dem Admin-Panel und `--chat-model` werden in `chatbot/server/data/task-config.local.json`
+   gespeichert. Die Datei ist nicht eingecheckt und übersteht deshalb `deploy.sh`. Ist sie vorhanden, hat sie Vorrang vor der
+   eingecheckten `task-config.json`.
 
 ## 3. Websuche im Chat (optional, nur Chat, nie Simulation)
 

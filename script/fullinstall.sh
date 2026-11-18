@@ -267,15 +267,20 @@ EOF
 
   # Gewähltes Chat-Modell in der Task-Konfiguration eintragen (Chat + Situationsfragen;
   # die Simulation bleibt unverändert). numGpu null = Ollama verteilt selbst.
-  local tcfg="$APP_DIR/chatbot/server/data/task-config.json"
-  if [[ -f "$tcfg" ]]; then
+  # Ziel ist die LOKALE, nicht eingecheckte task-config.local.json -> überlebt deploy.sh
+  # (die eingecheckte task-config.json würde beim git pull zurückgesetzt).
+  local tdir="$APP_DIR/chatbot/server/data"
+  local tlocal="$tdir/task-config.local.json"
+  local tbase="$tdir/task-config.json"
+  [[ -f "$tlocal" ]] && tbase="$tlocal"
+  if [[ -f "$tbase" ]]; then
     local tmp; tmp="$(mktemp)"
     jq --arg m "$CHAT_MODEL" '
       .tasks.chat = ((.tasks.chat // {}) + {model:$m, numGpu:null})
       | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m, numGpu:null})
-    ' "$tcfg" > "$tmp" && mv "$tmp" "$tcfg"
-    chown "$APP_USER:$APP_USER" "$tcfg"
-    ok "Chat-Modell $CHAT_MODEL in task-config.json eingetragen"
+    ' "$tbase" > "$tmp" && mv "$tmp" "$tlocal"
+    chown "$APP_USER:$APP_USER" "$tlocal"
+    ok "Chat-Modell $CHAT_MODEL in task-config.local.json eingetragen"
   fi
 
   info "RAG-Index aufbauen ..."
