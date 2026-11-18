@@ -73,22 +73,27 @@ sudo reboot                                        # falls ein neuer Kernel inst
 ### 3.1 Installationsskript holen
 
 ```bash
-read -r -s -p "GitHub-Token: " GH_TOKEN; echo     # Token einfügen, Eingabe bleibt unsichtbar
-git clone "https://x-access-token:${GH_TOKEN}@github.com/IVOBLA/EINFO.git" /tmp/einfo
+read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN     # Eingabe bleibt unsichtbar
+printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone \
+  https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
 ```
+
+Git holt den Token über `GIT_ASKPASS` aus der Umgebungsvariable. So steht er weder in der Prozessliste (`ps`) noch in
+`/tmp/einfo/.git/config`.
 
 ### 3.2 Skript starten
 
 **Mit KI** (Chatbot, Simulation, Lageanalyse, Geo-Daten, Einzugsgebiete):
 
 ```bash
-sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
 ```
 
 **Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte):
 
 ```bash
-sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
 ```
 
 Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, und der
@@ -106,7 +111,7 @@ Server ist im LAN unter `http://<server-ip>:4040` erreichbar. HTTPS lässt sich 
 | `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
 | `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
 | `--nur-modelle` | bestehende Installation: nur KI-Profil/Modelle neu wählen (Abschnitt 7) |
-| `--token TOKEN` | GitHub-Token als Option (besser über `GH_TOKEN`, siehe oben) |
+| `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `GH_TOKEN` (siehe oben). |
 | `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
 | `-y` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
@@ -124,9 +129,9 @@ Das Skript fragt nach:
 Beispiele ohne Rückfragen:
 
 ```bash
-sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --ohne-ki                         # Kernsystem
-sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --mit-ki                          # Profil nach Hardware
-sudo GH_TOKEN="$GH_TOKEN" bash /tmp/einfo/script/fullinstall.sh -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --ohne-ki                         # Kernsystem
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki                          # Profil nach Hardware
+sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
 ```
 
 | Schritt | Dauer (ca.) |
@@ -143,7 +148,7 @@ Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand v
 
 ```bash
 sudo reboot                      # nur nötig, wenn das Skript es meldet (NVIDIA-Treiber)
-rm -rf /tmp/einfo                # enthält den Token in .git/config
+rm -rf /tmp/einfo /tmp/askpass
 unset GH_TOKEN
 ```
 

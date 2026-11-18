@@ -5,8 +5,8 @@
 # Anleitung: docs/INSTALLATION.md (leeres Ubuntu Server 24.04 LTS)
 #
 # Aufruf (als root, Repository ist privat -> GitHub-Token über GH_TOKEN):
-#   sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
-#   sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
+#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
+#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
 #   Ohne --mit-ki/--ohne-ki wird interaktiv gefragt.
 #
 # Komponenten:
@@ -30,7 +30,7 @@ APP_HOME="/home/${APP_USER}"
 APP_DIR="${APP_HOME}/kanban"
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
 # Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
-# Übergabe per Umgebung (empfohlen, nicht in der Shell-History): sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh ...
+# Übergabe per Umgebung (nicht in Shell-History/Prozessliste): sudo --preserve-env=GH_TOKEN bash fullinstall.sh ...
 GH_TOKEN="${GH_TOKEN:-}"
 BRANCH="main"
 DOMAIN=""
@@ -259,16 +259,35 @@ auth_repo_url() {
   fi
 }
 
+# Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben:
+# GIT_ASKPASS liest ihn aus GIT_CRED_PASS. $1 = Benutzer, unter dem git läuft.
+git_as_with_token() {
+  local run_user="$1"; shift
+  local dir rc=0
+  dir="$(mktemp -d)"
+  cat > "$dir/askpass" <<'ASKPASS'
+#!/bin/sh
+case "$1" in *[Uu]sername*) printf '%s\n' "x-access-token" ;; *) printf '%s\n' "$GIT_CRED_PASS" ;; esac
+ASKPASS
+  chmod 700 "$dir" "$dir/askpass"
+  chown -R "$run_user" "$dir"
+  GIT_ASKPASS="$dir/askpass" GIT_CRED_PASS="$GH_TOKEN" GIT_TERMINAL_PROMPT=0 \
+    sudo --preserve-env=GIT_ASKPASS,GIT_CRED_PASS,GIT_TERMINAL_PROMPT -u "$run_user" -H \
+    git -c credential.helper= "$@" || rc=$?
+  rm -rf "$dir"
+  return $rc
+}
+
 ensure_repo_access() {
   # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
-  if GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$(auth_repo_url)" "$BRANCH" >/dev/null 2>&1; then
+  if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
     return
   fi
   if [[ -z "$GH_TOKEN" ]] && ! $ASSUME_YES; then
     warn "Repository nicht ohne Zugangsdaten erreichbar (privat)."
     read -r -s -p "GitHub-Token (Eingabe unsichtbar): " GH_TOKEN; echo
   fi
-  GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$(auth_repo_url)" "$BRANCH" >/dev/null 2>&1 \
+  git_as_with_token root ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
     || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH). Token/Branch prüfen (siehe docs/INSTALLATION.md, Abschnitt 1)."
 }
 
@@ -295,9 +314,8 @@ setup_app() {
   if [[ ! -d "$APP_DIR/.git" ]]; then
     ensure_repo_access
     info "Repository klonen ($BRANCH) ..."
-    as_app "GIT_TERMINAL_PROMPT=0 git clone --branch '$BRANCH' '$(auth_repo_url)' '$APP_DIR'"
-    # Token nicht in .git/config liegen lassen – deploy.sh setzt ihn aus deploy.conf (chmod 600)
-    as_app "git -C '$APP_DIR' remote set-url origin '$REPO_URL'"
+    # URL ohne Token -> .git/config bleibt frei; Token nur in deploy.conf (chmod 600)
+    git_as_with_token "$APP_USER" clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
   else
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
@@ -526,10 +544,17 @@ EOF
 
   # deploy.conf für spätere Updates
   if [[ ! -f "$APP_HOME/deploy.conf" ]]; then
-    sed -e "s|^GIT_REPO_URL=.*|GIT_REPO_URL=\"$(auth_repo_url)\"|" \
-        -e "s|^GIT_BRANCH=.*|GIT_BRANCH=\"$BRANCH\"|" \
-        -e "s|^PORT=.*|PORT=\"$APP_PORT\"|" \
-        "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf"
+    # Nur Bash-Builtins (kein sed): der Token taucht in keinen Prozessargumenten auf
+    local line
+    ( umask 077
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$(auth_repo_url)" ;;
+          GIT_BRANCH=*)   printf 'GIT_BRANCH="%s"\n' "$BRANCH" ;;
+          PORT=*)         printf 'PORT="%s"\n' "$APP_PORT" ;;
+          *)              printf '%s\n' "$line" ;;
+        esac
+      done < "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf" )
     chown "$APP_USER:$APP_USER" "$APP_HOME/deploy.conf"; chmod 600 "$APP_HOME/deploy.conf"
   fi
 }
@@ -641,7 +666,7 @@ else
 fi
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
-echo "  Aufräumen:       ein temporärer Checkout (z. B. /tmp/einfo) enthält den Token -> rm -rf /tmp/einfo"
+echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0
