@@ -11,8 +11,8 @@
 #                            ohne OSM-Rohdaten und ohne PostGIS-Systemtabelle
 # OSM-Daten und Einzugsgebiete sind nicht enthalten (jederzeit neu ladbar).
 #
-# Bricht mit Exit-Code != 0 ab, wenn ein Teil fehlschlägt. Unvollständige Dateien
-# werden gelöscht (erst in *.part schreiben, bei Erfolg umbenennen).
+# Bricht mit Exit-Code != 0 ab, wenn ein Teil fehlschlägt. Beide Dateien entstehen
+# zuerst als *.part und werden erst umbenannt, wenn beide Teile erfolgreich waren.
 # Cron-Beispiel (täglich 02:15, 14 Tage aufbewahren):
 #   15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1
 #===============================================================================
@@ -45,8 +45,6 @@ for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowled
 done
 [[ ${#paths[@]} -gt 0 ]] || { echo "FEHLER: nichts zu sichern unter $APP_DIR" >&2; exit 1; }
 tar -czf "$DATA_FILE.part" "${paths[@]}"
-mv "$DATA_FILE.part" "$DATA_FILE"
-echo "OK  $DATA_FILE"
 
 # 2) Datenbank – pg_dump schreibt selbst in die Datei, sein Exit-Code zählt
 [[ -r "$PASS_FILE" ]] || { echo "FEHLER: DB-Passwort nicht lesbar: $PASS_FILE" >&2; exit 1; }
@@ -54,7 +52,12 @@ PGPASSWORD="$(cat "$PASS_FILE")" pg_dump -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAM
   -n public -n einfo_local -T 'public.planet_osm_*' -T public.spatial_ref_sys \
   -Fc -f "$DB_FILE.part"
 pg_restore -l "$DB_FILE.part" >/dev/null      # Datei lesbar/vollständig?
+
+# Beide Teile erst veröffentlichen, wenn BEIDE erfolgreich waren – sonst entstünde ein
+# halbes Paar, das bei einer Wiederherstellung mit einer älteren Sicherung gemischt wird.
+mv "$DATA_FILE.part" "$DATA_FILE"
 mv "$DB_FILE.part" "$DB_FILE"
+echo "OK  $DATA_FILE"
 echo "OK  $DB_FILE"
 
 # 3) Alte Sicherungen entfernen

@@ -403,6 +403,13 @@ EOF
 # ------------------------------------------------- 8. nginx + Firewall --
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
+  local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
+  if [[ -z "$DOMAIN" && -f "$nginx_conf" ]]; then
+    # Erneuter Lauf (z. B. KI nachrüsten) auf einer HTTPS-Installation: nginx-Proxy besteht
+    # bereits -> Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
+    ok "nginx bereits eingerichtet ($nginx_conf) – keine Änderung an Firewall/SSL"
+    return
+  fi
   if [[ -z "$DOMAIN" ]]; then
     # Ohne Domain kein nginx-Proxy: Server direkt im LAN über Port $APP_PORT erreichbar machen
     ufw allow "${APP_PORT}/tcp" >/dev/null

@@ -224,6 +224,8 @@ KI nachrüsten:
 cd /home/bfkdo/kanban && sudo bash script/fullinstall.sh --mit-ki
 ```
 
+Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Zertifikat.
+
 KI vorübergehend abschalten: `EINFO_AI_ENABLED=0` setzen und `sudo systemctl restart kanban-server`.
 
 ---
