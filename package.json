@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "concurrently -k -n CLIENT,SERVER -c magenta,cyan \"npm:dev --workspace=client\" \"npm:dev --workspace=server\"",
     "build": "npm run build --workspace=client",
-    "start": "npm run start --workspace=server"
+    "start": "npm run start --workspace=server",
+    "test": "npm test --workspace=server && npm test --workspace=chatbot"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

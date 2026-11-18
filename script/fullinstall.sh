@@ -2,9 +2,11 @@
 #===============================================================================
 # ESAS/EINFO – Vollinstallation auf frischem Ubuntu 24.04 LTS
 #
-# Aufruf (als root):
-#   sudo bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
-#   sudo bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
+# Anleitung: docs/INSTALLATION.md (leeres Ubuntu Server 24.04 LTS)
+#
+# Aufruf (als root, Repository ist privat -> GitHub-Token über GH_TOKEN):
+#   sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
+#   sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
 #   Ohne --mit-ki/--ohne-ki wird interaktiv gefragt.
 #
 # Komponenten:
@@ -27,6 +29,9 @@ APP_USER="bfkdo"
 APP_HOME="/home/${APP_USER}"
 APP_DIR="${APP_HOME}/kanban"
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
+# Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
+# Übergabe per Umgebung (empfohlen, nicht in der Shell-History): sudo GH_TOKEN="$GH_TOKEN" bash fullinstall.sh ...
+GH_TOKEN="${GH_TOKEN:-}"
 BRANCH="main"
 DOMAIN=""
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
@@ -59,6 +64,7 @@ Optionen:
   --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Kärnten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --repo URL / --branch B  Quelle des Repositorys
+  --token TOKEN            GitHub-Token für das private Repository (besser: Umgebung GH_TOKEN)
   --chat-model NAME        Ollama-Modell für den Chat (Standard: ${CHAT_MODEL})
   -y | --yes               keine Rückfragen
 EOF
@@ -74,6 +80,7 @@ while [[ $# -gt 0 ]]; do
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
+    --token)       GH_TOKEN="$2"; shift 2 ;;
     --branch)      BRANCH="$2"; shift 2 ;;
     --chat-model)  CHAT_MODEL="$2"; shift 2 ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
@@ -114,7 +121,8 @@ install_base() {
     libreoffice-writer fonts-dejavu fonts-liberation \
     postgresql postgresql-contrib \
     libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
-    libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2
+    libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2 \
+    pciutils sudo
   ok "Systempakete installiert"
 }
 
@@ -129,11 +137,54 @@ install_node() {
 }
 
 # ------------------------------------------------- 2. Benutzer + Repository --
+# Liefert die Clone-URL mit Token (nur für github.com-HTTPS-URLs ohne eigene Zugangsdaten)
+auth_repo_url() {
+  if [[ -n "$GH_TOKEN" && "$REPO_URL" =~ ^https://github\.com/ ]]; then
+    echo "https://x-access-token:${GH_TOKEN}@${REPO_URL#https://}"
+  else
+    echo "$REPO_URL"
+  fi
+}
+
+ensure_repo_access() {
+  # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
+  if GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$(auth_repo_url)" "$BRANCH" >/dev/null 2>&1; then
+    return
+  fi
+  if [[ -z "$GH_TOKEN" ]] && ! $ASSUME_YES; then
+    warn "Repository nicht ohne Zugangsdaten erreichbar (privat)."
+    read -r -s -p "GitHub-Token (Eingabe unsichtbar): " GH_TOKEN; echo
+  fi
+  GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$(auth_repo_url)" "$BRANCH" >/dev/null 2>&1 \
+    || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH). Token/Branch prüfen (siehe docs/INSTALLATION.md, Abschnitt 1)."
+}
+
+setup_user() {
+  # Normaler Benutzer mit sudo-Rechten – so erwartet es deploy.sh (sudo für nginx/chown,
+  # systemctl restart per polkit). Ein Systembenutzer ohne Passwort könnte keine Updates einspielen.
+  if ! id "$APP_USER" >/dev/null 2>&1; then
+    adduser --disabled-password --gecos "ESAS/EINFO" "$APP_USER"
+    ok "Benutzer $APP_USER angelegt"
+  fi
+  usermod -aG sudo "$APP_USER"
+  if passwd -S "$APP_USER" 2>/dev/null | awk '{print $2}' | grep -qE '^(L|NP)$'; then
+    if $ASSUME_YES; then
+      warn "Benutzer $APP_USER hat noch kein Passwort – vor dem ersten Update setzen: sudo passwd $APP_USER"
+    else
+      info "Passwort für $APP_USER festlegen (wird für Updates mit deploy.sh benötigt):"
+      passwd "$APP_USER"
+    fi
+  fi
+}
+
 setup_app() {
-  id "$APP_USER" >/dev/null 2>&1 || adduser --system --group --home "$APP_HOME" --shell /bin/bash "$APP_USER"
+  setup_user
   if [[ ! -d "$APP_DIR/.git" ]]; then
+    ensure_repo_access
     info "Repository klonen ($BRANCH) ..."
-    as_app "git clone --branch '$BRANCH' '$REPO_URL' '$APP_DIR'"
+    as_app "GIT_TERMINAL_PROMPT=0 git clone --branch '$BRANCH' '$(auth_repo_url)' '$APP_DIR'"
+    # Token nicht in .git/config liegen lassen – deploy.sh setzt ihn aus deploy.conf (chmod 600)
+    as_app "git -C '$APP_DIR' remote set-url origin '$REPO_URL'"
   else
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
@@ -341,7 +392,7 @@ EOF
 
   # deploy.conf für spätere Updates
   if [[ ! -f "$APP_HOME/deploy.conf" ]]; then
-    sed -e "s|^GIT_REPO_URL=.*|GIT_REPO_URL=\"$REPO_URL\"|" \
+    sed -e "s|^GIT_REPO_URL=.*|GIT_REPO_URL=\"$(auth_repo_url)\"|" \
         -e "s|^GIT_BRANCH=.*|GIT_BRANCH=\"$BRANCH\"|" \
         -e "s|^PORT=.*|PORT=\"$APP_PORT\"|" \
         "$APP_DIR/script/deploy.conf.example" > "$APP_HOME/deploy.conf"
@@ -390,5 +441,7 @@ echo "  Einzugsgebiete: $HYDRO_STATUS"
 echo "  Ersteinrichtung: https://${DOMAIN:-<server>}/user-firststart"
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
+echo "  Aufräumen:       ein temporärer Checkout (z. B. /tmp/einfo) enthält den Token -> rm -rf /tmp/einfo"
+echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { pathToFileURL } from 'node:url';
 
-const modulePath = pathToFileURL(path.resolve('server/routes/incidentUploadsRoutes.js')).href;
+// Relativ zur Testdatei auflösen – nicht zum Arbeitsverzeichnis. `npm test` läuft im
+// Workspace server/, path.resolve('server/routes/...') ergab dort server/server/routes/...
+const modulePath = new URL('../routes/incidentUploadsRoutes.js', import.meta.url).href;
 
 async function loadRouteModule() {
   return import(`${modulePath}?cachebust=${Date.now()}-${Math.random()}`);

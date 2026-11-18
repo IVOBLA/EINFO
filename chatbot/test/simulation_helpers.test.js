@@ -103,12 +103,14 @@ describe('Simulation Helpers', () => {
     });
 
     it('sollte gemischte interne und externe Rollen handhaben', () => {
+      // ROLE_ALIASES (field_mapper.js): "Polizei" -> POL (externe Stelle), "Feuerwehr" -> S3
       const input = ['s1', 'Polizei', 's2', 'Feuerwehr'];
       const result = normalizeRoleArray(input);
-      expect(result).toContain('S1');
-      expect(result).toContain('S2');
-      expect(result).toContain('POLIZEI');
-      expect(result).toContain('FEUERWEHR');
+      expect(result).toEqual(['S1', 'POL', 'S2', 'S3']);
+    });
+
+    it('sollte Duplikate nach Alias-Auflösung entfernen', () => {
+      expect(normalizeRoleArray(['S3', 'Feuerwehr', 'POL', 'polizei'])).toEqual(['S3', 'POL']);
     });
   });
 
