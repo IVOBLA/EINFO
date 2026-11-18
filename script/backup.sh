@@ -5,8 +5,9 @@
 #   sudo bash script/backup.sh [ZIELVERZEICHNIS]      (Standard: /backup)
 #
 # Sichert:
-#   esas-data-<Zeit>.tar.gz  server/data, server/.env, gelernte Webinhalte,
-#                            task-config.local.json, deploy.conf, DB-Passwort
+#   esas-data-<Zeit>.tar.gz  server/data (inkl. Uploads), server/.env, chatbot/knowledge
+#                            (hochgeladenes und gelerntes Wissen), task-config.local.json,
+#                            deploy.conf, DB-Passwort
 #   esas-db-<Zeit>.dump      Kontakte (Schema public) + Web-Adressen (einfo_local),
 #                            ohne OSM-Rohdaten und ohne PostGIS-Systemtabelle
 # OSM-Daten und Einzugsgebiete sind nicht enthalten (jederzeit neu ladbar).
@@ -38,14 +39,19 @@ cleanup() { rm -f "$DATA_FILE.part" "$DB_FILE.part"; }
 trap 'cleanup' EXIT
 
 # 1) Dateien – konsistenter Stand OHNE Dienste anzuhalten (Stabssystem bleibt erreichbar):
-#    zuerst in einen Zwischenordner kopieren, dann jede JSON-Datei prüfen. Der Server
-#    überschreibt JSON-Dateien direkt (writeFile); erwischt die Kopie eine Datei mitten im
-#    Schreiben, ist sie ungültig -> diese Datei erneut kopieren (bis zu 5 Versuche).
+#    zuerst in einen Zwischenordner kopieren (cp -a behält Größe und Änderungszeit), dann
+#    a) JEDE Datei mit dem Original vergleichen (Größe + mtime in ns): Hat der Server oder ein
+#       Upload (Aufgaben-Anhänge, Einsatz-Uploads bis 50 MB) sie während der Kopie geändert,
+#       (Größe oder Änderungszeit weicht ab) bzw. wird eine Nicht-JSON-Datei gerade noch
+#       geschrieben (Änderung in den letzten 3 s),
+#       wird sie erneut kopiert; neue Dateien kommen dazu, gelöschte fallen weg.
+#    b) jede JSON-Datei parsen (der Server schreibt JSON nicht atomar).
+#    Bis zu 20 Durchgänge (ca. 40 s); ist danach noch nicht alles stabil, Abbruch mit Fehler.
 STAGE="$(mktemp -d)"
 cleanup() { rm -f "$DATA_FILE.part" "$DB_FILE.part"; rm -rf "$STAGE"; }
 
 paths=()
-for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge/web" \
+for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge" \
          "$APP_DIR/chatbot/server/data/task-config.local.json" "$APP_HOME/deploy.conf" "$PASS_FILE"; do
   [[ -e "$p" ]] && paths+=("$p")
 done
@@ -55,20 +61,61 @@ for p in "${paths[@]}"; do
   cp -a "$p" "$STAGE$p"
 done
 
-invalid_json() {   # gibt ungültige JSON-Dateien im Zwischenordner aus (relativ zu $STAGE)
-  find "$STAGE" -type f -name '*.json' -print0 | while IFS= read -r -d '' f; do
-    python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8-sig"))' "$f" 2>/dev/null \
-      || printf '%s\n' "${f#"$STAGE"}"
-  done
+# Gibt Dateien (absolute Originalpfade) aus, die neu kopiert oder entfernt werden müssen.
+unstable_files() {
+  python3 - "$STAGE" "${paths[@]}" <<'PYEOF2'
+import json, os, sys, time
+stage, roots = sys.argv[1], sys.argv[2:]
+now = time.time()
+out = set()
+def check(src):
+    dst = stage + src
+    try:
+        s = os.stat(src)
+    except FileNotFoundError:
+        if os.path.lexists(dst):
+            out.add(src)                       # im Original gelöscht
+        return
+    try:
+        d = os.stat(dst)
+    except FileNotFoundError:
+        out.add(src); return                   # neu hinzugekommen
+    # Nicht-JSON-Dateien (Uploads, CSV), die sich in den letzten 3 s geändert haben, gelten als
+    # "wird noch geschrieben" -> warten. JSON wird stattdessen geparst (siehe unten).
+    recent = not src.endswith(".json") and now - s.st_mtime < 3
+    if (s.st_size, s.st_mtime_ns) != (d.st_size, d.st_mtime_ns) or recent:
+        out.add(src); return
+    if src.endswith(".json"):
+        try:
+            with open(dst, encoding="utf-8-sig") as fh:
+                json.load(fh)
+        except Exception:
+            out.add(src)
+for root in roots:
+    if os.path.isfile(root) or not os.path.isdir(root):
+        check(root); continue
+    seen = set()
+    for base, dirs, files in os.walk(root):
+        for f in files:
+            p = os.path.join(base, f); seen.add(p); check(p)
+    sroot = stage + root
+    for base, dirs, files in os.walk(sroot):
+        for f in files:
+            p = os.path.join(base, f)[len(stage):]
+            if p not in seen:
+                out.add(p)                     # gelöscht während der Kopie
+for p in sorted(out):
+    print(p)
+PYEOF2
 }
 
-for attempt in 1 2 3 4 5; do
-  mapfile -t bad < <(invalid_json)
+for attempt in $(seq 1 20); do
+  mapfile -t bad < <(unstable_files)
   [[ ${#bad[@]} -eq 0 ]] && break
-  [[ $attempt -eq 5 ]] && { printf 'FEHLER: ungültige JSON-Datei(en) nach 5 Versuchen:\n%s\n' "${bad[@]}" >&2; exit 1; }
-  sleep 1
+  [[ $attempt -eq 20 ]] && { printf 'FEHLER: Datei(en) ändern sich laufend, Sicherung nicht konsistent:\n%s\n' "${bad[@]}" >&2; exit 1; }
+  sleep 2
   for f in "${bad[@]}"; do
-    if [[ -e "$f" ]]; then cp -a "$f" "$STAGE$f"; else rm -f "$STAGE$f"; fi   # inzwischen gelöscht -> weglassen
+    if [[ -e "$f" ]]; then mkdir -p "$STAGE$(dirname "$f")"; cp -a "$f" "$STAGE$f"; else rm -f "$STAGE$f"; fi
   done
 done
 

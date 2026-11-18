@@ -372,11 +372,13 @@ sudo bash /home/bfkdo/kanban/script/backup.sh /backup
 
 | Datei | Inhalt |
 |---|---|
-| `esas-data-<Zeit>.tar.gz` | `server/data`, `server/.env`, gelernte Webinhalte, `task-config.local.json`, `deploy.conf`, DB-Passwort |
+| `esas-data-<Zeit>.tar.gz` | `server/data` (inkl. Uploads), `server/.env`, `chatbot/knowledge` (hochgeladenes und gelerntes Wissen), `task-config.local.json`, `deploy.conf`, DB-Passwort |
 | `esas-db-<Zeit>.dump` | Kontakte (Schema `public`) und Web-Adressen (`einfo_local`), ohne OSM-Rohdaten |
 
-Die Dienste laufen während der Sicherung weiter. Das Skript kopiert die Dateien zuerst in einen Zwischenordner,
-prüft dort jede JSON-Datei und kopiert eine Datei neu, falls der Server sie gerade geschrieben hat.
+Die Dienste laufen während der Sicherung weiter. Das Skript kopiert die Dateien zuerst in einen Zwischenordner
+und vergleicht danach jede Kopie mit dem Original (Größe, Änderungszeit). Hat sich eine Datei während der Kopie
+geändert, wird ein Upload gerade noch geschrieben (Änderung in den letzten 3 s) oder ist eine JSON-Datei
+unvollständig, kopiert es diese Datei erneut, bis zu 20-mal (ca. 40 s). Ändert sich eine Datei laufend, bricht es ab.
 Scheitert ein Teil (z. B. Datenbank nicht erreichbar), bricht es mit einem Fehlercode ab und hinterlässt keine
 Dateien. Beide Dateien entstehen also nur gemeinsam. Damit eignet sich das Skript für eine automatische Sicherung:
 
