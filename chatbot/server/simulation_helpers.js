@@ -169,7 +169,10 @@ export async function confirmProtocolsByLtStb(activeRoles, protokollPath) {
 
   // Speichern wenn Änderungen vorhanden
   if (confirmedCount > 0) {
-    await fs.writeFile(protokollPath, JSON.stringify(protokoll, null, 2), "utf8");
+    // atomar schreiben (Temp-Datei + rename): der Kanban-Server darf nie eine halbe Datei lesen
+    const tmpPath = `${protokollPath}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(tmpPath, JSON.stringify(protokoll, null, 2), "utf8");
+    await fs.rename(tmpPath, protokollPath);
     log("info", `LtStb-Bestätigung: ${confirmedCount} Protokolleinträge automatisch bestätigt`);
   }
 

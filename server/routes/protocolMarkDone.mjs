@@ -1,7 +1,7 @@
-import fs from "fs";
 import path from "path";
 import { appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
+import { writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 
 const DATA_DIR   = DATA_ROOT;
 const JSON_FILE  = path.join(DATA_DIR, "protocol.json");
@@ -39,23 +39,26 @@ function snapshotForHistory(src) {
 
 export async function markResponsibleDone(nr, roleId, actorName = "Automatisch") {
   try {
-    const arr = JSON.parse(fs.readFileSync(JSON_FILE, "utf8"));
-    const i = arr.findIndex((x) => Number(x?.nr) === Number(nr));
-    if (i < 0) return;
-    const it = arr[i];
-    let changed = false;
-    const before = JSON.parse(JSON.stringify(it));
+    // Read-Modify-Write unter Sperre (Server-Prozess + Chatbot-Worker) und
+    // mit striktem Lesen: eine defekte Datei wird nicht durch [] ersetzt.
+    await withProtocolLock(JSON_FILE, async () => {
+      const arr = await readJsonArrayWithBackup(JSON_FILE, { restore: true });
+      const i = arr.findIndex((x) => Number(x?.nr) === Number(nr));
+      if (i < 0) return;
+      const it = arr[i];
+      let changed = false;
 
-    if (Array.isArray(it.massnahmen)) {
-      for (const [idx, m] of it.massnahmen.entries()) {
-        if (canonicalRoleId(m?.verantwortlich) === canonicalRoleId(roleId) && !m.done) {
-          m.done = true;
-          changed = true;
+      if (Array.isArray(it.massnahmen)) {
+        for (const m of it.massnahmen) {
+          if (canonicalRoleId(m?.verantwortlich) === canonicalRoleId(roleId) && !m.done) {
+            m.done = true;
+            changed = true;
+          }
         }
       }
-    }
 
-    if (changed) {
+      if (!changed) return;
+
       const now = Date.now();
       const after = snapshotForHistory(it);
       const changes = [{ path: "massnahmen[].done", before: false, after: true }];
@@ -72,10 +75,10 @@ export async function markResponsibleDone(nr, roleId, actorName = "Automatisch")
       it.lastBy = actorName;
 
       arr[i] = it;
-      fs.writeFileSync(JSON_FILE, JSON.stringify(arr, null, 2), "utf8");
+      await writeJsonWithBackup(JSON_FILE, JSON.stringify(arr, null, 2));
 
       appendHistoryEntriesToCsv(it, [entry], CSV_FILE);
-    }
+    });
   } catch (err) {
     console.warn("[markResponsibleDone]", err);
   }

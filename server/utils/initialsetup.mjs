@@ -4,6 +4,7 @@
 
 import path from "path";
 import fs from "fs/promises";
+import { writeFileAtomic, withProtocolLock } from "./atomicFile.mjs";
 
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
 const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
@@ -99,7 +100,19 @@ export async function runInitialSetup({ dataDir }) {
     const exists = await fs.access(dest).then(() => true).catch(() => false);
     if (exists) overwrittenCount++;
     else newCount++;
-    await fs.copyFile(f.abs, dest);
+    if (f.rel.toLowerCase() === "protocol.json") {
+      // protocol.json wird parallel von Server/Chatbot-Worker geschrieben: Ersetzen UNTER der
+      // Protokoll-Sperre und atomar. Die Backup-Kopie (protocol.json.bak) gehört zum alten
+      // Einsatz und wird im selben Schritt entfernt, damit sie nach dem Zurücksetzen keine
+      // alten Protokolle zurückbringt und kein Writer sie dazwischen neu anlegen kann.
+      await withProtocolLock(dest, async () => {
+        const content = await fs.readFile(f.abs);
+        await fs.unlink(`${dest}.bak`).catch(() => {});
+        await writeFileAtomic(dest, content);
+      });
+    } else {
+      await fs.copyFile(f.abs, dest);
+    }
   }
 
   // Simulationsreste entfernen (betrifft BEIDE Einstiege: Admin-Initialsetup UND

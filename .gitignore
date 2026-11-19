@@ -25,3 +25,9 @@ chatbot/server/data/roles.json
 
 # Per Websuche gelernte Wissensdateien (nur auf dem Zielsystem, nicht im Repo)
 chatbot/knowledge/web/
+
+# Sperr-/Temp-Dateien beim atomaren Schreiben von protocol.json (laufzeitbedingt)
+server/data/*.lock
+server/data/*.steal
+server/data/*.tmp
+server/data/*.bak

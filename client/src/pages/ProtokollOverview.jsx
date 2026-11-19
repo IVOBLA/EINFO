@@ -505,6 +505,7 @@ const OVERVIEW_FILTER_LS_KEY = "prot.overview.filter.show";
 export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
   const canInteract = protocolCanEdit && !protocolS3Blocked;
   const [data, setData] = useState([]);
+  const [fetchError, setFetchError] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Filter: "open" = nur nicht erledigte (DuMeBest!=true), "all" = alle
@@ -584,11 +585,13 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = await response.json();
         if (cancelled || controller !== currentController) return;
-        const items = Array.isArray(payload?.items) ? payload.items : [];
-        setData(items);
+        if (!payload?.ok || !Array.isArray(payload?.items)) throw new Error("Ungültige Antwort");
+        setData(payload.items);
+        setFetchError(false);
       } catch (error) {
         if (cancelled || error?.name === "AbortError") return;
-        if (initialLoad) setData([]);
+        // Bei einem Fehler die zuletzt geladenen Protokolle behalten (früher: setData([]) => "0 Protokolle").
+        setFetchError(true);
         console.warn("[ProtokollOverview] Aktualisierung fehlgeschlagen", error);
       } finally {
         if (!cancelled && initialLoad) {
@@ -710,6 +713,12 @@ return (
         {showFilter === "open" ? "Nur offene" : "Alle"} Meldungen ({rows.length})
       </span>
     </div>
+
+    {fetchError && (
+      <div className="text-xs bg-amber-100 text-amber-900 border border-amber-300 rounded px-2 py-1 mb-1">
+        Verbindung zum Server gestört – es werden die zuletzt geladenen Daten angezeigt.
+      </div>
+    )}
 
     {/* Tabelle */}
     <div className="flex-1 min-h-0 overflow-auto border rounded-lg bg-white/80 watermark-panel">

@@ -6,6 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import puppeteer from "puppeteer";
 import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
+import { writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { resolveUserName } from "./auditLog.mjs";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 import { User_authMiddleware } from "./User_auth.mjs";
@@ -143,7 +144,7 @@ async function readAll() {
   try { const t = await fs.readFile(JSON_FILE, "utf8"); const arr = JSON.parse(t); return Array.isArray(arr) ? arr : []; }
   catch { return []; }
 }
-async function writeAll(arr) { await fs.writeFile(JSON_FILE, JSON.stringify(arr, null, 2), "utf8"); }
+async function writeAll(arr) { await writeJsonWithBackup(JSON_FILE, JSON.stringify(arr, null, 2)); }
 
 function stripHistoryForSnapshot(src) {
   const seen = new WeakSet();
@@ -179,13 +180,18 @@ function sumPrintHistory(history) {
 }
 
 // History/Autosave nach dem Druck
-async function recordPrint(nr, recipients, pages, fileName, by, latestSnapshotFromClient, printAction = PRINT_HISTORY_ACTION) {
+// Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
+function recordPrint(...args) {
+  return withProtocolLock(JSON_FILE, () => recordPrintLocked(...args));
+}
+async function recordPrintLocked(nr, recipients, pages, fileName, by, latestSnapshotFromClient, printAction = PRINT_HISTORY_ACTION) {
   const nrNumber = Number(nr);
   const isBlankTemplate = latestSnapshotFromClient?.infoTyp === "__blank__";
   if (!Number.isFinite(nrNumber) || nrNumber <= 0 || isBlankTemplate) {
     return { skipped: true };
   }
-  const all = await readAll();
+  // strikt lesen: defekte Datei darf nicht als [] gelten (sonst wird protocol.json überschrieben)
+  const all = await readJsonArrayWithBackup(JSON_FILE, { restore: true });
   const idx = all.findIndex(x => Number(x.nr) === nrNumber);
   let csvItem = null;
   let csvEntries = [];

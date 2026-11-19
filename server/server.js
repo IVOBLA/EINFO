@@ -69,6 +69,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
+import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
 
@@ -483,9 +484,15 @@ function senderAddress(mail) {
   return "";
 }
 
+// Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
 async function appendProtocolEntryFromMail(mail) {
-  // Aktuelle Protokoll-Liste laden
-  const list = await readJson(PROTOCOL_JSON_FILE, []);
+  return withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
+}
+
+async function appendProtocolEntryFromMailLocked(mail) {
+  // Aktuelle Protokoll-Liste laden – strikt: eine defekte/leere Datei darf nicht als []
+  // gelten, sonst würde protocol.json mit nur diesem einen Eintrag überschrieben.
+  const list = await readJsonArrayWithBackup(PROTOCOL_JSON_FILE, { restore: true });
 
   // Datum/Zeit aus Mail (Fallback: jetzt)
   const mailDate = mail.date ? new Date(mail.date) : new Date();
@@ -578,7 +585,7 @@ async function appendProtocolEntryFromMail(mail) {
 
   entry.history.push(historyEntry);
   list.push(entry);
-  await writeJson(PROTOCOL_JSON_FILE, list);
+  await writeJsonWithBackup(PROTOCOL_JSON_FILE, JSON.stringify(list, null, 2));
 
   appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
 

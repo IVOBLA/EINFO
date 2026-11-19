@@ -3,6 +3,7 @@
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
+import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import {
   addMemory,
   initMemoryStore,
@@ -334,7 +335,8 @@ async function safeReadJson(filePath, def) {
   }
 }
 async function safeWriteJson(filePath, data) {
-  await fsPromises.writeFile(filePath, JSON.stringify(data, null, 2), "utf8");
+  // atomar schreiben, damit der Kanban-Server nie eine halbe Datei liest
+  await writeFileAtomic(filePath, JSON.stringify(data, null, 2), "utf8");
 }
 
 function countBoardItems(boardRaw = {}) {
@@ -933,9 +935,31 @@ function markAnsweredQuestion(protokoll, responseEntry) {
   log("Frage als beantwortet markiert (matching):", { questionNr: target.nr, answerNr: responseEntry.nr });
 }
 
+// Nächste Protokollnummer: höchste vorhandene + 1 (wie der Kanban-Server).
+// "prot.length + 1" erzeugt bei Lücken/Überschreibungen doppelte Nummern.
+function nextProtocolNr(prot) {
+  return prot.reduce((m, x) => Math.max(m, Number(x?.nr) || 0), 0) + 1;
+}
+
+// protocol.json wird auch vom Kanban-Server geschrieben (anderer Prozess):
+// Read-Modify-Write daher unter Datei-Sperre, mit striktem Lesen. Ist die Datei
+// nicht lesbar, wird NICHT geschrieben (früher: [] + neuer Eintrag => alle
+// Protokolle weg); die Operationen werden in diesem Zyklus verworfen.
 async function applyProtokollOperations(protoOps, activeRoles, staffRoles) {
   const protPath = path.join(dataDir, FILES.protokoll);
-  let prot = await safeReadJson(protPath, []);
+  try {
+    return await withProtocolLock(protPath, () =>
+      applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles)
+    );
+  } catch (err) {
+    log("Protokoll-Operationen nicht angewandt (protocol.json nicht lesbar/gesperrt):", err?.message || err);
+    return { appliedCount: 0, appliedOps: { create: [] } };
+  }
+}
+
+async function applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles) {
+  const protPath = path.join(dataDir, FILES.protokoll);
+  let prot = await readJsonArrayWithBackup(protPath, { restore: true });
 
   const appliedCreate = [];
   const staffRoleSet = new Set(
@@ -974,7 +998,7 @@ async function applyProtokollOperations(protoOps, activeRoles, staffRoles) {
 
     const entry = {
       id,
-      nr: (prot.length ? prot.length + 1 : 1),
+      nr: nextProtocolNr(prot),
       datum,
       zeit,
       infoTyp: op.infoTyp || "Info",
@@ -1042,7 +1066,7 @@ async function applyProtokollOperations(protoOps, activeRoles, staffRoles) {
     log("Protokoll-Create angewandt:", id);
   }
 
-  await safeWriteJson(protPath, prot);
+  await writeJsonWithBackup(protPath, JSON.stringify(prot, null, 2));
 
   return {
     appliedCount: appliedCreate.length,
