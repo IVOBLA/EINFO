@@ -360,3 +360,13 @@ test("Nutzerdateien mit Endung .restore-tmp/.restore-old werden gesichert und be
   assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg.restore-old"), "utf8"), "nutzerdatei-old");
   assert.deepEqual((await fs.readdir(dir)).filter((n) => n.startsWith(".restore-")), []);
 });
+
+test("Upload-Paar report.json + report.json.bak bleibt bei der Rücksicherung vollständig erhalten", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "uploads", "report.json"), "kein json");
+  await fs.writeFile(path.join(dir, "uploads", "report.json.bak"), "anhang-bak");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "uploads", "report.json.bak"));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "report.json.bak"), "utf8"), "anhang-bak");
+});

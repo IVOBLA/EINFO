@@ -513,7 +513,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           await cleanup();
           // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
           // (erst NACH dem Ersetzen aller Dateien)
-          for (const { dst, rel } of plan) if (rel.endsWith(".json")) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
+          for (const { dst, rel } of plan) if (rel.endsWith(".json") && isAppStatePath(rel)) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
         }).catch(async (e) => {
           if (touched && typeof onRestored === "function") { try { await onRestored(); } catch { /* egal */ } }
           throw e;
