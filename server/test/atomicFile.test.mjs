@@ -245,3 +245,51 @@ test("Initialsetup: alte protocol.json.bak bringt keine alten Protokolle zurück
   assert.deepEqual(await readJsonArrayWithBackup(path.join(dataDir, "protocol.json")), []);
   await assert.rejects(() => fsp.access(path.join(dataDir, "protocol.json.bak")), "alte .bak muss weg sein");
 });
+
+test("Codex-Review P1: nur die EIGENE Sperre wird freigegeben (Token)", async () => {
+  const dir = await tmpDir();
+  const lock = path.join(dir, "x.lock");
+  await withFileLock(lock, async () => {
+    // Sperre wurde (z. B. als veraltet) von einem anderen übernommen: fremdes Token
+    await fsp.unlink(lock);
+    await fsp.writeFile(lock, "fremdes-token 2026-01-01T00:00:00Z\n");
+  });
+  assert.equal(await fsp.readFile(lock, "utf8"), "fremdes-token 2026-01-01T00:00:00Z\n", "fremde Sperre muss bestehen bleiben");
+});
+
+test("Codex-Review P1: lange laufende Operation wird nicht als veraltet übernommen (Heartbeat)", async () => {
+  const dir = await tmpDir();
+  const lock = path.join(dir, "x.lock");
+  let active = 0;
+  let overlap = false;
+  const section = async () => {
+    active += 1;
+    if (active > 1) overlap = true;
+    await new Promise((r) => setTimeout(r, 700)); // deutlich länger als staleMs
+    active -= 1;
+  };
+  const opts = { staleMs: 300, timeoutMs: 5000, pollMs: 20 };
+  await Promise.all([withFileLock(lock, section, opts), withFileLock(lock, section, opts)]);
+  assert.equal(overlap, false, "kein gleichzeitiger Zugriff trotz staleMs < Laufzeit");
+});
+
+test("Codex-Review P2: Initialsetup ersetzt protocol.json atomar unter Protokoll-Sperre und entfernt .bak", async () => {
+  const base = await tmpDir();
+  const dataDir = path.join(base, "data");
+  await fsp.mkdir(path.join(dataDir, "initial"), { recursive: true });
+  await fsp.writeFile(path.join(dataDir, "initial", "protocol.json"), "[\n]");
+  await writeJsonWithBackup(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
+  // konkurrierender Writer (wie Chatbot-Worker) während des Initialsetups
+  const writer = (async () => {
+    for (let i = 0; i < 20; i += 1) {
+      await withProtocolLock(path.join(dataDir, "protocol.json"), async () => {
+        const arr = await readJsonArrayWithBackup(path.join(dataDir, "protocol.json"));
+        void arr;
+      });
+    }
+  })();
+  await Promise.all([runInitialSetup({ dataDir }), writer]);
+  assert.deepEqual(await readJsonArrayWithBackup(path.join(dataDir, "protocol.json")), []);
+  const left = (await fsp.readdir(dataDir)).filter((n) => n.endsWith(".lock") || n.endsWith(".tmp"));
+  assert.deepEqual(left, [], "keine Lock-/Tmp-Reste");
+});

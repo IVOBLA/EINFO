@@ -148,12 +148,14 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
   if (String(process.env.PROTOCOL_FILE_LOCK || "").toLowerCase() === "off") return fn();
 
   const lockPath = path.resolve(lockFile);
+  // Eindeutiges Token: nur die eigene Sperre darf wieder freigegeben werden
+  const token = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const startedAt = Date.now();
   let handle = null;
   while (!handle) {
     try {
       handle = await fsp.open(lockPath, "wx");
-      await handle.writeFile(`${process.pid} ${new Date().toISOString()}\n`).catch(() => {});
+      await handle.writeFile(`${token} ${new Date().toISOString()}\n`).catch(() => {});
     } catch (err) {
       if (err?.code !== "EEXIST") {
         console.warn(`[atomicFile] Sperre ${lockPath} nicht möglich (${err?.code || err?.message}) – fahre ohne Sperre fort`);
@@ -162,8 +164,13 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
       try {
         const st = await fsp.stat(lockPath);
         if (Date.now() - st.mtimeMs > staleMs) {
-          console.warn(`[atomicFile] Veraltete Sperre ${lockPath} wird übernommen`);
-          await fsp.unlink(lockPath).catch(() => {});
+          // Nur entfernen, wenn es unverändert dieselbe (veraltete) Sperre ist – nicht die
+          // frische Sperre eines Dritten, der sie gerade übernommen hat.
+          const st2 = await fsp.stat(lockPath).catch(() => null);
+          if (st2 && st2.ino === st.ino && st2.mtimeMs === st.mtimeMs) {
+            console.warn(`[atomicFile] Veraltete Sperre ${lockPath} wird übernommen`);
+            await fsp.unlink(lockPath).catch(() => {});
+          }
           continue;
         }
       } catch {
@@ -176,11 +183,24 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
       await sleep(pollMs);
     }
   }
+
+  // Heartbeat: eine laufende (lange) Operation gilt nie als "veraltet"
+  const heartbeat = setInterval(() => {
+    const now = new Date();
+    fsp.utimes(lockPath, now, now).catch(() => {});
+  }, Math.max(50, Math.floor(staleMs / 3)));
+  heartbeat.unref?.();
+
   try {
     return await fn();
   } finally {
+    clearInterval(heartbeat);
     await handle.close().catch(() => {});
-    await fsp.unlink(lockPath).catch(() => {});
+    // nur die EIGENE Sperre löschen (Token vergleichen)
+    const current = await fsp.readFile(lockPath, "utf8").catch(() => null);
+    if (current !== null && current.startsWith(token)) {
+      await fsp.unlink(lockPath).catch(() => {});
+    }
   }
 }
 
