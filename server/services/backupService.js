@@ -218,9 +218,11 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     const copy = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
       await fs.mkdir(path.dirname(dst), { recursive: true });
+      // Metadaten der Quelle VOR dem Kopieren: ändert die Datei sich währenddessen, trägt die Kopie
+      // den alten mtime und weicht in unstable() vom (neuen) Original ab -> erneute Kopie.
+      const before = await fs.stat(src);
       await fs.copyFile(src, dst);
-      const s = await fs.stat(src);
-      await fs.utimes(dst, s.atime, s.mtime).catch(() => {});
+      await fs.utimes(dst, before.atime, before.mtime).catch(() => {});
     };
     const unstable = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
@@ -321,7 +323,13 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     const cfg = await loadConfig();
     await fs.mkdir(BACKUP_DIR, { recursive: true });
     const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
-    const name = `${BACKUP_PREFIX}${stamp()}-${kind}${BACKUP_SUFFIX}`;
+    // Zwei Sicherungen innerhalb einer Sekunde dürfen sich nie überschreiben: bei Kollision Zeitstempel +1 s
+    let when = new Date();
+    let name = `${BACKUP_PREFIX}${stamp(when)}-${kind}${BACKUP_SUFFIX}`;
+    while (await fs.stat(path.join(BACKUP_DIR, name)).catch(() => null)) {
+      when = new Date(when.getTime() + 1000);
+      name = `${BACKUP_PREFIX}${stamp(when)}-${kind}${BACKUP_SUFFIX}`;
+    }
     const finalFile = path.join(BACKUP_DIR, name);
     const part = `${finalFile}.part`;
     const started = Date.now();

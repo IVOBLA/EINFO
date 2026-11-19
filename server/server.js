@@ -4691,6 +4691,8 @@ const backupService = createBackupService({
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();
+    // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
+    try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
   },
 });
 app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService }));

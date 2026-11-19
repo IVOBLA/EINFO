@@ -137,3 +137,28 @@ test("Kaputte JSON im Datenverzeichnis: keine inkonsistente Sicherung", async ()
   assert.equal((await svc.listBackups()).length, 0);
   assert.equal((await svc.getState()).lastRun.ok, false);
 });
+
+test("Zwei Sicherungen in derselben Sekunde überschreiben sich nicht", async () => {
+  const { svc } = await setup();
+  await svc.saveConfig({ keep: 10 });
+  const a = await svc.createBackup({ kind: "manual", external: false });
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  const c = await svc.createBackup({ kind: "manual", external: false });
+  assert.equal(new Set([a.name, b.name, c.name]).size, 3);
+  assert.equal((await svc.listBackups()).length, 3);
+});
+
+test("Datei, die sich während des Kopierens ändert, wird erneut kopiert (kein gemischter Stand)", async () => {
+  const { dir, svc } = await setup();
+  const big = path.join(dir, "uploads", "gross.bin");
+  await fs.writeFile(big, Buffer.alloc(4 * 1024 * 1024, 1));
+  // gleichzeitig gleich große Änderung (anderer Inhalt) während die Sicherung läuft
+  const writer = (async () => { for (let i = 0; i < 20; i++) { await fs.writeFile(big, Buffer.alloc(4 * 1024 * 1024, 2 + (i % 2))); await sleep(5); } })();
+  const r = await svc.createBackup({ kind: "manual", external: false }).catch((e) => e);
+  await writer;
+  if (r instanceof Error) { assert.match(r.message, /nicht konsistent/); return; } // ehrliche Ablehnung ist zulässig
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-t-"));
+  execFileSync("tar", ["-xzf", path.join(dir, "backups", r.name), "-C", tmp]);
+  const got = await fs.readFile(path.join(tmp, "uploads", "gross.bin"));
+  assert.ok(got.every((x) => x === got[0]), "Archiv darf keinen gemischten Dateiinhalt enthalten");
+});
