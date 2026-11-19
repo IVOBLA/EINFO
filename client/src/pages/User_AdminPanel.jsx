@@ -5,6 +5,7 @@ import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
+import BackupPanel from "../components/BackupPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 
 function collectUserRoleIds(u) {
@@ -2443,6 +2444,8 @@ export default function User_AdminPanel() {
           Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
         </div>
       </details>
+      {/* 6b) Sicherung: automatisch, Rücksicherung, extern */}
+      <BackupPanel locked={locked} />
       {/* 7) Wartung: Initialsetup & Archive */}
       <details className="border rounded p-3" open>
         <summary className="cursor-pointer font-medium">Wartung (Admin)</summary>

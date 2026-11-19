@@ -1,0 +1,139 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createBackupService, sanitizeConfig, validateConfig, isBackupName } from "../services/backupService.js";
+
+const quiet = { log() {}, warn() {}, error() {} };
+async function setup() {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
+  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
+  await fs.mkdir(path.join(dir, "uploads"), { recursive: true });
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
+  await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
+  await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
+  let restored = 0;
+  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async () => { restored++; } });
+  return { dir, svc, restored: () => restored };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("Config: Defaults, Grenzen und Validierung", () => {
+  const d = sanitizeConfig({});
+  assert.equal(d.keep, 5); assert.equal(d.intervalMinutes, 60); assert.equal(d.external.enabled, false);
+  assert.equal(sanitizeConfig({ intervalMinutes: 1 }).intervalMinutes, 5);
+  assert.equal(sanitizeConfig({ keep: 999 }).keep, 30);
+  assert.equal(sanitizeConfig({ intervalMinutes: "abc" }).intervalMinutes, 60);
+  const ok = sanitizeConfig({ external: { enabled: true, host: "nas.local", user: "bk", keyFile: "/home/x/key", remoteDir: "/srv/esas" } });
+  assert.equal(validateConfig(ok), null);
+  for (const bad of [
+    { host: "-oProxyCommand=x" }, { host: "a b" }, { user: "a;b" }, { keyFile: "rel/key" },
+    { remoteDir: "/srv/a; rm -rf /" }, { remoteDir: "/srv/../etc" }, { remoteDir: "" },
+  ]) {
+    assert.ok(validateConfig({ ...ok, external: { ...ok.external, ...bad } }), JSON.stringify(bad));
+  }
+});
+
+test("Backup-Namen: nur exakt das eigene Muster", () => {
+  assert.equal(isBackupName("esas-backup-20260101-101010-auto.tar.gz"), true);
+  for (const n of ["../x.tar.gz", "esas-backup-1-2-auto.tar.gz", "esas-backup-20260101-101010-evil.tar.gz", "a/esas-backup-20260101-101010-auto.tar.gz", null])
+    assert.equal(isBackupName(n), false);
+});
+
+test("Sicherung enthält Daten, aber keine Locks/Temp/Backups/Backup-Konfiguration", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "protocol.json.lock"), "x");
+  await fs.writeFile(path.join(dir, "x.json.tmp-abc123"), "{");
+  await fs.writeFile(path.join(dir, "conf", "backup.json"), "{}");
+  await fs.mkdir(path.join(dir, "archive"), { recursive: true });
+  await fs.writeFile(path.join(dir, "archive", "old.json"), "[]");
+  const r = await svc.createBackup({ kind: "manual" });
+  const list = execFileSync("tar", ["-tzf", path.join(dir, "backups", r.name)]).toString();
+  assert.match(list, /protocol\.json/); assert.match(list, /board\.json/); assert.match(list, /uploads\/a\.txt/);
+  assert.match(list, /\.esas-backup\.json/);
+  assert.doesNotMatch(list, /\.lock|\.tmp-|conf\/backup\.json|archive|backups/);
+  assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".stage") || n.endsWith(".part")), []);
+});
+
+test("Rotation: nur die letzten N bleiben, Sicherheitssicherungen getrennt (max 3)", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ keep: 3 });
+  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "auto" }); await sleep(1100); }
+  const list = await svc.listBackups();
+  assert.equal(list.length, 3);
+  assert.ok(list[0].createdAt > list[1].createdAt, "neueste zuerst");
+  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "pre-restore", external: false }); await sleep(1100); }
+  const l2 = await svc.listBackups();
+  assert.equal(l2.filter((b) => b.kind === "pre-restore").length, 3);
+  assert.equal(l2.filter((b) => b.kind === "auto").length, 3);
+});
+
+test("Rücksicherung: stellt Stand wieder her, legt Sicherheitssicherung an, räumt .bak, ruft Hook", async () => {
+  const { dir, svc, restored } = await setup();
+  const b = await svc.createBackup({ kind: "manual" });
+  await sleep(1100);
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }, { nr: 2 }, { nr: 3 }]));
+  await fs.writeFile(path.join(dir, "protocol.json.bak"), JSON.stringify([{ nr: 9 }]));
+  await fs.writeFile(path.join(dir, "neu.json"), "[1]");
+  const r = await svc.restoreBackup(b.name);
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 1 }]);
+  await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
+  assert.equal(await fs.readFile(path.join(dir, "neu.json"), "utf8"), "[1]", "nicht im Archiv enthaltene Dateien bleiben");
+  assert.equal(restored(), 1);
+  const pre = (await svc.listBackups()).find((x) => x.name === r.safetyBackup);
+  assert.equal(pre.kind, "pre-restore");
+  // Sicherheitssicherung enthält den Zustand VOR der Rücksicherung
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-x-"));
+  execFileSync("tar", ["-xzf", path.join(dir, "backups", pre.name), "-C", tmp]);
+  assert.equal(JSON.parse(await fs.readFile(path.join(tmp, "protocol.json"), "utf8")).length, 3);
+  assert.deepEqual((await fs.readdir(dir)).filter((n) => n.endsWith(".restore-tmp")), []);
+});
+
+test("Rücksicherung lehnt manipulierte Archive ab und ändert nichts", async () => {
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+  const evil = await fs.mkdtemp(path.join(os.tmpdir(), "esas-evil-"));
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "protocol.json"), "[]");
+  // 1) Symlink im Archiv
+  await fs.symlink("/etc/passwd", path.join(evil, "link"));
+  const n1 = "esas-backup-20200101-000000-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n1), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n1), /unzulässig/);
+  // 2) ohne Manifest
+  await fs.rm(path.join(evil, "link"));
+  await fs.rm(path.join(evil, ".esas-backup.json"));
+  const n2 = "esas-backup-20200101-000001-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n2), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n2), /Manifest/);
+  // 3) beschädigte JSON
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "board.json"), "{kaputt");
+  const n3 = "esas-backup-20200101-000002-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n3), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n3), /Beschädigte JSON/);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "board.json"), "utf8")), { columns: {} });
+  await assert.rejects(svc.restoreBackup("../../etc/passwd"), /Ungültiger/);
+  await assert.rejects(svc.restoreBackup("esas-backup-20990101-000000-auto.tar.gz"), /nicht gefunden/);
+});
+
+test("Nur eine Sicherung gleichzeitig (409); Fehler hinterlässt keine Reste", async () => {
+  const { dir, svc } = await setup();
+  const p1 = svc.createBackup({ kind: "manual", external: false });
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /läuft bereits/);
+  await p1;
+  const st = await svc.getState();
+  assert.equal(st.backups.length, 1); assert.equal(st.lastRun.ok, true); assert.equal(st.busy, false);
+  assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".")), []);
+});
+
+test("Kaputte JSON im Datenverzeichnis: keine inkonsistente Sicherung", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "kaputt.json"), "{nicht json");
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
+  assert.equal((await svc.listBackups()).length, 0);
+  assert.equal((await svc.getState()).lastRun.ok, false);
+});

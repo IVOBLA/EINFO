@@ -414,6 +414,35 @@ sudo systemctl start kanban-server kanban-wms
 
 Backups regelmäßig auf ein **anderes** Gerät kopieren.
 
+### 10.1 Automatische Sicherung im Adminpanel
+
+Zusätzlich zu `backup.sh` sichert der Server die **Betriebsdaten** (`server/data`: Protokoll, Einsatzboard, Aufgaben,
+Rollen, Konfiguration, Uploads) selbst, ohne root und ohne Dienste anzuhalten. Einstellungen und Rücksicherung:
+Adminpanel -> **Sicherung**.
+
+- Intervall (5 Min. bis 7 Tage) und Anzahl der behaltenen Sicherungen (Standard 60 Min. / 5) sind einstellbar.
+  Die Archive liegen in `server/data/backups/` (`esas-backup-<Zeit>-auto|manual|pre-restore.tar.gz`).
+- **Rücksicherung:** Vor jeder Rücksicherung wird automatisch der aktuelle Stand gesichert (Typ `pre-restore`, es
+  bleiben die letzten 3). Dann werden die Dateien einzeln atomar ersetzt (Protokoll unter Sperre). Dateien, die nicht
+  im Archiv sind, bleiben unverändert. Danach die Seiten neu laden.
+- Nicht enthalten: Kontakte-Datenbank (weiter `backup.sh`), `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
+  die Sicherungseinstellungen selbst (`conf/backup.json`).
+- Notabschaltung der Automatik ohne Adminpanel: `BACKUP_AUTO=off` in der Umgebung des Dienstes.
+
+**Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
+
+```bash
+# auf dem StabServer als Benutzer des Dienstes (bfkdo)
+ssh-keygen -t ed25519 -f ~/.ssh/esas_backup -N ""
+ssh-copy-id -i ~/.ssh/esas_backup.pub -p 22 BENUTZER@ZIELHOST
+```
+
+Im Adminpanel Host, Port, Benutzer, Schlüsseldatei (`/home/bfkdo/.ssh/esas_backup`) und Zielverzeichnis eintragen,
+**Verbindung testen**, speichern. Der Host-Schlüssel wird beim ersten Kontakt in `server/data/conf/backup_known_hosts`
+gemerkt (`accept-new`). Hochgeladen wird als `.part` und erst nach Erfolg umbenannt; auf der Gegenseite bleiben die
+letzten N Sicherungen. Ein fehlgeschlagener Upload gefährdet die lokale Sicherung nie und wird im Adminpanel angezeigt.
+Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.json`), das Zielsystem sollte vertrauenswürdig sein.
+
 ---
 
 ## 11. Fehlerbehebung

@@ -4681,6 +4681,21 @@ app.use(
   })
 );
 
+// Automatische Sicherung + Rücksicherung (Admin) – siehe services/backupService.js
+import { createBackupService } from "./services/backupService.js";
+import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
+import { invalidateProtocolCache } from "./routes/protocol.js";
+const backupService = createBackupService({
+  dataDir: DATA_DIR,
+  onRestored: async () => {
+    invalidateBoardCache();
+    if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
+    invalidateProtocolCache();
+  },
+});
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService }));
+if (process.env.BACKUP_AUTO !== "off") backupService.start();
+
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";
 app.use("/api/admin/filtering-rules", User_requireAuth, adminFilteringRouter);

@@ -1,0 +1,494 @@
+// server/services/backupService.js
+// Automatische Sicherung der Betriebsdaten (server/data) mit Rotation, Rücksicherung
+// und optionalem externen Upload per SFTP/SSH (scp/ssh des Betriebssystems, Schlüssel-Login).
+//
+// Sicherheitsprinzipien (zentrale Funktion, darf nie zu einem Ausfall führen):
+//  - Die Sicherung LIEST nur (Kopie in ein Zwischenverzeichnis, dann tar.gz) – es wird nie in
+//    Betriebsdateien geschrieben und kein Dienst angehalten.
+//  - Jede Kopie wird gegen das Original geprüft (Größe + mtime) und JSON wird geparst;
+//    ist etwas im Fluss, wird die Datei erneut kopiert. Gelingt das nicht, entsteht KEINE Sicherung.
+//  - Sicherungsarchive entstehen als *.part und werden erst nach Erfolg umbenannt.
+//  - Rücksicherung: zuerst automatische Sicherheitssicherung ("pre-restore"), dann Prüfung des
+//    Archivs, dann dateiweise atomares Ersetzen unter dem Protokoll-Lock.
+//  - Alle Fehler werden protokolliert und nach außen gemeldet, nie als unbehandelte Exception geworfen
+//    (Scheduler). Kill-Switch: Umgebungsvariable BACKUP_AUTO=off schaltet nur die Automatik ab.
+
+import fs from "fs/promises";
+import { createReadStream } from "fs";
+import os from "os";
+import path from "path";
+import { spawn } from "child_process";
+import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
+
+export const BACKUP_PREFIX = "esas-backup-";
+export const BACKUP_SUFFIX = ".tar.gz";
+const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|pre-restore)\.tar\.gz$/;
+const MANIFEST = ".esas-backup.json";
+
+export const DEFAULT_CONFIG = Object.freeze({
+  enabled: true,
+  intervalMinutes: 60,
+  keep: 5,
+  external: Object.freeze({
+    enabled: false,
+    host: "",
+    port: 22,
+    user: "",
+    keyFile: "",
+    remoteDir: "",
+    keepRemote: 10,
+  }),
+});
+
+// Nicht gesichert: Sicherungen selbst, Altlasten/Caches, erzeugte Ausdrucke, Sperr-/Temp-Dateien
+// und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
+const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints"]);
+const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
+const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-tmp$/;
+
+const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const REMOTE_DIR_RE = /^[A-Za-z0-9._/~-]+$/; // keine Leerzeichen/Quotes/Shell-Zeichen
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function stamp(d = new Date()) {
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+function parseStamp(date, time) {
+  const iso = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`;
+  const t = new Date(iso);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
+  const src = input && typeof input === "object" ? input : {};
+  const ext = src.external && typeof src.external === "object" ? src.external : {};
+  const bext = base.external || DEFAULT_CONFIG.external;
+  const int = (v, min, max, dflt) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
+  };
+  const str = (v, dflt) => (typeof v === "string" ? v.trim() : dflt);
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
+    intervalMinutes: int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, base.intervalMinutes),
+    keep: int(src.keep ?? base.keep, 1, 30, base.keep),
+    external: {
+      enabled: typeof ext.enabled === "boolean" ? ext.enabled : !!bext.enabled,
+      host: str(ext.host, bext.host),
+      port: int(ext.port ?? bext.port, 1, 65535, bext.port),
+      user: str(ext.user, bext.user),
+      keyFile: str(ext.keyFile, bext.keyFile),
+      remoteDir: str(ext.remoteDir, bext.remoteDir),
+      keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote),
+    },
+  };
+}
+
+/** Liefert Fehlertext oder null. */
+export function validateConfig(cfg) {
+  const e = cfg.external;
+  if (e.enabled) {
+    if (!HOST_RE.test(e.host)) return "Externer Host ungültig";
+    if (!USER_RE.test(e.user)) return "Externer Benutzer ungültig";
+    if (!e.keyFile || !path.isAbsolute(e.keyFile)) return "Schlüsseldatei muss ein absoluter Pfad sein";
+    if (!REMOTE_DIR_RE.test(e.remoteDir) || e.remoteDir.split("/").includes("..")) {
+      return "Remote-Verzeichnis ungültig (erlaubt: Buchstaben, Ziffern, . _ - / ~)";
+    }
+  }
+  return null;
+}
+
+export function isBackupName(name) {
+  return typeof name === "string" && NAME_RE.test(name);
+}
+
+function run(cmd, args, { timeoutMs = 600_000, niceLevel = null } = {}) {
+  return new Promise((resolve, reject) => {
+    let out = "", err = "";
+    let child;
+    try { child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); }
+    catch (e) { return reject(e); }
+    if (niceLevel != null && child.pid) { try { os.setPriority(child.pid, niceLevel); } catch { /* egal */ } }
+    const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* egal */ } }, timeoutMs);
+    child.stdout.on("data", (d) => { if (out.length < 200_000) out += d; });
+    child.stderr.on("data", (d) => { if (err.length < 200_000) err += d; });
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
+    child.on("close", (code, sig) => {
+      clearTimeout(timer);
+      if (code === 0) return resolve({ out, err });
+      const e = new Error(`${cmd} fehlgeschlagen (${sig || code}): ${(err || out).trim().slice(0, 500)}`);
+      e.code = code; reject(e);
+    });
+  });
+}
+
+async function walkFiles(root, { exclude = true } = {}) {
+  const result = [];
+  async function walk(dir, rel) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const ent of entries) {
+      const relPath = rel ? `${rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        if (exclude && !rel && EXCLUDE_DIRS.has(ent.name.toLowerCase())) continue;
+        await walk(path.join(dir, ent.name), relPath);
+      } else if (ent.isFile()) {
+        if (exclude && (EXCLUDE_FILE_RE.test(ent.name) || EXCLUDE_REL.has(relPath))) continue;
+        result.push(relPath);
+      }
+    }
+  }
+  await walk(root, "");
+  return result;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function createBackupService({ dataDir, onRestored, logger = console }) {
+  if (!dataDir) throw new Error("dataDir required");
+  const DATA = path.resolve(dataDir);
+  const BACKUP_DIR = path.join(DATA, "backups");
+  const CONFIG_FILE = path.join(DATA, "conf", "backup.json");
+  const KNOWN_HOSTS = path.join(DATA, "conf", "backup_known_hosts");
+  const PROTOCOL_FILE = path.join(DATA, "protocol.json");
+
+  let busy = null;          // laufende Sicherung/Rücksicherung (nur eine zur Zeit)
+  let timer = null;
+  let started = false;
+  const status = { lastRun: null, lastExternal: null };
+
+  async function loadConfig() {
+    try {
+      const raw = JSON.parse(await fs.readFile(CONFIG_FILE, "utf8"));
+      return sanitizeConfig(raw);
+    } catch {
+      return sanitizeConfig({});
+    }
+  }
+
+  async function saveConfig(patch) {
+    const current = await loadConfig();
+    const merged = sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
+    const err = validateConfig(merged);
+    if (err) { const e = new Error(err); e.status = 400; throw e; }
+    await fs.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
+    await writeFileAtomic(CONFIG_FILE, JSON.stringify(merged, null, 2));
+    if (started) scheduleNext().catch(() => {});
+    return merged;
+  }
+
+  async function listBackups() {
+    const names = await fs.readdir(BACKUP_DIR).catch(() => []);
+    const out = [];
+    for (const name of names) {
+      const m = NAME_RE.exec(name);
+      if (!m) continue;
+      const st = await fs.stat(path.join(BACKUP_DIR, name)).catch(() => null);
+      if (!st?.isFile()) continue;
+      const created = parseStamp(m[1], m[2]) || st.mtime;
+      out.push({ name, kind: m[3], size: st.size, createdAt: created.toISOString(), _t: created.getTime() });
+    }
+    out.sort((a, b) => b._t - a._t || (a.name < b.name ? 1 : -1));
+    return out.map(({ _t, ...rest }) => rest);
+  }
+
+  async function rotate(cfg) {
+    const all = await listBackups();
+    const regular = all.filter((b) => b.kind !== "pre-restore");
+    const pre = all.filter((b) => b.kind === "pre-restore");
+    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)];
+    for (const b of drop) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
+    return drop.map((b) => b.name);
+  }
+
+  async function checkDiskSpace(bytesNeeded) {
+    try {
+      const s = await fs.statfs(BACKUP_DIR);
+      const free = Number(s.bavail) * Number(s.bsize);
+      if (free < bytesNeeded) throw new Error(`Zu wenig freier Speicher für die Sicherung (frei: ${Math.round(free / 1e6)} MB)`);
+    } catch (e) {
+      if (/Zu wenig/.test(e.message)) throw e; // statfs nicht verfügbar -> nicht blockieren
+    }
+  }
+
+  // Konsistente Kopie in ein Zwischenverzeichnis (siehe Kopfkommentar).
+  async function stageCopy(stage) {
+    const files = await walkFiles(DATA);
+    let total = 0;
+    const copy = async (rel) => {
+      const src = path.join(DATA, rel), dst = path.join(stage, rel);
+      await fs.mkdir(path.dirname(dst), { recursive: true });
+      await fs.copyFile(src, dst);
+      const s = await fs.stat(src);
+      await fs.utimes(dst, s.atime, s.mtime).catch(() => {});
+    };
+    const unstable = async (rel) => {
+      const src = path.join(DATA, rel), dst = path.join(stage, rel);
+      let s, d;
+      try { s = await fs.stat(src); } catch { return !!(await fs.stat(dst).catch(() => null)); }
+      try { d = await fs.stat(dst); } catch { return true; }
+      // utimes rundet Bruchteile von Millisekunden -> 2 ms Toleranz; jede echte Änderung ändert mtime/Größe
+      if (s.size !== d.size || Math.abs(s.mtimeMs - d.mtimeMs) > 2) return true;
+      if (rel.endsWith(".json")) {
+        try { JSON.parse((await fs.readFile(dst, "utf8")).replace(/^﻿/, "")); } catch { return true; }
+      }
+      return false;
+    };
+    for (const rel of files) { try { await copy(rel); } catch { /* wird unten geprüft */ } }
+    let pending = files;
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      const bad = [];
+      for (const rel of pending) if (await unstable(rel)) bad.push(rel);
+      if (!bad.length) break;
+      if (attempt === 6) throw new Error(`Dateien ändern sich laufend, Sicherung nicht konsistent: ${bad.slice(0, 5).join(", ")}`);
+      await sleep(500);
+      for (const rel of bad) {
+        if (await fs.stat(path.join(DATA, rel)).catch(() => null)) { try { await copy(rel); } catch { /* nächster Durchgang */ } }
+        else await fs.rm(path.join(stage, rel), { force: true });
+      }
+      pending = bad;
+    }
+    for (const rel of files) { const s = await fs.stat(path.join(stage, rel)).catch(() => null); if (s) total += s.size; }
+    return { fileCount: files.length, totalBytes: total };
+  }
+
+  async function sshBase(cfg) {
+    const e = cfg.external;
+    await fs.access(e.keyFile).catch(() => { throw new Error(`Schlüsseldatei nicht lesbar: ${e.keyFile}`); });
+    await fs.mkdir(path.dirname(KNOWN_HOSTS), { recursive: true });
+    return [
+      "-i", e.keyFile,
+      "-o", "BatchMode=yes",
+      "-o", "IdentitiesOnly=yes",
+      "-o", "ConnectTimeout=15",
+      "-o", "StrictHostKeyChecking=accept-new",
+      "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`,
+    ];
+  }
+
+  async function testExternal(cfgIn) {
+    const cfg = cfgIn || (await loadConfig());
+    const err = validateConfig({ ...cfg, external: { ...cfg.external, enabled: true } });
+    if (err) throw Object.assign(new Error(err), { status: 400 });
+    const e = cfg.external;
+    const base = await sshBase(cfg);
+    await run("ssh", [...base, "-p", String(e.port), `${e.user}@${e.host}`, "--", `mkdir -p ${e.remoteDir} && test -w ${e.remoteDir} && echo ok`], { timeoutMs: 30_000 });
+    return { ok: true };
+  }
+
+  async function uploadExternal(name, cfgIn) {
+    const cfg = cfgIn || (await loadConfig());
+    const e = cfg.external;
+    const err = validateConfig({ ...cfg, external: { ...e, enabled: true } });
+    if (err) throw Object.assign(new Error(err), { status: 400 });
+    if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    const file = path.join(BACKUP_DIR, name);
+    await fs.access(file);
+    const base = await sshBase(cfg);
+    const target = `${e.user}@${e.host}`;
+    // zuerst als .part hochladen, dann auf der Gegenseite umbenennen (kein halbes Archiv als "fertig")
+    await run("ssh", [...base, "-p", String(e.port), target, "--", `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000 });
+    await run("scp", [...base, "-B", "-q", "-P", String(e.port), "--", file, `${target}:${e.remoteDir.replace(/\/$/, "")}/${name}.part`], { timeoutMs: 900_000, niceLevel: 10 });
+    await run("ssh", [...base, "-p", String(e.port), target, "--", `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000 });
+    // Rotation auf der Gegenseite (best effort)
+    try {
+      await run("ssh", [...base, "-p", String(e.port), target, "--",
+        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
+        { timeoutMs: 30_000 });
+    } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
+    return { ok: true };
+  }
+
+  async function sendExternal(name, cfg) {
+    const at = new Date().toISOString();
+    try {
+      await uploadExternal(name, cfg);
+      status.lastExternal = { at, name, ok: true, error: null };
+    } catch (e) {
+      status.lastExternal = { at, name, ok: false, error: e.message };
+      logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
+      throw e;
+    }
+  }
+
+  function exclusive(fn) {
+    if (busy) return Promise.reject(Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), { status: 409 }));
+    busy = (async () => { try { return await fn(); } finally { busy = null; } })();
+    return busy;
+  }
+
+  async function createBackupInner({ kind }) {
+    const cfg = await loadConfig();
+    await fs.mkdir(BACKUP_DIR, { recursive: true });
+    const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
+    const name = `${BACKUP_PREFIX}${stamp()}-${kind}${BACKUP_SUFFIX}`;
+    const finalFile = path.join(BACKUP_DIR, name);
+    const part = `${finalFile}.part`;
+    const started = Date.now();
+    try {
+      await fs.rm(stage, { recursive: true, force: true });
+      await fs.mkdir(stage, { recursive: true });
+      const { fileCount, totalBytes } = await stageCopy(stage);
+      await checkDiskSpace(totalBytes * 1.5 + 5e6);
+      await fs.writeFile(path.join(stage, MANIFEST), JSON.stringify({
+        format: 1, createdAt: new Date().toISOString(), kind, fileCount, totalBytes,
+        host: os.hostname(),
+      }, null, 2));
+      await run("tar", ["-czf", part, "-C", stage, "."], { niceLevel: 10 });
+      await run("tar", ["-tzf", part], {}); // lesbar/vollständig?
+      await fs.rename(part, finalFile);
+      const st = await fs.stat(finalFile);
+      const dropped = await rotate(cfg);
+      const result = { name, kind, size: st.size, fileCount, durationMs: Date.now() - started, dropped };
+      status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
+      logger.log?.(`[backup] ${name} (${fileCount} Dateien, ${Math.round(st.size / 1024)} KB)`);
+      return result;
+    } catch (e) {
+      status.lastRun = { at: new Date().toISOString(), ok: false, error: e.message, kind };
+      logger.error?.("[backup] Sicherung fehlgeschlagen:", e.message);
+      throw e;
+    } finally {
+      await fs.rm(part, { force: true }).catch(() => {});
+      await fs.rm(stage, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /** Erstellt eine Sicherung; externer Upload (falls aktiv) läuft danach, ohne die Sicherung zu gefährden. */
+  async function createBackup({ kind = "manual", external = true } = {}) {
+    const result = await exclusive(() => createBackupInner({ kind }));
+    if (external && kind !== "pre-restore") {
+      const cfg = await loadConfig();
+      if (cfg.external.enabled) {
+        try { await sendExternal(result.name, cfg); result.external = { ok: true }; }
+        catch (e) { result.external = { ok: false, error: e.message }; }
+      }
+    }
+    return result;
+  }
+
+  async function assertSafeArchive(file) {
+    const { out } = await run("tar", ["-tvzf", file], { timeoutMs: 120_000 });
+    const lines = out.split("\n").filter(Boolean);
+    let hasManifest = false;
+    for (const line of lines) {
+      const type = line[0];
+      if (type !== "-" && type !== "d") throw new Error("Archiv enthält unzulässige Eintragsarten (Links/Geräte)");
+      const m = /\s(?:\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}(?::\d{2})?\s+(.*)$/.exec(line);
+      const entry = (m ? m[1] : "").replace(/^\.\//, "");
+      if (!m || entry.startsWith("/") || entry.split("/").includes("..")) throw new Error("Archiv enthält unzulässige Pfade");
+      if (entry === MANIFEST) hasManifest = true;
+    }
+    if (!hasManifest) throw new Error("Kein gültiges ESAS-Sicherungsarchiv (Manifest fehlt)");
+  }
+
+  /** Spielt eine Sicherung zurück. Vorher automatische Sicherheitssicherung ("pre-restore"). */
+  async function restoreBackup(name) {
+    if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    const archive = path.join(BACKUP_DIR, name);
+    if (!(await fs.stat(archive).catch(() => null))?.isFile()) throw Object.assign(new Error("Sicherung nicht gefunden"), { status: 404 });
+
+    return exclusive(async () => {
+      const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
+      try {
+        await assertSafeArchive(archive);
+        // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
+        const safety = await createBackupInner({ kind: "pre-restore" });
+        // 2) entpacken + prüfen (noch ohne Betriebsdaten anzufassen)
+        await fs.rm(staging, { recursive: true, force: true });
+        await fs.mkdir(staging, { recursive: true });
+        await run("tar", ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"], { timeoutMs: 300_000 });
+        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST);
+        if (!files.length) throw new Error("Archiv enthält keine Dateien");
+        for (const rel of files) {
+          if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase())) {
+            throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
+          }
+          if (rel.endsWith(".json")) {
+            try { JSON.parse((await fs.readFile(path.join(staging, rel), "utf8")).replace(/^﻿/, "")); }
+            catch { throw new Error(`Beschädigte JSON-Datei im Archiv: ${rel}`); }
+          }
+        }
+        // 3) dateiweise atomar ersetzen; protocol.json-Schreiber sind über den Lock ausgesperrt
+        let restored = 0;
+        await withProtocolLock(PROTOCOL_FILE, async () => {
+          for (const rel of files) {
+            const dst = path.join(DATA, rel);
+            if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
+            await fs.mkdir(path.dirname(dst), { recursive: true });
+            const tmp = `${dst}.restore-tmp`;
+            await fs.copyFile(path.join(staging, rel), tmp);
+            await fs.rename(tmp, dst);
+            // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
+            if (rel.endsWith(".json")) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
+            restored++;
+          }
+        });
+        if (typeof onRestored === "function") {
+          try { await onRestored(); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
+        }
+        logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien (Sicherheitssicherung ${safety.name})`);
+        return { ok: true, restored, safetyBackup: safety.name };
+      } finally {
+        await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+      }
+    });
+  }
+
+  async function deleteBackup(name) {
+    if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    await fs.unlink(path.join(BACKUP_DIR, name));
+  }
+
+  function openDownload(name) {
+    if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    const file = path.join(BACKUP_DIR, name);
+    return fs.stat(file).then((st) => ({ stream: createReadStream(file), size: st.size }));
+  }
+
+  // ---- Zeitplan ------------------------------------------------------
+  async function nextRunAt() {
+    const cfg = await loadConfig();
+    if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
+    const last = (await listBackups()).find((b) => b.kind === "auto");
+    const intervalMs = cfg.intervalMinutes * 60_000;
+    const due = last ? new Date(last.createdAt).getTime() + intervalMs : Date.now() + 60_000;
+    return Math.max(due, Date.now() + 5_000);
+  }
+
+  async function scheduleNext() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    let when;
+    try { when = await nextRunAt(); } catch { when = Date.now() + 60_000; }
+    if (when == null) return;
+    const delay = Math.min(Math.max(when - Date.now(), 1000), 2 ** 31 - 1);
+    timer = setTimeout(async () => {
+      timer = null;
+      try { await createBackup({ kind: "auto" }); }
+      catch (e) { logger.error?.("[backup] Automatische Sicherung:", e.message); }
+      scheduleNext().catch(() => {});
+    }, delay);
+    timer.unref?.();
+  }
+
+  function start() { started = true; scheduleNext().catch(() => {}); }
+  function stop() { started = false; if (timer) clearTimeout(timer); timer = null; }
+
+  async function getState() {
+    const cfg = await loadConfig();
+    const next = await nextRunAt().catch(() => null);
+    return {
+      config: cfg,
+      backups: await listBackups(),
+      nextRunAt: next ? new Date(next).toISOString() : null,
+      autoDisabledByEnv: process.env.BACKUP_AUTO === "off",
+      busy: !!busy,
+      lastRun: status.lastRun,
+      lastExternal: status.lastExternal,
+    };
+  }
+
+  return {
+    loadConfig, saveConfig, listBackups, createBackup, restoreBackup, deleteBackup,
+    openDownload, testExternal, sendExternal: (name) => sendExternal(name), getState, start, stop,
+  };
+}
