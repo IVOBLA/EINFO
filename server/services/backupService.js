@@ -44,7 +44,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints"]);
 const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
-const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-tmp$/; // .bak = lokaler "letzter guter Stand", nicht Teil der Sicherung
+const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-(tmp|old)$/; // .bak = lokaler "letzter guter Stand", nicht Teil der Sicherung
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -165,17 +165,22 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   const status = { lastRun: null, lastExternal: null };
   let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
 
+  // Nur eine wirklich fehlende Datei ergibt die Standardwerte. Eine defekte/nicht lesbare Konfiguration
+  // wird gemeldet (sonst liefen Sicherungen/Rotation mit Standardwerten statt mit der gewählten Einstellung).
   async function loadConfig() {
-    try {
-      const raw = JSON.parse(await fs.readFile(CONFIG_FILE, "utf8"));
-      return sanitizeConfig(raw);
-    } catch {
-      return sanitizeConfig({});
+    let text;
+    try { text = await fs.readFile(CONFIG_FILE, "utf8"); }
+    catch (e) {
+      if (e?.code === "ENOENT") return sanitizeConfig({});
+      throw new Error(`Sicherungskonfiguration nicht lesbar: ${e.message}`);
     }
+    try { return sanitizeConfig(JSON.parse(text.replace(/^\uFEFF/, ""))); }
+    catch { throw new Error("Sicherungskonfiguration beschädigt (conf/backup.json) – bitte Einstellungen neu speichern"); }
   }
 
   async function saveConfig(patch) {
-    const current = await loadConfig();
+    // Zum Reparieren einer defekten Datei darf Speichern von den Standardwerten ausgehen
+    const current = await loadConfig().catch(() => sanitizeConfig({}));
     const merged = sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
     const err = validateConfig(merged);
     if (err) { const e = new Error(err); e.status = 400; throw e; }
@@ -431,23 +436,49 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
             catch { throw new Error(`Beschädigte JSON-Datei im Archiv: ${rel}`); }
           }
         }
-        // 3) dateiweise atomar ersetzen; protocol.json-Schreiber sind über den Lock ausgesperrt
+        // 3) Zurückspielen als Transaktion: erst ALLE Dateien neben dem Ziel bereitstellen (scheitert das, ist
+        //    noch nichts verändert), dann ersetzen; schlägt dabei etwas fehl, wird der alte Stand wiederhergestellt.
+        //    protocol.json-Schreiber sind über den Lock ausgesperrt.
         let restored = 0;
+        let touched = false;
         await withProtocolLock(PROTOCOL_FILE, async () => {
-          for (const rel of files) {
-            const dst = path.join(DATA, rel);
-            if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
-            await fs.mkdir(path.dirname(dst), { recursive: true });
-            const tmp = `${dst}.restore-tmp`;
-            await fs.copyFile(path.join(staging, rel), tmp);
-            await fs.rename(tmp, dst);
-            restored++;
+          const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel) }));
+          for (const { rel, dst } of plan) if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
+          const cleanupTmp = async () => { for (const { dst } of plan) await fs.rm(`${dst}.restore-tmp`, { force: true }).catch(() => {}); };
+          try {
+            for (const { rel, dst } of plan) {
+              await fs.mkdir(path.dirname(dst), { recursive: true });
+              await fs.copyFile(path.join(staging, rel), `${dst}.restore-tmp`);
+            }
+          } catch (e) { await cleanupTmp(); throw e; }
+          const done = []; // { dst, hadOld }
+          try {
+            for (const { dst } of plan) {
+              let hadOld = false;
+              try { await fs.link(dst, `${dst}.restore-old`); hadOld = true; }   // Hardlink = alter Stand bleibt erhalten
+              catch (e) { if (e?.code !== "ENOENT") { await fs.copyFile(dst, `${dst}.restore-old`); hadOld = true; } }
+              touched = true;
+              await fs.rename(`${dst}.restore-tmp`, dst);
+              done.push({ dst, hadOld });
+              restored++;
+            }
+          } catch (e) {
+            for (const d of done.reverse()) {
+              try {
+                if (d.hadOld) await fs.rename(`${d.dst}.restore-old`, d.dst); else await fs.rm(d.dst, { force: true });
+              } catch (re) { logger.error?.("[backup] Zurückrollen fehlgeschlagen für", d.dst, re.message); }
+            }
+            await cleanupTmp();
+            for (const { dst } of plan) await fs.rm(`${dst}.restore-old`, { force: true }).catch(() => {});
+            throw new Error(`Rücksicherung abgebrochen, alter Stand wiederhergestellt: ${e.message}`);
           }
+          for (const { dst } of plan) await fs.rm(`${dst}.restore-old`, { force: true }).catch(() => {});
           // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
-          // (erst NACH dem Kopieren aller Dateien)
-          for (const rel of files) {
-            if (rel.endsWith(".json")) await fs.rm(`${path.join(DATA, rel)}.bak`, { force: true }).catch(() => {});
-          }
+          // (erst NACH dem Ersetzen aller Dateien)
+          for (const { dst, rel } of plan) if (rel.endsWith(".json")) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
+        }).catch(async (e) => {
+          if (touched && typeof onRestored === "function") { try { await onRestored(); } catch { /* egal */ } }
+          throw e;
         });
         if (typeof onRestored === "function") {
           try { await onRestored(); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
@@ -506,10 +537,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   function stop() { started = false; if (timer) clearTimeout(timer); timer = null; }
 
   async function getState() {
-    const cfg = await loadConfig();
-    const next = await nextRunAt().catch(() => null);
+    let cfg, configError = null;
+    try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({}); configError = e.message; }
+    const next = configError ? null : await nextRunAt().catch(() => null);
     return {
       config: cfg,
+      configError,
       backups: await listBackups(),
       nextRunAt: next ? new Date(next).toISOString() : null,
       autoDisabledByEnv: process.env.BACKUP_AUTO === "off",

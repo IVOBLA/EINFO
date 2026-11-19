@@ -247,3 +247,41 @@ test(".bak wird nicht gesichert und aus Archiven nie zurückgespielt (kein älte
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 5 }]);
   await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
 });
+
+test("Rücksicherung scheitert mittendrin: alter Stand wird vollständig wiederhergestellt", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "a.json"), JSON.stringify({ v: "alt" }));
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.writeFile(path.join(dir, "a.json"), JSON.stringify({ v: "neu" }));
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }, { nr: 2 }]));
+  // Hindernis: "uploads/a.txt" ist im Archiv eine Datei, im Ziel aber ein Verzeichnis -> rename schlägt fehl
+  await fs.rm(path.join(dir, "uploads", "a.txt"));
+  await fs.mkdir(path.join(dir, "uploads", "a.txt"));
+  await assert.rejects(svc.restoreBackup(b.name), /Rücksicherung abgebrochen|EISDIR|ENOTDIR|EEXIST|EPERM/);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "a.json"), "utf8")), { v: "neu" });
+  assert.equal(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")).length, 2);
+  const left = (await walk(dir)).filter((f) => /\.restore-(tmp|old)$/.test(f));
+  assert.deepEqual(left, []);
+});
+async function walk(d) {
+  const out = [];
+  for (const e of await fs.readdir(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) out.push(...(await walk(p))); else out.push(p);
+  }
+  return out;
+}
+
+test("Defekte Sicherungskonfiguration wird gemeldet, nicht still durch Standardwerte ersetzt", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ enabled: false, keep: 2 });
+  await fs.writeFile(path.join(dir, "conf", "backup.json"), "{kaputt");
+  await assert.rejects(svc.createBackup({ kind: "auto", external: false }), /beschädigt/);
+  const st = await svc.getState();
+  assert.match(st.configError, /beschädigt/); assert.equal(st.nextRunAt, null);
+  assert.equal((await svc.listBackups()).length, 0);
+  const fixed = await svc.saveConfig({ enabled: false, keep: 2 }); // Speichern repariert die Datei
+  assert.equal(fixed.keep, 2);
+  assert.equal((await svc.getState()).configError, null);
+});

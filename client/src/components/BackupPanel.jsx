@@ -59,6 +59,7 @@ export default function BackupPanel({ locked = false }) {
     <details className="border rounded p-3">
       <summary className="cursor-pointer font-medium">Sicherung (automatisch, Rücksicherung, extern)</summary>
       <div className="mt-3 grid gap-4 max-w-3xl text-sm">
+        {state?.configError && <div className="text-red-700">{state.configError}</div>}
         {(msg || err) && (
           <div>
             {msg && <div className="text-green-700">{msg}</div>}
