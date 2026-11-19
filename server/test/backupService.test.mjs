@@ -261,7 +261,7 @@ test("Rücksicherung scheitert mittendrin: alter Stand wird vollständig wiederh
   await assert.rejects(svc.restoreBackup(b.name), /Rücksicherung abgebrochen|EISDIR|ENOTDIR|EEXIST|EPERM/);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "a.json"), "utf8")), { v: "neu" });
   assert.equal(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")).length, 2);
-  const left = (await walk(dir)).filter((f) => /\.restore-(tmp|old)$/.test(f));
+  const left = (await walk(dir)).filter((f) => /\.restore-(tmp|old|work|old-)/.test(f));
   assert.deepEqual(left, []);
 });
 async function walk(d) {
@@ -344,4 +344,19 @@ test("Dateien in Upload-Verzeichnissen mit Endungen .bak/.tmp/.lock/.part sind N
   for (const n of ["scan.bak", "plan.tmp"]) await fs.rm(path.join(dir, "uploads", n));
   await svc.restoreBackup(b.name);
   assert.equal(await fs.readFile(path.join(dir, "uploads", "scan.bak"), "utf8"), "scan.bak");
+});
+
+test("Nutzerdateien mit Endung .restore-tmp/.restore-old werden gesichert und bei der Rücksicherung nicht beschädigt", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg"), "neu");
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg.restore-tmp"), "nutzerdatei-tmp");
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg.restore-old"), "nutzerdatei-old");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  assert.match(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /foto\.jpg\.restore-tmp/);
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg"), "geaendert");
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg"), "utf8"), "neu");
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg.restore-tmp"), "utf8"), "nutzerdatei-tmp");
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg.restore-old"), "utf8"), "nutzerdatei-old");
+  assert.deepEqual((await fs.readdir(dir)).filter((n) => n.startsWith(".restore-")), []);
 });

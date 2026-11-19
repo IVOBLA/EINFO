@@ -47,12 +47,11 @@ const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
-const EXCLUDE_OWN_TMP_RE = /\.restore-(tmp|old)$/; // eigene Hilfsdateien der Rücksicherung (überall)
 export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
 function isExcludedFile(rel, name) {
-  return EXCLUDE_OWN_TMP_RE.test(name) || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -145,7 +144,7 @@ async function walkFiles(root, { exclude = true } = {}) {
     for (const ent of entries) {
       const relPath = rel ? `${rel}/${ent.name}` : ent.name;
       if (ent.isDirectory()) {
-        if (exclude && !rel && EXCLUDE_DIRS.has(ent.name.toLowerCase())) continue;
+        if (exclude && !rel && (EXCLUDE_DIRS.has(ent.name.toLowerCase()) || ent.name.startsWith(".restore-"))) continue;
         await walk(path.join(dir, ent.name), relPath);
       } else if (ent.isFile()) {
         if (exclude && isExcludedFile(relPath, ent.name)) continue;
@@ -473,37 +472,45 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         let restored = 0;
         let touched = false;
         await withProtocolLock(PROTOCOL_FILE, async () => {
-          const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel) }));
+          // Hilfsdateien liegen in eigenen Arbeitsordnern (gleiches Dateisystem wie die Daten, damit rename atomar ist) –
+          // nie als Nachbarn der Zieldateien, damit sie nicht mit Nutzerdateien gleichen Namens kollidieren.
+          const workDir = path.join(DATA, `.restore-work-${stamp()}-${process.pid}`);
+          const oldDir = path.join(DATA, `.restore-old-${stamp()}-${process.pid}`);
+          const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel), tmp: path.join(workDir, rel), old: path.join(oldDir, rel) }));
           for (const { rel, dst } of plan) if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
-          const cleanupTmp = async () => { for (const { dst } of plan) await fs.rm(`${dst}.restore-tmp`, { force: true }).catch(() => {}); };
+          const cleanup = async () => {
+            await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+            await fs.rm(oldDir, { recursive: true, force: true }).catch(() => {});
+          };
           try {
-            for (const { rel, dst } of plan) {
+            for (const { rel, dst, tmp } of plan) {
               await fs.mkdir(path.dirname(dst), { recursive: true });
-              await fs.copyFile(path.join(staging, rel), `${dst}.restore-tmp`);
+              await fs.mkdir(path.dirname(tmp), { recursive: true });
+              await fs.copyFile(path.join(staging, rel), tmp);
             }
-          } catch (e) { await cleanupTmp(); throw e; }
-          const done = []; // { dst, hadOld }
+          } catch (e) { await cleanup(); throw e; }
+          const done = []; // { dst, old, hadOld }
           try {
-            for (const { dst } of plan) {
+            for (const { dst, tmp, old } of plan) {
               let hadOld = false;
-              try { await fs.link(dst, `${dst}.restore-old`); hadOld = true; }   // Hardlink = alter Stand bleibt erhalten
-              catch (e) { if (e?.code !== "ENOENT") { await fs.copyFile(dst, `${dst}.restore-old`); hadOld = true; } }
+              await fs.mkdir(path.dirname(old), { recursive: true });
+              try { await fs.link(dst, old); hadOld = true; }   // Hardlink = alter Stand bleibt erhalten
+              catch (e) { if (e?.code !== "ENOENT") { await fs.copyFile(dst, old); hadOld = true; } }
               touched = true;
-              await fs.rename(`${dst}.restore-tmp`, dst);
-              done.push({ dst, hadOld });
+              await fs.rename(tmp, dst);
+              done.push({ dst, old, hadOld });
               restored++;
             }
           } catch (e) {
             for (const d of done.reverse()) {
               try {
-                if (d.hadOld) await fs.rename(`${d.dst}.restore-old`, d.dst); else await fs.rm(d.dst, { force: true });
+                if (d.hadOld) await fs.rename(d.old, d.dst); else await fs.rm(d.dst, { force: true });
               } catch (re) { logger.error?.("[backup] Zurückrollen fehlgeschlagen für", d.dst, re.message); }
             }
-            await cleanupTmp();
-            for (const { dst } of plan) await fs.rm(`${dst}.restore-old`, { force: true }).catch(() => {});
+            await cleanup();
             throw new Error(`Rücksicherung abgebrochen, alter Stand wiederhergestellt: ${e.message}`);
           }
-          for (const { dst } of plan) await fs.rm(`${dst}.restore-old`, { force: true }).catch(() => {});
+          await cleanup();
           // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
           // (erst NACH dem Ersetzen aller Dateien)
           for (const { dst, rel } of plan) if (rel.endsWith(".json")) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});

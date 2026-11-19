@@ -1749,11 +1749,14 @@ const restoreGate = { active: false, inflight: 0, waiters: [] };
 const RESTORE_GATE_EXEMPT = new Set([
   "/api/user/login", "/api/user/logout", "/api/user/me", "/api/user/master/state", "/api/user/master/lock",
 ]);
+const RESTORE_GATE_STREAMS = new Set([
+  "/api/events", "/api/situation/question/stream", "/api/situation/question/detect-mode",
+]);
 const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger"]);
 app.use((req, res, next) => {
   const p = req.path;
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
-  if (p === "/api/events" || p.startsWith("/api/situation/")) return next(); // Live-Streams / LLM-Anfragen
+  if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
   const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method) && !RESTORE_GATE_GET_WRITERS.has(p);
   if (readOnly) return next();
   if (restoreGate.active) {
