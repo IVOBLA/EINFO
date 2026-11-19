@@ -169,6 +169,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   let timer = null;
   let started = false;
   const status = { lastRun: null, lastExternal: null };
+  const uploading = new Set(); // Archive, die gerade extern hochgeladen werden (von der Rotation ausgenommen)
   let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
 
   // Nur eine wirklich fehlende Datei ergibt die Standardwerte. Eine defekte/nicht lesbare Konfiguration
@@ -212,10 +213,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   }
 
   async function rotate(cfg, protect = null) {
+    const keepNames = new Set([protect, ...uploading].filter(Boolean));
     const all = await listBackups();
     const regular = all.filter((b) => b.kind !== "pre-restore");
     const pre = all.filter((b) => b.kind === "pre-restore");
-    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)].filter((b) => b.name !== protect);
+    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)].filter((b) => !keepNames.has(b.name));
     for (const b of drop) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
     return drop.map((b) => b.name);
   }
@@ -234,10 +236,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   async function stageCopy(stage) {
     const files = await walkFiles(DATA);
     let total = 0;
-    // Platz prüfen, BEVOR kopiert wird: Zwischenkopie + Archiv brauchen zusammen höchstens ~1,6x der Datenmenge
+    // Platz prüfen, BEVOR kopiert wird: Zwischenkopie (1x) + Archiv (bei Bildern/PDF/ZIP ebenfalls ~1x) + Reserve
     let estimate = 0;
     for (const rel of files) { const st = await fs.stat(path.join(DATA, rel)).catch(() => null); if (st) estimate += st.size; }
-    await checkDiskSpace(estimate * 1.6 + 5e6);
+    await checkDiskSpace(estimate * 2 + 20e6);
     const copy = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
       await fs.mkdir(path.dirname(dst), { recursive: true });
@@ -326,6 +328,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
 
   async function sendExternal(name, cfg) {
     const at = new Date().toISOString();
+    uploading.add(name);
     try {
       await uploadExternal(name, cfg);
       status.lastExternal = { at, name, ok: true, error: null };
@@ -333,6 +336,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       status.lastExternal = { at, name, ok: false, error: e.message };
       logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
       throw e;
+    } finally {
+      uploading.delete(name);
     }
   }
 

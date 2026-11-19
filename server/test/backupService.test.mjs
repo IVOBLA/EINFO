@@ -298,3 +298,23 @@ test("Hochgeladene Dateien mit Endung .json müssen kein gültiges JSON sein", a
   await fs.writeFile(path.join(dir, "conf", "kaputt.json"), "{x");
   await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
 });
+
+test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht gelöscht", async (t) => {
+  const { dir, svc } = await setup();
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bin-"));
+  for (const cmd of ["ssh", "scp"]) {
+    await fs.writeFile(path.join(bin, cmd), "#!/bin/sh\nsleep 2\nexit 0\n", { mode: 0o755 });
+  }
+  const key = path.join(bin, "key"); await fs.writeFile(key, "x");
+  const oldPath = process.env.PATH; process.env.PATH = `${bin}:${oldPath}`;
+  t.after(() => { process.env.PATH = oldPath; });
+  await svc.saveConfig({ keep: 1, external: { enabled: true, host: "h.example", user: "u", keyFile: key, remoteDir: "/srv/x" } });
+  const p1 = svc.createBackup({ kind: "auto" });             // lädt ~8 s (4 ssh/scp-Aufrufe)
+  await sleep(2500);                                          // erste Sicherung existiert, Upload läuft
+  const first = (await svc.listBackups())[0].name;
+  await sleep(1100);
+  await svc.createBackup({ kind: "manual", external: false }); // würde bei keep=1 die erste wegrotieren
+  await fs.access(path.join(dir, "backups", first));
+  await p1;
+  assert.equal((await svc.getState()).lastExternal.ok, true);
+});
