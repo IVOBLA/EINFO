@@ -318,3 +318,17 @@ test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht ge
   await p1;
   assert.equal((await svc.getState()).lastExternal.ok, true);
 });
+
+test("Reihenfolge/Rotation nach Dateizeit, nicht nach (mehrdeutigem) Zeitstempel im Namen", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ keep: 2 });
+  const b = path.join(dir, "backups"); await fs.mkdir(b, { recursive: true });
+  // Winterzeit-Umstellung: der Name "02:10" kommt zweimal vor – die spätere Sicherung hat den kleineren Namen
+  const mk = async (n, iso) => { await fs.writeFile(path.join(b, n), "x"); const t = new Date(iso); await fs.utimes(path.join(b, n), t, t); };
+  await mk("esas-backup-20261025-021000-auto.tar.gz", "2026-10-25T01:10:00Z"); // 02:10 Sommerzeit (älter)
+  await mk("esas-backup-20261025-025000-auto.tar.gz", "2026-10-25T00:50:00Z");
+  await mk("esas-backup-20261025-021005-auto.tar.gz", "2026-10-25T01:10:05Z");
+  const list = await svc.listBackups();
+  assert.equal(list[0].name, "esas-backup-20261025-021005-auto.tar.gz", "neueste nach Dateizeit zuerst");
+  assert.equal(list[2].name, "esas-backup-20261025-025000-auto.tar.gz");
+});

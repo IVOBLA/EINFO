@@ -205,8 +205,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       if (!m) continue;
       const st = await fs.stat(path.join(BACKUP_DIR, name)).catch(() => null);
       if (!st?.isFile()) continue;
-      const created = parseStamp(m[1], m[2]) || st.mtime;
-      out.push({ name, kind: m[3], size: st.size, createdAt: created.toISOString(), _t: created.getTime() });
+      // Reihenfolge nach Dateizeit (UTC-eindeutig): der Zeitstempel im Namen ist Ortszeit und wiederholt sich
+      // beim Umstellen von Sommer- auf Winterzeit
+      out.push({ name, kind: m[3], size: st.size, createdAt: st.mtime.toISOString(), _t: st.mtimeMs });
     }
     out.sort((a, b) => b._t - a._t || (a.name < b.name ? 1 : -1));
     return out.map(({ _t, ...rest }) => rest);
@@ -407,7 +408,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     const { out } = await run("tar", ["-tvzf", file], { timeoutMs: 120_000, maxOut: 256 * 1024 * 1024, strictOut: true });
     const lines = out.split("\n").filter(Boolean);
     let hasManifest = false;
+    let totalBytes = 0;
     for (const line of lines) {
+      const sz = /^\S+\s+\S+\s+(\d+)\s/.exec(line);
+      if (line[0] === "-" && sz) totalBytes += Number(sz[1]);
       const type = line[0];
       if (type !== "-" && type !== "d") throw new Error("Archiv enthält unzulässige Eintragsarten (Links/Geräte)");
       const m = /\s(?:\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}(?::\d{2})?\s+(.*)$/.exec(line);
@@ -416,6 +420,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       if (entry === MANIFEST) hasManifest = true;
     }
     if (!hasManifest) throw new Error("Kein gültiges ESAS-Sicherungsarchiv (Manifest fehlt)");
+    return { totalBytes };
   }
 
   /** Spielt eine Sicherung zurück. Vorher automatische Sicherheitssicherung ("pre-restore"). */
@@ -428,12 +433,15 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
       let quiesced = false;
       try {
-        await assertSafeArchive(archive);
+        const { totalBytes: archiveBytes } = await assertSafeArchive(archive);
         // Schreibende Anfragen anhalten (503 "Rücksicherung läuft"), laufende kurz abwarten – damit weder die
         // Sicherheitssicherung noch das Zurückspielen mit parallelen Speichervorgängen kollidiert.
         if (quiesce) { await quiesce.enter(); quiesced = true; }
         // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
         const safety = await createBackupInner({ kind: "pre-restore", protect: name });
+        // Gleichzeitig vorhanden: Sicherheitssicherung (schon geschrieben), entpackte Kopie (1x) und
+        // bereitgestellte .restore-tmp-Dateien (1x) -> vor dem Entpacken prüfen
+        await checkDiskSpace(archiveBytes * 2 + 20e6);
         // 2) entpacken + prüfen (noch ohne Betriebsdaten anzufassen)
         await fs.rm(staging, { recursive: true, force: true });
         await fs.mkdir(staging, { recursive: true });
