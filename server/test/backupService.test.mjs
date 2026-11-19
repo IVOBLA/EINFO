@@ -176,3 +176,27 @@ test("Rücksicherung der ältesten Sicherheitssicherung: gewähltes Archiv wird 
   await svc.createBackup({ kind: "pre-restore", external: false });
   assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
 });
+
+test("Große Archive (viele Dateien) werden vollständig geprüft und lassen sich zurücksichern", async () => {
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "viele"), { recursive: true });
+  const name = "x".repeat(60);
+  for (let i = 0; i < 4500; i++) await fs.writeFile(path.join(dir, "viele", `${name}${i}.txt`), "a");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "viele"), { recursive: true });
+  const r = await svc.restoreBackup(b.name); // Listenausgabe > 200.000 Zeichen
+  assert.equal(r.ok, true);
+  assert.equal((await fs.readdir(path.join(dir, "viele"))).length, 4500);
+});
+
+test("Nicht lesbares Verzeichnis lässt die Sicherung scheitern (kein unvollständiges Archiv)", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("als root nicht prüfbar");
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "gesperrt"));
+  await fs.writeFile(path.join(dir, "gesperrt", "a.json"), "[]");
+  await fs.chmod(path.join(dir, "gesperrt"), 0o000);
+  try {
+    await assert.rejects(svc.createBackup({ kind: "manual", external: false }));
+    assert.equal((await svc.listBackups()).length, 0);
+  } finally { await fs.chmod(path.join(dir, "gesperrt"), 0o755); }
+});

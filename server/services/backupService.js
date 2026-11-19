@@ -103,19 +103,21 @@ export function isBackupName(name) {
   return typeof name === "string" && NAME_RE.test(name);
 }
 
-function run(cmd, args, { timeoutMs = 600_000, niceLevel = null } = {}) {
+function run(cmd, args, { timeoutMs = 600_000, niceLevel = null, maxOut = 200_000, strictOut = false } = {}) {
   return new Promise((resolve, reject) => {
-    let out = "", err = "";
+    let out = "", err = "", overflow = false;
     let child;
     try { child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); }
     catch (e) { return reject(e); }
     if (niceLevel != null && child.pid) { try { os.setPriority(child.pid, niceLevel); } catch { /* egal */ } }
     const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* egal */ } }, timeoutMs);
-    child.stdout.on("data", (d) => { if (out.length < 200_000) out += d; });
+    child.stdout.on("data", (d) => { if (out.length < maxOut) out += d; else overflow = true; });
     child.stderr.on("data", (d) => { if (err.length < 200_000) err += d; });
     child.on("error", (e) => { clearTimeout(timer); reject(e); });
     child.on("close", (code, sig) => {
       clearTimeout(timer);
+      // strictOut: Ausgabe wird vollständig ausgewertet (z. B. Archivliste) -> Abschneiden ist ein Fehler
+      if (code === 0 && strictOut && overflow) return reject(new Error(`${cmd}: Ausgabe zu groß (> ${maxOut} Zeichen)`));
       if (code === 0) return resolve({ out, err });
       const e = new Error(`${cmd} fehlgeschlagen (${sig || code}): ${(err || out).trim().slice(0, 500)}`);
       e.code = code; reject(e);
@@ -126,7 +128,11 @@ function run(cmd, args, { timeoutMs = 600_000, niceLevel = null } = {}) {
 async function walkFiles(root, { exclude = true } = {}) {
   const result = [];
   async function walk(dir, rel) {
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    // Nur "Verzeichnis ist zwischenzeitlich verschwunden" ist harmlos; jeder andere Lesefehler
+    // (Rechte, I/O) muss die Sicherung scheitern lassen, sonst entsteht ein unvollständiges Archiv.
+    let entries;
+    try { entries = await fs.readdir(dir, { withFileTypes: true }); }
+    catch (e) { if (e?.code === "ENOENT" && rel) return; throw e; }
     for (const ent of entries) {
       const relPath = rel ? `${rel}/${ent.name}` : ent.name;
       if (ent.isDirectory()) {
@@ -375,7 +381,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
   }
 
   async function assertSafeArchive(file) {
-    const { out } = await run("tar", ["-tvzf", file], { timeoutMs: 120_000 });
+    const { out } = await run("tar", ["-tvzf", file], { timeoutMs: 120_000, maxOut: 256 * 1024 * 1024, strictOut: true });
     const lines = out.split("\n").filter(Boolean);
     let hasManifest = false;
     for (const line of lines) {
