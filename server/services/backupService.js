@@ -192,11 +192,11 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     return out.map(({ _t, ...rest }) => rest);
   }
 
-  async function rotate(cfg) {
+  async function rotate(cfg, protect = null) {
     const all = await listBackups();
     const regular = all.filter((b) => b.kind !== "pre-restore");
     const pre = all.filter((b) => b.kind === "pre-restore");
-    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)];
+    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)].filter((b) => b.name !== protect);
     for (const b of drop) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
     return drop.map((b) => b.name);
   }
@@ -319,7 +319,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     return busy;
   }
 
-  async function createBackupInner({ kind }) {
+  async function createBackupInner({ kind, protect = null }) {
     const cfg = await loadConfig();
     await fs.mkdir(BACKUP_DIR, { recursive: true });
     const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
@@ -346,7 +346,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
       await run("tar", ["-tzf", part], {}); // lesbar/vollständig?
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);
-      const dropped = await rotate(cfg);
+      const dropped = await rotate(cfg, protect); // das für eine Rücksicherung gewählte Archiv bleibt bestehen
       const result = { name, kind, size: st.size, fileCount, durationMs: Date.now() - started, dropped };
       status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
       logger.log?.(`[backup] ${name} (${fileCount} Dateien, ${Math.round(st.size / 1024)} KB)`);
@@ -400,7 +400,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
       try {
         await assertSafeArchive(archive);
         // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
-        const safety = await createBackupInner({ kind: "pre-restore" });
+        const safety = await createBackupInner({ kind: "pre-restore", protect: name });
         // 2) entpacken + prüfen (noch ohne Betriebsdaten anzufassen)
         await fs.rm(staging, { recursive: true, force: true });
         await fs.mkdir(staging, { recursive: true });

@@ -162,3 +162,17 @@ test("Datei, die sich während des Kopierens ändert, wird erneut kopiert (kein 
   const got = await fs.readFile(path.join(tmp, "uploads", "gross.bin"));
   assert.ok(got.every((x) => x === got[0]), "Archiv darf keinen gemischten Dateiinhalt enthalten");
 });
+
+test("Rücksicherung der ältesten Sicherheitssicherung: gewähltes Archiv wird nicht wegrotiert", async () => {
+  const { dir, svc } = await setup();
+  const pres = [];
+  for (let i = 0; i < 3; i++) { pres.push((await svc.createBackup({ kind: "pre-restore", external: false })).name); await sleep(1100); }
+  const oldest = pres[0];
+  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
+  const r = await svc.restoreBackup(oldest);
+  assert.equal(r.ok, true);
+  await fs.access(path.join(dir, "backups", oldest));
+  // die nächste normale Rotation räumt wieder auf (max. 3)
+  await svc.createBackup({ kind: "pre-restore", external: false });
+  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
+});
