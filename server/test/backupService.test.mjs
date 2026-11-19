@@ -200,3 +200,33 @@ test("Nicht lesbares Verzeichnis lässt die Sicherung scheitern (kein unvollstä
     assert.equal((await svc.listBackups()).length, 0);
   } finally { await fs.chmod(path.join(dir, "gesperrt"), 0o755); }
 });
+
+test("Rücksicherung hält Schreiber über quiesce an und gibt sie auch bei Fehler wieder frei", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-q-"));
+  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
+  await fs.writeFile(path.join(dir, "protocol.json"), "[]");
+  const ev = [];
+  const svc = createBackupService({ dataDir: dir, logger: quiet, quiesce: { enter: async () => { ev.push("enter"); }, leave: () => { ev.push("leave"); } } });
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await svc.restoreBackup(b.name);
+  assert.deepEqual(ev, ["enter", "leave"]);
+  ev.length = 0;
+  await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+  const evil = await fs.mkdtemp(path.join(os.tmpdir(), "esas-qe-"));
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "board.json"), "{kaputt");
+  const n = "esas-backup-20200101-000009-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n));
+  assert.deepEqual(ev, ["enter", "leave"]);
+});
+
+test("Nach Fehlschlag Backoff statt 5-Sekunden-Wiederholung", async () => {
+  const { dir, svc } = await setup();
+  await svc.createBackup({ kind: "auto", external: false });
+  await svc.saveConfig({ intervalMinutes: 5 });
+  await fs.writeFile(path.join(dir, "kaputt.json"), "{x");
+  await assert.rejects(svc.createBackup({ kind: "auto", external: false }));
+  const next = new Date((await svc.getState()).nextRunAt).getTime();
+  assert.ok(next - Date.now() > 20_000, "Wiederholung frühestens nach Backoff, nicht nach 5 s");
+});

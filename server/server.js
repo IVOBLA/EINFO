@@ -1742,6 +1742,26 @@ app.get("/api/situation/analysis", proxyChatbotRequest);
 app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
+// Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen
+const restoreGate = { active: false, inflight: 0, waiters: [] };
+app.use((req, res, next) => {
+  if (!req.path.startsWith("/api/") || req.path.startsWith("/api/admin/backup")) return next();
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+  if (req.path.startsWith("/api/situation/") || req.path.startsWith("/api/user/")) return next(); // LLM-Streams/Login nicht blockieren
+  if (restoreGate.active) {
+    return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
+  }
+  restoreGate.inflight++;
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true;
+    restoreGate.inflight--;
+    if (restoreGate.inflight <= 0) { restoreGate.waiters.splice(0).forEach((w) => w()); }
+  };
+  res.on("finish", finish); res.on("close", finish);
+  next();
+});
+
 app.post("/api/situation/question/stream", proxyChatbotRequest);
 app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
@@ -4687,6 +4707,16 @@ import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
+  quiesce: {
+    enter: async () => {
+      restoreGate.active = true;
+      if (restoreGate.inflight > 0) {
+        // laufende Schreibzugriffe höchstens 15 s abwarten
+        await new Promise((resolve) => { const t = setTimeout(resolve, 15000); restoreGate.waiters.push(() => { clearTimeout(t); resolve(); }); });
+      }
+    },
+    leave: () => { restoreGate.active = false; },
+  },
   onRestored: async () => {
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();

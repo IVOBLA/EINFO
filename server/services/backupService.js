@@ -150,7 +150,8 @@ async function walkFiles(root, { exclude = true } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createBackupService({ dataDir, onRestored, logger = console }) {
+// quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
+export function createBackupService({ dataDir, onRestored, quiesce = null, logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
@@ -162,6 +163,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
   let timer = null;
   let started = false;
   const status = { lastRun: null, lastExternal: null };
+  let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
 
   async function loadConfig() {
     try {
@@ -280,7 +282,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     if (err) throw Object.assign(new Error(err), { status: 400 });
     const e = cfg.external;
     const base = await sshBase(cfg);
-    await run("ssh", [...base, "-p", String(e.port), `${e.user}@${e.host}`, "--", `mkdir -p ${e.remoteDir} && test -w ${e.remoteDir} && echo ok`], { timeoutMs: 30_000 });
+    await run("ssh", [...base, "-p", String(e.port), "--", `${e.user}@${e.host}`, `mkdir -p ${e.remoteDir} && test -w ${e.remoteDir} && echo ok`], { timeoutMs: 30_000 });
     return { ok: true };
   }
 
@@ -295,12 +297,12 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     const base = await sshBase(cfg);
     const target = `${e.user}@${e.host}`;
     // zuerst als .part hochladen, dann auf der Gegenseite umbenennen (kein halbes Archiv als "fertig")
-    await run("ssh", [...base, "-p", String(e.port), target, "--", `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000 });
+    await run("ssh", [...base, "-p", String(e.port), "--", target, `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000 });
     await run("scp", [...base, "-B", "-q", "-P", String(e.port), "--", file, `${target}:${e.remoteDir.replace(/\/$/, "")}/${name}.part`], { timeoutMs: 900_000, niceLevel: 10 });
-    await run("ssh", [...base, "-p", String(e.port), target, "--", `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000 });
+    await run("ssh", [...base, "-p", String(e.port), "--", target, `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000 });
     // Rotation auf der Gegenseite (best effort)
     try {
-      await run("ssh", [...base, "-p", String(e.port), target, "--",
+      await run("ssh", [...base, "-p", String(e.port), "--", target,
         `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
         { timeoutMs: 30_000 });
     } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
@@ -354,10 +356,12 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
       const st = await fs.stat(finalFile);
       const dropped = await rotate(cfg, protect); // das für eine Rücksicherung gewählte Archiv bleibt bestehen
       const result = { name, kind, size: st.size, fileCount, durationMs: Date.now() - started, dropped };
+      failures = 0;
       status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
       logger.log?.(`[backup] ${name} (${fileCount} Dateien, ${Math.round(st.size / 1024)} KB)`);
       return result;
     } catch (e) {
+      failures++;
       status.lastRun = { at: new Date().toISOString(), ok: false, error: e.message, kind };
       logger.error?.("[backup] Sicherung fehlgeschlagen:", e.message);
       throw e;
@@ -403,8 +407,12 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
 
     return exclusive(async () => {
       const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
+      let quiesced = false;
       try {
         await assertSafeArchive(archive);
+        // Schreibende Anfragen anhalten (503 "Rücksicherung läuft"), laufende kurz abwarten – damit weder die
+        // Sicherheitssicherung noch das Zurückspielen mit parallelen Speichervorgängen kollidiert.
+        if (quiesce) { await quiesce.enter(); quiesced = true; }
         // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
         const safety = await createBackupInner({ kind: "pre-restore", protect: name });
         // 2) entpacken + prüfen (noch ohne Betriebsdaten anzufassen)
@@ -443,6 +451,7 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
         logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien (Sicherheitssicherung ${safety.name})`);
         return { ok: true, restored, safetyBackup: safety.name };
       } finally {
+        if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
       }
     });
@@ -465,7 +474,12 @@ export function createBackupService({ dataDir, onRestored, logger = console }) {
     if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
     const last = (await listBackups()).find((b) => b.kind === "auto");
     const intervalMs = cfg.intervalMinutes * 60_000;
-    const due = last ? new Date(last.createdAt).getTime() + intervalMs : Date.now() + 60_000;
+    let due = last ? new Date(last.createdAt).getTime() + intervalMs : Date.now() + 60_000;
+    // Nach Fehlschlägen nicht im 5-s-Takt wiederholen: Backoff 1, 2, 4 … Min., höchstens ein Intervall
+    if (failures > 0 && status.lastRun && !status.lastRun.ok) {
+      const wait = Math.min(intervalMs, 60_000 * 2 ** Math.min(failures - 1, 10));
+      due = Math.max(due, new Date(status.lastRun.at).getTime() + wait);
+    }
     return Math.max(due, Date.now() + 5_000);
   }
 

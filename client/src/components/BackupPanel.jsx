@@ -151,6 +151,7 @@ export default function BackupPanel({ locked = false }) {
                     `Rücksicherung aus ${fmtDate(b.createdAt)} durchführen?\n\n` +
                     "Alle Daten (Protokoll, Einsatzboard, Aufgaben, Rollen, Konfiguration, Uploads) werden auf diesen Stand zurückgesetzt.\n" +
                     "Vorher wird automatisch eine Sicherung des aktuellen Stands angelegt (Typ „vor Rücksicherung“).\n\n" +
+                    "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;
                   act(() => call("POST", "/restore", { name: b.name, confirm: true }),
                     (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. Bitte Seiten neu laden.`);
