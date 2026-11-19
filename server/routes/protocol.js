@@ -15,7 +15,7 @@ import { User_initStore } from "../User_store.mjs";
 import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.mjs";
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
-import { fileMutex } from "../utils/fileMutex.mjs";
+import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
@@ -388,7 +388,7 @@ function ensureFiles() {
         try {
           await fsp.access(JSON_FILE, fs.constants.F_OK);
         } catch {
-          await fsp.writeFile(JSON_FILE, "[]", "utf8");
+          await writeFileAtomic(JSON_FILE, "[]", "utf8");
         }
         try {
           await fsp.access(CSV_FILE, fs.constants.F_OK);
@@ -482,17 +482,35 @@ let lastMtime = 0;
 let csvStructureEnsured = false;
 
 async function persistJson(arr) {
-  await fsp.writeFile(JSON_FILE, JSON.stringify(arr, null, 2), "utf8");
+  // atomar schreiben: Leser (GET-Polling, Chatbot-Worker, Druck) sehen nie eine halbe Datei
+  // inkl. Backup-Kopie (protocol.json.bak) des letzten guten Stands
+  await writeJsonWithBackup(JSON_FILE, JSON.stringify(arr, null, 2));
 }
 
-async function readAllJson() {
+/**
+ * Liest protocol.json (mit mtime-Cache).
+ * - Eine leere/defekte Datei wird NIE still als [] interpretiert (das hat in der
+ *   Übersicht "0 Protokolle" erzeugt und konnte beim nächsten POST alle Einträge
+ *   überschreiben). Stattdessen: Fehler werfen bzw. beim reinen Lesen den
+ *   letzten guten Stand liefern (allowStale).
+ * - locked: true nur innerhalb von withProtocolLock – nur dort wird eine
+ *   Migration auch zurückgeschrieben (sonst Lost-Update gegenüber dem Worker).
+ */
+async function readAllJson({ allowStale = false, locked = false } = {}) {
   await ensureFiles();
   const stat = await fsp.stat(JSON_FILE).catch(() => ({ mtimeMs: 0 }));
-  if (!cachedJson || stat.mtimeMs > lastMtime) {
-    let arr = [];
-    try { arr = JSON.parse(await fsp.readFile(JSON_FILE, "utf8")); } catch { arr = []; }
-    if (!Array.isArray(arr)) arr = [];
-    if (migrateMeta(arr)) await persistJson(arr);
+  if (!cachedJson || stat.mtimeMs !== lastMtime) {
+    let arr;
+    try {
+      // bei defekter Hauptdatei automatisch auf die Backup-Kopie ausweichen (kein Ausfall);
+      // wiederhergestellt wird nur unter Sperre
+      arr = await readJsonArrayWithBackup(JSON_FILE, { restore: locked });
+    } catch (err) {
+      console.error("[protocol] protocol.json nicht lesbar:", err?.message || err);
+      if (allowStale && cachedJson) return cachedJson; // letzter guter Stand
+      throw err;
+    }
+    if (migrateMeta(arr) && locked) await persistJson(arr);
     if (!csvStructureEnsured) { ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
     cachedJson = arr;
     lastMtime = stat.mtimeMs;
@@ -501,8 +519,13 @@ async function readAllJson() {
 }
 
 async function writeAllJson(arr) {
+  try {
+    await persistJson(arr); // erst schreiben, dann Cache setzen
+  } catch (err) {
+    cachedJson = null; // im Cache evtl. schon mutierte, aber nicht gespeicherte Daten verwerfen
+    throw err;
+  }
   cachedJson = arr;
-  await persistJson(arr);
 }
 function nextNr(arr) {
   const max = arr.reduce((m, x) => Math.max(m, Number(x?.nr) || 0), 0);
@@ -580,7 +603,7 @@ function sumPrintHistory(history) {
 // GET / – Liste aller Protokolleinträge (für UnreadProtocolIndicator)
 router.get("/", async (_req, res) => {
   try {
-    const all = await readAllJson();
+    const all = await readAllJson({ allowStale: true });
     res.json({ ok: true, items: Array.isArray(all) ? all : [] });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -607,7 +630,7 @@ router.post("/:nr(\\d+)/lock", async (req, res) => {
       return res.status(400).json({ ok: false, error: "INVALID_NUMBER" });
     }
 
-    const all = await readAllJson();
+    const all = await readAllJson({ allowStale: true });
     const itemExists = all.some((x) => Number(x?.nr) === nr);
     if (!itemExists) {
       return res.status(404).json({ ok: false, error: "NOT_FOUND" });
@@ -687,7 +710,7 @@ router.delete("/:nr(\\d+)/lock", async (req, res) => {
 router.get("/:nr(\\d+)", async (req, res) => {
   try {
     const nr  = Number(req.params.nr);
-    const all = await readAllJson();
+    const all = await readAllJson({ allowStale: true });
     const it  = all.find(x => Number(x.nr) === nr);
     if (!it) return res.status(404).json({ ok: false, error: "Not found" });
     res.json({ ok: true, item: it });
@@ -711,8 +734,8 @@ router.post("/", express.json(), async (req, res) => {
     const actorRoles = collectActorRoles(req);
 
     // Serialize read-modify-write on protocol.json
-    const { nr, payload, latestEntry } = await fileMutex.withLock("protocol", async () => {
-      const all = await readAllJson();
+    const { nr, payload, latestEntry } = await withProtocolLock(JSON_FILE, async () => {
+      const all = await readAllJson({ locked: true });
       const nr  = nextNr(all);
       const payload = {
         ...(req.body || {}),
@@ -938,8 +961,8 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
     }
 
     // Serialize read-modify-write on protocol.json
-    const result = await fileMutex.withLock("protocol", async () => {
-      const all = await readAllJson();
+    const result = await withProtocolLock(JSON_FILE, async () => {
+      const all = await readAllJson({ locked: true });
       const idx = all.findIndex(x => Number(x.nr) === nr);
       if (idx < 0) return { notFound: true };
 
@@ -1148,8 +1171,8 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
       return res.status(403).json({ ok: false, error: "NOT_MS" });
     }
 
-    const result = await fileMutex.withLock("protocol", async () => {
-      const all = await readAllJson();
+    const result = await withProtocolLock(JSON_FILE, async () => {
+      const all = await readAllJson({ locked: true });
       const idx = all.findIndex((x) => Number(x.nr) === nr);
       if (idx < 0) return { notFound: true };
 
@@ -1217,8 +1240,8 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
     const manualLtStbConfirm = !!req.body?.manualLtStbConfirm;
     const now = Date.now();
 
-    const result = await fileMutex.withLock("protocol", async () => {
-      const all = await readAllJson();
+    const result = await withProtocolLock(JSON_FILE, async () => {
+      const all = await readAllJson({ locked: true });
       const idx = all.findIndex((x) => Number(x.nr) === nr);
       if (idx < 0) return { notFound: true };
 
