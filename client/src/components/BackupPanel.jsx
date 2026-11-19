@@ -149,7 +149,8 @@ export default function BackupPanel({ locked = false }) {
                 onClick={() => {
                   if (!window.confirm(
                     `Rücksicherung aus ${fmtDate(b.createdAt)} durchführen?\n\n` +
-                    "Alle Daten (Protokoll, Einsatzboard, Aufgaben, Rollen, Konfiguration, Uploads) werden auf diesen Stand zurückgesetzt.\n" +
+                    "Alle in der Sicherung enthaltenen Dateien (Protokoll, Einsatzboard, Aufgaben, Rollen, Konfiguration, Uploads) werden auf diesen Stand zurückgesetzt.\n" +
+                    "Dateien, die in der Sicherung nicht vorhanden sind (z. B. später hochgeladene Anhänge), bleiben unverändert erhalten.\n" +
                     "Vorher wird automatisch eine Sicherung des aktuellen Stands angelegt (Typ „vor Rücksicherung“).\n\n" +
                     "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;

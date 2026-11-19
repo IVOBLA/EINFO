@@ -44,7 +44,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints"]);
 const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
-const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-tmp$/;
+const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-tmp$/; // .bak = lokaler "letzter guter Stand", nicht Teil der Sicherung
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -303,7 +303,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     // Rotation auf der Gegenseite (best effort)
     try {
       await run("ssh", [...base, "-p", String(e.port), "--", target,
-        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
+        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-pre-restore${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
         { timeoutMs: 30_000 });
     } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
     return { ok: true };
@@ -419,7 +419,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         await fs.rm(staging, { recursive: true, force: true });
         await fs.mkdir(staging, { recursive: true });
         await run("tar", ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"], { timeoutMs: 300_000 });
-        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST);
+        // .bak-Dateien aus (älteren) Archiven werden nie zurückgespielt: sie würden einen älteren Stand als Fallback einschleusen
+        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !f.endsWith(".bak"));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
           if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase())) {
@@ -440,9 +441,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
             const tmp = `${dst}.restore-tmp`;
             await fs.copyFile(path.join(staging, rel), tmp);
             await fs.rename(tmp, dst);
-            // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
-            if (rel.endsWith(".json")) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
             restored++;
+          }
+          // "letzter guter Stand" des alten Zustands darf nach der Rücksicherung nicht mehr greifen
+          // (erst NACH dem Kopieren aller Dateien)
+          for (const rel of files) {
+            if (rel.endsWith(".json")) await fs.rm(`${path.join(DATA, rel)}.bak`, { force: true }).catch(() => {});
           }
         });
         if (typeof onRestored === "function") {

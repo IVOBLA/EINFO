@@ -230,3 +230,20 @@ test("Nach Fehlschlag Backoff statt 5-Sekunden-Wiederholung", async () => {
   const next = new Date((await svc.getState()).nextRunAt).getTime();
   assert.ok(next - Date.now() > 20_000, "Wiederholung frühestens nach Backoff, nicht nach 5 s");
 });
+
+test(".bak wird nicht gesichert und aus Archiven nie zurückgespielt (kein älterer Fallback)", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "protocol.json.bak"), JSON.stringify([{ nr: 0 }]));
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  assert.doesNotMatch(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /\.bak/);
+  // älteres Archiv MIT .bak (anderer Stand)
+  const old = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bak-"));
+  await fs.writeFile(path.join(old, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(old, "protocol.json"), JSON.stringify([{ nr: 5 }]));
+  await fs.writeFile(path.join(old, "protocol.json.bak"), JSON.stringify([{ nr: 4 }]));
+  const n = "esas-backup-20200101-000010-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n), "-C", old, "."]);
+  await svc.restoreBackup(n);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 5 }]);
+  await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
+});
