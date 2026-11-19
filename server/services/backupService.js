@@ -150,6 +150,12 @@ async function walkFiles(root, { exclude = true } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Nur Anwendungsdaten (Datenverzeichnis-Wurzel, conf/, user/) müssen gültiges JSON sein.
+// Hochgeladene Anhänge dürfen beliebig heißen (z. B. "export.json" mit anderem Inhalt).
+export function isAppJson(rel) {
+  return rel.endsWith(".json") && (!rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/"));
+}
+
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
 export function createBackupService({ dataDir, onRestored, quiesce = null, logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
@@ -228,6 +234,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   async function stageCopy(stage) {
     const files = await walkFiles(DATA);
     let total = 0;
+    // Platz prüfen, BEVOR kopiert wird: Zwischenkopie + Archiv brauchen zusammen höchstens ~1,6x der Datenmenge
+    let estimate = 0;
+    for (const rel of files) { const st = await fs.stat(path.join(DATA, rel)).catch(() => null); if (st) estimate += st.size; }
+    await checkDiskSpace(estimate * 1.6 + 5e6);
     const copy = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
       await fs.mkdir(path.dirname(dst), { recursive: true });
@@ -244,7 +254,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       try { d = await fs.stat(dst); } catch { return true; }
       // utimes rundet Bruchteile von Millisekunden -> 2 ms Toleranz; jede echte Änderung ändert mtime/Größe
       if (s.size !== d.size || Math.abs(s.mtimeMs - d.mtimeMs) > 2) return true;
-      if (rel.endsWith(".json")) {
+      if (isAppJson(rel)) {
         try { JSON.parse((await fs.readFile(dst, "utf8")).replace(/^﻿/, "")); } catch { return true; }
       }
       return false;
@@ -350,7 +360,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
       const { fileCount, totalBytes } = await stageCopy(stage);
-      await checkDiskSpace(totalBytes * 1.5 + 5e6);
       await fs.writeFile(path.join(stage, MANIFEST), JSON.stringify({
         format: 1, createdAt: new Date().toISOString(), kind, fileCount, totalBytes,
         host: os.hostname(),
@@ -431,7 +440,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase())) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
-          if (rel.endsWith(".json")) {
+          if (isAppJson(rel)) {
             try { JSON.parse((await fs.readFile(path.join(staging, rel), "utf8")).replace(/^﻿/, "")); }
             catch { throw new Error(`Beschädigte JSON-Datei im Archiv: ${rel}`); }
           }

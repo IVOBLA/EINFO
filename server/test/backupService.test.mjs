@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createBackupService, sanitizeConfig, validateConfig, isBackupName } from "../services/backupService.js";
+import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
 
 const quiet = { log() {}, warn() {}, error() {} };
 async function setup() {
@@ -284,4 +284,17 @@ test("Defekte Sicherungskonfiguration wird gemeldet, nicht still durch Standardw
   const fixed = await svc.saveConfig({ enabled: false, keep: 2 }); // Speichern repariert die Datei
   assert.equal(fixed.keep, 2);
   assert.equal((await svc.getState()).configError, null);
+});
+
+test("Hochgeladene Dateien mit Endung .json müssen kein gültiges JSON sein", async () => {
+  const { dir, svc } = await setup();
+  assert.equal(isAppJson("board.json"), true); assert.equal(isAppJson("conf/x.json"), true);
+  assert.equal(isAppJson("uploads/a/export.json"), false); assert.equal(isAppJson("mail/x.json"), false);
+  await fs.writeFile(path.join(dir, "uploads", "export.json"), "kein json {");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "uploads", "export.json"));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "export.json"), "utf8"), "kein json {");
+  await fs.writeFile(path.join(dir, "conf", "kaputt.json"), "{x");
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
 });
