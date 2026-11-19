@@ -1742,12 +1742,20 @@ app.get("/api/situation/analysis", proxyChatbotRequest);
 app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
-// Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen
+// Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
+// Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
+// außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
 const restoreGate = { active: false, inflight: 0, waiters: [] };
+const RESTORE_GATE_EXEMPT = new Set([
+  "/api/user/login", "/api/user/logout", "/api/user/me", "/api/user/master/state", "/api/user/master/lock",
+]);
+const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger"]);
 app.use((req, res, next) => {
-  if (!req.path.startsWith("/api/") || req.path.startsWith("/api/admin/backup")) return next();
-  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
-  if (req.path.startsWith("/api/situation/") || req.path.startsWith("/api/user/")) return next(); // LLM-Streams/Login nicht blockieren
+  const p = req.path;
+  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
+  if (p === "/api/events" || p.startsWith("/api/situation/")) return next(); // Live-Streams / LLM-Anfragen
+  const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method) && !RESTORE_GATE_GET_WRITERS.has(p);
+  if (readOnly) return next();
   if (restoreGate.active) {
     return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
   }
