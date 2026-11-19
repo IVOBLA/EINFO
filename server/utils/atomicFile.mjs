@@ -137,6 +137,42 @@ export async function readJsonArrayWithBackup(file, { restore = false, ...opts }
 }
 
 /**
+ * Entfernt eine veraltete Sperre – serialisiert über <lock>.steal.
+ * Nur ein Prozess gleichzeitig darf prüfen+löschen. Unter der Steal-Sperre wird die
+ * Sperre erneut angesehen und nur gelöscht, wenn sie unverändert dieselbe (ino + mtime)
+ * UND weiterhin veraltet ist. Eine frische Sperre eines Dritten ist weder dieselbe noch
+ * veraltet und wird deshalb nie gelöscht. Solange die veraltete Datei den Pfad belegt,
+ * kann niemand sonst eine neue Sperre anlegen; gelöscht wird sie nur hier.
+ * Rückgabe: true, wenn die veraltete Sperre entfernt wurde.
+ */
+async function breakStaleLock(lockPath, observed, staleMs) {
+  const stealPath = `${lockPath}.steal`;
+  let stealHandle;
+  try {
+    stealHandle = await fsp.open(stealPath, "wx");
+  } catch (err) {
+    if (err?.code === "EEXIST") {
+      // anderer Prozess übernimmt gerade; eine sehr alte Steal-Sperre (Absturz) räumen wir weg
+      const st = await fsp.stat(stealPath).catch(() => null);
+      if (st && Date.now() - st.mtimeMs > 5_000) await fsp.unlink(stealPath).catch(() => {});
+    }
+    return false;
+  }
+  try {
+    const cur = await fsp.stat(lockPath).catch(() => null);
+    if (cur && cur.ino === observed.ino && cur.mtimeMs === observed.mtimeMs && Date.now() - cur.mtimeMs > staleMs) {
+      console.warn(`[atomicFile] Veraltete Sperre ${lockPath} wird übernommen`);
+      await fsp.unlink(lockPath).catch(() => {});
+      return true;
+    }
+    return false;
+  } finally {
+    await stealHandle.close().catch(() => {});
+    await fsp.unlink(stealPath).catch(() => {});
+  }
+}
+
+/**
  * Prozessübergreifende Sperre über eine Lock-Datei (O_EXCL), FAIL-OPEN:
  * Kann die Sperre nicht erlangt werden (Timeout, Rechte-/Dateisystemfehler),
  * läuft fn trotzdem – mit Warnung im Log. Die Sperre verhindert Lost Updates,
@@ -164,14 +200,8 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
       try {
         const st = await fsp.stat(lockPath);
         if (Date.now() - st.mtimeMs > staleMs) {
-          // Nur entfernen, wenn es unverändert dieselbe (veraltete) Sperre ist – nicht die
-          // frische Sperre eines Dritten, der sie gerade übernommen hat.
-          const st2 = await fsp.stat(lockPath).catch(() => null);
-          if (st2 && st2.ino === st.ino && st2.mtimeMs === st.mtimeMs) {
-            console.warn(`[atomicFile] Veraltete Sperre ${lockPath} wird übernommen`);
-            await fsp.unlink(lockPath).catch(() => {});
-          }
-          continue;
+          // Übernahme einer veralteten Sperre läuft serialisiert (siehe breakStaleLock)
+          if (await breakStaleLock(lockPath, st, staleMs)) continue;
         }
       } catch {
         continue; // Sperre wurde inzwischen freigegeben

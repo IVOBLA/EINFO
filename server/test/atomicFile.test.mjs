@@ -293,3 +293,31 @@ test("Codex-Review P2: Initialsetup ersetzt protocol.json atomar unter Protokoll
   const left = (await fsp.readdir(dataDir)).filter((n) => n.endsWith(".lock") || n.endsWith(".tmp"));
   assert.deepEqual(left, [], "keine Lock-/Tmp-Reste");
 });
+
+test("Codex-Review P1: viele Prozesse/Tasks übernehmen dieselbe veraltete Sperre ohne Überlappung", async () => {
+  const dir = await tmpDir();
+  const lock = path.join(dir, "x.lock");
+  let active = 0;
+  let overlap = 0;
+  let runs = 0;
+  const section = async () => {
+    active += 1;
+    if (active > 1) overlap += 1;
+    runs += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    active -= 1;
+  };
+  for (let round = 0; round < 8; round += 1) {
+    // jede Runde beginnt mit einer (toten) veralteten Sperre
+    await fsp.writeFile(lock, `tot-${round} alt\n`);
+    const old = new Date(Date.now() - 120_000);
+    await fsp.utimes(lock, old, old);
+    await Promise.all(
+      Array.from({ length: 10 }, () => withFileLock(lock, section, { staleMs: 5_000, timeoutMs: 10_000, pollMs: 5 }))
+    );
+  }
+  assert.equal(runs, 80);
+  assert.equal(overlap, 0, "kein gleichzeitiger Zugriff bei Übernahme veralteter Sperren");
+  const left = (await fsp.readdir(dir)).filter((n) => n.endsWith(".lock") || n.endsWith(".steal"));
+  assert.deepEqual(left, [], "keine Lock-/Steal-Reste");
+});
