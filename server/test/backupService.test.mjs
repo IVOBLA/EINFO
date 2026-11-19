@@ -332,3 +332,16 @@ test("Reihenfolge/Rotation nach Dateizeit, nicht nach (mehrdeutigem) Zeitstempel
   assert.equal(list[0].name, "esas-backup-20261025-021005-auto.tar.gz", "neueste nach Dateizeit zuerst");
   assert.equal(list[2].name, "esas-backup-20261025-025000-auto.tar.gz");
 });
+
+test("Dateien in Upload-Verzeichnissen mit Endungen .bak/.tmp/.lock/.part sind Nutzerdaten und werden gesichert", async () => {
+  const { dir, svc } = await setup();
+  for (const n of ["scan.bak", "plan.tmp", "x.lock", "teil.part"]) await fs.writeFile(path.join(dir, "uploads", n), n);
+  await fs.writeFile(path.join(dir, "intern.lock"), "x");        // Anwendungs-Temp: ausgeschlossen
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  const list = execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString();
+  for (const n of ["scan.bak", "plan.tmp", "x.lock", "teil.part"]) assert.match(list, new RegExp(`uploads/${n.replace(".", "\\.")}`));
+  assert.doesNotMatch(list, /intern\.lock/);
+  for (const n of ["scan.bak", "plan.tmp"]) await fs.rm(path.join(dir, "uploads", n));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "scan.bak"), "utf8"), "scan.bak");
+});

@@ -44,7 +44,16 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints"]);
 const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
-const EXCLUDE_FILE_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$|\.restore-(tmp|old)$/; // .bak = lokaler "letzter guter Stand", nicht Teil der Sicherung
+// Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
+// dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
+const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
+const EXCLUDE_OWN_TMP_RE = /\.restore-(tmp|old)$/; // eigene Hilfsdateien der Rücksicherung (überall)
+export function isAppStatePath(rel) {
+  return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
+}
+function isExcludedFile(rel, name) {
+  return EXCLUDE_OWN_TMP_RE.test(name) || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+}
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -139,7 +148,7 @@ async function walkFiles(root, { exclude = true } = {}) {
         if (exclude && !rel && EXCLUDE_DIRS.has(ent.name.toLowerCase())) continue;
         await walk(path.join(dir, ent.name), relPath);
       } else if (ent.isFile()) {
-        if (exclude && (EXCLUDE_FILE_RE.test(ent.name) || EXCLUDE_REL.has(relPath))) continue;
+        if (exclude && isExcludedFile(relPath, ent.name)) continue;
         result.push(relPath);
       }
     }
@@ -153,7 +162,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Nur Anwendungsdaten (Datenverzeichnis-Wurzel, conf/, user/) müssen gültiges JSON sein.
 // Hochgeladene Anhänge dürfen beliebig heißen (z. B. "export.json" mit anderem Inhalt).
 export function isAppJson(rel) {
-  return rel.endsWith(".json") && (!rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/"));
+  return rel.endsWith(".json") && isAppStatePath(rel);
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
@@ -447,7 +456,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         await fs.mkdir(staging, { recursive: true });
         await run("tar", ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"], { timeoutMs: 300_000 });
         // .bak-Dateien aus (älteren) Archiven werden nie zurückgespielt: sie würden einen älteren Stand als Fallback einschleusen
-        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !f.endsWith(".bak"));
+        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
           if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase())) {
