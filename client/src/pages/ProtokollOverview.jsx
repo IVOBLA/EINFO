@@ -9,6 +9,7 @@ import {
 } from "../utils/protokollSeen.js";
 import { requiresOtherRecipientConfirmation } from "../utils/protocolRecipients.js";
 import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
+import { filterProtocols } from "../utils/protokollFilter.js";
 
 const TOKEN_SEPARATOR = "||";
 const DONE_TOKEN_PREFIX = "done:";
@@ -657,24 +658,8 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const hasSearch = searchNeedle.length > 0;
 
   const rows = useMemo(() => {
-    // Apply DuMeBest filter: "open" = only non-finalized entries
-    let filtered = showFilter === "open" ? data.filter((item) => !item.DuMeBest) : data;
-
-    // Apply role filter if active
-    if (roleFilter?.scope === "role" && roleFilter.roleId) {
-      const roleUpper = roleFilter.roleId.toUpperCase();
-      filtered = data.filter((item) => {
-        const matchesRecipient =
-          Array.isArray(item.ergehtAn) &&
-          item.ergehtAn.some((r) => String(r).toUpperCase() === roleUpper);
-        const createdRole = (
-          item.createdByRole ?? item.meta?.createdByRole ??
-          item.createdBy ?? item.erstelltVon ?? item.geaendertVon ?? ""
-        ).toString().toUpperCase();
-        const matchesCreator = createdRole === roleUpper;
-        return matchesRecipient || matchesCreator;
-      });
-    }
+    // Offen/Alle ("open" = nur nicht erledigte, DuMeBest != true) UND Rollenfilter – beide gelten gleichzeitig
+    let filtered = filterProtocols(data, { showFilter, roleFilter });
 
     // Sortierung (Standard: Nr. absteigend). Priorisierte Einträge stehen ganz oben,
     // aber nur bis zu ihrer Erledigung (DuMeBest) – danach sortieren sie normal.
