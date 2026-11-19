@@ -8,6 +8,7 @@ import {
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
 import { requiresOtherRecipientConfirmation } from "../utils/protocolRecipients.js";
+import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
 
 const TOKEN_SEPARATOR = "||";
 const DONE_TOKEN_PREFIX = "done:";
@@ -275,6 +276,27 @@ function resolvePrintCount(item) {
   return Number.isFinite(direct) ? Math.max(0, direct) : 0;
 }
 
+// ---- Sortierbarer Spaltenkopf ------------------------------------------------
+function SortHeader({ label, sortKey, sort, onSort, className = "", title }) {
+  const active = sort?.key === sortKey;
+  const ariaSort = active ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex items-center gap-1 font-semibold hover:underline ${active ? "text-blue-700" : ""}`}
+        title={title || `Nach „${label}“ sortieren`}
+      >
+        <span>{label}</span>
+        <span aria-hidden="true" className="text-[10px] leading-none">
+          {active ? (sort.dir === "asc" ? "▲" : "▼") : ""}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 // ---- Einsatz-Panel (collapsible) ------------------------------------------
 function EinsatzPanel({ canInteract, onProtocolReload }) {
   const [open, setOpen] = useState(false);
@@ -501,6 +523,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
 }
 
 const OVERVIEW_FILTER_LS_KEY = "prot.overview.filter.show";
+const OVERVIEW_SORT_LS_KEY = "prot.overview.sort";
 
 export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
   const canInteract = protocolCanEdit && !protocolS3Blocked;
@@ -515,6 +538,16 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   useEffect(() => {
     try { localStorage.setItem(OVERVIEW_FILTER_LS_KEY, showFilter); } catch {}
   }, [showFilter]);
+
+  // Sortierung (Spaltenkopf anklicken); Auswahl bleibt im Browser gespeichert
+  const [sort, setSort] = useState(() => {
+    try { return normalizeSort(JSON.parse(localStorage.getItem(OVERVIEW_SORT_LS_KEY))); }
+    catch { return { ...DEFAULT_SORT }; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(OVERVIEW_SORT_LS_KEY, JSON.stringify(sort)); } catch {}
+  }, [sort]);
+  const toggleSort = useCallback((key) => setSort((cur) => nextSort(cur, key)), []);
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const triggerReload = useCallback(() => setReloadTrigger((n) => n + 1), []);
   const { user } = useUserAuth() || {};
@@ -624,15 +657,13 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const hasSearch = searchNeedle.length > 0;
 
   const rows = useMemo(() => {
-    const sorted = [...data].sort((a, b) => (Number(b.nr) || 0) - (Number(a.nr) || 0));
-
     // Apply DuMeBest filter: "open" = only non-finalized entries
-    let filtered = showFilter === "open" ? sorted.filter((item) => !item.DuMeBest) : sorted;
+    let filtered = showFilter === "open" ? data.filter((item) => !item.DuMeBest) : data;
 
     // Apply role filter if active
     if (roleFilter?.scope === "role" && roleFilter.roleId) {
       const roleUpper = roleFilter.roleId.toUpperCase();
-      filtered = sorted.filter((item) => {
+      filtered = data.filter((item) => {
         const matchesRecipient =
           Array.isArray(item.ergehtAn) &&
           item.ergehtAn.some((r) => String(r).toUpperCase() === roleUpper);
@@ -645,10 +676,9 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       });
     }
 
-    // Priorität-Einträge immer oben – VOR beiden return-Pfaden
-    filtered = [...filtered].sort((a, b) =>
-      (b?.prioritaet === true ? 1 : 0) - (a?.prioritaet === true ? 1 : 0)
-    );
+    // Sortierung (Standard: Nr. absteigend). Priorisierte Einträge stehen ganz oben,
+    // aber nur bis zu ihrer Erledigung (DuMeBest) – danach sortieren sie normal.
+    filtered = sortProtocols(filtered, sort, { printCount: resolvePrintCount });
 
     if (!hasSearch) return filtered;
 
@@ -685,7 +715,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
 
       return searchableFields.some((field) => match(field));
     });
-  }, [data, showFilter, hasSearch, searchNeedle, roleFilter]);
+  }, [data, showFilter, hasSearch, searchNeedle, roleFilter, sort]);
 
 return (
   <div className="p-3 md:p-4 h-full flex flex-col w-full protokoll-overview-wrapper">
@@ -712,6 +742,16 @@ return (
       <span className="text-xs text-gray-400 ml-1">
         {showFilter === "open" ? "Nur offene" : "Alle"} Meldungen ({rows.length})
       </span>
+      {!isDefaultSort(sort) && (
+        <button
+          type="button"
+          onClick={() => setSort({ ...DEFAULT_SORT })}
+          className="px-2 py-1 rounded text-xs border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+          title="Zurück zur Standardsortierung (Nr. absteigend)"
+        >
+          Standardsortierung
+        </button>
+      )}
     </div>
 
     {fetchError && (
@@ -728,16 +768,16 @@ return (
         <table className="min-w-[1100px] w-full text-sm">
           <thead className="bg-gray-50 sticky top-0 z-10">
             <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:text-left [&>th]:font-semibold border-b">
-              <th className="text-center whitespace-nowrap w-1">✓</th>
-              <th className="text-center whitespace-nowrap w-1">NR.</th>
-              <th className="whitespace-nowrap w-1">Druck</th>
-              <th className="whitespace-nowrap w-1">Datum</th>
-              <th className="whitespace-nowrap w-1">Zeit</th>
-              <th className="whitespace-nowrap w-1">Kanal</th>
-              <th className="whitespace-nowrap w-1">Richtung</th>
-              <th className="whitespace-nowrap w-1">Von</th>
-              <th>Information</th>
-             <th className="whitespace-nowrap w-1">Meldungstyp</th>
+              <SortHeader label="✓" sortKey="done" sort={sort} onSort={toggleSort} className="text-center whitespace-nowrap w-1" title="Nach Status sortieren (erledigt / bestätigt)" />
+              <SortHeader label="NR." sortKey="nr" sort={sort} onSort={toggleSort} className="text-center whitespace-nowrap w-1" title="Nach Protokollnummer sortieren" />
+              <SortHeader label="Druck" sortKey="druck" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
+              <SortHeader label="Datum" sortKey="datum" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" title="Nach Datum und Uhrzeit sortieren" />
+              <SortHeader label="Zeit" sortKey="zeit" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" title="Nach Uhrzeit sortieren" />
+              <SortHeader label="Kanal" sortKey="kanal" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
+              <SortHeader label="Richtung" sortKey="richtung" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
+              <SortHeader label="Von" sortKey="von" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
+              <SortHeader label="Information" sortKey="information" sort={sort} onSort={toggleSort} />
+              <SortHeader label="Meldungstyp" sortKey="typ" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
             </tr>
           </thead>
           <tbody className="[&>tr>td]:px-2 [&>tr>td]:py-2 [&>tr>td]:align-middle">
