@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { fileURLToPath } from "url";
+import { runInitialSetup } from "../utils/initialsetup.mjs";
 import {
   writeFileAtomic,
   readJsonArrayStrict,
@@ -182,6 +183,26 @@ test("readJsonArrayWithBackup: Hauptdatei UND Backup defekt -> Fehler (nie [])",
   await assert.rejects(() => readJsonArrayWithBackup(f, { retries: 1, delayMs: 5 }), JsonReadError);
 });
 
+test("Codex-Review: Hauptdatei fehlt, Backup vorhanden -> Backup (nicht [])", async () => {
+  const dir = await tmpDir();
+  const f = path.join(dir, "protocol.json");
+  await writeJsonWithBackup(f, JSON.stringify([{ nr: 7 }, { nr: 8 }]));
+  await fsp.unlink(f); // Hauptdatei weg, .bak bleibt
+  const a = await readJsonArrayWithBackup(f);
+  assert.deepEqual(a, [{ nr: 7 }, { nr: 8 }]);
+  await assert.rejects(() => fsp.access(f), "ohne restore bleibt die Hauptdatei unangetastet");
+  const b = await readJsonArrayWithBackup(f, { restore: true });
+  assert.equal(b.length, 2);
+  assert.deepEqual(JSON.parse(await fsp.readFile(f, "utf8")), [{ nr: 7 }, { nr: 8 }]);
+});
+
+test("Hauptdatei fehlt, Backup defekt -> Fehler (kein stilles [])", async () => {
+  const dir = await tmpDir();
+  const f = path.join(dir, "protocol.json");
+  await fsp.writeFile(`${f}.bak`, "[[");
+  await assert.rejects(() => readJsonArrayWithBackup(f, { retries: 1, delayMs: 5 }), JsonReadError);
+});
+
 test("readJsonArrayWithBackup: Hauptdatei fehlt, Backup fehlt -> [] (Neuinstallation)", async () => {
   const dir = await tmpDir();
   assert.deepEqual(await readJsonArrayWithBackup(path.join(dir, "protocol.json")), []);
@@ -212,4 +233,15 @@ test("withProtocolLock: zwei Prozesse (Server/Worker) zählen ohne Lost Updates"
   assert.equal(arr.length, 60);
   assert.equal(new Set(arr.map((x) => x.nr)).size, 60, "Nummern müssen eindeutig sein");
   assert.ok(HERE);
+});
+
+test("Initialsetup: alte protocol.json.bak bringt keine alten Protokolle zurück", async () => {
+  const base = await tmpDir();
+  const dataDir = path.join(base, "data");
+  await fsp.mkdir(path.join(dataDir, "initial"), { recursive: true });
+  await fsp.writeFile(path.join(dataDir, "initial", "protocol.json"), "[\n]");
+  await writeJsonWithBackup(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr: 1 }, { nr: 2 }]));
+  await runInitialSetup({ dataDir });
+  assert.deepEqual(await readJsonArrayWithBackup(path.join(dataDir, "protocol.json")), []);
+  await assert.rejects(() => fsp.access(path.join(dataDir, "protocol.json.bak")), "alte .bak muss weg sein");
 });

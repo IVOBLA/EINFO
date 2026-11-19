@@ -91,34 +91,49 @@ export async function writeJsonWithBackup(file, text) {
 }
 
 /**
- * Wie readJsonArrayStrict, fällt aber bei defekter Hauptdatei auf <datei>.bak
- * zurück, damit die Anwendung weiterläuft statt auszufallen.
+ * Wie readJsonArrayStrict, fällt aber bei defekter ODER fehlender Hauptdatei auf
+ * <datei>.bak zurück, damit die Anwendung weiterläuft statt auszufallen.
+ * Nur wenn weder Hauptdatei noch Backup existieren, gilt das Protokoll als leer (Neuinstallation).
  * restore=true (nur unter Sperre verwenden): stellt die Hauptdatei aus dem Backup wieder her.
  */
 export async function readJsonArrayWithBackup(file, { restore = false, ...opts } = {}) {
+  let primaryErr;
   try {
-    return await readJsonArrayStrict(file, opts);
+    // fehlende Hauptdatei NICHT sofort als [] werten: es kann ein Backup geben
+    return await readJsonArrayStrict(file, { ...opts, allowMissing: false });
   } catch (err) {
     if (!(err instanceof JsonReadError)) throw err;
-    let fromBak;
-    try {
-      fromBak = await readJsonArrayStrict(backupPath(file), { retries: 1, delayMs: 20, allowMissing: false });
-    } catch {
-      throw err; // auch kein brauchbares Backup – Originalfehler melden
-    }
-    console.error(
-      `[atomicFile] ${path.basename(file)} defekt (${err.message}) – verwende Backup-Kopie mit ${fromBak.length} Einträgen` +
-        (restore ? " und stelle die Datei wieder her" : "")
-    );
-    if (restore) {
-      try {
-        await writeFileAtomic(file, JSON.stringify(fromBak, null, 2), "utf8");
-      } catch (e) {
-        console.error("[atomicFile] Wiederherstellung fehlgeschlagen:", e?.message || e);
-      }
-    }
-    return fromBak;
+    primaryErr = err;
   }
+
+  const primaryMissing = primaryErr.cause?.code === "ENOENT";
+  let fromBak = null;
+  let bakMissing = false;
+  try {
+    fromBak = await readJsonArrayStrict(backupPath(file), { retries: 1, delayMs: 20, allowMissing: false });
+  } catch (bakErr) {
+    bakMissing = bakErr?.cause?.code === "ENOENT";
+  }
+
+  if (!fromBak) {
+    // Neuinstallation: weder Hauptdatei noch Backup vorhanden -> leeres Protokoll
+    if (primaryMissing && bakMissing) return [];
+    // Hauptdatei defekt und kein brauchbares Backup (oder Haupt fehlt + Backup defekt): Fehler melden, nie [] vortäuschen
+    throw primaryErr;
+  }
+
+  console.error(
+    `[atomicFile] ${path.basename(file)} ${primaryMissing ? "fehlt" : "defekt"} (${primaryErr.message}) – ` +
+      `verwende Backup-Kopie mit ${fromBak.length} Einträgen` + (restore ? " und stelle die Datei wieder her" : "")
+  );
+  if (restore) {
+    try {
+      await writeFileAtomic(file, JSON.stringify(fromBak, null, 2), "utf8");
+    } catch (e) {
+      console.error("[atomicFile] Wiederherstellung fehlgeschlagen:", e?.message || e);
+    }
+  }
+  return fromBak;
 }
 
 /**

@@ -388,7 +388,10 @@ function ensureFiles() {
         try {
           await fsp.access(JSON_FILE, fs.constants.F_OK);
         } catch {
-          await writeFileAtomic(JSON_FILE, "[]", "utf8");
+          // Fehlt protocol.json, aber es gibt noch protocol.json.bak, darf KEIN leeres "[]" angelegt
+          // werden – readAllJson() stellt dann aus dem Backup wieder her.
+          const hasBackup = await fsp.access(`${JSON_FILE}.bak`, fs.constants.F_OK).then(() => true, () => false);
+          if (!hasBackup) await writeFileAtomic(JSON_FILE, "[]", "utf8");
         }
         try {
           await fsp.access(CSV_FILE, fs.constants.F_OK);

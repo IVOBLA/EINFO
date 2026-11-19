@@ -69,6 +69,10 @@ export async function runInitialSetup({ dataDir }) {
 
   const deletedCount = await deleteCsvFiles(baseDir);
 
+  // protocol.json.bak (Sicherungskopie des letzten guten Standes) gehört zum alten Einsatz und darf
+  // nach dem Zurücksetzen nicht als "Wiederherstellungsquelle" alte Protokolle zurückbringen.
+  await fs.unlink(path.join(baseDir, "protocol.json.bak")).catch(() => {});
+
   // Delete all incident upload images
   let deletedImagesCount = 0;
   try {
