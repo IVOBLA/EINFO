@@ -5,6 +5,8 @@ import { appendCsvRow } from "../auditLog.mjs";
 import { getDefaultDueOffsetMinutes } from "./defaultDueOffset.mjs";
 import { AUFG_HEADERS, buildAufgabenLog, ensureAufgabenLogFile } from "./aufgabenLog.mjs";
 import { DATA_ROOT } from "./pdfPaths.mjs";
+import { withJsonFileLock } from "./atomicFile.mjs";
+import { parseCsvRecords } from "./protocolCsv.mjs";
 
 
 
@@ -25,6 +27,17 @@ function canonicalRoleKey(value){
   const match = raw.match(/\b(S[1-6]|EL|LTSTB)\b/i);
   if (match) return match[1].toUpperCase();
   return raw.replace(/\s+/g, "").toUpperCase();
+}
+
+/**
+ * Serialisiert Laden -> Ändern -> Speichern eines Aufgaben-Boards (pro Board-Datei),
+ * im Prozess UND prozessübergreifend (Chatbot-Worker/Simulation schreiben dieselben Dateien).
+ * Ohne Sperre können zwei gleichzeitige Änderungen am selben Board denselben alten
+ * Stand laden; die später gespeicherte überschreibt dann die andere (verlorene Karte).
+ * Alle Schreiber von Aufg_board_*.json müssen diese Sperre verwenden.
+ */
+export function withAufgBoardLock(roleId, fn){
+  return withJsonFileLock(boardPath(roleId), fn);
 }
 
 function boardPath(roleId){
@@ -54,6 +67,35 @@ function normalizeDueAt(v){
   return d.toISOString();
 }
 
+const AUFG_LOG_ACTION_COL = AUFG_HEADERS.indexOf("Aktion");
+const AUFG_LOG_ID_COL = AUFG_HEADERS.indexOf("ID");
+
+/**
+ * Trägt die "Angelegt"-Zeile einer Karte im Aufgaben-Log nach, falls sie fehlt
+ * (Prüfung über Aktion UND ID). Nie doppelt. Liefert true, wenn nachgetragen wurde.
+ */
+export async function ensureCreateRowInAufgLog(logFile, card, { role = "", user = "" } = {}){
+  if (!logFile || !card?.id) return false;
+  let content = "";
+  try { content = await fsp.readFile(logFile, "utf8"); }
+  catch (err) { if (err?.code !== "ENOENT") throw err; }
+  const id = String(card.id);
+  if (content.includes(id)) {
+    const has = parseCsvRecords(content).some(
+      (rec) => rec[AUFG_LOG_ID_COL] === id && rec[AUFG_LOG_ACTION_COL] === "Angelegt"
+    );
+    if (has) return false;
+  }
+  await ensureAufgabenLogFile(logFile);
+  await appendCsvRow(
+    logFile,
+    AUFG_HEADERS,
+    buildAufgabenLog({ role, action: "create", item: card, toStatus: card.status, user }),
+    null
+  );
+  return true;
+}
+
 export async function ensureTaskForRole({
   roleId,
   protoNr,
@@ -61,6 +103,7 @@ export async function ensureTaskForRole({
   actor,
   actorRole,
   responsibleLabel,
+  repairAuditLog = false,
 }){
   const responsible = String(responsibleLabel ?? roleId ?? "").trim();
   if (!responsible) return null;
@@ -69,14 +112,25 @@ export async function ensureTaskForRole({
   const logRole = String(responsibleLabel ?? roleId ?? boardId).trim() || boardId;
   const actorRoleValue = typeof actorRole === "string" ? actorRole.trim() : "";
 
+  // Prüfen + Anlegen atomar je Board (sonst bei gleichzeitigen Aufrufen doppelte bzw. verlorene Karten)
+  return withAufgBoardLock(boardId, async () => {
   // idempotent: existiert bereits Karte mit derselben Protokoll-Nr + Rolle?
   const board = await loadBoard(boardId);
-  const exists = (board.items || []).some((it) => {
+  const existing = (board.items || []).find((it) => {
     const sameProto = String(it?.meta?.protoNr || "") === String(protoNr || "");
     const sameRole = canonicalRoleKey(it?.responsible) === roleKey;
     return sameProto && sameRole;
   });
-  if (exists) return null;
+  if (existing) {
+    // Wiederholung nach Abbruch: Karte gespeichert, aber "Angelegt"-Zeile im Aufgaben-Log fehlt
+    if (repairAuditLog) {
+      await ensureCreateRowInAufgLog(logPath(boardId), existing, {
+        role: actorRoleValue || logRole,
+        user: (typeof actor === "string" ? actor.trim() : "") || existing.createdBy || "",
+      });
+    }
+    return null;
+  }
 
   const defaultDueAt = new Date(Date.now() + DEFAULT_DUE_OFFSET_MINUTES * 60 * 1000);
   const dueAt = normalizeDueAt(item?.dueAt) ?? defaultDueAt.toISOString();
@@ -115,4 +169,5 @@ export async function ensureTaskForRole({
     null
   );
   return card;
+  });
 }

@@ -12,11 +12,12 @@ import {
   User_onSessionDestroyed,
 } from "../User_auth.mjs";
 import { User_initStore } from "../User_store.mjs";
-import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.mjs";
-import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
+import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../utils/tasksService.mjs";
+import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
+import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
@@ -723,6 +724,153 @@ router.get("/:nr(\\d+)", async (req, res) => {
   }
 });
 
+/**
+ * Folgeschritte nach dem Anlegen eines Protokolleintrags:
+ * Aufgaben aus Maßnahmen (bzw. S2-Lageaufgabe) und – bei Anlage über das
+ * Aufgaben-Board – Verknüpfung der Meldung mit der Aufgabe.
+ * Alle Schritte sind idempotent (ensureTaskForRole prüft Protokoll-Nr + Rolle,
+ * die Verknüpfung überspringt bereits vorhandene Nummern) und werden daher auch
+ * bei einer Wiederholung mit derselben clientRequestId erneut ausgeführt, damit
+ * nach einem Abbruch nach dem Speichern nichts dauerhaft fehlt.
+ */
+// Stammt der Eintrag zur clientRequestId vom anfragenden Benutzer?
+// Primär über die gespeicherte Benutzer-ID; Einträge ohne diese (vor Einführung angelegt)
+// fallen auf den Anzeigenamen des Erstellers zurück.
+function isSameRequestOwner(entry, identity) {
+  const ownerId = entry?.meta?.clientRequestUserId;
+  if (ownerId != null && ownerId !== "") return String(ownerId) === String(identity?.userId ?? "");
+  const creator = String(entry?.createdBy ?? "").trim();
+  return !!creator && creator === String(identity?.displayName ?? "").trim();
+}
+
+// Serialisiert die Folgeschritte pro Protokollnummer: Eine Wiederholung, die eintrifft,
+// während der ursprüngliche Request seine Folgeschritte noch ausführt (z. B. nach einem
+// Proxy-Timeout), wartet darauf. ensureTaskForRole ist nur sequenziell idempotent
+// (Laden -> Prüfen -> Speichern ohne eigene Sperre); parallel könnten doppelte Karten
+// bzw. verlorene Board-Änderungen entstehen. Der Kanban-Server ist der einzige Prozess,
+// der diese Route bedient – eine prozessinterne Sperre genügt.
+async function applyPostCreateSideEffects(args) {
+  const key = `protocol-post-create:${args?.payload?.nr ?? args?.payload?.id ?? ""}`;
+  return fileMutex.withLock(key, () => applyPostCreateSideEffectsUnlocked(args));
+}
+
+async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverride, actorRoles, isReplay = false }) {
+  // Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
+  try {
+    if (!allowTaskOverride) {
+      const actor = payload.createdBy || resolveUserName(req);
+      // bei Wiederholungen die ursprüngliche Rolle des Erstellers verwenden (Audit-Zuordnung),
+      // die aktive Rolle der Wiederholung nur als Fallback für Alt-Einträge
+      const actorRole = (isReplay && payload?.meta?.createdByRole) || resolveActorRole(req);
+      const { roles, desc } = collectMeasureRoles(payload);
+      const type = payload?.infoTyp ?? "";
+
+      for (const { label, title } of roles.values()) {
+        await ensureTaskForRole({
+          roleId: label,
+          responsibleLabel: label,
+          protoNr: payload.nr,
+          repairAuditLog: isReplay,
+          actor,
+          actorRole,
+          item: {
+            title,
+            type,
+            desc,
+            meta: { source: "protokoll", protoNr: payload.nr }
+          }
+        });
+      }
+
+      if (
+        taskType(payload) &&
+        isLage(payload?.infoTyp) &&
+        isEingang(payload?.uebermittlungsart) &&
+        String(payload?.anvon || "").trim().toUpperCase() !== "S2"
+      ) {
+        const titleAuto = `${titleFromAnVon(payload)} ${String(payload?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
+
+        await ensureTaskForRole({
+          roleId: "S2",
+          responsibleLabel: "S2",
+          protoNr: payload.nr,
+          repairAuditLog: isReplay,
+          actor,
+          actorRole,
+          item: {
+            title: titleAuto,
+            type,
+            desc: infoText(payload),
+            meta: { source: "protokoll", protoNr: payload.nr }
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[protocol→tasks POST]", err?.message || err);
+  }
+  // Auto-link: if protocol was created from a task, add protocol nr to task.linkedProtocolNrs
+  if (allowTaskOverride) {
+    try {
+      const taskId = String(payload?.meta?.originTaskId ?? req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
+      // gespeicherte Rolle bevorzugen: bei einer Wiederholung kann die aktive Rolle (X-Role-Id)
+      // fehlen oder abweichen – dann würde sonst das falsche Board geladen
+      const taskRole = canonicalRoleId(payload?.meta?.originTaskRole)
+        || canonicalRoleId(resolveActorRole(req))
+        || canonicalRoleId([...actorRoles][0])
+        || "";
+      if (taskId && taskRole) {
+        // Laden -> Verknüpfen -> Speichern atomar je Board (gleiche Sperre wie ensureTaskForRole)
+        await withAufgBoardLock(taskRole, async () => {
+          const board = await loadBoard(taskRole);
+          const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
+          if (taskIdx >= 0) {
+            const task = board.items[taskIdx];
+            const existingNrs = new Set(
+              (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
+            );
+            const protoNrStr = String(payload.nr);
+            if (!existingNrs.has(protoNrStr)) {
+              existingNrs.add(protoNrStr);
+              task.linkedProtocolNrs = [...existingNrs];
+              const fixedNrs = new Set(
+                (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
+                  .map((n) => String(n).trim())
+                  .filter(Boolean)
+              );
+              fixedNrs.add(protoNrStr);
+              task.meta = {
+                ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
+                fixedProtocolNrs: [...fixedNrs],
+              };
+              // Also update linkedProtocols detail array
+              const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
+              const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
+              if (!alreadyInDetails) {
+                existingDetails.push({
+                  nr: protoNrStr,
+                  title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
+                  information: String(payload?.information ?? "").trim() || null,
+                  infoTyp: String(payload?.infoTyp ?? "").trim() || null,
+                  datum: String(payload?.datum ?? "").trim() || null,
+                  zeit: String(payload?.zeit ?? "").trim() || null,
+                  anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
+                });
+                task.linkedProtocols = existingDetails;
+              }
+              task.updatedAt = Date.now();
+              board.items[taskIdx] = task;
+              await saveBoard(taskRole, board);
+            }
+          }
+        });
+      }
+    } catch (err) {
+      console.warn("[protocol→task-link POST]", err?.message || err);
+    }
+  }
+}
+
 // Neu
 router.post("/", express.json(), async (req, res) => {
   try {
@@ -730,13 +878,6 @@ router.post("/", express.json(), async (req, res) => {
     if (!identity.userId) {
       return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
     }
-    const hasProtocolPermission = await userHasProtocolEditPermission(req);
-    const allowTaskOverride = hasTaskOverrideRequest(req) && await userHasAufgabenboardEditPermission(req);
-    if (!hasProtocolPermission && !allowTaskOverride) {
-      return res.status(403).json({ ok: false, error: "EDIT_FORBIDDEN" });
-    }
-    const actorRoles = collectActorRoles(req);
-
     // Doppel-/Mehrfacherfassung: Steuerfelder aus dem Body lösen (werden nicht gespeichert)
     const {
       clientRequestId: rawClientRequestId,
@@ -746,6 +887,26 @@ router.post("/", express.json(), async (req, res) => {
     const clientRequestId = sanitizeClientRequestId(rawClientRequestId);
     const confirmDuplicate = rawConfirmDuplicate === true || rawConfirmDuplicate === "true";
 
+    const hasProtocolPermission = await userHasProtocolEditPermission(req);
+    const hasAufgabenPermission = await userHasAufgabenboardEditPermission(req);
+    let allowTaskOverride = hasTaskOverrideRequest(req) && hasAufgabenPermission;
+    let replayOnlyTaskBoard = false;
+    if (!hasProtocolPermission && !allowTaskOverride && clientRequestId && hasAufgabenPermission) {
+      // Wiederholung einer über das Aufgaben-Board angelegten Meldung, bei der der
+      // Override-Header fehlt: nur zulassen, wenn der Eintrag bereits existiert, über das
+      // Aufgaben-Board angelegt wurde UND vom selben Benutzer stammt.
+      // Neu anlegen ist auf diesem Weg NICHT möglich.
+      const prior = findByClientRequestId(await readAllJson({ allowStale: true }), clientRequestId);
+      if (prior?.meta?.createdVia === "task-board" && isSameRequestOwner(prior, identity)) {
+        allowTaskOverride = true;
+        replayOnlyTaskBoard = true;
+      }
+    }
+    if (!hasProtocolPermission && !allowTaskOverride) {
+      return res.status(403).json({ ok: false, error: "EDIT_FORBIDDEN" });
+    }
+    const actorRoles = collectActorRoles(req);
+
     // Serialize read-modify-write on protocol.json
     const { nr, payload, latestEntry, existing, duplicateSuspect } = await withProtocolLock(JSON_FILE, async () => {
       const all = await readAllJson({ locked: true });
@@ -753,7 +914,24 @@ router.post("/", express.json(), async (req, res) => {
       // 1) Gleiche Anfrage nochmals (Doppelklick, erneutes Senden nach Fehler/Timeout):
       //    bereits angelegten Eintrag zurückgeben, nichts neu anlegen.
       const sameRequest = findByClientRequestId(all, clientRequestId);
-      if (sameRequest) return { existing: sameRequest };
+      // Header-lose Wiederholung (s. o.) darf nie zu einer Neuanlage führen
+      if (replayOnlyTaskBoard && sameRequest?.meta?.createdVia !== "task-board") {
+        throw Object.assign(new Error("EDIT_FORBIDDEN"), { httpStatus: 403 });
+      }
+      if (sameRequest) {
+        // Wiederholung nur durch den ursprünglichen Benutzer und nur mit dem Recht, das zur
+        // GESPEICHERTEN Anlageart passt (Aufgaben-Board bzw. Protokoll) – sonst könnten über
+        // bekannte clientRequestIds Folgeschritte ohne passendes Recht ausgelöst werden.
+        const viaTaskBoard = sameRequest?.meta?.createdVia === "task-board";
+        const permitted = viaTaskBoard ? hasAufgabenPermission : hasProtocolPermission;
+        if (!isSameRequestOwner(sameRequest, identity) || !permitted) {
+          throw Object.assign(new Error("EDIT_FORBIDDEN"), { httpStatus: 403 });
+        }
+        // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
+        // aber nie doppelt (Prüfung über die Eintrags-ID)
+        ensureCreateRowInCsv(sameRequest, CSV_FILE);
+        return { existing: sameRequest };
+      }
 
       // 2) Inhaltlich gleiche Meldung kurz zuvor erfasst: Rückfrage beim Benutzer
       if (!confirmDuplicate) {
@@ -778,12 +956,24 @@ router.post("/", express.json(), async (req, res) => {
           const values = [...actorRoles];
           return values.length ? canonicalRoleId(values[0]) : null;
         })();
+        // Vom Server gesetzte Herkunftsfelder nie aus dem Request übernehmen – Wiederholungen
+        // vertrauen ihnen (Anlageart, Aufgabe/Board, Besitzer, Dubletten-Bestätigung)
+        const {
+          createdVia: _cv, originTaskId: _ot, originTaskRole: _or,
+          clientRequestId: _cr, clientRequestUserId: _cu, duplicateConfirmed: _dc,
+          ...clientMeta
+        } = (payload.meta && typeof payload.meta === "object") ? payload.meta : {};
         payload.meta = {
-          ...(payload.meta || {}),
-          createdByRole: normalizedActorRole || fallbackRole || payload.meta?.createdByRole || null,
+          ...clientMeta,
+          createdByRole: normalizedActorRole || fallbackRole || clientMeta?.createdByRole || null,
         };
-        if (clientRequestId) payload.meta.clientRequestId = clientRequestId;
-        else delete payload.meta.clientRequestId;
+        if (clientRequestId) {
+          payload.meta.clientRequestId = clientRequestId;
+          payload.meta.clientRequestUserId = identity.userId;
+        } else {
+          delete payload.meta.clientRequestId;
+          delete payload.meta.clientRequestUserId;
+        }
         if (confirmDuplicate) payload.meta.duplicateConfirmed = true;
       }
       if (allowTaskOverride) {
@@ -856,7 +1046,13 @@ router.post("/", express.json(), async (req, res) => {
     });
 
     if (existing) {
-      // Idempotente Wiederholung: gleiche Antwort wie beim ersten Mal, keine Aufgaben/Links erneut anlegen
+      // Idempotente Wiederholung: KEIN neuer Eintrag, aber Folgeschritte nachholen, falls der erste
+      // Versuch nach dem Speichern abgebrochen ist (alle Schritte sind idempotent).
+      // Art der Anlage aus dem gespeicherten Eintrag, nicht aus der Wiederholung ableiten
+      // (Header für Aufgaben-Board-Anlage kann bei der Wiederholung fehlen)
+      const createdViaTaskBoard = existing?.meta?.createdVia === "task-board";
+      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride: createdViaTaskBoard, actorRoles, isReplay: true });
+      req.app.get("io")?.emit("protocol:changed", { nr: existing.nr, ts: Date.now() });
       return res.json({ ok: true, nr: existing.nr, id: existing.id, zu: existing.zu ?? "", duplicate: "request" });
     }
     if (duplicateSuspect) {
@@ -868,108 +1064,7 @@ router.post("/", express.json(), async (req, res) => {
         existingDatum: duplicateSuspect.datum ?? null,
       });
     }
-// Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
-try {
-  if (!allowTaskOverride) {
-    const actor = payload.createdBy || resolveUserName(req);
-    const actorRole = resolveActorRole(req);
-    const { roles, desc } = collectMeasureRoles(payload);
-    const type = payload?.infoTyp ?? "";
-
-    for (const { label, title } of roles.values()) {
-      await ensureTaskForRole({
-        roleId: label,
-        responsibleLabel: label,
-        protoNr: payload.nr,
-        actor,
-        actorRole,
-        item: {
-          title,
-          type,
-          desc,
-          meta: { source: "protokoll", protoNr: payload.nr }
-        }
-      });
-    }
-
-    if (
-      taskType(payload) &&
-      isLage(payload?.infoTyp) &&
-      isEingang(payload?.uebermittlungsart) &&
-      String(payload?.anvon || "").trim().toUpperCase() !== "S2"
-    ) {
-      const titleAuto = `${titleFromAnVon(payload)} ${String(payload?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
-
-      await ensureTaskForRole({
-        roleId: "S2",
-        responsibleLabel: "S2",
-        protoNr: payload.nr,
-        actor,
-        actorRole,
-        item: {
-          title: titleAuto,
-          type,
-          desc: infoText(payload),
-          meta: { source: "protokoll", protoNr: payload.nr }
-        }
-      });
-    }
-  }
-} catch (err) {
-  console.warn("[protocol→tasks POST]", err?.message || err);
-}
-// Auto-link: if protocol was created from a task, add protocol nr to task.linkedProtocolNrs
-if (allowTaskOverride) {
-  try {
-    const taskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
-    const taskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
-    if (taskId && taskRole) {
-      const board = await loadBoard(taskRole);
-      const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
-      if (taskIdx >= 0) {
-        const task = board.items[taskIdx];
-        const existingNrs = new Set(
-          (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
-        );
-        const protoNrStr = String(payload.nr);
-        if (!existingNrs.has(protoNrStr)) {
-          existingNrs.add(protoNrStr);
-          task.linkedProtocolNrs = [...existingNrs];
-          const fixedNrs = new Set(
-            (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
-              .map((n) => String(n).trim())
-              .filter(Boolean)
-          );
-          fixedNrs.add(protoNrStr);
-          task.meta = {
-            ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
-            fixedProtocolNrs: [...fixedNrs],
-          };
-          // Also update linkedProtocols detail array
-          const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
-          const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
-          if (!alreadyInDetails) {
-            existingDetails.push({
-              nr: protoNrStr,
-              title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
-              information: String(payload?.information ?? "").trim() || null,
-              infoTyp: String(payload?.infoTyp ?? "").trim() || null,
-              datum: String(payload?.datum ?? "").trim() || null,
-              zeit: String(payload?.zeit ?? "").trim() || null,
-              anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
-            });
-            task.linkedProtocols = existingDetails;
-          }
-          task.updatedAt = Date.now();
-          board.items[taskIdx] = task;
-          await saveBoard(taskRole, board);
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("[protocol→task-link POST]", err?.message || err);
-  }
-}
+    await applyPostCreateSideEffects({ req, payload, allowTaskOverride, actorRoles });
         req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
         res.json({ ok: true, nr, id: payload.id, zu: payload.zu ?? "" });
   } catch (e) {

@@ -155,6 +155,75 @@ export function appendHistoryEntriesToCsv(item, entries, csvFile) {
   fs.appendFileSync(csvFile, lines.join("\r\n") + "\r\n", "utf8");
 }
 
+/**
+ * Zerlegt CSV-Inhalt (";"-getrennt, Felder ggf. in Anführungszeichen mit "" als
+ * Escape und eingebetteten Zeilenumbrüchen, wie joinCsvRow sie schreibt) in
+ * Datensätze. Eine physische Zeile ist daher NICHT zwingend ein Datensatz.
+ */
+export function parseCsvRecords(content) {
+  const text = String(content ?? "").replace(/^\uFEFF/, "");
+  const records = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; }
+        else inQuotes = false;
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"') { inQuotes = true; continue; }
+    if (ch === ";") { row.push(field); field = ""; continue; }
+    if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(field); field = "";
+      if (row.length > 1 || row[0] !== "") records.push(row);
+      row = [];
+      continue;
+    }
+    field += ch;
+  }
+  if (field !== "" || row.length) { row.push(field); records.push(row); }
+  return records;
+}
+
+const ACTION_COL = CSV_HEADER.indexOf("AKTION");
+const ID_COL = CSV_HEADER.indexOf("ID");
+
+/**
+ * Trägt die Anlage-Zeile ("create") eines Eintrags nach, falls die CSV noch
+ * keinen create-Datensatz mit dessen ID enthält (z. B. wenn das Anhängen nach
+ * dem Speichern von protocol.json fehlgeschlagen ist). Geprüft werden Aktion
+ * UND ID gemeinsam – spätere Zeilen derselben Meldung (update, print, ms_done)
+ * zählen nicht als Anlage. Nie doppelt. Liefert true, wenn nachgetragen wurde.
+ */
+export function ensureCreateRowInCsv(item, csvFile) {
+  if (!csvFile || !item?.id) return false;
+  const createEntry = (Array.isArray(item.history) ? item.history : []).find((h) => h?.action === "create");
+  if (!createEntry) return false;
+  let content = "";
+  try {
+    content = fs.readFileSync(csvFile, "utf8");
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+  const id = String(item.id);
+  // schneller Ausschluss: ID kommt gar nicht vor -> sicher nachtragen
+  if (content.includes(id)) {
+    const hasCreate = parseCsvRecords(content).some(
+      (rec) => rec[ID_COL] === id && rec[ACTION_COL] === "create"
+    );
+    if (hasCreate) return false;
+  }
+  appendHistoryEntriesToCsv(item, [createEntry], csvFile);
+  return true;
+}
+
 export function rewriteCsvFromJson(arr, csvFile) {
   const list = Array.isArray(arr) ? arr : [];
   const records = [];

@@ -23,7 +23,7 @@ import {
   isStabsstelle,
   normalizeRole
 } from "./field_mapper.js";
-import { readAufgBoardFile, writeAufgBoardFile } from "./aufgaben_board_io.js";
+import { readAufgBoardFile, writeAufgBoardFile, withAufgBoardFileLock } from "./aufgaben_board_io.js";
 import { SIMULATION_DEFAULTS } from "./config.js";
 import { validateCoordinates, validateFilePath } from "./input_validation.js";
 
@@ -225,65 +225,73 @@ export async function updateTaskStatusForSimulatedRoles(activeRoles, dataDir) {
     // Aufgabenboard für diese Rolle laden
     const boardPath = path.join(dataDir, `Aufg_board_${normalizedRole}.json`);
 
-    let board;
-    try {
-      board = await readAufgBoardFile(boardPath, {
-        roleId: normalizedRole,
-        logError: (message, data) => log("error", message, data),
-        writeBack: true,
-        backupOnChange: true
-      });
-    } catch {
-      continue;
-    }
+    // Laden -> Status weiterschalten -> Speichern unter der Board-Sperre
+    // (gemeinsam mit dem Kanban-Server; sonst gehen Benutzeränderungen verloren)
+    const updatedForRole = await withAufgBoardFileLock(boardPath, async () => {
+      let board;
+      try {
+        board = await readAufgBoardFile(boardPath, {
+          roleId: normalizedRole,
+          logError: (message, data) => log("error", message, data),
+          writeBack: true,
+          backupOnChange: true,
+          locked: true
+        });
+      } catch {
+        return 0;
+      }
 
-    const items = Array.isArray(board.items) ? board.items : [];
-    let updated = 0;
+      const items = Array.isArray(board.items) ? board.items : [];
+      let updated = 0;
 
-    // Einen Task pro Durchlauf um einen Status weiterschalten
-    // (nicht alle auf einmal, damit die Simulation realistischer wirkt)
-    for (const item of items) {
-      const currentStatus = item.status || "new";
-      const currentIndex = TASK_STATUS_ORDER.indexOf(currentStatus);
+      // Einen Task pro Durchlauf um einen Status weiterschalten
+      // (nicht alle auf einmal, damit die Simulation realistischer wirkt)
+      for (const item of items) {
+        const currentStatus = item.status || "new";
+        const currentIndex = TASK_STATUS_ORDER.indexOf(currentStatus);
 
-      // Wenn noch nicht "done", einen Status weiterschalten
-      if (currentIndex >= 0 && currentIndex < TASK_STATUS_ORDER.length - 1) {
-        const newStatus = TASK_STATUS_ORDER[currentIndex + 1];
+        // Wenn noch nicht "done", einen Status weiterschalten
+        if (currentIndex >= 0 && currentIndex < TASK_STATUS_ORDER.length - 1) {
+          const newStatus = TASK_STATUS_ORDER[currentIndex + 1];
 
-        // REFACTORED: Verwendet SIMULATION_DEFAULTS.statusProgression
-        const probability = SIMULATION_DEFAULTS.statusProgression.probabilityPerStep;
-        const maxUpdates = SIMULATION_DEFAULTS.statusProgression.maxTasksPerRolePerStep;
+          // REFACTORED: Verwendet SIMULATION_DEFAULTS.statusProgression
+          const probability = SIMULATION_DEFAULTS.statusProgression.probabilityPerStep;
+          const maxUpdates = SIMULATION_DEFAULTS.statusProgression.maxTasksPerRolePerStep;
 
-        if (Math.random() < probability) {
-          item.status = newStatus;
-          item.statusUpdatedAt = new Date().toISOString();
-          item.statusUpdatedBy = `simulation-${normalizedRole}`;
+          if (Math.random() < probability) {
+            item.status = newStatus;
+            item.statusUpdatedAt = new Date().toISOString();
+            item.statusUpdatedBy = `simulation-${normalizedRole}`;
 
-          // History hinzufügen
-          if (!Array.isArray(item.history)) {
-            item.history = [];
+            // History hinzufügen
+            if (!Array.isArray(item.history)) {
+              item.history = [];
+            }
+            item.history.push({
+              action: "status_change",
+              from: currentStatus,
+              to: newStatus,
+              at: new Date().toISOString(),
+              by: `simulation-${normalizedRole}`
+            });
+
+            updated++;
+
+            // REFACTORED: Max Tasks pro Rolle aus Config
+            if (updated >= maxUpdates) break;
           }
-          item.history.push({
-            action: "status_change",
-            from: currentStatus,
-            to: newStatus,
-            at: new Date().toISOString(),
-            by: `simulation-${normalizedRole}`
-          });
-
-          updated++;
-
-          // REFACTORED: Max Tasks pro Rolle aus Config
-          if (updated >= maxUpdates) break;
         }
       }
-    }
 
-    // Speichern wenn Änderungen
-    if (updated > 0) {
-      await writeAufgBoardFile(boardPath, board);
-      roleUpdates[normalizedRole] = updated;
-      totalUpdated += updated;
+      // Speichern wenn Änderungen
+      if (updated > 0) {
+        await writeAufgBoardFile(boardPath, board);
+      }
+      return updated;
+    });
+    if (updatedForRole > 0) {
+      roleUpdates[normalizedRole] = updatedForRole;
+      totalUpdated += updatedForRole;
     }
   }
 
@@ -560,16 +568,20 @@ export async function deriveTasksFromProtocol(newProtocolEntries, activeRoles, d
       // Aufgabenboard für diese Rolle laden/erstellen
       const boardPath = path.join(dataDir, `Aufg_board_${normalizedRecipient}.json`);
 
-      const board = await readAufgBoardFile(boardPath, {
-        roleId: normalizedRecipient,
-        logError: (message, data) => log("error", message, data),
-        writeBack: true,
-        backupOnChange: true
-      });
+      // Laden -> Hinzufügen -> Speichern unter der Board-Sperre (gemeinsam mit dem Kanban-Server)
+      await withAufgBoardFileLock(boardPath, async () => {
+        const board = await readAufgBoardFile(boardPath, {
+          roleId: normalizedRecipient,
+          logError: (message, data) => log("error", message, data),
+          writeBack: true,
+          backupOnChange: true,
+          locked: true
+        });
 
-      // Aufgabe hinzufügen
-      board.items.push(task);
-      await writeAufgBoardFile(boardPath, board);
+        // Aufgabe hinzufügen
+        board.items.push(task);
+        await writeAufgBoardFile(boardPath, board);
+      });
 
       createdTasks++;
       log("info", `Aufgabe für ${normalizedRecipient} aus Protokoll abgeleitet`, {
