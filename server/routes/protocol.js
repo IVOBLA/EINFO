@@ -17,6 +17,7 @@ import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreate
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
+import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
@@ -732,7 +733,18 @@ router.get("/:nr(\\d+)", async (req, res) => {
  * bei einer Wiederholung mit derselben clientRequestId erneut ausgeführt, damit
  * nach einem Abbruch nach dem Speichern nichts dauerhaft fehlt.
  */
-async function applyPostCreateSideEffects({ req, payload, allowTaskOverride, actorRoles }) {
+// Serialisiert die Folgeschritte pro Protokollnummer: Eine Wiederholung, die eintrifft,
+// während der ursprüngliche Request seine Folgeschritte noch ausführt (z. B. nach einem
+// Proxy-Timeout), wartet darauf. ensureTaskForRole ist nur sequenziell idempotent
+// (Laden -> Prüfen -> Speichern ohne eigene Sperre); parallel könnten doppelte Karten
+// bzw. verlorene Board-Änderungen entstehen. Der Kanban-Server ist der einzige Prozess,
+// der diese Route bedient – eine prozessinterne Sperre genügt.
+async function applyPostCreateSideEffects(args) {
+  const key = `protocol-post-create:${args?.payload?.nr ?? args?.payload?.id ?? ""}`;
+  return fileMutex.withLock(key, () => applyPostCreateSideEffectsUnlocked(args));
+}
+
+async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverride, actorRoles }) {
   // Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
   try {
     if (!allowTaskOverride) {
