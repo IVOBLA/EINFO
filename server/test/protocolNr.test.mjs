@@ -51,3 +51,13 @@ test("Parallele Anlage unter Protokoll-Sperre ergibt lückenlose, eindeutige Num
   const nrs = list.map((x) => Number(x.nr)).sort((a, b) => a - b);
   assert.deepEqual(nrs, Array.from({ length: 62 }, (_, i) => i + 1));
 });
+
+test("Unsichere/riesige Nummern: keine Endlosschleife, Müllwerte werden ignoriert", () => {
+  const big = Number.MAX_SAFE_INTEGER + 1; // 9007199254740992
+  assert.equal(parseProtocolNr({ nr: big }), null);
+  assert.equal(parseProtocolNr({ nr: String(big) }), null);
+  assert.equal(parseProtocolNr({ nr: 1e300 }), null);
+  assert.equal(allocateNextNr([{ nr: big }, { nr: 4 }]), 5);
+  // Zahlenbereich wirklich erschöpft: klarer Fehler statt Endlosschleife
+  assert.throws(() => allocateNextNr([{ nr: Number.MAX_SAFE_INTEGER }]), /erschöpft/);
+});

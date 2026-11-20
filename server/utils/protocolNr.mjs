@@ -10,7 +10,8 @@ export function parseProtocolNr(entry) {
   const raw = entry?.nr ?? entry?.Nr ?? entry?.NR;
   if (raw === null || raw === undefined || raw === "") return null;
   const n = typeof raw === "number" ? raw : Number(String(raw).trim());
-  return Number.isInteger(n) && n > 0 ? n : null;
+  // nur sichere ganze Zahlen: darüber lässt sich nicht mehr zuverlässig hochzählen (n + 1 === n)
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 /** Höchste vergebene Nummer (0 bei leerer/ungültiger Liste). */
@@ -33,6 +34,7 @@ export function allocateNextNr(list) {
   for (const entry of entries) { const n = parseProtocolNr(entry); if (n !== null) used.add(n); }
   let candidate = maxProtocolNr(entries) + 1;
   while (used.has(candidate)) candidate++;
+  if (!Number.isSafeInteger(candidate)) throw new Error("Protokollnummern erschöpft (Zahlenbereich überschritten)");
   return candidate;
 }
 
