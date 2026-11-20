@@ -754,7 +754,7 @@ async function applyPostCreateSideEffects(args) {
   return fileMutex.withLock(key, () => applyPostCreateSideEffectsUnlocked(args));
 }
 
-async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverride, actorRoles }) {
+async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverride, actorRoles, isReplay = false }) {
   // Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
   try {
     if (!allowTaskOverride) {
@@ -768,6 +768,7 @@ async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverr
           roleId: label,
           responsibleLabel: label,
           protoNr: payload.nr,
+          repairAuditLog: isReplay,
           actor,
           actorRole,
           item: {
@@ -791,6 +792,7 @@ async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverr
           roleId: "S2",
           responsibleLabel: "S2",
           protoNr: payload.nr,
+          repairAuditLog: isReplay,
           actor,
           actorRole,
           item: {
@@ -1047,7 +1049,7 @@ router.post("/", express.json(), async (req, res) => {
       // Art der Anlage aus dem gespeicherten Eintrag, nicht aus der Wiederholung ableiten
       // (Header für Aufgaben-Board-Anlage kann bei der Wiederholung fehlen)
       const createdViaTaskBoard = existing?.meta?.createdVia === "task-board";
-      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride: createdViaTaskBoard, actorRoles });
+      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride: createdViaTaskBoard, actorRoles, isReplay: true });
       req.app.get("io")?.emit("protocol:changed", { nr: existing.nr, ts: Date.now() });
       return res.json({ ok: true, nr: existing.nr, id: existing.id, zu: existing.zu ?? "", duplicate: "request" });
     }

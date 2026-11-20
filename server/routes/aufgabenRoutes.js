@@ -8,6 +8,7 @@ import {
 } from "../User_auth.mjs";
 import { markResponsibleDone } from "./protocolMarkDone.mjs";
 import { ensureTaskForRole } from "../utils/tasksService.mjs";
+import { withJsonFileLock } from "../utils/atomicFile.mjs";
 import { getDefaultDueOffsetMinutes } from "../utils/defaultDueOffset.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import {
@@ -533,30 +534,36 @@ router.post("/", express.json(), async (req,res)=>{
   const role = targetRoleOrSend(req,res); if(!role) return;
   if (!(await requireAufgabenEdit(req,res))) return;
   try {
-    const board = await loadAufgBoard(role);
-    const clientId = String(req.body?.clientId || req.body?.idempotencyKey || "").trim().slice(0,80) || null;
+    // Laden -> Prüfen -> Speichern unter der Board-Sperre (gemeinsam mit allen Schreibern)
+    const result = await withJsonFileLock(boardPath(role), async () => {
+      const board = await loadAufgBoard(role);
+      const clientId = String(req.body?.clientId || req.body?.idempotencyKey || "").trim().slice(0,80) || null;
 
-    if (clientId) {
-      const ex = (board.items || []).find(x => x?.clientId === clientId);
-      if (ex) return res.json({ ok: true, item: ex, dedup: true });
-    }
+      if (clientId) {
+        const ex = (board.items || []).find(x => x?.clientId === clientId);
+        if (ex) return { dedup: ex };
+      }
 
-    const item = normalizeItem({ ...req.body, clientId });
-    const creator = resolveUserName(req);
-    item.createdBy = creator || item.createdBy || null;
+      const item = normalizeItem({ ...req.body, clientId });
+      const creator = resolveUserName(req);
+      item.createdBy = creator || item.createdBy || null;
 
-    // Deduplikation
-    const now = Date.now();
-    const dup = (board.items || []).find(x =>
-      (x.title || "") === (item.title || "") && 
-      (x.desc || "") === (item.desc || "") && 
-      (x.type || "") === (item.type || "") &&
-      Math.abs((x.createdAt || 0) - (item.createdAt || now)) < 3000
-    );
-    if (dup) return res.json({ ok: true, item: dup, dedup: true });
+      // Deduplikation
+      const now = Date.now();
+      const dup = (board.items || []).find(x =>
+        (x.title || "") === (item.title || "") &&
+        (x.desc || "") === (item.desc || "") &&
+        (x.type || "") === (item.type || "") &&
+        Math.abs((x.createdAt || 0) - (item.createdAt || now)) < 3000
+      );
+      if (dup) return { dedup: dup };
 
-    board.items = [item, ...(board.items || [])];
-    await saveAufgBoard(role, board);
+      board.items = [item, ...(board.items || [])];
+      await saveAufgBoard(role, board);
+      return { item };
+    });
+    if (result.dedup) return res.json({ ok: true, item: result.dedup, dedup: true });
+    const { item } = result;
 
     const LOG_FILE = logPath(role);
     await ensureAufgLogHeader(LOG_FILE);
@@ -573,10 +580,12 @@ router.post("/:id/edit", express.json(), async (req, res) => {
   const { id } = req.params;
   if (!id) return res.status(400).json({ error: "id fehlt" });
   try {
+    // Laden -> Ändern -> Speichern unter der Board-Sperre
+    const result = await withJsonFileLock(boardPath(role), async () => {
     const board = await loadAufgBoard(role);
     const items = Array.isArray(board.items) ? board.items : [];
     const idx = items.findIndex((x) => (x?.id ?? x?._id ?? x?.key) === id);
-    if (idx < 0) return res.status(404).json({ error: "nicht gefunden" });
+    if (idx < 0) return { notFound: true };
 
     const prev = normalizeItem(items[idx]);
     const body = req.body || {};
@@ -624,6 +633,10 @@ router.post("/:id/edit", express.json(), async (req, res) => {
     };
     board.items[idx] = next;
     await saveAufgBoard(role, board);
+    return { prev, next };
+    });
+    if (result.notFound) return res.status(404).json({ error: "nicht gefunden" });
+    const { prev, next } = result;
 
     const LOG_FILE = logPath(role);
     await ensureAufgLogHeader(LOG_FILE);
@@ -660,16 +673,22 @@ router.post("/:id/status", express.json(), async (req,res)=>{
   const raw = req.body?.status ?? req.body?.toStatus ?? req.body?.columnId ?? req.body?.to;
   if (!id || !raw) return res.status(400).json({ error: "id oder status fehlt" });
   try {
-    const board = await loadAufgBoard(role);
-    const idx = (board.items || []).findIndex(x => (x.id || x._id || x.key) === id);
-    if (idx < 0) return res.status(404).json({ error: "nicht gefunden" });
+    // Laden -> Ändern -> Speichern unter der Board-Sperre
+    const result = await withJsonFileLock(boardPath(role), async () => {
+      const board = await loadAufgBoard(role);
+      const idx = (board.items || []).findIndex(x => (x.id || x._id || x.key) === id);
+      if (idx < 0) return { notFound: true };
 
-    const prev = normalizeItem(board.items[idx]);
-    const st = String(raw).toLowerCase();
-    const status = STATUSES.includes(raw) ? raw : st.startsWith("in") ? "In Bearbeitung" : st.startsWith("erled") ? "Erledigt" : "Neu";
-    const next = { ...prev, status, updatedAt: Date.now() };
-    board.items[idx] = next;
-    await saveAufgBoard(role, board);
+      const prev = normalizeItem(board.items[idx]);
+      const st = String(raw).toLowerCase();
+      const status = STATUSES.includes(raw) ? raw : st.startsWith("in") ? "In Bearbeitung" : st.startsWith("erled") ? "Erledigt" : "Neu";
+      const next = { ...prev, status, updatedAt: Date.now() };
+      board.items[idx] = next;
+      await saveAufgBoard(role, board);
+      return { prev, next, status };
+    });
+    if (result.notFound) return res.status(404).json({ error: "nicht gefunden" });
+    const { prev, next, status } = result;
 
     const LOG_FILE = logPath(role);
     await ensureAufgLogHeader(LOG_FILE);
@@ -694,10 +713,12 @@ router.post("/reorder", express.json(), async (req,res)=>{
   const toStatus = STATUSES.includes(raw) ? raw : st.startsWith("in") ? "In Bearbeitung" : st.startsWith("erled") ? "Erledigt" : "Neu";
 
   try {
+    // Laden -> Umsortieren -> Speichern unter der Board-Sperre
+    const result = await withJsonFileLock(boardPath(role), async () => {
     const board = await loadAufgBoard(role);
     const items = Array.isArray(board.items) ? board.items : [];
     const idx = items.findIndex(x => (x?.id ?? x?._id ?? x?.key) === id);
-    if (idx < 0) return res.status(404).json({ error: "Item nicht gefunden" });
+    if (idx < 0) return { notFound: true };
 
     const prev = normalizeItem(items[idx]);
     const without = items.filter(x => (x?.id ?? x?._id ?? x?.key) !== id);
@@ -715,6 +736,10 @@ router.post("/reorder", express.json(), async (req,res)=>{
       ...without.filter(x => !STATUSES.includes(x?.status ?? "Neu"))];
 
     await saveAufgBoard(role, board);
+    return { prev, moved };
+    });
+    if (result.notFound) return res.status(404).json({ error: "Item nicht gefunden" });
+    const { prev, moved } = result;
 
     const LOG_FILE = logPath(role);
     await ensureAufgLogHeader(LOG_FILE);

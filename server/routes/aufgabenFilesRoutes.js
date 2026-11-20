@@ -4,6 +4,7 @@ import fsp from "fs/promises";
 import path from "node:path";
 import multer from "multer";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
+import { withJsonFileLock } from "../utils/atomicFile.mjs";
 import { appendCsvRow, resolveUserName } from "../auditLog.mjs";
 import {
   AUFG_HEADERS,
@@ -343,14 +344,25 @@ router.delete("/:roleId/:taskId", validateParams, async (req, res) => {
   if (!role) return;
   const taskId = req._fileTaskId;
   try {
-    const board = await loadAufgBoard(req._fileRole);
-    const items = Array.isArray(board.items) ? board.items : [];
-    const idx = items.findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
-    if (idx < 0) return res.status(404).json({ ok: false, error: "task not found" });
+    // Prüfen + Entfernen unter der Board-Sperre (gemeinsam mit allen Schreibern von Aufg_board_*.json)
+    const result = await withJsonFileLock(boardPath(req._fileRole), async () => {
+      const board = await loadAufgBoard(req._fileRole);
+      const items = Array.isArray(board.items) ? board.items : [];
+      const idx = items.findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
+      if (idx < 0) return { notFound: true };
 
-    const task = items[idx];
-    const status = String(task.status || "");
-    if (status !== "Neu") {
+      const task = items[idx];
+      const status = String(task.status || "");
+      if (status !== "Neu") return { forbiddenStatus: status };
+
+      // Remove task from board
+      board.items = items.filter((_, i) => i !== idx);
+      await saveAufgBoard(req._fileRole, board);
+      return { task };
+    });
+    if (result.notFound) return res.status(404).json({ ok: false, error: "task not found" });
+    if (result.forbiddenStatus !== undefined) {
+      const status = result.forbiddenStatus;
       await appendAufgLog(req._fileRole, {
         action: "Loeschen verweigert",
         taskId,
@@ -362,10 +374,6 @@ router.delete("/:roleId/:taskId", validateParams, async (req, res) => {
         status,
       });
     }
-
-    // Remove task from board
-    board.items = items.filter((_, i) => i !== idx);
-    await saveAufgBoard(req._fileRole, board);
 
     // Remove task files folder
     try {

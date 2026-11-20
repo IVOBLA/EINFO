@@ -242,3 +242,14 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
 export function withProtocolLock(jsonFile, fn) {
   return fileMutex.withLock("protocol", () => withFileLock(`${jsonFile}.lock`, fn));
 }
+
+/**
+ * Serialisiert Read-Modify-Write auf eine beliebige JSON-Datei (z. B. Aufg_board_<ROLLE>.json):
+ * - im eigenen Prozess über fileMutex (Schlüssel = absoluter Dateipfad)
+ * - zwischen Prozessen (Kanban-Server <-> Chatbot-Worker/Simulation) über <datei>.lock
+ * Fail-open wie withFileLock: die Sperre darf den Betrieb nie blockieren.
+ */
+export function withJsonFileLock(file, fn, opts) {
+  const abs = path.resolve(file);
+  return fileMutex.withLock(`file:${abs}`, () => withFileLock(`${abs}.lock`, fn, opts));
+}
