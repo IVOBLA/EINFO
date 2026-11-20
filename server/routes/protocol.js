@@ -733,6 +733,16 @@ router.get("/:nr(\\d+)", async (req, res) => {
  * bei einer Wiederholung mit derselben clientRequestId erneut ausgeführt, damit
  * nach einem Abbruch nach dem Speichern nichts dauerhaft fehlt.
  */
+// Stammt der Eintrag zur clientRequestId vom anfragenden Benutzer?
+// Primär über die gespeicherte Benutzer-ID; Einträge ohne diese (vor Einführung angelegt)
+// fallen auf den Anzeigenamen des Erstellers zurück.
+function isSameRequestOwner(entry, identity) {
+  const ownerId = entry?.meta?.clientRequestUserId;
+  if (ownerId != null && ownerId !== "") return String(ownerId) === String(identity?.userId ?? "");
+  const creator = String(entry?.createdBy ?? "").trim();
+  return !!creator && creator === String(identity?.displayName ?? "").trim();
+}
+
 // Serialisiert die Folgeschritte pro Protokollnummer: Eine Wiederholung, die eintrifft,
 // während der ursprüngliche Request seine Folgeschritte noch ausführt (z. B. nach einem
 // Proxy-Timeout), wartet darauf. ensureTaskForRole ist nur sequenziell idempotent
@@ -871,15 +881,16 @@ router.post("/", express.json(), async (req, res) => {
     const confirmDuplicate = rawConfirmDuplicate === true || rawConfirmDuplicate === "true";
 
     const hasProtocolPermission = await userHasProtocolEditPermission(req);
-    let allowTaskOverride = hasTaskOverrideRequest(req) && await userHasAufgabenboardEditPermission(req);
+    const hasAufgabenPermission = await userHasAufgabenboardEditPermission(req);
+    let allowTaskOverride = hasTaskOverrideRequest(req) && hasAufgabenPermission;
     let replayOnlyTaskBoard = false;
-    if (!hasProtocolPermission && !allowTaskOverride && clientRequestId
-        && await userHasAufgabenboardEditPermission(req)) {
+    if (!hasProtocolPermission && !allowTaskOverride && clientRequestId && hasAufgabenPermission) {
       // Wiederholung einer über das Aufgaben-Board angelegten Meldung, bei der der
-      // Override-Header fehlt: nur zulassen, wenn der Eintrag bereits existiert und
-      // über das Aufgaben-Board angelegt wurde. Neu anlegen ist auf diesem Weg NICHT möglich.
+      // Override-Header fehlt: nur zulassen, wenn der Eintrag bereits existiert, über das
+      // Aufgaben-Board angelegt wurde UND vom selben Benutzer stammt.
+      // Neu anlegen ist auf diesem Weg NICHT möglich.
       const prior = findByClientRequestId(await readAllJson({ allowStale: true }), clientRequestId);
-      if (prior?.meta?.createdVia === "task-board") {
+      if (prior?.meta?.createdVia === "task-board" && isSameRequestOwner(prior, identity)) {
         allowTaskOverride = true;
         replayOnlyTaskBoard = true;
       }
@@ -901,6 +912,14 @@ router.post("/", express.json(), async (req, res) => {
         throw Object.assign(new Error("EDIT_FORBIDDEN"), { httpStatus: 403 });
       }
       if (sameRequest) {
+        // Wiederholung nur durch den ursprünglichen Benutzer und nur mit dem Recht, das zur
+        // GESPEICHERTEN Anlageart passt (Aufgaben-Board bzw. Protokoll) – sonst könnten über
+        // bekannte clientRequestIds Folgeschritte ohne passendes Recht ausgelöst werden.
+        const viaTaskBoard = sameRequest?.meta?.createdVia === "task-board";
+        const permitted = viaTaskBoard ? hasAufgabenPermission : hasProtocolPermission;
+        if (!isSameRequestOwner(sameRequest, identity) || !permitted) {
+          throw Object.assign(new Error("EDIT_FORBIDDEN"), { httpStatus: 403 });
+        }
         // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
         // aber nie doppelt (Prüfung über die Eintrags-ID)
         ensureCreateRowInCsv(sameRequest, CSV_FILE);
@@ -930,12 +949,24 @@ router.post("/", express.json(), async (req, res) => {
           const values = [...actorRoles];
           return values.length ? canonicalRoleId(values[0]) : null;
         })();
+        // Vom Server gesetzte Herkunftsfelder nie aus dem Request übernehmen – Wiederholungen
+        // vertrauen ihnen (Anlageart, Aufgabe/Board, Besitzer, Dubletten-Bestätigung)
+        const {
+          createdVia: _cv, originTaskId: _ot, originTaskRole: _or,
+          clientRequestId: _cr, clientRequestUserId: _cu, duplicateConfirmed: _dc,
+          ...clientMeta
+        } = (payload.meta && typeof payload.meta === "object") ? payload.meta : {};
         payload.meta = {
-          ...(payload.meta || {}),
-          createdByRole: normalizedActorRole || fallbackRole || payload.meta?.createdByRole || null,
+          ...clientMeta,
+          createdByRole: normalizedActorRole || fallbackRole || clientMeta?.createdByRole || null,
         };
-        if (clientRequestId) payload.meta.clientRequestId = clientRequestId;
-        else delete payload.meta.clientRequestId;
+        if (clientRequestId) {
+          payload.meta.clientRequestId = clientRequestId;
+          payload.meta.clientRequestUserId = identity.userId;
+        } else {
+          delete payload.meta.clientRequestId;
+          delete payload.meta.clientRequestUserId;
+        }
         if (confirmDuplicate) payload.meta.duplicateConfirmed = true;
       }
       if (allowTaskOverride) {
