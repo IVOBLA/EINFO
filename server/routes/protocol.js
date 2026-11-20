@@ -799,7 +799,12 @@ async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverr
   if (allowTaskOverride) {
     try {
       const taskId = String(payload?.meta?.originTaskId ?? req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
-      const taskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
+      // gespeicherte Rolle bevorzugen: bei einer Wiederholung kann die aktive Rolle (X-Role-Id)
+      // fehlen oder abweichen – dann würde sonst das falsche Board geladen
+      const taskRole = canonicalRoleId(payload?.meta?.originTaskRole)
+        || canonicalRoleId(resolveActorRole(req))
+        || canonicalRoleId([...actorRoles][0])
+        || "";
       if (taskId && taskRole) {
         const board = await loadBoard(taskRole);
         const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
@@ -989,7 +994,10 @@ router.post("/", express.json(), async (req, res) => {
     if (existing) {
       // Idempotente Wiederholung: KEIN neuer Eintrag, aber Folgeschritte nachholen, falls der erste
       // Versuch nach dem Speichern abgebrochen ist (alle Schritte sind idempotent).
-      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride, actorRoles });
+      // Art der Anlage aus dem gespeicherten Eintrag, nicht aus der Wiederholung ableiten
+      // (Header für Aufgaben-Board-Anlage kann bei der Wiederholung fehlen)
+      const createdViaTaskBoard = existing?.meta?.createdVia === "task-board";
+      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride: createdViaTaskBoard, actorRoles });
       req.app.get("io")?.emit("protocol:changed", { nr: existing.nr, ts: Date.now() });
       return res.json({ ok: true, nr: existing.nr, id: existing.id, zu: existing.zu ?? "", duplicate: "request" });
     }
