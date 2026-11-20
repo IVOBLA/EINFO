@@ -861,13 +861,6 @@ router.post("/", express.json(), async (req, res) => {
     if (!identity.userId) {
       return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
     }
-    const hasProtocolPermission = await userHasProtocolEditPermission(req);
-    const allowTaskOverride = hasTaskOverrideRequest(req) && await userHasAufgabenboardEditPermission(req);
-    if (!hasProtocolPermission && !allowTaskOverride) {
-      return res.status(403).json({ ok: false, error: "EDIT_FORBIDDEN" });
-    }
-    const actorRoles = collectActorRoles(req);
-
     // Doppel-/Mehrfacherfassung: Steuerfelder aus dem Body lösen (werden nicht gespeichert)
     const {
       clientRequestId: rawClientRequestId,
@@ -877,6 +870,25 @@ router.post("/", express.json(), async (req, res) => {
     const clientRequestId = sanitizeClientRequestId(rawClientRequestId);
     const confirmDuplicate = rawConfirmDuplicate === true || rawConfirmDuplicate === "true";
 
+    const hasProtocolPermission = await userHasProtocolEditPermission(req);
+    let allowTaskOverride = hasTaskOverrideRequest(req) && await userHasAufgabenboardEditPermission(req);
+    let replayOnlyTaskBoard = false;
+    if (!hasProtocolPermission && !allowTaskOverride && clientRequestId
+        && await userHasAufgabenboardEditPermission(req)) {
+      // Wiederholung einer über das Aufgaben-Board angelegten Meldung, bei der der
+      // Override-Header fehlt: nur zulassen, wenn der Eintrag bereits existiert und
+      // über das Aufgaben-Board angelegt wurde. Neu anlegen ist auf diesem Weg NICHT möglich.
+      const prior = findByClientRequestId(await readAllJson({ allowStale: true }), clientRequestId);
+      if (prior?.meta?.createdVia === "task-board") {
+        allowTaskOverride = true;
+        replayOnlyTaskBoard = true;
+      }
+    }
+    if (!hasProtocolPermission && !allowTaskOverride) {
+      return res.status(403).json({ ok: false, error: "EDIT_FORBIDDEN" });
+    }
+    const actorRoles = collectActorRoles(req);
+
     // Serialize read-modify-write on protocol.json
     const { nr, payload, latestEntry, existing, duplicateSuspect } = await withProtocolLock(JSON_FILE, async () => {
       const all = await readAllJson({ locked: true });
@@ -884,6 +896,10 @@ router.post("/", express.json(), async (req, res) => {
       // 1) Gleiche Anfrage nochmals (Doppelklick, erneutes Senden nach Fehler/Timeout):
       //    bereits angelegten Eintrag zurückgeben, nichts neu anlegen.
       const sameRequest = findByClientRequestId(all, clientRequestId);
+      // Header-lose Wiederholung (s. o.) darf nie zu einer Neuanlage führen
+      if (replayOnlyTaskBoard && sameRequest?.meta?.createdVia !== "task-board") {
+        throw Object.assign(new Error("EDIT_FORBIDDEN"), { httpStatus: 403 });
+      }
       if (sameRequest) {
         // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
         // aber nie doppelt (Prüfung über die Eintrags-ID)
