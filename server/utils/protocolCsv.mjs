@@ -188,6 +188,9 @@ export function rewriteCsvFromJson(arr, csvFile) {
 
       const confirmChange = Array.isArray(entry?.changes)
         && entry.changes.some(ch => String(ch?.path || "").startsWith("otherRecipientConfirmation"));
+      // Bestätigungsstatus NACH dieser Änderung (war bisher undefiniert -> ReferenceError,
+      // CSV wurde im catch-Zweig von ensureCsvStructure auf die Kopfzeile geleert)
+      const confirmedAfter = !!snapshotItem?.otherRecipientConfirmation?.confirmed;
       records.push({
         item: snapshotItem,
         timestamp: entry?.ts ?? Date.now(),
