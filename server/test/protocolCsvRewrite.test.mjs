@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { CSV_HEADER, ensureCsvStructure, rewriteCsvFromJson, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
+import { CSV_HEADER, ensureCsvStructure, rewriteCsvFromJson, ensureCreateRowInCsv, parseCsvRecords, joinCsvRow, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 
 const entryWithConfirmChange = () => ({
   nr: 3,
@@ -66,4 +66,32 @@ test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", () => 
   assert.equal(ensureCreateRowInCsv({ id: "x", history: [] }, csv), false);
   assert.equal(ensureCreateRowInCsv({ history: [{ action: "create", ts: 1 }] }, csv), false);
   assert.equal(fs.existsSync(csv), false);
+});
+
+test("Codex P2: create-Zeile fehlt, spätere Zeile derselben Meldung vorhanden -> create wird nachgetragen", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
+  const csv = path.join(dir, "protocol.csv");
+  const item = entryWithConfirmChange();
+  // nur die spätere update-Zeile ist in der CSV (create-Anhängen war fehlgeschlagen)
+  appendHistoryEntriesToCsv(item, [item.history[1]], csv);
+  assert.ok(fs.readFileSync(csv, "utf8").includes("id-3"));
+  assert.equal(ensureCreateRowInCsv(item, csv), true);
+  assert.equal(ensureCreateRowInCsv(item, csv), false);
+  const recs = parseCsvRecords(fs.readFileSync(csv, "utf8"));
+  const actionCol = CSV_HEADER.indexOf("AKTION");
+  const idCol = CSV_HEADER.indexOf("ID");
+  assert.equal(recs.filter((r) => r[idCol] === "id-3" && r[actionCol] === "create").length, 1);
+  assert.equal(recs.filter((r) => r[idCol] === "id-3").length, 2);
+});
+
+test("parseCsvRecords: Anführungszeichen, Semikolon und mehrzeilige Felder", () => {
+  const rows = [
+    ["a", 'Text mit "Zitat"', "x;y"],
+    ["b", "Zeile 1\nZeile 2", "z"],
+  ];
+  const content = "\uFEFF" + rows.map(joinCsvRow).join("\r\n") + "\r\n";
+  const recs = parseCsvRecords(content);
+  assert.equal(recs.length, 2);
+  assert.deepEqual(recs[0], ["a", 'Text mit "Zitat"', "x;y"]);
+  assert.deepEqual(recs[1], ["b", "Zeile 1\r\nZeile 2", "z"]);
 });
