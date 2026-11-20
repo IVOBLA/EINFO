@@ -70,6 +70,7 @@ import {
 
 import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
 import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
+import { allocateNextNr } from "./utils/protocolNr.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
 
@@ -501,15 +502,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
   const zeit = iso.slice(11, 16);   // HH:MM
 
   // Nächste laufende Nummer ermitteln
-  const nextNr =
-    list.length > 0
-      ? Math.max(
-          ...list.map((p) => {
-            const n = Number(p.nr || p.NR || 0);
-            return Number.isFinite(n) ? n : 0;
-          }),
-        ) + 1
-      : 1;
+  const nextNr = allocateNextNr(list);
 
   // Text aus Body (Fallback: Betreff) und Absender-Adresse
   const subject = (mail.subject || "").trim();
@@ -523,7 +516,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
 
   const entry = {
     id: crypto.randomUUID(),
-    nr: String(nextNr),
+    nr: nextNr,
 
     datum,
     zeit,

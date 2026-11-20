@@ -16,6 +16,7 @@ import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.m
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
+import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
@@ -490,6 +491,19 @@ async function persistJson(arr) {
   await writeJsonWithBackup(JSON_FILE, JSON.stringify(arr, null, 2));
 }
 
+// Doppelt vergebene Protokollnummern (z. B. aus Altdaten) nur melden, nie automatisch umnummerieren
+// (Aufgaben/Bezüge verweisen auf die Nummer). Jede Konstellation wird nur einmal protokolliert.
+let lastDuplicateKey = "";
+function warnDuplicateNrs(arr) {
+  try {
+    const dups = findDuplicateNrs(arr);
+    const key = dups.map((d) => `${d.nr}x${d.count}`).join(",");
+    if (key === lastDuplicateKey) return;
+    lastDuplicateKey = key;
+    if (dups.length) console.error(`[protocol] WARNUNG: doppelt vergebene Protokollnummern: ${key}`);
+  } catch { /* Diagnose darf nie stören */ }
+}
+
 /**
  * Liest protocol.json (mit mtime-Cache).
  * - Eine leere/defekte Datei wird NIE still als [] interpretiert (das hat in der
@@ -513,6 +527,7 @@ async function readAllJson({ allowStale = false, locked = false } = {}) {
       if (allowStale && cachedJson) return cachedJson; // letzter guter Stand
       throw err;
     }
+    warnDuplicateNrs(arr);
     if (migrateMeta(arr) && locked) await persistJson(arr);
     if (!csvStructureEnsured) { ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
     cachedJson = arr;
@@ -530,9 +545,9 @@ async function writeAllJson(arr) {
   }
   cachedJson = arr;
 }
+// Einheitliche Vergabe (siehe utils/protocolNr.mjs) – nur unter withProtocolLock aufrufen
 function nextNr(arr) {
-  const max = arr.reduce((m, x) => Math.max(m, Number(x?.nr) || 0), 0);
-  return max + 1;
+  return allocateNextNr(arr);
 }
 
 // ----- History-Helfer --------------------------------------------------------
