@@ -17,6 +17,7 @@ import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../ut
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
+import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
 const infoText = x => String(x?.information ?? x?.INFORMATION ?? x?.beschreibung ?? x?.text ?? x?.ERGAENZUNG ?? "").trim();
@@ -736,12 +737,33 @@ router.post("/", express.json(), async (req, res) => {
     }
     const actorRoles = collectActorRoles(req);
 
+    // Doppel-/Mehrfacherfassung: Steuerfelder aus dem Body lösen (werden nicht gespeichert)
+    const {
+      clientRequestId: rawClientRequestId,
+      confirmDuplicate: rawConfirmDuplicate,
+      ...bodyData
+    } = req.body || {};
+    const clientRequestId = sanitizeClientRequestId(rawClientRequestId);
+    const confirmDuplicate = rawConfirmDuplicate === true || rawConfirmDuplicate === "true";
+
     // Serialize read-modify-write on protocol.json
-    const { nr, payload, latestEntry } = await withProtocolLock(JSON_FILE, async () => {
+    const { nr, payload, latestEntry, existing, duplicateSuspect } = await withProtocolLock(JSON_FILE, async () => {
       const all = await readAllJson({ locked: true });
+
+      // 1) Gleiche Anfrage nochmals (Doppelklick, erneutes Senden nach Fehler/Timeout):
+      //    bereits angelegten Eintrag zurückgeben, nichts neu anlegen.
+      const sameRequest = findByClientRequestId(all, clientRequestId);
+      if (sameRequest) return { existing: sameRequest };
+
+      // 2) Inhaltlich gleiche Meldung kurz zuvor erfasst: Rückfrage beim Benutzer
+      if (!confirmDuplicate) {
+        const dup = findContentDuplicate(all, bodyData);
+        if (dup) return { duplicateSuspect: dup };
+      }
+
       const nr  = nextNr(all);
       const payload = {
-        ...(req.body || {}),
+        ...bodyData,
         nr,
         id: randomUUID(),
         printCount: 0,
@@ -760,6 +782,9 @@ router.post("/", express.json(), async (req, res) => {
           ...(payload.meta || {}),
           createdByRole: normalizedActorRole || fallbackRole || payload.meta?.createdByRole || null,
         };
+        if (clientRequestId) payload.meta.clientRequestId = clientRequestId;
+        else delete payload.meta.clientRequestId;
+        if (confirmDuplicate) payload.meta.duplicateConfirmed = true;
       }
       if (allowTaskOverride) {
         const originTaskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
@@ -829,6 +854,20 @@ router.post("/", express.json(), async (req, res) => {
       if (latestEntry) appendHistoryEntriesToCsv(payload, [latestEntry], CSV_FILE);
       return { nr, payload, latestEntry };
     });
+
+    if (existing) {
+      // Idempotente Wiederholung: gleiche Antwort wie beim ersten Mal, keine Aufgaben/Links erneut anlegen
+      return res.json({ ok: true, nr: existing.nr, id: existing.id, zu: existing.zu ?? "", duplicate: "request" });
+    }
+    if (duplicateSuspect) {
+      return res.status(409).json({
+        ok: false,
+        error: "DUPLICATE_SUSPECT",
+        existingNr: duplicateSuspect.nr,
+        existingZeit: duplicateSuspect.zeit ?? null,
+        existingDatum: duplicateSuspect.datum ?? null,
+      });
+    }
 // Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
 try {
   if (!allowTaskOverride) {
