@@ -5,6 +5,7 @@ import { appendCsvRow } from "../auditLog.mjs";
 import { getDefaultDueOffsetMinutes } from "./defaultDueOffset.mjs";
 import { AUFG_HEADERS, buildAufgabenLog, ensureAufgabenLogFile } from "./aufgabenLog.mjs";
 import { DATA_ROOT } from "./pdfPaths.mjs";
+import { fileMutex } from "./fileMutex.mjs";
 
 
 
@@ -25,6 +26,15 @@ function canonicalRoleKey(value){
   const match = raw.match(/\b(S[1-6]|EL|LTSTB)\b/i);
   if (match) return match[1].toUpperCase();
   return raw.replace(/\s+/g, "").toUpperCase();
+}
+
+/**
+ * Serialisiert Laden -> Ändern -> Speichern eines Aufgaben-Boards (pro Board-Datei).
+ * Ohne Sperre können zwei gleichzeitige Änderungen am selben Board denselben alten
+ * Stand laden; die später gespeicherte überschreibt dann die andere (verlorene Karte).
+ */
+export function withAufgBoardLock(roleId, fn){
+  return fileMutex.withLock(`aufg-board:${normalizeBoardId(roleId)}`, fn);
 }
 
 function boardPath(roleId){
@@ -69,6 +79,8 @@ export async function ensureTaskForRole({
   const logRole = String(responsibleLabel ?? roleId ?? boardId).trim() || boardId;
   const actorRoleValue = typeof actorRole === "string" ? actorRole.trim() : "";
 
+  // Prüfen + Anlegen atomar je Board (sonst bei gleichzeitigen Aufrufen doppelte bzw. verlorene Karten)
+  return withAufgBoardLock(boardId, async () => {
   // idempotent: existiert bereits Karte mit derselben Protokoll-Nr + Rolle?
   const board = await loadBoard(boardId);
   const exists = (board.items || []).some((it) => {
@@ -115,4 +127,5 @@ export async function ensureTaskForRole({
     null
   );
   return card;
+  });
 }

@@ -12,7 +12,7 @@ import {
   User_onSessionDestroyed,
 } from "../User_auth.mjs";
 import { User_initStore } from "../User_store.mjs";
-import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.mjs";
+import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../utils/tasksService.mjs";
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
@@ -816,47 +816,50 @@ async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverr
         || canonicalRoleId([...actorRoles][0])
         || "";
       if (taskId && taskRole) {
-        const board = await loadBoard(taskRole);
-        const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
-        if (taskIdx >= 0) {
-          const task = board.items[taskIdx];
-          const existingNrs = new Set(
-            (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
-          );
-          const protoNrStr = String(payload.nr);
-          if (!existingNrs.has(protoNrStr)) {
-            existingNrs.add(protoNrStr);
-            task.linkedProtocolNrs = [...existingNrs];
-            const fixedNrs = new Set(
-              (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
-                .map((n) => String(n).trim())
-                .filter(Boolean)
+        // Laden -> Verknüpfen -> Speichern atomar je Board (gleiche Sperre wie ensureTaskForRole)
+        await withAufgBoardLock(taskRole, async () => {
+          const board = await loadBoard(taskRole);
+          const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
+          if (taskIdx >= 0) {
+            const task = board.items[taskIdx];
+            const existingNrs = new Set(
+              (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
             );
-            fixedNrs.add(protoNrStr);
-            task.meta = {
-              ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
-              fixedProtocolNrs: [...fixedNrs],
-            };
-            // Also update linkedProtocols detail array
-            const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
-            const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
-            if (!alreadyInDetails) {
-              existingDetails.push({
-                nr: protoNrStr,
-                title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
-                information: String(payload?.information ?? "").trim() || null,
-                infoTyp: String(payload?.infoTyp ?? "").trim() || null,
-                datum: String(payload?.datum ?? "").trim() || null,
-                zeit: String(payload?.zeit ?? "").trim() || null,
-                anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
-              });
-              task.linkedProtocols = existingDetails;
+            const protoNrStr = String(payload.nr);
+            if (!existingNrs.has(protoNrStr)) {
+              existingNrs.add(protoNrStr);
+              task.linkedProtocolNrs = [...existingNrs];
+              const fixedNrs = new Set(
+                (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
+                  .map((n) => String(n).trim())
+                  .filter(Boolean)
+              );
+              fixedNrs.add(protoNrStr);
+              task.meta = {
+                ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
+                fixedProtocolNrs: [...fixedNrs],
+              };
+              // Also update linkedProtocols detail array
+              const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
+              const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
+              if (!alreadyInDetails) {
+                existingDetails.push({
+                  nr: protoNrStr,
+                  title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
+                  information: String(payload?.information ?? "").trim() || null,
+                  infoTyp: String(payload?.infoTyp ?? "").trim() || null,
+                  datum: String(payload?.datum ?? "").trim() || null,
+                  zeit: String(payload?.zeit ?? "").trim() || null,
+                  anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
+                });
+                task.linkedProtocols = existingDetails;
+              }
+              task.updatedAt = Date.now();
+              board.items[taskIdx] = task;
+              await saveBoard(taskRole, board);
             }
-            task.updatedAt = Date.now();
-            board.items[taskIdx] = task;
-            await saveBoard(taskRole, board);
           }
-        }
+        });
       }
     } catch (err) {
       console.warn("[protocol→task-link POST]", err?.message || err);
