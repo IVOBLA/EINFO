@@ -1742,6 +1742,37 @@ app.get("/api/situation/analysis", proxyChatbotRequest);
 app.post("/api/situation/question", proxyChatbotRequest);
 app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
 app.post("/api/situation/question/feedback", proxyChatbotRequest);
+// Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
+// Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
+// außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
+const restoreGate = { active: false, inflight: 0, waiters: [] };
+const RESTORE_GATE_EXEMPT = new Set([
+  "/api/user/login", "/api/user/logout", "/api/user/me", "/api/user/master/state", "/api/user/master/lock",
+]);
+const RESTORE_GATE_STREAMS = new Set([
+  "/api/events", "/api/situation/question/stream", "/api/situation/question/detect-mode",
+]);
+const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger"]);
+app.use((req, res, next) => {
+  const p = req.path;
+  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
+  if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
+  const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method) && !RESTORE_GATE_GET_WRITERS.has(p);
+  if (readOnly) return next();
+  if (restoreGate.active) {
+    return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
+  }
+  restoreGate.inflight++;
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true;
+    restoreGate.inflight--;
+    if (restoreGate.inflight <= 0) { restoreGate.waiters.splice(0).forEach((w) => w()); }
+  };
+  res.on("finish", finish); res.on("close", finish);
+  next();
+});
+
 app.post("/api/situation/question/stream", proxyChatbotRequest);
 app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
@@ -4680,6 +4711,44 @@ app.use(
     },
   })
 );
+
+// Automatische Sicherung + Rücksicherung (Admin) – siehe services/backupService.js
+import { createBackupService } from "./services/backupService.js";
+import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
+import { invalidateProtocolCache } from "./routes/protocol.js";
+const backupService = createBackupService({
+  dataDir: DATA_DIR,
+  quiesce: {
+    enter: async () => {
+      restoreGate.active = true;
+      if (restoreGate.inflight > 0) {
+        // laufende Schreibzugriffe höchstens 15 s abwarten
+        await new Promise((resolve) => { const t = setTimeout(resolve, 15000); restoreGate.waiters.push(() => { clearTimeout(t); resolve(); }); });
+      }
+    },
+    leave: () => { restoreGate.active = false; },
+  },
+  onRestored: async () => {
+    invalidateBoardCache();
+    if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
+    invalidateProtocolCache();
+    // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
+    try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
+    // Timer-gesteuerte Dienste aus der wiederhergestellten Konfiguration neu starten (Starter räumen alte Timer selbst ab)
+    for (const [label, fn] of [
+      ["auto-import", () => startAutoTimer()],
+      ["auto-print", () => startAutoPrintTimer()],
+      ["line-print", () => startLinePrintTimer()],
+      ["mail-schedule", () => startMailScheduleTimer({ immediate: false })],
+      ["api-schedule", () => startApiScheduleTimer({ immediate: false })],
+      ["ai-analysis", () => syncAiAnalysisLoop()],
+    ]) {
+      try { await fn(); } catch (e) { console.warn(`[backup] Neustart ${label}:`, e?.message); }
+    }
+  },
+});
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService }));
+if (process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";

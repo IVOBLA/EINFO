@@ -1,0 +1,372 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
+
+const quiet = { log() {}, warn() {}, error() {} };
+async function setup() {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
+  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
+  await fs.mkdir(path.join(dir, "uploads"), { recursive: true });
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
+  await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
+  await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
+  let restored = 0;
+  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async () => { restored++; } });
+  return { dir, svc, restored: () => restored };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("Config: Defaults, Grenzen und Validierung", () => {
+  const d = sanitizeConfig({});
+  assert.equal(d.keep, 5); assert.equal(d.intervalMinutes, 60); assert.equal(d.external.enabled, false);
+  assert.equal(sanitizeConfig({ intervalMinutes: 1 }).intervalMinutes, 5);
+  assert.equal(sanitizeConfig({ keep: 999 }).keep, 30);
+  assert.equal(sanitizeConfig({ intervalMinutes: "abc" }).intervalMinutes, 60);
+  const ok = sanitizeConfig({ external: { enabled: true, host: "nas.local", user: "bk", keyFile: "/home/x/key", remoteDir: "/srv/esas" } });
+  assert.equal(validateConfig(ok), null);
+  for (const bad of [
+    { host: "-oProxyCommand=x" }, { host: "a b" }, { user: "a;b" }, { keyFile: "rel/key" },
+    { remoteDir: "/srv/a; rm -rf /" }, { remoteDir: "/srv/../etc" }, { remoteDir: "" },
+  ]) {
+    assert.ok(validateConfig({ ...ok, external: { ...ok.external, ...bad } }), JSON.stringify(bad));
+  }
+});
+
+test("Backup-Namen: nur exakt das eigene Muster", () => {
+  assert.equal(isBackupName("esas-backup-20260101-101010-auto.tar.gz"), true);
+  for (const n of ["../x.tar.gz", "esas-backup-1-2-auto.tar.gz", "esas-backup-20260101-101010-evil.tar.gz", "a/esas-backup-20260101-101010-auto.tar.gz", null])
+    assert.equal(isBackupName(n), false);
+});
+
+test("Sicherung enthält Daten, aber keine Locks/Temp/Backups/Backup-Konfiguration", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "protocol.json.lock"), "x");
+  await fs.writeFile(path.join(dir, "x.json.tmp-abc123"), "{");
+  await fs.writeFile(path.join(dir, "conf", "backup.json"), "{}");
+  await fs.mkdir(path.join(dir, "archive"), { recursive: true });
+  await fs.writeFile(path.join(dir, "archive", "old.json"), "[]");
+  const r = await svc.createBackup({ kind: "manual" });
+  const list = execFileSync("tar", ["-tzf", path.join(dir, "backups", r.name)]).toString();
+  assert.match(list, /protocol\.json/); assert.match(list, /board\.json/); assert.match(list, /uploads\/a\.txt/);
+  assert.match(list, /\.esas-backup\.json/);
+  assert.doesNotMatch(list, /\.lock|\.tmp-|conf\/backup\.json|archive|backups/);
+  assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".stage") || n.endsWith(".part")), []);
+});
+
+test("Rotation: nur die letzten N bleiben, Sicherheitssicherungen getrennt (max 3)", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ keep: 3 });
+  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "auto" }); await sleep(1100); }
+  const list = await svc.listBackups();
+  assert.equal(list.length, 3);
+  assert.ok(list[0].createdAt > list[1].createdAt, "neueste zuerst");
+  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "pre-restore", external: false }); await sleep(1100); }
+  const l2 = await svc.listBackups();
+  assert.equal(l2.filter((b) => b.kind === "pre-restore").length, 3);
+  assert.equal(l2.filter((b) => b.kind === "auto").length, 3);
+});
+
+test("Rücksicherung: stellt Stand wieder her, legt Sicherheitssicherung an, räumt .bak, ruft Hook", async () => {
+  const { dir, svc, restored } = await setup();
+  const b = await svc.createBackup({ kind: "manual" });
+  await sleep(1100);
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }, { nr: 2 }, { nr: 3 }]));
+  await fs.writeFile(path.join(dir, "protocol.json.bak"), JSON.stringify([{ nr: 9 }]));
+  await fs.writeFile(path.join(dir, "neu.json"), "[1]");
+  const r = await svc.restoreBackup(b.name);
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 1 }]);
+  await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
+  assert.equal(await fs.readFile(path.join(dir, "neu.json"), "utf8"), "[1]", "nicht im Archiv enthaltene Dateien bleiben");
+  assert.equal(restored(), 1);
+  const pre = (await svc.listBackups()).find((x) => x.name === r.safetyBackup);
+  assert.equal(pre.kind, "pre-restore");
+  // Sicherheitssicherung enthält den Zustand VOR der Rücksicherung
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-x-"));
+  execFileSync("tar", ["-xzf", path.join(dir, "backups", pre.name), "-C", tmp]);
+  assert.equal(JSON.parse(await fs.readFile(path.join(tmp, "protocol.json"), "utf8")).length, 3);
+  assert.deepEqual((await fs.readdir(dir)).filter((n) => n.endsWith(".restore-tmp")), []);
+});
+
+test("Rücksicherung lehnt manipulierte Archive ab und ändert nichts", async () => {
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+  const evil = await fs.mkdtemp(path.join(os.tmpdir(), "esas-evil-"));
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "protocol.json"), "[]");
+  // 1) Symlink im Archiv
+  await fs.symlink("/etc/passwd", path.join(evil, "link"));
+  const n1 = "esas-backup-20200101-000000-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n1), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n1), /unzulässig/);
+  // 2) ohne Manifest
+  await fs.rm(path.join(evil, "link"));
+  await fs.rm(path.join(evil, ".esas-backup.json"));
+  const n2 = "esas-backup-20200101-000001-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n2), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n2), /Manifest/);
+  // 3) beschädigte JSON
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "board.json"), "{kaputt");
+  const n3 = "esas-backup-20200101-000002-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n3), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n3), /Beschädigte JSON/);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "board.json"), "utf8")), { columns: {} });
+  await assert.rejects(svc.restoreBackup("../../etc/passwd"), /Ungültiger/);
+  await assert.rejects(svc.restoreBackup("esas-backup-20990101-000000-auto.tar.gz"), /nicht gefunden/);
+});
+
+test("Nur eine Sicherung gleichzeitig (409); Fehler hinterlässt keine Reste", async () => {
+  const { dir, svc } = await setup();
+  const p1 = svc.createBackup({ kind: "manual", external: false });
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /läuft bereits/);
+  await p1;
+  const st = await svc.getState();
+  assert.equal(st.backups.length, 1); assert.equal(st.lastRun.ok, true); assert.equal(st.busy, false);
+  assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".")), []);
+});
+
+test("Kaputte JSON im Datenverzeichnis: keine inkonsistente Sicherung", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "kaputt.json"), "{nicht json");
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
+  assert.equal((await svc.listBackups()).length, 0);
+  assert.equal((await svc.getState()).lastRun.ok, false);
+});
+
+test("Zwei Sicherungen in derselben Sekunde überschreiben sich nicht", async () => {
+  const { svc } = await setup();
+  await svc.saveConfig({ keep: 10 });
+  const a = await svc.createBackup({ kind: "manual", external: false });
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  const c = await svc.createBackup({ kind: "manual", external: false });
+  assert.equal(new Set([a.name, b.name, c.name]).size, 3);
+  assert.equal((await svc.listBackups()).length, 3);
+});
+
+test("Datei, die sich während des Kopierens ändert, wird erneut kopiert (kein gemischter Stand)", async () => {
+  const { dir, svc } = await setup();
+  const big = path.join(dir, "uploads", "gross.bin");
+  await fs.writeFile(big, Buffer.alloc(4 * 1024 * 1024, 1));
+  // gleichzeitig gleich große Änderung (anderer Inhalt) während die Sicherung läuft
+  const writer = (async () => { for (let i = 0; i < 20; i++) { await fs.writeFile(big, Buffer.alloc(4 * 1024 * 1024, 2 + (i % 2))); await sleep(5); } })();
+  const r = await svc.createBackup({ kind: "manual", external: false }).catch((e) => e);
+  await writer;
+  if (r instanceof Error) { assert.match(r.message, /nicht konsistent/); return; } // ehrliche Ablehnung ist zulässig
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-t-"));
+  execFileSync("tar", ["-xzf", path.join(dir, "backups", r.name), "-C", tmp]);
+  const got = await fs.readFile(path.join(tmp, "uploads", "gross.bin"));
+  assert.ok(got.every((x) => x === got[0]), "Archiv darf keinen gemischten Dateiinhalt enthalten");
+});
+
+test("Rücksicherung der ältesten Sicherheitssicherung: gewähltes Archiv wird nicht wegrotiert", async () => {
+  const { dir, svc } = await setup();
+  const pres = [];
+  for (let i = 0; i < 3; i++) { pres.push((await svc.createBackup({ kind: "pre-restore", external: false })).name); await sleep(1100); }
+  const oldest = pres[0];
+  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
+  const r = await svc.restoreBackup(oldest);
+  assert.equal(r.ok, true);
+  await fs.access(path.join(dir, "backups", oldest));
+  // die nächste normale Rotation räumt wieder auf (max. 3)
+  await svc.createBackup({ kind: "pre-restore", external: false });
+  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
+});
+
+test("Große Archive (viele Dateien) werden vollständig geprüft und lassen sich zurücksichern", async () => {
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "viele"), { recursive: true });
+  const name = "x".repeat(60);
+  for (let i = 0; i < 4500; i++) await fs.writeFile(path.join(dir, "viele", `${name}${i}.txt`), "a");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "viele"), { recursive: true });
+  const r = await svc.restoreBackup(b.name); // Listenausgabe > 200.000 Zeichen
+  assert.equal(r.ok, true);
+  assert.equal((await fs.readdir(path.join(dir, "viele"))).length, 4500);
+});
+
+test("Nicht lesbares Verzeichnis lässt die Sicherung scheitern (kein unvollständiges Archiv)", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("als root nicht prüfbar");
+  const { dir, svc } = await setup();
+  await fs.mkdir(path.join(dir, "gesperrt"));
+  await fs.writeFile(path.join(dir, "gesperrt", "a.json"), "[]");
+  await fs.chmod(path.join(dir, "gesperrt"), 0o000);
+  try {
+    await assert.rejects(svc.createBackup({ kind: "manual", external: false }));
+    assert.equal((await svc.listBackups()).length, 0);
+  } finally { await fs.chmod(path.join(dir, "gesperrt"), 0o755); }
+});
+
+test("Rücksicherung hält Schreiber über quiesce an und gibt sie auch bei Fehler wieder frei", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-q-"));
+  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
+  await fs.writeFile(path.join(dir, "protocol.json"), "[]");
+  const ev = [];
+  const svc = createBackupService({ dataDir: dir, logger: quiet, quiesce: { enter: async () => { ev.push("enter"); }, leave: () => { ev.push("leave"); } } });
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await svc.restoreBackup(b.name);
+  assert.deepEqual(ev, ["enter", "leave"]);
+  ev.length = 0;
+  await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+  const evil = await fs.mkdtemp(path.join(os.tmpdir(), "esas-qe-"));
+  await fs.writeFile(path.join(evil, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(evil, "board.json"), "{kaputt");
+  const n = "esas-backup-20200101-000009-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n), "-C", evil, "."]);
+  await assert.rejects(svc.restoreBackup(n));
+  assert.deepEqual(ev, ["enter", "leave"]);
+});
+
+test("Nach Fehlschlag Backoff statt 5-Sekunden-Wiederholung", async () => {
+  const { dir, svc } = await setup();
+  await svc.createBackup({ kind: "auto", external: false });
+  await svc.saveConfig({ intervalMinutes: 5 });
+  await fs.writeFile(path.join(dir, "kaputt.json"), "{x");
+  await assert.rejects(svc.createBackup({ kind: "auto", external: false }));
+  const next = new Date((await svc.getState()).nextRunAt).getTime();
+  assert.ok(next - Date.now() > 20_000, "Wiederholung frühestens nach Backoff, nicht nach 5 s");
+});
+
+test(".bak wird nicht gesichert und aus Archiven nie zurückgespielt (kein älterer Fallback)", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "protocol.json.bak"), JSON.stringify([{ nr: 0 }]));
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  assert.doesNotMatch(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /\.bak/);
+  // älteres Archiv MIT .bak (anderer Stand)
+  const old = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bak-"));
+  await fs.writeFile(path.join(old, ".esas-backup.json"), "{}");
+  await fs.writeFile(path.join(old, "protocol.json"), JSON.stringify([{ nr: 5 }]));
+  await fs.writeFile(path.join(old, "protocol.json.bak"), JSON.stringify([{ nr: 4 }]));
+  const n = "esas-backup-20200101-000010-manual.tar.gz";
+  execFileSync("tar", ["-czf", path.join(dir, "backups", n), "-C", old, "."]);
+  await svc.restoreBackup(n);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 5 }]);
+  await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
+});
+
+test("Rücksicherung scheitert mittendrin: alter Stand wird vollständig wiederhergestellt", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "a.json"), JSON.stringify({ v: "alt" }));
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.writeFile(path.join(dir, "a.json"), JSON.stringify({ v: "neu" }));
+  await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }, { nr: 2 }]));
+  // Hindernis: "uploads/a.txt" ist im Archiv eine Datei, im Ziel aber ein Verzeichnis -> rename schlägt fehl
+  await fs.rm(path.join(dir, "uploads", "a.txt"));
+  await fs.mkdir(path.join(dir, "uploads", "a.txt"));
+  await assert.rejects(svc.restoreBackup(b.name), /Rücksicherung abgebrochen|EISDIR|ENOTDIR|EEXIST|EPERM/);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "a.json"), "utf8")), { v: "neu" });
+  assert.equal(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")).length, 2);
+  const left = (await walk(dir)).filter((f) => /\.restore-(tmp|old|work|old-)/.test(f));
+  assert.deepEqual(left, []);
+});
+async function walk(d) {
+  const out = [];
+  for (const e of await fs.readdir(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) out.push(...(await walk(p))); else out.push(p);
+  }
+  return out;
+}
+
+test("Defekte Sicherungskonfiguration wird gemeldet, nicht still durch Standardwerte ersetzt", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ enabled: false, keep: 2 });
+  await fs.writeFile(path.join(dir, "conf", "backup.json"), "{kaputt");
+  await assert.rejects(svc.createBackup({ kind: "auto", external: false }), /beschädigt/);
+  const st = await svc.getState();
+  assert.match(st.configError, /beschädigt/); assert.equal(st.nextRunAt, null);
+  assert.equal((await svc.listBackups()).length, 0);
+  const fixed = await svc.saveConfig({ enabled: false, keep: 2 }); // Speichern repariert die Datei
+  assert.equal(fixed.keep, 2);
+  assert.equal((await svc.getState()).configError, null);
+});
+
+test("Hochgeladene Dateien mit Endung .json müssen kein gültiges JSON sein", async () => {
+  const { dir, svc } = await setup();
+  assert.equal(isAppJson("board.json"), true); assert.equal(isAppJson("conf/x.json"), true);
+  assert.equal(isAppJson("uploads/a/export.json"), false); assert.equal(isAppJson("mail/x.json"), false);
+  await fs.writeFile(path.join(dir, "uploads", "export.json"), "kein json {");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "uploads", "export.json"));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "export.json"), "utf8"), "kein json {");
+  await fs.writeFile(path.join(dir, "conf", "kaputt.json"), "{x");
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
+});
+
+test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht gelöscht", async (t) => {
+  const { dir, svc } = await setup();
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bin-"));
+  for (const cmd of ["ssh", "scp"]) {
+    await fs.writeFile(path.join(bin, cmd), "#!/bin/sh\nsleep 2\nexit 0\n", { mode: 0o755 });
+  }
+  const key = path.join(bin, "key"); await fs.writeFile(key, "x");
+  const oldPath = process.env.PATH; process.env.PATH = `${bin}:${oldPath}`;
+  t.after(() => { process.env.PATH = oldPath; });
+  await svc.saveConfig({ keep: 1, external: { enabled: true, host: "h.example", user: "u", keyFile: key, remoteDir: "/srv/x" } });
+  const p1 = svc.createBackup({ kind: "auto" });             // lädt ~8 s (4 ssh/scp-Aufrufe)
+  await sleep(2500);                                          // erste Sicherung existiert, Upload läuft
+  const first = (await svc.listBackups())[0].name;
+  await sleep(1100);
+  await svc.createBackup({ kind: "manual", external: false }); // würde bei keep=1 die erste wegrotieren
+  await fs.access(path.join(dir, "backups", first));
+  await p1;
+  assert.equal((await svc.getState()).lastExternal.ok, true);
+});
+
+test("Reihenfolge/Rotation nach Dateizeit, nicht nach (mehrdeutigem) Zeitstempel im Namen", async () => {
+  const { dir, svc } = await setup();
+  await svc.saveConfig({ keep: 2 });
+  const b = path.join(dir, "backups"); await fs.mkdir(b, { recursive: true });
+  // Winterzeit-Umstellung: der Name "02:10" kommt zweimal vor – die spätere Sicherung hat den kleineren Namen
+  const mk = async (n, iso) => { await fs.writeFile(path.join(b, n), "x"); const t = new Date(iso); await fs.utimes(path.join(b, n), t, t); };
+  await mk("esas-backup-20261025-021000-auto.tar.gz", "2026-10-25T01:10:00Z"); // 02:10 Sommerzeit (älter)
+  await mk("esas-backup-20261025-025000-auto.tar.gz", "2026-10-25T00:50:00Z");
+  await mk("esas-backup-20261025-021005-auto.tar.gz", "2026-10-25T01:10:05Z");
+  const list = await svc.listBackups();
+  assert.equal(list[0].name, "esas-backup-20261025-021005-auto.tar.gz", "neueste nach Dateizeit zuerst");
+  assert.equal(list[2].name, "esas-backup-20261025-025000-auto.tar.gz");
+});
+
+test("Dateien in Upload-Verzeichnissen mit Endungen .bak/.tmp/.lock/.part sind Nutzerdaten und werden gesichert", async () => {
+  const { dir, svc } = await setup();
+  for (const n of ["scan.bak", "plan.tmp", "x.lock", "teil.part"]) await fs.writeFile(path.join(dir, "uploads", n), n);
+  await fs.writeFile(path.join(dir, "intern.lock"), "x");        // Anwendungs-Temp: ausgeschlossen
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  const list = execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString();
+  for (const n of ["scan.bak", "plan.tmp", "x.lock", "teil.part"]) assert.match(list, new RegExp(`uploads/${n.replace(".", "\\.")}`));
+  assert.doesNotMatch(list, /intern\.lock/);
+  for (const n of ["scan.bak", "plan.tmp"]) await fs.rm(path.join(dir, "uploads", n));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "scan.bak"), "utf8"), "scan.bak");
+});
+
+test("Nutzerdateien mit Endung .restore-tmp/.restore-old werden gesichert und bei der Rücksicherung nicht beschädigt", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg"), "neu");
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg.restore-tmp"), "nutzerdatei-tmp");
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg.restore-old"), "nutzerdatei-old");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  assert.match(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /foto\.jpg\.restore-tmp/);
+  await fs.writeFile(path.join(dir, "uploads", "foto.jpg"), "geaendert");
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg"), "utf8"), "neu");
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg.restore-tmp"), "utf8"), "nutzerdatei-tmp");
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "foto.jpg.restore-old"), "utf8"), "nutzerdatei-old");
+  assert.deepEqual((await fs.readdir(dir)).filter((n) => n.startsWith(".restore-")), []);
+});
+
+test("Upload-Paar report.json + report.json.bak bleibt bei der Rücksicherung vollständig erhalten", async () => {
+  const { dir, svc } = await setup();
+  await fs.writeFile(path.join(dir, "uploads", "report.json"), "kein json");
+  await fs.writeFile(path.join(dir, "uploads", "report.json.bak"), "anhang-bak");
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  await fs.rm(path.join(dir, "uploads", "report.json.bak"));
+  await svc.restoreBackup(b.name);
+  assert.equal(await fs.readFile(path.join(dir, "uploads", "report.json.bak"), "utf8"), "anhang-bak");
+});
