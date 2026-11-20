@@ -759,7 +759,9 @@ async function applyPostCreateSideEffectsUnlocked({ req, payload, allowTaskOverr
   try {
     if (!allowTaskOverride) {
       const actor = payload.createdBy || resolveUserName(req);
-      const actorRole = resolveActorRole(req);
+      // bei Wiederholungen die ursprüngliche Rolle des Erstellers verwenden (Audit-Zuordnung),
+      // die aktive Rolle der Wiederholung nur als Fallback für Alt-Einträge
+      const actorRole = (isReplay && payload?.meta?.createdByRole) || resolveActorRole(req);
       const { roles, desc } = collectMeasureRoles(payload);
       const type = payload?.infoTyp ?? "";
 
