@@ -61,3 +61,10 @@ test("Unsichere/riesige Nummern: keine Endlosschleife, Müllwerte werden ignorie
   // Zahlenbereich wirklich erschöpft: klarer Fehler statt Endlosschleife
   assert.throws(() => allocateNextNr([{ nr: Number.MAX_SAFE_INTEGER }]), /erschöpft/);
 });
+
+test("Ungültiges Hauptfeld: gültige Variante Nr/NR wird verwendet (kein Dublette)", () => {
+  assert.equal(parseProtocolNr({ nr: "", NR: 5 }), 5);
+  assert.equal(parseProtocolNr({ nr: "abc", Nr: "7", NR: 9 }), 7);
+  assert.equal(parseProtocolNr({ nr: 0, NR: 3 }), 3);
+  assert.equal(allocateNextNr([{ nr: 1 }, { nr: 2 }, { nr: 3 }, { nr: 4 }, { nr: "", NR: 5 }]), 6);
+});

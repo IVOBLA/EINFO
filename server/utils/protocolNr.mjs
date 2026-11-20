@@ -7,11 +7,14 @@
 
 /** Nummer eines Eintrags als positive ganze Zahl, sonst null (auch "12", "NR"/"Nr"-Varianten). */
 export function parseProtocolNr(entry) {
-  const raw = entry?.nr ?? entry?.Nr ?? entry?.NR;
-  if (raw === null || raw === undefined || raw === "") return null;
-  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
-  // nur sichere ganze Zahlen: darüber lässt sich nicht mehr zuverlässig hochzählen (n + 1 === n)
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+  // Felder der Reihe nach prüfen und die erste GÜLTIGE Nummer nehmen ({ nr: "", NR: 5 } -> 5)
+  for (const raw of [entry?.nr, entry?.Nr, entry?.NR]) {
+    if (raw === null || raw === undefined || raw === "") continue;
+    const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+    // nur sichere ganze Zahlen: darüber lässt sich nicht mehr zuverlässig hochzählen (n + 1 === n)
+    if (Number.isSafeInteger(n) && n > 0) return n;
+  }
+  return null;
 }
 
 /** Höchste vergebene Nummer (0 bei leerer/ungültiger Liste). */
