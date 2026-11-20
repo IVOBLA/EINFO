@@ -155,6 +155,27 @@ export function appendHistoryEntriesToCsv(item, entries, csvFile) {
   fs.appendFileSync(csvFile, lines.join("\r\n") + "\r\n", "utf8");
 }
 
+/**
+ * Trägt die Anlage-Zeile ("create") eines Eintrags nach, falls die CSV noch
+ * keine Zeile mit dessen ID enthält (z. B. wenn das Anhängen nach dem Speichern
+ * von protocol.json fehlgeschlagen ist). Nie doppelt: existiert irgendeine Zeile
+ * mit der ID, passiert nichts. Liefert true, wenn nachgetragen wurde.
+ */
+export function ensureCreateRowInCsv(item, csvFile) {
+  if (!csvFile || !item?.id) return false;
+  const createEntry = (Array.isArray(item.history) ? item.history : []).find((h) => h?.action === "create");
+  if (!createEntry) return false;
+  let content = "";
+  try {
+    content = fs.readFileSync(csvFile, "utf8");
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+  if (content.includes(String(item.id))) return false;
+  appendHistoryEntriesToCsv(item, [createEntry], csvFile);
+  return true;
+}
+
 export function rewriteCsvFromJson(arr, csvFile) {
   const list = Array.isArray(arr) ? arr : [];
   const records = [];

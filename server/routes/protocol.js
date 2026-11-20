@@ -13,7 +13,7 @@ import {
 } from "../User_auth.mjs";
 import { User_initStore } from "../User_store.mjs";
 import { ensureTaskForRole, loadBoard, saveBoard } from "../utils/tasksService.mjs";
-import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
+import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
@@ -723,6 +723,120 @@ router.get("/:nr(\\d+)", async (req, res) => {
   }
 });
 
+/**
+ * Folgeschritte nach dem Anlegen eines Protokolleintrags:
+ * Aufgaben aus Maßnahmen (bzw. S2-Lageaufgabe) und – bei Anlage über das
+ * Aufgaben-Board – Verknüpfung der Meldung mit der Aufgabe.
+ * Alle Schritte sind idempotent (ensureTaskForRole prüft Protokoll-Nr + Rolle,
+ * die Verknüpfung überspringt bereits vorhandene Nummern) und werden daher auch
+ * bei einer Wiederholung mit derselben clientRequestId erneut ausgeführt, damit
+ * nach einem Abbruch nach dem Speichern nichts dauerhaft fehlt.
+ */
+async function applyPostCreateSideEffects({ req, payload, allowTaskOverride, actorRoles }) {
+  // Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
+  try {
+    if (!allowTaskOverride) {
+      const actor = payload.createdBy || resolveUserName(req);
+      const actorRole = resolveActorRole(req);
+      const { roles, desc } = collectMeasureRoles(payload);
+      const type = payload?.infoTyp ?? "";
+
+      for (const { label, title } of roles.values()) {
+        await ensureTaskForRole({
+          roleId: label,
+          responsibleLabel: label,
+          protoNr: payload.nr,
+          actor,
+          actorRole,
+          item: {
+            title,
+            type,
+            desc,
+            meta: { source: "protokoll", protoNr: payload.nr }
+          }
+        });
+      }
+
+      if (
+        taskType(payload) &&
+        isLage(payload?.infoTyp) &&
+        isEingang(payload?.uebermittlungsart) &&
+        String(payload?.anvon || "").trim().toUpperCase() !== "S2"
+      ) {
+        const titleAuto = `${titleFromAnVon(payload)} ${String(payload?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
+
+        await ensureTaskForRole({
+          roleId: "S2",
+          responsibleLabel: "S2",
+          protoNr: payload.nr,
+          actor,
+          actorRole,
+          item: {
+            title: titleAuto,
+            type,
+            desc: infoText(payload),
+            meta: { source: "protokoll", protoNr: payload.nr }
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[protocol→tasks POST]", err?.message || err);
+  }
+  // Auto-link: if protocol was created from a task, add protocol nr to task.linkedProtocolNrs
+  if (allowTaskOverride) {
+    try {
+      const taskId = String(payload?.meta?.originTaskId ?? req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
+      const taskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
+      if (taskId && taskRole) {
+        const board = await loadBoard(taskRole);
+        const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
+        if (taskIdx >= 0) {
+          const task = board.items[taskIdx];
+          const existingNrs = new Set(
+            (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
+          );
+          const protoNrStr = String(payload.nr);
+          if (!existingNrs.has(protoNrStr)) {
+            existingNrs.add(protoNrStr);
+            task.linkedProtocolNrs = [...existingNrs];
+            const fixedNrs = new Set(
+              (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
+                .map((n) => String(n).trim())
+                .filter(Boolean)
+            );
+            fixedNrs.add(protoNrStr);
+            task.meta = {
+              ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
+              fixedProtocolNrs: [...fixedNrs],
+            };
+            // Also update linkedProtocols detail array
+            const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
+            const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
+            if (!alreadyInDetails) {
+              existingDetails.push({
+                nr: protoNrStr,
+                title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
+                information: String(payload?.information ?? "").trim() || null,
+                infoTyp: String(payload?.infoTyp ?? "").trim() || null,
+                datum: String(payload?.datum ?? "").trim() || null,
+                zeit: String(payload?.zeit ?? "").trim() || null,
+                anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
+              });
+              task.linkedProtocols = existingDetails;
+            }
+            task.updatedAt = Date.now();
+            board.items[taskIdx] = task;
+            await saveBoard(taskRole, board);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[protocol→task-link POST]", err?.message || err);
+    }
+  }
+}
+
 // Neu
 router.post("/", express.json(), async (req, res) => {
   try {
@@ -753,7 +867,12 @@ router.post("/", express.json(), async (req, res) => {
       // 1) Gleiche Anfrage nochmals (Doppelklick, erneutes Senden nach Fehler/Timeout):
       //    bereits angelegten Eintrag zurückgeben, nichts neu anlegen.
       const sameRequest = findByClientRequestId(all, clientRequestId);
-      if (sameRequest) return { existing: sameRequest };
+      if (sameRequest) {
+        // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
+        // aber nie doppelt (Prüfung über die Eintrags-ID)
+        ensureCreateRowInCsv(sameRequest, CSV_FILE);
+        return { existing: sameRequest };
+      }
 
       // 2) Inhaltlich gleiche Meldung kurz zuvor erfasst: Rückfrage beim Benutzer
       if (!confirmDuplicate) {
@@ -856,7 +975,10 @@ router.post("/", express.json(), async (req, res) => {
     });
 
     if (existing) {
-      // Idempotente Wiederholung: gleiche Antwort wie beim ersten Mal, keine Aufgaben/Links erneut anlegen
+      // Idempotente Wiederholung: KEIN neuer Eintrag, aber Folgeschritte nachholen, falls der erste
+      // Versuch nach dem Speichern abgebrochen ist (alle Schritte sind idempotent).
+      await applyPostCreateSideEffects({ req, payload: existing, allowTaskOverride, actorRoles });
+      req.app.get("io")?.emit("protocol:changed", { nr: existing.nr, ts: Date.now() });
       return res.json({ ok: true, nr: existing.nr, id: existing.id, zu: existing.zu ?? "", duplicate: "request" });
     }
     if (duplicateSuspect) {
@@ -868,108 +990,7 @@ router.post("/", express.json(), async (req, res) => {
         existingDatum: duplicateSuspect.datum ?? null,
       });
     }
-// Aufgaben je Verantwortlicher aus Maßnahmen (alle Meldungstypen)
-try {
-  if (!allowTaskOverride) {
-    const actor = payload.createdBy || resolveUserName(req);
-    const actorRole = resolveActorRole(req);
-    const { roles, desc } = collectMeasureRoles(payload);
-    const type = payload?.infoTyp ?? "";
-
-    for (const { label, title } of roles.values()) {
-      await ensureTaskForRole({
-        roleId: label,
-        responsibleLabel: label,
-        protoNr: payload.nr,
-        actor,
-        actorRole,
-        item: {
-          title,
-          type,
-          desc,
-          meta: { source: "protokoll", protoNr: payload.nr }
-        }
-      });
-    }
-
-    if (
-      taskType(payload) &&
-      isLage(payload?.infoTyp) &&
-      isEingang(payload?.uebermittlungsart) &&
-      String(payload?.anvon || "").trim().toUpperCase() !== "S2"
-    ) {
-      const titleAuto = `${titleFromAnVon(payload)} ${String(payload?.massnahmen?.[0]?.massnahme ?? "").trim()}`.trim();
-
-      await ensureTaskForRole({
-        roleId: "S2",
-        responsibleLabel: "S2",
-        protoNr: payload.nr,
-        actor,
-        actorRole,
-        item: {
-          title: titleAuto,
-          type,
-          desc: infoText(payload),
-          meta: { source: "protokoll", protoNr: payload.nr }
-        }
-      });
-    }
-  }
-} catch (err) {
-  console.warn("[protocol→tasks POST]", err?.message || err);
-}
-// Auto-link: if protocol was created from a task, add protocol nr to task.linkedProtocolNrs
-if (allowTaskOverride) {
-  try {
-    const taskId = String(req.body?.taskId ?? req.body?.meta?.taskId ?? "").trim();
-    const taskRole = canonicalRoleId(resolveActorRole(req)) || canonicalRoleId([...actorRoles][0]) || "";
-    if (taskId && taskRole) {
-      const board = await loadBoard(taskRole);
-      const taskIdx = (board.items || []).findIndex((x) => (x?.id ?? x?._id ?? x?.key) === taskId);
-      if (taskIdx >= 0) {
-        const task = board.items[taskIdx];
-        const existingNrs = new Set(
-          (Array.isArray(task.linkedProtocolNrs) ? task.linkedProtocolNrs : []).map((n) => String(n).trim()).filter(Boolean)
-        );
-        const protoNrStr = String(payload.nr);
-        if (!existingNrs.has(protoNrStr)) {
-          existingNrs.add(protoNrStr);
-          task.linkedProtocolNrs = [...existingNrs];
-          const fixedNrs = new Set(
-            (Array.isArray(task?.meta?.fixedProtocolNrs) ? task.meta.fixedProtocolNrs : [])
-              .map((n) => String(n).trim())
-              .filter(Boolean)
-          );
-          fixedNrs.add(protoNrStr);
-          task.meta = {
-            ...(task.meta && typeof task.meta === "object" ? task.meta : {}),
-            fixedProtocolNrs: [...fixedNrs],
-          };
-          // Also update linkedProtocols detail array
-          const existingDetails = Array.isArray(task.linkedProtocols) ? task.linkedProtocols : [];
-          const alreadyInDetails = existingDetails.some((d) => String(d?.nr) === protoNrStr);
-          if (!alreadyInDetails) {
-            existingDetails.push({
-              nr: protoNrStr,
-              title: String(payload?.title ?? payload?.betreff ?? "").trim() || null,
-              information: String(payload?.information ?? "").trim() || null,
-              infoTyp: String(payload?.infoTyp ?? "").trim() || null,
-              datum: String(payload?.datum ?? "").trim() || null,
-              zeit: String(payload?.zeit ?? "").trim() || null,
-              anvon: typeof payload?.anvon === "string" ? payload.anvon.trim() : null,
-            });
-            task.linkedProtocols = existingDetails;
-          }
-          task.updatedAt = Date.now();
-          board.items[taskIdx] = task;
-          await saveBoard(taskRole, board);
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("[protocol→task-link POST]", err?.message || err);
-  }
-}
+    await applyPostCreateSideEffects({ req, payload, allowTaskOverride, actorRoles });
         req.app.get("io")?.emit("protocol:changed", { nr, ts: Date.now() });
         res.json({ ok: true, nr, id: payload.id, zu: payload.zu ?? "" });
   } catch (e) {

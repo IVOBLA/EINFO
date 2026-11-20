@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { CSV_HEADER, ensureCsvStructure, rewriteCsvFromJson } from "../utils/protocolCsv.mjs";
+import { CSV_HEADER, ensureCsvStructure, rewriteCsvFromJson, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 
 const entryWithConfirmChange = () => ({
   nr: 3,
@@ -45,4 +45,25 @@ test("ensureCsvStructure: veralteter CSV-Kopf wird neu aufgebaut, Inhalt bleibt 
   const lines = content.trim().split(/\r?\n/);
   assert.equal(lines[0], CSV_HEADER.join(";"));
   assert.equal(lines.length, 3);
+});
+
+test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
+  const csv = path.join(dir, "protocol.csv");
+  const item = entryWithConfirmChange();
+  assert.equal(ensureCreateRowInCsv(item, csv), true);   // CSV fehlt -> Kopf + create
+  assert.equal(ensureCreateRowInCsv(item, csv), false);  // ID vorhanden -> nichts
+  const lines = fs.readFileSync(csv, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], CSV_HEADER.join(";"));
+  assert.match(lines[1], /;create;/);
+  assert.ok(lines[1].endsWith("id-3"));
+});
+
+test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
+  const csv = path.join(dir, "protocol.csv");
+  assert.equal(ensureCreateRowInCsv({ id: "x", history: [] }, csv), false);
+  assert.equal(ensureCreateRowInCsv({ history: [{ action: "create", ts: 1 }] }, csv), false);
+  assert.equal(fs.existsSync(csv), false);
 });
