@@ -170,6 +170,14 @@ function normalizeProtocolNr(value) {
 
 // ---- S2 auto-fill helpers for incoming Lage entries -------------------------
 const normalize = (s) => String(s ?? "").trim();
+// Idempotenz-Schlüssel für POST /api/protocol. crypto.randomUUID gibt es nur im
+// sicheren Kontext (HTTPS/localhost) – im LAN per HTTP daher Fallback.
+const newClientRequestId = () => {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {}
+  return `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
+};
 const isIncomingLage = (f) => {
   const typ = normalize(f?.infoTyp).toLowerCase();
   return (typ === "lage" || typ === "lagemeldung") && f?.uebermittlungsart?.richtung === "ein";
@@ -335,6 +343,13 @@ export default function ProtokollPage({
 
   // ---- UI -------------------------------------------------------------------
   const [saving, setSaving] = useState(false);
+  // Synchrone Sperre gegen Doppel-Speichern: der State "saving" ist in den
+  // Tastatur-Handlern (Strg+S / Strg+Enter, via setTimeout) veraltet und greift
+  // erst nach dem nächsten Render – ein Ref gilt sofort.
+  const savingRef = useRef(false);
+  // Idempotenz-Schlüssel für das Neu-Anlegen: gleiche ID => Server legt nicht doppelt an.
+  // Neue ID, sobald sich der Inhalt ändert oder ein Eintrag erfolgreich angelegt wurde.
+  const createRequestRef = useRef({ id: null, sig: null });
   const [id, setId] = useState(null);
   const [serverItem, setServerItem] = useState(null);
   const [erledigtModalOpen, setErledigtModalOpen] = useState(false);
@@ -1504,13 +1519,38 @@ const startPdfPrint = (fileUrl) => {
       if (taskOverrideActive && taskPrefill?.taskId) {
         payload.taskId = taskPrefill.taskId;
       }
-      const r = await fetch("/api/protocol", {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: JSON.stringify(payload),
-      }).then(res => res.json());
+      // Idempotenz: gleicher Inhalt => gleiche clientRequestId (auch beim erneuten
+      // Speichern nach Fehler/Timeout), geänderter Inhalt => neue ID.
+      const sig = JSON.stringify(payload);
+      if (!createRequestRef.current.id || createRequestRef.current.sig !== sig) {
+        createRequestRef.current = { id: newClientRequestId(), sig };
+      }
+      const postProtocol = (extra = {}) =>
+        fetch("/api/protocol", {
+          method: "POST",
+          headers,
+          credentials: "include",
+          body: JSON.stringify({ ...payload, clientRequestId: createRequestRef.current.id, ...extra }),
+        }).then(res => res.json());
+
+      let r = await postProtocol();
+      if (!r?.ok && r?.error === "DUPLICATE_SUSPECT") {
+        const wann = [r.existingDatum, r.existingZeit].filter(Boolean).join(" ");
+        let proceed = false;
+        try {
+          proceed = window.confirm(
+            `Eine gleichlautende Meldung wurde bereits als NR ${r.existingNr}${wann ? ` (${wann})` : ""} erfasst.\n\n` +
+            "Trotzdem als NEUE Meldung speichern?"
+          );
+        } catch { proceed = false; }
+        if (!proceed) {
+          showToast("info", `Nicht gespeichert – Meldung existiert bereits als NR ${r.existingNr}.`, 4000);
+          return null;
+        }
+        r = await postProtocol({ confirmDuplicate: true });
+      }
       if (!r?.ok) throw new Error(r?.error || "Speichern fehlgeschlagen");
+      createRequestRef.current = { id: null, sig: null }; // nächster Neu-Eintrag bekommt neue ID
       setNr(r.nr); setId(r.id || null); setZu(typeof r.zu === "string" ? r.zu : zu);
       return r.nr;
     }
@@ -1527,11 +1567,24 @@ const startPdfPrint = (fileUrl) => {
     }
   };
 
+  // Sperre sofort setzen (Ref) – verhindert zwei parallele Speichervorgänge,
+  // egal ob durch Doppelklick, Klick + Tastenkürzel oder Enter + Klick ausgelöst.
+  const beginSave = () => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    return true;
+  };
+  const endSave = () => {
+    savingRef.current = false;
+    setSaving(false);
+  };
+
   const handleSaveClose = async () => {
     if (!canModify) { showModificationDenied(); return; }
-    if (saving) return;
+    if (savingRef.current) return;
     if (!confirmBeforeSave()) return;
-    setSaving(true);
+    if (!beginSave()) return;
     try {
       const nrSaved = await saveCore();
       if (nrSaved) {
@@ -1541,15 +1594,15 @@ const startPdfPrint = (fileUrl) => {
     } catch (e) {
       showToast("error", "Fehler beim Speichern: " + e.message, 4000);
     } finally {
-      setSaving(false);
+      endSave();
     }
   };
 
   const handleSaveNew = async () => {
     if (!canModify) { showModificationDenied(); return; }
-    if (saving) return;
+    if (savingRef.current) return;
     if (!confirmBeforeSave()) return;
-    setSaving(true);
+    if (!beginSave()) return;
     try {
       const nrSaved = await saveCore();
       if (nrSaved) {
@@ -1566,7 +1619,7 @@ const startPdfPrint = (fileUrl) => {
       }
     } catch (e) {
       showToast("error", "Fehler beim Speichern: " + e.message, 4000);
-    } finally { setSaving(false); }
+    } finally { endSave(); }
   };
 
   // ---- Aufgabe aus Maßnahme anlegen (LtStb / S3-Fallback) -------------------
@@ -1585,8 +1638,9 @@ const startPdfPrint = (fileUrl) => {
   // Save without closing/navigating – used by createTaskFromMeasure
   const saveForTaskCreation = async () => {
     if (!canModify) { showModificationDenied(); return null; }
+    if (savingRef.current) return null;
     if (!confirmBeforeSave()) return null;
-    setSaving(true);
+    if (!beginSave()) return null;
     try {
       const nrSaved = await saveCore();
       if (nrSaved) {
@@ -1597,7 +1651,7 @@ const startPdfPrint = (fileUrl) => {
       showToast("error", "Fehler beim Speichern: " + e.message, 4000);
       return null;
     } finally {
-      setSaving(false);
+      endSave();
     }
   };
 
