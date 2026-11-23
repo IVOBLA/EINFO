@@ -530,6 +530,9 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const canInteract = protocolCanEdit && !protocolS3Blocked;
   const [data, setData] = useState([]);
   const [fetchError, setFetchError] = useState(false);
+  // Erst nach dem ersten ERFOLGREICHEN Abruf darf die Tabelle (ggf. „— keine Einträge —") erscheinen.
+  // Scheitert der Erstabruf (langsames Netz, große Antwort), bleibt sonst data=[] und es wirkt, als gäbe es keine Protokolle.
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Filter: "open" = nur nicht erledigte (DuMeBest!=true), "all" = alle
@@ -621,6 +624,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
         if (cancelled || controller !== currentController) return;
         if (!payload?.ok || !Array.isArray(payload?.items)) throw new Error("Ungültige Antwort");
         setData(payload.items);
+        setLoadedOnce(true);
         setFetchError(false);
       } catch (error) {
         if (cancelled || error?.name === "AbortError") return;
@@ -739,7 +743,7 @@ return (
       )}
     </div>
 
-    {fetchError && (
+    {fetchError && loadedOnce && (
       <div className="text-xs bg-amber-100 text-amber-900 border border-amber-300 rounded px-2 py-1 mb-1">
         Verbindung zum Server gestört – es werden die zuletzt geladenen Daten angezeigt.
       </div>
@@ -747,8 +751,10 @@ return (
 
     {/* Tabelle */}
     <div className="flex-1 min-h-0 overflow-auto border rounded-lg bg-white/80 watermark-panel">
-      {loading ? (
-        <div className="p-4 text-gray-500">Lade…</div>
+      {loading || !loadedOnce ? (
+        <div className="p-4 text-gray-500">
+          {fetchError ? "Verbindung zum Server gestört – Protokolle werden erneut geladen…" : "Lade…"}
+        </div>
       ) : (
         <table className="min-w-[1100px] w-full text-sm">
           <thead className="bg-gray-50 sticky top-0 z-10">

@@ -194,4 +194,34 @@ test.describe("Regression Übungslauf @prio1", () => {
       for (let i = 0; i < 6; i += 1) await expect(ms.page.locator("table tbody tr", { hasText: `${marker}-${i}` })).toHaveCount(1, { timeout: 15_000 });
     } finally { await ms.close(); }
   });
+
+  test("B3: Scheitert der ERSTE Abruf (Lauf: lahmes Netz, 700-KB-Antwort), darf nie '— keine Einträge —' erscheinen, auch nicht bei 'Alle'", async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ms = await asRole(browser, "MS");
+    try {
+      const vorhanden = (await listProtocols(ms.api)).length;
+      expect(vorhanden, "Bestand aus vorherigen Tests nötig").toBeGreaterThan(0);
+      // Die ersten 2 Abrufe (Erstladen + 1. Polling) scheitern, danach normal
+      let fehlversuche = 0;
+      await ms.page.route("**/api/protocol", async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        if (fehlversuche < 2) { fehlversuche += 1; return route.abort("failed"); }
+        return route.continue();
+      });
+      const leer = [];
+      await ms.page.goto("/#/protokoll");
+      await ms.page.getByRole("button", { name: "Alle", exact: true }).click().catch(() => {});
+      const bis = Date.now() + 20_000;
+      let geladen = false;
+      while (Date.now() < bis && !geladen) {
+        const zeilen = await ms.page.locator("table tbody tr", { hasNotText: "— keine Einträge —" }).count().catch(() => 0);
+        const platzhalter = await ms.page.getByText("— keine Einträge —").count().catch(() => 0);
+        if (platzhalter > 0 && zeilen === 0) leer.push(`Platzhalter sichtbar, obwohl ${vorhanden} Einträge existieren (fehlversuche=${fehlversuche})`);
+        geladen = zeilen > 0;
+        await sleep(200);
+      }
+      expect(geladen, "Nach den Fehlversuchen müssen die Einträge erscheinen").toBe(true);
+      expect(leer.slice(0, 3), "Leere Liste trotz vorhandener Einträge sichtbar").toEqual([]);
+    } finally { await ms.close(); }
+  });
 });
