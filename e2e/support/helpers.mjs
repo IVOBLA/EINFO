@@ -179,8 +179,19 @@ export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   await form.locator("label", { hasText: "Titel" }).locator("input").fill(title);
   if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
   if (desc) await form.locator("textarea").fill(desc);
+  // Antwort des Servers mitlesen: Der Dialog schließt sofort, scheitert das Anlegen, bleibt nur ein Fehlerbanner und die Karte fehlt.
+  // Ohne Status wäre die Fehlermeldung des Tests nur „Karte nicht gefunden" (Ursache unklar).
+  const post = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/aufgaben", { timeout: 45_000 }).catch(() => null);
   await form.getByRole("button", { name: "Anlegen", exact: true }).click();
-  await expect(aufgabenKarte(page, title)).toBeVisible({ timeout: 45_000 });
+  const res = await post;
+  if (!res) throw new Error(`Aufgabe „${title}" anlegen: keine Antwort des Servers innerhalb von 45 s (POST /api/aufgaben)`);
+  if (!res.ok()) throw new Error(`Aufgabe „${title}" anlegen: Server antwortete HTTP ${res.status()} ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  // Angelegt → die Karte muss im Board erscheinen; wie ein Anwender notfalls einmal „Aktualisieren"
+  const sichtbar = await expect(aufgabenKarte(page, title)).toBeVisible({ timeout: 20_000 }).then(() => true, () => false);
+  if (!sichtbar) {
+    await page.getByRole("button", { name: "Aktualisieren", exact: true }).click({ timeout: 5_000 }).catch(() => {});
+    await expect(aufgabenKarte(page, title), `Aufgabe „${title}" wurde vom Server angenommen (HTTP ${res.status()}), erscheint aber nicht im Board`).toBeVisible({ timeout: 25_000 });
+  }
 }
 
 /** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
