@@ -49,6 +49,8 @@ test.describe("Regression Übungslauf @prio1", () => {
       const text = uniq("Regr-A2");
       const zweite = await ms.context.newPage();
       zweite.on("dialog", (d) => d.dismiss().catch(() => {})); // Rückfrage „Trotzdem speichern?" → Nein
+      const seitenfehler = [];
+      zweite.on("pageerror", (e) => seitenfehler.push(`Tab 2: ${e.message}`));
       ms.page.on("dialog", (d) => d.dismiss().catch(() => {}));
       // Beide Tabs müssen wirklich speichern (kein allSettled): scheitert einer vor dem Absenden, schlägt der Test fehl
       const [a, b] = await Promise.all([
@@ -59,6 +61,8 @@ test.describe("Regression Übungslauf @prio1", () => {
       await sleep(1_500);
       const items = await listProtocols(ms.api);
       expect(anzahl(items, text), "gleichlautende Meldung aus zwei Tabs darf nicht doppelt angelegt werden").toBe(1);
+      const fehler = [...ms.problems.filter((p) => p.startsWith("pageerror")).map((p) => `Tab 1: ${p}`), ...seitenfehler];
+      expect(fehler, "JavaScript-Fehler in einem der beiden Tabs ('kein Absturz')").toEqual([]);
     } finally { await ms.close(); }
   });
 
@@ -206,8 +210,12 @@ test.describe("Regression Übungslauf @prio1", () => {
     test.setTimeout(120_000);
     const ms = await asRole(browser, "MS");
     try {
-      const vorhanden = (await listProtocols(ms.api)).length;
-      expect(vorhanden, "Bestand aus vorherigen Tests nötig").toBeGreaterThan(0);
+      // Eigener Bestand (unabhängig von Reihenfolge/Filter und vom Zielsystem); ABWEICHUNG von „nur GUI": per API befüllt wie in B1
+      const marker = uniq("Regr-B3");
+      const fuell = "Lagetext ".repeat(550);
+      await seedProtocols(ms.api, 60, { make: (i) => ({ information: `${marker}-${i} ${fuell}`, richtung: i % 3 === 0 ? "aus" : "ein", anvon: `Quelle ${i % 7}` }) });
+      const vorhanden = (await listProtocols(ms.api)).filter((x) => anzahl([x], marker)).length;
+      expect(vorhanden, "eigener Bestand für B3 angelegt").toBe(60);
       // Die ersten 2 Abrufe (Erstladen + 1. Polling) scheitern, danach normal
       let fehlversuche = 0;
       await ms.page.route("**/api/protocol", async (route) => {
@@ -221,7 +229,7 @@ test.describe("Regression Übungslauf @prio1", () => {
       const bis = Date.now() + 20_000;
       let geladen = false;
       while (Date.now() < bis && !geladen) {
-        const zeilen = await ms.page.locator("table tbody tr", { hasNotText: "— keine Einträge —" }).count().catch(() => 0);
+        const zeilen = await ms.page.locator("table tbody tr", { hasText: marker }).count().catch(() => 0);
         const platzhalter = await ms.page.getByText("— keine Einträge —").count().catch(() => 0);
         if (platzhalter > 0 && zeilen === 0) leer.push(`Platzhalter sichtbar, obwohl ${vorhanden} Einträge existieren (fehlversuche=${fehlversuche})`);
         geladen = zeilen > 0;
@@ -230,5 +238,29 @@ test.describe("Regression Übungslauf @prio1", () => {
       expect(geladen, "Nach den Fehlversuchen müssen die Einträge erscheinen").toBe(true);
       expect(leer.slice(0, 3), "Leere Liste trotz vorhandener Einträge sichtbar").toEqual([]);
     } finally { await ms.close(); }
+  });
+
+  test("B4: Dialog 'Aufgabe anlegen' – späte Antwort von /api/aufgaben/config löscht die Eingaben nicht (S2-Fehler im Lauf)", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const s2 = await asRole(browser, "S2");
+    try {
+      // Konfiguration kommt wie bei lahmem Netz erst NACH dem Tippen und mit anderem Standard-Fristwert als der Vorbelegung
+      await s2.page.route("**/api/aufgaben/config**", async (route) => {
+        await sleep(4_000);
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, defaultDueOffsetMinutes: 37 }) });
+      });
+      const konfig = s2.page.waitForResponse((r) => r.url().includes("/api/aufgaben/config"), { timeout: 30_000 });
+      await s2.page.goto("/aufgaben");
+      await s2.page.getByTitle("Aufgabe anlegen").click();
+      const form = s2.page.locator("form").filter({ has: s2.page.getByRole("button", { name: "Anlegen", exact: true }) });
+      const titel = uniq("Regr-B4");
+      await form.locator("label", { hasText: "Titel" }).locator("input").fill(titel);
+      await form.locator("label", { hasText: /^Typ/ }).locator("input").fill("documentation");
+      await konfig; await sleep(1_000); // Antwort ist eingetroffen und verarbeitet
+      await expect(form.locator("label", { hasText: "Titel" }).locator("input"), "Titel darf durch die spät eintreffende Konfiguration nicht gelöscht werden").toHaveValue(titel);
+      await expect(form.locator("label", { hasText: /^Typ/ }).locator("input")).toHaveValue("documentation");
+      await form.getByRole("button", { name: "Anlegen", exact: true }).click();
+      await expect(aufgabenKarte(s2.page, titel)).toBeVisible({ timeout: 30_000 });
+    } finally { await s2.close(); }
   });
 });
