@@ -5,6 +5,7 @@ import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import useOnlineRoles from "../hooks/useOnlineRoles.js";
 import useSimulationStatus from "../hooks/useSimulationStatus.js";
 import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
+import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import {
   getLastChangeInfo,
   resolveSeenStorageKey,
@@ -2030,8 +2031,9 @@ const startPdfPrint = (fileUrl) => {
           {/* Information/Auftrag */}
           <div className="col-span-12 border-y-2 p-2">
             <div className="text-[11px] text-gray-600 mb-1">Information/Auftrag</div>
-            <textarea
+            <ThesaurusTextarea
               ref={informationRef}
+              speech
               name="information"
               className={`border rounded px-2 py-2 w-full min-h-[420px] md:min-h-[520px] text-[15px] leading-relaxed ${errors.information ?
               "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}

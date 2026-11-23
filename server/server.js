@@ -4754,6 +4754,22 @@ app.use("/api/admin/postgis", createAdminPostgisRoutes({ dataDir: DATA_DIR, serv
 // UI-Theme-Konfiguration (Farben, Watermark)
 import uiThemeRouter from "./routes/ui_theme.js";
 app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
+
+// Thesaurus / Textbausteine fuer Texteingaben
+import createThesaurusRouter from "./routes/thesaurus.js";
+app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: path.join(DATA_DIR, "conf") }));
+
+// Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
+import { createWhisperService } from "./whisperService.js";
+import { createSpeechRoutes, createAdminSpeechRoutes } from "./routes/speechRoutes.js";
+const speechService = createWhisperService({ confDir: path.join(DATA_DIR, "conf") });
+await speechService.loadConfig();
+process.once("exit", () => speechService.killSync());
+app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService }));
+app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService }));
+if (speechService.getConfig().whisper.enabled) {
+  speechService.start().catch((e) => console.warn("[speech] Whisper-Autostart fehlgeschlagen:", e.message));
+}
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));

@@ -1,0 +1,194 @@
+// client/src/components/SpeechAdminPanel.jsx
+// Adminpanel: Spracheingabe – Whisper-Dienst (an/aus, Modell, Threads), Browser-Erkennung
+// und Freigabe je Rolle.
+import React, { useCallback, useEffect, useState } from "react";
+
+const API = "/api/admin/speech";
+
+async function call(method, path, body) {
+  const r = await fetch(`${API}${path}`, {
+    method,
+    credentials: "include",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await r.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
+  if (!r.ok || data?.ok === false) throw new Error(data?.error || r.statusText || "Fehler");
+  return data;
+}
+
+const STATUS = {
+  stopped: ["gestoppt", "text-gray-600"],
+  starting: ["startet …", "text-amber-700"],
+  running: ["läuft", "text-green-700"],
+  error: ["Fehler", "text-red-700"],
+};
+const MODELS = ["tiny", "base", "small", "medium", "large-v3-turbo"];
+
+export default function SpeechAdminPanel({ locked = false }) {
+  const [state, setState] = useState(null);
+  const [cfg, setCfg] = useState(null);
+  const [roles, setRoles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const s = await call("GET", "");
+      setState(s);
+      setCfg((cur) => cur ?? s.config);
+    } catch (e) { setErr(e.message); }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 10000);
+    fetch("/api/user/roles", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { roles: [] }))
+      .then((d) => setRoles((d.roles || []).map((x) => ({ id: x.id, label: x.label || x.id }))))
+      .catch(() => {});
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!cfg) {
+    return (
+      <details className="border rounded p-3"><summary className="cursor-pointer font-medium">Spracheingabe</summary>
+        <div className="mt-2 text-sm text-gray-500">{err || "Lade …"}</div></details>
+    );
+  }
+
+  const st = state?.status;
+  const [stLabel, stCls] = STATUS[st?.status] || STATUS.stopped;
+  const setW = (k, v) => setCfg((c) => ({ ...c, whisper: { ...c.whisper, [k]: v } }));
+  const setB = (k, v) => setCfg((c) => ({ ...c, browser: { ...c.browser, [k]: v } }));
+  const setRole = (id, k, v) => setCfg((c) => {
+    const cur = c.roles?.[id] || { browser: false, whisper: false };
+    return { ...c, roles: { ...c.roles, [id]: { ...cur, [k]: v } } };
+  });
+
+  const act = async (fn, okMsg) => {
+    setErr(""); setMsg(""); setBusy(true);
+    try { const r = await fn(); if (r?.config) setCfg(r.config); if (r) setState(r); setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); }
+    catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const save = () => act(() => call("PUT", "/config", cfg), (r) => (r?.startError ? "" : "Gespeichert."));
+  const restart = () => act(() => call("POST", "/restart"), "Whisper-Dienst neu gestartet.");
+
+  const missing = st && (!st.installed?.binary || !st.installed?.model);
+
+  return (
+    <details className="border rounded p-3" open>
+      <summary className="cursor-pointer font-medium">Spracheingabe (Browser lokal / Whisper)</summary>
+
+      <div className="mt-3 grid gap-4 text-sm">
+        {/* Whisper-Dienst */}
+        <section className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={!!cfg.whisper.enabled} disabled={locked || busy}
+                onChange={(e) => setW("enabled", e.target.checked)} />
+              Whisper-Dienst aktiv
+            </label>
+            <span>Status: <b className={stCls}>{stLabel}</b>
+              {st?.pid ? <span className="text-gray-500"> (PID {st.pid})</span> : null}
+              {st?.queue ? <span className="text-gray-500"> · Warteschlange {st.queue.running}/{st.queue.waiting}</span> : null}
+            </span>
+            <button className="border rounded px-2 py-0.5" onClick={restart} disabled={locked || busy || !cfg.whisper.enabled}>Neu starten</button>
+          </div>
+          {st?.lastError && st.status !== "running" && <div className="text-red-700">{st.lastError}</div>}
+          {missing && (
+            <div className="text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-1">
+              Whisper ist auf diesem Server nicht (vollständig) installiert
+              ({!st.installed.binary ? "Programm fehlt" : "Modell „" + cfg.whisper.model + "“ fehlt"}).
+              Installation: <code>sudo bash script/install_whisper.sh --model {cfg.whisper.model}</code>
+            </div>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="grid gap-1">Modell
+              <input list="whisper-models" className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked}
+                onChange={(e) => setW("model", e.target.value)} />
+              <datalist id="whisper-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+            </label>
+            <label className="grid gap-1">Threads (CPU)
+              <input type="number" min={1} max={32} className="border rounded px-2 py-1" value={cfg.whisper.threads} disabled={locked}
+                onChange={(e) => setW("threads", Number(e.target.value))} />
+            </label>
+            <label className="grid gap-1">Sprache
+              <input className="border rounded px-2 py-1" value={cfg.whisper.language} disabled={locked}
+                onChange={(e) => setW("language", e.target.value)} placeholder="de" />
+            </label>
+            <label className="grid gap-1">Max. Aufnahme (s)
+              <input type="number" min={5} max={300} className="border rounded px-2 py-1" value={cfg.whisper.maxSeconds} disabled={locked}
+                onChange={(e) => setW("maxSeconds", Number(e.target.value))} />
+            </label>
+          </div>
+          <label className="grid gap-1">Fachbegriffe (Anfangs-Prompt, optional – Ortsnamen, Fahrzeugkürzel)
+            <textarea rows={2} className="border rounded px-2 py-1" value={cfg.whisper.prompt} disabled={locked} maxLength={500}
+              onChange={(e) => setW("prompt", e.target.value)}
+              placeholder="z. B. Feldkirchen, Tiebel, Tiebelbrücke, TLF, KDOF, Einsatzabschnitt" />
+          </label>
+          <div className="text-xs text-gray-500">
+            Der Dienst läuft mit niedriger Priorität auf dem Server und verarbeitet immer nur eine Aufnahme gleichzeitig;
+            weitere warten (max. {cfg.whisper.maxQueue}). Audio wird nicht gespeichert.
+            Änderungen an Modell, Threads oder Sprache starten den Dienst neu.
+          </div>
+        </section>
+
+        {/* Browser */}
+        <section className="grid gap-2">
+          <div className="font-medium">Browser-Erkennung</div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={cfg.browser.requireLocal} disabled={locked}
+              onChange={(e) => setB("requireLocal", e.target.checked)} />
+            Nur lokale Erkennung im Browser erlauben (empfohlen – kein Audio an Dritte; Chrome/Edge ab 139)
+          </label>
+          <label className="flex items-center gap-2">Sprache
+            <input className="border rounded px-2 py-1 w-28" value={cfg.browser.lang} disabled={locked}
+              onChange={(e) => setB("lang", e.target.value)} placeholder="de-DE" />
+          </label>
+          <label className="flex items-center gap-2">Bevorzugter Weg (bei Rollen mit beiden)
+            <select className="border rounded px-2 py-1" value={cfg.preferred} disabled={locked}
+              onChange={(e) => setCfg((c) => ({ ...c, preferred: e.target.value }))}>
+              <option value="browser">Browser (lokal), sonst Whisper</option>
+              <option value="whisper">Whisper, sonst Browser</option>
+            </select>
+          </label>
+        </section>
+
+        {/* Rollen */}
+        <section className="grid gap-2">
+          <div className="font-medium">Freigabe je Rolle</div>
+          <table className="text-sm border-collapse w-full max-w-xl">
+            <thead><tr className="text-left border-b"><th className="py-1 pr-3">Rolle</th><th className="pr-3">Browser (lokal)</th><th>Whisper</th></tr></thead>
+            <tbody>
+              {roles.map((r) => (
+                <tr key={r.id} className="border-b last:border-0">
+                  <td className="py-1 pr-3">{r.label}{r.label !== r.id ? <span className="text-gray-500"> ({r.id})</span> : null}</td>
+                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.browser} onChange={(e) => setRole(r.id, "browser", e.target.checked)} /></td>
+                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.whisper} onChange={(e) => setRole(r.id, "whisper", e.target.checked)} /></td>
+                </tr>
+              ))}
+              {!roles.length && <tr><td colSpan={3} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}
+            </tbody>
+          </table>
+          <div className="text-xs text-gray-500">
+            Das Mikrofon erscheint im Protokoll-Feld „Information/Auftrag“ nur bei freigegebenen Rollen.
+            Whisper wirkt erst, wenn der Dienst aktiv ist; die Aufnahme braucht HTTPS (oder localhost).
+          </div>
+        </section>
+
+        <div className="flex items-center gap-3">
+          <button className="border rounded px-3 py-1 bg-blue-50" onClick={save} disabled={locked || busy}>Speichern</button>
+          {busy && <span className="text-gray-500">…</span>}
+          {msg && <span className="text-green-700">{msg}</span>}
+          {(err || state?.startError) && <span className="text-red-700">{err || state.startError}</span>}
+        </div>
+      </div>
+    </details>
+  );
+}

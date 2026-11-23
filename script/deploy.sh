@@ -449,6 +449,9 @@ server {
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
+    # Uploads (Sprachaufnahmen für Whisper ca. 32 KB je Sekunde, Dateien/Anhänge); nginx-Standard wäre 1 MB
+    client_max_body_size 12m;
+
     location / {
         proxy_pass http://127.0.0.1:${upstream_port};
         proxy_http_version 1.1;

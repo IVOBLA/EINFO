@@ -345,6 +345,45 @@ sudo systemctl restart kanban-server            # Cache der Einzugsgebiete leere
   Fließrichtung digitalisiert sind: `psql … -v assume_digitized=1 -f 10_build_hydro_catchments.sql`.
 * Lizenz und Nutzungsbedingungen der INSPIRE-Datensätze in deren Metadaten prüfen.
 
+### 8.3 Spracheingabe (Diktat im Protokoll)
+
+Im Protokoll-Feld „Information/Auftrag“ erscheint für freigegebene Rollen ein Mikrofon-Button („Sprechen“).
+Der erkannte Text wird an der Cursorposition eingefügt und kann wie normaler Text bearbeitet werden. Zwei Wege,
+pro Rolle im Adminpanel (**Spracheingabe**) einzeln freigegeben:
+
+* **Browser (lokal):** Web Speech API mit `processLocally` – das Audio verlässt den Rechner nicht, es läuft keine
+  Last auf dem Server. Voraussetzung: Chrome oder Edge ab Version 139 (Desktop) und einmalig das deutsche
+  Sprachpaket (wird beim ersten Start automatisch geladen, dafür ist Internet nötig). Firefox/Safari und
+  Browser ohne lokale Erkennung bekommen diesen Weg nicht angeboten. Cloud-Erkennung des Browsers ist nur
+  erlaubt, wenn der Haken „Nur lokale Erkennung“ ausdrücklich entfernt wird (nicht empfohlen).
+* **Whisper (Server):** whisper.cpp auf der CPU des Servers, unabhängig vom Browser. Der Server verarbeitet nur
+  eine Aufnahme gleichzeitig (weitere warten, max. 8), mit niedriger Priorität; Aufnahmen werden nicht gespeichert.
+
+**Installation von Whisper (optional, unabhängig von der KI):**
+
+```bash
+sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # baut whisper.cpp + lädt das Modell
+# oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper [--whisper-model small]
+# oder nachrüsten:               fullinstall.sh --nur-whisper
+```
+
+Danach im Adminpanel unter **Spracheingabe** „Whisper-Dienst aktiv“ anhaken, Rollen freigeben, speichern. Der
+Dienst startet ohne Neustart des Servers und beim Serverstart automatisch; Abhaken beendet ihn sofort. Ein größeres
+Modell (`medium`) erkennt besser, braucht aber mehr CPU und RAM: `install_whisper.sh --nur-modell medium`,
+dann das Modell im Adminpanel wählen. Fachbegriffe (Ortsnamen, Fahrzeugkürzel) verbessern die Erkennung, wenn
+sie im Feld „Fachbegriffe“ eingetragen sind.
+
+* Das Mikrofon funktioniert nur über **HTTPS** (oder `localhost`). Bei Zugriff per `http://<ip>:4040` blockiert
+  der Browser die Aufnahme – dafür die Domain mit Zertifikat verwenden (siehe 3.2).
+* Über nginx begrenzt `client_max_body_size` die Aufnahmelänge (Standard 1 MB ≈ 30 s). Neue Installationen setzen
+  12 MB. Bei bestehender nginx-Konfiguration `client_max_body_size 12m;` im `server`-Block von
+  `/etc/nginx/sites-enabled/einsatz.conf` ergänzen (`sudo nginx -t && sudo nginx -s reload`) oder
+  `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` erneut ausführen. Ohne Anpassung sendet der Browser
+  längere Aufnahmen automatisch in Teilen (ca. 24 s) – das funktioniert, kann aber mitten in Wörtern trennen.
+* Whisper läuft als Kindprozess des Servers (`whisper-server`, nur auf `127.0.0.1`, Standard-Port 8178). Der Pfad
+  ist `~/whisper.cpp` des Dienstbenutzers; abweichend per `WHISPER_DIR` (Verzeichnis) oder `WHISPER_BIN` in `server/.env`.
+* Läuft eine KI-Analyse oder Simulation, dauert die Erkennung länger (beides nutzt die CPU).
+
 ---
 
 ## 9. Updates

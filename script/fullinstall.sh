@@ -18,6 +18,8 @@
 #              Einzugsgebiete (INSPIRE) -> Geo-Abfragen + Lagekarte-Layer
 #   --mit-ki:  NVIDIA-Treiber, Ollama, Modelle, RAG-Index, KI-Chatbot
 #   --ohne-ki: setzt EINFO_AI_ENABLED=0 -> keine KI-Prozesse, KI-Funktionen ausgeblendet
+#   --mit-whisper (optional, unabhängig von der KI): whisper.cpp für die Spracheingabe (Diktat im
+#              Protokoll); Dienst im Adminpanel an/aus, Freigabe je Rolle. Nachrüsten: --nur-whisper
 #
 # Das Skript ist wiederholbar (idempotent): vorhandene Konfigurationen werden
 # nicht überschrieben.
@@ -50,6 +52,9 @@ SIM_MODEL=""
 SUMMARY_MODEL=""
 EMBED_MODEL="mxbai-embed-large"
 ONLY_MODELS=false               # --nur-modelle: nur KI-Profil/Modelle neu wählen
+WITH_WHISPER=""                 # "1" | "0" | "" (fragen) – Spracheingabe (whisper.cpp), unabhängig von der KI
+WHISPER_MODEL="small"
+ONLY_WHISPER=false              # --nur-whisper: nur Whisper nachrüsten
 ASSUME_YES=false
 DB_NAME="einfo_osm"
 DB_USER="einfo"
@@ -79,6 +84,9 @@ Optionen:
   --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b)
   --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
   --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
+  --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
+  --whisper-model NAME     Whisper-Modell (tiny | base | small (Standard) | medium ...)
+  --nur-whisper            Whisper nachrüsten (bestehende Installation)
   -y | --yes               keine Rückfragen
 EOF
 }
@@ -100,6 +108,10 @@ while [[ $# -gt 0 ]]; do
     --sim-model)   SIM_MODEL="$2"; shift 2 ;;
     --ki-profil)   KI_PROFIL="$2"; shift 2 ;;
     --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
+    --mit-whisper) WITH_WHISPER=1; shift ;;
+    --ohne-whisper) WITH_WHISPER=0; shift ;;
+    --whisper-model) WHISPER_MODEL="$2"; shift 2 ;;
+    --nur-whisper) ONLY_WHISPER=true; WITH_WHISPER=1; shift ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             die "Unbekannte Option: $1 (siehe --help)" ;;
@@ -227,8 +239,13 @@ if [[ -z "$WITH_GEO" ]]; then
   else WITH_GEO=0; fi
 fi
 [[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
+if [[ -z "$WITH_WHISPER" ]]; then
+  if $ASSUME_YES; then WITH_WHISPER=0
+  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren? (baut whisper.cpp, ca. 10 Min., ~1 GB)"; then WITH_WHISPER=1
+  else WITH_WHISPER=0; fi
+fi
 
-info "Installation: KI=$WITH_AI  Geo=$WITH_GEO  Hydro=$WITH_HYDRO  Domain=${DOMAIN:-(keine)}"
+info "Installation: KI=$WITH_AI  Geo=$WITH_GEO  Hydro=$WITH_HYDRO  Whisper=$WITH_WHISPER  Domain=${DOMAIN:-(keine)}"
 
 # ------------------------------------------------------------- 1. Pakete --
 install_base() {
@@ -670,8 +687,19 @@ setup_web() {
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
 }
 
+# ------------------------------------------- Spracheingabe (Whisper, optional) --
+setup_whisper() {
+  if bash "$APP_DIR/script/install_whisper.sh" --user "$APP_USER" --model "$WHISPER_MODEL"; then
+    WHISPER_STATUS="installiert (Modell $WHISPER_MODEL) – im Adminpanel aktivieren und Rollen freigeben"
+  else
+    WHISPER_STATUS="FEHLGESCHLAGEN – später nachholen: sudo bash script/install_whisper.sh"
+    warn "Whisper-Installation fehlgeschlagen – das übrige System ist davon nicht betroffen."
+  fi
+}
+
 # -------------------------------------------------------------- Ablauf --
 NEED_REBOOT=false
+WHISPER_STATUS="nicht installiert (nachrüsten: --nur-whisper)"
 DB_PASS=""
 GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
@@ -684,6 +712,13 @@ if $ONLY_MODELS; then
   ok "KI-Modelle auf Profil $KI_PROFIL umgestellt. Chatbot im Admin-Panel neu starten."
   exit 0
 fi
+if $ONLY_WHISPER; then
+  [[ -d "$APP_DIR/.git" ]] || die "--nur-whisper braucht eine bestehende Installation in $APP_DIR"
+  setup_whisper
+  chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+  ok "Whisper: $WHISPER_STATUS"
+  exit 0
+fi
 install_base
 install_node
 setup_app
@@ -693,11 +728,13 @@ setup_postgres
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
+[[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web
 
 echo ""
 ok "Installation abgeschlossen."
 echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert, Profil $KI_PROFIL (Chat: $CHAT_MODEL, Simulation: $SIM_MODEL) – Chatbot im Admin-Panel starten" || echo "nicht installiert (EINFO_AI_ENABLED=0) – nachrüsten: --mit-ki")"
+echo "  Spracheingabe: $WHISPER_STATUS"
 echo "  Geo/PostGIS:   $GEO_STATUS"
 echo "  Einzugsgebiete: $HYDRO_STATUS"
 if [[ -n "$DOMAIN" ]]; then
