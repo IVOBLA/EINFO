@@ -7,6 +7,8 @@ const startServer = process.env.E2E_NO_SERVER !== "1";
 
 export default defineConfig({
   testDir: "./tests",
+  // Das Nachspielen (03b/03c) braucht einen Worker je Stelle → eigene Konfiguration (npm run test:testlauf)
+  testIgnore: /03[bc]-testlauf/,
   globalSetup: "./support/global-setup.mjs",
   // Tests teilen sich EINEN Server/Datenbestand → Dateien nacheinander; Parallelität entsteht
   // bewusst INNERHALB der Tests (mehrere Browser-Kontexte = mehrere Stabsstellen).
@@ -15,7 +17,7 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  reporter: [["list"], ["json", { outputFile: "test-results/report.json" }], ["html", { open: "never", outputFolder: "playwright-report" }]],
   outputDir: "test-results",
   use: {
     baseURL: BASE_URL,

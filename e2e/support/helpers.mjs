@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { user } from "./credentials.mjs";
 
 /** Basis-URL des Testservers – identisch zur playwright.config.mjs; wird explizit an jeden Kontext gegeben. */
+export const IGNORE_HTTPS = process.env.E2E_IGNORE_HTTPS === "1"; // nur für Test-Server mit selbstsigniertem Zertifikat
 export const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${process.env.E2E_PORT || 4141}`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const rnd = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
@@ -20,7 +21,7 @@ export function nowParts(d = new Date()) {
  */
 export async function asRole(browser, key, { viewport } = {}) {
   const u = user(key);
-  const context = await browser.newContext({ baseURL: BASE_URL, viewport: viewport ?? { width: 1500, height: 900 }, locale: "de-AT", timezoneId: "Europe/Vienna" });
+  const context = await browser.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: IGNORE_HTTPS, viewport: viewport ?? { width: 1500, height: 900 }, locale: "de-AT", timezoneId: "Europe/Vienna" });
   // EINFO muss offline laufen: externe Hosts (Google Maps, Tiles …) sperren → deterministisch, nie ein Fehler
   const origin = new URL(BASE_URL).origin;
   await context.route((url) => url.origin !== origin, (route) => route.abort());

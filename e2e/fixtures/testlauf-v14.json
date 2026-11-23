@@ -1,0 +1,2593 @@
+{
+ "_hinweis": "Abgeleitet aus dem Übungslauf ESAS v1.4 (17.–20.11.2026). Erzeugt mit tools/build-testlauf-fixture.mjs – nicht von Hand ändern.",
+ "protokolle": [
+  {
+   "n": 1,
+   "nrOriginal": 1,
+   "t": 0,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "Wetterdienst",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Ab Dienstag, 17. November 2026, setzt nach den außergewöhnlichen Schneefällen eine ausgeprägte Föhnwetterlage ein. Milde Luft führt auch in höheren Lagen zu einem raschen Temperaturanstieg auf bis zu +16 °C. Gleichzeiti…"
+  },
+  {
+   "n": 2,
+   "nrOriginal": 2,
+   "t": 20,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Kräfteübersicht: 98 Mann 12 Fahrzeuge"
+  },
+  {
+   "n": 3,
+   "nrOriginal": 3,
+   "t": 29.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb",
+    "S1",
+    "S2"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": true,
+   "information": "Schadstelle FF Patergassen 1,5m Schnee L79 Falkerstr. nur bis Hotel seinerzeit befahrbar und ist Notstrom versorgt. Schneeräumung begonnen und Bäume werden entfernt. FF Patergasen ist 2 Fahrzeugen und 15 Mann im EInsatz"
+  },
+  {
+   "n": 4,
+   "nrOriginal": 4,
+   "t": 43.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "5 Schadstellen FF Patergassen genaue Adressen werden bekannt gegeben!"
+  },
+  {
+   "n": 5,
+   "nrOriginal": 5,
+   "t": 55.5,
+   "von": "S2",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S2",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "Telefonisch",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Allgemeine Informationen Aktuelle Wetterlage von Geosphere Austria Wetterbericht für 19.11.2026 - Ergiebige Regenfälle halten an. Höhepunkt ist heute zu erwarten. - Fönwarnung dadurch Schneeschmelze und zusätzliches Was…"
+  },
+  {
+   "n": 6,
+   "nrOriginal": 6,
+   "t": 73.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb",
+    "S1",
+    "S3"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Feuerwehren im Einsatz: Oberes Gurktal: FF Ebene Reichenau, FF Zedlitzdorf, FF Patergassen, FF Gnesau, Löschgruppe Turracherhöhe"
+  },
+  {
+   "n": 7,
+   "nrOriginal": 7,
+   "t": 106.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Schadstellen: Hotel Heidialmresort, Falkertsee. 2, 60 Gäste+Personal Stromausfall-> Notstromversorgt Hotel Schneekönig Falkertsee 55, Dach beschädigt und einsturzgefährdet -> 15 Personen Almhaus Falkertsee 16, Dachschad…"
+  },
+  {
+   "n": 8,
+   "nrOriginal": 8,
+   "t": 111.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkrichen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "1",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Abschnitt Feldkirchen keine Schadstellen. FF Feldkirchen auf Bereitschaft und Florian Feldkirchen besetzt"
+  },
+  {
+   "n": 9,
+   "nrOriginal": 9,
+   "t": 117.9,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Lagemeldung",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL"
+   ],
+   "ergehtAnText": "BFK",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "Presse vorbereitung per Mail"
+  },
+  {
+   "n": 10,
+   "nrOriginal": 10,
+   "t": 122.4,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S3",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "S3 mit Kdt Ebene Reichenau abgeklärt das FF mit RK in Kontakt tritt wegen Einsatz- Saureggen. Standort Einsatzort+ Standort RK. Weitere Anfragen mit Florian Gnesau abklären."
+  },
+  {
+   "n": 11,
+   "nrOriginal": 11,
+   "t": 123.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "Leiter Stab",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Lagevortrag 09:00Uhr"
+  },
+  {
+   "n": 12,
+   "nrOriginal": 12,
+   "t": 124.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S3",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "7"
+  },
+  {
+   "n": 13,
+   "nrOriginal": 13,
+   "t": 125.6,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "LtStb",
+    "S5"
+   ],
+   "ergehtAnText": "Presse",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "Erreichbarkeit Stb wird per Email gesendet"
+  },
+  {
+   "n": 14,
+   "nrOriginal": 14,
+   "t": 128.2,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "Genaue Info benötigt: Welche Feuerwehr ist an welcher Schadstelle ? Rückmeldung an S3 wenn Infos erhoben wurden"
+  },
+  {
+   "n": 15,
+   "nrOriginal": 15,
+   "t": 130.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "LG Turrach: Turrach Hausnr.20 bzw.10 FF Ebene Reichenau: Umgestürzte Bäume Saureggen FF Patergassen: Heidihotel FF Zedlitzdorf+ FF Gnesau: Unterstüzung FF Patergassen-> Standort nicht bekannt FF Himmelberg: in Außerteuc…"
+  },
+  {
+   "n": 16,
+   "nrOriginal": 16,
+   "t": 132.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "2. Lagebesprechung 10:00Uhr lt. Beilage"
+  },
+  {
+   "n": 17,
+   "nrOriginal": 17,
+   "t": 143.4,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "Einsatz Teuchen, welcher Einsatz?"
+  },
+  {
+   "n": 18,
+   "nrOriginal": 18,
+   "t": 144.5,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "4",
+   "zu": 17,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Einsatz Teuchen: FF Himmelberg nur Erkundung, keine Schadstellen bekannt."
+  },
+  {
+   "n": 19,
+   "nrOriginal": 19,
+   "t": 150.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lagevortrag 11:14Uhr"
+  },
+  {
+   "n": 20,
+   "nrOriginal": 20,
+   "t": 151.8,
+   "von": "S5",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb"
+   ],
+   "ergehtAnText": "An die Medien",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lieber EL lieber Leiter Stab, hier eine echte Pressemeldung für die Medien, meiner Meinung nach wäre dies am besten morgen nach der Übung dies zu veröffentlichen. Bitte um übersicht und kurze Rückmeldung :-) ###### Pres…"
+  },
+  {
+   "n": 21,
+   "nrOriginal": 21,
+   "t": 156.3,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S1",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": true,
+   "information": "Abklärung ob sich die Feuerwehren Predlitz und Stadl/Mur im Einsatz befinden und Einach"
+  },
+  {
+   "n": 22,
+   "nrOriginal": 22,
+   "t": 159,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "3",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "FF Predlitz, Stadl/Mur und Einach befinden sich im Einsatz, Örtlichkeit nicht bekannt"
+  },
+  {
+   "n": 23,
+   "nrOriginal": 23,
+   "t": 166.8,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "Behördenstab",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Ist die Turracher Höhe von Predlitz aus erreichbar?"
+  },
+  {
+   "n": 24,
+   "nrOriginal": 24,
+   "t": 168.5,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "Telefon",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Rückmeldung von Behörde: Turrach ist über Predlitz erreichbar, Fahrverbot über 7,5t und Kettenpflicht"
+  },
+  {
+   "n": 25,
+   "nrOriginal": 25,
+   "t": 222.7,
+   "von": "S2",
+   "richtung": "aus",
+   "infoTyp": "Lagemeldung",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "GeoSphere Austria, Hydrographischer dienst",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Wetterlage für Nachmittag bzw Forcast, Erwarte Hochwasser HAQ ??"
+  },
+  {
+   "n": 26,
+   "nrOriginal": 26,
+   "t": 233.4,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Gnesau/Feldkirchen",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lagemeldung Stündlich beginn ab 13:00 ausgenommen dringende Ereignisse! Ergeht an Florian Gnesau und Feldkirchen."
+  },
+  {
+   "n": 27,
+   "nrOriginal": 27,
+   "t": 233.7,
+   "von": "S5",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S2",
+    "S3",
+    "S5"
+   ],
+   "ergehtAnText": "Instagram",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Information über den Sozial Media Weg -- via der Instagram Seite des BFKDO 🚨 EINSATZINFORMATION 🚨 Feuerwehren im Raum Gnesau, Falkert und Turrach im Dauereinsatz Die Feuerwehren im Raum Gnesau, Falkert und Turrach sin…"
+  },
+  {
+   "n": 28,
+   "nrOriginal": 28,
+   "t": 238,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info über Straßensperren. Im speziellen ob die Hochrindl über die L65 von seitens Ebene Reichenau erreichbar ist."
+  },
+  {
+   "n": 29,
+   "nrOriginal": 29,
+   "t": 239.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Hochrindl ist nichts bekannt. B95 Ochsenbichl Sperre aufrecht. Nockalmstraße gesperrt. Bekannte Sperren noch immer aufrecht."
+  },
+  {
+   "n": 30,
+   "nrOriginal": 30,
+   "t": 242.3,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "LTSTB",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau/Feldkirchen",
+   "kanalNr": "4",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Sind Einsatzkräfte beim Heidihotel vorhanden/eingesetzt? Übersicht der Schadstellen, wer dort Ansprechperson ist/von wem kommen die Informationen -> sind diese gesichert. Besteht Gefahr für Personen bei den EInsatzstell…"
+  },
+  {
+   "n": 31,
+   "nrOriginal": 31,
+   "t": 254.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Sind Einsatzkräfte beim Heidihotel vorhanden/eingesetzt? Übersicht der Schadstellen, wer dort Ansprechperson ist/von wem kommen die Informationen -> sind diese gesichert. Besteht Gefahr für Personen bei den EInsatzstell…"
+  },
+  {
+   "n": 32,
+   "nrOriginal": 32,
+   "t": 257,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "FF Himmelberg hat die Erkundung in Außerteuchen abgeschlossen, L46 Teuchnerlandesstr. wegen großflächigem Schneebruch unpassierbar. Mehrere Haushalte ohne Strom. Wetterumbruch auf Regen, Oberflächenwasser nimmt zu. Maßn…"
+  },
+  {
+   "n": 33,
+   "nrOriginal": 33,
+   "t": 260.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "BFK",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info bezüglich Schadstellen und Einsatzkräften, BFK kommt diese um13:00Uhr holen!!!"
+  },
+  {
+   "n": 34,
+   "nrOriginal": 34,
+   "t": 268.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkrichen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Nagele handschriftlich"
+  },
+  {
+   "n": 35,
+   "nrOriginal": 35,
+   "t": 275.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Außerteuchen Wohngebäude Hausnr. 47 ohne Strom, Zufahrt blockiert ->4 Personen betroffen Außerteuchen Nr.7 im Bereich der KIrche ohne Strom LAW-Anwesen Lukas Egger, ohne Strom, Versorgung der Tiere eingeschränkt. Trafo …"
+  },
+  {
+   "n": 36,
+   "nrOriginal": 36,
+   "t": 278.1,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "BFK",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage des BFK bezüglich Lagemeldung per Email senden, kommt nicht persönlich vorbei"
+  },
+  {
+   "n": 37,
+   "nrOriginal": 37,
+   "t": 278.8,
+   "von": "S4",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S4",
+   "ergehtAn": [
+    "LtStb",
+    "S1",
+    "S2",
+    "S3",
+    "S4"
+   ],
+   "ergehtAnText": "1",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S4"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Notstromversorgung Falkert Hotel Heidi Verantwortlich: S4 1 Woche Notstromversorgung"
+  },
+  {
+   "n": 38,
+   "nrOriginal": 38,
+   "t": 280.6,
+   "von": "S5",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb"
+   ],
+   "ergehtAnText": "Instagram",
+   "kanalNr": "",
+   "zu": 27,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Sozial Media Meldung 🚨 WICHTIGE ZUSATZINFORMATION 🚨 Tauwetter: Bevölkerung soll sich auf Hochwassergefahr einstellen Ergänzend zur letzten Meldung bitten wir die Bevölkerung, sich auf Tauwetter einzustellen. Die Pegel…"
+  },
+  {
+   "n": 39,
+   "nrOriginal": 41,
+   "t": 291.6,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Straßensperre Ariach"
+  },
+  {
+   "n": 40,
+   "nrOriginal": 42,
+   "t": 293.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "Telefon",
+   "zu": 39,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Straßensperre Arriach Antwort: Zufahrt von Villach möglich, keine Sperre bekannt!"
+  },
+  {
+   "n": 41,
+   "nrOriginal": 43,
+   "t": 295.7,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Landesgeologe ---> Beurteilung Hangrutschung Teuchen"
+  },
+  {
+   "n": 42,
+   "nrOriginal": 44,
+   "t": 299,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "Telefon",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Landesgeologe ---> Beurteilung Hangrutschung Teuchen Antwort: Landesgeologe ist im Bezirk FE unterwegs, im Bereich Turrach unterwegs"
+  },
+  {
+   "n": 43,
+   "nrOriginal": 45,
+   "t": 301.3,
+   "von": "S4",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S4",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "KLFV",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S4"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Anforderungen KLFV Anforderung Notstromaggregat und Biberdämme über KAT Lager Verantwortlich: S4"
+  },
+  {
+   "n": 44,
+   "nrOriginal": 46,
+   "t": 307.3,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Notstromaggregate und Pumpen aus KAT-Lager, Biberdämme"
+  },
+  {
+   "n": 45,
+   "nrOriginal": 47,
+   "t": 310.5,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung 2 Stk LKW mit Greifer (Fa. Hub und Schub) Antwort: Anfrage über Verbindungsoffizier, genaue Daten der Fahrzeuge und genauen Einsatzort"
+  },
+  {
+   "n": 46,
+   "nrOriginal": 48,
+   "t": 314.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "3",
+   "zu": 44,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Notstromaggregate und Pumpen aus KAT-Lager, Biberdämme Antwort: Anfrage von LAWZ welche Notstromaggregate KVA?"
+  },
+  {
+   "n": 47,
+   "nrOriginal": 49,
+   "t": 318.4,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, EL",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Übersicht der Schadstellen. Wer ist Ansprechpartner? Woher stammen die Infos? Besteht Gefahr für Personen? Von beiden Abschnitten!"
+  },
+  {
+   "n": 48,
+   "nrOriginal": 50,
+   "t": 319.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S2",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info Wetterdienst, abgelegt"
+  },
+  {
+   "n": 49,
+   "nrOriginal": 51,
+   "t": 326,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "3",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Notstromaggregate und Pumpen aus KAT-Lager, Biberdämme Antwort: Anfrage von LAWZ welche Notstromaggregate KVA? Anforderung an LAWZ: 15 Stk. Notstromaggregate mit 25-80KVA"
+  },
+  {
+   "n": 50,
+   "nrOriginal": 52,
+   "t": 330.2,
+   "von": "S5",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S5"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Presseaussendung Hochwasser PRESSEAUSSENDUNG Zur sofortigen Veröffentlichung Bezirksfeuerwehrkommando Feldkirchen Feldkirchen, am 19.11.2026, 13:44 Uhr ________________________________________ Hochwasserwarnung für den …"
+  },
+  {
+   "n": 51,
+   "nrOriginal": 53,
+   "t": 339.5,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkrichen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "1",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lagemeldung Abschnitt FE/Ossiachersee: FF Steindorf, FF St.Martin, FF Glanhofen im Abschnitt OG. FF Poitschach, Waiern Tschwarzen, Feldkirchen, St. Ulrich in Poitschach im Einsatz, EL AFK Nusser ST.Urban und Bodensdorf …"
+  },
+  {
+   "n": 52,
+   "nrOriginal": 54,
+   "t": 341.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Behörde"
+  },
+  {
+   "n": 53,
+   "nrOriginal": 55,
+   "t": 344.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Bereitstellung von 2000lt Diesel für FW-Fzg bei der Fa.Weicker, diese ist mobil und kann die Fzg direkt betanken. Preis je Lt. geliefert und abgepumpt Euro 2,20"
+  },
+  {
+   "n": 54,
+   "nrOriginal": 56,
+   "t": 348,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "KLFV",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Sandsäcke, handschriftlich"
+  },
+  {
+   "n": 55,
+   "nrOriginal": 57,
+   "t": 350.1,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkrichen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 51,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "FF St. Urban und Bodensdorf einsatzbereit, Rest nicht"
+  },
+  {
+   "n": 56,
+   "nrOriginal": 58,
+   "t": 358.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "S!",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Abfrage an die LAWZ welche FF aus dem Bezirk Villach Land die FF Himmelberg ablöst?"
+  },
+  {
+   "n": 57,
+   "nrOriginal": 59,
+   "t": 362.2,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S2/S3",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Vorschlag Platzverbot HQ, lt Handzettel"
+  },
+  {
+   "n": 58,
+   "nrOriginal": 60,
+   "t": 381.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 56,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Abfrage an die LAWZ welche FF aus dem Bezirk Villach Land die FF Himmelberg ablöst? FF Arriach, FF Treffen, FF Afritz befinden sich im Einsatz"
+  },
+  {
+   "n": 59,
+   "nrOriginal": 61,
+   "t": 383.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "3",
+   "zu": 54,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "2000Stk unbefüllte Sandsäcke sind beim KLFV zum Abholen"
+  },
+  {
+   "n": 60,
+   "nrOriginal": 62,
+   "t": 398,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkirchen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lagemeldung FE/Ossiachersee, handschriftlich Nagele"
+  },
+  {
+   "n": 61,
+   "nrOriginal": 63,
+   "t": 401.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anforderung Grossraumpumpe, Hochwasserschutz, Tauchpumpen"
+  },
+  {
+   "n": 62,
+   "nrOriginal": 69,
+   "t": 406.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "2 Grossraumpumpen, 8 Tauchpumpen, 500m HW-Schutz sind zur Verfügung. Abklärung Abholung"
+  },
+  {
+   "n": 63,
+   "nrOriginal": 70,
+   "t": 407.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "3 LKW mit Kran bestellt Treibstoffeinkauf in Abklärung"
+  },
+  {
+   "n": 64,
+   "nrOriginal": 71,
+   "t": 410.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S3",
+   "ergehtAn": [],
+   "ergehtAnText": "MeSa",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Doku!! F-Kat Bereitschaft wird angefordert, --> BFK bestätigt. SA 21.11.### Mann/07:00UHR"
+  },
+  {
+   "n": 65,
+   "nrOriginal": 72,
+   "t": 411,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handschriftlich Nagele"
+  },
+  {
+   "n": 66,
+   "nrOriginal": 73,
+   "t": 414.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Lagemeldung: starker Anstieg der Tiebel Bereich Oberboden, Tiebel 9, Zufahrt nicht möglich, Brücke verklaust. Tiebel 15 im Bereich Pluch, Großräumige Überflutung. Oberboden E-Werk bei Tiebel gefährdet, weiters 5 Gebäude…"
+  },
+  {
+   "n": 67,
+   "nrOriginal": 74,
+   "t": 416,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "BFK",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Nagele Meldung BFK handschriftlich"
+  },
+  {
+   "n": 68,
+   "nrOriginal": 75,
+   "t": 440,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S1",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Verfügbarkeit lt. Handzettel"
+  },
+  {
+   "n": 69,
+   "nrOriginal": 76,
+   "t": 442,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Nagele handschriftlich"
+  },
+  {
+   "n": 70,
+   "nrOriginal": 77,
+   "t": 445.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LTSTB, S5",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "4. Lagebesprechung von 14:15Uhr lt. Beilage"
+  },
+  {
+   "n": 71,
+   "nrOriginal": 78,
+   "t": 446.1,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LTSTB, S5",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "2. Besprechung lt. Beilage"
+  },
+  {
+   "n": 72,
+   "nrOriginal": 79,
+   "t": 448.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 66,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Adresse vom LW-Anwesen: Wölach 5, vlg. Jeine ausgetretene Treibstoffmenge nicht bekannt. Personensuche der Polizei übergeben!"
+  },
+  {
+   "n": 73,
+   "nrOriginal": 80,
+   "t": 450,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LTSTB",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Fa Weicker verständigt lt. Handzettel"
+  },
+  {
+   "n": 74,
+   "nrOriginal": 81,
+   "t": 453.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": 66,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Detailinformation für die 5 Gebäude in Himmelberg notwendig. -Standort -ist BH informiert? -Ist ein Bescheid für die Evakuierung vorhanden?"
+  },
+  {
+   "n": 75,
+   "nrOriginal": 82,
+   "t": 455.2,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S1",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Kräfteansatz Information lt. Handzettel"
+  },
+  {
+   "n": 76,
+   "nrOriginal": 83,
+   "t": 465.2,
+   "von": "S2",
+   "richtung": "aus",
+   "infoTyp": "Lagemeldung",
+   "anvon": "S2",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "An Florian Gnesau Rückmeldung bzw. Lage im Bereich Oberboden erbeten"
+  },
+  {
+   "n": 77,
+   "nrOriginal": 84,
+   "t": 486,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 74,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Bescheid an PI Feldkirchen übermitteln, Kontaktaufnahme PI Feldkirchen"
+  },
+  {
+   "n": 78,
+   "nrOriginal": 85,
+   "t": 496.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 76,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Betroffen Bereich Hammerweg Oberboden. Akutelle Lage: Keller überflutet, Bach über die Ufer getreten auch am gegenüberliegenden Feld Bedroht vorallem Gebäude Nr.2 Ladenhüttenweg"
+  },
+  {
+   "n": 79,
+   "nrOriginal": 86,
+   "t": 508.8,
+   "von": "S5",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL",
+    "LtStb",
+    "S3"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Pressebericht 20.11 08:20 PRESSEBERICHT Bezirksfeuerwehrkommando Feldkirchen Feldkirchen, am 20.11.2026, 08:00 Uhr ________________________________________ Hochwasserlage im Bezirk Feldkirchen: 360 Einsatzkräfte mit 47 …"
+  },
+  {
+   "n": 80,
+   "nrOriginal": 87,
+   "t": 509,
+   "von": "S2",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "AFK",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Rückmeldung telefonisch an S2 Poitschach kaum verändert. -> Wasser steigt weiter Lage St. Ulich eskaliert - viele Pumpen im Einsatz. Nachts mussten Kräfte angezogen werden , weil zu gefählich -> Ablöse? Feldkirchen: Tie…"
+  },
+  {
+   "n": 81,
+   "nrOriginal": 88,
+   "t": 509.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Gnesau: Die Gurk erreicht aufgrund von NIederschlägen und Schneeschmelze kritischen Wasserstand, Maitratten und Teile des Ortes Gnesau sind auf Grund von Hochwasser nur eingeschränkt erreichbar. Görzwinkel ist durch Sch…"
+  },
+  {
+   "n": 82,
+   "nrOriginal": 89,
+   "t": 514.5,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Bestätigt das Fzg mit 2 Person bei Hangrutschung mit Geröllablagerung im Ortskern Gnesau. Darunter KIGA und VS"
+  },
+  {
+   "n": 83,
+   "nrOriginal": 90,
+   "t": 520.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "S2",
+   "ergehtAn": [
+    "S2"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Handschriftlich Stab"
+  },
+  {
+   "n": 84,
+   "nrOriginal": 91,
+   "t": 522.7,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handschriftlich an Behörde"
+  },
+  {
+   "n": 85,
+   "nrOriginal": 92,
+   "t": 529.6,
+   "von": "S5",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL"
+   ],
+   "ergehtAnText": "Medien",
+   "kanalNr": "",
+   "zu": 79,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Pressebericht 20.11 08:20 PRESSEBERICHT Bezirksfeuerwehrkommando Feldkirchen Feldkirchen, am 20.11.2026, 08:00 Uhr ________________________________________ Hochwasserlage im Bezirk Feldkirchen: 360 Einsatzkräfte mit 47 …"
+  },
+  {
+   "n": 86,
+   "nrOriginal": 93,
+   "t": 531.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Bestellung und Durchführung der Bagger, Anhang Handzettel"
+  },
+  {
+   "n": 87,
+   "nrOriginal": 94,
+   "t": 538.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S1",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handzettel"
+  },
+  {
+   "n": 88,
+   "nrOriginal": 95,
+   "t": 543.9,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "LTSTB, S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handzettel, Anfrage BH von S4"
+  },
+  {
+   "n": 89,
+   "nrOriginal": 96,
+   "t": 547,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkirchen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Lagemeldung Polizei lt.Anhang"
+  },
+  {
+   "n": 90,
+   "nrOriginal": 97,
+   "t": 548.5,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 88,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Freigabe 2000lt Diesel durch Behörde"
+  },
+  {
+   "n": 91,
+   "nrOriginal": 98,
+   "t": 555.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S4",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info Umdisponierung Bagger von Gnesau nach Poitschach"
+  },
+  {
+   "n": 92,
+   "nrOriginal": 99,
+   "t": 558.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "BH fordert Lagebericht aus Bereich St. Ulrich"
+  },
+  {
+   "n": 93,
+   "nrOriginal": 100,
+   "t": 560.4,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "BFK",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "DRINGEND!! Lagebericht ST. Ulrich für BFK"
+  },
+  {
+   "n": 94,
+   "nrOriginal": 101,
+   "t": 561.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info von Florian Gnesau: Telefon und Internet ausgefallen"
+  },
+  {
+   "n": 95,
+   "nrOriginal": 102,
+   "t": 565.2,
+   "von": "S5",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S5"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Pushmedung Hangrutsch St. Ulrich 🚨 Einsatzinfo: Hangrutsch in St. Ulrich 🚨 Im Bereich Lantschtschnig in St. Ulrich ist es zu einem größeren Hangrutsch gekommen. Nach aktuellen Informationen sind 10 Personen vermisst. …"
+  },
+  {
+   "n": 96,
+   "nrOriginal": 103,
+   "t": 571,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S3",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Rettungshunde und Bergrettung in St. Ulrich benötigt, Treffpunkt Haiden 12 ,GH Untermoser"
+  },
+  {
+   "n": 97,
+   "nrOriginal": 104,
+   "t": 576.1,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "weiter Einsatzadressen: Glatzhof Maitratten 14, Gnesau LW-Betrieb mit versperrter Zufahrt, Ausfall Wasserversorgung, gefährdete Wirtschaftsflächen, Pensionsbewohner und Tiere vlg Pliaz Maitratten Überflutung von Stall u…"
+  },
+  {
+   "n": 98,
+   "nrOriginal": 105,
+   "t": 576.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Lagemeldung",
+   "anvon": "Florian Feldkirchen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [
+    {
+     "massnahme": "",
+     "verantwortlich": "S2"
+    }
+   ],
+   "bestaetigt": false,
+   "information": "Lagemeldung Anhang von Florian FE"
+  },
+  {
+   "n": 99,
+   "nrOriginal": 106,
+   "t": 579.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Görzwinkel Zufahrtstrasse, mehrere umgestürzte Bäume FF Zedlitzdorf vor Ort, Einsatzfzg. aber gerade eingeschlossen"
+  },
+  {
+   "n": 100,
+   "nrOriginal": 107,
+   "t": 581.2,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S6",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage an LAWZ wegen Einsatzkräften aus dem Bezirk St.Veit/Glan"
+  },
+  {
+   "n": 101,
+   "nrOriginal": 108,
+   "t": 585,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Maitratten, von Seite Eben runter ist der Bach übergegangen und eine Mure Richtung B95 ist abgegangen. Betroffen das Gebäude mit Öllagerraum, größerer Ölaustritt droht"
+  },
+  {
+   "n": 102,
+   "nrOriginal": 109,
+   "t": 586,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "S6",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handzettel Auftrag S6"
+  },
+  {
+   "n": 103,
+   "nrOriginal": 110,
+   "t": 586.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Behörde Kosten lt. Anhang"
+  },
+  {
+   "n": 104,
+   "nrOriginal": 111,
+   "t": 594.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "Telefon",
+   "zu": 103,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Bus und Bagger genehmigt. BH möchte Aufstellung der momentanen fremd Firmen seitens S4"
+  },
+  {
+   "n": 105,
+   "nrOriginal": 112,
+   "t": 599,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S1",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Alarmierungsanforderung von S1 lt. Anhang"
+  },
+  {
+   "n": 106,
+   "nrOriginal": 113,
+   "t": 601.7,
+   "von": "S5",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [
+    "EL"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "PRESSEBERICHT Bezirksfeuerwehrkommando Feldkirchen Feldkirchen, am 20.11.2026, 08:00 Uhr ________________________________________ Hochwasserlage im Bezirk Feldkirchen: 360 Einsatzkräfte mit 47 Fahrzeugen im Einsatz. Feu…"
+  },
+  {
+   "n": 107,
+   "nrOriginal": 114,
+   "t": 603.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "lt. Handzettel"
+  },
+  {
+   "n": 108,
+   "nrOriginal": 115,
+   "t": 604.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb",
+    "S6"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 102,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Verfügbarkeit Bezirk St. Veit/Glan 10 Feuerwehren mit 8 TLF/RLF und 6 LF/KLF verfügbar"
+  },
+  {
+   "n": 109,
+   "nrOriginal": 116,
+   "t": 605.6,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Gnesau",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Handzettel lt Florian Gnesau"
+  },
+  {
+   "n": 110,
+   "nrOriginal": 117,
+   "t": 610,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "STAB",
+   "ergehtAn": [],
+   "ergehtAnText": "LAWZ",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Feuerwehren aus dem Bezirk St. Veit/Glan alarmiert"
+  },
+  {
+   "n": 111,
+   "nrOriginal": 118,
+   "t": 611.6,
+   "von": "S5",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S5",
+   "ergehtAn": [],
+   "ergehtAnText": "Medien",
+   "kanalNr": "",
+   "zu": 106,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Pressseaussendung St. Ulrich - Abgeklärt mit BFK STV. Darf gesendet werden. !"
+  },
+  {
+   "n": 112,
+   "nrOriginal": 119,
+   "t": 613.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "Lstb/S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Behörde Siloplanen für Abrisskante St.Ulrich 2 Rollen a 300m2 je 130Euro Abholung Lagerhaus FE"
+  },
+  {
+   "n": 113,
+   "nrOriginal": 120,
+   "t": 618.7,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb",
+    "S4"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 112,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Genehmigt von Behörde"
+  },
+  {
+   "n": 114,
+   "nrOriginal": 121,
+   "t": 621,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "BAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": true,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info Leiter Stab Keine Erreichbarkeit im Abschnitt FE/Ossiachersee"
+  },
+  {
+   "n": 115,
+   "nrOriginal": 122,
+   "t": 622.3,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "LAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Alarmierte Feuerwehren Bezirk SV Althofen, Grades, Guttaring, Meiselding, Passering, Gurk, St. Georgen/Straßburg, Weitensfeld, Zweintz"
+  },
+  {
+   "n": 116,
+   "nrOriginal": 123,
+   "t": 626.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Florian Feldkirchen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 114,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Florian FE wieder erreichbar"
+  },
+  {
+   "n": 117,
+   "nrOriginal": 124,
+   "t": 627.6,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "BAWZ",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "Florian Feldkirchen",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Florian FE über Lage St. Ulrich wird mittels Melder übermittelt"
+  },
+  {
+   "n": 118,
+   "nrOriginal": 125,
+   "t": 629.9,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Auftrag",
+   "anvon": "Lstb",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Gnesau",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info für Florian Gnesau, für weitere Kräfte Kontakt mit BFK Spittal aufnehmen, durch BFK FE genehmigt. Lagemeldung an Stab FE um 06:00Uhr und 18:00Uhr"
+  },
+  {
+   "n": 119,
+   "nrOriginal": 126,
+   "t": 634.5,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S3",
+   "ergehtAn": [],
+   "ergehtAnText": "Florian Feldkirchen",
+   "kanalNr": "",
+   "zu": 98,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Vorschläge lt Handzettel"
+  },
+  {
+   "n": 120,
+   "nrOriginal": 127,
+   "t": 638.9,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S3",
+   "ergehtAn": [],
+   "ergehtAnText": "AFK-STV FE/O",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Übermittlung Einsatzbefehl für die Feuerwehren Bezirk SV lt. Anhang an AFK Stv FE/OS"
+  },
+  {
+   "n": 121,
+   "nrOriginal": 129,
+   "t": 647.2,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "GFK Feldkirchen",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info lt. Handzettel"
+  },
+  {
+   "n": 122,
+   "nrOriginal": 130,
+   "t": 650.8,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Information",
+   "anvon": "S2",
+   "ergehtAn": [],
+   "ergehtAnText": "GFK Feldkirchen",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Info an GFK FE"
+  },
+  {
+   "n": 123,
+   "nrOriginal": 131,
+   "t": 658.3,
+   "von": "MS",
+   "richtung": "aus",
+   "infoTyp": "Auftrag",
+   "anvon": "S4",
+   "ergehtAn": [],
+   "ergehtAnText": "Behörde",
+   "kanalNr": "",
+   "zu": null,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Anfrage Behörde Kostenfreigabe Diesel"
+  },
+  {
+   "n": 124,
+   "nrOriginal": 132,
+   "t": 661.8,
+   "von": "MS",
+   "richtung": "ein",
+   "infoTyp": "Information",
+   "anvon": "Behörde",
+   "ergehtAn": [
+    "LtStb"
+   ],
+   "ergehtAnText": "",
+   "kanalNr": "",
+   "zu": 123,
+   "prioritaet": false,
+   "massnahmen": [],
+   "bestaetigt": false,
+   "information": "Dieseleinkauf genehmigt"
+  }
+ ],
+ "aufgaben": [
+  {
+   "t": 10,
+   "rolle": "S2",
+   "titel": "Lagekarte aktualisieren mit blockierten Straßen",
+   "typ": "documentation",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 10,
+   "rolle": "S2",
+   "titel": "Lagemeldung erstellen: Lawinengefahr Stufe 5",
+   "typ": "documentation",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 113.7,
+   "rolle": "S2",
+   "titel": "Allgemeine Informationen",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 134.6,
+   "rolle": "S4",
+   "titel": "Abdeckplanen Siloplanen",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 180.1,
+   "rolle": "S5",
+   "titel": "Pressemeldung 10:28",
+   "typ": "Pressemeldung",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 191.5,
+   "rolle": "S5",
+   "titel": "1. Lagevortrag 9.00 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 191.6,
+   "rolle": "S5",
+   "titel": "Pressemeldung echt",
+   "typ": "Pressemeldung",
+   "endStatus": "In Bearbeitung"
+  },
+  {
+   "t": 194.2,
+   "rolle": "S5",
+   "titel": "2. Lagevortrag - 10.00 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 207.2,
+   "rolle": "S5",
+   "titel": "Link zum Fotos senden für Interne zwecke",
+   "typ": "Google Drive",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 290.7,
+   "rolle": "S5",
+   "titel": "Information über den Sozial Media Weg -- via der Instagram Seite des BFKDO",
+   "typ": "Information",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 337.8,
+   "rolle": "S4",
+   "titel": "Notstromversorgung Falkert Hotel Heidi",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 339.1,
+   "rolle": "S5",
+   "titel": "Sozial Media Meldung",
+   "typ": "Meldung",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 360,
+   "rolle": "S4",
+   "titel": "Anforderungen KLFV",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 379.4,
+   "rolle": "S5",
+   "titel": "Presseaussendung Hochwasser",
+   "typ": "Für Printmedien",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 383.4,
+   "rolle": "S4",
+   "titel": "Sandsäcke füllen",
+   "typ": "Auftrag",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 386.5,
+   "rolle": "S5",
+   "titel": "Hochwasser Sozial Media",
+   "typ": "Nachricht",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 388.3,
+   "rolle": "S5",
+   "titel": "Hochwasser Warnung an TV, Printmedien, Sozial Media",
+   "typ": "Nachricht",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 397.8,
+   "rolle": "S4",
+   "titel": "BigPack",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 408,
+   "rolle": "S4",
+   "titel": "Großraumpumpen",
+   "typ": "Anforderung",
+   "endStatus": "In Bearbeitung"
+  },
+  {
+   "t": 526.6,
+   "rolle": "S5",
+   "titel": "3. Lagevortrag - 11.15 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 527.5,
+   "rolle": "S5",
+   "titel": "4. Lagevortrag - 14.15 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 528.3,
+   "rolle": "S5",
+   "titel": "5. Lagevortrag - 16.05 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 567.6,
+   "rolle": "S5",
+   "titel": "Pressebericht 20.11 08:20",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 603.8,
+   "rolle": "S4",
+   "titel": "Sprit Nachbestellen",
+   "typ": "",
+   "endStatus": "Neu"
+  },
+  {
+   "t": 617.9,
+   "rolle": "S5",
+   "titel": "Vorlage Pressebericht",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 658.7,
+   "rolle": "S5",
+   "titel": "Pressseaussendung St. Ulrich",
+   "typ": "",
+   "endStatus": "Erledigt"
+  },
+  {
+   "t": 690.1,
+   "rolle": "S5",
+   "titel": "6. Lagevortrag - 20.11.2026 - 8.15 Uhr",
+   "typ": "",
+   "endStatus": "Erledigt"
+  }
+ ]
+}

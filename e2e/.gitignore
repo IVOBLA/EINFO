@@ -3,3 +3,5 @@ node_modules/
 test-results/
 playwright-report/
 perf-report.json
+playwright-report-remote
+test-results-remote

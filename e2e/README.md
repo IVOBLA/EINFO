@@ -25,3 +25,33 @@ npx playwright test --grep @perf
 - Browser: systemweiter Chrome (`channel: chrome`), alternativ `E2E_CHROME_PATH=/usr/bin/chromium`.
 - Gegen laufende Instanz: `E2E_NO_SERVER=1 E2E_BASE_URL=http://host:4000` (Achtung: legt Testdaten/-benutzer an).
 - Performance-Budgets skalieren: `E2E_PERF_FACTOR=2`, Bestandsgröße `E2E_PERF_N=600`, Clients `E2E_PERF_CLIENTS=20`.
+
+## Windows (PowerShell)
+- Der Ordner `e2e/` muss **direkt im EINFO-Repo-Root** liegen (neben `client/` und `server/`), im Repo-Root einmal `npm install`, dann `cd e2e; npm install`.
+- Umgebungsvariablen setzen: `$env:E2E_PASS_S3="geheim"; npx playwright test` (Linux: `E2E_PASS_S3=geheim npx playwright test`).
+- Der Testserver braucht keine Administratorrechte (Dateien werden kopiert, nur `node_modules`/`dist` per Junction verlinkt).
+- Erster Lauf baut den Client nach `e2e/.build/dist` (dauert etwas); neu bauen mit `$env:E2E_REBUILD="1"`.
+
+## Remote-Testclient (Windows) gegen eine laufende Instanz
+Der Testclient braucht **nur den Ordner `e2e/`**, Node.js 20+ und Google Chrome (kein Repo-Root, kein Server-Build).
+
+1. `cd e2e; npm install`
+2. Ziel-URL steht in `config/credentials.json` (`remoteBaseUrl`, aktuell `http://einsatz.bfkdo-fe.at:4000/`) oder per `$env:E2E_BASE_URL="http://host:4000"`.
+3. Schreibschutz bewusst aufheben (die Tests legen Protokolle, Karten und Aufgaben an!): `$env:E2E_ALLOW_REMOTE_WRITE="1"`
+4. Zugangsdaten der Test-Benutzer anpassen, falls sie im Zielsystem anders heißen: `$env:E2E_USER_S1="..."; $env:E2E_PASS_S1="..."` oder eigene Datei `$env:E2E_CREDENTIALS_FILE="C:\\pfad\\creds.json"`.
+5. Starten: `npm run test:remote` (Prio 1 + Übersichten + Simulation, **ohne** Performance). Performance separat: `npm run test:remote:perf`.
+6. Bericht: `npx playwright show-report playwright-report-remote`.
+
+Verhalten gegen Fremdsysteme:
+- Standard `E2E_PROVISION=0`: es wird **nichts** am System verändert, vorab nur geprüft, ob sich alle Test-Benutzer anmelden können (sonst Fehlerliste).
+- `E2E_PROVISION=1`: fehlende Rollen/Benutzer werden angelegt (Master-Key `E2E_MASTER_KEY` + Admin nötig); bestehende Rollen werden **nicht** überschrieben.
+- Ohne `E2E_ALLOW_REMOTE_WRITE=1` bricht der Lauf gegen nicht-lokale Hosts sofort ab.
+- Selbstsigniertes HTTPS-Zertifikat: `$env:E2E_IGNORE_HTTPS="1"`.
+- Nur auf Test-/Übungssystemen laufen lassen: Die Testdaten (Protokolle mit E2E-Kennung, Karten, Aufgaben) bleiben im System, bis sie dort bereinigt werden.
+
+## Übungslauf ESAS v1.4 nachspielen (verkürzt, ein Worker je Stelle)
+`npm run test:testlauf` (lokaler Testserver) bzw. `npm run test:testlauf:remote` (Windows-Testclient gegen die Ziel-URL, mit `E2E_ALLOW_REMOTE_WRITE=1`).
+- **Datenbasis:** `fixtures/testlauf-v14.json` = echte Meldungen (124, Doppelerfassungen zusammengefasst), Aufgaben und Zeitverlauf des Übungslaufs 17.–20.11.2026. Texte auf 220 Zeichen gekürzt, Telefonnummern maskiert. Neu erzeugen: `node tools/build-testlauf-fixture.mjs <Ordner mit protocol.json + Aufg_*>`.
+- **Stellen:** nur die, die im Übungslauf aktiv gearbeitet haben: MS, Leiter Stab, S1–S5 (kein Admin, kein S6/LtStb-Stv). Jede Stelle ist ein eigener Playwright-Worker mit eigener Sitzung; sie spielen nur ihre eigenen Handlungen und stimmen sich nicht ab (Antworten warten, bis die Ursprungsmeldung auf dem Server steht).
+- **Ablauf:** Zeitverlauf des Originals gestaucht auf `E2E_SIM_DAUER_S` (Standard 45 s); Meldungen überwiegend per API, `E2E_SIM_UI_ANTEIL` (Standard 0.1, `1` = alle über die Oberfläche). Die Meldestelle arbeitet mit 3 parallelen Meldern. Laufzeit ca. 2 Minuten.
+- **Auswertung (`03c`):** jede Meldung genau einmal, alle Felder/Bezüge/Bestätigungen wie im Original, Aufgaben-Endstatus, Übersichten vollständig.

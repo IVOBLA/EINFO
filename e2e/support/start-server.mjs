@@ -3,8 +3,10 @@
 // Warum so aufwendig? server/loadEnv.mjs lädt server/dot.env mit override:true. Damit würde
 // dort stehendes DATA_DIR=./data jede von außen gesetzte Variable überschreiben und der Test
 // würde die ECHTEN Betriebsdaten (server/data) benutzen. Wir bauen deshalb ein temporäres
-// Server-Root aus Symlinks (ohne dot.env/.env/data) und starten server.js daraus.
-import { spawn, execFileSync } from "node:child_process";
+// Server-Root (ohne dot.env/.env/data) und starten server.js daraus.
+// Windows-tauglich: Dateien werden KOPIERT (Datei-Symlinks brauchen unter Windows Adminrechte),
+// nur node_modules/dist werden als Verzeichnis-Junction verlinkt (ohne Adminrechte möglich).
+import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,26 +16,37 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "..", "..");
 const SERVER = path.join(REPO, "server");
 const PORT = String(process.env.E2E_PORT || 4141);
+if (!fs.existsSync(path.join(REPO, "node_modules"))) {
+  console.error(`[e2e] ${path.join(REPO, "node_modules")} fehlt – bitte im Repo-Root einmal "npm install" ausführen (Client-Build und Server brauchen die Abhängigkeiten).`);
+  process.exit(1);
+}
+if (!fs.existsSync(path.join(SERVER, "server.js"))) {
+  console.error(`[e2e] ${SERVER}${path.sep}server.js nicht gefunden – der Ordner e2e/ muss direkt im EINFO-Repo-Root liegen (neben client/ und server/).`);
+  process.exit(1);
+}
+// Verzeichnis-Link, der unter Linux (symlink) und Windows (junction, ohne Adminrechte) funktioniert
+const linkDir = (target, linkPath) => fs.symlinkSync(target, linkPath, "junction");
 
 // 1) Client in einen EIGENEN Ordner bauen (server/dist bleibt unangetastet – Vite leert outDir!)
 const DIST = process.env.E2E_DIST_DIR ? path.resolve(process.env.E2E_DIST_DIR) : path.join(here, "..", ".build", "dist");
 if (!fs.existsSync(path.join(DIST, "index.html")) || process.env.E2E_REBUILD === "1") {
   console.log(`[e2e] Baue Client nach ${DIST} …`);
-  execFileSync("npx", ["vite", "build", "--outDir", DIST, "--emptyOutDir"], { cwd: path.join(REPO, "client"), stdio: "inherit" });
+  // execSync mit Kommandozeile: findet unter Windows automatisch npx.cmd (execFileSync("npx") scheitert dort mit ENOENT)
+  execSync(`npx vite build --outDir "${DIST}" --emptyOutDir`, { cwd: path.join(REPO, "client"), stdio: "inherit" });
 }
 
 // 2) Temporäres Server-Root
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "esas-e2e-"));
 const srv = path.join(root, "server");
 fs.mkdirSync(srv);
-fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "dir");
+linkDir(path.join(REPO, "node_modules"), path.join(root, "node_modules"));
 const SKIP = new Set(["dist", "data", "dot.env", "dot.env.local", ".env", ".ENV", "node_modules"]);
 for (const name of fs.readdirSync(SERVER)) {
   if (SKIP.has(name)) continue;
-  fs.symlinkSync(path.join(SERVER, name), path.join(srv, name));
+  fs.cpSync(path.join(SERVER, name), path.join(srv, name), { recursive: true });
 }
-fs.symlinkSync(DIST, path.join(srv, "dist"), "dir");
-if (fs.existsSync(path.join(SERVER, "node_modules"))) fs.symlinkSync(path.join(SERVER, "node_modules"), path.join(srv, "node_modules"), "dir");
+linkDir(DIST, path.join(srv, "dist"));
+if (fs.existsSync(path.join(SERVER, "node_modules"))) linkDir(path.join(SERVER, "node_modules"), path.join(srv, "node_modules"));
 
 // 3) Frischer Datenordner: Konfiguration + Initialzustand, aber KEINE Benutzer/Master
 const data = process.env.E2E_DATA_DIR ? path.resolve(process.env.E2E_DATA_DIR) : path.join(root, "data");
@@ -59,9 +72,10 @@ const env = {
   CHATBOT_AUTOSTART: "0",
   PUPPETEER_SKIP_DOWNLOAD: "1",
 };
-const child = spawn(process.execPath, ["--preserve-symlinks", "--preserve-symlinks-main", path.join(srv, "server.js")], {
+const child = spawn(process.execPath, [path.join(srv, "server.js")], {
   cwd: srv, env, stdio: "inherit",
 });
 const stop = () => { try { child.kill("SIGTERM"); } catch {} setTimeout(() => { try { fs.rmSync(root, { recursive: true, force: true }); } catch {} process.exit(0); }, 500); };
+if (process.platform === "win32") process.on("SIGBREAK", stop);
 process.on("SIGTERM", stop); process.on("SIGINT", stop);
 child.on("exit", (c) => process.exit(c ?? 0));
