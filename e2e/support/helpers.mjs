@@ -176,11 +176,32 @@ export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   await page.goto("/aufgaben");
   await page.getByTitle("Aufgabe anlegen").click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Anlegen", exact: true }) });
-  await form.locator("label", { hasText: "Titel" }).locator("input").fill(title);
-  if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
-  if (desc) await form.locator("textarea").fill(desc);
+  // Der Dialog setzt sich zurück, wenn die Konfiguration (/api/aufgaben/config) erst nach dem Tippen eintrifft (behoben im Client,
+  // aber ältere Stände auf dem Zielsystem tun es noch) → Eingaben prüfen und notfalls erneut eintragen, sonst blockiert „Pflichtfeld" das Anlegen
+  const titelFeld = form.locator("label", { hasText: "Titel" }).locator("input");
+  const fuelleDialog = async () => {
+    await titelFeld.fill(title);
+    if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
+    if (desc) await form.locator("textarea").fill(desc);
+  };
+  for (let versuch = 1; versuch <= 4; versuch += 1) {
+    await fuelleDialog();
+    await sleep(300);
+    if ((await titelFeld.inputValue()) === title) break;
+  }
+  // Antwort des Servers mitlesen: Der Dialog schließt sofort, scheitert das Anlegen, bleibt nur ein Fehlerbanner und die Karte fehlt.
+  // Ohne Status wäre die Fehlermeldung des Tests nur „Karte nicht gefunden" (Ursache unklar).
+  const post = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/aufgaben", { timeout: 45_000 }).catch(() => null);
   await form.getByRole("button", { name: "Anlegen", exact: true }).click();
-  await expect(aufgabenKarte(page, title)).toBeVisible({ timeout: 45_000 });
+  const res = await post;
+  if (!res) throw new Error(`Aufgabe „${title}" anlegen: keine Antwort des Servers innerhalb von 45 s (POST /api/aufgaben)`);
+  if (!res.ok()) throw new Error(`Aufgabe „${title}" anlegen: Server antwortete HTTP ${res.status()} ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  // Angelegt → die Karte muss im Board erscheinen; wie ein Anwender notfalls einmal „Aktualisieren"
+  const sichtbar = await expect(aufgabenKarte(page, title)).toBeVisible({ timeout: 20_000 }).then(() => true, () => false);
+  if (!sichtbar) {
+    await page.getByRole("button", { name: "Aktualisieren", exact: true }).click({ timeout: 5_000 }).catch(() => {});
+    await expect(aufgabenKarte(page, title), `Aufgabe „${title}" wurde vom Server angenommen (HTTP ${res.status()}), erscheint aber nicht im Board`).toBeVisible({ timeout: 25_000 });
+  }
 }
 
 /** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
@@ -194,6 +215,37 @@ export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = (
     await expect.poll(() => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id"), { timeout: 45_000 }).not.toBe(aktuell);
   }
   return bisStatus;
+}
+
+/**
+ * Meldestelle schließt eine Meldung ab – wie im Betrieb der Knopf „Erledigt" (speichern + abschließen + drucken, setzt DuMeBest).
+ * Verlangt der Server die Bestätigung „durch LtStb manuell abgezeichnet" (ausgehend an Externe), wird sie mit „Ok" bestätigt.
+ * Ist die Meldung gerade gesperrt (z. B. LtStb bestätigt sie), wird nach kurzer Pause erneut versucht.
+ */
+export async function erledigeProtokollUI(page, nr, { versuche = 10 } = {}) {
+  const api = page.context().request;
+  const erledigt = async () => (await listProtocols(api)).find((x) => x.nr === nr)?.DuMeBest === true;
+  for (let i = 0; i < versuche; i += 1) {
+    if (await erledigt()) return { ok: true };
+    await page.goto("/#/protokoll"); // Maske verlassen → Sperre freigeben
+    await page.goto(`/#/protokoll/edit/${nr}`);
+    const knopf = page.getByRole("button", { name: "Erledigt", exact: true });
+    const frei = await expect(knopf).toBeEnabled({ timeout: 8_000 }).then(() => true, () => false);
+    if (frei) {
+      await knopf.click({ timeout: 15_000 }).catch(() => {});
+      const ok = page.getByRole("button", { name: "Ok", exact: true });
+      if (await ok.isVisible({ timeout: 2_500 }).catch(() => false)) await ok.click().catch(() => {});
+      const fertig = await expect.poll(erledigt, { timeout: 20_000 }).toBe(true).then(() => true, () => false);
+      if (fertig) {
+        // Nach dem Abschließen druckt die Maske und wechselt DANACH selbst zur Übersicht → abwarten, sonst reißt sie die nächste Maske weg
+        await expect(page).toHaveURL(/#\/protokoll\/?$/, { timeout: 30_000 }).catch(() => {});
+        await page.goto("/#/protokoll");
+        return { ok: true };
+      }
+    }
+    await sleep(1500);
+  }
+  return { ok: false, text: `Meldung ${nr} blieb offen (gesperrt/nicht abschließbar)` };
 }
 
 /** Meldung „aus Aufgabe erstellen" (Weg für Rollen ohne Protokoll-Schreibrecht, wie im Übungslauf S4/S5). */

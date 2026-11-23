@@ -27,6 +27,8 @@ const zahl = (name, standard) => (Number(process.env[name]) > 0 ? Number(process
 export const EINGABE_S = zahl("E2E_SIM_EINGABE_S", 20);
 /** Aufgabe anlegen und Status weiterschalten: wenige Klicks, deutlich kürzer als eine Meldung (höchstens EINGABE_S). */
 export const AUFGABE_S = Math.min(zahl("E2E_SIM_AUFGABE_S", 8), EINGABE_S);
+/** Meldestelle schließt eine Meldung mit „Erledigt" ab (speichern + abschließen + drucken): wenige Sekunden; im echten Lauf rund 8 s nach dem Anlegen. */
+export const ERLEDIGT_S = Math.min(zahl("E2E_SIM_ERLEDIGT_S", 4), EINGABE_S);
 /** LtStb-Bestätigung einer Meldung: ein Klick (höchstens EINGABE_S). */
 export const BESTAETIGUNG_S = Math.min(zahl("E2E_SIM_BESTAETIGUNG_S", 5), EINGABE_S);
 
@@ -40,7 +42,8 @@ function handlungenJePerson() {
   const personen = [];
   for (const stelle of stellen) {
     const anzahl = personenVon(stelle);
-    const meldungen = FX.protokolle.filter((e) => e.von === stelle).map((e) => ({ t: e.t, dauer: EINGABE_S }));
+    // Die Meldestelle schließt jede Meldung zusätzlich mit „Erledigt" ab (im echten Lauf 132 von 132)
+    const meldungen = FX.protokolle.filter((e) => e.von === stelle).map((e) => ({ t: e.t, dauer: EINGABE_S + (stelle === "MS" ? ERLEDIGT_S : 0) }));
     const weitere = [
       ...FX.aufgaben.filter((a) => a.rolle === stelle).map((a) => ({ t: a.t, dauer: AUFGABE_S })),
       ...(stelle === "LTSTB" ? FX.protokolle.filter((e) => e.bestaetigt).map((e) => ({ t: e.t + 1.5, dauer: BESTAETIGUNG_S })) : []),
