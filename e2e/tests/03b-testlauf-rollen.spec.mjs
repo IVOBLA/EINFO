@@ -46,6 +46,8 @@ for (const person of PERSONEN_LISTE) {
     // (nicht zur einzelnen Person) → nur die erste Person der Stelle bearbeitet sie
     const erste = person.nr === 1;
     FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t, run: () => legeMeldungAn(e) }));
+    // Erledigt der Meldestelle: nach dem Anlegen, bei LtStb-Bestätigung (t + 1,5) erst danach
+    if (key === "MS") FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t + (e.bestaetigt ? 3 : 0.2), run: () => erledige(e) }));
     if (erste) FX.aufgaben.forEach((a, i) => { if (a.rolle === key) events.push({ t: a.t, run: () => bearbeiteEigeneAufgabe(i, a) }); });
     if (erste && key === "LTSTB") FX.protokolle.filter((e) => e.bestaetigt).forEach((e) => events.push({ t: e.t + 1.5, run: () => bestaetige(e) }));
     events.sort((a, b) => a.t - b.t);
@@ -82,10 +84,17 @@ for (const person of PERSONEN_LISTE) {
       });
       zeit.meldungen += Date.now() - t0; zeit.meldungenN += 1;
       expect(res.ok, `${name}: Meldung ${e.n} → ${res.status} ${JSON.stringify(res).slice(0, 300)}`).toBe(true);
-      if (key === "MS") { // wie im Übungslauf: die Meldestelle schließt jede Meldung mit „Erledigt" ab (DuMeBest, Druck)
-        const done = await mitSeite((pg) => erledigeProtokollUI(pg, res.nr));
-        expect(done.ok, `${name}: Erledigt Meldung ${e.n} (Nr ${res.nr}): ${done.text ?? ""}`).toBe(true);
+    }
+
+    // Wie im Übungslauf schließt die Meldestelle jede Meldung mit „Erledigt" ab (DuMeBest, Druck) – als eigene Handlung NACH dem Anlegen.
+    // Meldungen, die der LtStb bestätigt, werden erst erledigt, wenn die Bestätigung vorliegt (erledigte Meldungen sind schreibgeschützt).
+    async function erledige(e) {
+      const x = await waitFor(async () => (await laufEintraege(s.api)).map.get(e.n), { what: `Meldung ${e.n} zum Erledigen` });
+      if (e.bestaetigt) {
+        await waitFor(async () => (await laufEintraege(s.api)).map.get(e.n)?.otherRecipientConfirmation?.confirmed === true, { what: `LtStb-Bestätigung der Meldung ${e.n} vor „Erledigt"` });
       }
+      const done = await mitSeite((pg) => erledigeProtokollUI(pg, x.nr));
+      expect(done.ok, `${name}: Erledigt Meldung ${e.n} (Nr ${x.nr}): ${done.text ?? ""}`).toBe(true);
     }
 
     async function bestaetige(e) {
