@@ -4,20 +4,25 @@
 // /api/admin/speech  – Admin: Konfiguration (pro Rolle), Dienststatus, Neustart
 
 import express from "express";
+import crypto from "crypto";
+import fs from "fs";
+import multer from "multer";
 import { User_requireAdmin, User_hasRole } from "../User_auth.mjs";
+import { isAllowedAudioName } from "../audioFileService.js";
 import { speechAccessForUser } from "../utils/speechConfig.js";
 import { parseWav16kMono } from "../utils/wav.js";
 
 const MAX_BODY = "12mb"; // 300 s * 32 KB/s ≈ 9,6 MB
 
-export function createSpeechRoutes({ service, hasRole = User_hasRole }) {
+export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
   const router = express.Router();
   const busyUsers = new Set(); // je Benutzer nur eine Transkription gleichzeitig
 
-  router.get("/config", (req, res) => {
+  router.get("/config", async (req, res) => {
     const cfg = service.getConfig();
     const access = speechAccessForUser(cfg, req.user, hasRole);
     const st = service.getStatus();
+    const filesOk = !!files && access.files && cfg.whisper.enabled && (await files.ffmpegAvailable());
     res.set("Cache-Control", "no-store");
     res.json({
       ok: true,
@@ -28,6 +33,10 @@ export function createSpeechRoutes({ service, hasRole = User_hasRole }) {
       whisperReady: st.status === "running",
       preferred: cfg.preferred,
       maxSeconds: cfg.whisper.maxSeconds,
+      files: filesOk,
+      filesReady: filesOk && st.status === "running",
+      filesMaxMB: cfg.files.maxMB,
+      filesMaxMinutes: cfg.files.maxMinutes,
     });
   });
 
@@ -62,6 +71,56 @@ export function createSpeechRoutes({ service, hasRole = User_hasRole }) {
     }
   );
 
+  // ---- Audiodateien -> Text (Hintergrundauftrag) ----
+  if (files) {
+    const uidOf = (req) => String(req.user?.id ?? req.user?.username ?? "anon");
+
+    router.post("/files", async (req, res) => {
+      const cfg = service.getConfig();
+      const access = speechAccessForUser(cfg, req.user, hasRole);
+      if (!access.files || !cfg.whisper.enabled) return res.status(403).json({ ok: false, error: "Audiodateien sind für Ihre Rolle nicht freigegeben" });
+      if (service.getStatus().status !== "running") return res.status(503).json({ ok: false, error: "Whisper-Dienst läuft nicht" });
+      if (!(await files.ffmpegAvailable())) return res.status(503).json({ ok: false, error: "ffmpeg ist auf dem Server nicht installiert" });
+
+      const upload = multer({
+        storage: multer.diskStorage({
+          destination: (_r, _f, cb) => cb(null, files.workDir()),
+          filename: (_r, _f, cb) => cb(null, crypto.randomBytes(16).toString("hex")), // Dateiname des Benutzers nie verwenden
+        }),
+        limits: { fileSize: cfg.files.maxMB * 1024 * 1024, files: 1 },
+        fileFilter: (_r, file, cb) => (isAllowedAudioName(file.originalname) ? cb(null, true) : cb(Object.assign(new Error("Dateityp nicht erlaubt"), { status: 415 }))),
+      }).single("file");
+
+      upload(req, res, (err) => {
+        if (err) {
+          const status = err.code === "LIMIT_FILE_SIZE" ? 413 : err.status || 400;
+          const msg = status === 413 ? `Datei zu groß (max. ${cfg.files.maxMB} MB)` : status === 415 ? "Dateityp nicht erlaubt (erlaubt: wav, mp3, m4a, ogg, opus, flac, aac, amr, 3gp, mp4, webm)" : "Upload fehlgeschlagen";
+          return res.status(status).json({ ok: false, error: msg });
+        }
+        if (!req.file) return res.status(400).json({ ok: false, error: "Keine Datei übermittelt (Feld „file“)" });
+        try {
+          const job = files.submit({ userId: uidOf(req), tmpPath: req.file.path, name: req.file.originalname });
+          res.status(202).json({ ok: true, job });
+        } catch (e) {
+          fs.promises.rm(req.file.path, { force: true }).catch(() => {});
+          const status = Number.isInteger(e?.status) ? e.status : e?.code === "QUEUE_FULL" ? 429 : 500;
+          res.status(status).json({ ok: false, error: e?.code === "QUEUE_FULL" ? "Zu viele Audiodateien in Bearbeitung – bitte später versuchen" : e?.message || "Fehler" });
+        }
+      });
+    });
+
+    router.get("/files/:id", (req, res) => {
+      const job = files.get(req.params.id, uidOf(req));
+      if (!job) return res.status(404).json({ ok: false, error: "Auftrag nicht gefunden" });
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, job });
+    });
+
+    router.delete("/files/:id", (req, res) => {
+      res.json({ ok: files.remove(req.params.id, uidOf(req)) });
+    });
+  }
+
   // Fehler von express.raw (zu groß o. Ä.) als JSON statt HTML
   router.use((err, _req, res, _next) => {
     const status = err?.status === 413 ? 413 : 400;
@@ -71,27 +130,30 @@ export function createSpeechRoutes({ service, hasRole = User_hasRole }) {
   return router;
 }
 
-export function createAdminSpeechRoutes({ service }) {
+export function createAdminSpeechRoutes({ service, files }) {
   const router = express.Router();
   router.use(User_requireAdmin);
   router.use(express.json({ limit: "100kb" }));
 
-  const state = () => ({ ok: true, config: service.getConfig(), status: service.getStatus() });
+  const state = async () => ({
+    ok: true, config: service.getConfig(),
+    status: { ...service.getStatus(), ffmpeg: files ? await files.ffmpegAvailable() : false },
+  });
 
-  router.get("/", (_req, res) => { res.set("Cache-Control", "no-store"); res.json(state()); });
+  router.get("/", async (_req, res) => { res.set("Cache-Control", "no-store"); res.json(await state()); });
 
   router.put("/config", async (req, res) => {
     try {
       const { startError } = await service.applyConfig(req.body);
-      res.json({ ...state(), startError });
+      res.json({ ...(await state()), startError });
     } catch (e) {
       res.status(500).json({ ok: false, error: e?.message || "Speichern fehlgeschlagen" });
     }
   });
 
   router.post("/restart", async (_req, res) => {
-    try { await service.restart(); res.json(state()); }
-    catch (e) { res.status(Number.isInteger(e?.status) ? e.status : 500).json({ ok: false, error: e?.message || "Neustart fehlgeschlagen", ...state() }); }
+    try { await service.restart(); res.json(await state()); }
+    catch (e) { res.status(Number.isInteger(e?.status) ? e.status : 500).json({ ...(await state()), ok: false, error: e?.message || "Neustart fehlgeschlagen" }); }
   });
 
   return router;

@@ -162,7 +162,7 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
     if (config.whisper.enabled) await start();
   }
 
-  async function transcribe(wav, { signal } = {}) {
+  async function transcribe(wav, { signal, low = false } = {}) {
     if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
     return queue.push(async () => {
       if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
@@ -183,7 +183,7 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
       if (!data || typeof data.text !== "string") throw fail(502, "Unerwartete Antwort des Whisper-Dienstes");
       // Phantomtexte bei Stille ("Danke.", "[MUSIK]" …) verwerfen
       return cleanWhisperText(data.text);
-    });
+    }, { low });
   }
 
   function getStatus() {

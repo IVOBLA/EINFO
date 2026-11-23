@@ -7,7 +7,7 @@
 #   sudo bash script/install_whisper.sh --nur-modell medium     # nur ein weiteres Modell laden
 #
 # Was passiert:
-#   - Build-Werkzeuge (cmake, g++, git) installieren
+#   - Build-Werkzeuge (cmake, g++, git) und ffmpeg (für Audiodateien) installieren
 #   - whisper.cpp nach <dir> klonen und das Programm `whisper-server` bauen (nur CPU)
 #   - Sprachmodell (ggml) laden
 #   Der Dienst selbst wird vom EINFO-Server gestartet/gestoppt:
@@ -55,7 +55,7 @@ as_app() { sudo -u "$APP_USER" -H bash -c "$*"; }
 if ! $ONLY_MODEL; then
   info "Build-Werkzeuge installieren ..."
   apt-get update -q
-  apt-get install -y -q build-essential cmake git curl ca-certificates
+  apt-get install -y -q build-essential cmake git curl ca-certificates ffmpeg
 
   if [[ ! -d "$WHISPER_DIR/.git" ]]; then
     info "whisper.cpp klonen nach $WHISPER_DIR ..."
