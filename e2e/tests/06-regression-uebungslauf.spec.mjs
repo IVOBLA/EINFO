@@ -5,7 +5,7 @@
 // Eingaben nur über die Oberfläche; die API dient ausschließlich zum Lesen/Prüfen. EINZIGE Ausnahme: das Befüllen
 // des Datenbestands für Test B (seedProtocols, ~130 Einträge à ~5 KB wie im echten Lauf: ≈ 700 KB Antwort).
 import { test, expect } from "@playwright/test";
-import { asRole, listProtocols, createProtocolUI, fuelleUndSpeichereProtokoll, neueAufgabeUI, aufgabenKarte, seedProtocols, sleep, uniq } from "../support/helpers.mjs";
+import { asRole, nowParts, listProtocols, createProtocolUI, fuelleUndSpeichereProtokoll, neueAufgabeUI, aufgabenKarte, seedProtocols, sleep, uniq } from "../support/helpers.mjs";
 
 const anzahl = (items, text) => items.filter((x) => String(x.information ?? "").includes(text)).length;
 
@@ -16,20 +16,27 @@ test.describe("Regression Übungslauf @prio1", () => {
       const text = uniq("Regr-A1");
       await ms.page.goto("/#/protokoll/neu");
       await expect(ms.page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled({ timeout: 30_000 });
-      // Formular füllen, aber nicht speichern: wir lösen das Speichern selbst mehrfach aus
+      // Formular vollständig füllen, aber NICHT speichern – erst dann alle Speicher-Auslöser gleichzeitig feuern
       const speichern = ms.page.getByRole("button", { name: "Speichern", exact: true });
+      const { datum, zeit } = nowParts();
+      await ms.page.locator('input[name="datum"]').fill(datum);
+      await ms.page.locator('input[name="zeit"]').fill(zeit);
+      await ms.page.locator('input[name="infoTyp"][value="Information"]').check();
+      await ms.page.locator('input[name="anvonName"]').fill("Regr Absender");
+      await ms.page.locator('input[name="kanalNr"]').fill("bot");
+      await ms.page.locator('input[name="richtung"][value="ein"]').check();
+      await ms.page.locator('textarea[name="information"]').fill(text);
+      await ms.page.locator('input[name="ergehtAn"][value="S2"]').check();
+      await expect(ms.page.locator('textarea[name="information"]')).toHaveValue(text); // Eingaben stehen
       const posts = [];
       ms.page.on("request", (r) => { if (r.url().endsWith("/api/protocol") && r.method() === "POST") posts.push(Date.now()); });
-      // fuelleUndSpeichereProtokoll klickt selbst einmal; zusätzlich feuern wir parallel Tastenkürzel
-      const ersteSpeicherung = fuelleUndSpeichereProtokoll(ms.page, { information: text });
-      await sleep(0);
       await Promise.allSettled([
+        speichern.dblclick({ timeout: 2_000 }),
         ms.page.keyboard.press("Control+S"),
         ms.page.keyboard.press("Control+Enter"),
-        speichern.dblclick({ timeout: 2_000 }),
       ]);
-      await ersteSpeicherung.catch(() => {});
-      await sleep(2_000);
+      await expect.poll(() => posts.length, { timeout: 15_000, message: "mindestens ein POST muss abgesetzt werden" }).toBeGreaterThan(0);
+      await sleep(3_000);
       const items = await listProtocols(ms.api);
       expect(anzahl(items, text), "Mehrfach-Auslösen darf nur einen Eintrag erzeugen").toBe(1);
       expect(ms.problems.filter((p) => !/Doppelerfassung|gleichlautende/i.test(p)), ms.problems.join("\n")).toEqual([]);
