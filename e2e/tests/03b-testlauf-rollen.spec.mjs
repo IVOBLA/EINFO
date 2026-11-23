@@ -5,7 +5,7 @@
 // Die Stellen sprechen sich nicht ab: Wer auf eine Meldung antwortet (Feld „zu"), wartet, bis sie auf dem Server steht.
 // Start:  npm run test:testlauf   (Auswertung danach in tests/03c)
 import { test, expect } from "@playwright/test";
-import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
+import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, listAufgaben, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { PERSONEN_LISTE } from "../support/testlauf-config.mjs";
 import { WARTE_ALLE_MS, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
 import { FX, RUN, START, MS_PRO_MIN, MS_FENSTER, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, mark, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
@@ -121,7 +121,7 @@ for (const person of PERSONEN_LISTE) {
         const { map } = await laufEintraege(s.api);
         if (map.size >= N) erwartet = erwarteteAutoAufgaben(map, key); // erst bekannt, wenn alle Meldungen da sind
         const marker = new Map([...map.entries()].map(([n, x]) => [x.nr, n]));
-        const items = (await (await s.api.get(`/api/aufgaben?role=${key}`)).json()).items
+        const items = (await listAufgaben(s.api, key))
           .filter((t) => t.meta?.source === "protokoll" && marker.has(t.meta?.protoNr));
         for (const t of items) {
           if (gesehen.has(t.id)) continue;
