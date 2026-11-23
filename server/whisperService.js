@@ -11,11 +11,10 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { DEFAULT_SPEECH_CONFIG, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
+import { DEFAULT_SPEECH_CONFIG, inferenceTimeoutMs, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
 import { JobQueue } from "./utils/jobQueue.js";
 
 const READY_TIMEOUT_MS = 90_000;   // Modell laden kann dauern
-const REQUEST_TIMEOUT_MS = 120_000;
 const MAX_RESTARTS = 3;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -173,9 +172,10 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
       form.append("temperature", "0.0");
       form.append("language", w.language);
       if (w.prompt) form.append("prompt", w.prompt);
+      const timeout = AbortSignal.timeout(inferenceTimeoutMs(w.maxSeconds));
       const res = await fetchFn(`${baseUrl()}/inference`, {
         method: "POST", body: form,
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (!res.ok) throw fail(502, `Whisper-Dienst antwortete mit ${res.status}`);
       const data = await res.json().catch(() => null);

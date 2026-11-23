@@ -15,3 +15,12 @@ test("Clipping und Wertebereich", () => {
   assert.equal(b.readInt16LE(46), -32768);
   assert.equal(b.readInt16LE(48), 0);
 });
+
+import { splitPcm } from "../../client/src/utils/wavEncoder.js";
+test("splitPcm teilt in Stücke <= 24 s ohne Verlust", () => {
+  const pcm = new Float32Array(16000 * 60);
+  const parts = splitPcm(pcm, 24);
+  assert.deepEqual(parts.map((p) => p.length / 16000), [24, 24, 12]);
+  assert.equal(parts.reduce((n, p) => n + p.length, 0), pcm.length);
+  assert.equal(splitPcm(new Float32Array(0)).length, 0);
+});

@@ -7,14 +7,7 @@
 import express from "express";
 import fsPromises from "fs/promises";
 import path from "path";
-import { fileURLToPath } from "url";
 import { User_requireAdmin } from "../User_auth.mjs";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const router = express.Router();
-const THESAURUS_FILE = path.resolve(__dirname, "../data/conf/thesaurus.json");
 
 const MAX_ENTRIES = 2000;
 const MAX_KURZ = 40;
@@ -59,6 +52,10 @@ function sanitizeEntries(input) {
   return out;
 }
 
+export default function createThesaurusRouter({ confDir }) {
+const router = express.Router();
+const THESAURUS_FILE = path.join(confDir, "thesaurus.json");
+
 async function loadOrDefault() {
   try {
     const raw = await fsPromises.readFile(THESAURUS_FILE, "utf8");
@@ -96,4 +93,5 @@ router.put("/", User_requireAdmin, async (req, res) => {
   }
 });
 
-export default router;
+return router;
+}

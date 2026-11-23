@@ -8,7 +8,7 @@
 // Bei Fehlern des bevorzugten Weges wird, falls freigegeben, automatisch der andere versucht.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { blobToWav16k } from "../utils/wavEncoder.js";
+import { blobToPcm16k, encodeWav, splitPcm } from "../utils/wavEncoder.js";
 
 const CONFIG_TTL_MS = 15000;
 let cfgCache = { at: 0, value: null, inflight: null };
@@ -41,6 +41,29 @@ const ERRORS = {
   "audio-capture": "Kein Mikrofon gefunden.",
   network: "Spracherkennung im Browser nicht erreichbar.",
 };
+
+async function postWav(pcm) {
+  const res = await fetch("/api/speech/transcribe", {
+    method: "POST", credentials: "include", headers: { "Content-Type": "audio/wav" }, body: new Blob([encodeWav(pcm)], { type: "audio/wav" }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+// Eine Aufnahme transkribieren. Weist ein Proxy den Upload als zu groß ab (nginx-Standard 1 MB ≈ 30 s),
+// wird die Aufnahme in Teile von ca. 24 s geschickt und der Text zusammengesetzt.
+async function transcribePcm(pcm) {
+  const first = await postWav(pcm);
+  if (first.res.ok && first.data.ok) return first.data.text || "";
+  if (first.res.status !== 413 || pcm.length <= 24 * 16000) throw new Error(first.data.error || `Fehler ${first.res.status}`);
+  const parts = [];
+  for (const piece of splitPcm(pcm, 24)) {
+    const { res, data } = await postWav(piece);
+    if (!res.ok || !data.ok) throw new Error(data.error || `Fehler ${res.status}`);
+    if (data.text) parts.push(data.text);
+  }
+  return parts.join(" ");
+}
 
 export default function useSpeechInput({ onText, onInterim } = {}) {
   const [cfg, setCfg] = useState(null);
@@ -88,9 +111,12 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     rec.lang = cfg.lang || "de-DE";
     rec.continuous = true;
     rec.interimResults = true;
-    if ("processLocally" in rec) rec.processLocally = true; // Audio bleibt im Browser
+    // Lokal erzwingen, wenn der Admin es verlangt (Standard: Audio bleibt im Browser).
+    // Ist die Cloud-Erkennung ausdrücklich erlaubt, entscheidet der Browser selbst (kein Zwang, kein Paket-Check).
+    const forceLocal = cfg.browserRequireLocal !== false;
+    if (forceLocal && "processLocally" in rec) rec.processLocally = true;
     // Sprachpaket für lokale Erkennung ggf. einmalig nachladen (Chrome/Edge)
-    if ("processLocally" in rec && typeof Ctor.available === "function") {
+    if (forceLocal && "processLocally" in rec && typeof Ctor.available === "function") {
       try {
         const opts = { langs: [rec.lang], processLocally: true };
         const st = await Ctor.available(opts);
@@ -140,11 +166,9 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
       if (stoppedByUser.current === "cancel" || blob.size < 2000) { setState("idle"); return; }
       setState("processing");
       try {
-        const wav = await blobToWav16k(blob);
-        const res = await fetch("/api/speech/transcribe", { method: "POST", credentials: "include", headers: { "Content-Type": "audio/wav" }, body: wav });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || `Fehler ${res.status}`);
-        if (data.text) cbRef.current.onText?.(data.text);
+        const pcm = await blobToPcm16k(blob);
+        const text = await transcribePcm(pcm);
+        if (text) cbRef.current.onText?.(text);
       } catch (e) {
         setError(`Whisper: ${e.message}`);
       } finally {

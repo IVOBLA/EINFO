@@ -4756,8 +4756,8 @@ import uiThemeRouter from "./routes/ui_theme.js";
 app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
 
 // Thesaurus / Textbausteine fuer Texteingaben
-import thesaurusRouter from "./routes/thesaurus.js";
-app.use("/api/thesaurus", User_requireAuth, thesaurusRouter);
+import createThesaurusRouter from "./routes/thesaurus.js";
+app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: path.join(DATA_DIR, "conf") }));
 
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeSpeechConfig, speechAccessForUser, whisperNeedsRestart, DEFAULT_SPEECH_CONFIG } from "../utils/speechConfig.js";
+import { sanitizeSpeechConfig, speechAccessForUser, whisperNeedsRestart, inferenceTimeoutMs, DEFAULT_SPEECH_CONFIG } from "../utils/speechConfig.js";
 import { JobQueue } from "../utils/jobQueue.js";
 import { parseWav16kMono } from "../utils/wav.js";
 
@@ -85,4 +85,10 @@ test("WAV-Prüfung", () => {
   assert.equal(parseWav16kMono(wav(1, { ch: 2 })).ok, false);
   assert.equal(parseWav16kMono(Buffer.from("nope")).ok, false);
   assert.equal(parseWav16kMono(Buffer.alloc(100)).ok, false);
+});
+
+test("Inferenz-Zeitlimit wächst mit der erlaubten Aufnahmedauer", () => {
+  assert.equal(inferenceTimeoutMs(5), 120_000);
+  assert.equal(inferenceTimeoutMs(120), 300_000);
+  assert.equal(inferenceTimeoutMs(300), 660_000);
 });

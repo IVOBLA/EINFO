@@ -375,6 +375,11 @@ sie im Feld „Fachbegriffe“ eingetragen sind.
 
 * Das Mikrofon funktioniert nur über **HTTPS** (oder `localhost`). Bei Zugriff per `http://<ip>:4040` blockiert
   der Browser die Aufnahme – dafür die Domain mit Zertifikat verwenden (siehe 3.2).
+* Über nginx begrenzt `client_max_body_size` die Aufnahmelänge (Standard 1 MB ≈ 30 s). Neue Installationen setzen
+  12 MB. Bei bestehender nginx-Konfiguration `client_max_body_size 12m;` im `server`-Block von
+  `/etc/nginx/sites-enabled/einsatz.conf` ergänzen (`sudo nginx -t && sudo nginx -s reload`) oder
+  `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` erneut ausführen. Ohne Anpassung sendet der Browser
+  längere Aufnahmen automatisch in Teilen (ca. 24 s) – das funktioniert, kann aber mitten in Wörtern trennen.
 * Whisper läuft als Kindprozess des Servers (`whisper-server`, nur auf `127.0.0.1`, Standard-Port 8178). Der Pfad
   ist `~/whisper.cpp` des Dienstbenutzers; abweichend per `WHISPER_DIR` (Verzeichnis) oder `WHISPER_BIN` in `server/.env`.
 * Läuft eine KI-Analyse oder Simulation, dauert die Erkennung länger (beides nutzt die CPU).

@@ -80,6 +80,11 @@ export function speechAccessForUser(config, user, hasRole) {
   return out;
 }
 
+/** Zeitlimit für eine Transkription: 2x Echtzeit + 60 s Reserve (CPU, große Modelle, parallele KI), mind. 2 min */
+export function inferenceTimeoutMs(maxSeconds) {
+  return Math.max(120_000, Math.round(maxSeconds) * 2000 + 60_000);
+}
+
 /** Änderungen, die einen Neustart des laufenden Whisper-Prozesses erfordern */
 export function whisperNeedsRestart(prev, next) {
   return ["model", "threads", "port", "language"].some((k) => prev.whisper[k] !== next.whisper[k]);

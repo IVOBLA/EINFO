@@ -24,8 +24,8 @@ export function encodeWav(samples, sampleRate = WHISPER_SAMPLE_RATE) {
   return new Uint8Array(buf);
 }
 
-/** Aufnahme-Blob -> WAV-Blob (16 kHz mono) */
-export async function blobToWav16k(blob) {
+/** Aufnahme-Blob -> Float32-PCM (16 kHz, mono) */
+export async function blobToPcm16k(blob) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();
   let decoded;
@@ -41,5 +41,18 @@ export async function blobToWav16k(blob) {
   src.connect(off.destination);
   src.start();
   const rendered = await off.startRendering();
-  return new Blob([encodeWav(rendered.getChannelData(0))], { type: "audio/wav" });
+  return rendered.getChannelData(0);
+}
+
+/** Aufnahme-Blob -> WAV-Blob (16 kHz mono) */
+export async function blobToWav16k(blob) {
+  return new Blob([encodeWav(await blobToPcm16k(blob))], { type: "audio/wav" });
+}
+
+/** PCM in Teile von höchstens `seconds` Sekunden teilen (Rückfall bei kleinem Upload-Limit des Proxys) */
+export function splitPcm(pcm, seconds = 24, sampleRate = WHISPER_SAMPLE_RATE) {
+  const size = Math.max(1, Math.floor(seconds * sampleRate));
+  const out = [];
+  for (let i = 0; i < pcm.length; i += size) out.push(pcm.subarray(i, Math.min(pcm.length, i + size)));
+  return out;
 }
