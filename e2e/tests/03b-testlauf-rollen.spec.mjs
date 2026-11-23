@@ -5,7 +5,7 @@
 // Die Stellen sprechen sich nicht ab: Wer auf eine Meldung antwortet (Feld „zu"), wartet, bis sie auf dem Server steht.
 // Start:  npm run test:testlauf   (Auswertung danach in tests/03c)
 import { test, expect } from "@playwright/test";
-import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, listAufgaben, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
+import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, listAufgaben, beobachteProtokollIntegritaet, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { PERSONEN_LISTE } from "../support/testlauf-config.mjs";
 import { WARTE_ALLE_MS, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
 import { FX, RUN, START, MS_PRO_MIN, MS_FENSTER, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, mark, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
@@ -163,6 +163,8 @@ for (const person of PERSONEN_LISTE) {
     const autoTask = erste && AUTO_AUFGABEN[key] ? arbeiteAutoAufgaben(stop) : Promise.resolve();
     autoTask.catch(() => {});
     const beobachter = beobachten();
+    // Eine Stelle (MS-1) überwacht die ganze Zeit: Protokolleinträge dürfen nie verschwinden, Nummern nie zurückspringen
+    const integritaet = erste && key === "MS" ? beobachteProtokollIntegritaet(s.api) : null;
     try {
       const laufend = new Set();
       for (const ev of events) {
@@ -183,6 +185,7 @@ for (const person of PERSONEN_LISTE) {
     } finally {
       stop.value = true; stop.at = Date.now();
       await Promise.all([autoTask, beobachter]);
+      if (integritaet) s.problems.push(...(await integritaet.stop()).map((m) => `Protokoll-Integrität: ${m}`));
     }
     if (erste) {
       const erw = erwarteteAutoAufgaben((await laufEintraege(s.api)).map, key);

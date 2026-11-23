@@ -65,6 +65,58 @@ export async function listProtocols(api) {
   return j.items;
 }
 
+/**
+ * Prüft einen neuen Stand der Protokollliste gegen den zuletzt gesehenen (reine Funktion, ohne Server).
+ * Erkennt: verschwundene Einträge, zurückspringende Nummernvergabe, doppelte Nummern.
+ * vorher: { ids: Map(id → nr), maxNr } · liefert { problems, naechster }.
+ */
+export function pruefeProtokollVerlauf(vorher, items) {
+  const problems = [];
+  const nrVon = (x) => Number(x?.nr);
+  const jetzt = new Map(items.map((x) => [x.id, nrVon(x)]));
+  const verschwunden = [...vorher.ids].filter(([id]) => !jetzt.has(id));
+  if (verschwunden.length) {
+    const nrn = verschwunden.map(([, nr]) => nr).sort((a, b) => a - b);
+    problems.push(`${verschwunden.length} bereits gesehene Protokolleinträge sind verschwunden (Nr. ${nrn.slice(0, 15).join(", ")}${nrn.length > 15 ? " …" : ""}); vorher ${vorher.ids.size}, jetzt ${items.length}`);
+  }
+  const maxNr = items.reduce((m, x) => Math.max(m, Number.isFinite(nrVon(x)) ? nrVon(x) : 0), 0);
+  if (maxNr < vorher.maxNr) problems.push(`Protokollnummern springen zurück: höchste Nr. war ${vorher.maxNr}, jetzt ${maxNr}`);
+  const gezaehlt = new Map();
+  for (const x of items) gezaehlt.set(nrVon(x), (gezaehlt.get(nrVon(x)) ?? 0) + 1);
+  const doppelt = [...gezaehlt].filter(([nr, n]) => Number.isFinite(nr) && n > 1).map(([nr]) => nr);
+  if (doppelt.length) problems.push(`Protokollnummern doppelt vergeben: ${doppelt.slice(0, 15).join(", ")}`);
+  // gesehene Einträge bleiben gemerkt, damit ein Verlust auch dann gemeldet wird, wenn später wieder Einträge auftauchen
+  const ids = new Map([...vorher.ids, ...jetzt]);
+  return { problems, naechster: { ids, maxNr: Math.max(vorher.maxNr, maxNr) } };
+}
+
+/**
+ * Beobachtet GET /api/protocol im Hintergrund und sammelt Integritätsprobleme (siehe pruefeProtokollVerlauf).
+ * Echter Übungslauf: protocol.json war mitten im Lauf leer, die Nummern begannen wieder bei 1 – die CSV hatte alles.
+ * const w = beobachteProtokollIntegritaet(api); … ; const probleme = await w.stop();
+ */
+export function beobachteProtokollIntegritaet(api, { intervallMs = 3000 } = {}) {
+  let laeuft = true;
+  let stand = { ids: new Map(), maxNr: 0 };
+  const probleme = [];
+  const schleife = (async () => {
+    while (laeuft) {
+      try {
+        const r = await getMitRetry(api, "/api/protocol");
+        if (r.ok()) {
+          const items = (await r.json()).items ?? [];
+          const erg = pruefeProtokollVerlauf(stand, items);
+          for (const m of erg.problems) probleme.push(`${new Date().toLocaleTimeString("de-AT")}: ${m}`);
+          // Nach einem Fund gilt der aktuelle Stand als neue Basis, damit nicht jede Runde dasselbe meldet
+          stand = erg.problems.length ? pruefeProtokollVerlauf({ ids: new Map(), maxNr: 0 }, items).naechster : erg.naechster;
+        }
+      } catch { /* kurzzeitige Verbindungsfehler sind hier nicht das Thema */ }
+      await sleep(intervallMs);
+    }
+  })();
+  return { stop: async () => { laeuft = false; await schleife; return probleme; } };
+}
+
 /** Protokoll direkt per API (schnell, z. B. zum Befüllen für Übersichts-/Performance-Tests). */
 export async function createProtocolApi(api, p = {}) {
   const { datum, zeit } = nowParts();
