@@ -172,3 +172,25 @@ test("Routen: Freigabe, Upload, Status, Fremdzugriff, Dateityp", { skip: !haveFf
     assert.equal(done.status, "done");
   } finally { server.close(); }
 });
+
+test("Audiodatei: volle Warteschlange lehnt ab, ohne Auftrag zu registrieren; latestFor setzt fort", { skip: !haveFfmpeg }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "af-"));
+  const mp3 = await makeAudio(dir, "q.mp3", tonePcm(5));
+  let release; const gate = new Promise((r) => (release = r));
+  const w = { getConfig: () => cfg, getStatus: () => ({ status: "running" }), transcribe: async () => { await gate; return "ok"; } };
+  const svc = createAudioFileService({ whisper: w, getConfig: () => cfg, logger: { warn() {} } });
+  const put = (n) => { const t = path.join(svc.workDir(), `q-${n}`); fs.copyFileSync(mp3, t); return t; };
+
+  const first = svc.submit({ userId: "u0", tmpPath: put(0), name: "0" });
+  await new Promise((r) => setTimeout(r, 400));                       // Auftrag 0 läuft (hängt in whisper)
+  for (let i = 1; i <= 3; i++) svc.submit({ userId: `u${i}`, tmpPath: put(i), name: String(i) }); // 3 wartend
+  const before = svc.stats().jobs;
+  assert.throws(() => svc.submit({ userId: "u4", tmpPath: put(4), name: "4" }), { status: 429 });
+  assert.equal(svc.stats().jobs, before);                             // kein Geister-Auftrag
+
+  assert.equal(svc.latestFor("u0").id, first.id);                     // Fortsetzen nach Neuladen
+  assert.equal(svc.latestFor("niemand"), null);
+  release();
+  await waitDone(svc, first.id, "u0");
+  assert.equal(svc.latestFor("u0").status, "done");
+});

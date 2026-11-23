@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const POLL_MS = 2000;
 
-export default function useAudioFileJob({ maxMB = 50 } = {}) {
+export default function useAudioFileJob({ maxMB = 50, enabled = true } = {}) {
   const [job, setJob] = useState(null);       // { id, name, status, progress, text, error }
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -64,6 +64,22 @@ export default function useAudioFileJob({ maxMB = 50 } = {}) {
   }, []);
 
   useEffect(() => () => { alive.current = false; stopPolling(); }, []);
+
+  // Nach Seitenwechsel/Neuladen den laufenden oder fertigen Auftrag wieder aufnehmen (der Server arbeitet weiter)
+  useEffect(() => {
+    if (!enabled || idRef.current) return;
+    let cancelled = false;
+    fetch("/api/speech/files", { credentials: "include", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !alive.current || !d?.job || idRef.current) return;
+        idRef.current = d.job.id;
+        setJob(d.job);
+        if (d.job.status !== "done" && d.job.status !== "error") poll(d.job.id);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [enabled, poll]);
 
   const busy = uploading || (!!job && job.status !== "done" && job.status !== "error");
   return { job, uploading, busy, error, clearError: () => setError(""), start, discard };

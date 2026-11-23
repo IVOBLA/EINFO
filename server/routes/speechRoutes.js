@@ -109,6 +109,11 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       });
     });
 
+    router.get("/files", (req, res) => {
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, job: files.latestFor(uidOf(req)) });
+    });
+
     router.get("/files/:id", (req, res) => {
       const job = files.get(req.params.id, uidOf(req));
       if (!job) return res.status(404).json({ ok: false, error: "Auftrag nicht gefunden" });

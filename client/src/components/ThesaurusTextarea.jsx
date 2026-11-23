@@ -55,8 +55,8 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const mic = useSpeechInput({ onText: insertSpoken, onInterim: setInterim });
   const showMic = speech && !readOnly && mic.available;
   const speechCfg = useSpeechConfig();
-  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50 });
   const showAudio = speech && !readOnly && !!speechCfg?.filesReady;
+  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: showAudio });
 
   const close = () => { setState({ items: [], start: 0, caret: 0 }); setActive(0); setNavigated(false); };
 
