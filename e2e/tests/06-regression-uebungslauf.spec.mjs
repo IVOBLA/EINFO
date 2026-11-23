@@ -49,6 +49,8 @@ test.describe("Regression Übungslauf @prio1", () => {
       const text = uniq("Regr-A2");
       const zweite = await ms.context.newPage();
       zweite.on("dialog", (d) => d.dismiss().catch(() => {})); // Rückfrage „Trotzdem speichern?" → Nein
+      const seitenfehler = [];
+      zweite.on("pageerror", (e) => seitenfehler.push(`Tab 2: ${e.message}`));
       ms.page.on("dialog", (d) => d.dismiss().catch(() => {}));
       // Beide Tabs müssen wirklich speichern (kein allSettled): scheitert einer vor dem Absenden, schlägt der Test fehl
       const [a, b] = await Promise.all([
@@ -59,6 +61,8 @@ test.describe("Regression Übungslauf @prio1", () => {
       await sleep(1_500);
       const items = await listProtocols(ms.api);
       expect(anzahl(items, text), "gleichlautende Meldung aus zwei Tabs darf nicht doppelt angelegt werden").toBe(1);
+      const fehler = [...ms.problems.filter((p) => p.startsWith("pageerror")).map((p) => `Tab 1: ${p}`), ...seitenfehler];
+      expect(fehler, "JavaScript-Fehler in einem der beiden Tabs ('kein Absturz')").toEqual([]);
     } finally { await ms.close(); }
   });
 
@@ -206,8 +210,12 @@ test.describe("Regression Übungslauf @prio1", () => {
     test.setTimeout(120_000);
     const ms = await asRole(browser, "MS");
     try {
-      const vorhanden = (await listProtocols(ms.api)).length;
-      expect(vorhanden, "Bestand aus vorherigen Tests nötig").toBeGreaterThan(0);
+      // Eigener Bestand (unabhängig von Reihenfolge/Filter und vom Zielsystem); ABWEICHUNG von „nur GUI": per API befüllt wie in B1
+      const marker = uniq("Regr-B3");
+      const fuell = "Lagetext ".repeat(550);
+      await seedProtocols(ms.api, 60, { make: (i) => ({ information: `${marker}-${i} ${fuell}`, richtung: i % 3 === 0 ? "aus" : "ein", anvon: `Quelle ${i % 7}` }) });
+      const vorhanden = (await listProtocols(ms.api)).filter((x) => anzahl([x], marker)).length;
+      expect(vorhanden, "eigener Bestand für B3 angelegt").toBe(60);
       // Die ersten 2 Abrufe (Erstladen + 1. Polling) scheitern, danach normal
       let fehlversuche = 0;
       await ms.page.route("**/api/protocol", async (route) => {
@@ -221,7 +229,7 @@ test.describe("Regression Übungslauf @prio1", () => {
       const bis = Date.now() + 20_000;
       let geladen = false;
       while (Date.now() < bis && !geladen) {
-        const zeilen = await ms.page.locator("table tbody tr", { hasNotText: "— keine Einträge —" }).count().catch(() => 0);
+        const zeilen = await ms.page.locator("table tbody tr", { hasText: marker }).count().catch(() => 0);
         const platzhalter = await ms.page.getByText("— keine Einträge —").count().catch(() => 0);
         if (platzhalter > 0 && zeilen === 0) leer.push(`Platzhalter sichtbar, obwohl ${vorhanden} Einträge existieren (fehlversuche=${fehlversuche})`);
         geladen = zeilen > 0;
