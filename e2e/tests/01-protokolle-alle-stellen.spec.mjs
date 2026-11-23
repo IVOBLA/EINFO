@@ -1,0 +1,154 @@
+// PRIO 1 – Protokolle müssen von ALLEN Stellen fehlerfrei angelegt und gespeichert werden können.
+import { test, expect } from "@playwright/test";
+import { STABSSTELLEN, REGELN, user } from "../support/credentials.mjs";
+import { asRole, createProtocolUI, createProtocolApi, expectInOverview, listProtocols, assertProtocolShape, uniq, watchServerErrors } from "../support/helpers.mjs";
+
+const canonical = (key) => ({ LTSTB: "LTSTB", LTSTBSTV: "LTSTBSTV" }[key] ?? key);
+
+for (const key of STABSSTELLEN) {
+  test.describe(`Stelle ${key}`, () => {
+    for (const richtung of ["ein", "aus"]) {
+      test(`${key}: Meldung ${richtung === "ein" ? "EINGANG" : "AUSGANG"} über die Oberfläche anlegen @prio1`, async ({ browser }) => {
+        const s = await asRole(browser, key);
+        const errors = [];
+        watchServerErrors(s.page, errors);
+
+        const info = uniq(`${key}-${richtung}`);
+        const res = await createProtocolUI(s.page, {
+          information: info, richtung, infoTyp: richtung === "ein" ? "Lagemeldung" : "Auftrag",
+          anvon: richtung === "ein" ? "Gemeinde Feldkirchen" : "Bezirksleitstelle", kanalNr: "bot",
+          ergehtAn: richtung === "ein" ? ["S2"] : [], ergehtAnText: richtung === "aus" ? "Bezirksleitstelle" : "",
+        });
+        expect(res.ok, `Speichern lieferte ${res.status}: ${JSON.stringify(res)}`).toBe(true);
+
+        // 1) Gespeichert (Server)
+        const e = (await listProtocols(s.api)).find((x) => x.information === info);
+        expect(e, "Eintrag nicht in protocol.json gefunden").toBeTruthy();
+        expect(assertProtocolShape(e, { richtung })).toEqual([]);
+        expect(e.meta?.createdByRole).toBe(canonical(key).toUpperCase());
+        expect(e.createdBy).toBe(user(key).displayName);
+
+        // 2) Sichtbar (Übersicht) mit korrekten Spalten
+        await expectInOverview(s.page, info);
+        const row = s.page.locator("table tbody tr", { hasText: info }).first();
+        await expect(row).toContainText(richtung === "ein" ? "Eingang" : "Ausgang");
+        await expect(row).toContainText(e.anvon);
+        await expect(row).toContainText("bot");
+        await expect(row.locator("td").nth(1)).toContainText(String(e.nr));
+
+        expect(errors, "Server-/Netzwerkfehler").toEqual([]);
+        expect(s.problems, "Dialoge/JS-Fehler").toEqual([]);
+        await s.close();
+      });
+    }
+  });
+}
+
+test("S3-Regel: Solange LtStb angemeldet ist, ist das Anlegen für S3 in der Oberfläche gesperrt @prio1", async ({ browser }) => {
+  test.skip(!REGELN.s3NurOhneLtStb, "Regel in config/credentials.json deaktiviert");
+  const lt = await asRole(browser, "LTSTB");
+  await lt.page.goto("/#/protokoll");
+  const s3 = await asRole(browser, "S3");
+  await s3.page.goto("/#/protokoll");
+  await expect(s3.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeDisabled({ timeout: 15_000 });
+  await lt.close(); // LtStb abgemeldet → S3 darf wieder (Seite pollt den Online-Status)
+  await s3.page.reload();
+  await expect(s3.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeEnabled({ timeout: 15_000 });
+  await s3.close();
+});
+
+test("Pflichtfelder: unvollständige Meldung wird NICHT gespeichert, Fehler wird angezeigt @prio1", async ({ browser }) => {
+  const s = await asRole(browser, "S5");
+  const before = (await listProtocols(s.api)).length;
+  await s.page.goto("/#/protokoll/neu");
+  await expect(s.page.locator('input[name="datum"]')).toBeVisible();
+  let posted = false;
+  s.page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/protocol")) posted = true; });
+  await s.page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(s.page.getByText("Bitte alle Pflichtfelder ausfüllen.")).toBeVisible();
+  expect(posted).toBe(false);
+  expect((await listProtocols(s.api)).length).toBe(before);
+  await s.close();
+});
+
+test("Ausgang ohne externen Empfänger wird abgelehnt @prio1", async ({ browser }) => {
+  const s = await asRole(browser, "S1");
+  const before = (await listProtocols(s.api)).length;
+  await s.page.goto("/#/protokoll/neu");
+  await s.page.locator('input[name="datum"]').fill("2026-11-20");
+  await s.page.locator('input[name="zeit"]').fill("10:00");
+  await s.page.locator('input[name="infoTyp"][value="Auftrag"]').check();
+  await s.page.locator('input[name="anvonName"]').fill("Leitstelle");
+  await s.page.locator('input[name="richtung"][value="aus"]').check();
+  await s.page.locator('textarea[name="information"]').fill(uniq("ohne-empfaenger"));
+  await s.page.locator('input[name="ergehtAn"][value="S2"]').check();
+  await s.page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(s.page.getByText("Bei Ausgang: Externer Empfänger ist ein Pflichtfeld.")).toBeVisible();
+  expect((await listProtocols(s.api)).length).toBe(before);
+  await s.close();
+});
+
+test("Doppelklick auf Speichern erzeugt genau EINEN Eintrag @prio1", async ({ browser }) => {
+  const s = await asRole(browser, "S4");
+  const info = uniq("doppelklick");
+  const before = (await listProtocols(s.api)).length;
+  await s.page.goto("/#/protokoll/neu");
+  await s.page.locator('input[name="datum"]').fill("2026-11-20");
+  await s.page.locator('input[name="zeit"]').fill("10:05");
+  await s.page.locator('input[name="infoTyp"][value="Information"]').check();
+  await s.page.locator('input[name="anvonName"]').fill("Test");
+  await s.page.locator('input[name="richtung"][value="ein"]').check();
+  await s.page.locator('textarea[name="information"]').fill(info);
+  await s.page.locator('input[name="ergehtAn"][value="S2"]').check();
+  await s.page.getByRole("button", { name: "Speichern", exact: true }).dblclick();
+  await expect.poll(async () => (await listProtocols(s.api)).filter((x) => x.information === info).length).toBe(1);
+  await s.page.waitForTimeout(800);
+  const all = await listProtocols(s.api);
+  expect(all.filter((x) => x.information === info)).toHaveLength(1);
+  expect(all.length).toBe(before + 1);
+  expect(s.problems).toEqual([]);
+  await s.close();
+});
+
+test("Nur-Lesen-Benutzer darf nichts anlegen (API 403, Button gesperrt) @prio1", async ({ browser }) => {
+  const s = await asRole(browser, "VIEWER");
+  const r = await createProtocolApi(s.api, { information: uniq("viewer") });
+  expect(r.status).toBe(403);
+  await s.page.goto("/#/protokoll");
+  await expect(s.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeDisabled();
+  await s.close();
+});
+
+test("Bestätigung (otherRecipientConfirmation): LtStb bestätigt Meldung, andere Stellen nicht @prio1", async ({ browser }) => {
+  const ms = await asRole(browser, "MS");
+  const lt = await asRole(browser, "LTSTB");
+  const s5 = await asRole(browser, "S5");
+  const created = await createProtocolApi(ms.api, { information: uniq("bestaetigung"), ergehtAn: [], ergehtAnText: "Gemeinde Ossiach" });
+  expect(created.ok, JSON.stringify(created)).toBe(true);
+  const nr = created.nr;
+
+  // S5 darf nicht bestätigen
+  const denied = await s5.api.put(`/api/protocol/${nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+  expect(denied.status()).toBe(403);
+
+  const ok = await lt.api.put(`/api/protocol/${nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+  expect(ok.ok(), await ok.text()).toBeTruthy();
+  const e = (await listProtocols(lt.api)).find((x) => x.nr === nr);
+  expect(e.otherRecipientConfirmation).toMatchObject({ confirmed: true, byRole: "LTSTB" });
+  await Promise.all([ms.close(), lt.close(), s5.close()]);
+});
+
+test("Eingehende Lagemeldung erzeugt automatisch S2-Aufgabe und Maßnahmen-Aufgaben (Verantwortliche) @prio1", async ({ browser }) => {
+  const s2 = await asRole(browser, "S2");
+  const s3 = await asRole(browser, "S3");
+  const ms = await asRole(browser, "MS");
+  const info = uniq("lage-auto");
+  const r = await createProtocolApi(ms.api, {
+    information: info, infoTyp: "Lagemeldung", richtung: "ein", anvon: "Gemeinde Feldkirchen",
+    massnahmen: [{ massnahme: "Pumpen bereitstellen", verantwortlich: "S3", done: false }],
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  await expect.poll(async () => (await (await s3.api.get("/api/aufgaben?role=S3")).json()).items.some((t) => t.meta?.protoNr === r.nr), { timeout: 10_000 }).toBe(true);
+  await expect.poll(async () => (await (await s2.api.get("/api/aufgaben?role=S2")).json()).items.some((t) => t.meta?.protoNr === r.nr), { timeout: 10_000 }).toBe(true);
+  await Promise.all([s2.close(), s3.close(), ms.close()]);
+});

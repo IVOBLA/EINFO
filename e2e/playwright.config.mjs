@@ -1,0 +1,44 @@
+import { defineConfig } from "@playwright/test";
+
+const PORT = Number(process.env.E2E_PORT || 4141);
+export const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${PORT}`;
+// Gegen eine bereits laufende Instanz testen (z. B. Staging-NUC): E2E_BASE_URL=http://host:4000 E2E_NO_SERVER=1
+const startServer = process.env.E2E_NO_SERVER !== "1";
+
+export default defineConfig({
+  testDir: "./tests",
+  globalSetup: "./support/global-setup.mjs",
+  // Tests teilen sich EINEN Server/Datenbestand → Dateien nacheinander; Parallelität entsteht
+  // bewusst INNERHALB der Tests (mehrere Browser-Kontexte = mehrere Stabsstellen).
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  outputDir: "test-results",
+  use: {
+    baseURL: BASE_URL,
+    actionTimeout: 15_000,
+    navigationTimeout: 20_000,
+    locale: "de-AT",
+    timezoneId: "Europe/Vienna",
+    viewport: { width: 1500, height: 900 },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    // Systemweiter Chrome (kein Browser-Download nötig). Alternativ: E2E_CHROME_PATH=/usr/bin/chromium
+    channel: process.env.E2E_CHROME_PATH ? undefined : "chrome",
+    launchOptions: process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {},
+  },
+  webServer: startServer
+    ? {
+        command: "node support/start-server.mjs",
+        url: `${BASE_URL}/api/user/master/state`,
+        reuseExistingServer: process.env.E2E_REUSE === "1",
+        timeout: 240_000,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { E2E_PORT: String(PORT) },
+      }
+    : undefined,
+});

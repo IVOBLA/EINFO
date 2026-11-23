@@ -1,0 +1,15 @@
+{
+  "name": "esas-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Playwright-Tests für ESAS/EINFO (verkürzter Testlauf, Protokolle, Übersichten, Performance)",
+  "scripts": {
+    "test": "playwright test",
+    "test:prio1": "playwright test --grep @prio1",
+    "test:perf": "playwright test --grep @perf",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}
