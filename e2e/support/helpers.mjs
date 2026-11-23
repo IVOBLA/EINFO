@@ -196,6 +196,37 @@ export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = (
   return bisStatus;
 }
 
+/**
+ * Meldestelle schließt eine Meldung ab – wie im Betrieb der Knopf „Erledigt" (speichern + abschließen + drucken, setzt DuMeBest).
+ * Verlangt der Server die Bestätigung „durch LtStb manuell abgezeichnet" (ausgehend an Externe), wird sie mit „Ok" bestätigt.
+ * Ist die Meldung gerade gesperrt (z. B. LtStb bestätigt sie), wird nach kurzer Pause erneut versucht.
+ */
+export async function erledigeProtokollUI(page, nr, { versuche = 10 } = {}) {
+  const api = page.context().request;
+  const erledigt = async () => (await listProtocols(api)).find((x) => x.nr === nr)?.DuMeBest === true;
+  for (let i = 0; i < versuche; i += 1) {
+    if (await erledigt()) return { ok: true };
+    await page.goto("/#/protokoll"); // Maske verlassen → Sperre freigeben
+    await page.goto(`/#/protokoll/edit/${nr}`);
+    const knopf = page.getByRole("button", { name: "Erledigt", exact: true });
+    const frei = await expect(knopf).toBeEnabled({ timeout: 8_000 }).then(() => true, () => false);
+    if (frei) {
+      await knopf.click({ timeout: 15_000 }).catch(() => {});
+      const ok = page.getByRole("button", { name: "Ok", exact: true });
+      if (await ok.isVisible({ timeout: 2_500 }).catch(() => false)) await ok.click().catch(() => {});
+      const fertig = await expect.poll(erledigt, { timeout: 20_000 }).toBe(true).then(() => true, () => false);
+      if (fertig) {
+        // Nach dem Abschließen druckt die Maske und wechselt DANACH selbst zur Übersicht → abwarten, sonst reißt sie die nächste Maske weg
+        await expect(page).toHaveURL(/#\/protokoll\/?$/, { timeout: 30_000 }).catch(() => {});
+        await page.goto("/#/protokoll");
+        return { ok: true };
+      }
+    }
+    await sleep(1500);
+  }
+  return { ok: false, text: `Meldung ${nr} blieb offen (gesperrt/nicht abschließbar)` };
+}
+
 /** Meldung „aus Aufgabe erstellen" (Weg für Rollen ohne Protokoll-Schreibrecht, wie im Übungslauf S4/S5). */
 export async function protokollAusAufgabeUI(page, aufgabe, p = {}) {
   await neueAufgabeUI(page, aufgabe);

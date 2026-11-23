@@ -5,7 +5,7 @@
 // Die Stellen sprechen sich nicht ab: Wer auf eine Meldung antwortet (Feld „zu"), wartet, bis sie auf dem Server steht.
 // Start:  npm run test:testlauf   (Auswertung danach in tests/03c)
 import { test, expect } from "@playwright/test";
-import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
+import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { PERSONEN_LISTE } from "../support/testlauf-config.mjs";
 import { WARTE_ALLE_MS, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
 import { FX, RUN, START, MS_PRO_MIN, MS_FENSTER, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, mark, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
@@ -82,6 +82,10 @@ for (const person of PERSONEN_LISTE) {
       });
       zeit.meldungen += Date.now() - t0; zeit.meldungenN += 1;
       expect(res.ok, `${name}: Meldung ${e.n} → ${res.status} ${JSON.stringify(res).slice(0, 300)}`).toBe(true);
+      if (key === "MS") { // wie im Übungslauf: die Meldestelle schließt jede Meldung mit „Erledigt" ab (DuMeBest, Druck)
+        const done = await mitSeite((pg) => erledigeProtokollUI(pg, res.nr));
+        expect(done.ok, `${name}: Erledigt Meldung ${e.n} (Nr ${res.nr}): ${done.text ?? ""}`).toBe(true);
+      }
     }
 
     async function bestaetige(e) {
