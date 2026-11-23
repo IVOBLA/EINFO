@@ -38,6 +38,22 @@ export async function asRole(browser, key, { viewport } = {}) {
   return { key, user: u, context, page, api: context.request, problems, close: async () => { await context.request.post("/api/user/logout").catch(() => {}); await context.close(); } };
 }
 
+/** GET mit kurzem Retry bei Verbindungsabbrüchen (ECONNRESET/socket hang up unter Last) – nur für LESENDE Zugriffe. */
+export async function getMitRetry(api, url) {
+  let r;
+  for (let i = 0; i < 4; i += 1) {
+    try { r = await api.get(url); break; } catch (e) { if (i === 3 || !/ECONNRESET|socket hang up|ECONNREFUSED/i.test(String(e.message))) throw e; await sleep(500 * (i + 1)); }
+  }
+  return r;
+}
+
+/** Aufgaben einer Rolle per API lesen (mit Retry). */
+export async function listAufgaben(api, role) {
+  const r = await getMitRetry(api, `/api/aufgaben?role=${encodeURIComponent(role)}`);
+  expect(r.ok(), `GET /api/aufgaben?role=${role} → ${r.status()}`).toBeTruthy();
+  return (await r.json()).items;
+}
+
 export async function listProtocols(api) {
   let r;
   for (let i = 0; i < 4; i += 1) { // kurze Verbindungsabbrüche (ECONNRESET unter Last) beim LESEN nicht als Testfehler werten
