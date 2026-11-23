@@ -67,5 +67,5 @@ export const NACHLAUF_AUFGABEN_MS = skaliert(60_000);
 /** Endansicht der Stelle (Übersicht prüfen) plus Puffer. */
 export const ENDANSICHT_MS = skaliert(40_000);
 
-/** Test-Timeout je Stelle = Summe aller Phasen. Standard (45 s): ca. 5 min; Höchstgeschwindigkeit: ca. 4 min als Obergrenze. */
-export const LAUF_TIMEOUT_MS = DAUER_S * 1000 + ANLAUF_MS + WARTE_ALLE_MS + NACHLAUF_AUFGABEN_MS + ENDANSICHT_MS;
+/** Test-Timeout je Person = Summe aller Phasen; E2E_SIM_TIMEOUT_FAKTOR wirkt auf das Ganze (auch auf die Spielzeit: ein langsamer Client liegt entsprechend weiter hinter dem Plan). Standard (45 s): ca. 5 min; Höchstgeschwindigkeit: ca. 4 min als Obergrenze. */
+export const LAUF_TIMEOUT_MS = skaliert(DAUER_S * 1000) + ANLAUF_MS + WARTE_ALLE_MS + NACHLAUF_AUFGABEN_MS + ENDANSICHT_MS;
