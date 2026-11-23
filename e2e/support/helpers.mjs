@@ -30,13 +30,19 @@ export async function asRole(browser, key, { viewport } = {}) {
   const page = await context.newPage();
   const problems = [];
   // Jeder unerwartete Dialog (z. B. „Doppelerfassung") oder JS-Fehler wird als Problem gesammelt.
-  page.on("dialog", async (d) => { problems.push(`Dialog: ${d.message()}`); await d.dismiss().catch(() => {}); });
+  page.on("dialog", async (d) => {
+    if (/sind sie sicher/i.test(d.message())) { await d.accept().catch(() => {}); return; } // normale Rückfrage beim Erledigen einer Aufgabe
+    problems.push(`Dialog: ${d.message()}`); await d.dismiss().catch(() => {});
+  });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   return { key, user: u, context, page, api: context.request, problems, close: async () => { await context.request.post("/api/user/logout").catch(() => {}); await context.close(); } };
 }
 
 export async function listProtocols(api) {
-  const r = await api.get("/api/protocol");
+  let r;
+  for (let i = 0; i < 4; i += 1) { // kurze Verbindungsabbrüche (ECONNRESET unter Last) beim LESEN nicht als Testfehler werten
+    try { r = await api.get("/api/protocol"); break; } catch (e) { if (i === 3 || !/ECONNRESET|socket hang up|ECONNREFUSED/i.test(String(e.message))) throw e; await sleep(500 * (i + 1)); }
+  }
   expect(r.ok(), `GET /api/protocol → ${r.status()}`).toBeTruthy();
   const j = await r.json();
   expect(j.ok).toBe(true);
@@ -71,40 +77,131 @@ export async function createProtocolApi(api, p = {}) {
  * Funktioniert mit <textarea name=information> und – nach Einführung des WYSIWYG-Editors – mit einem contenteditable-Editor.
  */
 export async function createProtocolUI(page, p = {}) {
-  const { datum, zeit } = nowParts();
-  const richtung = p.richtung ?? "ein";
   await page.goto("/#/protokoll/neu");
   await expect(page.locator('input[name="datum"]')).toBeVisible();
+  return fuelleUndSpeichereProtokoll(page, p);
+}
 
-  await page.locator('input[name="datum"]').fill(p.datum ?? datum);
-  await page.locator('input[name="zeit"]').fill(p.zeit ?? zeit);
-  await page.locator(`input[name="infoTyp"][value="${p.infoTyp ?? "Information"}"]`).check();
-  await page.locator('input[name="anvonName"]').fill(p.anvon ?? "Test Absender");
-  await page.locator('input[name="kanalNr"]').fill(p.kanalNr ?? "bot");
-  await page.locator(`input[name="richtung"][value="${richtung}"]`).check();
-
+/** Füllt das (bereits geöffnete) Meldungsformular – auch im Aufgabenboard-Dialog – und speichert. */
+export async function fuelleUndSpeichereProtokoll(page, p = {}) {
+  const richtung = p.richtung ?? "ein";
   const info = p.information ?? uniq("UI-Meldung");
   const ta = page.locator('textarea[name="information"]');
-  if (await ta.count()) await ta.fill(info);
-  else await page.locator('[contenteditable="true"]').first().fill(info); // WYSIWYG
 
-  for (const key of p.ergehtAn ?? (richtung === "ein" ? ["S2"] : [])) {
-    await page.locator(`input[name="ergehtAn"][value="${key}"]`).check();
+  const fuelle = async () => {
+    const { datum, zeit } = nowParts();
+    await page.locator('input[name="datum"]').fill(p.datum ?? datum);
+    await page.locator('input[name="zeit"]').fill(p.zeit ?? zeit);
+    await page.locator(`input[name="infoTyp"][value="${p.infoTyp ?? "Information"}"]`).check();
+    await page.locator('input[name="anvonName"]').fill(p.anvon ?? "Test Absender");
+    await page.locator('input[name="kanalNr"]').fill(p.kanalNr ?? "bot");
+    await page.locator(`input[name="richtung"][value="${richtung}"]`).check();
+    if (p.zu) await page.getByTitle("Verknüpfte Protokollnummer (nur bereits vergebene)").selectOption(String(p.zu));
+    if (await ta.count()) await ta.fill(info);
+    else await page.locator('[contenteditable="true"]').first().fill(info); // WYSIWYG
+    for (const key of p.ergehtAn ?? (richtung === "ein" ? ["S2"] : [])) {
+      await page.locator(`input[name="ergehtAn"][value="${key}"]`).check();
+    }
+    const extern = p.ergehtAnText ?? (richtung === "aus" ? "Externe Stelle" : "");
+    if (extern) await page.locator('input[name="ergehtAnText"]').fill(extern);
+    if (p.prioritaet) await page.locator('input[name="prioritaet"]').check();
+    for (const [i, m] of (p.massnahmen ?? []).entries()) {
+      if (m.massnahme) await page.locator(`input[name="m_massnahme_${i}"]`).fill(m.massnahme);
+      if (m.verantwortlich) await page.locator(`[name="m_verantwortlich_${i}"]`).fill(m.verantwortlich).catch(() => {});
+    }
+  };
+  // Unter Last setzt die Seite das Formular nach dem Laden (Nummer, Vorbelegung) evtl. nochmals zurück → prüfen, ob die Eingaben stehen, sonst neu
+  const steht = async () => {
+    if (!(await ta.count())) return true;
+    return (await ta.inputValue()) === info && (await page.locator('input[name="anvonName"]').inputValue()) === (p.anvon ?? "Test Absender");
+  };
+  // Die Maske ignoriert Eingaben, solange Berechtigung/Sperre noch nicht geladen sind (Speichern ist dann deaktiviert) → erst abwarten
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled({ timeout: 30_000 });
+  for (let versuch = 1; versuch <= 4; versuch += 1) {
+    const fertig = await fuelle().then(() => true, (e) => { if (versuch === 4) throw e; return false; });
+    await sleep(200);
+    if (fertig && (await steht())) break;
   }
-  const extern = p.ergehtAnText ?? (richtung === "aus" ? "Externe Stelle" : "");
-  if (extern) await page.locator('input[name="ergehtAnText"]').fill(extern);
 
-  if (p.prioritaet) await page.locator('input[name="prioritaet"]').check();
-  for (const [i, m] of (p.massnahmen ?? []).entries()) {
-    await page.locator(`input[name="m_massnahme_${i}"]`).fill(m.massnahme ?? "");
-    if (m.verantwortlich) await page.locator(`[name="m_verantwortlich_${i}"]`).fill(m.verantwortlich).catch(() => {});
+  // Speichern: Wird das Formular kurz vorher von der Maske zurückgesetzt, geht kein POST raus (Pflichtfeld leer) → Stand prüfen, ggf. neu füllen, erneut speichern
+  let res = null;
+  for (let versuch = 1; versuch <= 3 && !res; versuch += 1) {
+    if (!(await steht())) await fuelle();
+    const post = page.waitForResponse((r) => r.url().endsWith("/api/protocol") && r.request().method() === "POST", { timeout: 45_000 });
+    await page.getByRole("button", { name: "Speichern", exact: true }).click({ timeout: 45_000 });
+    res = await post.catch((e) => { if (versuch === 3) throw e; return null; });
   }
-
-  const post = page.waitForResponse((r) => r.url().endsWith("/api/protocol") && r.request().method() === "POST", { timeout: 15_000 });
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
-  const res = await post;
   const j = await res.json().catch(() => ({}));
+  // Bearbeitungsansicht verlassen → gibt die Sperre frei (sonst kann z. B. der LtStb die Meldung nicht bestätigen)
+  await page.goto("/#/protokoll");
   return { status: res.status(), ...j, information: info };
+}
+
+/**
+ * Meldung bestätigen (LtStb) – wie im Betrieb: Meldung zum Bearbeiten öffnen, „bestätigt" anhaken, Speichern.
+ * Ist die Meldung gerade bei jemand anderem in Bearbeitung (Sperre), wird es nach kurzer Pause erneut versucht.
+ */
+export async function bestaetigeProtokollUI(page, nr, { versuche = 20 } = {}) {
+  for (let i = 0; i < versuche; i += 1) {
+    await page.goto("/#/protokoll"); // Maske verlassen → Sperre wird beim nächsten Öffnen neu angefragt
+    await page.goto(`/#/protokoll/edit/${nr}`);
+    const box = page.getByLabel("bestätigt:");
+    const frei = await expect(box).toBeEnabled({ timeout: 4000 }).then(() => true, () => false);
+    if (frei) {
+      // Die Maske lädt den Datensatz nach (setzt das Formular zurück) → Haken setzen, kurz warten, prüfen ob er hält, sonst nochmals
+      let gesetzt = false;
+      for (let k = 0; k < 5 && !gesetzt; k += 1) {
+        await box.check({ timeout: 4000 }).catch(() => {});
+        await sleep(400);
+        gesetzt = await box.isChecked().catch(() => false);
+      }
+      if (!gesetzt) { await sleep(1500); continue; }
+      const put = page.waitForResponse((r) => /\/api\/protocol\/\d+$/.test(r.url()) && r.request().method() === "PUT", { timeout: 45_000 });
+      await page.getByRole("button", { name: "Speichern", exact: true }).click({ timeout: 45_000 });
+      const res = await put.catch(() => null);
+      if (!res) continue;
+      if (res.ok()) return { ok: true, status: res.status() };
+      if (res.status() !== 423) return { ok: false, status: res.status(), text: await res.text().catch(() => "") };
+    }
+    await sleep(1500);
+  }
+  return { ok: false, status: 423, text: "Meldung blieb gesperrt/nicht bestätigbar" };
+}
+
+// ------------------------------------------------------------------ Aufgabenboard (Oberfläche)
+export const aufgabenKarte = (page, text) => page.locator(".sortable-card", { hasText: text }).first();
+
+/** Neue Aufgabe im Aufgabenboard anlegen („+"-Knopf, Dialog, Anlegen). */
+export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
+  await page.goto("/aufgaben");
+  await page.getByTitle("Aufgabe anlegen").click();
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Anlegen", exact: true }) });
+  await form.locator("label", { hasText: "Titel" }).locator("input").fill(title);
+  if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
+  if (desc) await form.locator("textarea").fill(desc);
+  await form.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(aufgabenKarte(page, title)).toBeVisible({ timeout: 45_000 });
+}
+
+/** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
+export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150) } = {}) {
+  const reihe = ["Neu", "In Bearbeitung", "Erledigt"];
+  for (let guard = 0; guard < 3; guard += 1) {
+    const aktuell = await page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id").catch(() => null);
+    if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
+    await pause();
+    await aufgabenKarte(page, text).getByTitle("Status weiter").click({ timeout: 45_000 });
+    await expect.poll(() => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id"), { timeout: 45_000 }).not.toBe(aktuell);
+  }
+  return bisStatus;
+}
+
+/** Meldung „aus Aufgabe erstellen" (Weg für Rollen ohne Protokoll-Schreibrecht, wie im Übungslauf S4/S5). */
+export async function protokollAusAufgabeUI(page, aufgabe, p = {}) {
+  await neueAufgabeUI(page, aufgabe);
+  await aufgabenKarte(page, aufgabe.title).getByTitle("Meldung aus Aufgabe erstellen").click();
+  await expect(page.locator('input[name="datum"]')).toBeVisible({ timeout: 15_000 });
+  return fuelleUndSpeichereProtokoll(page, p);
 }
 
 /** Wartet, bis die Übersicht eine Zeile mit dem Text enthält. */
