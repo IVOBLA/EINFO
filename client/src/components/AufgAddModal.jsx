@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DatePicker, { registerLocale } from "react-datepicker";
 import de from "date-fns/locale/de";
@@ -39,8 +39,17 @@ export default function AufgAddModal({
   const [desc, setDesc] = useState("");
   const [relatedIncidentId, setRelatedIncidentId] = useState("");
 
+  // Das Formular wird NUR beim Öffnen vorbelegt. Früher lief der Effekt bei jeder Änderung von safeOffset erneut:
+  // Traf die Konfiguration (/api/aufgaben/config) erst nach dem Tippen ein, wurden Titel/Typ/Notizen gelöscht
+  // und „Anlegen" scheiterte an der Pflichtfeld-Prüfung (Übungslauf S2/S4/S5).
+  const wasOpenRef = useRef(false);
+  const dueTouchedRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) { wasOpenRef.current = false; return; }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    dueTouchedRef.current = false;
 
     setDueAt(createDefaultDueAt(safeOffset));
     setTitle(initialTitle || "");
@@ -49,6 +58,11 @@ export default function AufgAddModal({
     setDesc(initialDesc || "");
     setRelatedIncidentId("");
   }, [open, safeOffset, initialTitle, initialDesc, initialResponsible, initialType]);
+
+  // Kommt der Standard-Fristwert erst nach dem Öffnen, wird nur die (noch unveränderte) Frist angepasst – nie die Eingaben
+  useEffect(() => {
+    if (open && wasOpenRef.current && !dueTouchedRef.current) setDueAt(createDefaultDueAt(safeOffset));
+  }, [safeOffset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedIncident = useMemo(() => {
     if (!relatedIncidentId) return null;
@@ -90,7 +104,7 @@ export default function AufgAddModal({
             <span className="text-xs text-gray-600">Frist/Kontrollzeitpunkt</span>
             <DatePicker
               selected={dueAt}
-              onChange={(date) => setDueAt(date)} // Ändere das Datum
+              onChange={(date) => { dueTouchedRef.current = true; setDueAt(date); }} // Ändere das Datum
               showTimeSelect
               dateFormat="dd.MM.yyyy HH:mm"
                timeIntervals={TIME_STEP_MINUTES} // Optionen für Zeitintervall (alle 5 Minuten)
