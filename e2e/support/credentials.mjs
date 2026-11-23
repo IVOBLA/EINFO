@@ -13,6 +13,8 @@ const file = process.env.E2E_CREDENTIALS_FILE
 const raw = JSON.parse(fs.readFileSync(file, "utf8"));
 
 export const MASTER_KEY = process.env.E2E_MASTER_KEY || raw.masterKey;
+/** Standard-URL für den Remote-Lauf (überschreibbar mit E2E_BASE_URL) */
+export const REMOTE_BASE_URL = raw.remoteBaseUrl;
 export const ROLE_DEFINITIONS = raw.roles;
 export const STABSSTELLEN = raw.stabsstellen;
 export const REGELN = { s3NurOhneLtStb: true, ...(raw.regeln ?? {}) };

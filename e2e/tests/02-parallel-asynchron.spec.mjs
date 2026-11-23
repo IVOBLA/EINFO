@@ -4,7 +4,7 @@
 // zu keinem Zeitpunkt „0 Protokolle" zeigt (Fehlerbild aus dem ersten Testlauf v1.4).
 import { test, expect } from "@playwright/test";
 import { STABSSTELLEN, uiAnlegenErlaubt } from "../support/credentials.mjs";
-import { BASE_URL, asRole, createProtocolUI, createProtocolApi, listProtocols, assertProtocolShape, rnd, sleep, uniq, watchServerErrors } from "../support/helpers.mjs";
+import { BASE_URL, IGNORE_HTTPS, asRole, createProtocolUI, createProtocolApi, listProtocols, assertProtocolShape, rnd, sleep, uniq, watchServerErrors } from "../support/helpers.mjs";
 
 const ROUNDS = Number(process.env.E2E_ROUNDS || 4);
 
@@ -38,7 +38,7 @@ test("Alle Stellen parallel + asynchron über die Oberfläche @prio1", async ({ 
 
   // Beobachter 2 (UI): Übersicht darf nie leer erscheinen, sobald Einträge existieren
   const uiPage = stellen[STABSSTELLEN.indexOf("S2")].page;
-  const ui = await (await browser.newContext({ baseURL: BASE_URL })).newPage(); // separater Kontext, nur zum Beobachten
+  const ui = await (await browser.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: IGNORE_HTTPS })).newPage(); // separater Kontext, nur zum Beobachten
   await ui.context().addCookies(await stellen[0].context.cookies());
   watchServerErrors(ui, errors);
   await ui.goto("/#/protokoll");
