@@ -1,0 +1,195 @@
+// server/whisperService.js
+//
+// Steuert den Whisper-Dienst (whisper.cpp `whisper-server`) als Kindprozess des Servers:
+//   - an/aus über die Konfiguration (Adminpanel), Autostart beim Serverstart
+//   - niedrige Priorität, damit Server und KI-Analysen nicht ausgebremst werden
+//   - Warteschlange (1 Auftrag gleichzeitig) für die Transkription
+// Pfade kommen NICHT aus der API: WHISPER_DIR (Standard ~/whisper.cpp) bzw. WHISPER_BIN.
+
+import { spawn } from "child_process";
+import fs from "fs";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { DEFAULT_SPEECH_CONFIG, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
+import { JobQueue } from "./utils/jobQueue.js";
+
+const READY_TIMEOUT_MS = 90_000;   // Modell laden kann dauern
+const REQUEST_TIMEOUT_MS = 120_000;
+const MAX_RESTARTS = 3;
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function createWhisperService({ confDir, env = process.env, logger = console, spawnFn = spawn, fetchFn = fetch }) {
+  const CONFIG_FILE = path.join(confDir, "speech.json");
+  const whisperDir = env.WHISPER_DIR || path.join(os.homedir(), "whisper.cpp");
+  const binary = env.WHISPER_BIN
+    || path.join(whisperDir, "build", "bin", process.platform === "win32" ? "whisper-server.exe" : "whisper-server");
+
+  let config = sanitizeSpeechConfig(DEFAULT_SPEECH_CONFIG);
+  const queue = new JobQueue({ concurrency: 1, maxQueue: config.whisper.maxQueue });
+  let child = null;
+  let status = "stopped"; // stopped | starting | running | error
+  let lastError = "";
+  let startedAt = null;
+  let stopping = false;
+  let restarts = [];
+  let startPromise = null;
+
+  const modelPath = (cfg = config) => path.join(whisperDir, "models", `ggml-${cfg.whisper.model}.bin`);
+  const installed = (cfg = config) => ({
+    binary: fs.existsSync(binary),
+    model: fs.existsSync(modelPath(cfg)),
+  });
+
+  async function loadConfig() {
+    try {
+      config = sanitizeSpeechConfig(JSON.parse(await fsp.readFile(CONFIG_FILE, "utf8")));
+    } catch {
+      config = sanitizeSpeechConfig(DEFAULT_SPEECH_CONFIG);
+    }
+    queue.maxQueue = config.whisper.maxQueue;
+    return config;
+  }
+
+  async function writeConfig(cfg) {
+    await fsp.mkdir(confDir, { recursive: true });
+    const tmp = `${CONFIG_FILE}.tmp-${process.pid}`;
+    await fsp.writeFile(tmp, JSON.stringify(cfg, null, 2), "utf8");
+    await fsp.rename(tmp, CONFIG_FILE);
+  }
+
+  const baseUrl = () => `http://127.0.0.1:${config.whisper.port}`;
+
+  async function waitReady(proc) {
+    const until = Date.now() + READY_TIMEOUT_MS;
+    while (Date.now() < until) {
+      if (proc.exitCode !== null || proc.killed) throw new Error("Whisper-Prozess wurde beendet");
+      try {
+        const r = await fetchFn(`${baseUrl()}/`, { signal: AbortSignal.timeout(1500) });
+        if (r) return;
+      } catch { /* noch nicht bereit */ }
+      await sleep(400);
+    }
+    throw new Error("Whisper-Dienst wurde nicht rechtzeitig bereit");
+  }
+
+  function doStart() {
+    const inst = installed();
+    if (!inst.binary) throw fail(412, `whisper-server nicht gefunden (${binary}) – Installation: script/install_whisper.sh`);
+    if (!inst.model) throw fail(412, `Whisper-Modell fehlt (${modelPath()}) – Installation: script/install_whisper.sh --nur-modell ${config.whisper.model}`);
+
+    status = "starting"; lastError = ""; stopping = false;
+    const w = config.whisper;
+    const proc = spawnFn(binary, [
+      "-m", modelPath(), "-l", w.language, "-t", String(w.threads),
+      "--host", "127.0.0.1", "--port", String(w.port),
+    ], { stdio: ["ignore", "pipe", "pipe"], cwd: whisperDir });
+    child = proc;
+    try { os.setPriority(proc.pid, 10); } catch { /* ohne Berechtigung egal */ }
+
+    let tail = "";
+    const keep = (d) => { tail = (tail + d.toString()).slice(-600); };
+    proc.stdout?.on("data", keep);
+    proc.stderr?.on("data", keep);
+    proc.on("error", (e) => { lastError = e.message; status = "error"; });
+    proc.on("exit", (code, sig) => {
+      if (child === proc) child = null;
+      startedAt = null;
+      if (stopping) { status = "stopped"; return; }
+      lastError = `Whisper-Prozess beendet (Code ${code ?? sig}). ${tail.trim().split("\n").slice(-2).join(" ")}`.trim();
+      status = "error";
+      logger.warn?.("[speech]", lastError);
+      const now = Date.now();
+      restarts = restarts.filter((t) => now - t < 5 * 60_000);
+      if (config.whisper.enabled && restarts.length < MAX_RESTARTS) {
+        restarts.push(now);
+        setTimeout(() => { if (config.whisper.enabled && !child) start().catch(() => {}); }, 3000);
+      }
+    });
+
+    return waitReady(proc).then(() => {
+      status = "running"; startedAt = new Date().toISOString();
+      logger.log?.(`[speech] Whisper-Dienst läuft (Port ${w.port}, Modell ${w.model}, ${w.threads} Threads)`);
+    }).catch(async (e) => {
+      lastError = e.message; status = "error";
+      await stop();
+      status = "error";
+      throw e;
+    });
+  }
+
+  function start() {
+    if (status === "running") return Promise.resolve();
+    if (startPromise) return startPromise;
+    try { startPromise = doStart(); } catch (e) { status = "error"; lastError = e.message; return Promise.reject(e); }
+    return startPromise.finally(() => { startPromise = null; });
+  }
+
+  async function stop() {
+    const proc = child;
+    stopping = true;
+    if (!proc) { status = status === "error" ? "error" : "stopped"; return; }
+    await new Promise((resolve) => {
+      const t = setTimeout(() => { try { proc.kill("SIGKILL"); } catch { /* weg */ } }, 5000);
+      proc.once("exit", () => { clearTimeout(t); resolve(); });
+      try { proc.kill("SIGTERM"); } catch { resolve(); }
+    });
+    child = null; status = "stopped"; startedAt = null;
+  }
+
+  function killSync() { try { child?.kill("SIGKILL"); } catch { /* weg */ } }
+
+  /** Neue Konfiguration speichern und den Dienst passend an/aus/neu starten */
+  async function applyConfig(input) {
+    const prev = config;
+    const next = sanitizeSpeechConfig(input);
+    await writeConfig(next);
+    config = next;
+    queue.maxQueue = next.whisper.maxQueue;
+    let startError = null;
+    try {
+      if (!next.whisper.enabled) await stop();
+      else if (status !== "running" && status !== "starting") await start();
+      else if (whisperNeedsRestart(prev, next)) { await stop(); await start(); }
+    } catch (e) { startError = e.message; }
+    return { config, startError };
+  }
+
+  async function restart() {
+    await stop();
+    if (config.whisper.enabled) await start();
+  }
+
+  async function transcribe(wav, { signal } = {}) {
+    if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
+    return queue.push(async () => {
+      if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
+      const w = config.whisper;
+      const form = new FormData();
+      form.append("file", new Blob([wav], { type: "audio/wav" }), "audio.wav");
+      form.append("response_format", "json");
+      form.append("temperature", "0.0");
+      form.append("language", w.language);
+      if (w.prompt) form.append("prompt", w.prompt);
+      const res = await fetchFn(`${baseUrl()}/inference`, {
+        method: "POST", body: form,
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) throw fail(502, `Whisper-Dienst antwortete mit ${res.status}`);
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data.text !== "string") throw fail(502, "Unerwartete Antwort des Whisper-Dienstes");
+      return data.text.replace(/\s+/g, " ").trim();
+    });
+  }
+
+  function getStatus() {
+    return {
+      status, lastError, startedAt, pid: child?.pid ?? null,
+      installed: installed(), queue: queue.stats, whisperDir,
+    };
+  }
+
+  return { loadConfig, getConfig: () => config, applyConfig, start, stop, restart, killSync, transcribe, getStatus };
+}

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+#===============================================================================
+# ESAS/EINFO – Whisper (whisper.cpp) für die Spracheingabe installieren (OPTIONAL)
+#
+# Aufruf (als root):
+#   sudo bash script/install_whisper.sh [--model small] [--user bfkdo] [--dir /home/bfkdo/whisper.cpp]
+#   sudo bash script/install_whisper.sh --nur-modell medium     # nur ein weiteres Modell laden
+#
+# Was passiert:
+#   - Build-Werkzeuge (cmake, g++, git) installieren
+#   - whisper.cpp nach <dir> klonen und das Programm `whisper-server` bauen (nur CPU)
+#   - Sprachmodell (ggml) laden
+#   Der Dienst selbst wird vom EINFO-Server gestartet/gestoppt:
+#   Adminpanel -> Spracheingabe -> "Whisper-Dienst aktiv" und Rollen freigeben.
+#
+# Wiederholbar (idempotent). Ohne Internetzugang auf github.com / huggingface.co nicht möglich;
+# dann Programm und Modell auf einem anderen Rechner bauen/laden und nach <dir> kopieren.
+#===============================================================================
+set -euo pipefail
+
+APP_USER="bfkdo"
+WHISPER_DIR=""
+MODEL="small"
+ONLY_MODEL=false
+REF=""               # optional: Tag/Branch von whisper.cpp (Standard: Hauptzweig)
+ASSUME_YES=false
+REPO="https://github.com/ggml-org/whisper.cpp.git"
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
+info() { echo -e "${BLUE}[INFO]${NC} $*"; }
+ok()   { echo -e "${GREEN}[OK]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+die()  { echo -e "${RED}[FEHLER]${NC} $*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model)       MODEL="$2"; shift 2 ;;
+    --nur-modell)  MODEL="$2"; ONLY_MODEL=true; shift 2 ;;
+    --user)        APP_USER="$2"; shift 2 ;;
+    --dir)         WHISPER_DIR="$2"; shift 2 ;;
+    --ref)         REF="$2"; shift 2 ;;
+    -y|--yes)      ASSUME_YES=true; shift ;;
+    -h|--help)     sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)             die "Unbekannte Option: $1 (siehe --help)" ;;
+  esac
+done
+
+[[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+[[ "$MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "Ungültiger Modellname: $MODEL"
+id "$APP_USER" >/dev/null 2>&1 || die "Benutzer $APP_USER existiert nicht (--user)"
+APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+WHISPER_DIR="${WHISPER_DIR:-$APP_HOME/whisper.cpp}"
+as_app() { sudo -u "$APP_USER" -H bash -c "$*"; }
+
+if ! $ONLY_MODEL; then
+  info "Build-Werkzeuge installieren ..."
+  apt-get update -q
+  apt-get install -y -q build-essential cmake git curl ca-certificates
+
+  if [[ ! -d "$WHISPER_DIR/.git" ]]; then
+    info "whisper.cpp klonen nach $WHISPER_DIR ..."
+    as_app "git clone --depth 1 ${REF:+--branch '$REF'} '$REPO' '$WHISPER_DIR'"
+  else
+    info "whisper.cpp vorhanden ($WHISPER_DIR) – nur neu bauen, falls das Programm fehlt"
+  fi
+
+  BIN="$WHISPER_DIR/build/bin/whisper-server"
+  if [[ ! -x "$BIN" ]]; then
+    info "whisper-server bauen (CPU, einige Minuten) ..."
+    as_app "cd '$WHISPER_DIR' && cmake -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_EXAMPLES=ON \
+            && cmake --build build -j '$(nproc)' --config Release --target whisper-server"
+  fi
+  [[ -x "$BIN" ]] || die "whisper-server wurde nicht gebaut – Ausgabe oben prüfen (ggf. --ref <Tag> mit älterem Stand)."
+  ok "whisper-server: $BIN"
+fi
+
+[[ -d "$WHISPER_DIR/models" ]] || die "$WHISPER_DIR/models fehlt – erst ohne --nur-modell installieren"
+if [[ -f "$WHISPER_DIR/models/ggml-$MODEL.bin" ]]; then
+  ok "Modell $MODEL bereits vorhanden"
+else
+  info "Modell $MODEL laden ..."
+  as_app "cd '$WHISPER_DIR' && bash models/download-ggml-model.sh '$MODEL'"
+  [[ -f "$WHISPER_DIR/models/ggml-$MODEL.bin" ]] || die "Modell $MODEL konnte nicht geladen werden (Internet/huggingface.co prüfen)."
+  ok "Modell $MODEL: $WHISPER_DIR/models/ggml-$MODEL.bin"
+fi
+
+# Nur bei abweichendem Verzeichnis muss der Server den Ort kennen (Standard: ~/whisper.cpp des Dienstbenutzers)
+ENV_FILE="$APP_HOME/kanban/server/.env"
+if [[ "$WHISPER_DIR" != "$APP_HOME/whisper.cpp" && -f "$ENV_FILE" ]]; then
+  if grep -q '^WHISPER_DIR=' "$ENV_FILE"; then sed -i "s|^WHISPER_DIR=.*|WHISPER_DIR=$WHISPER_DIR|" "$ENV_FILE"
+  else echo "WHISPER_DIR=$WHISPER_DIR" >> "$ENV_FILE"; fi
+  warn "WHISPER_DIR in server/.env gesetzt – Server neu starten: sudo systemctl restart kanban-server"
+fi
+
+echo ""
+ok "Whisper ist installiert."
+echo "  Nächste Schritte: Adminpanel -> Spracheingabe -> 'Whisper-Dienst aktiv' anhaken,"
+echo "                    Rollen freigeben, speichern (kein Neustart des Servers nötig)."
+echo "  Mikrofon im Browser braucht HTTPS (oder localhost)."

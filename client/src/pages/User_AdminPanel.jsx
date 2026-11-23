@@ -6,6 +6,7 @@ import { resetBoard } from "../api.js";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
+import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 
 function collectUserRoleIds(u) {
@@ -2446,6 +2447,8 @@ export default function User_AdminPanel() {
       </details>
       {/* 6b) Sicherung: automatisch, Rücksicherung, extern */}
       <BackupPanel locked={locked} />
+      {/* 6c) Spracheingabe: Browser lokal / Whisper, je Rolle */}
+      <SpeechAdminPanel locked={locked} />
       {/* 7) Wartung: Initialsetup & Archive */}
       <details className="border rounded p-3" open>
         <summary className="cursor-pointer font-medium">Wartung (Admin)</summary>
