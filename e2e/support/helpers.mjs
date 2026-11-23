@@ -2,6 +2,8 @@
 import { expect } from "@playwright/test";
 import { user } from "./credentials.mjs";
 
+/** Basis-URL des Testservers – identisch zur playwright.config.mjs; wird explizit an jeden Kontext gegeben. */
+export const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${process.env.E2E_PORT || 4141}`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const rnd = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
 /** Eindeutiger Text (verhindert die „Doppelerfassung"-Rückfrage des Servers). */
@@ -18,9 +20,9 @@ export function nowParts(d = new Date()) {
  */
 export async function asRole(browser, key, { viewport } = {}) {
   const u = user(key);
-  const context = await browser.newContext({ viewport: viewport ?? { width: 1500, height: 900 }, locale: "de-AT", timezoneId: "Europe/Vienna" });
+  const context = await browser.newContext({ baseURL: BASE_URL, viewport: viewport ?? { width: 1500, height: 900 }, locale: "de-AT", timezoneId: "Europe/Vienna" });
   // EINFO muss offline laufen: externe Hosts (Google Maps, Tiles …) sperren → deterministisch, nie ein Fehler
-  const origin = new URL(process.env.E2E_BASE_URL || `http://localhost:${process.env.E2E_PORT || 4141}`).origin;
+  const origin = new URL(BASE_URL).origin;
   await context.route((url) => url.origin !== origin, (route) => route.abort());
   const r = await context.request.post("/api/user/login", { data: { username: u.username, password: u.password } });
   if (!r.ok()) throw new Error(`Login ${u.username} fehlgeschlagen: ${r.status()} ${await r.text()}`);
