@@ -176,9 +176,19 @@ export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   await page.goto("/aufgaben");
   await page.getByTitle("Aufgabe anlegen").click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Anlegen", exact: true }) });
-  await form.locator("label", { hasText: "Titel" }).locator("input").fill(title);
-  if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
-  if (desc) await form.locator("textarea").fill(desc);
+  // Der Dialog setzt sich zurück, wenn die Konfiguration (/api/aufgaben/config) erst nach dem Tippen eintrifft (behoben im Client,
+  // aber ältere Stände auf dem Zielsystem tun es noch) → Eingaben prüfen und notfalls erneut eintragen, sonst blockiert „Pflichtfeld" das Anlegen
+  const titelFeld = form.locator("label", { hasText: "Titel" }).locator("input");
+  const fuelleDialog = async () => {
+    await titelFeld.fill(title);
+    if (type) await form.locator("label", { hasText: /^Typ/ }).locator("input").fill(type);
+    if (desc) await form.locator("textarea").fill(desc);
+  };
+  for (let versuch = 1; versuch <= 4; versuch += 1) {
+    await fuelleDialog();
+    await sleep(300);
+    if ((await titelFeld.inputValue()) === title) break;
+  }
   // Antwort des Servers mitlesen: Der Dialog schließt sofort, scheitert das Anlegen, bleibt nur ein Fehlerbanner und die Karte fehlt.
   // Ohne Status wäre die Fehlermeldung des Tests nur „Karte nicht gefunden" (Ursache unklar).
   const post = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/aufgaben", { timeout: 45_000 }).catch(() => null);
