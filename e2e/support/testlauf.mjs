@@ -2,16 +2,18 @@
 // Die Daten stammen aus fixtures/testlauf-v14.json (erzeugt mit tools/build-testlauf-fixture.mjs).
 import fs from "node:fs";
 import { listProtocols, sleep } from "./helpers.mjs";
+import { DAUER_S, ORIGINAL_MIN, WARTE_BEZUG_MS } from "./laufzeit.mjs";
+
+export { DAUER_S };
 
 export const FX = JSON.parse(fs.readFileSync(new URL("../fixtures/testlauf-v14.json", import.meta.url), "utf8"));
 export const RUN = process.env.E2E_SIM_RUN ?? "LISTE"; // gesetzt von global-setup (beim bloßen Auflisten --list gibt es keinen Lauf)
 export const START = Number(process.env.E2E_SIM_START || 0);
-/** Gesamtdauer des (verkürzten) Nachspielens in Sekunden – der echte Übungslauf dauerte ~11 Stunden. */
-export const DAUER_S = Number(process.env.E2E_SIM_DAUER_S || 45);
-/** Anteil der Meldungen, die über die Oberfläche statt über die API angelegt werden (1 = alle). */
-// Alle Eingaben laufen über die Oberfläche. Die Meldestelle hat mehrere Melder gleichzeitig = mehrere Browser-Tabs.
-export const MS_FENSTER = Math.max(1, Number(process.env.E2E_SIM_MS_FENSTER ?? 4));
-export const MS_PRO_MIN = (DAUER_S * 1000) / FX.protokolle.at(-1).t;
+// Alle Eingaben laufen über die Oberfläche. Jede Person (= ein Worker) arbeitet an einem Arbeitsplatz = einem Browser-Tab; die
+// Meldestelle hat 3 Personen = 3 Worker. E2E_SIM_MS_FENSTER erhöht die Tabs je Person der Meldestelle (Standard 1).
+export const MS_FENSTER = Math.max(1, Number(process.env.E2E_SIM_MS_FENSTER ?? 1));
+/** Millisekunden Spielzeit je Original-Minute – bezogen auf die letzte Handlung (nicht nur auf die letzte Meldung). */
+export const MS_PRO_MIN = (DAUER_S * 1000) / ORIGINAL_MIN;
 
 /** Am Anfang jedes Tests aufrufen: stellt sicher, dass der Lauf über die Testlauf-Konfiguration gestartet wurde. */
 export function pruefeStart() {
@@ -35,7 +37,7 @@ export async function laufEintraege(api) {
   return { all, map };
 }
 
-export async function waitFor(fn, { timeout = 90_000, interval = 1000, what = "Bedingung" } = {}) {
+export async function waitFor(fn, { timeout = WARTE_BEZUG_MS, interval = 1000, what = "Bedingung" } = {}) {
   const t0 = Date.now();
   for (;;) {
     const v = await fn();
