@@ -119,8 +119,8 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const insertText = (text) => { liveRef.current = null; writeLive(text, true); liveRef.current = null; };
   const showMic = speech && !readOnly && mic.available;
   const speechCfg = useSpeechConfig();
-  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50 });
   const showAudio = speech && !readOnly && !!speechCfg?.filesReady;
+  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: showAudio });
 
   // Mikrofon-Auswahl (Zahnrad): Liste erst beim Öffnen laden (braucht ggf. Mikrofon-Berechtigung)
   const [micMenu, setMicMenu] = useState(null); // null = zu, sonst { list, id, loading }

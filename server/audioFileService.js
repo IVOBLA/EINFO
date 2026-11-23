@@ -124,14 +124,29 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
         throw fail(429, "Es läuft bereits eine Audiodatei – bitte warten oder abbrechen");
       }
     }
+    // Voll? Dann ablehnen, BEVOR ein Auftrag registriert wird (Aufrufer löscht die hochgeladene Datei)
+    const { running, waiting } = runQueue.stats;
+    if (running >= runQueue.concurrency && waiting >= runQueue.maxQueue) {
+      throw fail(429, "Zu viele Audiodateien in Bearbeitung – bitte später versuchen");
+    }
     const job = {
       id: crypto.randomBytes(12).toString("hex"), userId, name: String(name || "Audio").slice(0, 120), tmpPath,
       status: "queued", progress: { done: 0, total: 0 }, text: "", error: "", cancelled: false, createdAt: Date.now(), finishedAt: null,
     };
-    const p = runQueue.push(() => run(job));
-    p.catch(() => {}); // run() fängt Fehler selbst ab
     jobs.set(job.id, job);
+    // run() fängt Fehler selbst ab; sollte der Auftrag trotzdem nie laufen, wird er sauber beendet (Datei löschen)
+    runQueue.push(() => run(job)).catch((e) => {
+      job.status = "error"; job.error = e?.message || "Auftrag konnte nicht gestartet werden"; job.finishedAt = Date.now();
+      fsp.rm(job.tmpPath, { force: true }).catch(() => {});
+    });
     return view(job);
+  }
+
+  /** Letzter (noch vorhandener) Auftrag des Benutzers – ermöglicht Fortsetzen nach Seitenwechsel/Neuladen */
+  function latestFor(userId) {
+    let last = null;
+    for (const j of jobs.values()) if (j.userId === userId && (!last || j.createdAt >= last.createdAt)) last = j;
+    return last ? view(last) : null;
   }
 
   const own = (id, userId) => { const j = jobs.get(id); return j && j.userId === userId ? j : null; };
@@ -152,5 +167,5 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
   timer.unref?.();
 
   cleanLeftovers();
-  return { ensureWorkDir, workDir: () => ensureWorkDir(), ffmpegAvailable, submit, get, remove, stats: () => ({ jobs: jobs.size, ...runQueue.stats }) };
+  return { ensureWorkDir, workDir: () => ensureWorkDir(), ffmpegAvailable, submit, get, latestFor, remove, stats: () => ({ jobs: jobs.size, ...runQueue.stats }) };
 }
