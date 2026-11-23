@@ -263,11 +263,12 @@ export async function expectInOverview(page, text) {
 }
 
 /** Prüft die im Projekt festgelegten Pflichtfelder eines Protokolleintrags (vgl. Projektbeschreibung). */
-export function assertProtocolShape(e, { richtung } = {}) {
+export function assertProtocolShape(e, { richtung, nachErledigt = false } = {}) {
   const errs = [];
   for (const f of ["datum", "zeit", "anvon", "infoTyp", "information"]) if (!String(e?.[f] ?? "").trim()) errs.push(`${f} fehlt`);
   if (!Number.isFinite(Number(e?.nr))) errs.push("nr fehlt");
-  if (Number(e?.printCount) !== 0) errs.push(`printCount=${e?.printCount} (erwartet 0)`);
+  // Frisch angelegt: printCount 0. Nach „Erledigt" der Meldestelle wurde gedruckt → ganze Zahl >= 0
+  if (nachErledigt ? !(Number.isInteger(Number(e?.printCount)) && Number(e.printCount) >= 0) : Number(e?.printCount) !== 0) errs.push(`printCount=${e?.printCount} (erwartet ${nachErledigt ? "Zahl >= 0" : "0"})`);
   const u = e?.uebermittlungsart;
   if (!u || typeof u !== "object") errs.push("uebermittlungsart fehlt");
   else {
