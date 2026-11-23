@@ -61,7 +61,7 @@ export async function createProtocolApi(api, p = {}) {
     ...(p.zu ? { zu: String(p.zu) } : {}),
     ...(p.extra ?? {}),
   };
-  const r = await api.post("/api/protocol", { data: body });
+  const r = await api.post("/api/protocol", { data: body, ...(p.headers ? { headers: p.headers } : {}) });
   const j = await r.json().catch(() => ({}));
   return { status: r.status(), ...j, body };
 }
