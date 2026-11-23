@@ -17,7 +17,7 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: [["list"], ["json", { outputFile: "test-results/report.json" }], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  reporter: [["list"], ["./support/ergebnis-reporter.mjs", { outputFolder: "ergebnis" }], ["json", { outputFile: "test-results/report.json" }], ["html", { open: "never", outputFolder: "playwright-report" }]],
   outputDir: "test-results",
   use: {
     baseURL: BASE_URL,

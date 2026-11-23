@@ -59,9 +59,9 @@ const skaliert = (ms) => Math.round(ms * FAKTOR);
 /** Anmeldung, Seitenaufbau, Formularprüfung vor dem ersten Ereignis. */
 export const ANLAUF_MS = skaliert(60_000);
 /** Warten auf eine Meldung, auf die sich eine andere bezieht (kann von einer anderen Stelle kommen). */
-export const WARTE_BEZUG_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 300_000)));
+export const WARTE_BEZUG_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 600_000)));
 /** Nach den eigenen Handlungen: warten, bis ALLE Meldungen des Laufs auf dem Server stehen (langsamste Stelle bestimmt das). */
-export const WARTE_ALLE_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 300_000)));
+export const WARTE_ALLE_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 600_000)));
 /** Nachlauf für automatisch erzeugte Aufgaben, nachdem alle Meldungen da sind. */
 export const NACHLAUF_AUFGABEN_MS = skaliert(60_000);
 /** Endansicht der Stelle (Übersicht prüfen) plus Puffer. */
