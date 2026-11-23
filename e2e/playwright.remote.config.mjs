@@ -22,7 +22,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   outputDir: "test-results-remote",
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-remote" }]],
+  reporter: [["list"], ["./support/ergebnis-reporter.mjs", { outputFolder: "ergebnis-remote" }], ["html", { open: "never", outputFolder: "playwright-report-remote" }]],
   use: {
     ...base.use,
     baseURL: url,

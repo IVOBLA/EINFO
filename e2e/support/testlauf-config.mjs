@@ -11,7 +11,7 @@ export function testlaufConfig(base) {
     testIgnore: undefined,
     fullyParallel: true,
     workers: ROLLEN.length,
-    timeout: 300_000,
+    timeout: 900_000,
     projects: [
       { name: "rollen", testMatch: /03b-testlauf-rollen\.spec\.mjs/ },
       { name: "auswertung", testMatch: /03c-testlauf-auswertung\.spec\.mjs/, dependencies: ["rollen"] },

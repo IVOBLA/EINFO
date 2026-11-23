@@ -9,7 +9,8 @@ export const START = Number(process.env.E2E_SIM_START || 0);
 /** Gesamtdauer des (verkürzten) Nachspielens in Sekunden – der echte Übungslauf dauerte ~11 Stunden. */
 export const DAUER_S = Number(process.env.E2E_SIM_DAUER_S || 45);
 /** Anteil der Meldungen, die über die Oberfläche statt über die API angelegt werden (1 = alle). */
-export const UI_ANTEIL = Number(process.env.E2E_SIM_UI_ANTEIL ?? 0.1);
+// Alle Eingaben laufen über die Oberfläche. Die Meldestelle hat mehrere Melder gleichzeitig = mehrere Browser-Tabs.
+export const MS_FENSTER = Math.max(1, Number(process.env.E2E_SIM_MS_FENSTER ?? 4));
 export const MS_PRO_MIN = (DAUER_S * 1000) / FX.protokolle.at(-1).t;
 
 /** Am Anfang jedes Tests aufrufen: stellt sicher, dass der Lauf über die Testlauf-Konfiguration gestartet wurde. */
