@@ -24,7 +24,8 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
     const x = map.get(e.n);
     const id = `Nr ${x?.nr} (Original ${e.nrOriginal})`;
     if (!x) { fehler.push(`${id}: fehlt`); continue; }
-    const shape = assertProtocolShape(x, { richtung: e.richtung });
+    const msErledigt = e.von === "MS"; // die Meldestelle schließt ihre Meldungen mit „Erledigt" ab (03b) und druckt dabei
+    const shape = assertProtocolShape(x, { richtung: e.richtung, nachErledigt: msErledigt });
     if (shape.length) fehler.push(`${id}: ${shape.join(", ")}`);
     if (x.information !== text(e)) fehler.push(`${id}: Text weicht ab`);
     if (x.infoTyp !== e.infoTyp) fehler.push(`${id}: infoTyp ${x.infoTyp} ≠ ${e.infoTyp}`);
@@ -34,7 +35,8 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
     if ([...(x.ergehtAn ?? [])].sort().join() !== [...empfaenger(e)].sort().join()) fehler.push(`${id}: ergehtAn ${x.ergehtAn} ≠ ${empfaenger(e)}`);
     if ((x.ergehtAnText ?? "") !== e.ergehtAnText) fehler.push(`${id}: ergehtAnText`);
     if (e.prioritaet && !x.prioritaet) fehler.push(`${id}: Priorität fehlt`);
-    if (x.printCount !== 0) fehler.push(`${id}: printCount ${x.printCount}`);
+    if (!msErledigt && x.printCount !== 0) fehler.push(`${id}: printCount ${x.printCount}`);
+    if (msErledigt && x.DuMeBest !== true) fehler.push(`${id}: von der Meldestelle nicht erledigt (DuMeBest)`);
     if (x.meta?.createdByRole !== canon(e.von)) fehler.push(`${id}: erfasst von ${x.meta?.createdByRole} statt ${canon(e.von)}`);
     if (e.zu) {
       const ziel = map.get(e.zu);
