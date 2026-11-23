@@ -2,7 +2,7 @@
 // Prüft gegen die Originaldaten: Jede Meldung genau einmal, alle Felder korrekt, Bezüge richtig, Bestätigungen, Aufgaben, Übersichten.
 import { test, expect } from "@playwright/test";
 import { asRole, assertProtocolShape } from "../support/helpers.mjs";
-import { FX, RUN, AUTO_AUFGABEN, pruefeStart, taskTitle, text, empfaenger, laufEintraege } from "../support/testlauf.mjs";
+import { FX, RUN, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, taskTitle, text, empfaenger, laufEintraege } from "../support/testlauf.mjs";
 
 const canon = (k) => String(k).toUpperCase();
 
@@ -58,7 +58,7 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
     });
     if (AUTO_AUFGABEN[r]) {
       const auto = items.filter((t) => t.meta?.source === "protokoll" && nrSet.has(t.meta?.protoNr));
-      expect(auto.length, `${r}: Aufgaben aus Maßnahmen`).toBeGreaterThanOrEqual(AUTO_AUFGABEN[r]);
+      expect(auto.length, `${r}: Aufgaben aus Maßnahmen`).toBeGreaterThanOrEqual(erwarteteAutoAufgaben(map, r));
       expect(auto.filter((t) => t.status !== "Erledigt"), `${r}: offene automatische Aufgaben`).toEqual([]);
     }
     await s.close();

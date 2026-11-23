@@ -52,3 +52,18 @@ export const AUTO_AUFGABEN = (() => {
   for (const e of FX.protokolle) for (const r of new Set(e.massnahmen.map((x) => String(x.verantwortlich).toUpperCase()))) m[r] = (m[r] ?? 0) + 1;
   return m;
 })();
+
+/**
+ * Wie viele automatische Aufgaben ein Rolle bekommen muss: Meldungen mit Maßnahme für diese Rolle.
+ * Meldungen, die über das Aufgabenboard angelegt wurden (Rolle ohne Protokoll-Recht), erzeugen für den Anleger keine Zusatzaufgabe.
+ */
+export function erwarteteAutoAufgaben(map, rolle) {
+  let n = 0;
+  for (const e of FX.protokolle) {
+    if (!e.massnahmen.some((m) => String(m.verantwortlich).toUpperCase() === rolle)) continue;
+    const x = map.get(e.n);
+    if (x?.meta?.createdVia === "task-board") continue;
+    n += 1;
+  }
+  return n;
+}

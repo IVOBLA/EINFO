@@ -7,7 +7,7 @@ import { test, expect } from "@playwright/test";
 import { asRole, createProtocolApi, createProtocolUI, listProtocols, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { uiAnlegenErlaubt } from "../support/credentials.mjs";
 import { ROLLEN } from "../support/testlauf-config.mjs";
-import { FX, RUN, START, MS_PRO_MIN, UI_ANTEIL, DAUER_S, AUTO_AUFGABEN, pruefeStart, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
+import { FX, RUN, START, MS_PRO_MIN, UI_ANTEIL, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -34,6 +34,15 @@ for (const key of ROLLEN) {
     // Die Oberfläche kann nur eine Eingabe gleichzeitig (eine Seite) → UI-Anlagen dieser Stelle laufen nacheinander
     let uiReihe = Promise.resolve();
     const uiEinzeln = (fn) => { const p = uiReihe.then(fn); uiReihe = p.catch(() => {}); return p; };
+    // Prüft einmal, ob das Eingabeformular für diese Stelle bedienbar ist (Rolle mit Protokoll-Schreibrecht)
+    let uiFaehig;
+    async function kannOberflaeche() {
+      if (uiFaehig === undefined) {
+        await s.page.goto("/#/protokoll/neu");
+        uiFaehig = await expect(s.page.locator('input[name="datum"]')).toBeEnabled({ timeout: 6000 }).then(() => true, () => false);
+      }
+      return uiFaehig;
+    }
     const zeit = { ui: 0, uiN: 0, api: 0, apiN: 0, zuWarten: 0, takt: 0 };
     async function legeMeldungAn(e) {
       let zu = null;
@@ -46,9 +55,17 @@ for (const key of ROLLEN) {
         infoTyp: e.infoTyp, richtung: e.richtung, anvon: e.anvon, kanalNr: e.kanalNr, information: text(e),
         ergehtAn: empfaenger(e), ergehtAnText: e.ergehtAnText, prioritaet: e.prioritaet, massnahmen: e.massnahmen,
       };
-      const ui = !zu && uiAnlegenErlaubt(key, true) && Math.random() < UI_ANTEIL;
+      const ui = !zu && uiAnlegenErlaubt(key, true) && Math.random() < UI_ANTEIL && (await kannOberflaeche());
       const t0 = Date.now();
-      const res = ui ? await uiEinzeln(() => createProtocolUI(s.page, daten)) : await createProtocolApi(s.api, { ...daten, zu });
+      let res;
+      if (ui) {
+        res = await uiEinzeln(() => createProtocolUI(s.page, daten));
+      } else {
+        res = await createProtocolApi(s.api, { ...daten, zu });
+        // Hat die Rolle im Zielsystem kein Protokoll-Schreibrecht, legt sie – wie im Übungslauf S2/S4/S5 – die Meldung über das Aufgabenboard an
+        if (res.status === 403) res = await createProtocolApi(s.api, { ...daten, zu, headers: { "x-protocol-task-override": "1" } });
+        if (res.status === 403) throw new Error(`${key} darf im Zielsystem weder im Protokoll noch über das Aufgabenboard anlegen (403). Rolle "${s.user.role}" mit Rechten anlegen (E2E_PROVISION=1) oder Rechte von ${s.user.username} anpassen.`);
+      }
       if (ui) { zeit.ui += Date.now() - t0; zeit.uiN += 1; } else { zeit.api += Date.now() - t0; zeit.apiN += 1; }
       expect(res.ok, `${key}: Meldung ${e.n} (${ui ? "UI" : "API"}) → ${res.status} ${JSON.stringify(res).slice(0, 300)}`).toBe(true);
     }
@@ -80,10 +97,12 @@ for (const key of ROLLEN) {
 
     // Maßnahmen mit Verantwortlichem erzeugen automatisch Aufgaben für diese Stelle → Neu → In Bearbeitung → Erledigt
     let autoErledigt = 0;
-    async function arbeiteAutoAufgaben(stop, erwartet) {
+    async function arbeiteAutoAufgaben(stop) {
       const gesehen = new Set();
+      let erwartet = AUTO_AUFGABEN[key];
       while (!(stop.value && (gesehen.size >= erwartet || Date.now() - stop.at > 60_000))) {
         const { map } = await laufEintraege(s.api);
+        if (map.size >= N) erwartet = erwarteteAutoAufgaben(map, key); // erst bekannt, wenn alle Meldungen da sind
         const nrs = new Set([...map.values()].map((x) => x.nr));
         const items = (await (await s.api.get(`/api/aufgaben?role=${key}`)).json()).items
           .filter((t) => t.meta?.source === "protokoll" && nrs.has(t.meta?.protoNr));
@@ -127,7 +146,7 @@ for (const key of ROLLEN) {
     // ------------------------------------------------------------- Ablauf
     let tAlle = null, tEigene = null;
     const alle = [];
-    const autoTask = AUTO_AUFGABEN[key] ? arbeiteAutoAufgaben(stop, AUTO_AUFGABEN[key]) : Promise.resolve();
+    const autoTask = AUTO_AUFGABEN[key] ? arbeiteAutoAufgaben(stop) : Promise.resolve();
     const beobachter = beobachten();
     try {
       // Die Meldestelle hat im Einsatz mehrere Melder gleichzeitig → MS bearbeitet bis zu 3 Handlungen parallel, alle anderen Stellen eine
@@ -152,7 +171,10 @@ for (const key of ROLLEN) {
       stop.value = true; stop.at = Date.now();
       await Promise.all([autoTask, beobachter]).catch((e) => { throw e; });
     }
-    if (AUTO_AUFGABEN[key]) expect(autoErledigt, `${key}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(AUTO_AUFGABEN[key]);
+    {
+      const erw = erwarteteAutoAufgaben((await laufEintraege(s.api)).map, key);
+      expect(autoErledigt, `${key}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(erw);
+    }
 
     // ------------------------------------------------------------- Endansicht dieser Stelle: Übersicht vollständig
     await s.page.goto("/#/protokoll");
