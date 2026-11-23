@@ -217,7 +217,10 @@ async function prepareAddresses() {
         }
         
         // Datei schreiben
-        const filename = `adressen_${key.toLowerCase()}.md`;
+        // Dateiname bereinigen: Zeichen, die unter Windows/Ubuntu/Git Probleme machen
+        // (z. B. " aus fehlerhaft gesplitteten CSV-Feldern), werden entfernt.
+        const safeKey = key.toLowerCase().replace(/[<>:"/\\|?*\x00-\x1f]/g, '');
+        const filename = `adressen_${safeKey}.md`;
         fs.writeFileSync(path.join(OUTPUT_DIR, filename), md, 'utf-8');
         stats.files++;
     }
