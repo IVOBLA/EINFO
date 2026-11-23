@@ -1,14 +1,22 @@
-// Zentrale Zeitwerte für das Nachspielen des Übungslaufs (tests/03b, 03c). Einzige Quelle für ALLE Limits,
+// Zentrale Zeitwerte für das Nachspielen des Übungslaufs (tests/03b, 03c). Einzige Quelle für Spielzeit, Test-Timeout und Wartezeiten,
 // damit Test-Timeout und Wartezeiten nicht mehr getrennt von der Spielzeit gepflegt werden müssen.
 //
 // E2E_SIM_DAUER_S          Spielzeit in Sekunden. Standard: gerade noch realistisch (berechnet). "max" = kein künstliches Warten.
 // E2E_SIM_EINGABE_S        Sekunden je Meldung einer Person (Standard 20); E2E_SIM_AUFGABE_S (8) und E2E_SIM_BESTAETIGUNG_S (5) für Aufgaben/Bestätigungen.
-// E2E_SIM_TIMEOUT_FAKTOR   Multiplikator für alle Limits (Standard 1) – z. B. 2 für den langsamen Remote-Client.
+// E2E_SIM_TIMEOUT_FAKTOR   Multiplikator für das Test-Timeout und die Wartezeiten dieses Moduls (Standard 1) – z. B. 2 für den langsamen
+//                          Remote-Client. NICHT betroffen: die Playwright-Limits je Aktion/Navigation/expect (actionTimeout,
+//                          navigationTimeout usw. in den playwright*.config.mjs) und feste UI-Waits in helpers.mjs.
 
 import fs from "node:fs";
 
 const FX = JSON.parse(fs.readFileSync(new URL("../fixtures/testlauf-v14.json", import.meta.url), "utf8"));
-const ORIGINAL_MIN = FX.protokolle.at(-1).t; // Dauer des echten Übungslaufs in Minuten (~11 h)
+/** Dauer des echten Übungslaufs in Minuten (~11,5 h) = Zeitpunkt der LETZTEN Handlung (Meldung, Aufgabe oder Bestätigung); die Spielzeit
+ *  (DAUER_S) bezieht sich auf diese gesamte Zeitachse. */
+export const ORIGINAL_MIN = Math.max(
+  ...FX.protokolle.map((e) => e.t),
+  ...FX.protokolle.filter((e) => e.bestaetigt).map((e) => e.t + 1.5),
+  ...FX.aufgaben.map((a) => a.t),
+);
 
 /** Besetzung je Stelle (Personen). JEDE Person ist ein eigener Playwright-Worker mit eigenem Browser und eigener Sitzung. Die Meldestelle ist mit 3 Personen besetzt, alle anderen mit 1. */
 export const PERSONEN = { MS: 3 };
