@@ -25,6 +25,19 @@ async function loadSpeechConfig(force = false) {
   return cfgCache.inflight;
 }
 
+/** Freigaben/Limits des angemeldeten Benutzers (für Komponenten ohne Mikrofon, z. B. Audiodatei-Import) */
+export function useSpeechConfig() {
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => loadSpeechConfig(false).then((c) => alive && setCfg(c));
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { alive = false; window.removeEventListener("focus", refresh); };
+  }, []);
+  return cfg;
+}
+
 function getRecognitionCtor() {
   return typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition || null : null;
 }

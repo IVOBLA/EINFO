@@ -65,7 +65,7 @@ export default function SpeechAdminPanel({ locked = false }) {
   const setW = (k, v) => setCfg((c) => ({ ...c, whisper: { ...c.whisper, [k]: v } }));
   const setB = (k, v) => setCfg((c) => ({ ...c, browser: { ...c.browser, [k]: v } }));
   const setRole = (id, k, v) => setCfg((c) => {
-    const cur = c.roles?.[id] || { browser: false, whisper: false };
+    const cur = c.roles?.[id] || { browser: false, whisper: false, files: false };
     return { ...c, roles: { ...c.roles, [id]: { ...cur, [k]: v } } };
   });
 
@@ -80,6 +80,7 @@ export default function SpeechAdminPanel({ locked = false }) {
   const restart = () => act(() => call("POST", "/restart"), "Whisper-Dienst neu gestartet.");
 
   const missing = st && (!st.installed?.binary || !st.installed?.model);
+  const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
     <details className="border rounded p-3" open>
@@ -139,6 +140,31 @@ export default function SpeechAdminPanel({ locked = false }) {
           </div>
         </section>
 
+        {/* Audiodateien */}
+        <section className="grid gap-2">
+          <div className="font-medium">Audiodateien (Funk-Mitschnitte, Sprachmemos → Text zum Übernehmen)</div>
+          {st && !st.ffmpeg && (
+            <div className="text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-1">
+              ffmpeg fehlt auf dem Server – ohne ffmpeg sind Audiodateien nicht möglich. Installation: <code>sudo apt-get install -y ffmpeg</code>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-4">
+            <label className="flex items-center gap-2">Max. Dateigröße (MB)
+              <input type="number" min={1} max={200} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMB} disabled={locked}
+                onChange={(e) => setF("maxMB", Number(e.target.value))} />
+            </label>
+            <label className="flex items-center gap-2">Max. Dauer (Minuten)
+              <input type="number" min={1} max={120} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMinutes} disabled={locked}
+                onChange={(e) => setF("maxMinutes", Number(e.target.value))} />
+            </label>
+          </div>
+          <div className="text-xs text-gray-500">
+            Die Datei wird im Hintergrund in Abschnitten erkannt (Diktate haben Vorrang) und danach sofort gelöscht.
+            Nur der Text wird angezeigt und kann ins Protokoll übernommen werden. Je Benutzer läuft eine Datei gleichzeitig.
+            Das Limit für Uploads in nginx (<code>client_max_body_size</code>) muss mindestens so groß sein.
+          </div>
+        </section>
+
         {/* Browser */}
         <section className="grid gap-2">
           <div className="font-medium">Browser-Erkennung</div>
@@ -164,16 +190,17 @@ export default function SpeechAdminPanel({ locked = false }) {
         <section className="grid gap-2">
           <div className="font-medium">Freigabe je Rolle</div>
           <table className="text-sm border-collapse w-full max-w-xl">
-            <thead><tr className="text-left border-b"><th className="py-1 pr-3">Rolle</th><th className="pr-3">Browser (lokal)</th><th>Whisper</th></tr></thead>
+            <thead><tr className="text-left border-b"><th className="py-1 pr-3">Rolle</th><th className="pr-3">Browser (lokal)</th><th className="pr-3">Whisper</th><th>Audiodateien</th></tr></thead>
             <tbody>
               {roles.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
                   <td className="py-1 pr-3">{r.label}{r.label !== r.id ? <span className="text-gray-500"> ({r.id})</span> : null}</td>
                   <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.browser} onChange={(e) => setRole(r.id, "browser", e.target.checked)} /></td>
                   <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.whisper} onChange={(e) => setRole(r.id, "whisper", e.target.checked)} /></td>
+                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.files} onChange={(e) => setRole(r.id, "files", e.target.checked)} /></td>
                 </tr>
               ))}
-              {!roles.length && <tr><td colSpan={3} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}
+              {!roles.length && <tr><td colSpan={4} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}
             </tbody>
           </table>
           <div className="text-xs text-gray-500">
