@@ -4762,11 +4762,13 @@ app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: pat
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";
 import { createSpeechRoutes, createAdminSpeechRoutes } from "./routes/speechRoutes.js";
+import { createAudioFileService } from "./audioFileService.js";
 const speechService = createWhisperService({ confDir: path.join(DATA_DIR, "conf") });
 await speechService.loadConfig();
+const audioFileService = createAudioFileService({ whisper: speechService, getConfig: () => speechService.getConfig() });
 process.once("exit", () => speechService.killSync());
-app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService }));
-app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService }));
+app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
+app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
 if (speechService.getConfig().whisper.enabled) {
   speechService.start().catch((e) => console.warn("[speech] Whisper-Autostart fehlgeschlagen:", e.message));
 }

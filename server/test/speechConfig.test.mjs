@@ -35,10 +35,10 @@ test("sanitize: Grenzen, Modellname, Rollen", () => {
 test("Rollen-Freigabe: Vereinigung über alle Rollen", () => {
   const cfg = sanitizeSpeechConfig({ roles: { S2: { browser: true }, MS: { whisper: true } } });
   const has = (u, r) => u.roles.includes(r);
-  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S2"] }, has), { browser: true, whisper: false });
-  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S2", "MS"] }, has), { browser: true, whisper: true });
-  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S3"] }, has), { browser: false, whisper: false });
-  assert.deepEqual(speechAccessForUser(cfg, null, has), { browser: false, whisper: false });
+  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S2"] }, has), { browser: true, whisper: false, files: false });
+  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S2", "MS"] }, has), { browser: true, whisper: true, files: false });
+  assert.deepEqual(speechAccessForUser(cfg, { roles: ["S3"] }, has), { browser: false, whisper: false, files: false });
+  assert.deepEqual(speechAccessForUser(cfg, null, has), { browser: false, whisper: false, files: false });
 });
 
 test("Neustart nur bei relevanten Änderungen", () => {
@@ -91,4 +91,11 @@ test("Inferenz-Zeitlimit wächst mit der erlaubten Aufnahmedauer", () => {
   assert.equal(inferenceTimeoutMs(5), 120_000);
   assert.equal(inferenceTimeoutMs(120), 300_000);
   assert.equal(inferenceTimeoutMs(300), 660_000);
+});
+
+test("Audiodateien: Freigabe und Grenzen", () => {
+  const c = sanitizeSpeechConfig({ files: { maxMB: 9999, maxMinutes: 0 }, roles: { MS: { files: true } } });
+  assert.deepEqual(c.files, { maxMB: 200, maxMinutes: 1 });
+  assert.deepEqual(speechAccessForUser(c, { roles: ["MS"] }, (u, r) => u.roles.includes(r)), { browser: false, whisper: false, files: true });
+  assert.deepEqual(sanitizeSpeechConfig({}).files, { maxMB: 50, maxMinutes: 30 });
 });

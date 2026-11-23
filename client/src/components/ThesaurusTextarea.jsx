@@ -13,7 +13,9 @@
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
-import useSpeechInput from "../hooks/useSpeechInput.js";
+import useSpeechInput, { useSpeechConfig } from "../hooks/useSpeechInput.js";
+import useAudioFileJob from "../hooks/useAudioFileJob.js";
+import { AudioFileButton, AudioFilePanel } from "./AudioFileImport.jsx";
 
 const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   { value, onChange, onKeyDown, onBlur, readOnly, speech = false, ...rest },
@@ -52,6 +54,9 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
 
   const mic = useSpeechInput({ onText: insertSpoken, onInterim: setInterim });
   const showMic = speech && !readOnly && mic.available;
+  const speechCfg = useSpeechConfig();
+  const showAudio = speech && !readOnly && !!speechCfg?.filesReady;
+  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: showAudio });
 
   const close = () => { setState({ items: [], start: 0, caret: 0 }); setActive(0); setNavigated(false); };
 
@@ -91,15 +96,19 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   };
 
   return (
+    <>
     <div className="relative w-full">
-      {showMic && (
+      {(showMic || showAudio) && (
+        <div className="absolute -top-7 right-0 z-10 flex items-center gap-1">
+          {showAudio && <AudioFileButton audio={audio} />}
+          {showMic && (
         <button
           type="button"
           onClick={() => (mic.state === "idle" ? mic.start() : mic.stop())}
           disabled={mic.state === "processing"}
           aria-pressed={mic.state === "listening"}
           title={mic.state === "listening" ? "Aufnahme beenden" : mic.state === "processing" ? "Wird erkannt …" : "Spracheingabe starten"}
-          className={`absolute -top-7 right-0 z-10 flex items-center gap-1 rounded border px-2 py-0.5 text-xs ${
+          className={`flex items-center gap-1 rounded border px-2 py-0.5 text-xs ${
             mic.state === "listening" ? "bg-red-600 text-white border-red-700 animate-pulse"
               : mic.state === "processing" ? "bg-amber-100 border-amber-400 text-amber-900"
               : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"}`}
@@ -107,6 +116,8 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
           <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" /></svg>
           {mic.state === "listening" ? "Stopp" : mic.state === "processing" ? "Erkenne …" : "Sprechen"}
         </button>
+          )}
+        </div>
       )}
       <textarea
         {...rest}
@@ -117,11 +128,6 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         onKeyDown={handleKeyDown}
         onBlur={(e) => { setTimeout(close, 120); onBlur?.(e); }}
       />
-      {showMic && (interim || mic.error) && (
-        <div className={`mt-1 text-xs ${mic.error ? "text-red-700" : "text-gray-500 italic"}`} role="status">
-          {mic.error ? <>{mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button></> : interim}
-        </div>
-      )}
       {state.items.length > 0 && (
         <ul
           role="listbox"
@@ -143,6 +149,13 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         </ul>
       )}
     </div>
+      {showAudio && <AudioFilePanel audio={audio} onInsert={insertSpoken} />}
+      {showMic && (interim || mic.error) && (
+        <div className={`mt-1 text-xs ${mic.error ? "text-red-700" : "text-gray-500 italic"}`} role="status">
+          {mic.error ? <>{mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button></> : interim}
+        </div>
+      )}
+    </>
   );
 });
 
