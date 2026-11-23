@@ -1,20 +1,22 @@
 // PRIO 1 – Nachspielen des Übungslaufs ESAS v1.4 (17.–20.11.2026), verkürzt.
-// Jede Stelle ist ein EIGENER Playwright-Worker (eigener Browser, eigene Sitzung) und spielt NUR ihre eigenen Handlungen
+// Jede PERSON ist ein EIGENER Playwright-Worker (eigener Browser, eigene Sitzung; die Meldestelle hat 3 Personen = 3 Worker) und spielt NUR ihre eigenen Handlungen
 // aus dem echten Übungslauf nach (Meldungen, Aufgaben, Bestätigungen) – im Zeitverlauf des Originals, aber stark gestaucht.
 // Die Stellen sprechen sich nicht ab: Wer auf eine Meldung antwortet (Feld „zu"), wartet, bis sie auf dem Server steht.
 // Start:  npm run test:testlauf   (Auswertung danach in tests/03c)
 import { test, expect } from "@playwright/test";
 import { asRole, createProtocolApi, createProtocolUI, listProtocols, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { uiAnlegenErlaubt } from "../support/credentials.mjs";
-import { ROLLEN } from "../support/testlauf-config.mjs";
+import { PERSONEN_LISTE } from "../support/testlauf-config.mjs";
+import { WARTE_ALLE_MS, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
 import { FX, RUN, START, MS_PRO_MIN, UI_ANTEIL, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
 
 test.describe.configure({ mode: "parallel" });
 
 const N = FX.protokolle.length;
 
-for (const key of ROLLEN) {
-  test(`Übungslauf v1.4 nachspielen: ${key} @prio1`, async ({ browser }) => {
+for (const person of PERSONEN_LISTE) {
+  const { key, name } = person;
+  test(`Übungslauf v1.4 nachspielen: ${name} @prio1`, async ({ browser }) => {
     pruefeStart();
     const s = await asRole(browser, key);
     const errors = [];
@@ -25,9 +27,12 @@ for (const key of ROLLEN) {
 
     // ------------------------------------------------------------- eigene Handlungen aus dem Übungslauf
     const events = [];
-    FX.protokolle.filter((e) => e.von === key).forEach((e) => events.push({ t: e.t, run: () => legeMeldungAn(e) }));
-    FX.aufgaben.forEach((a, i) => { if (a.rolle === key) events.push({ t: a.t, run: () => bearbeiteEigeneAufgabe(i, a) }); });
-    if (key === "LTSTB") FX.protokolle.filter((e) => e.bestaetigt).forEach((e) => events.push({ t: e.t + 1.5, run: () => bestaetige(e) }));
+    // Meldungen einer Stelle werden reihum auf ihre Personen verteilt; Aufgaben, Bestätigungen und Auto-Aufgaben gehören zur Stelle
+    // (nicht zur einzelnen Person) → nur die erste Person der Stelle bearbeitet sie
+    const erste = person.nr === 1;
+    FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t, run: () => legeMeldungAn(e) }));
+    if (erste) FX.aufgaben.forEach((a, i) => { if (a.rolle === key) events.push({ t: a.t, run: () => bearbeiteEigeneAufgabe(i, a) }); });
+    if (erste && key === "LTSTB") FX.protokolle.filter((e) => e.bestaetigt).forEach((e) => events.push({ t: e.t + 1.5, run: () => bestaetige(e) }));
     events.sort((a, b) => a.t - b.t);
     const versatz = rnd(0, Math.round(MS_PRO_MIN * 3)); // jede Stelle „tickt" leicht anders → nicht synchron
 
@@ -67,7 +72,7 @@ for (const key of ROLLEN) {
         if (res.status === 403) throw new Error(`${key} darf im Zielsystem weder im Protokoll noch über das Aufgabenboard anlegen (403). Rolle "${s.user.role}" mit Rechten anlegen (E2E_PROVISION=1) oder Rechte von ${s.user.username} anpassen.`);
       }
       if (ui) { zeit.ui += Date.now() - t0; zeit.uiN += 1; } else { zeit.api += Date.now() - t0; zeit.apiN += 1; }
-      expect(res.ok, `${key}: Meldung ${e.n} (${ui ? "UI" : "API"}) → ${res.status} ${JSON.stringify(res).slice(0, 300)}`).toBe(true);
+      expect(res.ok, `${name}: Meldung ${e.n} (${ui ? "UI" : "API"}) → ${res.status} ${JSON.stringify(res).slice(0, 300)}`).toBe(true);
     }
 
     async function bestaetige(e) {
@@ -85,13 +90,13 @@ for (const key of ROLLEN) {
     const taskPause = () => sleep(Math.min(1500, rnd(1, 3) * MS_PRO_MIN));
     async function bearbeiteEigeneAufgabe(i, a) {
       const r = await s.api.post(`/api/aufgaben?role=${key}`, { data: { title: taskTitle(i, a), type: a.typ, responsible: key, status: "Neu", desc: "" } });
-      expect(r.ok(), `${key}: Aufgabe anlegen ${r.status()} ${await r.text()}`).toBeTruthy();
+      expect(r.ok(), `${name}: Aufgabe anlegen ${r.status()} ${await r.text()}`).toBeTruthy();
       const id = (await r.json()).item.id;
       for (const status of ["In Bearbeitung", "Erledigt"]) {
         if (a.endStatus === "Neu" || (status === "Erledigt" && a.endStatus === "In Bearbeitung")) break;
         await taskPause();
         const sr = await s.api.post(`/api/aufgaben/${id}/status`, { data: { status, role: key } });
-        expect(sr.ok(), `${key}: Status ${status}: ${await sr.text()}`).toBeTruthy();
+        expect(sr.ok(), `${name}: Status ${status}: ${await sr.text()}`).toBeTruthy();
       }
     }
 
@@ -100,7 +105,7 @@ for (const key of ROLLEN) {
     async function arbeiteAutoAufgaben(stop) {
       const gesehen = new Set();
       let erwartet = AUTO_AUFGABEN[key];
-      while (!(stop.value && (gesehen.size >= erwartet || Date.now() - stop.at > 60_000))) {
+      while (!(stop.value && (gesehen.size >= erwartet || Date.now() - stop.at > NACHLAUF_AUFGABEN_MS))) {
         const { map } = await laufEintraege(s.api);
         if (map.size >= N) erwartet = erwarteteAutoAufgaben(map, key); // erst bekannt, wenn alle Meldungen da sind
         const nrs = new Set([...map.values()].map((x) => x.nr));
@@ -112,7 +117,7 @@ for (const key of ROLLEN) {
           await taskPause();
           for (const status of ["In Bearbeitung", "Erledigt"]) {
             const r = await s.api.post(`/api/aufgaben/${t.id}/status`, { data: { status, role: key } });
-            expect(r.ok(), `${key}: ${status}: ${await r.text()}`).toBeTruthy();
+            expect(r.ok(), `${name}: ${status}: ${await r.text()}`).toBeTruthy();
             await taskPause();
           }
           autoErledigt += 1;
@@ -146,11 +151,11 @@ for (const key of ROLLEN) {
     // ------------------------------------------------------------- Ablauf
     let tAlle = null, tEigene = null;
     const alle = [];
-    const autoTask = AUTO_AUFGABEN[key] ? arbeiteAutoAufgaben(stop) : Promise.resolve();
+    const autoTask = erste && AUTO_AUFGABEN[key] ? arbeiteAutoAufgaben(stop) : Promise.resolve();
     const beobachter = beobachten();
     try {
-      // Die Meldestelle hat im Einsatz mehrere Melder gleichzeitig → MS bearbeitet bis zu 3 Handlungen parallel, alle anderen Stellen eine
-      const slots = key === "MS" ? 3 : 1;
+      // Ein Worker = eine Person → immer nur eine Handlung gleichzeitig (die weiteren Personen der Stelle sind eigene Worker)
+      const slots = 1;
       const laufend = new Set();
       for (const ev of events) {
         const tw = Date.now();
@@ -165,26 +170,26 @@ for (const key of ROLLEN) {
       await Promise.all(alle);
       tEigene = Math.round((Date.now() - START) / 1000);
       // eigene Handlungen fertig → warten, bis ALLE Stellen fertig sind (alle Meldungen stehen auf dem Server)
-      await waitFor(async () => (await laufEintraege(s.api)).map.size >= N, { timeout: 300_000, what: `alle ${N} Meldungen des Laufs vorhanden` });
+      await waitFor(async () => (await laufEintraege(s.api)).map.size >= N, { timeout: WARTE_ALLE_MS, what: `alle ${N} Meldungen des Laufs vorhanden` });
       tAlle = Math.round((Date.now() - START) / 1000);
     } finally {
       stop.value = true; stop.at = Date.now();
       await Promise.all([autoTask, beobachter]).catch((e) => { throw e; });
     }
-    {
+    if (erste) {
       const erw = erwarteteAutoAufgaben((await laufEintraege(s.api)).map, key);
-      expect(autoErledigt, `${key}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(erw);
+      expect(autoErledigt, `${name}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(erw);
     }
 
     // ------------------------------------------------------------- Endansicht dieser Stelle: Übersicht vollständig
     await s.page.goto("/#/protokoll");
     await s.page.getByRole("button", { name: "Alle", exact: true }).click();
     await s.page.locator("#protocolSearch").fill(RUN);
-    await expect.poll(() => s.page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" }).count(), { timeout: 20_000, message: `${key}: Übersicht zeigt nicht alle ${N} Meldungen` }).toBe(N);
+    await expect.poll(() => s.page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" }).count(), { timeout: ENDANSICHT_MS / 2, message: `${name}: Übersicht zeigt nicht alle ${N} Meldungen` }).toBe(N);
 
-    test.info().annotations.push({ type: "info", description: `${key}: ${events.length} Handlungen, eigene fertig nach ${tEigene}s, alle Meldungen da nach ${tAlle}s (Zeitraffer ${DAUER_S}s), Test gesamt ${Math.round((Date.now() - START) / 1000)}s | ${JSON.stringify(zeit)}` });
-    expect(errors, `${key}: Server-/Netzwerkfehler`).toEqual([]);
-    expect(s.problems, `${key}: Dialoge/JS-Fehler/leere Übersicht`).toEqual([]);
+    test.info().annotations.push({ type: "info", description: `${name}: ${events.length} Handlungen, eigene fertig nach ${tEigene}s, alle Meldungen da nach ${tAlle}s (Zeitraffer ${DAUER_S ? `${DAUER_S}s` : "max"}), Test gesamt ${Math.round((Date.now() - START) / 1000)}s | ${JSON.stringify(zeit)}` });
+    expect(errors, `${name}: Server-/Netzwerkfehler`).toEqual([]);
+    expect(s.problems, `${name}: Dialoge/JS-Fehler/leere Übersicht`).toEqual([]);
     await s.close();
   });
 }

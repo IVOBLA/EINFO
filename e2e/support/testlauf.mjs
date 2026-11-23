@@ -2,12 +2,13 @@
 // Die Daten stammen aus fixtures/testlauf-v14.json (erzeugt mit tools/build-testlauf-fixture.mjs).
 import fs from "node:fs";
 import { listProtocols, sleep } from "./helpers.mjs";
+import { DAUER_S, WARTE_BEZUG_MS } from "./laufzeit.mjs";
+
+export { DAUER_S };
 
 export const FX = JSON.parse(fs.readFileSync(new URL("../fixtures/testlauf-v14.json", import.meta.url), "utf8"));
 export const RUN = process.env.E2E_SIM_RUN ?? "LISTE"; // gesetzt von global-setup (beim bloßen Auflisten --list gibt es keinen Lauf)
 export const START = Number(process.env.E2E_SIM_START || 0);
-/** Gesamtdauer des (verkürzten) Nachspielens in Sekunden – der echte Übungslauf dauerte ~11 Stunden. */
-export const DAUER_S = Number(process.env.E2E_SIM_DAUER_S || 45);
 /** Anteil der Meldungen, die über die Oberfläche statt über die API angelegt werden (1 = alle). */
 export const UI_ANTEIL = Number(process.env.E2E_SIM_UI_ANTEIL ?? 0.1);
 export const MS_PRO_MIN = (DAUER_S * 1000) / FX.protokolle.at(-1).t;
@@ -34,7 +35,7 @@ export async function laufEintraege(api) {
   return { all, map };
 }
 
-export async function waitFor(fn, { timeout = 90_000, interval = 1000, what = "Bedingung" } = {}) {
+export async function waitFor(fn, { timeout = WARTE_BEZUG_MS, interval = 1000, what = "Bedingung" } = {}) {
   const t0 = Date.now();
   for (;;) {
     const v = await fn();
