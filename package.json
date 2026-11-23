@@ -10,7 +10,8 @@
     "dev": "concurrently -k -n CLIENT,SERVER -c magenta,cyan \"npm:dev --workspace=client\" \"npm:dev --workspace=server\"",
     "build": "npm run build --workspace=client",
     "start": "npm run start --workspace=server",
-    "test": "npm test --workspace=server && npm test --workspace=chatbot"
+    "test": "npm test --workspace=server && npm test --workspace=chatbot",
+    "test:e2e": "npm test --prefix e2e"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
