@@ -4,6 +4,7 @@ import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
+import { allocateNextNr } from "./utils/protocolNr.mjs";
 import {
   addMemory,
   initMemoryStore,
@@ -938,7 +939,7 @@ function markAnsweredQuestion(protokoll, responseEntry) {
 // Nächste Protokollnummer: höchste vorhandene + 1 (wie der Kanban-Server).
 // "prot.length + 1" erzeugt bei Lücken/Überschreibungen doppelte Nummern.
 function nextProtocolNr(prot) {
-  return prot.reduce((m, x) => Math.max(m, Number(x?.nr) || 0), 0) + 1;
+  return allocateNextNr(prot);
 }
 
 // protocol.json wird auch vom Kanban-Server geschrieben (anderer Prozess):
