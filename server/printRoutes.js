@@ -505,6 +505,35 @@ async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_D
 }
 
 // ---------- Routes ----------
+// WICHTIG: Spezifische Routen (/blank/...) MÜSSEN vor den parametrisierten (/:nr/...) stehen,
+// sonst wird "blank" als :nr interpretiert (-> NOT_FINALIZED).
+router.post("/blank/print", express.json(), async (req, res) => {
+  try {
+    const incoming = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+    const recipients = incoming.length ? incoming.map((r) => String(r ?? "")) : [""];
+    const item = req.body?.data && typeof req.body.data === "object" ? req.body.data : {};
+    const { fileName, pageCount } = await renderBundlePdf(item, recipients, "blank", { outputDir: MELDUNG_PDF_DIR });
+    res.json({
+      ok: true,
+      file: fileName,
+      fileUrl: `/api/protocol/blank/print/file/${encodeURIComponent(fileName)}`,
+      pages: pageCount,
+    });
+  } catch (e) {
+    console.error("[print-blank] error:", e);
+    res.status(500).json({ ok:false, error: e?.message || String(e) });
+  }
+});
+
+router.get("/blank/print/file/:file", async (req, res) => {
+  try {
+    sendPdf(res, req.params.file);
+  } catch (e) {
+    console.error("[print-file-blank] unexpected error", e);
+    res.status(500).end();
+  }
+});
+
 router.post("/:nr/print", express.json(), async (req, res) => {
   try {
     const nr = req.params.nr;
@@ -609,23 +638,6 @@ router.post("/:nr/print-single", express.json(), async (req, res) => {
   }
 });
 
-router.post("/blank/print", express.json(), async (req, res) => {
-  try {
-    const incoming = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
-    const recipients = incoming.length ? incoming.map((r) => String(r ?? "")) : [""];
-    const item = req.body?.data && typeof req.body.data === "object" ? req.body.data : {};
-    const { fileName, pageCount } = await renderBundlePdf(item, recipients, "blank", { outputDir: MELDUNG_PDF_DIR });
-    res.json({
-      ok: true,
-      file: fileName,
-      fileUrl: `/api/protocol/blank/print/file/${encodeURIComponent(fileName)}`,
-      pages: pageCount,
-    });
-  } catch (e) {
-    console.error("[print-blank] error:", e);
-    res.status(500).json({ ok:false, error: e?.message || String(e) });
-  }
-});
 
 function resolveCandidatePaths(rawName) {
   const safeName = path.basename(String(rawName || ""));
@@ -665,14 +677,6 @@ router.get("/:nr/print/file/:file", async (req, res) => {
   }
 });
 
-router.get("/blank/print/file/:file", async (req, res) => {
-  try {
-    sendPdf(res, req.params.file);
-  } catch (e) {
-    console.error("[print-file-blank] unexpected error", e);
-    res.status(500).end();
-  }
-});
 
 // Einhängen
 export function attachPrintRoutes(app, base = "/api/protocol") {
