@@ -43,10 +43,12 @@ test.describe("Regression Übungslauf @prio1", () => {
       const zweite = await ms.context.newPage();
       zweite.on("dialog", (d) => d.dismiss().catch(() => {})); // Rückfrage „Trotzdem speichern?" → Nein
       ms.page.on("dialog", (d) => d.dismiss().catch(() => {}));
-      await Promise.allSettled([
+      // Beide Tabs müssen wirklich speichern (kein allSettled): scheitert einer vor dem Absenden, schlägt der Test fehl
+      const [a, b] = await Promise.all([
         createProtocolUI(ms.page, { information: text, anvon: "Regr Absender" }),
         createProtocolUI(zweite, { information: text, anvon: "Regr Absender" }),
       ]);
+      expect([a.status, b.status].every((x) => [200, 409].includes(x)), `Status Tab 1/2: ${a.status}/${b.status}`).toBe(true);
       await sleep(1_500);
       const items = await listProtocols(ms.api);
       expect(anzahl(items, text), "gleichlautende Meldung aus zwei Tabs darf nicht doppelt angelegt werden").toBe(1);
@@ -59,9 +61,12 @@ test.describe("Regression Übungslauf @prio1", () => {
     try {
       const text = uniq("Regr-A3");
       // Antwort des POST wie bei schlechtem Netz verzögern: Nutzer sieht keine Rückmeldung und speichert erneut (Muster 8,9 / 22,9 / 58,9 s)
+      // Der Server speichert sofort; nur die ANTWORT kommt 12 s später beim Browser an (route.fetch → verzögert erfüllen)
       await ms.page.route("**/api/protocol", async (route) => {
-        if (route.request().method() === "POST") await sleep(12_000);
-        await route.continue();
+        if (route.request().method() !== "POST") return route.continue();
+        const antwort = await route.fetch();
+        await sleep(12_000);
+        await route.fulfill({ response: antwort });
       });
       ms.page.on("dialog", (d) => d.dismiss().catch(() => {}));
       await ms.page.goto("/#/protokoll/neu");
@@ -81,18 +86,23 @@ test.describe("Regression Übungslauf @prio1", () => {
     const s5 = await asRole(browser, "S5");
     try {
       const titel = uniq("Regr-A4");
-      s5.page.on("dialog", (d) => d.accept().catch(() => {}));
+      // Rückfrage „Trotzdem als NEUE Meldung speichern?" ablehnen, „Sind sie sicher?" bestätigen
+      s5.page.on("dialog", (d) => (/gleichlautende/i.test(d.message()) ? d.dismiss() : d.accept()).catch(() => {}));
       await neueAufgabeUI(s5.page, { title: titel });
-      const karte = aufgabenKarte(s5.page, titel);
-      await karte.getByTitle("Meldung aus Aufgabe erstellen").click();
-      await expect(s5.page.locator('input[name="datum"]')).toBeVisible({ timeout: 15_000 });
-      const ersteSpeicherung = fuelleUndSpeichereProtokoll(s5.page, { information: titel, anvon: "Regr S5" });
-      await sleep(1_000);
-      await s5.page.keyboard.press("Control+S").catch(() => {});
-      await sleep(9_000);
-      await s5.page.keyboard.press("Control+S").catch(() => {});
-      await ersteSpeicherung.catch(() => {});
-      await sleep(2_000);
+      const stati = [];
+      // Wie im echten Lauf: dieselbe Aufgabe wird dreimal erneut über „Meldung aus Aufgabe erstellen" geöffnet und gespeichert
+      for (let i = 0; i < 3; i += 1) {
+        await s5.page.goto("/aufgaben");
+        await expect(aufgabenKarte(s5.page, titel)).toBeVisible({ timeout: 30_000 }); // erst Karte laden, dann Knopf prüfen
+        const knopf = aufgabenKarte(s5.page, titel).getByTitle("Meldung aus Aufgabe erstellen");
+        if (!(await knopf.count())) { stati.push("Aktion nicht mehr angeboten"); break; } // ebenfalls zulässig: Aktion nach der ersten Meldung gesperrt
+        await knopf.click();
+        await expect(s5.page.locator('input[name="datum"]')).toBeVisible({ timeout: 15_000 });
+        const r = await fuelleUndSpeichereProtokoll(s5.page, { information: titel, anvon: "Regr S5" });
+        stati.push(r.status);
+        await sleep(i === 0 ? 9_000 : 500); // Abstände wie im echten Lauf (0 / 9,7 / 10,2 s)
+      }
+      expect(stati[0], `erstes Speichern muss gelingen (Stati: ${stati.join(", ")})`).toBe(200);
       const items = await listProtocols(s5.api);
       expect(anzahl(items, titel), "aus derselben Aufgabe darf nur ein Protokolleintrag entstehen").toBe(1);
     } finally { await s5.close(); }
@@ -141,7 +151,47 @@ test.describe("Regression Übungslauf @prio1", () => {
       modus = "normal"; await ms.page.unroute("**/api/protocol");
       await ms.page.reload();
       await ms.page.getByRole("button", { name: "Offen" }).click().catch(() => {});
-      await expect(ms.page.locator("table tbody tr").first()).toBeVisible({ timeout: 30_000 });
+      // Echte Datenzeile erwarten – der Platzhalter „— keine Einträge —" ist ebenfalls eine <tr>
+      await expect(ms.page.locator("table tbody tr", { hasText: "Regr-B-" }).first()).toBeVisible({ timeout: 30_000 });
+      await expect(ms.page.getByText("— keine Einträge —")).toHaveCount(0);
+    } finally { await ms.close(); }
+  });
+
+  test("B2: Meldestelle setzt Einträge über 'Erledigt' auf erledigt (wie im Lauf: 132× ms_done) → 'Offen' schrumpft, 'Alle' bleibt vollständig", async ({ browser }) => {
+    test.setTimeout(180_000);
+    const ms = await asRole(browser, "MS");
+    try {
+      ms.page.on("dialog", (d) => d.accept().catch(() => {}));
+      const marker = uniq("Regr-B2");
+      const nummern = [];
+      for (let i = 0; i < 6; i += 1) {
+        const r = await createProtocolUI(ms.page, { information: `${marker}-${i}`, richtung: "ein", ergehtAn: ["S2"] });
+        expect(r.status, `Anlegen ${i}`).toBe(200);
+        nummern.push(r.nr);
+      }
+      // 4 von 6 über die Oberfläche erledigen (Knopf „Erledigt" = speichern + abschließen + drucken), 2 bleiben offen
+      for (const nr of nummern.slice(0, 4)) {
+        await ms.page.goto("/#/protokoll"); // Maske verlassen (Sperre freigeben), dann gezielt öffnen
+        await expect(ms.page.locator("table")).toBeVisible({ timeout: 15_000 });
+        await ms.page.goto(`/#/protokoll/edit/${nr}`);
+        const knopf = ms.page.getByRole("button", { name: "Erledigt", exact: true });
+        await expect(knopf).toBeEnabled({ timeout: 30_000 });
+        await knopf.click();
+        const ok = ms.page.getByRole("button", { name: "Ok", exact: true }); // Bestätigung „durch LtStb abgezeichnet", falls verlangt
+        if (await ok.isVisible({ timeout: 2_000 }).catch(() => false)) await ok.click();
+        await expect.poll(async () => (await listProtocols(ms.api)).find((x) => x.nr === nr)?.DuMeBest, { timeout: 30_000, message: `Nr ${nr} erledigt` }).toBe(true);
+        await expect(ms.page).toHaveURL(/#\/protokoll\/?$/, { timeout: 30_000 }); // nach Erledigt+Druck zurück zur Übersicht
+      }
+      const items = (await listProtocols(ms.api)).filter((x) => anzahl([x], marker));
+      expect(items.length, "keine Einträge verloren/doppelt").toBe(6);
+      expect(items.filter((x) => x.DuMeBest).length).toBe(4);
+
+      await ms.page.goto("/#/protokoll");
+      await ms.page.getByRole("button", { name: "Offen" }).click();
+      await expect(ms.page.locator("table tbody tr", { hasText: `${marker}-4` })).toHaveCount(1, { timeout: 15_000 });
+      await expect(ms.page.locator("table tbody tr", { hasText: `${marker}-0` })).toHaveCount(0);
+      await ms.page.getByRole("button", { name: "Alle", exact: true }).click();
+      for (let i = 0; i < 6; i += 1) await expect(ms.page.locator("table tbody tr", { hasText: `${marker}-${i}` })).toHaveCount(1, { timeout: 15_000 });
     } finally { await ms.close(); }
   });
 });
