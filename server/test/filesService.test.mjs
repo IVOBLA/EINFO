@@ -194,3 +194,46 @@ test("Ältere Einträge ohne Rolle: Rolle über den Ersteller nachtragen (Filter
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
   assert.equal(saved.MSTEST.role, "MS");           // dauerhaft nachgetragen
 });
+
+test("Codex #835: genannte Rolle geht vor 'übrige', Freigabe ändern nur mit Schreibrecht, Erben sperrt Ersteller nicht aus", async () => {
+  const { svc } = setup();
+  await svc.list("", S2);
+  // S3 ausdrücklich nur Lesen, obwohl übrige schreiben dürfen
+  await svc.mkdir("", "A", LTSTB, { others: "write", roles: { S3: "read" } });
+  assert.equal((await svc.list("", S3)).folders.find((f) => f.name === "A").level, "read");
+  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "A").level, "write");
+  // S3 ausdrücklich kein Zugriff, übrige lesen
+  await svc.mkdir("", "B", LTSTB, { others: "read", roles: { S3: "none" } });
+  assert.ok(!(await svc.list("", S3)).folders.some((f) => f.name === "B"));
+  // Mehrere Rollen: höchste genannte gilt; eine Rolle gleich wie "übrige" bleibt erhalten
+  const S2S3 = { id: "u23", username: "x", roles: ["S2", "S3"] };
+  await svc.mkdir("", "C", LTSTB, { others: "write", roles: { S3: "read", S2: "write" } });
+  assert.equal((await svc.list("", S2S3)).folders.find((f) => f.name === "C").level, "write");
+  // Ersteller S2 legt Ordner an, LtStb setzt S2 auf Lesen -> S2 darf die Freigabe nicht mehr ändern
+  await svc.mkdir("", "D", S2);
+  await svc.setAccess("D", { others: "read", roles: { S2: "read" } }, LTSTB);
+  await assert.rejects(svc.setAccess("D", { others: "write", roles: {} }, S2), { status: 403 });
+  // Eltern nur Lesen für S2, Unterordner mit eigener Schreib-Freigabe; "wie übergeordneter Ordner" sperrt S2 nicht aus
+  await svc.mkdir("", "E", S2);
+  await svc.mkdir("E", "Sub", S2);
+  await svc.setAccess("E", { others: "none", roles: { S2: "read" } }, LTSTB);
+  await svc.setAccess("E/Sub", { others: "none", roles: { S2: "write" } }, LTSTB);
+  await svc.setAccess("E/Sub", null, S2);
+  assert.equal((await svc.list("E", S2)).folders.find((f) => f.name === "Sub").level, "write");
+});
+
+test("Codex #836: Rolle nachtragen – Fehler beim Nachschlagen wird später erneut versucht, Schreiben nacheinander", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
+  fs.mkdirSync(path.join(dataDir, "files", "Alt"), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({ Alt: { byId: 7, folder: true } }));
+  let locked = true;
+  const svc = createFilesService({ dataDir, hasRole, userById: async () => { if (locked) throw new Error("MASTER_LOCKED"); return { id: 7, role: "MS" }; } });
+  await Promise.all([svc.list("", S2), svc.list("", S2), svc.list("", S2)]);   // gleichzeitig, kein ENOENT
+  let saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
+  assert.equal(saved.Alt.role, undefined);
+  assert.equal(saved.Alt.roleLookupFailed, undefined);   // NICHT als "nicht gefunden" gemerkt
+  locked = false;
+  await svc.list("", S2);
+  saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
+  assert.equal(saved.Alt.role, "MS");
+});

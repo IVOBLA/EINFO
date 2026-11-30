@@ -76,7 +76,7 @@ import { fileMutex } from "./utils/fileMutex.mjs";
 
 // 🔐 Neues User-Management
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_hasRole } from "./User_auth.mjs";
-import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getById, User_getByName } from "./User_store.mjs";
+import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -4799,7 +4799,9 @@ import { createFilesRoutes } from "./routes/filesRoutes.js";
 const filesService = createFilesService({
   dataDir: DATA_DIR, emit: (event, data) => io.emit(event, data), hasRole: User_hasRole,
   // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
-  userById: async (id) => (await User_getById(id).catch(() => null)) || (await User_getByName(id).catch(() => null)),
+  // Codex #836: über den Auth-Index (geht auch, solange der Master noch gesperrt ist). Fehler (z. B. MASTER_LOCKED
+  // beim Namens-Fallback) werden NICHT als "nicht gefunden" gewertet – dann wird später erneut gesucht.
+  userById: async (id) => (/^\d+$/.test(String(id)) ? User_getByIdLoose(id) : User_getByName(id)),
 });
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 
