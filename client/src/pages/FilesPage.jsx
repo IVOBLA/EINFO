@@ -463,14 +463,14 @@ export default function FilesPage() {
             {newFolder && (<>
               <div className="text-base font-semibold">Neuer Ordner in „{dir || "Dateiablage"}“</div>
               <input autoFocus className="w-full rounded border px-2 py-1" placeholder="Name" value={newFolder.name} onChange={(e) => setNewFolder((f) => ({ ...f, name: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && mkdir()} />
-              <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel} ownerRoles={(data.myRoles || []).filter((r) => r !== "Admin")}
+              <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel} ownerRoles={[...(data.ancestorOwners || []), ...(data.myRoles || []).filter((r) => r !== "Admin")]}
                 value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
               <div className="flex justify-end gap-2"><button type="button" className="rounded border px-3 py-1" onClick={() => setNewFolder(null)}>Abbrechen</button><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={mkdir}>Anlegen</button></div>
             </>)}
             {editAccess && (<>
               <div className="text-base font-semibold" title="Gilt auch für alle Unterordner und Dateien darin (sofern diese keine eigene Freigabe haben)">Freigabe für Ordner „{editAccess.name}“</div>
               <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel}
-                ownerRoles={String(data.folders.find((x) => x.name === editAccess.name)?.createdRole || "").split(",").map((x) => x.trim()).filter(Boolean)}
+                ownerRoles={[...(data.ancestorOwners || []), ...String(data.folders.find((x) => x.name === editAccess.name)?.createdRole || "").split(",").map((x) => x.trim()).filter(Boolean)]}
                 value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
               <div className="flex justify-end gap-2"><button type="button" className="rounded border px-3 py-1" onClick={() => setEditAccess(null)}>Abbrechen</button><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={saveAccess}>Speichern</button></div>
             </>)}

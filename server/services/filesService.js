@@ -296,8 +296,16 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     folders.sort((a, b) => a.name.localeCompare(b.name, "de"));
     files.sort((a, b) => b.modified.localeCompare(a.modified));
     const acc = effectiveAccess(r);
+    // Rollen, die diesen Ordner oder einen Ordner darüber angelegt haben: haben hier immer Schreiben (Codex #841)
+    const ancestorOwners = [];
+    const segs = r ? r.split("/") : [];
+    for (let i = 1; i <= segs.length; i++) {
+      for (const x of String(meta[segs.slice(0, i).join("/")]?.role || "").split(",").map((v) => v.trim()).filter(Boolean)) {
+        if (!ancestorOwners.some((y) => y.toLowerCase() === x.toLowerCase())) ancestorOwners.push(x);
+      }
+    }
     return {
-      path: r, folders, files, level: levelFor(user, r),
+      path: r, folders, files, level: levelFor(user, r), ancestorOwners,
       access: acc ? { others: acc.others, roles: acc.roles } : null,
       isManager: isManager(user), myRoles: userRoleIds(user),
     };

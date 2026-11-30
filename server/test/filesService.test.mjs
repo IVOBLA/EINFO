@@ -264,3 +264,12 @@ test("Codex #839: alter Fehlschlag-Marker wird erneut versucht", async () => {
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
   assert.equal(saved.Alt.roleLookupFailed, undefined);
 });
+
+test("Codex #841: Liste nennt die Rollen der darüberliegenden Ersteller (für den Freigabe-Editor)", async () => {
+  const { svc } = setup();
+  await svc.list("", S2);
+  await svc.mkdir("", "S2-Ordner", S2);
+  await svc.mkdir("S2-Ordner", "von S3", S3);
+  assert.deepEqual((await svc.list("S2-Ordner/von S3", LTSTB)).ancestorOwners, ["S2", "S3"]);
+  assert.deepEqual((await svc.list("", LTSTB)).ancestorOwners, []);
+});
