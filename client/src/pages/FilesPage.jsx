@@ -222,16 +222,20 @@ export default function FilesPage() {
             </React.Fragment>
           ))}
         </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+        {/* Filter direkt neben Titel/Pfad */}
+        <div className="ml-2 text-sm">
           <label className={`flex items-center gap-1 rounded px-1 ${filter !== "all" ? "bg-amber-100 text-amber-900" : "text-gray-700"}`}>Anzeigen:
-            <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
-              <option value="all">Alle Ordner &amp; Dateien</option>
-              <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
-              <optgroup label="Angelegt von Stabsstelle">
-                {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
-              </optgroup>
-            </select>
-          </label>
+          <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
+            <option value="all">Alle Ordner &amp; Dateien</option>
+            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
+            <optgroup label="Angelegt von Stabsstelle">
+              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
+            </optgroup>
+          </select>
+        </label>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+
           <button type="button" className="rounded border bg-white px-2 py-1 disabled:opacity-50" disabled={!canWriteHere}
             title={canWriteHere ? undefined : "Nur Leserecht in diesem Ordner"} onClick={() => setNewFolder({ name: "", access: null })}>Neuer Ordner</button>
           <input ref={input} type="file" multiple hidden onChange={(e) => { const f = e.target.files; uploadFiles(f); e.target.value = ""; }} />
