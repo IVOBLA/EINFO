@@ -25,7 +25,7 @@ const OWN_COLOR = "var(--col-accent, #1e40af)"; // eigene Stabsstelle
 const OTHER_COLOR = "#f59e0b";                   // andere
 
 /** Ordnersymbol: Farbe = eigene Rolle / andere; Abzeichen = eigenes Recht (✎ Schreiben, 👁 Lesen) */
-export function FolderIcon({ mine, level, restricted, detail = "", size = 22 }) {
+export function FolderIcon({ mine, level, restricted, detail = "", size = 30 }) {
   const write = level === "write";
   const title = `${mine ? "Ordner der eigenen Stabsstelle" : "Ordner"} – ${write ? "Lesen & Schreiben" : "nur Lesen"}`
     + (restricted ? ` – eingeschränkte Freigabe${detail ? `: ${detail}` : ""}` : "");
@@ -36,7 +36,8 @@ export function FolderIcon({ mine, level, restricted, detail = "", size = 22 }) 
           fill={mine ? OWN_COLOR : OTHER_COLOR} stroke={mine ? OWN_COLOR : "#d97706"} strokeWidth="0.8" />
         {restricted && <path d="M9.5 12.5v-1a2.5 2.5 0 0 1 5 0v1h.5v4h-6v-4zm1.2 0h2.6v-1a1.3 1.3 0 0 0-2.6 0z" fill="#fff" />}
       </svg>
-      <span className={`absolute -bottom-1 right-0 flex h-[13px] w-[13px] items-center justify-center rounded-full border border-white text-[8px] leading-none text-white ${write ? "bg-emerald-600" : "bg-slate-500"}`}
+      <span className={`absolute -bottom-1 right-0 flex items-center justify-center rounded-full border border-white leading-none text-white ${write ? "bg-emerald-600" : "bg-slate-500"}`}
+        style={{ width: Math.round(size * 0.6), height: Math.round(size * 0.6), fontSize: Math.round(size * 0.38) }}
         aria-hidden="true">{write ? "✎" : "👁"}</span>
     </span>
   );
@@ -246,11 +247,11 @@ export default function FilesPage() {
 
       {/* Legende */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gray-600">
-        <span className="flex items-center gap-1"><FolderIcon mine level="write" size={16} /> eigene Stabsstelle</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="write" size={16} /> andere</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-emerald-600 px-1 text-[9px] text-white">✎</span> Lesen &amp; Schreiben</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-slate-500 px-1 text-[9px] text-white">👁</span> nur Lesen</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="read" restricted size={16} /> eingeschränkte Freigabe</span>
+        <span className="flex items-center gap-1"><FolderIcon mine level="write" size={20} /> eigene Stabsstelle</span>
+        <span className="flex items-center gap-1"><FolderIcon mine={false} level="write" size={20} /> andere</span>
+        <span className="flex items-center gap-1"><span className="rounded-full bg-emerald-600 px-1.5 text-[11px] text-white">✎</span> Lesen &amp; Schreiben</span>
+        <span className="flex items-center gap-1"><span className="rounded-full bg-slate-500 px-1.5 text-[11px] text-white">👁</span> nur Lesen</span>
+        <span className="flex items-center gap-1"><FolderIcon mine={false} level="read" restricted size={20} /> eingeschränkte Freigabe</span>
       </div>
 
       {data.access && (
@@ -318,7 +319,7 @@ export default function FilesPage() {
               return (
                 <tr key={`f-${f.name}`} className="border-t hover:bg-gray-50">
                   <td className="px-3 py-1.5">
-                    <a className="text-gray-900 hover:underline" href={href}>📄 {f.name}</a>
+                    <a className="inline-flex items-center gap-2 text-gray-900 hover:underline" href={href}><span className="text-2xl leading-none" aria-hidden="true">📄</span>{f.name}</a>
                     {viewable(f.name) && <a className="ml-2 text-xs text-blue-700 underline" href={`${href}&inline=1`} target="_blank" rel="noreferrer">ansehen</a>}
                   </td>
                   <td className="px-2 text-gray-600">{fmtSize(f.size)}</td>
