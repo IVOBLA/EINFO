@@ -16,7 +16,7 @@ sudo apt-get install -y \
 echo ""
 echo "--- Versionen ---"
 psql --version
-sudo -u postgres psql -c "SELECT version();" 2>/dev/null || echo "(PostgreSQL-Dienst noch nicht gestartet)"
+sudo -u postgres psql -P pager=off -c "SELECT version();" 2>/dev/null || echo "(PostgreSQL-Dienst noch nicht gestartet)"
 
 # Sicherstellen, dass der Dienst läuft
 sudo systemctl enable postgresql

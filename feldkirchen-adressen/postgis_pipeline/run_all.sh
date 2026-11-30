@@ -11,6 +11,9 @@
 #   --reimport         Bestehende Tabellen überschreiben
 #   --skip-install     Installation überspringen (PostGIS + Tools bereits vorhanden)
 set -euo pipefail
+# psql nie interaktiv blättern lassen (sonst wartet die Installation auf "q", z. B. bei breiter
+# Ausgabe von SELECT version()). Für sudo -u postgres zusätzlich -P pager=off, da sudo die Umgebung leert.
+export PAGER=cat PSQL_PAGER=cat
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
