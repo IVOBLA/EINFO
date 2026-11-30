@@ -146,9 +146,10 @@ export default function MailboxAdminPanel({ locked = false }) {
               {isMeldestelle(id) && (
                 <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2">
                   <input type="checkbox" className="mt-0.5" checked={!!b.confirmBeforeSend} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, confirmBeforeSend: e.target.checked }))} />
-                  <span><b>Versand erst nach Bestätigung durch den LtStb</b><br />
-                    <span className="text-xs text-gray-700">Jede ausgehende Mail wird zuerst als Protokolleintrag angelegt („Ins Protokoll“ ist Pflicht) und erst versendet,
-                    wenn der LtStb den Eintrag im Protokoll bestätigt hat. Bis dahin steht sie unter „Gesendet“ als „wartet auf Bestätigung“.</span></span>
+                  <span><b>Bestätigung durch den LtStb notwendig (Versand erst nach Bestätigung)</b><br />
+                    <span className="text-xs text-gray-700">Ein: Jede ausgehende Mail wird zuerst als Protokolleintrag angelegt („Ins Protokoll“ ist Pflicht) und erst versendet,
+                    wenn der LtStb den Eintrag im Protokoll bestätigt hat. Bis dahin steht sie unter „Gesendet“ als „wartet auf Bestätigung“.<br />
+                    Aus: Die Mail geht sofort hinaus; im Protokoll steht „Durch MS direkt kommuniziert &lt;Datum Zeit&gt;“, keine Bestätigung nötig.</span></span>
                 </label>
               )}
               <div className="grid gap-2 lg:grid-cols-2">
@@ -195,7 +196,7 @@ export default function MailboxAdminPanel({ locked = false }) {
             {free.map((r) => <option key={r.id} value={r.id}>{r.label}{r.label !== r.id ? ` (${r.id})` : ""}</option>)}
           </select>
           <button type="button" className="rounded border bg-white px-3 py-1" disabled={locked || !newRole}
-            onClick={() => { setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [newRole]: emptyBox() } })); setNewRole(""); }}>
+            onClick={() => { setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [newRole]: { ...emptyBox(), confirmBeforeSend: isMeldestelle(newRole) } } })); setNewRole(""); }}>
             Postfach hinzufügen
           </button>
         </div>

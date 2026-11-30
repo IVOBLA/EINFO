@@ -1790,6 +1790,8 @@ onInitialSetup(() => mailboxService.clearProtocolLinks());
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
 app.use((req, _res, next) => {
+  // Vom Postfach-Dienst signierter Aufruf? (erlaubt "directCommunication" im Protokoll – nie vom Browser)
+  req.einfoMailAttested = mailboxService.isAttested(req);
   if (!req.user) {
     const internal = mailboxService.internalUser(req);
     if (internal) req.user = internal;

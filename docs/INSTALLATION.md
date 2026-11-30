@@ -463,10 +463,14 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
   Platzhalter `{{datum}}`, `{{zeit}}`, `{{stabsstelle}}`, `{{absender}}`.
 * **Löschen:** Button „Löschen“ – empfangene Mails werden auch am Mailserver in den Papierkorb verschoben.
   Protokolleinträge bleiben bestehen.
-* **Meldestelle – Versand erst nach Bestätigung:** Option „Versand erst nach Bestätigung durch den LtStb“ beim Postfach
-  der Meldestelle (MS). Dann ist „Ins Protokoll“ Pflicht; die Mail steht unter „Gesendet“ als „wartet auf Bestätigung
+* **Direkt kommuniziert:** Sendet eine Stabsstelle eine Mail mit „Ins Protokoll“ aus ihrem Postfach, ist **keine
+  Bestätigung durch den LtStb** nötig. Am Eintrag und am Druck steht statt „Bestätigt durch Leiter Stab“:
+  „Durch S2 direkt kommuniziert 30.11.2026 13:05“ (Stabsstelle, Versandzeit). Die Meldestelle kann den Eintrag sofort
+  drucken und abschließen. Das Feld setzt nur der Server beim Versand – es ist im Protokoll nicht änderbar.
+* **Meldestelle – Bestätigung durch LtStb notwendig:** Option beim Postfach der Meldestelle (MS, bei neuem MS-Postfach
+  vorausgewählt). Ein = „Ins Protokoll“ ist Pflicht; die Mail steht unter „Gesendet“ als „wartet auf Bestätigung
   LtStb“ und wird automatisch versendet (Prüfung alle 15 s), sobald der LtStb den Protokolleintrag bestätigt hat.
-  „Zurückziehen“ löscht die noch nicht versendete Mail.
+  „Zurückziehen“ löscht die noch nicht versendete Mail. Aus = wie jede Stabsstelle („Durch MS direkt kommuniziert“).
 * **Senden geht nicht?** Das Postfach zeigt den Grund an (z. B. Absender-Adresse oder Passwort fehlt). SMTP-Server leer
   = IMAP-Server, SMTP-Benutzer/Passwort leer = IMAP-Zugang, Absender leer = IMAP-Benutzer (wenn eine Mail-Adresse).
 * **Hinweis:** Wird dieselbe Mailadresse auch beim automatischen Mail-Import (Mail-Regeln) verwendet, entstehen

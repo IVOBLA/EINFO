@@ -58,8 +58,23 @@ export function hasExternalRecipients(item) {
   return false;
 }
 
+/**
+ * "Durch <Stabsstelle> direkt kommuniziert <Datum Zeit>" – gesetzt vom Server, wenn eine Stabsstelle die
+ * Meldung selbst per E-Mail versendet hat. Dann ist keine Bestätigung durch den LtStb nötig.
+ */
+export function directCommunicationText(item) {
+  const dc = item?.directCommunication;
+  if (!dc || typeof dc !== "object" || !dc.role) return "";
+  if (typeof dc.text === "string" && dc.text.trim()) return dc.text.trim();
+  const d = new Date(Number(dc.at));
+  const pad = (n) => String(n).padStart(2, "0");
+  const when = Number.isNaN(d.getTime()) ? "" : ` ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `Durch ${dc.role} direkt kommuniziert${when}`;
+}
+
 export function requiresOtherRecipientConfirmation(item) {
   if (!isOutgoingProtocolEntry(item)) return false;
+  if (directCommunicationText(item)) return false; // direkt durch Stabsstelle kommuniziert
   return hasExternalRecipients(item);
 }
 

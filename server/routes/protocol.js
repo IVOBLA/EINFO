@@ -20,6 +20,7 @@ import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
+import { sanitizeDirectCommunication, hasDirectCommunication } from "../utils/directCommunication.mjs";
 
 const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
 const infoText = x => String(x?.information ?? x?.INFORMATION ?? x?.beschreibung ?? x?.text ?? x?.ERGAENZUNG ?? "").trim();
@@ -963,6 +964,13 @@ router.post("/", express.json(), async (req, res) => {
         history: []
       };
       payload.zu = sanitizeZu(payload.zu);
+      // "Durch <Stabsstelle> direkt kommuniziert": nur vom Postfach-Dienst (signierter interner Aufruf),
+      // aus dem Browser wird das Feld verworfen
+      delete payload.directCommunication;
+      if (req.einfoMailAttested === true) {
+        const dc = sanitizeDirectCommunication(req.body?.directCommunication);
+        if (dc) payload.directCommunication = dc;
+      }
       // Always persist the creator's canonical role
       {
         const actorRole = resolveActorRole(req);
@@ -1132,6 +1140,9 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
         history: existing.history || []
       };
       next.zu = sanitizeZu(next.zu ?? existing.zu);
+      // directCommunication ist nach dem Anlegen unveränderlich (nicht aus dem Browser änderbar)
+      if (existing.directCommunication) next.directCommunication = existing.directCommunication;
+      else delete next.directCommunication;
 
       try {
         next.otherRecipientConfirmation = sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
@@ -1401,7 +1412,9 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
       if (entry.DuMeBest === true) return { alreadyFinalized: true };
 
       // Check confirmation requirement: outgoing + external recipients
-      const needsConfirmation = finalizeIsOutgoing(entry) && finalizeHasExternalRecipients(entry);
+      // Direkt durch eine Stabsstelle kommuniziert (E-Mail aus deren Postfach): keine LtStb-Bestätigung nötig
+      const needsConfirmation = finalizeIsOutgoing(entry) && finalizeHasExternalRecipients(entry)
+        && !hasDirectCommunication(entry);
       const alreadyOtherConfirmed = !!entry.otherRecipientConfirmation?.confirmed;
       const alreadyMsConfirmed = !!entry.msManualLtStbConfirmation?.confirmed;
 

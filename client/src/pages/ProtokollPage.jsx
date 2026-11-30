@@ -11,7 +11,7 @@ import {
   resolveSeenStorageKey,
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
-import { requiresOtherRecipientConfirmation } from "../utils/protocolRecipients.js";
+import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
 
 const ERGEHT_OPTIONS = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
 
@@ -620,7 +620,9 @@ export default function ProtokollPage({
     return requiresOtherRecipientConfirmation(payload);
   }, [form]);
   const msManualConfirmed = !!serverItem?.msManualLtStbConfirmation?.confirmed;
-  const effectiveConfirmed = entryConfirmed || msManualConfirmed;
+  // E-Mail direkt aus dem Postfach einer Stabsstelle: ersetzt die LtStb-Bestätigung
+  const directCommText = directCommunicationText(serverItem);
+  const effectiveConfirmed = entryConfirmed || msManualConfirmed || !!directCommText;
   const awaitingOtherRecipientConfirmation = requiresConfirmationForForm && !effectiveConfirmed;
   const lockedByOtherRole = entryConfirmed && !confirmRoleSet.has(confirmationRoleUpper);
   const lockedByOtherUser = isEditMode && lockStatus === "blocked";
@@ -2215,6 +2217,12 @@ const startPdfPrint = (fileUrl) => {
                       <span className="font-semibold">{msManualConfirmText}</span>
                     </div>
                   )}
+                  {/* Direkt durch Stabsstelle kommuniziert (E-Mail) */}
+                  {!entryConfirmed && !msManualConfirmText && directCommText && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
+                      <span className="font-semibold">{directCommText}</span>
+                    </div>
+                  )}
                 </>
               ) : entryConfirmed && confirmationDisplayLines.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-red-600 text-xs">
@@ -2228,6 +2236,11 @@ const startPdfPrint = (fileUrl) => {
                 /* MS manual LtStb confirmation (non-confirm-role view) */
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
                   <span className="font-semibold">{msManualConfirmText}</span>
+                </div>
+              ) : directCommText ? (
+                /* Direkt durch Stabsstelle kommuniziert (E-Mail) */
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
+                  <span className="font-semibold">{directCommText}</span>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">

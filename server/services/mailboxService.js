@@ -303,7 +303,10 @@ export function createMailboxService({
   async function createProtocol(payload, { cookie = null, internalRole = null, clientRequestId, confirmDuplicate = false } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (cookie) headers.cookie = cookie;
-    if (internalRole) { headers[INTERNAL_HEADER] = internalToken; headers[INTERNAL_ROLE_HEADER] = internalRole; }
+    if (internalRole) headers[INTERNAL_ROLE_HEADER] = internalRole;
+    // Schlüssel immer mitsenden: weist den Aufruf als "vom Postfach-Dienst" aus (nötig für directCommunication).
+    // Ohne Rollen-Kopfzeile bleibt der angemeldete Benutzer (cookie) der Ersteller.
+    headers[INTERNAL_HEADER] = internalToken;
     const res = await fetchFn(`${protocolBaseUrl}/api/protocol`, {
       method: "POST", headers,
       body: JSON.stringify({ ...payload, clientRequestId, ...(confirmDuplicate ? { confirmDuplicate: true } : {}) }),
@@ -315,13 +318,18 @@ export function createMailboxService({
     return data; // { nr, id, zu }
   }
 
-  /** Interner Benutzer für automatische Einträge (nur 127.0.0.1 + gültiger Schlüssel) */
-  function internalUser(req) {
+  /** Aufruf kommt vom Postfach-Dienst selbst (nur 127.0.0.1 + gültiger Schlüssel) */
+  function isAttested(req) {
     const tok = req?.headers?.[INTERNAL_HEADER];
-    if (typeof tok !== "string" || tok.length !== internalToken.length) return null;
-    if (!crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(internalToken))) return null;
+    if (typeof tok !== "string" || tok.length !== internalToken.length) return false;
+    if (!crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(internalToken))) return false;
     const remote = req?.socket?.remoteAddress || "";
-    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) return null;
+    return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote);
+  }
+
+  /** Interner Benutzer für automatische Einträge (nur 127.0.0.1 + gültiger Schlüssel + Rollen-Kopfzeile) */
+  function internalUser(req) {
+    if (!isAttested(req)) return null;
     const role = String(req.headers[INTERNAL_ROLE_HEADER] || "");
     if (!ROLE_KEY_RE.test(role) || !config.mailboxes[role]) return null;
     return { id: `system-mail-${role}`, username: "system-mail", displayName: "E-Mail (automatisch)", role, roles: [role] };
@@ -701,6 +709,11 @@ export function createMailboxService({
         zuNr = idx.messages.find((x) => x.messageId === m.inReplyTo && x.protocolNr)?.protocolNr || "";
       }
       const payload = buildProtocolPayload({ msg: m, text: body.text, dir, roleId, infoTyp, zu: zuNr });
+      // Von der Stabsstelle selbst versendet (nicht "wartet auf Bestätigung"): direkt kommuniziert ->
+      // keine LtStb-Bestätigung nötig, Meldestelle kann drucken und abschließen
+      if (dir === "aus" && m.status === "sent") {
+        payload.directCommunication = { role: roleId, at: Date.parse(m.date) || Date.now(), by: m.sentBy || "" };
+      }
       const r = await createProtocol(payload, { cookie, clientRequestId: `mail-${m.id}`, confirmDuplicate });
       Object.assign(m, { protocolNr: r.nr, protocolInfoTyp: payload.infoTyp, protocolAuto: false, protocolZu: zuNr ? String(zuNr) : "", protocolError: null });
       await writeJsonAtomic(indexFile(roleId), idx);
@@ -752,7 +765,7 @@ export function createMailboxService({
 
   return {
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
-    list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, clearProtocolLinks,
+    list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, isAttested, clearProtocolLinks,
     remove, deliverConfirmed,
     template: (id) => (config.mailboxes[id]?.template || null),
     mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]), reload,

@@ -185,7 +185,8 @@ function Compose({ box, draft, onClose, onSent }) {
         {logIt && <InfoTypPicker value={infoTyp} onChange={setInfoTyp} name="compose-infotyp" />}
         {mustLog
           ? <span className="text-xs text-amber-900">Dieses Postfach versendet erst, wenn der LtStb den Protokolleintrag bestätigt hat.</span>
-          : logIt && <span className="text-xs text-gray-600">Antworten auf diese Mail werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
+          : logIt && <span className="text-xs text-gray-600">Im Protokoll: „Durch {box.role} direkt kommuniziert“ – keine Bestätigung durch den LtStb nötig.
+              Antworten werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
       </div>
       <div className="flex items-center gap-3">
         <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || !to.trim()} onClick={send}>
