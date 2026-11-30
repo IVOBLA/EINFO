@@ -2,6 +2,7 @@
 // Adminpanel: Spracheingabe – Whisper-Dienst (an/aus, Modell, Threads), Browser-Erkennung
 // und Freigabe je Rolle.
 import React, { useCallback, useEffect, useState } from "react";
+import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/speech";
 
@@ -64,10 +65,22 @@ export default function SpeechAdminPanel({ locked = false }) {
     return () => clearInterval(t);
   }, [load]);
 
+  // Speichern/Abbrechen über die Leiste des Admin-Bereichs (ein Knopf je Bereich)
+  useAdminSave("speech", {
+    label: "Spracheingabe", value: cfg ?? undefined, setValue: setCfg, baseKey: cfg ? "loaded" : "loading", enabled: !!cfg,
+    save: async () => {
+      setErr(""); setMsg("");
+      const r = await call("PUT", "/config", cfg);
+      if (r?.config) setCfg(r.config);
+      setState(r);
+    },
+  });
+
   if (!cfg) {
     return (
-      <details className="border rounded p-3"><summary className="cursor-pointer font-medium">Spracheingabe</summary>
-        <div className="mt-2 text-sm text-gray-500">{err || "Lade …"}</div></details>
+      <AdminSection title="Spracheingabe">
+        <div className="text-sm text-gray-500">{err || "Lade …"}</div>
+      </AdminSection>
     );
   }
 
@@ -87,7 +100,6 @@ export default function SpeechAdminPanel({ locked = false }) {
     finally { setBusy(false); }
   };
 
-  const save = () => act(() => call("PUT", "/config", cfg), (r) => (r?.startError ? "" : "Gespeichert."));
   const restart = () => act(() => call("POST", "/restart"), "Whisper-Dienst neu gestartet.");
 
   // Auswahl nur aus den am Server installierten Modellen (models/ggml-*.bin)
@@ -97,10 +109,8 @@ export default function SpeechAdminPanel({ locked = false }) {
   const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
-    <details className="border rounded p-3" open>
-      <summary className="cursor-pointer font-medium">Spracheingabe (Browser lokal / Whisper)</summary>
-
-      <div className="mt-3 grid gap-4 text-sm">
+    <AdminSection title="Spracheingabe (Browser lokal / Whisper)">
+      <div className="grid gap-4 text-sm">
         {/* Whisper-Dienst */}
         <section className="grid gap-2">
           <div className="flex flex-wrap items-center gap-3">
@@ -231,12 +241,11 @@ export default function SpeechAdminPanel({ locked = false }) {
         </section>
 
         <div className="flex items-center gap-3">
-          <button className="border rounded px-3 py-1 bg-blue-50" onClick={save} disabled={locked || busy}>Speichern</button>
           {busy && <span className="text-gray-500">…</span>}
           {msg && <span className="text-green-700">{msg}</span>}
           {(err || state?.startError) && <span className="text-red-700">{err || state.startError}</span>}
         </div>
       </div>
-    </details>
+    </AdminSection>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { buildChatbotApiUrl, CHATBOT_SERVER_ERROR_MESSAGE } from "../utils/http.js";
+import { useAdminSave } from "./admin/AdminSave.jsx";
 
 const DEFAULT_GEO_CONFIG = {
   bboxFilterEnabled: false,
@@ -266,6 +267,39 @@ export default function LLMModelManager({ chatbotReady = true }) {
   const [templateContent, setTemplateContent] = useState("");
   const [templateLoading, setTemplateLoading] = useState(false);
   const [templateSaving, setTemplateSaving] = useState(false);
+  const [configLoadedAt, setConfigLoadedAt] = useState(0);     // Basis für "geändert" (Modell/Tasks)
+  const [templateLoadedAt, setTemplateLoadedAt] = useState(0);
+
+  // ---- Speichern/Abbrechen über die Leiste des Admin-Bereichs (statt einzelner Knöpfe) ----
+  const postChatbot = async (path, body, method = "POST") => {
+    const res = await fetch(buildChatbotApiUrl(path), {
+      method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.error || "Fehler beim Speichern");
+    return data;
+  };
+  useAdminSave("llm-global", {
+    label: "Globales Modell", value: globalModelOverride ?? null, setValue: setGlobalModelOverride,
+    baseKey: configLoadedAt, enabled: configLoadedAt > 0,
+    save: async () => { await postChatbot("/api/llm/global-model", { model: globalModelOverride }); await loadAll(); },
+  });
+  useAdminSave("llm-tasks", {
+    label: "Modelle je Aufgabe", value: taskDrafts, setValue: setTaskDrafts,
+    baseKey: configLoadedAt, enabled: configLoadedAt > 0,
+    save: async () => {
+      for (const key of Object.keys(taskDrafts)) {
+        if (JSON.stringify(taskDrafts[key]) === JSON.stringify(tasks[key])) continue;
+        await postChatbot("/api/llm/task-config", { taskType: key, updates: taskDrafts[key] });
+      }
+      await loadAll();
+    },
+  });
+  useAdminSave("llm-template", {
+    label: `Prompt-Template${selectedTemplate ? ` ${selectedTemplate}` : ""}`, value: templateContent, setValue: setTemplateContent,
+    baseKey: `${selectedTemplate}|${templateLoadedAt}`, enabled: !!selectedTemplate,
+    save: async () => { await postChatbot(`/api/llm/prompt-templates/${encodeURIComponent(selectedTemplate)}`, { content: templateContent }, "PUT"); },
+  });
 
   // Daten laden mit Auto-Retry bei Netzwerkfehlern
   useEffect(() => {
@@ -310,6 +344,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
       const tasksWithGeo = ensureGeoDefaultsForTasks(configData.tasks || {});
       setTasks(tasksWithGeo);
       setTaskDrafts(tasksWithGeo); // Initialisiere Drafts
+      setConfigLoadedAt(Date.now());
       if (configData.defaults?.tasks) {
         setRagDefaults(configData.defaults.tasks);
       }
@@ -397,64 +432,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
     }
   }
 
-  async function saveGlobalModel() {
-    setSaving("global");
-    setErr("");
-    setMsg("");
-    try {
-      const res = await fetch(buildChatbotApiUrl("/api/llm/global-model"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: globalModelOverride })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Fehler beim Speichern");
 
-      setMsg(data.message || "Globales Modell gespeichert");
-      await loadAll();
-    } catch (ex) {
-      const msg = ex.message || "";
-      if (ex instanceof TypeError || ex.name === "TypeError" ||
-          msg.toLowerCase().includes("network") || msg.includes("nicht erreichbar")) {
-        setErr(CHATBOT_SERVER_ERROR_MESSAGE);
-      } else {
-        setErr(msg || "Fehler beim Speichern");
-      }
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  async function saveTaskConfig(taskType) {
-    setSaving(taskType);
-    setErr("");
-    setMsg("");
-    try {
-      const draft = taskDrafts[taskType];
-      const res = await fetch(buildChatbotApiUrl("/api/llm/task-config"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskType, updates: draft })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Fehler beim Speichern");
-
-      setMsg(`Task "${taskType}" gespeichert`);
-      await loadAll();
-    } catch (ex) {
-      const msg = ex.message || "";
-      if (ex instanceof TypeError || ex.name === "TypeError" ||
-          msg.toLowerCase().includes("network") || msg.includes("nicht erreichbar")) {
-        setErr(CHATBOT_SERVER_ERROR_MESSAGE);
-      } else {
-        setErr(msg || "Fehler beim Speichern");
-      }
-    } finally {
-      setSaving(null);
-    }
-  }
 
   // Lade Prompt-Vorschau für den aktuellen Task-Typ
   async function loadPromptsForPreview() {
@@ -536,35 +514,12 @@ export default function LLMModelManager({ chatbotReady = true }) {
       if (data.ok) {
         setSelectedTemplate(name);
         setTemplateContent(data.content);
+        setTemplateLoadedAt(Date.now());
       }
     } catch (ex) {
       console.error("Fehler beim Laden des Templates:", ex);
     } finally {
       setTemplateLoading(false);
-    }
-  }
-
-  // Speichere ein Template
-  async function saveTemplate() {
-    if (!selectedTemplate) return;
-    setTemplateSaving(true);
-    try {
-      const res = await fetch(buildChatbotApiUrl(`/api/llm/prompt-templates/${encodeURIComponent(selectedTemplate)}`), {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: templateContent })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setMsg("Template gespeichert");
-      } else {
-        setErr(data.error || "Fehler beim Speichern");
-      }
-    } catch (ex) {
-      setErr("Fehler beim Speichern des Templates");
-    } finally {
-      setTemplateSaving(false);
     }
   }
 
@@ -1044,14 +999,6 @@ export default function LLMModelManager({ chatbotReady = true }) {
             placeholder="z.B. einfo-balanced (leer = deaktiviert)"
             disabled={saving === "global"}
           />
-          <button
-            type="button"
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-400"
-            onClick={saveGlobalModel}
-            disabled={saving === "global"}
-          >
-            {saving === "global" ? "Speichere..." : "Speichern"}
-          </button>
         </div>
         {globalModelOverride && (
           <div className="mt-2 text-sm text-amber-700">
@@ -1410,22 +1357,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
                   {/* Aktionen */}
                   <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-400"
-                      onClick={() => saveTaskConfig(task.key)}
-                      disabled={saving === task.key || !changed}
-                    >
-                      {saving === task.key ? "Speichere..." : "Speichern"}
-                    </button>
-                    <button
-                      type="button"
-                      className="px-4 py-2 border rounded hover:bg-gray-50"
-                      onClick={() => setTaskDrafts((prev) => ({ ...prev, [task.key]: tasks[task.key] }))}
-                      disabled={!changed}
-                    >
-                      Zurücksetzen
-                    </button>
+                    {changed && <span className="self-center text-xs text-amber-800">geändert – unten „Speichern“</span>}
                     <button
                       type="button"
                       className="ml-auto px-4 py-2 border rounded hover:bg-gray-50 text-blue-600"
@@ -2033,22 +1965,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 />
 
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-400"
-                    onClick={saveTemplate}
-                    disabled={templateSaving || !templateContent}
-                  >
-                    {templateSaving ? "Speichere..." : "Template speichern"}
-                  </button>
-                  <button
-                    type="button"
-                    className="px-4 py-2 border rounded hover:bg-gray-50"
-                    onClick={() => loadTemplate(selectedTemplate)}
-                    disabled={templateLoading}
-                  >
-                    Zurücksetzen
-                  </button>
+                  <span className="text-xs text-gray-600">Speichern/Verwerfen unten in der Leiste des Bereichs.</span>
                 </div>
 
                 <div className="text-xs text-amber-700 bg-amber-50 p-2 rounded">
