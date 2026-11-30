@@ -55,7 +55,17 @@ fetch_and_unzip() {   # $1=url $2=name
 }
 
 pick_layer() {        # $1=dataset $2=regex
-  ogrinfo -ro "$1" 2>/dev/null | grep -E '^[0-9]+: ' | sed -E 's/^[0-9]+: ([^ ]+).*/\1/' | grep -iE "$2" | head -n1 || true
+  local names=""
+  # JSON (GDAL >= 3.7) listet ALLE Layer, auch solche in Feature-Datasets (Gruppen) einer FileGDB.
+  if command -v jq >/dev/null 2>&1; then
+    names="$(ogrinfo -json -ro "$1" 2>/dev/null | jq -r '.layers[]?.name' 2>/dev/null || true)"
+  fi
+  if [ -z "$names" ]; then
+    # Textausgabe: "1: name (Typ)" bzw. bei Gruppen "Layer: name (Typ)" (eingerückt).
+    # Das alte Muster kannte nur "1: name" -> Layer in Feature-Datasets wurden nie gefunden.
+    names="$(ogrinfo -ro "$1" 2>/dev/null | sed -nE 's/^[[:space:]]*([0-9]+|Layer):[[:space:]]+([^ ]+).*/\2/p' || true)"
+  fi
+  printf '%s\n' "$names" | grep -iE "$2" | head -n1 || true
 }
 
 load_layer() {        # $1=dataset $2=layer $3=zieltabelle (im Schema einfo)
@@ -74,7 +84,7 @@ echo "=== [09] Hydro-Daten (INSPIRE) laden ==="
 echo "  [1/2] Teileinzugsgebiete"
 BDS="$(fetch_and_unzip "$BASINS_URL" basins)"
 [ -z "$BASINS_LAYER" ] && BASINS_LAYER="$(pick_layer "$BDS" 'drainagebasin|catchment|basin')"
-[ -z "$BASINS_LAYER" ] && { echo "FEHLER: Basin-Layer nicht gefunden. Layerliste: ogrinfo -ro '$BDS'" >&2; exit 1; }
+[ -z "$BASINS_LAYER" ] && { echo "FEHLER: Basin-Layer nicht gefunden. Layerliste: ogrinfo -ro '$BDS' – Layer dann per HYDRO_BASINS_LAYER=<name> vorgeben" >&2; exit 1; }
 echo "    Datensatz: $BDS"
 echo "    Layer:     $BASINS_LAYER"
 load_layer "$BDS" "$BASINS_LAYER" hydro_basins_raw
@@ -82,7 +92,7 @@ load_layer "$BDS" "$BASINS_LAYER" hydro_basins_raw
 echo "  [2/2] Gewässerlinien"
 FDS="$(fetch_and_unzip "$FLOW_URL" flowlines)"
 [ -z "$FLOW_LAYER" ] && FLOW_LAYER="$(pick_layer "$FDS" 'watercourselink|link')"
-[ -z "$FLOW_LAYER" ] && { echo "FEHLER: Flowline-Layer nicht gefunden. Layerliste: ogrinfo -ro '$FDS'" >&2; exit 1; }
+[ -z "$FLOW_LAYER" ] && { echo "FEHLER: Flowline-Layer nicht gefunden. Layerliste: ogrinfo -ro '$FDS' – Layer dann per HYDRO_FLOW_LAYER=<name> vorgeben" >&2; exit 1; }
 echo "    Datensatz: $FDS"
 echo "    Layer:     $FLOW_LAYER"
 load_layer "$FDS" "$FLOW_LAYER" hydro_flowlines_raw
