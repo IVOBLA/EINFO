@@ -49,7 +49,7 @@ PBF_PATH=""
 # Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
 # Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
 PBF_URL="https://download.geofabrik.de/europe/austria-latest.osm.pbf"
-PBF_BBOX="12.6,46.36,15.2,47.18"   # Kärnten mit Rand (lon_min,lat_min,lon_max,lat_max), wie HYDRO_BBOX
+PBF_BBOX="12.6,46.36,15.2,47.18"   # nur Rückfall, falls die Landesgrenze nicht gefunden wird (wie HYDRO_BBOX)
 # KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
 # --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
 KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
@@ -440,10 +440,30 @@ fetch_kaernten_pbf() {
   fi
   command -v osmium >/dev/null || apt-get install -y osmium-tool >/dev/null \
     || { warn "osmium-tool konnte nicht installiert werden"; return 1; }
-  info "Kärnten ausschneiden (Bounding-Box $PBF_BBOX) ..."
-  osmium extract -b "$PBF_BBOX" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
+  # Exakte Landesgrenze statt Rechteck: Die Bounding-Box enthält auch Lienz, Murau, Tamsweg …,
+  # und die Pipeline importiert alles im PBF ohne Kärnten-Filter (Adressen/Gemeinden).
+  # Grenze aus denselben Daten holen (admin_level=4, ISO3166-2=AT-2 bzw. Name "Kärnten…").
+  local poly="$tmp/kaernten_grenze.geojson" area_opt
+  info "Landesgrenze Kärnten aus den OSM-Daten bestimmen ..."
+  if osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
+     && osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
+     && jq -c '{type:"FeatureCollection",features:([.features[]
+          | select(.properties.admin_level=="4"
+                   and ((.properties["ISO3166-2"] // "") == "AT-2"
+                        or ((.properties.name // "") | startswith("Kärnten"))))])[0:1]}' \
+          "$tmp/adm4.geojson" > "$poly" \
+     && [[ "$(jq '.features | length' "$poly")" == 1 ]]; then
+    area_opt=(-p "$poly")
+    info "Kärnten ausschneiden (Landesgrenze) ..."
+  else
+    area_opt=(-b "$PBF_BBOX")
+    warn "Landesgrenze Kärnten nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
+  fi
+  rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson"
+  osmium extract "${area_opt[@]}" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
     && mv -f "$out.part" "$out" \
     || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
+  rm -f "$poly"
   rm -f "$src"   # nur der Ausschnitt wird gebraucht (spart ~800 MB)
   ok "OSM-Ausschnitt Kärnten: $(du -h "$out" | cut -f1)"
 }

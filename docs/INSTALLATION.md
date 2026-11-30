@@ -135,7 +135,7 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--mit-ki` / `--ohne-ki` | KI installieren oder nicht. Ohne Angabe fragt das Skript. |
 | `--mit-geo` / `--ohne-geo` | PostGIS, OSM-Adressen und Einzugsgebiete. Standard: wie die KI-Auswahl. Auch ohne KI sinnvoll, weil die Lagekarte die Einzugsgebiete anzeigt. |
 | `--ohne-hydro` | Einzugsgebiete nicht laden |
-| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
+| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
 | `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
 | `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
