@@ -9,6 +9,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { blobToPcm16k, encodeWav, splitPcm } from "../utils/wavEncoder.js";
+import { getMicId, openMic, peakLevel } from "../utils/micSelect.js";
+
+// Unter diesem Spitzenpegel enthält die Aufnahme praktisch nur Stille (falsches/stummes Mikrofon).
+// Whisper würde daraus Phantomtexte wie "Danke." oder "[MUSIK]" machen – deshalb gar nicht erst senden.
+const MIN_PEAK = 0.02;
+const NO_SIGNAL = "Kein Signal vom Mikrofon – anderes Mikrofon wählen (Zahnrad neben „Sprechen“) oder Eingangspegel im System prüfen.";
+
+const NO_SIGNAL_MS = 3000; // so lange ohne Signal -> Live-Warnung "Kein Signal"
+
+// Spitzenpegel (linear 0..1) -> Anzeige 0..1 über -60 dB … 0 dB (wirkt natürlicher als linear)
+const toMeter = (p) => Math.max(0, Math.min(1, (20 * Math.log10(Math.max(p, 1e-6)) + 60) / 60));
 
 const CONFIG_TTL_MS = 15000;
 let cfgCache = { at: 0, value: null, inflight: null };
@@ -65,15 +76,26 @@ async function transcribePcm(pcm) {
   return parts.join(" ");
 }
 
-export default function useSpeechInput({ onText, onInterim } = {}) {
+// Callbacks:
+//   onText(text)    – endgültig erkannter Text (Browser: je Äußerung, Whisper: gesamte Aufnahme)
+//   onInterim(text) – vorläufiger Text der laufenden Äußerung (nur Browser), wird laufend ersetzt
+//   onEnd()         – Diktat beendet (Live-Text bleibt stehen, nichts mehr ersetzen)
+export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
   const [cfg, setCfg] = useState(null);
   const [state, setState] = useState("idle"); // idle | listening | processing
   const [error, setError] = useState("");
   const [activeMode, setActiveMode] = useState(null);
+  // Live-Rückmeldung während der Aufnahme
+  const [level, setLevel] = useState(0);          // Pegel 0..1 für die Anzeige
+  const [noSignal, setNoSignal] = useState(false); // seit NO_SIGNAL_MS kein Ton vom Mikrofon
+  const [heard, setHeard] = useState("none");      // Browser: none | sound | speech
+  const meterRef = useRef(null);
+  const meterSession = useRef(0); // verhindert, dass eine verspätet gestartete Anzeige weiterläuft
 
-  const cbRef = useRef({ onText, onInterim });
-  cbRef.current = { onText, onInterim };
+  const cbRef = useRef({ onText, onInterim, onEnd });
+  cbRef.current = { onText, onInterim, onEnd };
   const recRef = useRef(null);
+  const browserStreamRef = useRef(null); // Stream des gewählten Mikrofons für die Browser-Erkennung
   const mediaRef = useRef({ recorder: null, stream: null, chunks: [], timer: null });
   const stoppedByUser = useRef(false);
 
@@ -98,6 +120,57 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     return modes;
   }, [Ctor]);
   const available = computeModes(cfg).length > 0;
+
+  // ---- Pegelanzeige -------------------------------------------------------------
+  // Misst den Mikrofon-Pegel mit einem AnalyserNode (nur lokal im Browser, nichts geht an den Server).
+  // Ohne eigenen Stream (Browser-Erkennung mit Standard-Mikrofon) wird das Mikrofon parallel geöffnet.
+  // Die Anzeige wird höchstens alle 100 ms aktualisiert (wenige Re-Renders).
+  const killMeter = () => {
+    meterSession.current++;
+    const m = meterRef.current;
+    meterRef.current = null;
+    if (m) {
+      cancelAnimationFrame(m.raf);
+      try { m.ctx.close(); } catch { /* schon zu */ }
+      m.own?.getTracks().forEach((t) => t.stop());
+    }
+  };
+  const stopMeter = () => { killMeter(); setLevel(0); setNoSignal(false); setHeard("none"); };
+
+  const startMeter = async (stream) => {
+    killMeter(); // "heard" nicht zurücksetzen – der Browser kann schon Ton gemeldet haben
+    const session = meterSession.current;
+    let own = null;
+    try {
+      if (!stream) { own = await openMic(); stream = own; }
+      if (session !== meterSession.current) { own?.getTracks().forEach((t) => t.stop()); return; } // Aufnahme schon beendet
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+      // Ohne laufenden AudioContext liefert der Analyser nur Nullen -> keine falsche "Kein Signal"-Warnung
+      if (ctx.state !== "running" || session !== meterSession.current) { ctx.close().catch(() => {}); own?.getTracks().forEach((t) => t.stop()); return; }
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      const m = { ctx, own, raf: 0 };
+      meterRef.current = m;
+      let lastSignal = performance.now(), lastUi = 0, hold = 0;
+      const tick = (now) => {
+        if (meterRef.current !== m) return;
+        an.getFloatTimeDomainData(buf);
+        let p = 0;
+        for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > p) p = a; }
+        if (p >= MIN_PEAK) lastSignal = now;
+        hold = Math.max(p, hold * 0.85); // sanft abfallen statt flackern
+        if (now - lastUi > 100) { lastUi = now; setLevel(toMeter(hold)); setNoSignal(now - lastSignal > NO_SIGNAL_MS); }
+        m.raf = requestAnimationFrame(tick);
+      };
+      m.raf = requestAnimationFrame(tick);
+    } catch {
+      own?.getTracks().forEach((t) => t.stop()); // Anzeige ist Zusatz – Aufnahme läuft trotzdem
+    }
+  };
 
   const cleanupMedia = () => {
     const m = mediaRef.current;
@@ -127,8 +200,14 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     await new Promise((resolve, reject) => {
       let started = false;
       rec.onstart = () => { started = true; resolve(); };
+      // Rückmeldung des Browsers: Ton bzw. Sprache wird gehört
+      rec.onsoundstart = () => setHeard("sound");
+      rec.onspeechstart = () => setHeard("speech");
+      rec.onspeechend = () => setHeard("sound");
+      rec.onsoundend = () => setHeard("none");
       rec.onresult = (ev) => {
         let interim = "";
+        setHeard("speech");
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const t = ev.results[i][0]?.transcript || "";
           if (ev.results[i].isFinal) { const x = t.trim(); if (x) cbRef.current.onText?.(x); } else interim += t;
@@ -142,19 +221,49 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
         setError(ERRORS[code] || `Spracherkennung: ${code}`);
       };
       rec.onend = () => {
-        cbRef.current.onInterim?.("");
+        stopMeter();
+        browserStreamRef.current?.getTracks().forEach((t) => t.stop());
+        browserStreamRef.current = null;
+        // Nicht mehr onInterim("") – sonst würde der live im Feld stehende Text wieder gelöscht.
+        cbRef.current.onEnd?.();
         recRef.current = null;
         setState((s) => (s === "listening" ? "idle" : s));
-        if (!started) reject(Object.assign(new Error("end"), { speech: "network" }));
+        // Vom Nutzer vor dem Start beendet: kein Fehler und kein Rückfall auf Whisper
+        if (!started) { if (stoppedByUser.current) resolve(); else reject(Object.assign(new Error("end"), { speech: "network" })); }
       };
       recRef.current = rec;
-      try { rec.start(); } catch (e) { reject(e); }
+      (async () => {
+        // Gewähltes Mikrofon an die Browser-Erkennung übergeben (start(MediaStreamTrack), neuere Chrome/Edge).
+        // Kann der Browser das nicht, nimmt er das Standard-Mikrofon des Systems.
+        let track = null;
+        if (getMicId() && navigator.mediaDevices?.getUserMedia) {
+          try { const st = await openMic(); browserStreamRef.current = st; track = st.getAudioTracks()[0] || null; } catch { /* Standard */ }
+        }
+        // Während das Mikrofon geöffnet wurde, hat der Nutzer "Stopp" geklickt (oder das Feld wurde
+        // geschlossen): nicht mehr starten, Mikrofon wieder freigeben (Codex-Review).
+        if (stoppedByUser.current) {
+          browserStreamRef.current?.getTracks().forEach((t) => t.stop());
+          browserStreamRef.current = null;
+          recRef.current = null;
+          setState("idle");
+          resolve();
+          return;
+        }
+        try {
+          if (track) {
+            try { rec.start(track); return; } catch { browserStreamRef.current?.getTracks().forEach((t) => t.stop()); browserStreamRef.current = null; }
+          }
+          rec.start();
+        } catch (e) { reject(e); }
+      })();
     });
   }, [Ctor]);
 
   const startWhisper = useCallback(async (cfg) => {
     if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { speech: "insecure" });
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const stream = await openMic(); // gewähltes Mikrofon (sonst Standard)
+    // "Stopp" während der Berechtigungsabfrage/Geräteöffnung: Aufnahme nicht mehr beginnen
+    if (stoppedByUser.current) { stream.getTracks().forEach((t) => t.stop()); setState("idle"); return; }
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const m = { recorder, stream, chunks: [], timer: null };
@@ -162,20 +271,25 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     recorder.ondataavailable = (e) => { if (e.data?.size) m.chunks.push(e.data); };
     recorder.onstop = async () => {
       const blob = new Blob(m.chunks, { type: recorder.mimeType || "audio/webm" });
+      stopMeter();
       cleanupMedia();
-      if (stoppedByUser.current === "cancel" || blob.size < 2000) { setState("idle"); return; }
+      if (stoppedByUser.current === "cancel" || blob.size < 2000) { cbRef.current.onEnd?.(); setState("idle"); return; }
       setState("processing");
       try {
         const pcm = await blobToPcm16k(blob);
+        if (peakLevel(pcm) < MIN_PEAK) { setError(NO_SIGNAL); return; }
         const text = await transcribePcm(pcm);
         if (text) cbRef.current.onText?.(text);
+        else setError("Keine Sprache erkannt – näher ans Mikrofon oder anderes Mikrofon wählen.");
       } catch (e) {
         setError(`Whisper: ${e.message}`);
       } finally {
+        cbRef.current.onEnd?.();
         setState("idle");
       }
     };
     recorder.start();
+    startMeter(stream);
     m.timer = setTimeout(() => stop(), (cfg.maxSeconds || 120) * 1000);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -198,7 +312,8 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     for (const mode of modes) {
       try {
         setActiveMode(mode);
-        if (mode === "browser") await startBrowser(fresh); else await startWhisper(fresh);
+        if (mode === "browser") { await startBrowser(fresh); if (!stoppedByUser.current) startMeter(browserStreamRef.current); }
+        else await startWhisper(fresh);
         return;
       } catch (e) {
         lastErr = e;
@@ -215,7 +330,7 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     );
   }, [computeModes, startBrowser, startWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => () => { stop(true); cleanupMedia(); }, [stop]);
+  useEffect(() => () => { stop(true); stopMeter(); cleanupMedia(); }, [stop]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { available, state, error, activeMode, start, stop, clearError: () => setError("") };
+  return { available, state, error, activeMode, level, noSignal, heard, start, stop, clearError: () => setError("") };
 }

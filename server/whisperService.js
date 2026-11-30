@@ -13,6 +13,7 @@ import os from "os";
 import path from "path";
 import { DEFAULT_SPEECH_CONFIG, inferenceTimeoutMs, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
 import { JobQueue } from "./utils/jobQueue.js";
+import { cleanWhisperText } from "./utils/whisperText.js";
 
 const READY_TIMEOUT_MS = 90_000;   // Modell laden kann dauern
 const MAX_RESTARTS = 3;
@@ -180,7 +181,8 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
       if (!res.ok) throw fail(502, `Whisper-Dienst antwortete mit ${res.status}`);
       const data = await res.json().catch(() => null);
       if (!data || typeof data.text !== "string") throw fail(502, "Unerwartete Antwort des Whisper-Dienstes");
-      return data.text.replace(/\s+/g, " ").trim();
+      // Phantomtexte bei Stille ("Danke.", "[MUSIK]" …) verwerfen
+      return cleanWhisperText(data.text);
     });
   }
 
