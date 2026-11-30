@@ -4,9 +4,9 @@
 #
 # Anleitung: docs/INSTALLATION.md (leeres Ubuntu Server 24.04 LTS)
 #
-# Aufruf (als root, Repository ist privat -> GitHub-Token über GH_TOKEN):
-#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --mit-ki  [--domain einsatz.bfkdo-fe.at]
-#   sudo --preserve-env=GH_TOKEN bash fullinstall.sh --ohne-ki [--domain einsatz.bfkdo-fe.at]
+# Aufruf (als root, Repository ist privat -> GitHub-Token als Datei, Rechte 600):
+#   sudo bash fullinstall.sh --token-file /tmp/gh_token --mit-ki  [--domain einsatz.bfkdo-fe.at]
+#   sudo bash fullinstall.sh --token-file /tmp/gh_token --ohne-ki [--domain einsatz.bfkdo-fe.at]
 #   Ohne --mit-ki/--ohne-ki wird interaktiv gefragt.
 #
 # Komponenten:
@@ -32,8 +32,11 @@ APP_HOME="/home/${APP_USER}"
 APP_DIR="${APP_HOME}/kanban"
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
 # Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
-# Übergabe per Umgebung (nicht in Shell-History/Prozessliste): sudo --preserve-env=GH_TOKEN bash fullinstall.sh ...
+# Übergabe bevorzugt per Datei (--token-file): steht nicht in History/Prozessliste und hängt nicht
+# davon ab, ob sudo Umgebungsvariablen weiterreicht (sudo-rs < 0.2.7 kann kein --preserve-env=VAR).
+# GH_TOKEN aus der Umgebung wird weiter unterstützt.
 GH_TOKEN="${GH_TOKEN:-}"
+TOKEN_FILE=""
 BRANCH="main"
 DOMAIN=""
 LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
@@ -78,7 +81,8 @@ Optionen:
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
   --repo URL / --branch B  Quelle des Repositorys
-  --token TOKEN            GitHub-Token für das private Repository (besser: Umgebung GH_TOKEN)
+  --token-file DATEI       GitHub-Token aus Datei lesen (empfohlen, z. B. /tmp/gh_token, Rechte 600)
+  --token TOKEN            GitHub-Token direkt (nicht empfohlen: steht in der Prozessliste)
   --ki-profil NAME         auto (Standard) | gpu | gpu-klein | cpu | cpu-klein | minimal
                            auto = nach erkannter Hardware; ohne Angabe wird interaktiv gefragt
   --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b)
@@ -103,6 +107,7 @@ while [[ $# -gt 0 ]]; do
     --lan)         LAN_CIDRS="$2"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
     --token)       GH_TOKEN="$2"; shift 2 ;;
+    --token-file)  TOKEN_FILE="$2"; shift 2 ;;
     --branch)      BRANCH="$2"; shift 2 ;;
     --chat-model)  CHAT_MODEL="$2"; shift 2 ;;
     --sim-model)   SIM_MODEL="$2"; shift 2 ;;
@@ -119,6 +124,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+if [[ -n "$TOKEN_FILE" ]]; then
+  [[ -r "$TOKEN_FILE" ]] || die "Token-Datei nicht lesbar: $TOKEN_FILE"
+  # erste Zeile, ohne Leerzeichen/CR (z. B. aus Windows-Editor kopiert)
+  GH_TOKEN="$(head -n 1 "$TOKEN_FILE" | tr -d '[:space:]')"
+  [[ -n "$GH_TOKEN" ]] || die "Token-Datei ist leer: $TOKEN_FILE"
+fi
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || warn "Getestet für Ubuntu 24.04 – erkannt: ${PRETTY_NAME:-unbekannt}"
 
@@ -318,7 +329,7 @@ ensure_repo_access() {
     read -r -s -p "GitHub-Token (Eingabe unsichtbar): " GH_TOKEN; echo
   fi
   if [[ -z "$GH_TOKEN" ]]; then
-    die "Kein GitHub-Token: GH_TOKEN ist leer (z. B. neue Shell ohne 'export GH_TOKEN', oder sudo hat die Variable nicht weitergereicht). Token neu setzen (docs/INSTALLATION.md, Abschnitt 3.1) oder ohne -y starten – dann fragt das Skript danach."
+    die "Kein GitHub-Token (weder --token-file noch GH_TOKEN; GH_TOKEN gilt nur in der Shell, in der er exportiert wurde, und ältere sudo-rs-Versionen reichen ihn nicht weiter). Token-Datei anlegen und mit --token-file übergeben (docs/INSTALLATION.md, Abschnitt 3.1) oder ohne -y starten – dann fragt das Skript danach."
   fi
   git_as_with_token root ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
     || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH) mit dem angegebenen Token (${#GH_TOKEN} Zeichen). Token abgelaufen, falsch kopiert oder ohne Zugriff auf IVOBLA/EINFO? (docs/INSTALLATION.md, Abschnitt 1)"
@@ -754,7 +765,7 @@ else
 fi
 echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
-echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN"
+echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0

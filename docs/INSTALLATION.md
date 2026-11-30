@@ -17,14 +17,14 @@ Konfiguration, Daten, Module, Skripte und Sicherheit.
 ```bash
 # 1. Ubuntu Server 24.04 aktualisieren, git installieren (Abschnitt 2)
 sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get install -y git curl
-# 2. Repository mit GitHub-Token holen (Abschnitt 3.1)
-read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN
-printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+# 2. GitHub-Token als Datei ablegen und Repository holen (Abschnitt 3.1)
+( umask 077; read -r -s -p "GitHub-Token: " t; echo; printf '%s\n' "$t" > /tmp/gh_token )
+printf '#!/bin/sh\ncat /tmp/gh_token\n' > /tmp/askpass && chmod 700 /tmp/askpass
 GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
 # 3. Installieren: mit KI (oder --ohne-ki), mit Domain für HTTPS (oder ohne --domain für HTTP im LAN)
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 # 4. Aufräumen, im Browser /user-firststart öffnen (Abschnitt 5)
-rm -rf /tmp/einfo /tmp/askpass; unset GH_TOKEN
+rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token
 ```
 
 ---
@@ -57,7 +57,7 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
 ### Software und Netz
 
 * **Ubuntu Server 24.04 LTS**, frisch installiert (minimale Installation reicht). Ubuntu 26.04 funktioniert ebenfalls
-  (dort ist `sudo-rs` Standard; das Skript reicht den GitHub-Token unabhängig davon weiter), ist aber weniger getestet. Während der Ubuntu-Installation
+  (dort ist `sudo-rs` Standard; mit `--token-file` ist die Token-Übergabe davon unabhängig), ist aber weniger getestet. Während der Ubuntu-Installation
   einen Administrator-Benutzer mit sudo anlegen und **OpenSSH** aktivieren.
 * **Internetzugang** während der Installation (Pakete, Node.js, npm, Ollama-Modelle, OSM- und INSPIRE-Daten).
   Im Betrieb ist der Server danach vollständig offline lauffähig.
@@ -96,27 +96,30 @@ sudo reboot                                        # falls ein neuer Kernel inst
 ### 3.1 Installationsskript holen
 
 ```bash
-read -r -s -p "GitHub-Token: " GH_TOKEN; echo; export GH_TOKEN     # Eingabe bleibt unsichtbar
-printf '#!/bin/sh\necho "$GH_TOKEN"\n' > /tmp/askpass && chmod 700 /tmp/askpass
+( umask 077; read -r -s -p "GitHub-Token: " t; echo; printf '%s\n' "$t" > /tmp/gh_token )   # Eingabe unsichtbar, Datei 600
+printf '#!/bin/sh\ncat /tmp/gh_token\n' > /tmp/askpass && chmod 700 /tmp/askpass
 GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone \
   https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
 ```
 
-Git holt den Token über `GIT_ASKPASS` aus der Umgebungsvariable. So steht er weder in der Prozessliste (`ps`) noch in
-`/tmp/einfo/.git/config`.
+Der Token steht nur in `/tmp/gh_token` (Rechte 600). Git liest ihn über `GIT_ASKPASS`, das Installationsskript über
+`--token-file`. So steht er weder in der Prozessliste (`ps`) noch in `/tmp/einfo/.git/config` oder der Shell-History, und
+er funktioniert auch in einer **neuen Shell** und mit jeder sudo-Variante (auch `sudo-rs` auf Ubuntu 26.04, das ältere
+Versionen `--preserve-env` nicht kennen). Die frühere Übergabe per `GH_TOKEN` und `sudo --preserve-env=GH_TOKEN`
+funktioniert weiterhin, aber nur in derselben Shell und mit klassischem sudo bzw. sudo-rs ab 0.2.7.
 
 ### 3.2 Skript starten
 
 **Mit KI** (Chatbot, Simulation, Lageanalyse, Geo-Daten, Einzugsgebiete):
 
 ```bash
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --mit-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 ```
 
 **Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte):
 
 ```bash
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh --ohne-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --ohne-ki --domain einsatz.bfkdo-fe.at
 ```
 
 Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
@@ -139,7 +142,8 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
 | `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
 | `--nur-modelle` | bestehende Installation: nur KI-Profil/Modelle neu wählen (Abschnitt 7) |
-| `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `GH_TOKEN` (siehe oben). |
+| `--token-file DATEI` | GitHub-Token aus einer Datei lesen (erste Zeile). **Empfohlen**, siehe 3.1 |
+| `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `--token-file`. |
 | `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
 | `-y` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
@@ -152,14 +156,14 @@ Das Skript fragt nach:
    GPU-Profil die GPU, warnt es und fragt nach.
 3. **Passwort für den Benutzer `bfkdo`.** Unter diesem Benutzer laufen die Dienste, und mit ihm werden später
    Updates eingespielt.
-4. **GitHub-Token**, falls weder `GH_TOKEN` noch `--token` gesetzt sind.
+4. **GitHub-Token**, falls weder `--token-file`, `GH_TOKEN` noch `--token` angegeben sind (nicht mit `-y`).
 
 Beispiele ohne Rückfragen:
 
 ```bash
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --ohne-ki                         # Kernsystem
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki                          # Profil nach Hardware
-sudo --preserve-env=GH_TOKEN bash /tmp/einfo/script/fullinstall.sh -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --ohne-ki                         # Kernsystem
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-ki                          # Profil nach Hardware
+sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
 ```
 
 | Schritt | Dauer (ca.) |
@@ -176,8 +180,7 @@ Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand v
 
 ```bash
 sudo reboot                      # nur nötig, wenn das Skript es meldet (NVIDIA-Treiber)
-rm -rf /tmp/einfo /tmp/askpass
-unset GH_TOKEN
+rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token
 ```
 
 Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüsten. Vorhandene `server/.env`,
@@ -489,7 +492,8 @@ Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.j
 
 | Problem | Ursache / Lösung |
 |---|---|
-| `Kein GitHub-Token: GH_TOKEN ist leer` | `GH_TOKEN` wurde in einer anderen Shell gesetzt (gilt nur dort) oder `sudo` hat die Variable nicht weitergereicht. In **derselben** Shell neu setzen (Abschnitt 3.1) oder das Skript ohne `-y` starten, dann fragt es nach dem Token |
+| `Kein GitHub-Token (weder --token-file noch GH_TOKEN …)` | Kein Token übergeben. `GH_TOKEN` gilt nur in der Shell, in der er exportiert wurde, und ältere `sudo-rs`-Versionen reichen ihn nicht weiter. Token-Datei anlegen und `--token-file /tmp/gh_token` verwenden (Abschnitt 3.1) oder ohne `-y` starten, dann fragt das Skript |
+| `Token-Datei nicht lesbar` / `ist leer` | Pfad bei `--token-file` prüfen; Datei neu anlegen (Abschnitt 3.1) |
 | `Kein Zugriff auf … (Branch main) mit dem angegebenen Token` | Token abgelaufen, falsch kopiert oder ohne Zugriff auf `IVOBLA/EINFO` (Abschnitt 1). Prüfen: `GIT_ASKPASS=/tmp/askpass git ls-remote https://x-access-token@github.com/IVOBLA/EINFO.git main` |
 | Zertifikat konnte nicht erstellt werden | DNS zeigt nicht auf den Server, oder Port 80 ist von außen nicht erreichbar. Danach: `sudo certbot certonly --nginx -d <domain>` und `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` |
 | KI sehr langsam, `nvidia-smi` fehlt (mit NVIDIA-GPU) | Treiber nicht geladen: neu starten, Secure Boot prüfen |
