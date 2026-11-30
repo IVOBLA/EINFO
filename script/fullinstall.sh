@@ -25,6 +25,9 @@
 # nicht überschrieben.
 #===============================================================================
 set -euo pipefail
+# psql nie interaktiv blättern lassen (sonst wartet die Installation auf "q", z. B. bei breiter
+# Ausgabe von SELECT version()). Für sudo -u postgres zusätzlich -P pager=off, da sudo die Umgebung leert.
+export PAGER=cat PSQL_PAGER=cat
 
 # ------------------------------------------------------------------ Defaults --
 APP_USER="bfkdo"
@@ -407,10 +410,10 @@ setup_postgres() {
     echo -n "$pass" > "$pass_file"
     chown "$APP_USER:$APP_USER" "$pass_file"; chmod 600 "$pass_file"
   fi
-  sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 \
-    || sudo -u postgres psql -c "CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${pass}';"
-  sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 \
-    || sudo -u postgres psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
+  sudo -u postgres psql -P pager=off -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 \
+    || sudo -u postgres psql -P pager=off -c "CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${pass}';"
+  sudo -u postgres psql -P pager=off -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 \
+    || sudo -u postgres psql -P pager=off -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
 
   # Verbindung für Server (Kontakte, Hydro) und Chatbot (Geo): server/data/conf/postgis.json
   local conf="$APP_DIR/server/data/conf/postgis.json"
