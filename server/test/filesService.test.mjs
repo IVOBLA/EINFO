@@ -254,3 +254,13 @@ test("Eigene Stabsstelle hat im eigenen Ordner immer Lesen & Schreiben (auch nac
   await svc.addFile("F/Unter", "x.txt", tmp(), S2b);
   assert.ok(!(await svc.list("", S3)).folders.some((x) => x.name === "F")); // S3: kein Zugriff auf F
 });
+
+test("Codex #839: alter Fehlschlag-Marker wird erneut versucht", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
+  fs.mkdirSync(path.join(dataDir, "files", "Alt"), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({ Alt: { byId: "123", folder: true, roleLookupFailed: true } }));
+  const svc = createFilesService({ dataDir, hasRole, userById: async (id) => (id === "123" ? { id: 5, role: "S4" } : null) });
+  assert.equal((await svc.list("", S2)).folders[0].createdRole, "S4");
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
+  assert.equal(saved.Alt.roleLookupFailed, undefined);
+});

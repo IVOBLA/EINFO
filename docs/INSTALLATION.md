@@ -503,7 +503,10 @@ gilt die des übergeordneten Ordners, ganz oben „alle: Schreiben“. LtStb, Lt
 die einen Ordner angelegt hat, hat darin (und in allen Unterordnern) immer Lesen & Schreiben – das kann keine Freigabe einschränken. Ältere Freigaben („nur für Rollen“) gelten als „Schreiben“ für
 diese Rollen. Anzeige: Ordnersymbol in der Akzentfarbe = von der eigenen Rolle angelegt (Zeile hinterlegt), orange = andere;
 Abzeichen am Symbol ✎ = Lesen & Schreiben, 👁 = nur Lesen; Schloss im Symbol = eingeschränkte Freigabe.
-Filter „Ordner: Alle / Meine / angelegt von Rolle …“ (wird je Arbeitsplatz gemerkt).
+Aufbau wie der Windows-Explorer: Adressleiste (Zurück, Vor, Eine Ebene höher, Aktualisieren, Pfad),
+Befehlsleiste (Neu ▸ Ordner/Dateien hochladen, Öffnen, Herunterladen, Umbenennen, Freigabe, Löschen, Sortieren),
+links die Auswahl „Meine“ (Standard) / „Alle Ordner & Dateien“ / „Angelegt von Stabsstelle …“, rechts die Detailliste
+(Klick = auswählen, Doppelklick = öffnen, Spaltenkopf = sortieren). Hinweise zu Rechten und Symbolen über ⓘ in der Adressleiste.
 
 ---
 
