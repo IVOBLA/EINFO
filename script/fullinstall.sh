@@ -12,6 +12,7 @@
 # Komponenten:
 #   Immer (Kernsystem, auch OHNE KI vollständig lauffähig):
 #     Node.js, nginx, LibreOffice, Puppeteer-Abhängigkeiten, Git, Server+Client,
+#     CUPS (Druck: Serverdruck, Auto-Druck, Zeilendrucker), openssh-client (externe Sicherung),
 #     systemd-Dienste kanban-server + kanban-wms (Lagekarte),
 #     PostgreSQL (Pflicht für das Modul "Kontakte"!)
 #   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) +
@@ -272,10 +273,13 @@ install_base() {
   apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq unzip gdal-bin \
     nginx certbot python3-certbot-nginx ufw \
     libreoffice-writer fonts-dejavu fonts-liberation \
+    cups cups-client openssh-client \
     postgresql postgresql-contrib \
     libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
     libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2 \
     pciutils sudo
+  # CUPS: lp/lpstat für Serverdruck, Auto-Druck und Zeilendrucker. Lauscht standardmäßig nur auf localhost:631.
+  systemctl enable --now cups >/dev/null 2>&1 || warn "CUPS-Dienst konnte nicht gestartet werden – Drucken prüfen"
   ok "Systempakete installiert"
 }
 
@@ -349,6 +353,8 @@ setup_user() {
     ok "Benutzer $APP_USER angelegt"
   fi
   usermod -aG sudo "$APP_USER"
+  # lpadmin: Drucker in CUPS einrichten/verwalten (lpadmin, http://localhost:631) ohne root
+  getent group lpadmin >/dev/null && usermod -aG lpadmin "$APP_USER"
   if passwd -S "$APP_USER" 2>/dev/null | awk '{print $2}' | grep -qE '^(L|NP)$'; then
     if $ASSUME_YES; then
       warn "Benutzer $APP_USER hat noch kein Passwort – vor dem ersten Update setzen: sudo passwd $APP_USER"
@@ -807,6 +813,13 @@ echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert, Profil $KI_PR
 echo "  Spracheingabe: $WHISPER_STATUS"
 echo "  Geo/PostGIS:   $GEO_STATUS"
 echo "  Einzugsgebiete: $HYDRO_STATUS"
+if command -v lpstat >/dev/null; then
+  if lpstat -e 2>/dev/null | grep -q .; then
+    echo "  Drucker:       $(lpstat -e 2>/dev/null | tr '\n' ' ')"
+  else
+    echo "  Drucker:       CUPS installiert, noch kein Drucker eingerichtet (docs/INSTALLATION.md, Abschnitt 8.4)"
+  fi
+fi
 if [[ -n "$DOMAIN" ]]; then
   echo "  Ersteinrichtung: https://${DOMAIN}/user-firststart"
 else
@@ -816,5 +829,8 @@ echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
+# Mikrofon (Spracheingabe) gibt der Browser nur über HTTPS frei
+[[ -z "$DOMAIN" ]] && ! https_proxy_ok "/etc/nginx/sites-enabled/einsatz.conf" \
+  && warn "Ohne HTTPS (--domain) blockiert der Browser das Mikrofon – Spracheingabe nur über eine Domain mit Zertifikat."
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0

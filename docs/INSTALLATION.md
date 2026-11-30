@@ -193,6 +193,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Komponente | ohne KI | mit KI | Hinweis |
 |---|---|---|---|
 | Node.js 22 LTS, nginx, certbot, ufw, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | |
+| CUPS (`lp`/`lpstat`), openssh-client | ✓ | ✓ | Drucken (Serverdruck, Auto-Druck, Zeilendrucker); externe Sicherung per SFTP |
 | Benutzer `bfkdo` (Mitglied der Gruppe `sudo`) | ✓ | ✓ | `deploy.sh` braucht sudo für nginx und Dateirechte |
 | Server + Client, Dienst `kanban-server` | ✓ | ✓ | Port 4040 |
 | WMS-Dienst `kanban-wms` (`wms-board.mjs`) | ✓ | ✓ | Port 8090, Einsätze und Fahrzeuge in der Lagekarte |
@@ -224,6 +225,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Chatbot (vom Server gestartet) | 3100 | lokal |
 | `ollama` | 11434 | nur lokal (`OLLAMA_HOST=127.0.0.1`) |
 | `postgresql` | 5432 | nur lokal |
+| `cups` | 631 | nur lokal (Drucker-Verwaltung) |
 
 ---
 
@@ -387,6 +389,31 @@ sie im Feld „Fachbegriffe“ eingetragen sind.
 * Whisper läuft als Kindprozess des Servers (`whisper-server`, nur auf `127.0.0.1`, Standard-Port 8178). Der Pfad
   ist `~/whisper.cpp` des Dienstbenutzers; abweichend per `WHISPER_DIR` (Verzeichnis) oder `WHISPER_BIN` in `server/.env`.
 * Läuft eine KI-Analyse oder Simulation, dauert die Erkennung länger (beides nutzt die CPU).
+
+### 8.4 Drucker (CUPS)
+
+Serverdruck, Auto-Druck und Zeilendrucker drucken über CUPS (`lp`). Die Vollinstallation installiert CUPS; die
+Drucker selbst müssen einmal eingerichtet werden (Benutzer `bfkdo` ist in der Gruppe `lpadmin`):
+
+```bash
+lpinfo -v                                            # gefundene Drucker/Anschlüsse anzeigen
+lpadmin -p Stab_A4 -E -v ipp://192.168.1.50/ipp/print -m everywhere   # Netzwerkdrucker (IPP Everywhere)
+lpadmin -d Stab_A4                                   # Standarddrucker
+lpstat -e                                            # eingerichtete Drucker
+```
+
+Alternativ über die CUPS-Weboberfläche (nur am Server selbst bzw. per SSH-Tunnel: `ssh -L 631:localhost:631 bfkdo@<server>`,
+dann `http://localhost:631`). Danach erscheinen die Drucker in EINFO in der Druckerauswahl. Ein anderer Druckbefehl
+lässt sich mit `KANBAN_PRINT_COMMAND` in `server/.env` setzen.
+
+### 8.5 Wortvorschläge und Rechtschreibprüfung
+
+Im Feld „Information/Auftrag“ schlägt EINFO ab 3 Buchstaben Wörter aus einer österreichischen Wortliste vor
+(nach den Thesaurus-Treffern, Übernahme mit Tab); Tippfehler unterstreicht die Rechtschreibprüfung des Browsers.
+Nichts zu installieren: die Wortliste `server/data/conf/wordlist_de-AT.txt` ist im Repository enthalten
+(Leipzig Corpora Collection, CC BY 4.0). Ein-/ausschalten im Adminpanel unter **Texteingabe**.
+Neu erzeugen: `node script/build_wordlist.mjs --file <korpus1.tar.gz> --file <korpus2.tar.gz>` (Korpora unter
+https://wortschatz.uni-leipzig.de/de/download/German, „deu-at_…“ = Österreich).
 
 ---
 
