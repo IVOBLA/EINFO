@@ -26,9 +26,10 @@ const OWN_COLOR = "var(--col-accent, #1e40af)"; // eigene Stabsstelle
 const OTHER_COLOR = "#f59e0b";                   // andere
 
 /** Ordnersymbol: Farbe = eigene Rolle / andere; Abzeichen = eigenes Recht (✎ Schreiben, 👁 Lesen) */
-export function FolderIcon({ mine, level, restricted, size = 22 }) {
+export function FolderIcon({ mine, level, restricted, detail = "", size = 22 }) {
   const write = level === "write";
-  const title = `${mine ? "Ordner der eigenen Stabsstelle" : "Ordner"} – ${write ? "Lesen & Schreiben" : "nur Lesen"}${restricted ? " – eingeschränkte Freigabe" : ""}`;
+  const title = `${mine ? "Ordner der eigenen Stabsstelle" : "Ordner"} – ${write ? "Lesen & Schreiben" : "nur Lesen"}`
+    + (restricted ? ` – eingeschränkte Freigabe${detail ? `: ${detail}` : ""}` : "");
   return (
     <span className="relative inline-block shrink-0 align-middle" style={{ width: size + 6, height: size }} title={title} aria-label={title} role="img">
       <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -288,10 +289,9 @@ export default function FilesPage() {
               <tr key={`d-${f.name}`} className={`border-t hover:bg-gray-50 ${f.mine ? "bg-blue-50/60" : ""}`}>
                 <td className="px-3 py-1.5">
                   <button type="button" className={`inline-flex items-center gap-2 font-medium ${f.mine ? "text-blue-900" : "text-gray-900"}`} onClick={() => setDir(join(dir, f.name))}>
-                    <FolderIcon mine={f.mine} level={f.level} restricted={f.restricted} />
+                    <FolderIcon mine={f.mine} level={f.level} restricted={f.restricted} detail={accessSummary(f.access || f.effective, roleLabel)} />
                     {f.name}
                   </button>
-                  {f.access && <span className="ml-2 rounded bg-amber-100 px-1.5 text-[11px] text-amber-900" title="Eigene Freigabe dieses Ordners">🔒 {accessSummary(f.access, roleLabel)}</span>}
                 </td>
                 <td className="px-2" /><td className="px-2 text-gray-500">{fmtDate(f.modified)}</td>
                 <td className="px-2 text-gray-600">{f.by}{f.createdRole ? ` (${f.createdRole})` : ""}</td>
