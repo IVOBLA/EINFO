@@ -25,6 +25,7 @@ import ProtokollPage from "./pages/ProtokollPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
 import MailboxPage from "./pages/MailboxPage.jsx";
 import FilesPage from "./pages/FilesPage.jsx";
+import { getNavButtons } from "./utils/navTargets.js";
 import { useUserAuth } from "./components/User_AuthProvider.jsx";
 import useOnlineRoles from "./hooks/useOnlineRoles.js";
 import useSimulationStatus from "./hooks/useSimulationStatus.js";
@@ -79,60 +80,7 @@ const unlocked = true;
 const DEFAULT_AREA_COLOR = "#2563eb";
 const INITIAL_PULSE_SUPPRESS_MS = 20_000;
 
-const NAV_TARGETS = {
-  einsatz: {
-    key: "einsatz",
-    label: "E",
-    title: "Zur Einsatzübersicht",
-    onClick: () => {
-      window.location.href = "/";
-    },
-  },
-  aufgaben: {
-    key: "aufgaben",
-    label: "A",
-    title: "Zum Aufgaben-Board",
-    onClick: () => {
-      window.location.href = "/aufgaben";
-    },
-  },
-  meldestelle: {
-    key: "meldestelle",
-    label: "M",
-    title: "Zur Meldestelle",
-    onClick: () => {
-      window.location.href = "/#/protokoll";
-    },
-  },
-  kontakte: {
-    key: "kontakte",
-    label: "K",
-    title: "Zu Kontakte",
-    onClick: () => {
-      window.location.href = "/#/kontakte";
-    },
-  },
-  postfach: {
-    key: "postfach",
-    label: "@",
-    title: "Zum Postfach (E-Mail)",
-    onClick: () => {
-      window.location.href = "/#/postfach";
-    },
-  },
-  dateien: {
-    key: "dateien",
-    label: "D",
-    title: "Zur Dateiablage",
-    onClick: () => {
-      window.location.href = "/#/dateien";
-    },
-  },
-};
-
-function getNavButtons(currentKey) {
-  return Object.values(NAV_TARGETS).filter((entry) => entry.key !== currentKey);
-}
+// Menü rechts unten: gemeinsame Liste für alle Seiten (utils/navTargets.js)
 
 function parseDurationToMs(value) {
   if (typeof value !== "string") return null;

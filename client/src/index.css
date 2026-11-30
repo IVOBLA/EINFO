@@ -802,3 +802,14 @@ header .toolbar .interval-capsule input:focus {
     transform: translateX(-100%);
   }
 }
+
+/* WYSIWYG-Editor (E-Mail, Vorlagen): Listen, Zitate, Überschriften sichtbar machen (Tailwind setzt sie zurück) */
+.prose-mail { font-size: 15px; line-height: 1.55; }
+.prose-mail p { margin: 0 0 .6em; }
+.prose-mail ul { list-style: disc; padding-left: 1.4em; margin: 0 0 .6em; }
+.prose-mail ol { list-style: decimal; padding-left: 1.4em; margin: 0 0 .6em; }
+.prose-mail blockquote { border-left: 3px solid #cbd5e1; padding-left: .8em; color: #475569; margin: 0 0 .6em; }
+.prose-mail h2 { font-size: 1.2em; font-weight: 700; margin: .4em 0; }
+.prose-mail h3 { font-size: 1.05em; font-weight: 700; margin: .4em 0; }
+.prose-mail a { color: #1d4ed8; text-decoration: underline; }
+.prose-mail hr { border: 0; border-top: 1px solid #cbd5e1; margin: .8em 0; }

@@ -2,6 +2,7 @@
 // Adminpanel: E-Mail-Postfächer je Stabsstelle (Rolle) – je Postfach eigener IMAP- (Empfang) und SMTP-Server (Versand).
 // Passwörter werden nie angezeigt; leeres Passwortfeld = bisheriges behalten.
 import React, { useEffect, useState } from "react";
+import RichTextEditor from "./RichTextEditor.jsx";
 
 const API = "/api/admin/mailbox";
 async function call(method, url = "", body) {
@@ -19,7 +20,51 @@ const emptyBox = () => ({
   enabled: true, address: "", displayName: "",
   imap: { host: "", port: 993, secure: true, user: "", pass: "", mailbox: "INBOX", sentMailbox: "" },
   smtp: { host: "", port: 587, secure: false, starttls: true, user: "", pass: "" },
+  confirmBeforeSend: false, templates: [],
 });
+
+const isMeldestelle = (id) => /^(MS|MELDESTELLE)$/i.test(String(id || ""));
+const newTemplate = () => ({ id: `t${Date.now().toString(36)}`, name: "Neue Vorlage", subject: "", to: "", cc: "", infoTyp: "", html: "" });
+
+/** Vorlagen eines Postfachs (je Rolle). Platzhalter: {{datum}} {{zeit}} {{stabsstelle}} {{absender}} */
+function TemplatesEditor({ list, onChange, locked }) {
+  const [openId, setOpenId] = useState(null);
+  const upd = (id, k, v) => onChange(list.map((t) => (t.id === id ? { ...t, [k]: v } : t)));
+  return (
+    <fieldset className="grid gap-2 rounded border bg-white p-2">
+      <legend className="px-1 text-xs font-semibold">Mail-Vorlagen ({list.length})</legend>
+      <div className="text-xs text-gray-600">Platzhalter: {"{{datum}} {{zeit}} {{stabsstelle}} {{absender}}"} – werden beim Einfügen ersetzt.
+        Ist ein Info-Typ gesetzt, wird „Ins Protokoll“ mit diesem Typ vorausgewählt.</div>
+      {list.map((t) => (
+        <div key={t.id} className="rounded border p-2">
+          <div className="flex items-center gap-2">
+            <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpenId(openId === t.id ? null : t.id)}>
+              {openId === t.id ? "▾" : "▸"} {t.name || "(ohne Namen)"}
+            </button>
+            <button type="button" className="ml-auto text-xs text-red-700" disabled={locked}
+              onClick={() => { if (window.confirm(`Vorlage „${t.name}“ löschen?`)) onChange(list.filter((x) => x.id !== t.id)); }}>Löschen</button>
+          </div>
+          {openId === t.id && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <Field label="Name der Vorlage"><input className="rounded border px-2 py-1" value={t.name} disabled={locked} onChange={(e) => upd(t.id, "name", e.target.value)} /></Field>
+              <Field label="Info-Typ fürs Protokoll (optional)">
+                <select className="rounded border px-2 py-1" value={t.infoTyp || ""} disabled={locked} onChange={(e) => upd(t.id, "infoTyp", e.target.value)}>
+                  <option value="">– nicht vorgeben –</option><option>Information</option><option>Auftrag</option><option>Lagemeldung</option>
+                </select>
+              </Field>
+              <Field label="An (optional)"><input className="rounded border px-2 py-1" value={t.to} disabled={locked} onChange={(e) => upd(t.id, "to", e.target.value)} /></Field>
+              <Field label="Cc (optional)"><input className="rounded border px-2 py-1" value={t.cc} disabled={locked} onChange={(e) => upd(t.id, "cc", e.target.value)} /></Field>
+              <Field label="Betreff" wide><input className="rounded border px-2 py-1" value={t.subject} disabled={locked} onChange={(e) => upd(t.id, "subject", e.target.value)} /></Field>
+              <div className="sm:col-span-2"><RichTextEditor value={t.html} readOnly={locked} minHeight={120} onChange={(h) => upd(t.id, "html", h)} placeholder="Text der Vorlage" /></div>
+            </div>
+          )}
+        </div>
+      ))}
+      <div><button type="button" className="rounded border px-2 py-0.5" disabled={locked || list.length >= 50}
+        onClick={() => { const t = newTemplate(); onChange([...list, t]); setOpenId(t.id); }}>+ Vorlage</button></div>
+    </fieldset>
+  );
+}
 
 function Field({ label, children, wide }) {
   return <label className={`grid gap-1 ${wide ? "sm:col-span-2" : ""}`}><span className="text-xs text-gray-600">{label}</span>{children}</label>;
@@ -74,7 +119,7 @@ export default function MailboxAdminPanel({ locked = false }) {
           „Ins Protokoll“ – oder automatisch, wenn eine Antwort auf eine protokollierte gesendete Mail eintrifft (verknüpft über „ZU“).
           Wichtig: die Rolle braucht Bearbeitungsrecht für das Protokoll.
         </div>
-        <label className="flex items-center gap-2">Abruf alle
+        <label className="flex items-center gap-2 font-medium">Abruf neuer Mails alle
           <input type="number" min={20} max={3600} className="w-24 rounded border px-2 py-1" value={cfg.pollSeconds} disabled={locked}
             onChange={(e) => setCfg((c) => ({ ...c, pollSeconds: Number(e.target.value) }))} /> Sekunden
         </label>
@@ -103,6 +148,14 @@ export default function MailboxAdminPanel({ locked = false }) {
                 <Field label="E-Mail-Adresse (Absender)"><input className="rounded border px-2 py-1" value={b.address} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, address: e.target.value }))} placeholder="s2@stab.bfkdo-fe.at" /></Field>
                 <Field label="Anzeigename"><input className="rounded border px-2 py-1" value={b.displayName} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, displayName: e.target.value }))} placeholder="Bezirksstab S2" /></Field>
               </div>
+              {isMeldestelle(id) && (
+                <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2">
+                  <input type="checkbox" className="mt-0.5" checked={!!b.confirmBeforeSend} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, confirmBeforeSend: e.target.checked }))} />
+                  <span><b>Versand erst nach Bestätigung durch den LtStb</b><br />
+                    <span className="text-xs text-gray-700">Jede ausgehende Mail wird zuerst als Protokolleintrag angelegt („Ins Protokoll“ ist Pflicht) und erst versendet,
+                    wenn der LtStb den Eintrag im Protokoll bestätigt hat. Bis dahin steht sie unter „Gesendet“ als „wartet auf Bestätigung“.</span></span>
+                </label>
+              )}
               <div className="grid gap-2 lg:grid-cols-2">
                 <fieldset className="grid gap-2 rounded border bg-white p-2 sm:grid-cols-2">
                   <legend className="px-1 text-xs font-semibold">Empfang (IMAP)</legend>
@@ -136,6 +189,7 @@ export default function MailboxAdminPanel({ locked = false }) {
                   </Field>
                 </fieldset>
               </div>
+              <TemplatesEditor list={b.templates || []} locked={locked} onChange={(l) => setBox(id, (x) => ({ ...x, templates: l }))} />
             </section>
           );
         })}

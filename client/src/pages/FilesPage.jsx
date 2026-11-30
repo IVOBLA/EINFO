@@ -1,6 +1,7 @@
 // client/src/pages/FilesPage.jsx
 //
-// Zentrale Dateiablage (Route #/dateien): alle Rollen sehen alle Dokumente.
+// Zentrale Dateiablage (Route #/dateien).
+// Rechte je Ordner: "für alle" oder nur bestimmte Rollen (Unterordner erben); Admin/LtStb/LtStbStv sehen alles.
 // Ordner, Hochladen (Button oder Dateien auf die Liste ziehen), Herunterladen, PDF/Bilder ansehen,
 // Umbenennen/Löschen (wer hochgeladen hat, LtStb, LtStbStv, Admin).
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +16,30 @@ const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Mat
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("de-AT", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const viewable = (name) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name);
+const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/** Freigabe wählen: Alle / Rollen (Häkchen) */
+// value [] = keine eigene Freigabe → erbt vom übergeordneten Ordner (oben: für alle)
+function AccessEditor({ roles, value, onChange, myRoles, parentAccess, parentLabel }) {
+  const all = !value || !value.length;
+  const set = new Set(value || []);
+  const toggle = (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); onChange([...n]); };
+  return (
+    <div className="grid gap-1 text-sm">
+      <label className="flex items-center gap-2"><input type="radio" checked={all} onChange={() => onChange([])} />
+        {parentAccess?.length ? `Wie übergeordneter Ordner (${parentLabel}) – Änderungen dort gelten mit` : "Für alle Stabsstellen"}</label>
+      <label className="flex items-center gap-2"><input type="radio" checked={!all} onChange={() => onChange(myRoles?.length ? myRoles.filter((r) => r !== "Admin") : [])} /> Nur für bestimmte Rollen:</label>
+      {!all && (
+        <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1">
+          {roles.map((r) => (
+            <label key={r.id} className="flex items-center gap-1"><input type="checkbox" checked={set.has(r.id)} onChange={() => toggle(r.id)} /> {r.label}</label>
+          ))}
+          <span className="w-full text-xs text-gray-500">LtStb, LtStbStv und Admin sehen immer alle Ordner.</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function FilesPage() {
   const [dir, setDir] = useState(() => decodeURIComponent((window.location.hash.split("?path=")[1] || "")));
@@ -23,6 +48,14 @@ export default function FilesPage() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [drag, setDrag] = useState(false);
+  const [roles, setRoles] = useState([]);
+  const [newFolder, setNewFolder] = useState(null);   // { name, access }
+  const [editAccess, setEditAccess] = useState(null); // { name, access }
+  useEffect(() => {
+    fetch("/api/user/roles", { credentials: "include" }).then((r) => (r.ok ? r.json() : { roles: [] }))
+      .then((d) => setRoles((d.roles || []).map((x) => ({ id: x.id, label: x.label || x.id })).filter((x) => x.id !== "Admin")))
+      .catch(() => {});
+  }, []);
   const input = useRef(null);
   const dirRef = useRef(dir);
   dirRef.current = dir;
@@ -67,12 +100,15 @@ export default function FilesPage() {
   };
 
   const mkdir = async () => {
-    // eslint-disable-next-line no-alert
-    const name = window.prompt("Name des neuen Ordners:");
-    if (!name) return;
-    try { await api("/api/files/folder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: dir, name }) }); await load(); }
+    if (!newFolder?.name?.trim()) return;
+    try { await postJson("/api/files/folder", { path: dir, name: newFolder.name, access: newFolder.access }); setNewFolder(null); await load(); }
     catch (e) { setErr(e.message); }
   };
+  const saveAccess = async () => {
+    try { await postJson("/api/files/access", { path: join(dir, editAccess.name), roles: editAccess.access }); setEditAccess(null); await load(); }
+    catch (e) { setErr(e.message); }
+  };
+  const roleLabel = (ids) => (ids || []).map((id) => roles.find((r) => r.id === id)?.label || id).join(", ");
   const rename = async (name) => {
     // eslint-disable-next-line no-alert
     const next = window.prompt("Neuer Name:", name);
@@ -108,13 +144,30 @@ export default function FilesPage() {
           ))}
         </nav>
         <div className="ml-auto flex gap-2 text-sm">
-          <button type="button" className="rounded border bg-white px-2 py-1" onClick={mkdir}>Neuer Ordner</button>
+          <button type="button" className="rounded border bg-white px-2 py-1" onClick={() => setNewFolder({ name: "", access: [] })}>Neuer Ordner</button>
           <input ref={input} type="file" multiple hidden onChange={(e) => { const f = e.target.files; uploadFiles(f); e.target.value = ""; }} />
           <button type="button" className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50" disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "Lade hoch …" : "Hochladen"}
           </button>
         </div>
       </header>
+      {data.access && <div className="rounded bg-amber-50 px-2 py-1 text-sm text-amber-900">🔒 Dieser Ordner ist nur für {roleLabel(data.access)} sichtbar.</div>}
+      {newFolder && (
+        <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
+          <div className="font-semibold">Neuer Ordner in „{dir || "Alle Dokumente"}“</div>
+          <input autoFocus className="w-72 rounded border px-2 py-1" placeholder="Name" value={newFolder.name} onChange={(e) => setNewFolder((f) => ({ ...f, name: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && mkdir()} />
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} parentLabel={roleLabel(data.access)} value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
+          <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={mkdir}>Anlegen</button><button type="button" className="underline" onClick={() => setNewFolder(null)}>Abbrechen</button></div>
+        </div>
+      )}
+      {editAccess && (
+        <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
+          <div className="font-semibold">Freigabe für Ordner „{editAccess.name}“</div>
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} parentLabel={roleLabel(data.access)} value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
+          <div className="text-xs text-gray-500">Gilt auch für alle Unterordner und Dateien darin.</div>
+          <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={saveAccess}>Speichern</button><button type="button" className="underline" onClick={() => setEditAccess(null)}>Abbrechen</button></div>
+        </div>
+      )}
       {(err || msg) && <div className={`rounded px-2 py-1 text-sm ${err ? "bg-red-50 text-red-800" : "bg-green-50 text-green-800"}`}>{err || msg}</div>}
 
       <div className={`relative min-h-0 flex-1 overflow-auto rounded border bg-white ${drag ? "ring-2 ring-blue-500" : ""}`} {...dropProps}>
@@ -131,9 +184,13 @@ export default function FilesPage() {
             )}
             {data.folders.map((f) => (
               <tr key={`d-${f.name}`} className="border-t hover:bg-gray-50">
-                <td className="px-3 py-1.5"><button type="button" className="font-medium text-blue-800" onClick={() => setDir(join(dir, f.name))}>📁 {f.name}</button></td>
+                <td className="px-3 py-1.5">
+                  <button type="button" className="font-medium text-blue-800" onClick={() => setDir(join(dir, f.name))}>📁 {f.name}</button>
+                  {f.access && <span className="ml-2 rounded bg-amber-100 px-1.5 text-[11px] text-amber-900" title="Eingeschränkte Freigabe">🔒 {roleLabel(f.access)}</span>}
+                </td>
                 <td className="px-2" /><td className="px-2 text-gray-500">{fmtDate(f.modified)}</td><td className="px-2" />
                 <td className="px-2 text-right">{f.canManage && (<>
+                  <button type="button" className="mr-2 text-xs underline" onClick={() => setEditAccess({ name: f.name, access: f.access || [] })}>Freigabe</button>
                   <button type="button" className="mr-2 text-xs underline" onClick={() => rename(f.name)}>Umbenennen</button>
                   <button type="button" className="text-xs text-red-700 underline" onClick={() => remove(f.name, true)}>Löschen</button>
                 </>)}</td>

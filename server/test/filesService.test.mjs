@@ -94,3 +94,44 @@ test("Initialsetup löscht keine CSV-Dateien in der Dateiablage und im Postfach"
   assert.equal(fs.existsSync(path.join(dataDir, "files", "Listen", "Kräfte.csv")), true);
   assert.equal(fs.existsSync(path.join(dataDir, "protocol.csv")), false);  // Betriebsdaten wie bisher zurückgesetzt
 });
+
+test("Ordnerrechte: für alle / nur Stabsstelle, Vererbung, LtStb sieht alles", async () => {
+  const { svc, tmp } = setup();
+  await svc.list("", S2);
+  await svc.mkdir("", "Allgemein", S2);                        // für alle
+  await svc.mkdir("", "S2 intern", S2, ["S2"]);                // nur S2
+  await svc.mkdir("S2 intern", "Entwürfe", S2);                // erbt "nur S2"
+  await svc.addFile("S2 intern/Entwürfe", "lage.docx", tmp("geheim"), S2);
+
+  assert.deepEqual((await svc.list("", S3)).folders.map((f) => f.name), ["Allgemein"]);           // S3 sieht S2-Ordner nicht
+  assert.deepEqual((await svc.list("", S2)).folders.map((f) => f.name), ["Allgemein", "S2 intern"]);
+  assert.deepEqual((await svc.list("", LTSTB)).folders.map((f) => f.name), ["Allgemein", "S2 intern"]);
+  await assert.rejects(svc.list("S2 intern/Entwürfe", S3), { status: 403 });                      // auch nicht direkt
+  await assert.rejects(svc.fileFor("S2 intern/Entwürfe/lage.docx", S3), { status: 403 });
+  await assert.rejects(svc.addFile("S2 intern", "x.txt", tmp(), S3), { status: 403 });
+  assert.equal((await svc.fileFor("S2 intern/Entwürfe/lage.docx", LTSTB)).name, "lage.docx");
+  const sub = await svc.list("S2 intern", S2);
+  assert.deepEqual(sub.access, ["S2"]);
+  assert.deepEqual(sub.folders[0].inherited, ["S2"]);
+
+  // Freigabe ändern: S3 darf nicht, Ersteller schon -> S3 sieht den Ordner danach
+  await assert.rejects(svc.setAccess("S2 intern", ["S2", "S3"], S3), { status: 403 });
+  await svc.setAccess("S2 intern", ["S2", "S3"], S2);
+  assert.ok((await svc.list("", S3)).folders.some((f) => f.name === "S2 intern"));
+  await svc.setAccess("S2 intern", [], LTSTB);                   // wieder für alle
+  assert.equal((await svc.list("S2 intern", S3)).access, null);
+});
+
+test("Unterordner mit gleichen Rollen wie der Elternordner erbt weiter (Codex #831)", async () => {
+  const { svc } = setup();
+  await svc.list("", S2);
+  await svc.mkdir("", "S2 intern", S2, ["S2"]);
+  await svc.mkdir("S2 intern", "Entwürfe", S2, ["S2"]);          // gleiche Rollen -> keine eigene Freigabe
+  assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
+  await svc.setAccess("S2 intern", ["S2", "S3"], S2);              // Eltern erweitern
+  assert.deepEqual((await svc.list("S2 intern/Entwürfe", S3)).access, ["S2", "S3"]);  // S3 sieht Unterordner
+  await svc.setAccess("S2 intern/Entwürfe", ["s2", "S3"], S2);     // gleich wie Eltern (Groß/klein egal) -> erbt
+  assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
+  await svc.setAccess("S2 intern/Entwürfe", ["S2"], S2);           // abweichend -> eigene Freigabe
+  assert.deepEqual((await svc.list("S2 intern", S2)).folders[0].access, ["S2"]);
+});
