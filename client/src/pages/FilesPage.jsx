@@ -4,7 +4,7 @@
 // Rechte je Ordner und Rolle: kein Zugriff / Lesen / Schreiben (+ "alle übrigen Stabsstellen"); Unterordner erben.
 // Admin/LtStb/LtStbStv dürfen immer alles.
 // Anzeige: Ordnersymbol farbig = von der eigenen Rolle angelegt; Abzeichen am Symbol = eigenes Recht
-// (✎ Schreiben, 👁 nur Lesen); 🔒 = eingeschränkte Freigabe. Filter: Alle / Meine / angelegt von Rolle X.
+// (✎ Schreiben, 👁 nur Lesen); Schloss = eingeschränkte Freigabe. Auswahlbox am Pfadanfang: Alle / Meine / Rolle X.
 // Ordner, Hochladen (Button oder Dateien auf die Liste ziehen), Herunterladen, PDF/Bilder ansehen,
 // Umbenennen/Löschen (wer angelegt hat, LtStb, LtStbStv, Admin – nur mit Schreibrecht im Ordner).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +20,6 @@ const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("de-AT", { day: "2-
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const viewable = (name) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name);
 const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const FILTER_KEY = "einfo.files.filter";
 
 const OWN_COLOR = "var(--col-accent, #1e40af)"; // eigene Stabsstelle
 const OTHER_COLOR = "#f59e0b";                   // andere
@@ -113,8 +112,8 @@ export default function FilesPage() {
   const [newFolder, setNewFolder] = useState(null);   // { name, access }
   const [editAccess, setEditAccess] = useState(null); // { name, access }
   // Filter: "all" | "mine" | "role:<id>" (Ordner, die von dieser Rolle angelegt wurden)
-  const [filter, setFilterState] = useState(() => { try { return localStorage.getItem(FILTER_KEY) || "all"; } catch { return "all"; } });
-  const setFilter = (f) => { setFilterState(f); try { localStorage.setItem(FILTER_KEY, f); } catch { /* privat */ } };
+  // Standard beim Öffnen immer "Alle Ordner & Dateien"; die Auswahl gilt, bis die Seite verlassen wird
+  const [filter, setFilter] = useState("all");
   useEffect(() => {
     fetch("/api/user/roles", { credentials: "include" }).then((r) => (r.ok ? r.json() : { roles: [] }))
       .then((d) => setRoles((d.roles || []).map((x) => ({ id: x.id, label: x.label || x.id })).filter((x) => x.id !== "Admin")))
@@ -213,8 +212,19 @@ export default function FilesPage() {
     <div className="flex h-full min-h-0 flex-col gap-2 p-2">
       <header className="flex flex-wrap items-center gap-2 rounded border bg-white p-2 shadow-sm">
         <h1 className="mr-2 text-lg font-bold">Dateiablage</h1>
-        <nav className="flex flex-wrap items-center gap-1 text-sm">
-          <button type="button" className="text-blue-700 hover:underline" onClick={() => setDir("")}>Alle Dokumente</button>
+        {/* Pfad: Auswahlbox statt "Alle Dokumente" (Filter), danach die Unterordner */}
+        <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Pfad">
+          {dir && (
+            <button type="button" className="rounded px-1 text-blue-700 hover:bg-blue-50" title="Zur obersten Ebene" aria-label="Zur obersten Ebene" onClick={() => setDir("")}>⌂</button>
+          )}
+          <select className={`rounded border px-2 py-1 ${filter !== "all" ? "border-amber-400 bg-amber-100 text-amber-900" : "text-blue-700"}`}
+            value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Anzeigen" title="Welche Ordner und Dateien angezeigt werden">
+            <option value="all">Alle Ordner &amp; Dateien</option>
+            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
+            <optgroup label="Angelegt von Stabsstelle">
+              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
+            </optgroup>
+          </select>
           {crumbs.map((c, i) => (
             <React.Fragment key={i}>
               <span className="text-gray-400">/</span>
@@ -222,18 +232,6 @@ export default function FilesPage() {
             </React.Fragment>
           ))}
         </nav>
-        {/* Filter direkt neben Titel/Pfad */}
-        <div className="ml-2 text-sm">
-          <label className={`flex items-center gap-1 rounded px-1 ${filter !== "all" ? "bg-amber-100 text-amber-900" : "text-gray-700"}`}>Anzeigen:
-          <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
-            <option value="all">Alle Ordner &amp; Dateien</option>
-            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
-            <optgroup label="Angelegt von Stabsstelle">
-              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
-            </optgroup>
-          </select>
-        </label>
-        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
 
           <button type="button" className="rounded border bg-white px-2 py-1 disabled:opacity-50" disabled={!canWriteHere}
