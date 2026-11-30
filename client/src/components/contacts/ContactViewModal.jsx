@@ -9,7 +9,10 @@ export default function ContactViewModal({ contact, onClose }) {
         <div><span className="font-medium">Funktion:</span> {contact.role_function || "—"}</div>
         <div><span className="font-medium">Organisation:</span> {contact.organization || "—"}</div>
         <div><span className="font-medium">Status:</span> {contact.is_active ? "Aktiv" : "Inaktiv"}</div>
-        <div><span className="font-medium">Sichtbarkeit:</span> {contact.visibility || "—"}</div>
+        <div>
+          <span className="font-medium">Sichtbar für:</span>{" "}
+          {Array.isArray(contact.visible_roles) && contact.visible_roles.length ? contact.visible_roles.join(", ") : "alle Rollen"}
+        </div>
         <div><span className="font-medium">Notizen:</span> {contact.notes || "—"}</div>
         <div className="pt-2">
           <div className="font-medium">Kanäle</div>

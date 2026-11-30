@@ -112,8 +112,8 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
     organization: initialValue?.organization || "",
     notes: initialValue?.notes || "",
     is_active: initialValue?.is_active !== false,
-    unmasked_roles: normalizeRoles(initialValue?.unmasked_roles),
-    masked_roles: normalizeRoles(initialValue?.masked_roles),
+    // "Sichtbar für": leer = für alle Rollen sichtbar (Standard)
+    visible_roles: normalizeRoles(initialValue?.visible_roles),
     channels: Array.isArray(initialValue?.channels) && initialValue.channels.length
       ? initialValue.channels.map((channel) => ({
         type: channel.type || "phone",
@@ -125,7 +125,13 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
   }));
 
   const heading = mode === "create" ? "Kontakt anlegen" : "Kontakt bearbeiten";
-  const canSubmit = useMemo(() => form.display_name.trim().length > 0, [form.display_name]);
+  const visibleForAll = form.visible_roles.length === 0;
+  // Eingeschränkt, aber noch keine Rolle gewählt -> nicht speichern (wäre sonst wieder "für alle")
+  const [restrictMode, setRestrictMode] = useState(() => !visibleForAll);
+  const canSubmit = useMemo(
+    () => form.display_name.trim().length > 0 && (!restrictMode || form.visible_roles.length > 0),
+    [form.display_name, form.visible_roles, restrictMode]
+  );
 
   const updateChannel = (index, patch) => {
     setForm((prev) => ({
@@ -134,16 +140,13 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
     }));
   };
 
-  const updateRoleSelection = (key, event) => {
-    const selected = Array.from(event.target.selectedOptions).map((option) => option.value);
-    setForm((prev) => ({ ...prev, [key]: normalizeRoles(selected) }));
-  };
-
-  const toggleAllRoles = (key, checked) => {
-    setForm((prev) => ({
-      ...prev,
-      [key]: checked ? sortedRoles.map((role) => role.id) : [],
-    }));
+  const toggleVisibleRole = (roleId, checked) => {
+    setForm((prev) => {
+      const next = new Set(prev.visible_roles);
+      if (checked) next.add(roleId);
+      else next.delete(roleId);
+      return { ...prev, visible_roles: normalizeRoles([...next]) };
+    });
   };
 
   return (
@@ -176,53 +179,45 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
 
         <textarea className="border rounded px-3 py-2 w-full min-h-[90px]" placeholder="Notizen" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label className="text-sm flex flex-col gap-1">
-            <span className="flex items-center justify-between gap-2">
-              <span>Unmaskierte Rollen</span>
-              <span className="inline-flex items-center gap-1 text-xs">
-                <input
-                  type="checkbox"
-                  checked={sortedRoles.length > 0 && form.unmasked_roles.length === sortedRoles.length}
-                  onChange={(event) => toggleAllRoles("unmasked_roles", event.target.checked)}
-                />
-                alle
-              </span>
-            </span>
-            <select
-              multiple
-              className="border rounded px-2 py-2 min-h-[90px]"
-              value={form.unmasked_roles}
-              onChange={(event) => updateRoleSelection("unmasked_roles", event)}
-            >
-              {sortedRoles.map((role) => (
-                <option key={`unmasked-${role.id}`} value={role.id}>{role.label || role.id}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm flex flex-col gap-1">
-            <span className="flex items-center justify-between gap-2">
-              <span>Maskierte Rollen</span>
-              <span className="inline-flex items-center gap-1 text-xs">
-                <input
-                  type="checkbox"
-                  checked={sortedRoles.length > 0 && form.masked_roles.length === sortedRoles.length}
-                  onChange={(event) => toggleAllRoles("masked_roles", event.target.checked)}
-                />
-                alle
-              </span>
-            </span>
-            <select
-              multiple
-              className="border rounded px-2 py-2 min-h-[90px]"
-              value={form.masked_roles}
-              onChange={(event) => updateRoleSelection("masked_roles", event)}
-            >
-              {sortedRoles.map((role) => (
-                <option key={`masked-${role.id}`} value={role.id}>{role.label || role.id}</option>
-              ))}
-            </select>
-          </label>
+        <div className="text-sm space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">Sichtbar für</span>
+            <label className="inline-flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={!restrictMode}
+                onChange={(event) => {
+                  const all = event.target.checked;
+                  setRestrictMode(!all);
+                  if (all) setForm((prev) => ({ ...prev, visible_roles: [] }));
+                }}
+              />
+              alle Rollen
+            </label>
+          </div>
+          {restrictMode ? (
+            <>
+              <div className="border rounded px-2 py-2 max-h-[110px] overflow-auto grid grid-cols-3 md:grid-cols-6 gap-x-3 gap-y-1">
+                {sortedRoles.map((role) => (
+                  <label key={`visible-${role.id}`} className="inline-flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={form.visible_roles.includes(role.id)}
+                      onChange={(event) => toggleVisibleRole(role.id, event.target.checked)}
+                    />
+                    {role.label || role.id}
+                  </label>
+                ))}
+              </div>
+              <div className={`text-xs ${form.visible_roles.length ? "text-gray-500" : "text-red-600"}`}>
+                {form.visible_roles.length
+                  ? "Nur die gewählten Rollen (und Admin) sehen diesen Kontakt. Ihre eigene Rolle wird beim Speichern automatisch ergänzt."
+                  : "Mindestens eine Rolle wählen oder „alle Rollen“ aktivieren."}
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-gray-500">Für alle Rollen sichtbar.</div>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -253,8 +248,7 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
                 organization: form.organization,
                 notes: form.notes,
                 is_active: form.is_active,
-                unmasked_roles: form.unmasked_roles,
-                masked_roles: form.masked_roles,
+                visible_roles: restrictMode ? form.visible_roles : [],
                 channels: form.channels,
               });
             }}

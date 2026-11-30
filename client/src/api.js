@@ -249,3 +249,13 @@ export async function contactsSetActive(id, isActive) {
 export async function contactsDelete(id) {
   return j("DELETE", `/api/contacts/${encodeURIComponent(id)}`);
 }
+
+/** Export-URL (Download über Link/Navigation, Cookie-Auth) – format: "csv" | "json" */
+export function contactsExportUrl(format = "csv") {
+  return buildApiUrl(`/api/contacts/export?format=${format === "json" ? "json" : "csv"}`);
+}
+
+/** Import (nur Admin): content = Dateiinhalt als Text; mode "upsert" (aktualisieren) | "skip" (vorhandene überspringen) */
+export async function contactsImport({ content, fileName = "", mode = "upsert", dryRun = false }) {
+  return j("POST", "/api/contacts/import", { content, fileName, mode, dryRun });
+}

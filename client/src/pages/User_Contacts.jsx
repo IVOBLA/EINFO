@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import {
   contactsCreate,
   contactsDelete,
   contactsDetail,
+  contactsExportUrl,
   contactsFieldOptions,
+  contactsImport,
   contactsList,
   contactsSetActive,
   contactsUpdate,
@@ -52,6 +54,44 @@ export default function User_Contacts() {
   const roleIds = useMemo(() => extractRoleIds(user), [user]);
   const isAdmin = useMemo(() => roleIds.includes("ADMIN"), [roleIds]);
   const canCreate = roleIds.length > 0;
+  const importInputRef = useRef(null);
+  const [importInfo, setImportInfo] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+
+  // Import (nur Admin): Datei lesen -> Vorschau (dryRun) -> Rückfrage Abgleichmodus -> Import
+  const onImportFile = async (file) => {
+    if (!file) return;
+    setImportBusy(true);
+    setImportInfo("");
+    setError("");
+    try {
+      const content = await file.text();
+      const preview = await contactsImport({ content, fileName: file.name, dryRun: true });
+      const count = Number(preview?.count) || 0;
+      if (!count) {
+        setError("Die Datei enthält keine Kontakte.");
+        return;
+      }
+      // eslint-disable-next-line no-alert
+      const overwrite = window.confirm(
+        `${count} Kontakte in „${file.name}“ gefunden.\n\n` +
+        "Vorhandene Kontakte (gleicher Name + Organisation) aktualisieren?\n\n" +
+        "OK = aktualisieren und neue anlegen\nAbbrechen = vorhandene unverändert lassen, nur neue anlegen"
+      );
+      const result = await contactsImport({ content, fileName: file.name, mode: overwrite ? "upsert" : "skip" });
+      const errCount = Array.isArray(result?.errors) ? result.errors.length : 0;
+      setImportInfo(
+        `Import: ${result?.created ?? 0} neu, ${result?.updated ?? 0} aktualisiert, ${result?.skipped ?? 0} übersprungen` +
+        (errCount ? `, ${errCount} ohne Namen ignoriert` : "")
+      );
+      await Promise.all([load(), loadFieldOptions()]);
+    } catch (err) {
+      setError(`Import fehlgeschlagen: ${err?.message || err}`);
+    } finally {
+      setImportBusy(false);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,6 +165,28 @@ export default function User_Contacts() {
           />
           <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Nur aktiv</label>
           <button type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
+          <a href={contactsExportUrl("csv")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als CSV (Excel) herunterladen">Export CSV</a>
+          <a href={contactsExportUrl("json")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als JSON (vollständige Sicherung) herunterladen">Export JSON</a>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                disabled={importBusy}
+                onClick={() => importInputRef.current?.click()}
+                className="px-3 py-2 rounded border bg-white disabled:opacity-60"
+                title="Kontakte aus CSV oder JSON importieren (Abgleich über Name + Organisation)"
+              >
+                {importBusy ? "Importiere…" : "Import"}
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                className="hidden"
+                onChange={(e) => onImportFile(e.target.files?.[0])}
+              />
+            </>
+          )}
           {canCreate && <button type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
         </div>
       </div>
@@ -155,6 +217,7 @@ export default function User_Contacts() {
       </div>
 
       {error && <div className="mb-2 text-red-600 text-sm">{error}</div>}
+      {importInfo && <div className="mb-2 text-emerald-700 text-sm">{importInfo}</div>}
 
       <div className="flex-1 min-h-0 overflow-auto border rounded-lg bg-white/80 watermark-panel">
         {loading ? (
@@ -167,6 +230,7 @@ export default function User_Contacts() {
                 <th>Funktion</th>
                 <th>Organisation</th>
                 <th>Kanäle</th>
+                <th>Sichtbar für</th>
                 <th>Status</th>
                 <th>Aktionen</th>
               </tr>
@@ -182,6 +246,7 @@ export default function User_Contacts() {
                       <div key={channel.id || `${channel.type}-${channel.value}`}>{channel.type}: {channel.value}</div>
                     ))}
                   </td>
+                  <td>{Array.isArray(item.visible_roles) && item.visible_roles.length ? item.visible_roles.join(", ") : "alle"}</td>
                   <td>{item.is_active ? "Aktiv" : "Inaktiv"}</td>
                   <td>
                     <div className="flex gap-1">

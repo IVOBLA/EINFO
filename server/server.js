@@ -4813,10 +4813,13 @@ mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen
 
 // Texteingabe-Hilfen: Wortvorschläge (österreichische Wortliste) + Rechtschreibprüfung, im Adminpanel schaltbar
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";
+import { createAdminPrintCopiesRoutes } from "./routes/printCopiesRoutes.js";
 const textInputService = createTextInputService({ confDir: path.join(DATA_DIR, "conf") });
 await textInputService.loadConfig();
 app.use("/api/textinput", User_requireAuth, createTextInputRoutes({ service: textInputService }));
 app.use("/api/admin/textinput", User_requireAuth, createAdminTextInputRoutes({ service: textInputService }));
+// Protokolldruck: Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel
+app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoutes({ confDir: path.join(DATA_DIR, "conf") }));
 
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";

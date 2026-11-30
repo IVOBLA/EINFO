@@ -5,13 +5,16 @@ import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import {
   createContact,
   deleteContact,
+  exportContacts,
   getContactById,
+  importContacts,
   initContactsDb,
   listContactFieldOptions,
   listContacts,
   setContactActive,
   updateContact,
 } from "../services/contactsDb.js";
+import { contactsToCsv, contactsToJson, parseContactsImport } from "../services/contactsTransfer.js";
 
 const CONTACTS_AUDIT_FILE = path.join(DATA_ROOT, "contacts_audit.csv");
 const CONTACTS_AUDIT_HEADERS = [
@@ -129,6 +132,61 @@ export default function createContactsRouter({ dataDir }) {
     }
   });
 
+  // Export: alle für den Benutzer sichtbaren Kontakte (auch inaktive) als CSV oder JSON
+  router.get("/export", async (req, res) => {
+    const format = String(req.query?.format ?? "csv").toLowerCase() === "json" ? "json" : "csv";
+    try {
+      const contacts = await exportContacts({ roleIds: getRoleIds(req) });
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+      await appendContactsAudit(req, { action: "export", detail: `format=${format};count=${contacts.length}` });
+      res.set("Cache-Control", "no-store");
+      if (format === "json") {
+        res.set("Content-Type", "application/json; charset=utf-8");
+        res.set("Content-Disposition", `attachment; filename="einfo_kontakte_${stamp}.json"`);
+        res.send(contactsToJson(contacts));
+      } else {
+        res.set("Content-Type", "text/csv; charset=utf-8");
+        res.set("Content-Disposition", `attachment; filename="einfo_kontakte_${stamp}.csv"`);
+        res.send(contactsToCsv(contacts));
+      }
+    } catch (error) {
+      await appendContactsAudit(req, { action: "export", result: "error", detail: String(error?.message || error) }).catch(() => {});
+      res.status(500).json({ error: "contacts_export_failed" });
+    }
+  });
+
+  // Import (nur Admin): Body { content: "<Dateiinhalt>", fileName, format?: "csv"|"json", mode?: "upsert"|"skip", dryRun?: true }
+  router.post("/import", async (req, res) => {
+    const roleIds = getRoleIds(req);
+    if (!isAdminRole(roleIds)) {
+      res.status(403).json({ error: "forbidden" });
+      return;
+    }
+    const content = typeof req.body?.content === "string" ? req.body.content : "";
+    if (!content.trim()) {
+      res.status(400).json({ error: "empty_file" });
+      return;
+    }
+    const mode = String(req.body?.mode ?? "upsert") === "skip" ? "skip" : "upsert";
+    try {
+      const records = parseContactsImport(content, { fileName: req.body?.fileName, format: req.body?.format });
+      if (req.body?.dryRun === true) {
+        res.json({ ok: true, dryRun: true, count: records.length, preview: records.slice(0, 5) });
+        return;
+      }
+      const result = await importContacts(records, { mode });
+      await appendContactsAudit(req, {
+        action: "import",
+        detail: `mode=${mode};created=${result.created};updated=${result.updated};skipped=${result.skipped};errors=${result.errors.length}`,
+      });
+      res.json({ ok: true, count: records.length, ...result });
+    } catch (error) {
+      await appendContactsAudit(req, { action: "import", result: "error", detail: String(error?.message || error) }).catch(() => {});
+      const status = Number(error?.status) || 500;
+      res.status(status).json({ error: status === 500 ? "contacts_import_failed" : error.message });
+    }
+  });
+
   router.get("/:id", async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) {
@@ -198,7 +256,7 @@ export default function createContactsRouter({ dataDir }) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
-      const updated = await updateContact(id, req.body || {});
+      const updated = await updateContact(id, req.body || {}, { editorRoleIds: roleIds });
       if (!updated) {
         res.status(404).json({ error: "not_found" });
         return;

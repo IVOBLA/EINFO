@@ -77,8 +77,8 @@ function mapContactRow(row) {
     organization: row.organization,
     notes: row.notes,
     is_active: row.is_active,
-    unmasked_roles: Array.isArray(row.unmasked_roles) ? row.unmasked_roles : [],
-    masked_roles: Array.isArray(row.masked_roles) ? row.masked_roles : [],
+    // "Sichtbar für": leere Liste = für alle Rollen sichtbar
+    visible_roles: Array.isArray(row.visible_roles) ? row.visible_roles : [],
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -124,6 +124,13 @@ async function ensureSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+  // Migration "Sichtbar für" (ersetzt unmaskierte/maskierte Rollen):
+  // neue Spalte mit Default [] -> alle bestehenden Kontakte sind danach für alle sichtbar.
+  // Die alten Spalten bleiben unverändert in der Tabelle (werden nicht mehr gelesen),
+  // damit ein Rollback auf eine ältere Version ohne Datenverlust möglich ist.
+  await targetPool.query(`
+    ALTER TABLE contacts ADD COLUMN IF NOT EXISTS visible_roles JSONB NOT NULL DEFAULT '[]'::jsonb;
   `);
   await targetPool.query(`
     CREATE TABLE IF NOT EXISTS contact_channels (
@@ -223,58 +230,30 @@ export function initContactsDb(dataDir) {
   initConfigStore(dataDir);
 }
 
+/**
+ * Sichtbarkeit eines Kontakts für die Rollen des Benutzers.
+ * - ADMIN sieht alles
+ * - "Sichtbar für" leer -> für alle Rollen sichtbar (Standard)
+ * - sonst nur für die gelisteten Rollen
+ * Rückgabe: "full" (sichtbar + bearbeitbar) oder "none".
+ */
 export function resolveVisibilityForRoles(contact, roleIds) {
   const roles = new Set(normalizeRoleList(roleIds));
   if (roles.has("ADMIN")) return "full";
-  const unmasked = normalizeRoleList(contact?.unmasked_roles);
-  const masked = normalizeRoleList(contact?.masked_roles);
-  for (const role of unmasked) {
+  const visibleFor = normalizeRoleList(contact?.visible_roles);
+  if (!visibleFor.length) return "full";
+  for (const role of visibleFor) {
     if (roles.has(role)) return "full";
   }
-  for (const role of masked) {
-    if (roles.has(role)) return "masked";
-  }
   return "none";
-}
-
-export function maskChannelValue(type, value) {
-  const input = String(value ?? "").trim();
-  if (!input) return "";
-  const normalizedType = normalizeChannelType(type);
-  if (normalizedType === "email") {
-    const [localRaw, domainRaw] = input.split("@");
-    if (!localRaw || !domainRaw) return "***";
-    const local = localRaw.trim();
-    const domain = domainRaw.trim();
-    const localMasked = local.length <= 2
-      ? `${local.charAt(0)}***`
-      : `${local.slice(0, 2)}***`;
-    return `${localMasked}@${domain}`;
-  }
-  if (normalizedType === "phone") {
-    const digits = input.replace(/\D/g, "");
-    if (!digits) return "***";
-    const suffix = digits.slice(-2);
-    return `***${suffix}`;
-  }
-  return "***";
 }
 
 function applyVisibility(contact, roleIds) {
   const visibility = resolveVisibilityForRoles(contact, roleIds);
   if (visibility === "none") return null;
-  const channels = Array.isArray(contact.channels) ? contact.channels : [];
-  const visibleChannels = channels.map((channel) => {
-    if (visibility === "full") return channel;
-    return {
-      ...channel,
-      value: maskChannelValue(channel.type, channel.value),
-      masked: true,
-    };
-  });
   return {
     ...contact,
-    channels: visibleChannels,
+    channels: Array.isArray(contact.channels) ? contact.channels : [],
     visibility,
   };
 }
@@ -314,7 +293,7 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
   const params = [query, activeOnly === true, funcFilter || null, orgFilter || null];
   const { rows } = await targetPool.query(
     `SELECT id, display_name, role_function, organization, notes, is_active,
-            unmasked_roles, masked_roles, created_at, updated_at
+            visible_roles, created_at, updated_at
      FROM contacts
      WHERE ($2::boolean = false OR is_active = true)
        AND (
@@ -347,7 +326,7 @@ export async function getContactById(id, { roleIds = [] } = {}) {
   const targetPool = await getPool();
   const { rows } = await targetPool.query(
     `SELECT id, display_name, role_function, organization, notes, is_active,
-            unmasked_roles, masked_roles, created_at, updated_at
+            visible_roles, created_at, updated_at
      FROM contacts
      WHERE id = $1`,
     [id]
@@ -357,6 +336,67 @@ export async function getContactById(id, { roleIds = [] } = {}) {
   const channelsByContactId = await fetchChannelsByContactIds(targetPool, [mapped.id]);
   mapped.channels = channelsByContactId.get(mapped.id) || [];
   return applyVisibility(mapped, roleIds);
+}
+
+/**
+ * "Sichtbar für" aus der Eingabe ermitteln.
+ * - leer -> für alle sichtbar
+ * - eingeschränkt -> die Rollen des anlegenden/bearbeitenden Benutzers (außer ADMIN) werden
+ *   ergänzt, damit er sich den Kontakt nicht selbst unsichtbar macht.
+ */
+export function resolveVisibleRolesInput(input, actorRoleIds = []) {
+  const requested = normalizeRoleList(input?.visible_roles);
+  if (!requested.length) return [];
+  const actor = normalizeRoleList(actorRoleIds).filter((r) => r !== "ADMIN");
+  return normalizeRoleList([...requested, ...actor]);
+}
+
+async function insertContactRow(client, payload) {
+  const inserted = await client.query(
+    `INSERT INTO contacts
+     (display_name, role_function, organization, notes, is_active, visible_roles)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+     RETURNING id`,
+    [
+      payload.display_name,
+      payload.role_function,
+      payload.organization,
+      payload.notes,
+      payload.is_active,
+      JSON.stringify(payload.visible_roles),
+    ]
+  );
+  const id = inserted.rows[0].id;
+  await persistOptionsForPayload(client, payload);
+  await replaceChannels(client, id, payload.channels);
+  return id;
+}
+
+async function updateContactRow(client, id, payload) {
+  const updated = await client.query(
+    `UPDATE contacts
+     SET display_name = $2,
+         role_function = $3,
+         organization = $4,
+         notes = $5,
+         is_active = $6,
+         visible_roles = $7::jsonb
+     WHERE id = $1
+     RETURNING id`,
+    [
+      id,
+      payload.display_name,
+      payload.role_function,
+      payload.organization,
+      payload.notes,
+      payload.is_active,
+      JSON.stringify(payload.visible_roles),
+    ]
+  );
+  if (!updated.rows.length) return false;
+  await persistOptionsForPayload(client, payload);
+  await replaceChannels(client, id, payload.channels);
+  return true;
 }
 
 async function replaceChannels(client, contactId, channels) {
@@ -376,40 +416,20 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
 
-  const creatorRoles = normalizeRoleList(creatorRoleIds);
-  const requestedUnmaskedRoles = Array.isArray(input?.unmasked_roles) ? input.unmasked_roles : [];
   const payload = {
     display_name: displayName,
     role_function: String(input?.role_function ?? "").trim() || null,
     organization: String(input?.organization ?? "").trim() || null,
     notes: String(input?.notes ?? "").trim() || null,
     is_active: input?.is_active !== false,
-    unmasked_roles: normalizeRoleList([...requestedUnmaskedRoles, ...creatorRoles]),
-    masked_roles: normalizeRoleList(input?.masked_roles),
+    visible_roles: resolveVisibleRolesInput(input, creatorRoleIds),
     channels: normalizeChannelInput(input?.channels),
   };
 
   const client = await targetPool.connect();
   try {
     await client.query("BEGIN");
-    const inserted = await client.query(
-      `INSERT INTO contacts
-       (display_name, role_function, organization, notes, is_active, unmasked_roles, masked_roles)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
-       RETURNING id`,
-      [
-        payload.display_name,
-        payload.role_function,
-        payload.organization,
-        payload.notes,
-        payload.is_active,
-        JSON.stringify(payload.unmasked_roles),
-        JSON.stringify(payload.masked_roles),
-      ]
-    );
-    const id = inserted.rows[0].id;
-    await persistOptionsForPayload(client, payload);
-    await replaceChannels(client, id, payload.channels);
+    const id = await insertContactRow(client, payload);
     await client.query("COMMIT");
     return id;
   } catch (error) {
@@ -420,7 +440,7 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
   }
 }
 
-export async function updateContact(id, input) {
+export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
   const displayName = String(input?.display_name ?? "").trim();
@@ -432,42 +452,18 @@ export async function updateContact(id, input) {
     organization: String(input?.organization ?? "").trim() || null,
     notes: String(input?.notes ?? "").trim() || null,
     is_active: input?.is_active !== false,
-    unmasked_roles: normalizeRoleList(input?.unmasked_roles),
-    masked_roles: normalizeRoleList(input?.masked_roles),
+    visible_roles: resolveVisibleRolesInput(input, editorRoleIds),
     channels: normalizeChannelInput(input?.channels),
   };
 
   const client = await targetPool.connect();
   try {
     await client.query("BEGIN");
-    const updated = await client.query(
-      `UPDATE contacts
-       SET display_name = $2,
-           role_function = $3,
-           organization = $4,
-           notes = $5,
-           is_active = $6,
-           unmasked_roles = $7::jsonb,
-           masked_roles = $8::jsonb
-       WHERE id = $1
-       RETURNING id`,
-      [
-        id,
-        payload.display_name,
-        payload.role_function,
-        payload.organization,
-        payload.notes,
-        payload.is_active,
-        JSON.stringify(payload.unmasked_roles),
-        JSON.stringify(payload.masked_roles),
-      ]
-    );
-    if (!updated.rows.length) {
+    const ok = await updateContactRow(client, id, payload);
+    if (!ok) {
       await client.query("ROLLBACK");
       return false;
     }
-    await persistOptionsForPayload(client, payload);
-    await replaceChannels(client, id, payload.channels);
     await client.query("COMMIT");
     return true;
   } catch (error) {
@@ -514,4 +510,74 @@ export async function listContactFieldOptions() {
     out[row.field_name].push(row.value);
   }
   return out;
+}
+
+/**
+ * Alle für die Rollen sichtbaren Kontakte vollständig (inkl. inaktiver) für den Export.
+ */
+export async function exportContacts({ roleIds = [] } = {}) {
+  return listContacts({ q: "", activeOnly: false, roleIds });
+}
+
+/**
+ * Kontakte importieren (eine Transaktion – bei einem Fehler wird nichts übernommen).
+ * Abgleich über Anzeigename + Organisation (ohne Groß-/Kleinschreibung):
+ *  - mode "upsert": vorhandene Kontakte werden aktualisiert (inkl. Kanäle), neue angelegt
+ *  - mode "skip":   vorhandene Kontakte bleiben unverändert, nur neue werden angelegt
+ * @param {Array} records bereits normalisierte Datensätze (siehe contactsTransfer.js)
+ */
+export async function importContacts(records, { mode = "upsert" } = {}) {
+  await ensureInitialized();
+  const targetPool = await getPool();
+  const result = { created: 0, updated: 0, skipped: 0, errors: [] };
+  const client = await targetPool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT id, LOWER(TRIM(display_name)) AS dn, LOWER(TRIM(COALESCE(organization, ''))) AS org FROM contacts`
+    );
+    const existing = new Map();
+    for (const row of rows) {
+      const key = `${row.dn}\u0000${row.org}`;
+      if (!existing.has(key)) existing.set(key, row.id);
+    }
+    for (let i = 0; i < records.length; i += 1) {
+      const rec = records[i];
+      const displayName = String(rec?.display_name ?? "").trim();
+      if (!displayName) {
+        result.errors.push({ index: i + 1, error: "display_name_required" });
+        continue;
+      }
+      const payload = {
+        display_name: displayName,
+        role_function: String(rec?.role_function ?? "").trim() || null,
+        organization: String(rec?.organization ?? "").trim() || null,
+        notes: String(rec?.notes ?? "").trim() || null,
+        is_active: rec?.is_active !== false,
+        visible_roles: normalizeRoleList(rec?.visible_roles),
+        channels: normalizeChannelInput(rec?.channels),
+      };
+      const key = `${displayName.toLowerCase()}\u0000${(payload.organization || "").toLowerCase()}`;
+      const existingId = existing.get(key);
+      if (existingId) {
+        if (mode === "skip") {
+          result.skipped += 1;
+          continue;
+        }
+        await updateContactRow(client, existingId, payload);
+        result.updated += 1;
+      } else {
+        const id = await insertContactRow(client, payload);
+        existing.set(key, id);
+        result.created += 1;
+      }
+    }
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

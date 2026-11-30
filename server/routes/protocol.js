@@ -1,5 +1,6 @@
 // server/routes/protocol.js
 import fs from "fs";
+import { isProtocolCoreFieldPath, msCanEditCoreFields } from "../utils/protocolCoreEdit.mjs";
 import fsp from "fs/promises";
 import path from "path";
 import express from "express";
@@ -1169,6 +1170,11 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
         const existingRole = existingConfirm.confirmed ? canonicalRoleId(existingConfirm.byRole) || existingConfirm.byRole || null : null;
         if (existingConfirm.confirmed && existingRole && !actorRoles.has(existingRole)) {
           throw Object.assign(new Error("CONFIRM_LOCKED"), { httpStatus: 403 });
+        }
+        // Meldestelle: Inhaltsfelder nur bis zum 1. Druck / Erledigt / Bestätigung änderbar
+        const isMsActor = actorRoles.has("MS") || actorRoles.has("MELDESTELLE");
+        if (isMsActor && changes.some((c) => isProtocolCoreFieldPath(c.path)) && !msCanEditCoreFields(existing)) {
+          throw Object.assign(new Error("CORE_LOCKED"), { httpStatus: 409 });
         }
       }
       if (!changes.length) {

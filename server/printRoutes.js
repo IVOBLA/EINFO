@@ -18,6 +18,7 @@ import {
   ALL_PROTOCOL_PDF_DIRS,
   ensurePdfDirectories,
 } from "./utils/pdfPaths.mjs";
+import { buildPrintSheetList, createPrintCopiesStore } from "./utils/printCopiesConfig.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
@@ -33,6 +34,8 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 // immer mindestens eine Zusatzkopie
 const EXTRA_COPIES = 1;
 const EXTRA_COPY_LABEL = "Archiv";
+// Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel → "Protokolldruck"
+const printCopiesStore = createPrintCopiesStore({ confDir: path.join(DATA_ROOT, "conf") });
 
 const router = express.Router();
 router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
@@ -477,10 +480,15 @@ function sheetHtml(item, recipient, nr) {
 
 // ---------- Render ----------
 async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR, singleCopy = false } = {}) {
-  const list = [...recipients];
-  // singleCopy: force exactly 1 page (no archive copies), used for non-MS single print
-  const extraCopies = (nr === "blank" || singleCopy) ? 0 : EXTRA_COPIES;
-  for (let i = 0; i < extraCopies; i++) list.push(EXTRA_COPY_LABEL);
+  let list;
+  if (nr === "blank" || singleCopy) {
+    // Leerformular bzw. singleCopy (Einzeldruck Nicht-MS): genau die übergebenen Blätter, keine Archivkopie
+    list = [...recipients];
+  } else {
+    // Mehrkopien-Druck: Anzahl automatisch (Empfänger + Archiv) oder fix laut Adminpanel
+    const copiesConfig = await printCopiesStore.load();
+    list = buildPrintSheetList(recipients, copiesConfig, { archiveLabel: EXTRA_COPY_LABEL, extraCopies: EXTRA_COPIES });
+  }
 
   const pagesHtml = list.map(r => sheetHtml(item, r, nr)).join('<div class="pb"></div>');
   const outName = `protokoll_${nr ?? "neu"}_${Date.now()}.pdf`;
