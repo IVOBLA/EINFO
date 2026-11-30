@@ -56,7 +56,8 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
 
 ### Software und Netz
 
-* **Ubuntu Server 24.04 LTS**, frisch installiert (minimale Installation reicht). Während der Ubuntu-Installation
+* **Ubuntu Server 24.04 LTS**, frisch installiert (minimale Installation reicht). Ubuntu 26.04 funktioniert ebenfalls
+  (dort ist `sudo-rs` Standard; das Skript reicht den GitHub-Token unabhängig davon weiter), ist aber weniger getestet. Während der Ubuntu-Installation
   einen Administrator-Benutzer mit sudo anlegen und **OpenSSH** aktivieren.
 * **Internetzugang** während der Installation (Pakete, Node.js, npm, Ollama-Modelle, OSM- und INSPIRE-Daten).
   Im Betrieb ist der Server danach vollständig offline lauffähig.
@@ -488,7 +489,8 @@ Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.j
 
 | Problem | Ursache / Lösung |
 |---|---|
-| `Kein Zugriff auf … (Branch main)` | Token fehlt, abgelaufen oder ohne Zugriff auf `IVOBLA/EINFO` (Abschnitt 1) |
+| `Kein GitHub-Token: GH_TOKEN ist leer` | `GH_TOKEN` wurde in einer anderen Shell gesetzt (gilt nur dort) oder `sudo` hat die Variable nicht weitergereicht. In **derselben** Shell neu setzen (Abschnitt 3.1) oder das Skript ohne `-y` starten, dann fragt es nach dem Token |
+| `Kein Zugriff auf … (Branch main) mit dem angegebenen Token` | Token abgelaufen, falsch kopiert oder ohne Zugriff auf `IVOBLA/EINFO` (Abschnitt 1). Prüfen: `GIT_ASKPASS=/tmp/askpass git ls-remote https://x-access-token@github.com/IVOBLA/EINFO.git main` |
 | Zertifikat konnte nicht erstellt werden | DNS zeigt nicht auf den Server, oder Port 80 ist von außen nicht erreichbar. Danach: `sudo certbot certonly --nginx -d <domain>` und `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` |
 | KI sehr langsam, `nvidia-smi` fehlt (mit NVIDIA-GPU) | Treiber nicht geladen: neu starten, Secure Boot prüfen |
 | KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
