@@ -76,7 +76,7 @@ import { fileMutex } from "./utils/fileMutex.mjs";
 
 // 🔐 Neues User-Management
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_hasRole } from "./User_auth.mjs";
-import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
+import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getById, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -4796,7 +4796,11 @@ app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: pat
 // Zentrale Dateiablage (alle Rollen sehen alle Dokumente)
 import { createFilesService } from "./services/filesService.js";
 import { createFilesRoutes } from "./routes/filesRoutes.js";
-const filesService = createFilesService({ dataDir: DATA_DIR, emit: (event, data) => io.emit(event, data), hasRole: User_hasRole });
+const filesService = createFilesService({
+  dataDir: DATA_DIR, emit: (event, data) => io.emit(event, data), hasRole: User_hasRole,
+  // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
+  userById: async (id) => (await User_getById(id).catch(() => null)) || (await User_getByName(id).catch(() => null)),
+});
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 
 // E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)

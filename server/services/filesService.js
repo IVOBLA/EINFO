@@ -84,7 +84,7 @@ export function userRoleIds(user) {
   return [...out];
 }
 
-export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
+export function createFilesService({ dataDir, emit = () => {}, hasRole, userById = null }) {
   const ROOT = path.join(dataDir, "files");
   const META = path.join(dataDir, "files-meta.json");
   let meta = null;
@@ -188,6 +188,29 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     return !!m && !!user && String(m.byId) === String(user.id ?? user.username);
   };
 
+  /** Rolle(n) eines Benutzers als Text, wie sie beim Anlegen gespeichert werden */
+  const roleText = (user) => userRoleIds(user).filter((x) => x !== "Admin").join(", ") || userRoleIds(user).join(", ");
+
+  /**
+   * Ältere Ordner/Dateien ohne gespeicherte Rolle: Rolle über den Ersteller (byId) nachtragen und speichern.
+   * Ohne diese Angabe funktionieren Filter "Meine"/"Rolle" und die Farbe für eigene Ordner nicht.
+   */
+  async function backfillRoles(dirRel, entries) {
+    if (!userById) return;
+    let changed = false;
+    for (const e of entries) {
+      const relPath = dirRel ? `${dirRel}/${e.name}` : e.name;
+      const m = meta[relPath];
+      if (!m || m.role || m.byId == null || m.roleLookupFailed) continue;
+      try {
+        const u = await userById(m.byId);
+        if (u) m.role = roleText(u); else m.roleLookupFailed = true; // nicht jedes Mal erneut suchen
+        changed = true;
+      } catch { /* später erneut */ }
+    }
+    if (changed) await saveMeta();
+  }
+
   async function uniqueName(dirAbs, name) {
     const ext = path.extname(name);
     const base = name.slice(0, name.length - ext.length);
@@ -204,6 +227,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     let entries = [];
     try { entries = await fsp.readdir(abs, { withFileTypes: true }); }
     catch (e) { if (e.code === "ENOENT") throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 }); throw e; }
+    await backfillRoles(r, entries);
     const folders = [];
     const files = [];
     for (const e of entries) {
@@ -229,7 +253,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       }
       else if (e.isFile()) {
         const m = meta[relPath] || {};
-        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "",
+        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", mine: isOwnFolder(user, relPath),
           canManage: canManage(user, relPath) && canWrite(user, r) });
       }
     }
@@ -262,7 +286,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const relPath = r ? `${r}/${name}` : name;
       meta[relPath] = {
         by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null,
-        role: Array.isArray(user?.roles) ? user.roles.map((x) => (typeof x === "string" ? x : x?.id)).filter(Boolean).join(", ") : (user?.role || ""),
+        role: roleText(user),
         at: new Date().toISOString(),
       };
       await saveMeta();
@@ -287,7 +311,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const acc = ownAccess(relPath, keepOwnWrite(user, access));
       meta[relPath] = {
         by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
-        role: userRoleIds(user).filter((x) => x !== "Admin").join(", ") || userRoleIds(user).join(", "), // anlegende Rolle(n)
+        role: roleText(user), // anlegende Rolle(n)
         ...(acc ? { access: acc } : {}),
       };
       await saveMeta();
