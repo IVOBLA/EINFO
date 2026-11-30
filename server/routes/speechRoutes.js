@@ -34,6 +34,8 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       preferred: cfg.preferred,
       maxSeconds: cfg.whisper.maxSeconds,
       files: filesOk,
+      // Rollenfreigabe allein (auch wenn Whisper gerade nicht läuft): fertige Ergebnisse bleiben sichtbar
+      filesAccess: !!files && access.files,
       filesReady: filesOk && st.status === "running",
       filesMaxMB: cfg.files.maxMB,
       filesMaxMinutes: cfg.files.maxMinutes,

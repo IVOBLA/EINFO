@@ -392,15 +392,19 @@ sie im Feld „Fachbegriffe“ eingetragen sind.
   `/etc/nginx/sites-enabled/einsatz.conf` ergänzen (`sudo nginx -t && sudo nginx -s reload`) oder
   `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` erneut ausführen. Ohne Anpassung sendet der Browser
   längere Aufnahmen automatisch in Teilen (ca. 24 s) – das funktioniert, kann aber mitten in Wörtern trennen.
+
 **Audiodateien (Funk-Mitschnitte, Sprachmemos):** Rollen mit der Freigabe „Audiodateien“ sehen im Protokollfeld zusätzlich
-den Button „Audiodatei“. Die Datei (wav, mp3, m4a, ogg/opus, flac, aac, amr, 3gp, mp4, webm) wird hochgeladen, im Hintergrund
+den Button „Audiodatei“; alternativ die Datei per **Drag & Drop auf das Feld „Information/Auftrag“** ziehen (z. B. in der
+Meldestelle: Funk-Mitschnitt aus dem Explorer). Für die Meldestelle im Adminpanel bei der Rolle „MS“ „Audiodateien“ anhaken. Die Datei (wav, mp3, m4a, ogg/opus, flac, aac, amr, 3gp, mp4, webm) wird hochgeladen, im Hintergrund
 mit ffmpeg umgewandelt und in Abschnitten von ca. 60 s (geschnitten in Sprechpausen) erkannt. Das Ergebnis erscheint als
 bearbeitbarer Text und wird erst mit „In Protokoll übernehmen“ eingefügt – es wird nichts automatisch gespeichert.
 
 * Diktate haben Vorrang: Abschnitte von Dateien werden erst bearbeitet, wenn kein Diktat wartet.
 * Je Benutzer läuft eine Datei gleichzeitig, insgesamt höchstens 1 laufende + 3 wartende. Die Audiodatei wird nach der
   Erkennung sofort gelöscht (nur Text bleibt, 1 Stunde im Arbeitsspeicher). Grenzen (Standard 50 MB, 30 Minuten) im Adminpanel.
-* Voraussetzung: `ffmpeg` (wird von `install_whisper.sh` mitinstalliert; sonst `sudo apt-get install -y ffmpeg`).
+* Voraussetzung: `ffmpeg` (installiert die Vollinstallation und `install_whisper.sh`; sonst `sudo apt-get install -y ffmpeg`).
+* nginx-Upload-Grenze: `deploy.sh` hebt `client_max_body_size` bei jedem Update automatisch auf 210 MB an (Grenze im
+  Adminpanel max. 200 MB). Sonst lehnt nginx größere Dateien mit „413“ ab, bevor sie den Server erreichen.
 * Dauer: grob einige Minuten Rechenzeit je 10 Minuten Aufnahme auf der CPU (abhängig von Modell und Last); während einer
   KI-Analyse oder Simulation dauert es länger.
 * Whisper läuft als Kindprozess des Servers (`whisper-server`, nur auf `127.0.0.1`, Standard-Port 8178). Der Pfad

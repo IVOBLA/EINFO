@@ -13,6 +13,7 @@
 #   Immer (Kernsystem, auch OHNE KI vollständig lauffähig):
 #     Node.js, nginx, LibreOffice, Puppeteer-Abhängigkeiten, Git, Server+Client,
 #     CUPS (Druck: Serverdruck, Auto-Druck, Zeilendrucker), openssh-client (externe Sicherung),
+#     ffmpeg (Audiodateien -> Text, sobald Whisper installiert ist),
 #     systemd-Dienste kanban-server + kanban-wms (Lagekarte),
 #     PostgreSQL (Pflicht für das Modul "Kontakte"!)
 #   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) +
@@ -274,7 +275,7 @@ install_base() {
   apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq unzip gdal-bin \
     nginx certbot python3-certbot-nginx ufw \
     libreoffice-writer fonts-dejavu fonts-liberation \
-    cups cups-client openssh-client \
+    cups cups-client openssh-client ffmpeg \
     postgresql postgresql-contrib \
     libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
     libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2 \

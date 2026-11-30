@@ -32,7 +32,7 @@ export default function useAudioFileJob({ maxMB = 50, enabled = true } = {}) {
   }, []);
 
   const start = useCallback(async (file) => {
-    setError("");
+    setError((cur) => (cur.startsWith("Nur eine Datei") ? cur : ""));
     if (!file) return;
     if (file.size > maxMB * 1024 * 1024) { setError(`Datei zu groß (max. ${maxMB} MB)`); return; }
     setUploading(true);
@@ -82,5 +82,5 @@ export default function useAudioFileJob({ maxMB = 50, enabled = true } = {}) {
   }, [enabled, poll]);
 
   const busy = uploading || (!!job && job.status !== "done" && job.status !== "error");
-  return { job, uploading, busy, error, clearError: () => setError(""), start, discard };
+  return { job, uploading, busy, error, setError, clearError: () => setError(""), start, discard };
 }
