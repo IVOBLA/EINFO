@@ -32,9 +32,19 @@ export function AdminSaveProvider({ children, errorProbe }) {
   const [dirtyMap, setDirtyMap] = useState({}); // id -> label (nur geänderte)
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  // Nach erfolgreichem Speichern: Ausgangsstand beim ersten Rendern NACH dem Speicherlauf übernehmen.
+  // Während des Speicherns sind die Eingaben gesperrt (AdminBusyGuard) – der dann sichtbare Stand ist also
+  // genau das Ergebnis des Speicherns (z. B. geleertes Passwortfeld), keine neue Benutzereingabe.
+  const pendingClean = useRef(new Set());
   const [result, setResult] = useState(null); // { ok, text }
 
   const getBaseline = useCallback((id, baseKey, json) => {
+    if (pendingClean.current.has(id) && !busyRef.current) {
+      pendingClean.current.delete(id);
+      baselines.current.set(id, { baseKey, json });
+      return json;
+    }
     const b = baselines.current.get(id);
     if (!b || b.baseKey !== baseKey) {
       baselines.current.set(id, { baseKey, json });
@@ -58,6 +68,7 @@ export function AdminSaveProvider({ children, errorProbe }) {
   }, []);
 
   const markClean = useCallback((id) => {
+    pendingClean.current.add(id);
     const o = entries.current.get(id)?.current;
     if (!o) { baselines.current.delete(id); return; }
     const prev = baselines.current.get(id);
@@ -69,10 +80,14 @@ export function AdminSaveProvider({ children, errorProbe }) {
   const saveAll = useCallback(async () => {
     const ids = Object.keys(dirtyMap);
     if (!ids.length) return;
+    // Alle geänderten Abschnitte VOR dem ersten Speichern festhalten (Codex #834): jede save()-Funktion
+    // schließt die Werte zum Zeitpunkt des Klicks ein. Ein früherer Abschnitt, der beim Speichern neu lädt
+    // (z. B. loadAll()/refresh()), kann so die Werte eines späteren Abschnitts nicht mehr überschreiben.
+    const batch = ids.map((id) => ({ id, o: { ...(entries.current.get(id)?.current || {}) } }));
+    busyRef.current = true;
     setBusy(true); setResult(null);
     const failed = [];
-    for (const id of ids) {
-      const o = entries.current.get(id)?.current;
+    for (const { id, o } of batch) {
       if (!o?.save) continue;
       errorProbe?.reset?.();
       try {
@@ -86,7 +101,8 @@ export function AdminSaveProvider({ children, errorProbe }) {
       }
     }
     await tick();
-    setVersion((v) => v + 1);                 // Abschnitte neu bewerten (dirty)
+    busyRef.current = false;
+    setVersion((v) => v + 1);                 // Abschnitte neu bewerten (dirty) – übernimmt pendingClean
     setBusy(false);
     setResult(failed.length
       ? { ok: false, text: `Nicht gespeichert – ${failed.join(" · ")}` }
@@ -152,6 +168,25 @@ export function useAdminSave(id, opts) {
 export function SaveSlot({ id, ...opts }) {
   useAdminSave(id, opts);
   return null;
+}
+
+/**
+ * Sperrt alle Eingaben darunter, solange gespeichert wird (Codex #834): sonst könnte eine Änderung während des
+ * Speicherns als "gespeichert" gelten, obwohl sie nicht mitgeschickt wurde. inert sperrt Maus UND Tastatur.
+ */
+export function AdminBusyGuard({ children, className = "", ...rest }) {
+  const ctx = useContext(Ctx);
+  const ref = useRef(null);
+  const busy = !!ctx?.busy;
+  useEffect(() => {
+    if (!ref.current) return;
+    if (busy) ref.current.setAttribute("inert", ""); else ref.current.removeAttribute("inert");
+  }, [busy]);
+  return (
+    <div ref={ref} aria-busy={busy || undefined} className={`${className} ${busy ? "pointer-events-none opacity-60" : ""}`} {...rest}>
+      {children}
+    </div>
+  );
 }
 
 /** Fußleiste des Bereichs: genau ein Speichern + Abbrechen */

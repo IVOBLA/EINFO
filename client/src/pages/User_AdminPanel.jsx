@@ -10,7 +10,7 @@ import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
-import { AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
+import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -1565,31 +1565,38 @@ export default function User_AdminPanel() {
     if (changed.length && !pkCols.length) throw new Error("Keine Primary Keys – Update nicht möglich.");
     const base = `/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`;
     setPgTableErr(""); setPgTableMsg("");
-    for (const idx of changed) {
-      const pk = Object.fromEntries(pkCols.map((c) => [c.name, rows[idx][c.name]]));
-      const res = await fetch(base, {
-        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pk, data: editMap[idx] }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!data.ok) throw new Error(`Zeile ${idx + 1}: ${data.error || "Update fehlgeschlagen"}`);
-      rows[idx] = data.row || editMap[idx];
-      editMap[idx] = { ...rows[idx] };
+    let done = 0;
+    try {
+      for (const idx of changed) {
+        const pk = Object.fromEntries(pkCols.map((c) => [c.name, rows[idx][c.name]]));
+        const res = await fetch(base, {
+          method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pk, data: editMap[idx] }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) throw new Error(`Zeile ${idx + 1}: ${data.error || "Update fehlgeschlagen"}`);
+        rows[idx] = data.row || editMap[idx];      // gespeicherte Zeile = neuer Ausgangsstand (auch neuer PK)
+        done += 1;
+      }
+      if (pgTableNewRow) {
+        const res = await fetch(base, {
+          method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pgTableNewRow),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) throw new Error(data.error || "Anlegen fehlgeschlagen");
+        rows.push(data.row);
+        editMap[rows.length - 1] = { ...data.row };
+        setPgTableNewRow(null);
+        done += 1;
+      }
+      setPgTableMsg(`${done} Zeile(n) gespeichert.`);
+    } finally {
+      // Auch bei Fehler: bereits gespeicherte Zeilen übernehmen (Codex #834) – nicht gespeicherte bleiben geändert
+      for (const idx of changed) if (rows[idx] !== pgTableRows[idx]) editMap[idx] = { ...rows[idx] };
+      setPgTableRows(rows);
+      setPgTableEditMap(editMap);
     }
-    if (pgTableNewRow) {
-      const res = await fetch(base, {
-        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pgTableNewRow),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!data.ok) throw new Error(data.error || "Anlegen fehlgeschlagen");
-      rows.push(data.row);
-      editMap[rows.length - 1] = { ...data.row };
-      setPgTableNewRow(null);
-    }
-    setPgTableRows(rows);       // neue Zeilen-Liste = neuer Ausgangsstand
-    setPgTableEditMap(editMap);
-    setPgTableMsg(`${changed.length + (pgTableNewRow ? 1 : 0)} Zeile(n) gespeichert.`);
   }
 
   async function saveFetcher() {
@@ -1617,8 +1624,10 @@ export default function User_AdminPanel() {
         </header>
         <div className="flex min-h-0 flex-1">
           <aside className={`shrink-0 border-r bg-white transition-[width] ${navCollapsed ? "w-14" : "w-64"}`}>
-            <AdminNav area={area} onArea={setArea} activeSection={activeSection} onSection={jumpToSection}
-              collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
+            <AdminBusyGuard className="h-full">
+              <AdminNav area={area} onArea={setArea} activeSection={activeSection} onSection={jumpToSection}
+                collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
+            </AdminBusyGuard>
           </aside>
           <main ref={mainRef} onScroll={onMainScroll} className="min-w-0 flex-1 overflow-y-auto p-3"
             style={{ background: "color-mix(in srgb, var(--col-accent, #1e40af) 10%, #eef2f1)" }}>
@@ -1630,7 +1639,7 @@ export default function User_AdminPanel() {
                 <span className="hidden text-sm text-gray-500 sm:inline">{areaInfo.sections.map((x) => x[1]).join(" · ")}</span>
                 <div className="ml-auto"><AdminSaveToolbar locked={locked} /></div>
               </div>
-              <div className="space-y-4 p-4">
+              <AdminBusyGuard className="space-y-4 p-4">
               {(msg || err || locked) && (
                 <div className="space-y-1 rounded-lg border bg-white px-3 py-2 text-sm">
                   {locked && <div className="text-amber-700">Gesperrt (Master-Lock aktiv) – im Bereich „Zugang &amp; Benutzer“ entsperren.</div>}
@@ -3162,6 +3171,7 @@ export default function User_AdminPanel() {
                 <SaveSlot id="pg-rows" label={`PostGIS-Tabelle ${pgSelectedTable}`} value={{ edit: pgTableEditMap, neu: pgTableNewRow }}
                   setValue={(v) => { setPgTableEditMap(v.edit || {}); setPgTableNewRow(v.neu || null); }}
                   baseKey={pgTableRows} enabled={!!pgSelectedTable} save={pgSaveChangedRows}
+          reset={() => { setPgTableEditMap(Object.fromEntries(pgTableRows.map((row, idx) => [idx, { ...row }]))); setPgTableNewRow(null); }}
                   dirty={!!pgTableNewRow || pgTableRows.some((row, idx) => pgTableColumns.some((c) => String(pgTableEditMap[idx]?.[c.name] ?? "") !== String(row?.[c.name] ?? "")))} />
                 <div className="mt-3 space-y-4 text-sm">
                   {pgMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{pgMsg}</div>}
@@ -3960,7 +3970,7 @@ export default function User_AdminPanel() {
             </>
           )}
 
-              </div>
+              </AdminBusyGuard>
             </div>
           </main>
         </div>
