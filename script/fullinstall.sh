@@ -282,20 +282,27 @@ auth_repo_url() {
   fi
 }
 
-# Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben:
-# GIT_ASKPASS liest ihn aus GIT_CRED_PASS. $1 = Benutzer, unter dem git läuft.
+# Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben.
+# Der Token liegt nur in einer Datei im temporären Ordner (700, gehört $1) und wird
+# danach gelöscht. Bewusst KEINE Übergabe per Umgebung über "sudo --preserve-env=…":
+# sudo-rs (Standard ab Ubuntu 25.10/26.04) reicht solche Variablen je nach Version
+# nicht weiter – dann fragt git GitHub ohne Token an ("Kein Zugriff").
+# $1 = Benutzer, unter dem git läuft.
 git_as_with_token() {
   local run_user="$1"; shift
   local dir rc=0
   dir="$(mktemp -d)"
+  chmod 700 "$dir"
+  ( umask 077; printf '%s\n' "$GH_TOKEN" > "$dir/token" )
   cat > "$dir/askpass" <<'ASKPASS'
 #!/bin/sh
-case "$1" in *[Uu]sername*) printf '%s\n' "x-access-token" ;; *) printf '%s\n' "$GIT_CRED_PASS" ;; esac
+case "$1" in *[Uu]sername*) printf '%s\n' "x-access-token" ;; *) cat "$(dirname "$0")/token" ;; esac
 ASKPASS
-  chmod 700 "$dir" "$dir/askpass"
+  chmod 700 "$dir/askpass"
   chown -R "$run_user" "$dir"
-  GIT_ASKPASS="$dir/askpass" GIT_CRED_PASS="$GH_TOKEN" GIT_TERMINAL_PROMPT=0 \
-    sudo --preserve-env=GIT_ASKPASS,GIT_CRED_PASS,GIT_TERMINAL_PROMPT -u "$run_user" -H \
+  # env setzt die Variablen NACH dem Benutzerwechsel -> unabhängig von sudo/sudo-rs.
+  # Die Argumente enthalten nur den Pfad, nicht den Token.
+  sudo -u "$run_user" -H env GIT_ASKPASS="$dir/askpass" GIT_TERMINAL_PROMPT=0 \
     git -c credential.helper= "$@" || rc=$?
   rm -rf "$dir"
   return $rc
@@ -310,8 +317,11 @@ ensure_repo_access() {
     warn "Repository nicht ohne Zugangsdaten erreichbar (privat)."
     read -r -s -p "GitHub-Token (Eingabe unsichtbar): " GH_TOKEN; echo
   fi
+  if [[ -z "$GH_TOKEN" ]]; then
+    die "Kein GitHub-Token: GH_TOKEN ist leer (z. B. neue Shell ohne 'export GH_TOKEN', oder sudo hat die Variable nicht weitergereicht). Token neu setzen (docs/INSTALLATION.md, Abschnitt 3.1) oder ohne -y starten – dann fragt das Skript danach."
+  fi
   git_as_with_token root ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
-    || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH). Token/Branch prüfen (siehe docs/INSTALLATION.md, Abschnitt 1)."
+    || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH) mit dem angegebenen Token (${#GH_TOKEN} Zeichen). Token abgelaufen, falsch kopiert oder ohne Zugriff auf IVOBLA/EINFO? (docs/INSTALLATION.md, Abschnitt 1)"
 }
 
 setup_user() {
