@@ -131,12 +131,15 @@ function Compose({ box, draft, onClose, onSent }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [hasTemplate, setHasTemplate] = useState(false);
+  // Senden erst, wenn die Vorlage geladen ist (sonst fehlt sie in der Mail – Codex #832)
+  const [templateLoading, setTemplateLoading] = useState(true);
 
   // Vorlage der Stabsstelle automatisch einsetzen (einmal beim Öffnen).
   // Neue Mail: An/Cc/Betreff/Text/Infotyp aus der Vorlage. Antwort: Empfänger und "AW:"-Betreff bleiben,
   // der Vorlagentext kommt vor das Zitat; Cc nur, wenn noch leer.
   useEffect(() => {
     let alive = true;
+    setTemplateLoading(true);
     api(`/api/mailbox/${box.role}/template`).then((d) => {
       const t = d.template;
       if (!alive || !t) return;
@@ -145,10 +148,14 @@ function Compose({ box, draft, onClose, onSent }) {
       if (!reply && t.to) setTo((v) => v || fillTemplate(t.to, box));
       if (t.cc) setCc((v) => v || fillTemplate(t.cc, box));
       if (!reply && t.subject) setSubject((v) => v || fillTemplate(t.subject, box));
-      if (t.html) setHtml(fillTemplate(t.html, box) + (draft.quoteHtml || ""));
+      if (t.html) {
+        const tpl = fillTemplate(t.html, box);
+        // Unverändert (nur Zitat/leer): Vorlage + Zitat. Hat der Benutzer schon getippt: Vorlage davor, nichts überschreiben.
+        setHtml((cur) => ((cur || "") === (draft.html || "") ? tpl + (draft.quoteHtml || "") : tpl + (cur || "")));
+      }
       // Infotyp der Vorlage nur, wenn die Antwort nicht schon den Typ der ursprünglichen Mail übernimmt
       if (t.infoTyp && !(reply && draft.logIt)) { setInfoTyp(t.infoTyp); setLogIt(true); }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (alive) setTemplateLoading(false); });
     return () => { alive = false; };
   }, [box.role]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -189,8 +196,8 @@ function Compose({ box, draft, onClose, onSent }) {
               Antworten werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || !to.trim()} onClick={send}>
-          {busy ? "Sende …" : mustLog ? "Zur Bestätigung eintragen" : "Senden"}
+        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || templateLoading || !to.trim()} onClick={send}>
+          {busy ? "Sende …" : templateLoading ? "Lade Vorlage …" : mustLog ? "Zur Bestätigung eintragen" : "Senden"}
         </button>
         {err && <span className="text-red-700">{err}</span>}
       </div>
