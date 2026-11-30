@@ -65,7 +65,8 @@ export function createMailboxRoutes({ service, files = null }) {
     try {
       const folder = req.query.folder === "sent" ? "sent" : "inbox";
       res.set("Cache-Control", "no-store");
-      res.json({ ok: true, ...(await service.list(req.params.role, { folder, limit: Number(req.query.limit) || 200 })) });
+      const q = typeof req.query.q === "string" ? req.query.q.slice(0, 200) : "";
+      res.json({ ok: true, ...(await service.list(req.params.role, { folder, limit: Number(req.query.limit) || 200, q })) });
     } catch (e) { sendError(res, e); }
   });
 

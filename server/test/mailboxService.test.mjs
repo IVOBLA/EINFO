@@ -329,3 +329,15 @@ test("Direkt kommuniziert: Stabsstelle sendet -> kein LtStb nötig; MS mit Best�
   assert.equal(svc.isAttested({ headers: { [INTERNAL_HEADER]: "0".repeat(64) }, socket: { remoteAddress: "127.0.0.1" } }), false);
   assert.equal(svc.internalUser({ headers: { [INTERNAL_HEADER]: tok }, socket: { remoteAddress: "127.0.0.1" } }), null);
 });
+
+test("Codex #843: Suche über alle aufbewahrten Nachrichten inkl. Cc", async () => {
+  const { svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2 } });
+  await svc.send("S2", { to: "lst@feuerwehr.at", cc: "bh@ktn.gv.at", subject: "Alt", text: "x" });
+  for (let i = 0; i < 5; i++) await svc.send("S2", { to: "a@b.at", subject: `Neu ${i}`, text: "y" });
+  const all = await svc.list("S2", { folder: "sent", limit: 3 });
+  assert.equal(all.items.length, 3);                                     // nur die neuesten 3
+  const hit = await svc.list("S2", { folder: "sent", limit: 3, q: "bh@ktn" });  // nur im Cc, älteste Mail
+  assert.deepEqual(hit.items.map((m) => m.subject), ["Alt"]);
+  assert.equal((await svc.list("S2", { folder: "sent", q: "neu 3" })).items.length, 1); // mehrere Wörter = alle müssen passen
+});

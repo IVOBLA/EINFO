@@ -262,8 +262,9 @@ export default function FilesPage() {
   ].join("\n");
 
   // Ausgewählter Eintrag + was damit möglich ist (Befehlsleiste)
-  const selFolder = selected?.kind === "d" ? data.folders.find((f) => f.name === selected.name) : null;
-  const selFile = selected?.kind === "f" ? data.files.find((f) => f.name === selected.name) : null;
+  // Nur sichtbare Einträge gelten als ausgewählt (durch Filter/Suche ausgeblendete nicht – Codex #842)
+  const selFolder = selected?.kind === "d" ? folders.find((f) => f.name === selected.name) : null;
+  const selFile = selected?.kind === "f" ? files.find((f) => f.name === selected.name) : null;
   const sel = selFolder || selFile;
   const canRename = selFolder ? selFolder.canEdit : selFile ? selFile.canManage : false;
   const hrefOf = (name) => `/api/files/download?path=${encodeURIComponent(join(dir, name))}`;

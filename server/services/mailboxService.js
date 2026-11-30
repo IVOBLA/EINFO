@@ -468,10 +468,18 @@ export function createMailboxService({
   async function reload() { await loadConfig(); restartTimer(); }
 
   // ---- Lesen ----------------------------------------------------------------------
-  async function list(roleId, { folder = "inbox", limit = 200 } = {}) {
+  /** Suchtext einer Nachricht: Betreff, Absender, An, Cc, Textanfang */
+  const searchText = (m) => {
+    const addr = (a) => `${a?.name || ""} ${a?.address || ""}`;
+    return [m.subject, addr(m.from), ...(m.to || []).map(addr), ...(m.cc || []).map(addr), m.snippet].join(" ").toLowerCase();
+  };
+  async function list(roleId, { folder = "inbox", limit = 200, q = "" } = {}) {
     const idx = await readIndex(roleId);
+    // Suche über ALLE aufbewahrten Nachrichten (nicht nur die angezeigten neuesten 200) – Codex #843
+    const terms = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10);
     const items = idx.messages
       .filter((m) => m.folder === folder)
+      .filter((m) => !terms.length || terms.every((t) => searchText(m).includes(t)))
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
       .slice(0, Math.max(1, Math.min(1000, limit)));
     const unread = idx.messages.filter((m) => m.folder === "inbox" && !m.seen).length;
