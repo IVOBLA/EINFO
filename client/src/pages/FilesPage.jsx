@@ -112,8 +112,8 @@ export default function FilesPage() {
   const [newFolder, setNewFolder] = useState(null);   // { name, access }
   const [editAccess, setEditAccess] = useState(null); // { name, access }
   // Filter: "all" | "mine" | "role:<id>" (Ordner, die von dieser Rolle angelegt wurden)
-  // Standard beim Öffnen immer "Alle Ordner & Dateien"; die Auswahl gilt, bis die Seite verlassen wird
-  const [filter, setFilter] = useState("all");
+  // Standard beim Öffnen immer "Meine" (Ordner/Dateien der eigenen Stabsstelle); gilt, bis die Seite verlassen wird
+  const [filter, setFilter] = useState("mine");
   useEffect(() => {
     fetch("/api/user/roles", { credentials: "include" }).then((r) => (r.ok ? r.json() : { roles: [] }))
       .then((d) => setRoles((d.roles || []).map((x) => ({ id: x.id, label: x.label || x.id })).filter((x) => x.id !== "Admin")))
