@@ -215,10 +215,17 @@ export default function MailboxPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");     // Suche im Kopfbereich (Betreff, Absender, Empfänger, Text-Auszug)
   const roleRef = useRef(role);
   roleRef.current = role;
 
   const box = useMemo(() => boxes?.find((b) => b.role === role) || null, [boxes, role]);
+  const shownItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return list.items;
+    const addr = (a) => `${a?.name || ""} ${a?.address || ""}`;
+    return list.items.filter((m) => [m.subject, addr(m.from), ...(m.to || []).map(addr), m.snippet].join(" ").toLowerCase().includes(q));
+  }, [list.items, query]);
 
   const loadBoxes = useCallback(async () => {
     try {
@@ -322,24 +329,29 @@ export default function MailboxPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-2">
-      <header className="flex flex-wrap items-center gap-2 rounded border bg-white p-2 shadow-sm">
-        <h1 className="mr-2 text-lg font-bold">Postfach</h1>
-        <div className="flex flex-wrap gap-1">
-          {boxes.map((b) => (
-            <button key={b.role} type="button" onClick={() => setRole(b.role)}
-              className={`rounded border px-2 py-1 text-sm ${b.role === role ? "border-blue-600 bg-blue-600 text-white" : "bg-white hover:bg-gray-100"}`}
-              title={b.address}>
-              {b.displayName || b.role}
+      {/* Kopfbereich wie Aufgabenboard (aufg-header) */}
+      <header className="aufg-header !mb-0">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Postfach</h1>
+          <label className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Rolle</span>
+            <select className="rounded-lg border bg-white px-2 py-1.5 text-sm" value={role} onChange={(e) => setRole(e.target.value)}
+              title={box?.address || ""} aria-label="Postfach der Rolle">
+              {boxes.map((b) => <option key={b.role} value={b.role}>{b.displayName || b.role}</option>)}
+            </select>
+          </label>
+          <div className="inline-flex overflow-hidden rounded-lg border text-sm" role="tablist" aria-label="Ordner">
+            <button type="button" role="tab" aria-selected={folder === "inbox"} className={`px-3 py-1.5 ${folder === "inbox" ? "bg-slate-800 text-white" : "bg-white hover:bg-slate-50"}`} onClick={() => setFolder("inbox")}>
+              Eingang{list.unread ? ` (${list.unread})` : ""}
             </button>
-          ))}
+            <button type="button" role="tab" aria-selected={folder === "sent"} className={`border-l px-3 py-1.5 ${folder === "sent" ? "bg-slate-800 text-white" : "bg-white hover:bg-slate-50"}`} onClick={() => setFolder("sent")}>Gesendet</button>
+          </div>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
-          <button type="button" className={`rounded border px-2 py-1 ${folder === "inbox" ? "bg-gray-800 text-white" : "bg-white"}`} onClick={() => setFolder("inbox")}>
-            Eingang{list.unread ? ` (${list.unread})` : ""}
-          </button>
-          <button type="button" className={`rounded border px-2 py-1 ${folder === "sent" ? "bg-gray-800 text-white" : "bg-white"}`} onClick={() => setFolder("sent")}>Gesendet</button>
-          <button type="button" className="rounded border bg-white px-2 py-1 disabled:opacity-50" onClick={refresh} disabled={loading || !box?.canReceive}>{loading ? "Abrufen …" : "Abrufen"}</button>
-          <button type="button" className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50" disabled={!box?.canSend} onClick={() => { setSel(null); setCompose({}); }}>Neue E-Mail</button>
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:ml-auto md:w-auto md:justify-end">
+          <input className="search-input w-full max-w-full sm:w-64 md:w-72" placeholder="Suche Betreff / Absender / Empfänger…" value={query}
+            onChange={(e) => setQuery(e.target.value)} aria-label="Nachrichten durchsuchen" />
+          <button type="button" className="btn-primary" disabled={!box?.canSend} onClick={() => { setSel(null); setCompose({}); }}>+ Neue E-Mail</button>
+          <button type="button" className="btn-secondary" onClick={refresh} disabled={loading || !box?.canReceive}>{loading ? "Abrufen …" : "Abrufen"}</button>
         </div>
       </header>
       {box && !box.canSend && box.sendBlocker && (
@@ -353,8 +365,8 @@ export default function MailboxPage() {
 
       <div className="grid min-h-0 flex-1 gap-2 md:grid-cols-[minmax(260px,38%)_1fr]">
         <ul className="min-h-0 overflow-auto rounded border bg-white">
-          {!list.items.length && <li className="p-3 text-sm text-gray-500">Keine Nachrichten.</li>}
-          {list.items.map((m) => (
+          {!shownItems.length && <li className="p-3 text-sm text-gray-500">{list.items.length ? "Keine Treffer für die Suche." : "Keine Nachrichten."}</li>}
+          {shownItems.map((m) => (
             <li key={m.id}>
               <button type="button" onClick={() => open(m)}
                 className={`block w-full border-b px-3 py-2 text-left text-sm hover:bg-blue-50 ${sel?.id === m.id ? "bg-blue-100" : ""} ${!m.seen ? "font-semibold" : ""}`}>
