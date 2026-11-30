@@ -20,54 +20,49 @@ const emptyBox = () => ({
   enabled: true, address: "", displayName: "",
   imap: { host: "", port: 993, secure: true, user: "", pass: "", mailbox: "INBOX", sentMailbox: "" },
   smtp: { host: "", port: 587, secure: false, starttls: true, user: "", pass: "" },
-  confirmBeforeSend: false, templates: [],
+  confirmBeforeSend: false, template: null,
 });
 
 const isMeldestelle = (id) => /^(MS|MELDESTELLE)$/i.test(String(id || ""));
-const newTemplate = () => ({ id: `t${Date.now().toString(36)}`, name: "Neue Vorlage", subject: "", to: "", cc: "", infoTyp: "", html: "" });
-
-/** Vorlagen eines Postfachs (je Rolle). Platzhalter: {{datum}} {{zeit}} {{stabsstelle}} {{absender}} */
-function TemplatesEditor({ list, onChange, locked }) {
-  const [openId, setOpenId] = useState(null);
-  const upd = (id, k, v) => onChange(list.map((t) => (t.id === id ? { ...t, [k]: v } : t)));
-  return (
-    <fieldset className="grid gap-2 rounded border bg-white p-2">
-      <legend className="px-1 text-xs font-semibold">Mail-Vorlagen ({list.length})</legend>
-      <div className="text-xs text-gray-600">Platzhalter: {"{{datum}} {{zeit}} {{stabsstelle}} {{absender}}"} – werden beim Einfügen ersetzt.
-        Ist ein Info-Typ gesetzt, wird „Ins Protokoll“ mit diesem Typ vorausgewählt.</div>
-      {list.map((t) => (
-        <div key={t.id} className="rounded border p-2">
-          <div className="flex items-center gap-2">
-            <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpenId(openId === t.id ? null : t.id)}>
-              {openId === t.id ? "▾" : "▸"} {t.name || "(ohne Namen)"}
-            </button>
-            <button type="button" className="ml-auto text-xs text-red-700" disabled={locked}
-              onClick={() => { if (window.confirm(`Vorlage „${t.name}“ löschen?`)) onChange(list.filter((x) => x.id !== t.id)); }}>Löschen</button>
-          </div>
-          {openId === t.id && (
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <Field label="Name der Vorlage"><input className="rounded border px-2 py-1" value={t.name} disabled={locked} onChange={(e) => upd(t.id, "name", e.target.value)} /></Field>
-              <Field label="Info-Typ fürs Protokoll (optional)">
-                <select className="rounded border px-2 py-1" value={t.infoTyp || ""} disabled={locked} onChange={(e) => upd(t.id, "infoTyp", e.target.value)}>
-                  <option value="">– nicht vorgeben –</option><option>Information</option><option>Auftrag</option><option>Lagemeldung</option>
-                </select>
-              </Field>
-              <Field label="An (optional)"><input className="rounded border px-2 py-1" value={t.to} disabled={locked} onChange={(e) => upd(t.id, "to", e.target.value)} /></Field>
-              <Field label="Cc (optional)"><input className="rounded border px-2 py-1" value={t.cc} disabled={locked} onChange={(e) => upd(t.id, "cc", e.target.value)} /></Field>
-              <Field label="Betreff" wide><input className="rounded border px-2 py-1" value={t.subject} disabled={locked} onChange={(e) => upd(t.id, "subject", e.target.value)} /></Field>
-              <div className="sm:col-span-2"><RichTextEditor value={t.html} readOnly={locked} minHeight={120} onChange={(h) => upd(t.id, "html", h)} placeholder="Text der Vorlage" /></div>
-            </div>
-          )}
-        </div>
-      ))}
-      <div><button type="button" className="rounded border px-2 py-0.5" disabled={locked || list.length >= 50}
-        onClick={() => { const t = newTemplate(); onChange([...list, t]); setOpenId(t.id); }}>+ Vorlage</button></div>
-    </fieldset>
-  );
-}
-
 function Field({ label, children, wide }) {
   return <label className={`grid gap-1 ${wide ? "sm:col-span-2" : ""}`}><span className="text-xs text-gray-600">{label}</span>{children}</label>;
+}
+
+const EMPTY_TEMPLATE = { subject: "", to: "", cc: "", infoTyp: "", html: "" };
+
+/**
+ * Vorlage der Stabsstelle (genau eine je Postfach). Wird beim Schreiben und Antworten automatisch eingesetzt.
+ * Platzhalter: {{datum}} {{zeit}} {{stabsstelle}} {{absender}}
+ */
+function TemplateEditor({ value, onChange, locked }) {
+  const [open, setOpen] = useState(false);
+  const t = value || EMPTY_TEMPLATE;
+  const upd = (k, v) => onChange({ ...t, [k]: v });
+  return (
+    <fieldset className="grid gap-2 rounded border bg-white p-2">
+      <legend className="px-1 text-xs font-semibold">Mail-Vorlage der Stabsstelle {value ? "(aktiv)" : "(keine)"}</legend>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+        <span>Wird bei jeder neuen Mail und jeder Antwort automatisch eingesetzt (Text vor dem Zitat; bei Antworten bleiben
+          Empfänger und „AW:“-Betreff). Platzhalter: {"{{datum}} {{zeit}} {{stabsstelle}} {{absender}}"}.</span>
+        <button type="button" className="rounded border px-2 py-0.5 text-gray-800" onClick={() => setOpen((o) => !o)}>{open ? "Zuklappen" : "Bearbeiten"}</button>
+        {value && <button type="button" className="text-red-700 underline" disabled={locked}
+          onClick={() => { if (window.confirm("Vorlage entfernen?")) onChange(null); }}>Entfernen</button>}
+      </div>
+      {open && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Field label="An (optional, nur neue Mails)"><input className="rounded border px-2 py-1" value={t.to} disabled={locked} onChange={(e) => upd("to", e.target.value)} /></Field>
+          <Field label="Cc (optional)"><input className="rounded border px-2 py-1" value={t.cc} disabled={locked} onChange={(e) => upd("cc", e.target.value)} /></Field>
+          <Field label="Betreff (optional, nur neue Mails)"><input className="rounded border px-2 py-1" value={t.subject} disabled={locked} onChange={(e) => upd("subject", e.target.value)} /></Field>
+          <Field label="Info-Typ fürs Protokoll (optional)">
+            <select className="rounded border px-2 py-1" value={t.infoTyp || ""} disabled={locked} onChange={(e) => upd("infoTyp", e.target.value)}>
+              <option value="">– nicht vorgeben –</option><option>Information</option><option>Auftrag</option><option>Lagemeldung</option>
+            </select>
+          </Field>
+          <div className="sm:col-span-2"><RichTextEditor value={t.html} readOnly={locked} minHeight={140} onChange={(h) => upd("html", h)} placeholder="Text der Vorlage (z. B. Anrede, Signatur)" /></div>
+        </div>
+      )}
+    </fieldset>
+  );
 }
 
 export default function MailboxAdminPanel({ locked = false }) {
@@ -189,7 +184,7 @@ export default function MailboxAdminPanel({ locked = false }) {
                   </Field>
                 </fieldset>
               </div>
-              <TemplatesEditor list={b.templates || []} locked={locked} onChange={(l) => setBox(id, (x) => ({ ...x, templates: l }))} />
+              <TemplateEditor value={b.template || null} locked={locked} onChange={(t) => setBox(id, (x) => ({ ...x, template: t }))} />
             </section>
           );
         })}

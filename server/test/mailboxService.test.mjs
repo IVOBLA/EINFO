@@ -292,14 +292,18 @@ test("Löschen: Eingang am Mailserver in den Papierkorb, Gesendet nur lokal", as
   assert.equal((await svc.remove("S2", s.id)).server, null);
 });
 
-test("Vorlagen je Rolle: bereinigt gespeichert", () => {
-  const c = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, templates: [
-    { name: "Lagemeldung an BH", subject: "Lagemeldung {{datum}}", to: "bh@ktn.gv.at", html: "<p>Text<script>x</script></p>", infoTyp: "Lagemeldung" },
-    { name: "", subject: "ohne Namen" },
-  ] } } });
-  const t = c.mailboxes.S2.templates;
-  assert.equal(t.length, 1);
-  assert.equal(t[0].html, "<p>Text</p>");
-  assert.equal(t[0].infoTyp, "Lagemeldung");
-  assert.ok(t[0].id);
+test("Eine Vorlage je Rolle: bereinigt, Farben bleiben, alte Liste wird übernommen", () => {
+  const c = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, template: {
+    subject: "Lagemeldung {{datum}}", to: "bh@ktn.gv.at", infoTyp: "Lagemeldung",
+    html: '<p>Text<script>x</script> <span style="color: #dc2626">rot</span> <mark data-color="#fef08a" style="background-color: #fef08a">gelb</mark> <span style="color: expression(alert(1))">x</span></p>',
+  } } } });
+  const t = c.mailboxes.S2.template;
+  assert.equal(t.html, '<p>Text <span style="color:#dc2626">rot</span> <mark data-color="#fef08a" style="background-color:#fef08a">gelb</mark> <span>x</span></p>');
+  assert.equal(t.infoTyp, "Lagemeldung");
+  // Migration aus der früheren Liste
+  const m = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, templates: [{ name: "a", subject: "Alt", html: "<p>alt</p>" }, { name: "b" }] } } });
+  assert.equal(m.mailboxes.S2.template.subject, "Alt");
+  assert.equal(m.mailboxes.S2.templates, undefined);
+  // leere Vorlage = keine
+  assert.equal(sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, template: { html: "" } } } }).mailboxes.S2.template, null);
 });

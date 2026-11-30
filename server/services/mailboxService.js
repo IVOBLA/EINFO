@@ -41,13 +41,14 @@ const bool = (v, dflt) => (typeof v === "boolean" ? v : dflt);
 // keine Skripte, Formulare, Ereignis-Attribute, externen Bilder (Tracking) oder eingebetteten Inhalte.
 const HTML_OPTIONS = {
   allowedTags: ["p", "br", "div", "span", "b", "strong", "i", "em", "u", "s", "strike", "sub", "sup", "blockquote",
-    "ul", "ol", "li", "h1", "h2", "h3", "h4", "a", "hr", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "font", "img"],
+    "ul", "ol", "li", "h1", "h2", "h3", "h4", "a", "hr", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "font", "img", "mark"],
   allowedAttributes: {
     a: ["href", "title"], td: ["colspan", "rowspan", "align"], th: ["colspan", "rowspan", "align"],
-    font: ["color"], img: ["src", "alt", "width", "height"], "*": ["style"],
+    font: ["color"], img: ["src", "alt", "width", "height"], mark: ["data-color"], "*": ["style"],
   },
   allowedStyles: { "*": {
-    color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i], "text-align": [/^(left|right|center|justify)$/],
+    color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i],
+    "background-color": [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i], "text-align": [/^(left|right|center|justify)$/],
     "font-weight": [/^(bold|normal|\d{3})$/], "font-style": [/^(italic|normal)$/], "text-decoration": [/^[a-z -]+$/],
   } },
   allowedSchemes: ["http", "https", "mailto", "tel"],
@@ -95,18 +96,15 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
     const roleId = String(rawId).trim();
     if (!ROLE_KEY_RE.test(roleId) || !mb || typeof mb !== "object") continue;
     const old = prevBoxes[roleId] || {};
-    const templates = [];
-    for (const t of Array.isArray(mb.templates) ? mb.templates.slice(0, 50) : []) {
-      if (!t || typeof t !== "object") continue;
-      const name = str(t.name, 80);
-      if (!name) continue;
-      templates.push({
-        id: /^[A-Za-z0-9_-]{4,40}$/.test(t.id || "") ? t.id : crypto.randomBytes(6).toString("hex"),
-        name, subject: str(t.subject, 500), to: str(t.to, 500), cc: str(t.cc, 500),
-        html: cleanHtml(String(t.html || "").slice(0, 100_000)),
-        infoTyp: INFOTYPES.has(t.infoTyp) ? t.infoTyp : "", // leer = keine Vorgabe
-      });
-    }
+    // Genau EINE Vorlage je Postfach (Stabsstelle) – wird beim Schreiben automatisch eingesetzt.
+    // Übernahme aus der früheren Liste "templates" (erste Vorlage), falls noch keine "template" gespeichert ist.
+    const t = mb.template && typeof mb.template === "object" ? mb.template
+      : (Array.isArray(mb.templates) && mb.templates[0] && typeof mb.templates[0] === "object" ? mb.templates[0] : null);
+    const template = t ? {
+      subject: str(t.subject, 500), to: str(t.to, 500), cc: str(t.cc, 500),
+      html: cleanHtml(String(t.html || "").slice(0, 100_000)),
+      infoTyp: INFOTYPES.has(t.infoTyp) ? t.infoTyp : "", // leer = keine Vorgabe
+    } : null;
     mailboxes[roleId] = {
       enabled: mb.enabled !== false,
       address: str(mb.address, 200),
@@ -116,7 +114,7 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
       confirmBeforeSend: mb.confirmBeforeSend === true,
       imap: sanitizeServer(mb.imap, "imap", old.imap),
       smtp: sanitizeServer(mb.smtp, "smtp", old.smtp),
-      templates,
+      template: template && (template.subject || template.to || template.cc || template.html || template.infoTyp) ? template : null,
     };
   }
   return { version: 1, pollSeconds: int(src.pollSeconds, 20, 3600, DEFAULT_MAILBOX_CONFIG.pollSeconds), mailboxes };
@@ -756,7 +754,7 @@ export function createMailboxService({
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
     list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, clearProtocolLinks,
     remove, deliverConfirmed,
-    templates: (id) => (config.mailboxes[id]?.templates || []),
+    template: (id) => (config.mailboxes[id]?.template || null),
     mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]), reload,
   };
 }

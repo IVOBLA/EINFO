@@ -454,11 +454,13 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
   (erkannt über die Mail-Kopfzeilen In-Reply-To/References) **automatisch** einen Eintrag „ein“ an – mit dem Infotyp der
   gesendeten Mail und **ZU = Nummer des Sende-Eintrags**. Ersteller: „E-Mail (automatisch)“ in der Rolle des Postfachs.
   Die Rolle braucht dafür Bearbeitungsrecht für das Protokoll (sonst Fehlerhinweis an der Mail).
-* **Schreiben:** Text-Editor mit Formatierung (fett, kursiv, Listen, Zitat, Link). Versendet wird HTML plus eine
+* **Schreiben:** Text-Editor mit Formatierung (fett, kursiv, unterstrichen, Schriftfarbe, Hervorheben, Listen, Zitat, Link). Versendet wird HTML plus eine
   Text-Fassung. Empfangene HTML-Mails werden bereinigt (keine Skripte, keine externen Formulare) in einem
   abgeschotteten Rahmen angezeigt.
-* **Vorlagen je Rolle:** im Adminpanel beim jeweiligen Postfach unter „Mail-Vorlagen“ (Name, An, Cc, Betreff, Text,
-  optional Infotyp). Platzhalter `{{datum}}`, `{{zeit}}`, `{{stabsstelle}}`, `{{absender}}`. Im Postfach über „Vorlage …“.
+* **Vorlage je Stabsstelle:** genau eine Vorlage je Postfach, im Adminpanel beim Postfach unter „Mail-Vorlage der
+  Stabsstelle“ (An, Cc, Betreff, Text, optional Infotyp). Sie wird bei jeder neuen Mail und jeder Antwort
+  **automatisch** eingesetzt (bei Antworten: Text vor dem Zitat, Empfänger und „AW:“-Betreff bleiben).
+  Platzhalter `{{datum}}`, `{{zeit}}`, `{{stabsstelle}}`, `{{absender}}`.
 * **Löschen:** Button „Löschen“ – empfangene Mails werden auch am Mailserver in den Papierkorb verschoben.
   Protokolleinträge bleiben bestehen.
 * **Meldestelle – Versand erst nach Bestätigung:** Option „Versand erst nach Bestätigung durch den LtStb“ beim Postfach
