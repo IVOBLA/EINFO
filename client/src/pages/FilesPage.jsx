@@ -291,7 +291,6 @@ export default function FilesPage() {
                     <FolderIcon mine={f.mine} level={f.level} restricted={f.restricted} />
                     {f.name}
                   </button>
-                  {f.level === "read" && <span className="ml-2 rounded bg-slate-100 px-1.5 text-[11px] text-slate-700">nur Lesen</span>}
                   {f.access && <span className="ml-2 rounded bg-amber-100 px-1.5 text-[11px] text-amber-900" title="Eigene Freigabe dieses Ordners">🔒 {accessSummary(f.access, roleLabel)}</span>}
                 </td>
                 <td className="px-2" /><td className="px-2 text-gray-500">{fmtDate(f.modified)}</td>
