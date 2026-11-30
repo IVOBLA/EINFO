@@ -1770,12 +1770,6 @@ app.post("/api/situation/question/stream", proxyChatbotRequest);
 app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
 app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
 
-app.use("/api/protocol", protocolRouter);
-
-app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
-
-app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
-
 // E-Mail-Postfächer je Stabsstelle (IMAP/SMTP je Postfach, im Adminpanel). Automatische Protokolleinträge für
 // Antworten laufen über die normale Protokoll-API mit einem internen Benutzer (nur 127.0.0.1 + Schlüssel im Speicher).
 import { ImapFlow } from "imapflow";
@@ -1792,6 +1786,9 @@ const mailboxService = createMailboxService({
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
+// Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
+// ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
+// überschreibt einen hier gesetzten Benutzer nicht.
 app.use((req, _res, next) => {
   if (!req.user) {
     const internal = mailboxService.internalUser(req);
@@ -1799,6 +1796,13 @@ app.use((req, _res, next) => {
   }
   next();
 });
+
+app.use("/api/protocol", protocolRouter);
+
+app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
+
+app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
+
 app.use("/api/user", User_createRouter({
   dataDir: DATA_DIR,
   secureCookies: SECURE_COOKIES
@@ -4749,6 +4753,9 @@ const backupService = createBackupService({
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
     try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
+    // Postfächer (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
+    try { await mailboxService.reload(); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
+    try { filesService.invalidate(); } catch (e) { console.warn("[backup] files invalidate:", e?.message); }
     // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
     // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.
     try { await textInputService.loadConfig(); } catch (e) { console.warn("[backup] textInput loadConfig:", e?.message); }

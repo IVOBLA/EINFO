@@ -1,6 +1,8 @@
 // server/services/filesService.js
 //
-// Zentrale Dateiablage: alle angemeldeten Rollen sehen alle Dokumente (Wunsch aus dem Testlauf ESAS v1.4).
+// Zentrale Dateiablage (Wunsch aus dem Testlauf ESAS v1.4).
+//   - Rechte je Ordner: "für alle" (Standard) oder nur für bestimmte Rollen (z. B. nur S2). Unterordner und
+//     Dateien erben die Freigabe des nächsten Ordners darüber, der eine hat. Admin, LtStb, LtStbStv sehen alles.
 //   - Ablage unter <DATA_DIR>/files/ (Teil der automatischen Sicherung), Ordner verschachtelbar
 //   - Zusatzinfos (hochgeladen von / Rolle / Zeit) in <DATA_DIR>/files-meta.json
 //   - Löschen/Umbenennen: wer hochgeladen hat, sowie LtStb, LtStbStv und Admin
@@ -38,6 +40,15 @@ export function cleanRelPath(rel) {
   return out;
 }
 
+/** Rollen-IDs eines Benutzers (role + roles, Strings oder Objekte) */
+export function userRoleIds(user) {
+  const out = new Set();
+  const add = (r) => { const id = typeof r === "string" ? r : r?.id || r?.role; if (id) out.add(String(id)); };
+  add(user?.role);
+  (Array.isArray(user?.roles) ? user.roles : []).forEach(add);
+  return [...out];
+}
+
 export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
   const ROOT = path.join(dataDir, "files");
   const META = path.join(dataDir, "files-meta.json");
@@ -69,6 +80,29 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     return { abs: path.join(ROOT, ...segs), rel: segs.join("/"), name: segs.at(-1), parent: segs.slice(0, -1).join("/") };
   }
 
+  const isManager = (user) => MANAGER_ROLES.some((r) => hasRole(user, r));
+
+  /** Freigabe (Rollenliste) des nächsten Ordners mit Einschränkung; null = für alle */
+  function effectiveAccess(relPath) {
+    const segs = String(relPath || "").split("/").filter(Boolean);
+    for (let i = segs.length; i > 0; i--) {
+      const roles = meta?.[segs.slice(0, i).join("/")]?.access;
+      if (Array.isArray(roles) && roles.length) return { roles, from: segs.slice(0, i).join("/") };
+    }
+    return null;
+  }
+  const canSee = (user, relPath) => {
+    if (isManager(user)) return true;
+    const acc = effectiveAccess(relPath);
+    if (!acc) return true;
+    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
+    return acc.roles.some((r) => mine.has(String(r).toLowerCase()));
+  };
+  const assertSee = (user, relPath) => {
+    if (!canSee(user, relPath)) throw Object.assign(new Error("Kein Zugriff auf diesen Ordner"), { status: 403 });
+  };
+  const cleanRoles = (roles) => (Array.isArray(roles) ? [...new Set(roles.map((r) => String(r).trim()).filter((r) => /^[A-Za-z0-9_-]{1,40}$/.test(r)))] : []);
+
   const canManage = (user, relPath) => {
     if (MANAGER_ROLES.some((r) => hasRole(user, r))) return true;
     const m = meta?.[relPath];
@@ -87,6 +121,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     const { abs, rel: r } = resolveDir(rel);
     await fsp.mkdir(ROOT, { recursive: true });
     await loadMeta();
+    assertSee(user, r);
     let entries = [];
     try { entries = await fsp.readdir(abs, { withFileTypes: true }); }
     catch (e) { if (e.code === "ENOENT") throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 }); throw e; }
@@ -95,9 +130,17 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     for (const e of entries) {
       if (e.name.startsWith(".")) continue;
       const relPath = r ? `${r}/${e.name}` : e.name;
+      if (!canSee(user, relPath)) continue; // eingeschränkte Ordner anderer Stabsstellen gar nicht anzeigen
       const st = await fsp.stat(path.join(abs, e.name)).catch(() => null);
       if (!st) continue;
-      if (e.isDirectory()) folders.push({ name: e.name, modified: st.mtime.toISOString(), canManage: canManage(user, relPath) });
+      if (e.isDirectory()) {
+        const own = meta[relPath]?.access;
+        folders.push({
+          name: e.name, modified: st.mtime.toISOString(), canManage: canManage(user, relPath),
+          access: Array.isArray(own) && own.length ? own : null,            // eigene Freigabe
+          inherited: !(Array.isArray(own) && own.length) ? effectiveAccess(relPath)?.roles || null : null,
+        });
+      }
       else if (e.isFile()) {
         const m = meta[relPath] || {};
         files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", canManage: canManage(user, relPath) });
@@ -105,7 +148,8 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     }
     folders.sort((a, b) => a.name.localeCompare(b.name, "de"));
     files.sort((a, b) => b.modified.localeCompare(a.modified));
-    return { path: r, folders, files };
+    const acc = effectiveAccess(r);
+    return { path: r, folders, files, access: acc?.roles || null, isManager: isManager(user), myRoles: userRoleIds(user) };
   }
 
   /** Datei aus einer temporären Datei übernehmen (Upload, Mail-Anhang) */
@@ -113,6 +157,8 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     return serial(async () => {
       const { abs, rel: r } = resolveDir(rel);
       if (!fs.existsSync(abs)) throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 });
+      await loadMeta();
+      assertSee(user, r);
       const clean = cleanName(originalName) || `datei-${crypto.randomBytes(3).toString("hex")}`;
       const name = await uniqueName(abs, clean);
       const dest = path.join(abs, name);
@@ -134,9 +180,12 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     });
   }
 
-  async function mkdir(rel, name, user) {
+  /** access: null/"all" = wie übergeordneter Ordner (bzw. für alle), sonst Liste von Rollen-IDs */
+  async function mkdir(rel, name, user, access = null) {
     return serial(async () => {
       const { abs, rel: r } = resolveDir(rel);
+      await loadMeta();
+      assertSee(user, r);
       const clean = cleanName(name);
       if (!clean) throw Object.assign(new Error("Ungültiger Ordnername"), { status: 400 });
       const dest = path.join(abs, clean);
@@ -144,7 +193,11 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       await fsp.mkdir(dest, { recursive: true });
       await loadMeta();
       const relPath = r ? `${r}/${clean}` : clean;
-      meta[relPath] = { by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true };
+      const roles = cleanRoles(access);
+      meta[relPath] = {
+        by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
+        ...(roles.length ? { access: roles } : {}),
+      };
       await saveMeta();
       emit("files:changed", { path: r });
       return { path: relPath };
@@ -155,6 +208,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     return serial(async () => {
       const e = resolveEntry(rel);
       await loadMeta();
+      assertSee(user, e.rel);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf löschen"), { status: 403 });
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st) throw Object.assign(new Error("Nicht gefunden"), { status: 404 });
@@ -173,6 +227,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     return serial(async () => {
       const e = resolveEntry(rel);
       await loadMeta();
+      assertSee(user, e.rel);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf umbenennen"), { status: 403 });
       const clean = cleanName(newName);
       if (!clean) throw Object.assign(new Error("Ungültiger Name"), { status: 400 });
@@ -191,12 +246,35 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     });
   }
 
-  function fileFor(rel) {
+  async function fileFor(rel, user) {
     const e = resolveEntry(rel);
+    await loadMeta();
+    assertSee(user, e.rel);
     const st = fs.statSync(e.abs, { throwIfNoEntry: false });
     if (!st?.isFile()) throw Object.assign(new Error("Datei nicht gefunden"), { status: 404 });
     return { abs: e.abs, name: e.name, size: st.size };
   }
 
-  return { list, addFile, mkdir, remove, rename, fileFor, root: ROOT };
+  /** z. B. nach einer Rücksicherung: Zusatzinfos neu von der Platte lesen */
+  const invalidate = () => { meta = null; };
+
+  /** Freigabe eines Ordners ändern (Ersteller, LtStb, LtStbStv, Admin); roles leer = für alle */
+  async function setAccess(rel, roles, user) {
+    return serial(async () => {
+      const e = resolveEntry(rel);
+      await loadMeta();
+      assertSee(user, e.rel);
+      if (!canManage(user, e.rel)) throw Object.assign(new Error("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin"), { status: 403 });
+      const st = await fsp.stat(e.abs).catch(() => null);
+      if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
+      const clean = cleanRoles(roles);
+      meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
+      if (clean.length) meta[e.rel].access = clean; else delete meta[e.rel].access;
+      await saveMeta();
+      emit("files:changed", { path: e.parent });
+      return { path: e.rel, access: clean.length ? clean : null };
+    });
+  }
+
+  return { list, addFile, mkdir, remove, rename, fileFor, setAccess, invalidate, root: ROOT };
 }

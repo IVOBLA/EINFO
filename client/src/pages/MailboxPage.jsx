@@ -1,12 +1,13 @@
 // client/src/pages/MailboxPage.jsx
 //
 // E-Mail-Postfach je Stabsstelle (Route #/postfach). Eigene Rolle; LtStb/LtStbStv sehen alle Postfächer.
-//   - Eingang / Gesendet, Lesen, Antworten, Neue E-Mail, Anhänge herunterladen
+//   - Eingang / Gesendet, Lesen, Antworten, Neue E-Mail (WYSIWYG, Vorlagen je Rolle), Löschen, Anhänge
+//   - Postfach mit "Versand nach Bestätigung" (Meldestelle): Mail wartet, bis der LtStb den Protokolleintrag bestätigt
 //   - "Ins Protokoll" bei empfangenen und gesendeten Mails (Infotyp wählbar)
 //   - Beim Senden: Schalter "Ins Protokoll" -> Eintrag "aus"; Antworten darauf legt der Server
 //     automatisch als Eintrag "ein" an (ZU = Nummer des Sende-Eintrags)
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
+import RichTextEditor from "../components/RichTextEditor.jsx";
 
 const INFOTYPES = [["Information", "Info"], ["Auftrag", "Auftrag"], ["Lagemeldung", "Lage"]];
 
@@ -32,6 +33,27 @@ const fmtDate = (iso) => {
     ? d.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleString("de-AT", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 };
+const escapeHtml = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const textToHtml = (t) => String(t || "").split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("");
+
+/** Platzhalter in Vorlagen: {{datum}} {{zeit}} {{stabsstelle}} {{absender}} */
+function fillTemplate(str, box) {
+  const d = new Date();
+  const map = {
+    datum: d.toLocaleDateString("de-AT"), zeit: d.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }),
+    stabsstelle: box?.displayName || box?.role || "", absender: box?.address || "",
+  };
+  return String(str || "").replace(/\{\{\s*(datum|zeit|stabsstelle|absender)\s*\}\}/gi, (_m, k) => map[k.toLowerCase()]);
+}
+
+/** Empfangenes/gesendetes HTML anzeigen: bereinigt vom Server UND im abgeschotteten Rahmen (keine Skripte) */
+function HtmlView({ html }) {
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank">
+    <style>body{font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;margin:8px;color:#111;word-wrap:break-word}
+    blockquote{border-left:3px solid #ccc;margin:0 0 .6em;padding-left:.8em;color:#555}img{max-width:100%}</style></head><body>${html}</body></html>`;
+  return <iframe title="E-Mail" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} className="h-[60vh] w-full rounded border bg-white" />;
+}
+
 const protoLink = (nr) => `/#/protokoll/edit/${nr}?returnTo=${encodeURIComponent("/postfach")}`;
 
 function InfoTypPicker({ value, onChange, name }) {
@@ -48,16 +70,19 @@ function InfoTypPicker({ value, onChange, name }) {
 }
 
 function ProtocolBadge({ m }) {
+  const pending = m.status === "pending"
+    ? <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900" title={m.sendError || "Wird versendet, sobald der LtStb den Protokolleintrag bestätigt hat"}>⏳ wartet auf Bestätigung LtStb</span>
+    : null;
   if (m.protocolNr) {
-    return (
+    return (<>{pending}
       <a href={protoLink(m.protocolNr)} className="rounded bg-green-100 px-1.5 py-0.5 text-[11px] text-green-800 hover:underline"
         title={m.protocolAuto ? `Automatisch protokolliert (Antwort zu Nr. ${m.protocolZu})` : "Im Protokoll"}>
         Prot. {m.protocolNr}{m.protocolAuto ? " (auto)" : ""}
-      </a>
+      </a></>
     );
   }
-  if (m.protocolError) return <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-800" title={m.protocolError}>Protokoll: Fehler</span>;
-  return null;
+  if (m.protocolError) return <>{pending}<span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-800" title={m.protocolError}>Protokoll: Fehler</span></>;
+  return pending;
 }
 
 /** "Ins Protokoll" für eine Nachricht (mit Rückfrage bei möglicher Doppelerfassung) */
@@ -98,18 +123,35 @@ function Compose({ box, draft, onClose, onSent }) {
   const [to, setTo] = useState(draft.to || "");
   const [cc, setCc] = useState(draft.cc || "");
   const [subject, setSubject] = useState(draft.subject || "");
-  const [text, setText] = useState(draft.text || "");
-  const [logIt, setLogIt] = useState(!!draft.logIt);
+  const [html, setHtml] = useState(draft.html || "");
+  const mustLog = !!box.confirmBeforeSend;
+  const [logIt, setLogIt] = useState(mustLog || !!draft.logIt);
   const [infoTyp, setInfoTyp] = useState(draft.infoTyp || "Information");
+  const [templates, setTemplates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  useEffect(() => {
+    api(`/api/mailbox/${box.role}/templates`).then((d) => setTemplates(d.templates || [])).catch(() => {});
+  }, [box.role]);
+
+  const applyTemplate = (id) => {
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    if (t.to && !draft.replyTo) setTo(fillTemplate(t.to, box));
+    if (t.cc) setCc(fillTemplate(t.cc, box));
+    if (t.subject && !draft.replyTo) setSubject(fillTemplate(t.subject, box));
+    // Vorlagentext vor ein evtl. Zitat der beantworteten Mail setzen
+    setHtml(fillTemplate(t.html, box) + (draft.quoteHtml || ""));
+    if (t.infoTyp) { setInfoTyp(t.infoTyp); setLogIt(true); }
+  };
 
   const send = async () => {
     setBusy(true); setErr("");
     try {
       const r = await api(`/api/mailbox/${box.role}/send`, {
         method: "POST",
-        body: JSON.stringify({ to, cc, subject, text, replyTo: draft.replyTo || null, protocol: logIt ? { infoTyp } : null }),
+        body: JSON.stringify({ to, cc, subject, html, replyTo: draft.replyTo || null, protocol: logIt ? { infoTyp } : null }),
       });
       onSent?.(r);
     } catch (e) { setErr(e.message); }
@@ -118,27 +160,36 @@ function Compose({ box, draft, onClose, onSent }) {
 
   return (
     <div className="grid gap-2 rounded border bg-white p-3 text-sm">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div className="font-semibold">{draft.replyTo ? "Antworten" : "Neue E-Mail"} – von {box.displayName || box.role} &lt;{box.address}&gt;</div>
-        <button type="button" className="text-gray-500 hover:text-gray-800" onClick={onClose} title="Schließen">✕</button>
+        <div className="flex items-center gap-2">
+          {templates.length > 0 && (
+            <select className="rounded border px-2 py-1" defaultValue="" onChange={(e) => { applyTemplate(e.target.value); e.target.value = ""; }} title="Vorlage einfügen">
+              <option value="">Vorlage …</option>
+              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
+          <button type="button" className="text-gray-500 hover:text-gray-800" onClick={onClose} title="Schließen">✕</button>
+        </div>
       </div>
       <label className="grid gap-1">An <input className="rounded border px-2 py-1" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@beispiel.at, Leitstelle <lst@…>" /></label>
       <label className="grid gap-1">Cc <input className="rounded border px-2 py-1" value={cc} onChange={(e) => setCc(e.target.value)} /></label>
       <label className="grid gap-1">Betreff <input className="rounded border px-2 py-1" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
-      <div className="grid gap-1 pt-6">
-        <span className="-mt-6">Text</span>
-        <ThesaurusTextarea speech className="min-h-[220px] w-full rounded border px-2 py-2 text-[15px] leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} />
-      </div>
+      <RichTextEditor value={html} onChange={setHtml} placeholder="Text der E-Mail" />
       <div className="flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-2 py-1.5">
         <label className="inline-flex items-center gap-2 font-medium">
-          <input type="checkbox" checked={logIt} onChange={(e) => setLogIt(e.target.checked)} />
+          <input type="checkbox" checked={logIt} disabled={mustLog} onChange={(e) => setLogIt(e.target.checked)} />
           Ins Protokoll (Ausgang)
         </label>
         {logIt && <InfoTypPicker value={infoTyp} onChange={setInfoTyp} name="compose-infotyp" />}
-        {logIt && <span className="text-xs text-gray-600">Antworten auf diese Mail werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
+        {mustLog
+          ? <span className="text-xs text-amber-900">Dieses Postfach versendet erst, wenn der LtStb den Protokolleintrag bestätigt hat.</span>
+          : logIt && <span className="text-xs text-gray-600">Antworten auf diese Mail werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || !to.trim()} onClick={send}>{busy ? "Sende …" : "Senden"}</button>
+        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || !to.trim()} onClick={send}>
+          {busy ? "Sende …" : mustLog ? "Zur Bestätigung eintragen" : "Senden"}
+        </button>
         {err && <span className="text-red-700">{err}</span>}
       </div>
     </div>
@@ -216,14 +267,30 @@ export default function MailboxPage() {
     finally { setLoading(false); }
   };
 
+  const remove = async (m) => {
+    const pending = m.status === "pending";
+    const q = pending
+      ? "Diese Mail wurde noch nicht versendet (wartet auf Bestätigung). Zurückziehen und löschen?\nDer Protokolleintrag bleibt bestehen."
+      : `Nachricht „${m.subject || "(kein Betreff)"}“ löschen?${m.folder === "inbox" ? "\nSie wird auch am Mailserver in den Papierkorb verschoben." : ""}`;
+    if (!window.confirm(q)) return;
+    setErr(""); setMsg("");
+    try {
+      const r = await api(`/api/mailbox/${role}/messages/${m.id}`, { method: "DELETE" });
+      setSel(null);
+      setMsg(r.server === false ? "Lokal gelöscht (am Mailserver nicht möglich)." : "Gelöscht.");
+      loadList();
+    } catch (e) { setErr(e.message); }
+  };
+
   const reply = (m) => {
-    const quote = (m.text || "").split("\n").map((l) => `> ${l}`).join("\n");
+    const body = m.html || textToHtml(m.text);
     setSel(null);
     setCompose({
       replyTo: m.id,
       to: m.folder === "sent" ? (m.to || []).map(fmtAddr).join(", ") : fmtAddr(m.from),
       subject: /^(aw|re):/i.test(m.subject || "") ? m.subject : `AW: ${m.subject || ""}`,
-      text: `\n\n--- ${fmtDate(m.date)}, ${fmtAddr(m.from)} schrieb:\n${quote}`,
+      quoteHtml: `<p></p><p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
+      html: `<p></p><p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
       // Antwort auf protokollierte Mail: standardmäßig wieder ins Protokoll, verknüpft (ZU)
       logIt: !!m.protocolNr, infoTyp: m.protocolInfoTyp || "Information", zu: m.protocolNr || "",
     });
@@ -261,6 +328,9 @@ export default function MailboxPage() {
           <button type="button" className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50" disabled={!box?.canSend} onClick={() => { setSel(null); setCompose({}); }}>Neue E-Mail</button>
         </div>
       </header>
+      {box && !box.canSend && box.sendBlocker && (
+        <div className="rounded bg-amber-50 px-2 py-1 text-sm text-amber-900">Senden nicht möglich: {box.sendBlocker} (Adminpanel → E-Mail-Postfächer)</div>
+      )}
       {box && (box.lastError || msg || err) && (
         <div className={`rounded px-2 py-1 text-sm ${box.lastError || err ? "bg-red-50 text-red-800" : "bg-green-50 text-green-800"}`}>
           {err || (box.lastError ? `Letzter Abruf fehlgeschlagen: ${box.lastError}` : msg)}
@@ -295,6 +365,7 @@ export default function MailboxPage() {
               onSent={(r) => {
                 setCompose(null);
                 const p = r.protocol;
+                if (r.pending) { setMsg(`Als Protokoll Nr. ${p?.nr} eingetragen – die Mail wird versendet, sobald der LtStb bestätigt hat.`); loadList(); return; }
                 setMsg(p ? (p.ok === false ? "" : `Gesendet und als Protokoll Nr. ${p.nr} eingetragen.`) : "Gesendet.");
                 if (p && p.ok === false) setErr(`Gesendet, aber Protokolleintrag fehlgeschlagen (${p.error}) – im Ordner „Gesendet“ mit „Ins Protokoll“ nachholen.`);
                 loadList();
@@ -310,10 +381,15 @@ export default function MailboxPage() {
                 <div><span className="text-gray-500">Datum:</span> {sel.date ? new Date(sel.date).toLocaleString("de-AT") : ""}{sel.sentBy ? ` · gesendet von ${sel.sentBy}` : ""}</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {box?.canSend && <button type="button" className="rounded border px-3 py-1" onClick={() => reply(sel)}>Antworten</button>}
+                {box?.canSend && sel.status !== "pending" && <button type="button" className="rounded border px-3 py-1" onClick={() => reply(sel)}>Antworten</button>}
+                <button type="button" className="rounded border border-red-300 px-3 py-1 text-red-700 hover:bg-red-50" onClick={() => remove(sel)}>
+                  {sel.status === "pending" ? "Zurückziehen" : "Löschen"}
+                </button>
                 <LogToProtocol role={role} m={sel} onDone={async (nr) => { setMsg(`Als Protokoll Nr. ${nr} eingetragen.`); await loadList(); setSel((s) => ({ ...s, protocolNr: nr })); }} />
                 <ProtocolBadge m={sel} />
                 {sel.protocolError && <span className="text-xs text-red-700">{sel.protocolError}</span>}
+                {sel.sendError && <span className="text-xs text-red-700">Versand: {sel.sendError}</span>}
+                {sel.confirmedBy && <span className="text-xs text-gray-600">bestätigt von {sel.confirmedBy}</span>}
               </div>
               {sel.attachments?.length > 0 && (
                 <div className="flex flex-wrap gap-2">
@@ -333,7 +409,9 @@ export default function MailboxPage() {
                   ))}
                 </div>
               )}
-              <pre className="whitespace-pre-wrap break-words rounded border bg-gray-50 p-2 font-sans text-[14px] leading-relaxed">{sel.text || "(kein Text)"}</pre>
+              {sel.html
+                ? <HtmlView html={sel.html} />
+                : <pre className="whitespace-pre-wrap break-words rounded border bg-gray-50 p-2 font-sans text-[14px] leading-relaxed">{sel.text || "(kein Text)"}</pre>}
             </article>
           )}
           {!compose && !sel && <div className="rounded border border-dashed bg-white/60 p-6 text-center text-sm text-gray-500">Nachricht auswählen oder „Neue E-Mail“.</div>}

@@ -30,7 +30,7 @@ const sendError = (res, e, fallback = "Fehler") => {
 
 export function createMailboxRoutes({ service, files = null }) {
   const router = express.Router();
-  router.use(express.json({ limit: "1mb" }));
+  router.use(express.json({ limit: "5mb" })); // HTML-Mails mit eingebetteten Bildern
 
   router.get("/", (req, res) => {
     const cfg = service.getConfig();
@@ -43,6 +43,8 @@ export function createMailboxRoutes({ service, files = null }) {
         displayName: cfg.mailboxes[id].displayName,
         own: User_hasRole(req.user, id),
         canSend: !!st[id]?.smtpReady,
+        sendBlocker: st[id]?.sendBlocker || null,       // Grund, warum nicht gesendet werden kann
+        confirmBeforeSend: !!st[id]?.confirmBeforeSend, // Meldestelle: Versand nach LtStb-Bestätigung
         canReceive: !!st[id]?.imapReady,
         lastPollAt: st[id]?.lastPollAt || null,
         lastError: st[id]?.lastError || null,
@@ -94,11 +96,21 @@ export function createMailboxRoutes({ service, files = null }) {
     } catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
   });
 
+  router.get("/:role/templates", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, templates: service.templates(req.params.role) });
+  });
+
+  router.delete("/:role/messages/:id", async (req, res) => {
+    try { res.json(await service.remove(req.params.role, req.params.id)); }
+    catch (e) { sendError(res, e, "Löschen fehlgeschlagen"); }
+  });
+
   router.post("/:role/send", async (req, res) => {
     try {
-      const { to, cc, subject, text, replyTo, protocol } = req.body || {};
+      const { to, cc, subject, text, html, replyTo, protocol } = req.body || {};
       const r = await service.send(req.params.role, {
-        to, cc, subject, text, replyTo,
+        to, cc, subject, text, html, replyTo,
         protocol: protocol ? { infoTyp: protocol.infoTyp } : null,
       }, { cookie: req.headers.cookie, user: req.user });
       res.json({ ok: true, ...r });

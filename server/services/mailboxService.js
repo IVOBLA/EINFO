@@ -18,6 +18,8 @@
 
 import crypto from "crypto";
 import fs from "fs";
+import sanitizeHtml from "sanitize-html";
+import { convert as htmlToText } from "html-to-text";
 import fsp from "fs/promises";
 import path from "path";
 
@@ -25,6 +27,7 @@ export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 const MAX_MESSAGES = 2000;            // je Postfach (Eingang + Gesendet), ältere werden lokal entfernt
 const INITIAL_IMPORT = 30;            // beim ersten Abruf: die letzten N Nachrichten übernehmen
 const MAX_INFO_CHARS = 8000;          // Text im Protokolleintrag
+const MAX_FETCH_BYTES = 25 * 1024 * 1024; // größere Mails nicht vollständig laden (Speicher) – nur Kopfdaten
 const INFOTYPES = new Set(["Information", "Auftrag", "Lagemeldung"]);
 export const INTERNAL_HEADER = "x-einfo-internal-mail";
 const INTERNAL_ROLE_HEADER = "x-einfo-internal-role";
@@ -32,6 +35,32 @@ const INTERNAL_ROLE_HEADER = "x-einfo-internal-role";
 const str = (v, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const int = (v, min, max, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt; };
 const bool = (v, dflt) => (typeof v === "boolean" ? v : dflt);
+
+// ------------------------------------------------------------------ HTML --
+// Mails werden als HTML geschrieben (Editor) und empfangen. Angezeigt und versendet wird nur bereinigtes HTML:
+// keine Skripte, Formulare, Ereignis-Attribute, externen Bilder (Tracking) oder eingebetteten Inhalte.
+const HTML_OPTIONS = {
+  allowedTags: ["p", "br", "div", "span", "b", "strong", "i", "em", "u", "s", "strike", "sub", "sup", "blockquote",
+    "ul", "ol", "li", "h1", "h2", "h3", "h4", "a", "hr", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "font", "img"],
+  allowedAttributes: {
+    a: ["href", "title"], td: ["colspan", "rowspan", "align"], th: ["colspan", "rowspan", "align"],
+    font: ["color"], img: ["src", "alt", "width", "height"], "*": ["style"],
+  },
+  allowedStyles: { "*": {
+    color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i], "text-align": [/^(left|right|center|justify)$/],
+    "font-weight": [/^(bold|normal|\d{3})$/], "font-style": [/^(italic|normal)$/], "text-decoration": [/^[a-z -]+$/],
+  } },
+  allowedSchemes: ["http", "https", "mailto", "tel"],
+  allowedSchemesByTag: { img: ["data"] },          // nur eingebettete Bilder, keine externen (Tracking)
+  transformTags: { a: (tagName, attribs) => ({ tagName, attribs: { ...attribs, target: "_blank", rel: "noopener noreferrer" } }) },
+};
+export function cleanHtml(html) {
+  const out = sanitizeHtml(String(html || ""), { ...HTML_OPTIONS, allowedAttributes: { ...HTML_OPTIONS.allowedAttributes, a: ["href", "title", "target", "rel"] } });
+  return out.slice(0, 500_000);
+}
+export function htmlAsText(html) {
+  return htmlToText(String(html || ""), { wordwrap: false, selectors: [{ selector: "a", options: { hideLinkHrefIfSameAsText: true } }, { selector: "img", format: "skip" }] }).trim();
+}
 
 // ------------------------------------------------------------------ Konfiguration --
 export const DEFAULT_MAILBOX_CONFIG = Object.freeze({ version: 1, pollSeconds: 60, mailboxes: {} });
@@ -66,12 +95,28 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
     const roleId = String(rawId).trim();
     if (!ROLE_KEY_RE.test(roleId) || !mb || typeof mb !== "object") continue;
     const old = prevBoxes[roleId] || {};
+    const templates = [];
+    for (const t of Array.isArray(mb.templates) ? mb.templates.slice(0, 50) : []) {
+      if (!t || typeof t !== "object") continue;
+      const name = str(t.name, 80);
+      if (!name) continue;
+      templates.push({
+        id: /^[A-Za-z0-9_-]{4,40}$/.test(t.id || "") ? t.id : crypto.randomBytes(6).toString("hex"),
+        name, subject: str(t.subject, 500), to: str(t.to, 500), cc: str(t.cc, 500),
+        html: cleanHtml(String(t.html || "").slice(0, 100_000)),
+        infoTyp: INFOTYPES.has(t.infoTyp) ? t.infoTyp : "", // leer = keine Vorgabe
+      });
+    }
     mailboxes[roleId] = {
       enabled: mb.enabled !== false,
       address: str(mb.address, 200),
       displayName: str(mb.displayName, 120),
+      // Versand erst nach Bestätigung durch LtStb (gedacht für die Meldestelle): Mail wird mit dem
+      // Protokolleintrag "aus" angelegt und erst verschickt, wenn der Eintrag bestätigt ist
+      confirmBeforeSend: mb.confirmBeforeSend === true,
       imap: sanitizeServer(mb.imap, "imap", old.imap),
       smtp: sanitizeServer(mb.smtp, "smtp", old.smtp),
+      templates,
     };
   }
   return { version: 1, pollSeconds: int(src.pollSeconds, 20, 3600, DEFAULT_MAILBOX_CONFIG.pollSeconds), mailboxes };
@@ -91,7 +136,17 @@ export function publicMailboxConfig(cfg) {
 }
 
 const imapReady = (mb) => !!(mb?.enabled && mb.imap?.host && mb.imap?.user && mb.imap?.pass);
-const smtpReady = (mb) => !!(mb?.enabled && mb.smtp?.host && mb.address);
+// Rückfälle: SMTP-Server leer = IMAP-Server; Absender leer = IMAP-Benutzer, wenn er eine Adresse ist
+const fromAddress = (mb) => mb?.address || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mb?.imap?.user || "") ? mb.imap.user : "");
+const smtpHost = (mb) => mb?.smtp?.host || mb?.imap?.host || "";
+function sendBlocker(mb) {
+  if (!mb?.enabled) return "Postfach ist deaktiviert";
+  if (!smtpHost(mb)) return "Kein SMTP-Server eingetragen (Adminpanel → E-Mail-Postfächer)";
+  if (!fromAddress(mb)) return "Keine Absender-Adresse eingetragen (Adminpanel → E-Mail-Postfächer)";
+  if (!(mb.smtp?.user || mb.imap?.user)) return "Kein Benutzer für den Versand eingetragen";
+  return null;
+}
+const smtpReady = (mb) => !sendBlocker(mb);
 
 // ------------------------------------------------------------------ Hilfen --
 function addrList(v) {
@@ -227,7 +282,10 @@ export function createMailboxService({
       }
     }
     const entry = { id, ...meta, attachments: files, seen: meta.folder === "sent" };
-    await writeJsonAtomic(msgFile(roleId, id), { text: body.text || "", html: body.html ? String(body.html).slice(0, 500_000) : "" });
+    await writeJsonAtomic(msgFile(roleId, id), {
+      text: body.text || "", html: body.html ? String(body.html).slice(0, 500_000) : "",
+      ...(body.out ? { out: body.out } : {}), // Versanddaten (nur wartende Mails der Meldestelle)
+    });
     idx.messages.push(entry);
     return entry;
   }
@@ -321,16 +379,33 @@ export function createMailboxService({
           }
           if (uidNext > idx.lastUid + 1) {
             const known = new Set(idx.messages.filter((m) => m.folder === "inbox").map((m) => m.messageId).filter(Boolean));
-            for await (const raw of client.fetch(`${idx.lastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
-              if (!raw?.uid || raw.uid <= idx.lastUid) continue; // "n:*" liefert sonst die letzte Nachricht erneut
-              idx.lastUid = raw.uid;
+            // 1) nur UID, Größe und Kopf (klein) – große Mails werden NICHT vollständig geladen (Codex-Review #830)
+            const pending = [];
+            for await (const h of client.fetch(`${idx.lastUid + 1}:*`, { uid: true, size: true, envelope: true }, { uid: true })) {
+              if (h?.uid && h.uid > idx.lastUid) pending.push(h); // "n:*" liefert sonst die letzte Nachricht erneut
+            }
+            pending.sort((a, b) => a.uid - b.uid);
+            for (const h of pending) {
+              idx.lastUid = h.uid;
               let p;
-              try { p = await parseMail(raw.source); } catch (e) { logger.warn?.(`[mailbox] ${roleId}: Nachricht ${raw.uid} unlesbar: ${e.message}`); continue; }
-              const messageId = normId(p.messageId) || `uid-${idx.uidValidity}-${raw.uid}@local`;
-              if (known.has(messageId)) continue;
+              if ((h.size || 0) > MAX_FETCH_BYTES) {
+                const env = h.envelope || {};
+                p = {
+                  messageId: env.messageId, inReplyTo: env.inReplyTo, references: null,
+                  from: { value: env.from || [] }, to: { value: env.to || [] }, cc: { value: env.cc || [] },
+                  subject: env.subject, date: env.date,
+                  text: `[Nachricht zu groß für EINFO (${Math.round(h.size / 1048576)} MB) – bitte im Mailprogramm öffnen.]`,
+                  attachments: [],
+                };
+              } else {
+                const raw = await client.fetchOne(String(h.uid), { uid: true, source: true }, { uid: true });
+                try { p = await parseMail(raw?.source); } catch (e) { logger.warn?.(`[mailbox] ${roleId}: Nachricht ${h.uid} unlesbar: ${e.message}`); await writeJsonAtomic(indexFile(roleId), idx); continue; }
+              }
+              const messageId = normId(p.messageId) || `uid-${idx.uidValidity}-${h.uid}@local`;
+              if (known.has(messageId)) { await writeJsonAtomic(indexFile(roleId), idx); continue; }
               known.add(messageId);
               const meta = {
-                folder: "inbox", uid: raw.uid, messageId,
+                folder: "inbox", uid: h.uid, uidValidity: idx.uidValidity, messageId,
                 inReplyTo: normId(p.inReplyTo) || null, references: splitRefs(p.references),
                 from: addrList(p.from)[0] || { name: "", address: "" }, to: addrList(p.to), cc: addrList(p.cc),
                 subject: str(p.subject, 500), date: (p.date instanceof Date && !Number.isNaN(p.date.getTime()) ? p.date : new Date()).toISOString(),
@@ -339,6 +414,8 @@ export function createMailboxService({
               const entry = await storeMessage(roleId, idx, meta, { text: p.text || "", html: p.html || "" }, p.attachments || []);
               await autoProtocolReply(roleId, idx, entry, p.text || "");
               added += 1;
+              // nach jeder Nachricht sichern: ein Absturz führt nicht zu endlosem Neuladen derselben Mail
+              await writeJsonAtomic(indexFile(roleId), idx);
             }
           }
           await prune(roleId, idx);
@@ -371,12 +448,18 @@ export function createMailboxService({
     timer = setInterval(() => { pollAll().catch(() => {}); }, config.pollSeconds * 1000);
     timer.unref?.();
   }
+  let confirmTimer = null;
   async function start() {
     await loadConfig();
     restartTimer();
     setTimeout(() => { pollAll().catch(() => {}); }, 5000).unref?.();
+    // wartende Mails (Meldestelle) versenden, sobald der LtStb bestätigt hat
+    confirmTimer = setInterval(() => { deliverConfirmed().catch(() => {}); }, 15_000);
+    confirmTimer.unref?.();
   }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function stop() { if (timer) clearInterval(timer); timer = null; if (confirmTimer) clearInterval(confirmTimer); confirmTimer = null; }
+  /** z. B. nach einer Rücksicherung: Konfiguration neu einlesen, Abruf neu planen */
+  async function reload() { await loadConfig(); restartTimer(); }
 
   // ---- Lesen ----------------------------------------------------------------------
   async function list(roleId, { folder = "inbox", limit = 200 } = {}) {
@@ -395,7 +478,8 @@ export function createMailboxService({
       if (!m) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
       if (markSeen && !m.seen) { m.seen = true; await writeJsonAtomic(indexFile(roleId), idx); }
       const body = await readJson(msgFile(roleId, id), { text: "", html: "" });
-      return { ...m, text: body.text, hasHtml: !!body.html };
+      // HTML nur bereinigt ausliefern (Anzeige im abgeschotteten Rahmen ohne Skripte)
+      return { ...m, text: body.text, html: body.html ? cleanHtml(body.html) : "" };
     });
   }
   async function attachment(roleId, id, n) {
@@ -426,19 +510,54 @@ export function createMailboxService({
     }
   }
 
-  /**
-   * Senden. protocol = { infoTyp } -> danach Protokolleintrag "aus" (im Namen des Benutzers, cookie).
-   * replyTo = lokale ID der beantworteten Nachricht (In-Reply-To/References; ZU = deren Protokollnummer).
-   */
-  async function send(roleId, { to, cc, subject, text, replyTo, protocol }, { cookie, user } = {}) {
+  /** SMTP-Konto des Postfachs (mit Rückfällen auf die IMAP-Daten) */
+  const smtpConfig = (mb) => ({
+    host: smtpHost(mb), port: mb.smtp.port, secure: mb.smtp.secure, starttls: mb.smtp.starttls,
+    // SMTP-Benutzer leer -> Zugangsdaten des IMAP-Kontos (bei den meisten Anbietern dasselbe Konto)
+    user: mb.smtp.user || mb.imap.user, pass: mb.smtp.user ? mb.smtp.pass : mb.imap.pass,
+    rejectUnauthorized: mb.smtp.rejectUnauthorized,
+    from: { name: mb.displayName || "", address: fromAddress(mb) },
+  });
+
+  /** Tatsächlicher SMTP-Versand einer gespeicherten (ausgehenden) Nachricht */
+  async function deliver(roleId, entry, out) {
     const mb = config.mailboxes[roleId];
-    if (!smtpReady(mb)) throw Object.assign(new Error("Postfach ist zum Senden nicht eingerichtet"), { status: 409 });
+    const blocker = sendBlocker(mb);
+    if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
+    const result = await sendMail({
+      config: smtpConfig(mb),
+      to: out.to, cc: out.cc, subject: out.subject, text: out.text, html: out.html || "", headers: out.headers || {},
+    });
+    entry.messageId = normId(result.messageId);
+    entry.status = "sent";
+    entry.date = new Date().toISOString();
+    entry.sendError = null;
+    if (result.raw && imapReady(mb)) appendToSent(mb, result.raw).catch(() => {});
+    return entry;
+  }
+
+  /**
+   * Senden (HTML aus dem Editor; Text wird daraus erzeugt).
+   *   protocol = { infoTyp } -> Protokolleintrag "aus" (im Namen des Benutzers, cookie)
+   *   replyTo  = lokale ID der beantworteten Nachricht (In-Reply-To/References; ZU = deren Protokollnummer)
+   * Postfach mit "Versand erst nach Bestätigung" (Meldestelle): "Ins Protokoll" ist Pflicht, die Mail wartet
+   * (status "pending"), bis der LtStb den Protokolleintrag bestätigt hat – dann versendet sie der Server.
+   */
+  async function send(roleId, { to, cc, subject, text, html, replyTo, protocol }, { cookie, user } = {}) {
+    const mb = config.mailboxes[roleId];
+    const blocker = sendBlocker(mb);
+    if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
     const toList = parseRecipients(to);
     const ccList = parseRecipients(cc);
     if (!toList.length) throw Object.assign(new Error("Bitte mindestens einen gültigen Empfänger angeben"), { status: 400 });
     const subj = str(subject, 500);
-    const body = String(text || "").slice(0, 200_000);
+    const bodyHtml = html ? cleanHtml(html) : "";
+    const body = bodyHtml ? htmlAsText(bodyHtml) : String(text || "").slice(0, 200_000);
     if (!subj && !body.trim()) throw Object.assign(new Error("Betreff oder Text fehlt"), { status: 400 });
+    const needsConfirm = mb.confirmBeforeSend === true;
+    if (needsConfirm && !protocol) {
+      throw Object.assign(new Error("Für dieses Postfach ist „Ins Protokoll“ Pflicht – versendet wird nach Bestätigung durch den LtStb."), { status: 400 });
+    }
 
     let orig = null;
     if (replyTo) orig = (await readIndex(roleId)).messages.find((m) => m.id === replyTo) || null;
@@ -448,44 +567,126 @@ export function createMailboxService({
       headers["In-Reply-To"] = `<${orig.messageId}>`;
       headers.References = refs.map((r) => `<${r}>`).join(" ");
     }
+    const out = { to: toList, cc: ccList, subject: subj, text: body, html: bodyHtml, headers };
 
-    const result = await sendMail({
-      config: {
-        host: mb.smtp.host, port: mb.smtp.port, secure: mb.smtp.secure, starttls: mb.smtp.starttls,
-        // SMTP-Benutzer leer -> Zugangsdaten des IMAP-Kontos (bei den meisten Anbietern dasselbe Konto)
-        user: mb.smtp.user || mb.imap.user, pass: mb.smtp.user ? mb.smtp.pass : mb.imap.pass,
-        rejectUnauthorized: mb.smtp.rejectUnauthorized,
-        from: { name: mb.displayName || "", address: mb.address },
-      },
-      to: toList, cc: ccList, subject: subj, text: body, headers,
-    });
-
+    // 1) Nachricht anlegen (bei Bestätigungspflicht noch NICHT versenden)
     const entry = await withLock(roleId, async () => {
       const idx = await readIndex(roleId);
       const e = await storeMessage(roleId, idx, {
-        folder: "sent", messageId: normId(result.messageId), inReplyTo: orig?.messageId || null,
+        folder: "sent", status: needsConfirm ? "pending" : "sending", messageId: null,
+        inReplyTo: orig?.messageId || null,
         references: orig ? [...(orig.references || []), orig.messageId] : [],
-        from: { name: mb.displayName || "", address: mb.address }, to: toList, cc: ccList,
+        from: { name: mb.displayName || "", address: fromAddress(mb) }, to: toList, cc: ccList,
         subject: subj, date: new Date().toISOString(), snippet: str(body.replace(/\s+/g, " "), 160),
         sentBy: user?.displayName || user?.username || "",
-      }, { text: body });
+      }, { text: body, html: bodyHtml, out });
+      if (!needsConfirm) {
+        try { await deliver(roleId, e, out); }
+        catch (err) {
+          // nicht versendet -> Eintrag wieder entfernen, Fehler melden
+          idx.messages = idx.messages.filter((m) => m.id !== e.id);
+          await fsp.rm(msgFile(roleId, e.id), { force: true }).catch(() => {});
+          throw err;
+        }
+      }
       await prune(roleId, idx);
       await writeJsonAtomic(indexFile(roleId), idx);
       return e;
     });
-    if (result.raw && imapReady(mb)) appendToSent(mb, result.raw).catch(() => {});
     emit("mailbox:changed", { role: roleId });
 
+    // 2) Protokoll
     let protocolResult = null;
     if (protocol) {
       try {
         protocolResult = await logToProtocol(roleId, entry.id, { infoTyp: protocol.infoTyp, zu: orig?.protocolNr || "" }, { cookie });
       } catch (e) {
-        // Mail ist versendet – Protokoll kann im Ordner "Gesendet" nachgeholt werden
         protocolResult = { ok: false, error: e.message, status: e.status, data: e.data };
+        if (needsConfirm) {
+          // ohne Protokolleintrag keine Bestätigung möglich -> wartende Mail wieder entfernen
+          await remove(roleId, entry.id).catch(() => {});
+          throw Object.assign(new Error(`Protokolleintrag fehlgeschlagen – Mail NICHT versendet: ${e.message}`), { status: e.status || 500, data: e.data });
+        }
       }
     }
-    return { message: entry, protocol: protocolResult };
+    return { message: entry, protocol: protocolResult, pending: needsConfirm };
+  }
+
+  // ---- Versand nach Bestätigung (Meldestelle) -------------------------------------------------
+  const PROTOCOL_FILE = path.join(dataDir, "protocol.json");
+  let protoCache = { mtimeMs: 0, byNr: new Map() };
+  async function protocolEntry(nr) {
+    const st = await fsp.stat(PROTOCOL_FILE).catch(() => null);
+    if (!st) return null;
+    if (st.mtimeMs !== protoCache.mtimeMs) {
+      const arr = await readJson(PROTOCOL_FILE, []);
+      protoCache = { mtimeMs: st.mtimeMs, byNr: new Map((Array.isArray(arr) ? arr : []).map((e) => [String(e?.nr), e])) };
+    }
+    return protoCache.byNr.get(String(nr)) || null;
+  }
+  const isConfirmed = (e) => !!(e?.otherRecipientConfirmation?.confirmed || e?.msManualLtStbConfirmation?.confirmed);
+
+  /** Wartende Mails versenden, sobald ihr Protokolleintrag bestätigt ist (läuft alle 15 s) */
+  async function deliverConfirmed() {
+    for (const roleId of mailboxIds()) {
+      await withLock(roleId, async () => {
+        const idx = await readIndex(roleId);
+        let changed = false;
+        for (const m of idx.messages) {
+          if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
+          const pe = await protocolEntry(m.protocolNr);
+          if (!isConfirmed(pe)) continue;
+          const body = await readJson(msgFile(roleId, m.id), {});
+          if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
+          try {
+            await deliver(roleId, m, body.out);
+            m.confirmedBy = pe?.otherRecipientConfirmation?.by || pe?.msManualLtStbConfirmation?.by || "";
+          } catch (e) {
+            m.sendError = e.message;   // bleibt "pending", nächster Versuch beim nächsten Durchlauf
+          }
+          changed = true;
+        }
+        if (changed) { await writeJsonAtomic(indexFile(roleId), idx); emit("mailbox:changed", { role: roleId }); }
+      }).catch((e) => logger.warn?.(`[mailbox] ${roleId}: Versand nach Bestätigung: ${e.message}`));
+    }
+  }
+
+  // ---- Löschen ------------------------------------------------------------------------------
+  /** Nachricht löschen: lokal; Eingang zusätzlich am Mailserver (in den Papierkorb, sonst endgültig) */
+  async function remove(roleId, id) {
+    const mb = config.mailboxes[roleId];
+    const m = await withLock(roleId, async () => {
+      const idx = await readIndex(roleId);
+      const found = idx.messages.find((x) => x.id === id);
+      if (!found) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
+      idx.messages = idx.messages.filter((x) => x.id !== id);
+      await writeJsonAtomic(indexFile(roleId), idx);
+      await fsp.rm(msgFile(roleId, id), { force: true }).catch(() => {});
+      await fsp.rm(attDir(roleId, id), { recursive: true, force: true }).catch(() => {});
+      return { ...found, idxValidity: idx.uidValidity };
+    });
+    let server = null;
+    if (m.folder === "inbox" && m.uid && imapReady(mb) && String(m.uidValidity || m.idxValidity) === String(m.idxValidity)) {
+      const client = imapClient(mb);
+      try {
+        await client.connect();
+        const lock = await client.getMailboxLock(mb.imap.mailbox || "INBOX");
+        try {
+          const boxes = await client.list().catch(() => []);
+          const trash = boxes.find((b) => b.specialUse === "\\Trash")?.path
+            || boxes.find((b) => /^(trash|papierkorb|deleted)/i.test(b.name || ""))?.path;
+          if (trash && trash !== (mb.imap.mailbox || "INBOX")) { await client.messageMove(String(m.uid), trash, { uid: true }); server = "Papierkorb"; }
+          else { await client.messageDelete(String(m.uid), { uid: true }); server = "gelöscht"; }
+        } finally { lock.release(); }
+      } catch (e) {
+        server = `nicht möglich: ${e.message}`;
+        logger.warn?.(`[mailbox] ${roleId}: Löschen am Mailserver: ${e.message}`);
+      } finally {
+        try { await client.logout(); } catch { /* weg */ }
+      }
+    }
+    emit("mailbox:changed", { role: roleId });
+    return { ok: true, server };
   }
 
   // ---- Ins Protokoll (Knopf) ----------------------------------------------------------
@@ -534,7 +735,7 @@ export function createMailboxService({
   function getStatus() {
     const out = {};
     for (const [id, mb] of Object.entries(config.mailboxes)) {
-      out[id] = { enabled: mb.enabled, imapReady: imapReady(mb), smtpReady: smtpReady(mb), ...(status[id] || {}) };
+      out[id] = { enabled: mb.enabled, imapReady: imapReady(mb), smtpReady: smtpReady(mb), sendBlocker: sendBlocker(mb), confirmBeforeSend: mb.confirmBeforeSend === true, ...(status[id] || {}) };
     }
     return out;
   }
@@ -554,6 +755,8 @@ export function createMailboxService({
   return {
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
     list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, clearProtocolLinks,
-    mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]),
+    remove, deliverConfirmed,
+    templates: (id) => (config.mailboxes[id]?.templates || []),
+    mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]), reload,
   };
 }

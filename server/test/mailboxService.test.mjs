@@ -21,23 +21,29 @@ const raw = ({ id, from = "Leitstelle <lst@feuerwehr.at>", to = "s2@stab.at", su
 
 /** Fake-IMAP-Server: Nachrichten je UID, uidValidity fest */
 function fakeImap() {
-  const server = { uidValidity: 7, messages: [], appended: [], connects: 0 };
+  const server = { uidValidity: 7, messages: [], appended: [], moved: [], deleted: [], connects: 0, fullFetches: 0 };
   const factory = () => ({
     mailbox: null,
     async connect() { server.connects++; },
     async getMailboxLock() { this.mailbox = { uidValidity: server.uidValidity, uidNext: (server.messages.at(-1)?.uid || 0) + 1 }; return { release() {} }; },
-    async *fetch(range) {
+    async *fetch(range, query) {
       const from = Number(range.split(":")[0]);
       const list = server.messages.filter((m) => m.uid >= from);
       // IMAP liefert bei "n:*" mindestens die letzte Nachricht, auch wenn deren UID < n
-      for (const m of (list.length ? list : server.messages.slice(-1))) yield { uid: m.uid, source: m.source };
+      for (const m of (list.length ? list : server.messages.slice(-1))) {
+        if (query?.source) server.fullFetches++;
+        yield { uid: m.uid, size: m.size ?? m.source.length, envelope: m.envelope, ...(query?.source ? { source: m.source } : {}) };
+      }
     },
-    async list() { return [{ path: "INBOX.Sent", name: "Sent", specialUse: "\\Sent" }]; },
+    async fetchOne(uid) { server.fullFetches++; const m = server.messages.find((x) => String(x.uid) === String(uid)); return m && { uid: m.uid, source: m.source }; },
+    async messageMove(uid, folder) { server.moved.push({ uid: Number(uid), folder }); },
+    async messageDelete(uid) { server.deleted.push(Number(uid)); },
+    async list() { return [{ path: "INBOX.Sent", name: "Sent", specialUse: "\\Sent" }, { path: "INBOX.Trash", name: "Trash", specialUse: "\\Trash" }]; },
     async append(folder, data) { server.appended.push({ folder, size: data.length }); },
     async status() { return { messages: server.messages.length, unseen: 0 }; },
     async logout() {},
   });
-  return { server, factory, add: (source) => server.messages.push({ uid: (server.messages.at(-1)?.uid || 0) + 1, source }) };
+  return { server, factory, add: (source, extra = {}) => server.messages.push({ uid: (server.messages.at(-1)?.uid || 0) + 1, source, ...extra }) };
 }
 
 function setup() {
@@ -201,4 +207,99 @@ test("Protokoll-Eintrag: Pflichtfelder", () => {
   assert.equal(p.infoTyp, "Information");
   assert.match(p.information, /Anhänge: x\.pdf/);
   assert.equal(p.printCount, undefined);                                     // setzt der Server
+});
+
+
+test("Große Mail wird nicht vollständig geladen (nur Kopfdaten)", async () => {
+  const { imap, svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2 } });
+  imap.add(raw({ id: "big@x" }), { size: 40 * 1024 * 1024, envelope: { messageId: "<big@x>", subject: "Riesig", from: [{ name: "A", address: "a@b.at" }], to: [], date: new Date() } });
+  imap.add(raw({ id: "small@x" }));
+  await svc.poll("S2");
+  assert.equal(imap.server.fullFetches, 1);                        // nur die kleine Mail vollständig
+  const big = (await svc.list("S2")).items.find((m) => m.messageId === "big@x");
+  assert.equal(big.subject, "Riesig");
+  assert.match((await svc.get("S2", big.id)).text, /zu groß/);
+});
+
+test("HTML-Mail: bereinigt versendet, Text erzeugt, Anzeige bereinigt", async () => {
+  const { sent, svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2 } });
+  await svc.send("S2", { to: "a@b.at", subject: "Lage", html: '<p onclick="x()">Hallo <b>Stab</b><script>alert(1)</script><img src="https://tracker/x.png"></p><a href="javascript:x">l</a>' });
+  assert.equal(sent[0].html.includes("<script"), false);
+  assert.equal(sent[0].html.includes("onclick"), false);
+  assert.equal(sent[0].html.includes("tracker"), false);
+  assert.equal(sent[0].html.includes("javascript:"), false);
+  assert.match(sent[0].html, /<b>Stab<\/b>/);
+  assert.match(sent[0].text, /Hallo Stab/);
+});
+
+test("Senden: Rückfall auf IMAP-Server/-Benutzer, sonst klarer Grund", async () => {
+  const { sent, svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2: { enabled: true, imap: { host: "w01.kasserver.com", port: 993, user: "s2@stab.at", pass: "pw" }, smtp: {} } } });
+  assert.equal(svc.getStatus().S2.smtpReady, true);
+  await svc.send("S2", { to: "a@b.at", subject: "x", text: "y" });
+  assert.equal(sent[0].config.host, "w01.kasserver.com");
+  assert.equal(sent[0].config.user, "s2@stab.at");
+  assert.equal(sent[0].config.pass, "pw");
+  assert.equal(sent[0].config.from.address, "s2@stab.at");
+  await svc.saveConfig({ mailboxes: { S3: { enabled: true, imap: { host: "h", user: "kein-mail-benutzer", pass: "p" }, smtp: {} } } });
+  assert.match(svc.getStatus().S3.sendBlocker, /Absender-Adresse/);
+  await assert.rejects(svc.send("S3", { to: "a@b.at", subject: "x", text: "y" }), { status: 409 });
+});
+
+test("Meldestelle: Versand erst nach Bestätigung durch LtStb", async () => {
+  const { dataDir, sent, protocol, svc } = setup();
+  await svc.saveConfig({ mailboxes: { MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true } } });
+  await assert.rejects(svc.send("MS", { to: "a@b.at", subject: "x", text: "y" }), { status: 400 }); // ohne Protokoll nicht möglich
+  const r = await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lagebericht", html: "<p>Lage stabil</p>", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  assert.equal(r.pending, true);
+  assert.equal(sent.length, 0);                                    // noch nicht versendet
+  assert.equal(protocol[0].body.uebermittlungsart.aus, true);
+  const nr = r.protocol.nr;
+  // Protokoll: noch nicht bestätigt
+  fs.writeFileSync(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr, otherRecipientConfirmation: { confirmed: false } }]));
+  await svc.deliverConfirmed();
+  assert.equal(sent.length, 0);
+  assert.equal((await svc.list("MS", { folder: "sent" })).items[0].status, "pending");
+  // LtStb bestätigt
+  await new Promise((res) => setTimeout(res, 20));
+  fs.writeFileSync(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr, otherRecipientConfirmation: { confirmed: true, by: "Chef" } }]));
+  await svc.deliverConfirmed();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].html, /Lage stabil/);
+  const m = (await svc.list("MS", { folder: "sent" })).items[0];
+  assert.equal(m.status, "sent");
+  assert.equal(m.confirmedBy, "Chef");
+  assert.ok(m.messageId);                                          // Antworten werden jetzt erkannt
+  await svc.deliverConfirmed();
+  assert.equal(sent.length, 1);                                    // nicht doppelt
+});
+
+test("Löschen: Eingang am Mailserver in den Papierkorb, Gesendet nur lokal", async () => {
+  const { imap, svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2 } });
+  imap.add(raw({ id: "del@x", attach: "a.pdf" }));
+  await svc.poll("S2");
+  const m = (await svc.list("S2")).items[0];
+  const r = await svc.remove("S2", m.id);
+  assert.equal(r.server, "Papierkorb");
+  assert.deepEqual(imap.server.moved, [{ uid: 1, folder: "INBOX.Trash" }]);
+  assert.equal((await svc.list("S2")).items.length, 0);
+  await assert.rejects(svc.attachment("S2", m.id, 0), { status: 404 });
+  await svc.send("S2", { to: "a@b.at", subject: "x", text: "y" });
+  const s = (await svc.list("S2", { folder: "sent" })).items[0];
+  assert.equal((await svc.remove("S2", s.id)).server, null);
+});
+
+test("Vorlagen je Rolle: bereinigt gespeichert", () => {
+  const c = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, templates: [
+    { name: "Lagemeldung an BH", subject: "Lagemeldung {{datum}}", to: "bh@ktn.gv.at", html: "<p>Text<script>x</script></p>", infoTyp: "Lagemeldung" },
+    { name: "", subject: "ohne Namen" },
+  ] } } });
+  const t = c.mailboxes.S2.templates;
+  assert.equal(t.length, 1);
+  assert.equal(t[0].html, "<p>Text</p>");
+  assert.equal(t[0].infoTyp, "Lagemeldung");
+  assert.ok(t[0].id);
 });

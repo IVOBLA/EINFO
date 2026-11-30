@@ -23,6 +23,7 @@ import { fetchBoard } from "../api.js";
 import { forbiddenError, notifyForbidden } from "../../forbidden.js";
 import { ensureValidDueOffset, getFallbackDueOffsetMinutes } from "../utils/defaultDueOffset.js";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
+import { getNavButtons } from "../utils/navTargets.js";
 import UnreadProtocolIndicator from "../components/UnreadProtocolIndicator.jsx";
 import useOnlineRoles from "../hooks/useOnlineRoles.js";
 import useSimulationStatus from "../hooks/useSimulationStatus.js";
@@ -35,32 +36,8 @@ const FALLBACK_DUE_OFFSET_MINUTES = getFallbackDueOffsetMinutes();
 const PRIMARY_ROLE_SWITCH_IDS = ["LTSTB", "LTSTBSTV"];
 const FALLBACK_SWITCH_ROLE_ID = "S3";
 const PROTOCOL_PREFILL_SOURCE = "task-card";
-const NAV_BUTTONS = [
-  {
-    key: "einsatz",
-    label: "E",
-    title: "Zur Einsatzübersicht",
-    onClick: () => {
-      window.location.href = "/";
-    },
-  },
-  {
-    key: "meldestelle",
-    label: "M",
-    title: "Zur Meldestelle",
-    onClick: () => {
-      window.location.href = "/#/protokoll";
-    },
-  },
-  {
-    key: "kontakte",
-    label: "K",
-    title: "Zu Kontakte",
-    onClick: () => {
-      window.location.href = "/#/kontakte";
-    },
-  },
-];
+// Menü rechts unten: gemeinsame Liste (utils/navTargets.js), damit "@" und "D" auch hier erscheinen
+const NAV_BUTTONS = getNavButtons("aufgaben");
 
 const normalizeDefaultDueOffset = (value) => ensureValidDueOffset(value);
 

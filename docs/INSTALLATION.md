@@ -454,6 +454,21 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
   (erkannt über die Mail-Kopfzeilen In-Reply-To/References) **automatisch** einen Eintrag „ein“ an – mit dem Infotyp der
   gesendeten Mail und **ZU = Nummer des Sende-Eintrags**. Ersteller: „E-Mail (automatisch)“ in der Rolle des Postfachs.
   Die Rolle braucht dafür Bearbeitungsrecht für das Protokoll (sonst Fehlerhinweis an der Mail).
+* **Schreiben:** Text-Editor mit Formatierung (fett, kursiv, Listen, Zitat, Link). Versendet wird HTML plus eine
+  Text-Fassung. Empfangene HTML-Mails werden bereinigt (keine Skripte, keine externen Formulare) in einem
+  abgeschotteten Rahmen angezeigt.
+* **Vorlagen je Rolle:** im Adminpanel beim jeweiligen Postfach unter „Mail-Vorlagen“ (Name, An, Cc, Betreff, Text,
+  optional Infotyp). Platzhalter `{{datum}}`, `{{zeit}}`, `{{stabsstelle}}`, `{{absender}}`. Im Postfach über „Vorlage …“.
+* **Löschen:** Button „Löschen“ – empfangene Mails werden auch am Mailserver in den Papierkorb verschoben.
+  Protokolleinträge bleiben bestehen.
+* **Meldestelle – Versand erst nach Bestätigung:** Option „Versand erst nach Bestätigung durch den LtStb“ beim Postfach
+  der Meldestelle (MS). Dann ist „Ins Protokoll“ Pflicht; die Mail steht unter „Gesendet“ als „wartet auf Bestätigung
+  LtStb“ und wird automatisch versendet (Prüfung alle 15 s), sobald der LtStb den Protokolleintrag bestätigt hat.
+  „Zurückziehen“ löscht die noch nicht versendete Mail.
+* **Senden geht nicht?** Das Postfach zeigt den Grund an (z. B. Absender-Adresse oder Passwort fehlt). SMTP-Server leer
+  = IMAP-Server, SMTP-Benutzer/Passwort leer = IMAP-Zugang, Absender leer = IMAP-Benutzer (wenn eine Mail-Adresse).
+* **Hinweis:** Wird dieselbe Mailadresse auch beim automatischen Mail-Import (Mail-Regeln) verwendet, entstehen
+  doppelte Protokolleinträge – für die Postfächer eigene Adressen verwenden.
 * **Stab hochfahren / Initialsetup:** Das Protokoll beginnt neu bei 1 – die Verknüpfungen Mail ↔ Protokollnummer werden
   gelöst, die Mails bleiben.
 * Ablage: `server/data/mailbox/` (Liste, Texte – in der automatischen Sicherung), Anhänge in `server/data/mailbox-files/`
@@ -466,6 +481,11 @@ Zentrale Ablage für alle Rollen: Ordner anlegen, Dateien hochladen (Button oder
 herunterladen, PDF und Bilder im Browser ansehen. Umbenennen und Löschen darf, wer die Datei hochgeladen hat, sowie LtStb,
 LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files/` – Teil der automatischen Sicherung
 (große Dateien vergrößern die Sicherungen entsprechend). Die Dateiablage bleibt beim Initialsetup erhalten.
+
+**Rechte je Ordner:** Ein Ordner ist entweder „für alle“ oder nur für bestimmte Rollen (z. B. nur S2). Festlegen beim
+Anlegen oder später über „Freigabe“ (LtStb, LtStbStv, Admin und wer den Ordner angelegt hat). Unterordner erben die
+Freigabe des übergeordneten Ordners. LtStb, LtStbStv und Admin sehen immer alle Ordner. Eingeschränkte Ordner sind
+mit 🔒 markiert; nicht freigegebene Ordner und Dateien sind für andere Rollen unsichtbar und nicht herunterladbar.
 
 ---
 

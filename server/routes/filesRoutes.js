@@ -6,6 +6,7 @@
 //   POST   /api/files/upload?path=a/b       – Dateien hochladen (multipart "files")
 //   POST   /api/files/folder                – { path, name } Ordner anlegen
 //   POST   /api/files/rename                – { path, name }
+//   POST   /api/files/access                – { path, roles } Freigabe eines Ordners (leer = für alle)
 //   DELETE /api/files?path=a/b/x            – Datei oder leeren Ordner löschen
 
 import express from "express";
@@ -32,9 +33,9 @@ export function createFilesRoutes({ service }) {
     catch (e) { sendError(res, e); }
   });
 
-  router.get("/download", (req, res) => {
+  router.get("/download", async (req, res) => {
     try {
-      const f = service.fileFor(req.query.path || "");
+      const f = await service.fileFor(req.query.path || "", req.user);
       res.set("X-Content-Type-Options", "nosniff");
       // Ansehen im Browser nur für unbedenkliche Typen (PDF, Bilder); sonst Download
       const inline = req.query.inline === "1" && /\.(pdf|png|jpe?g|gif|webp)$/i.test(f.name);
@@ -66,7 +67,12 @@ export function createFilesRoutes({ service }) {
   });
 
   router.post("/folder", express.json(), async (req, res) => {
-    try { res.json({ ok: true, ...(await service.mkdir(req.body?.path || "", req.body?.name, req.user)) }); }
+    try { res.json({ ok: true, ...(await service.mkdir(req.body?.path || "", req.body?.name, req.user, req.body?.access)) }); }
+    catch (e) { sendError(res, e); }
+  });
+
+  router.post("/access", express.json(), async (req, res) => {
+    try { res.json({ ok: true, ...(await service.setAccess(req.body?.path || "", req.body?.roles, req.user)) }); }
     catch (e) { sendError(res, e); }
   });
 
