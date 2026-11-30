@@ -209,6 +209,15 @@ export default function FilesPage() {
   const myRoleText = (data.myRoles || []).filter((r) => r !== "Admin").map(roleLabel).join(", ");
 
   const crumbs = dir ? dir.split("/") : [];
+  const helpText = [
+    canWriteHere ? "Ihr Recht hier: Lesen & Schreiben" : "Ihr Recht hier: nur Lesen (Hochladen und neue Ordner nicht möglich)",
+    data.access ? `Freigabe dieses Ordners: ${accessSummary(data.access, roleLabel)}` : "Freigabe: alle Stabsstellen",
+    "",
+    "Symbole:",
+    "Ordner blau = eigene Stabsstelle (dort immer Lesen & Schreiben), orange = andere",
+    "✎ = Lesen & Schreiben · 👁 = nur Lesen · Schloss = eingeschränkte Freigabe",
+    "Details zur Freigabe: Maus auf das Ordnersymbol",
+  ].join("\n");
   const dropProps = canWriteHere ? {
     onDragOver: (e) => { if (Array.from(e.dataTransfer?.types || []).includes("Files")) { e.preventDefault(); setDrag(true); } },
     onDragLeave: (e) => { if (e.currentTarget === e.target) setDrag(false); },
@@ -238,6 +247,9 @@ export default function FilesPage() {
               <button type="button" className="text-blue-700 hover:underline" onClick={() => setDir(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
             </React.Fragment>
           ))}
+          {/* Hinweise nur als Hover-Hilfe: Recht in diesem Ordner, Freigabe, Bedeutung der Symbole */}
+          <span tabIndex={0} className={`ml-1 cursor-help select-none rounded-full px-1.5 text-xs ${canWriteHere ? "text-gray-400 hover:text-gray-700" : "bg-slate-100 text-slate-700"}`}
+            title={helpText} aria-label={helpText}>{canWriteHere ? "ⓘ" : "👁 ⓘ"}</span>
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
 
@@ -251,21 +263,6 @@ export default function FilesPage() {
         </div>
       </header>
 
-      {/* Legende */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gray-600">
-        <span className="flex items-center gap-1"><FolderIcon mine level="write" size={20} /> eigene Stabsstelle</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="write" size={20} /> andere</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-emerald-600 px-1.5 text-[11px] text-white">✎</span> Lesen &amp; Schreiben</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-slate-500 px-1.5 text-[11px] text-white">👁</span> nur Lesen</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="read" restricted size={20} /> eingeschränkte Freigabe</span>
-      </div>
-
-      {data.access && (
-        <div className="rounded bg-amber-50 px-2 py-1 text-sm text-amber-900">
-          🔒 Freigabe dieses Ordners: {accessSummary(data.access, roleLabel)}
-          {!canWriteHere && <b className="ml-2">– Sie haben hier nur Leserecht.</b>}
-        </div>
-      )}
       {newFolder && (
         <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
           <div className="font-semibold">Neuer Ordner in „{dir || "Alle Dokumente"}“</div>
