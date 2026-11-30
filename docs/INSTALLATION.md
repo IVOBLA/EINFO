@@ -368,15 +368,21 @@ pro Rolle im Adminpanel (**Spracheingabe**) einzeln freigegeben:
 **Installation von Whisper (optional, unabhängig von der KI):**
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # baut whisper.cpp + lädt das Modell
-# oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper [--whisper-model small]
+sudo bash /home/bfkdo/kanban/script/install_whisper.sh --alle-modelle     # baut whisper.cpp + lädt alle Modelle (~11 GB)
+sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # nur ein Modell
+# oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper   (lädt alle Modelle; nur eines: --whisper-model small)
 # oder nachrüsten:               fullinstall.sh --nur-whisper
 ```
 
+„Alle Modelle“ sind die mehrsprachigen Modelle von whisper.cpp: `tiny`, `base`, `small`, `medium`, `large-v3-turbo`,
+`large-v3`, jeweils auch quantisiert (`-q5_0`/`-q5_1`/`-q8_0`: kleiner und schneller, kaum schlechter). Im Adminpanel
+sind nur die **am Server installierten** Modelle auswählbar (mit Größe und Kurzbeschreibung). Einzelne Modelle
+nachladen: `install_whisper.sh --nur-modell "medium-q5_0 large-v3-turbo-q5_0"`.
+
 Danach im Adminpanel unter **Spracheingabe** „Whisper-Dienst aktiv“ anhaken, Rollen freigeben, speichern. Der
 Dienst startet ohne Neustart des Servers und beim Serverstart automatisch; Abhaken beendet ihn sofort. Ein größeres
-Modell (`medium`) erkennt besser, braucht aber mehr CPU und RAM: `install_whisper.sh --nur-modell medium`,
-dann das Modell im Adminpanel wählen. Fachbegriffe (Ortsnamen, Fahrzeugkürzel) verbessern die Erkennung, wenn
+Modell (`medium`, `large-v3-turbo`) erkennt besser, braucht aber mehr CPU und RAM; auf dem NUC ohne GPU ist
+`small` der empfohlene Standard, `medium-q5_0` ein guter Kompromiss. Fachbegriffe (Ortsnamen, Fahrzeugkürzel) verbessern die Erkennung, wenn
 sie im Feld „Fachbegriffe“ eingetragen sind.
 
 * Das Mikrofon funktioniert nur über **HTTPS** (oder `localhost`). Bei Zugriff per `http://<ip>:4040` blockiert

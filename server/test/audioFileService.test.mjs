@@ -109,7 +109,9 @@ test("Audiodatei: mp3 -> ffmpeg -> Abschnitte -> Text (mit niedriger Priorität)
   assert.equal(done.text, w.calls.map((_, i) => `Teil ${i + 1}`).join(" "));
   assert.ok(Math.abs(done.seconds - 50) < 1.5);
   assert.equal(svc.get(job.id, "anderer"), null);   // fremde Aufträge unsichtbar
-  assert.equal(fs.existsSync(tmp), false);          // Audiodatei gelöscht
+  // Audiodatei gelöscht (das Löschen läuft direkt nach "done" asynchron – kurz warten)
+  for (let i = 0; i < 40 && fs.existsSync(tmp); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(fs.existsSync(tmp), false);
 });
 
 test("Audiodatei: kaputte Datei und zu lange Aufnahme -> Fehler, Datei weg", { skip: !haveFfmpeg }, async () => {

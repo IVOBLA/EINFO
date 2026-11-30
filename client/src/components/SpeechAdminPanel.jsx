@@ -25,7 +25,18 @@ const STATUS = {
   running: ["läuft", "text-green-700"],
   error: ["Fehler", "text-red-700"],
 };
-const MODELS = ["tiny", "base", "small", "medium", "large-v3-turbo"];
+// Kurzbeschreibung für die Auswahlliste (nur Anzeige; gewählt werden kann jedes installierte Modell)
+const modelHint = (name) => {
+  if (/\.en(-|$)/.test(name)) return "nur Englisch";
+  const q = /-q[58]_[01]$/.test(name) ? ", quantisiert (schneller)" : "";
+  if (name.startsWith("tiny")) return `sehr schnell, ungenau${q}`;
+  if (name.startsWith("base")) return `schnell, einfach${q}`;
+  if (name.startsWith("small")) return `ausgewogen – empfohlen${q}`;
+  if (name.startsWith("medium")) return `genauer, ca. 2–3× langsamer${q}`;
+  if (name.startsWith("large-v3-turbo")) return `sehr genau, langsam${q}`;
+  if (name.startsWith("large")) return `am genauesten, sehr langsam${q}`;
+  return "";
+};
 
 export default function SpeechAdminPanel({ locked = false }) {
   const [state, setState] = useState(null);
@@ -79,7 +90,10 @@ export default function SpeechAdminPanel({ locked = false }) {
   const save = () => act(() => call("PUT", "/config", cfg), (r) => (r?.startError ? "" : "Gespeichert."));
   const restart = () => act(() => call("POST", "/restart"), "Whisper-Dienst neu gestartet.");
 
-  const missing = st && (!st.installed?.binary || !st.installed?.model);
+  // Auswahl nur aus den am Server installierten Modellen (models/ggml-*.bin)
+  const models = st?.installed?.models || [];
+  const modelInstalled = models.some((m) => m.name === cfg.whisper.model);
+  const missing = st && (!st.installed?.binary || !modelInstalled);
   const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
@@ -106,14 +120,21 @@ export default function SpeechAdminPanel({ locked = false }) {
             <div className="text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-1">
               Whisper ist auf diesem Server nicht (vollständig) installiert
               ({!st.installed.binary ? "Programm fehlt" : "Modell „" + cfg.whisper.model + "“ fehlt"}).
-              Installation: <code>sudo bash script/install_whisper.sh --model {cfg.whisper.model}</code>
+              Installation: <code>sudo bash script/install_whisper.sh {st.installed?.binary ? `--nur-modell ${cfg.whisper.model}` : "--alle-modelle"}</code>
+              {models.length > 0 && !modelInstalled && <> – oder oben ein installiertes Modell wählen.</>}
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="grid gap-1">Modell
-              <input list="whisper-models" className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked}
-                onChange={(e) => setW("model", e.target.value)} />
-              <datalist id="whisper-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+            <label className="grid gap-1">Modell (installiert am Server)
+              <select className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked || !models.length}
+                onChange={(e) => setW("model", e.target.value)}>
+                {!modelInstalled && <option value={cfg.whisper.model}>{cfg.whisper.model} – nicht installiert</option>}
+                {models.map((m) => (
+                  <option key={m.name} value={m.name}>
+                    {m.name} ({m.mb >= 1024 ? `${(m.mb / 1024).toFixed(1)} GB` : `${m.mb} MB`}{modelHint(m.name) ? `, ${modelHint(m.name)}` : ""})
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="grid gap-1">Threads (CPU)
               <input type="number" min={1} max={32} className="border rounded px-2 py-1" value={cfg.whisper.threads} disabled={locked}

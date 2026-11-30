@@ -3943,11 +3943,9 @@ async function updateGroupAlertedStatuses(alertedGroups) {
         const normalized = normalizeGroupNameForAlert(name);
         if (!normalized) continue;
 
-        const hadPrev = Object.prototype.hasOwnProperty.call(prev || {}, normalized);
-        const prevValue = prev?.[normalized];
-
         if (normalizedAlerted.has(normalized)) {
-          next[normalized] = prevValue === true || !hadPrev;
+          // Neue Alarmierung gilt immer – auch für Gruppen, die vorher auf "nicht alarmiert" standen
+          next[normalized] = true;
         } else {
           next[normalized] = false;
         }
