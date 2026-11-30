@@ -364,7 +364,8 @@ ensure_nginx_upload_limit() {
             *)   mb=$(( num / 1048576 )) ;;
         esac
         [[ -z "$cur_mb" || $mb -lt $cur_mb ]] && cur_mb=$mb
-    done < <(grep -oE 'client_max_body_size[[:space:]]+[0-9]+[kKmMgG]?' "$conf" | awk '{print $2}')
+    done < <(grep -E '^[^#]*client_max_body_size' "$conf" | sed 's/#.*//' \
+               | grep -oE 'client_max_body_size[[:space:]]+[0-9]+[kKmMgG]?' | awk '{print $2}')   # Kommentare ignorieren
 
     if [[ -n "$cur_mb" && $cur_mb -ge $NGINX_UPLOAD_MB ]]; then
         return 0
@@ -375,6 +376,7 @@ ensure_nginx_upload_limit() {
     if [[ -n "$cur_mb" ]]; then
         # nur zu kleine Werte anheben, größere (z. B. in einem location-Block) bleiben
         sudo env N="$NGINX_UPLOAD_MB" perl -pi -e '
+            next if /^\s*#/;   # auskommentierte Beispiele nicht anfassen
             s{(client_max_body_size\s+)(\d+)([kKmMgG]?)(\s*;)}{
                 my %f = (k => 1/1024, m => 1, g => 1024, "" => 1/1048576);
                 ($2 * $f{lc $3} < $ENV{N}) ? "$1$ENV{N}m$4" : "$1$2$3$4"

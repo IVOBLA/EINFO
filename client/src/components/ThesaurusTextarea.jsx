@@ -124,7 +124,10 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const audioAccess = speech && !readOnly && !!(speechCfg?.filesAccess ?? speechCfg?.files);
   const canUploadAudio = audioAccess && !!speechCfg?.filesReady;
   const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: audioAccess });
-  const showAudio = audioAccess || !!audio.job || audio.uploading || !!audio.error;
+  // Nur mit Freigabe und im bearbeitbaren Feld anzeigen (Codex-Review): ohne Zugriff (z. B. schreibgeschützt
+  // nach dem Speichern) bleibt ein fertiges Ergebnis am Server liegen und erscheint beim nächsten Öffnen wieder,
+  // statt hier per "Übernehmen" ins Leere zu laufen und verworfen zu werden.
+  const showAudio = audioAccess;
 
   // Drag & Drop einer Audiodatei auf das Feld (z. B. Meldestelle: Funk-Mitschnitt, Sprachmemo)
   const [dropActive, setDropActive] = useState(false);
