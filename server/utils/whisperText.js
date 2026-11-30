@@ -5,8 +5,12 @@
 // "Untertitel im Auftrag des ZDF", "Vielen Dank fürs Zuschauen" … Diese Texte dürfen nicht im
 // Protokoll landen. Reine Funktion ohne I/O.
 
-// Geräusch-/Musik-Markierungen: [MUSIK], (Musik), *Applaus*, ♪ … ♪
-const NOISE_MARKS = /\[[^\]]{0,40}\]|\([^)]{0,40}\)|\*[^*]{0,40}\*|[♪♫]+/g;
+// Geräusch-/Musik-Markierungen: [MUSIK], (Musik), *Applaus*, [BLANK_AUDIO], ♪ … ♪
+// NUR bekannte Markierungen – echter Inhalt in Klammern ("Patient (45, bewusstlos)") bleibt erhalten.
+const MARKER_WORDS = "musik|music|applaus|applause|lachen|gelächter|laughter|stille|silence|blank_audio|"
+  + "geräusche?|hintergrundgeräusche?|rauschen|noise|sound|unverständlich|inaudible|husten|räuspern|atmen|seufzen|piepen|klopfen|klicken";
+const NOISE_MARKS = new RegExp(
+  `[\\[(*]\\s*(?:[a-zäöüß]+\\s+){0,2}(?:${MARKER_WORDS})(?:\\s+[a-zäöüß]+){0,2}\\s*[\\])*]|[♪♫]+`, "gi");
 
 // Ganze Sätze, die Whisper bei Stille erfindet – werden überall entfernt
 const HALLUCINATION_SENTENCES = [

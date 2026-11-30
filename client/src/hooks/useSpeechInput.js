@@ -228,7 +228,8 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
         cbRef.current.onEnd?.();
         recRef.current = null;
         setState((s) => (s === "listening" ? "idle" : s));
-        if (!started) reject(Object.assign(new Error("end"), { speech: "network" }));
+        // Vom Nutzer vor dem Start beendet: kein Fehler und kein Rückfall auf Whisper
+        if (!started) { if (stoppedByUser.current) resolve(); else reject(Object.assign(new Error("end"), { speech: "network" })); }
       };
       recRef.current = rec;
       (async () => {
@@ -237,6 +238,16 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
         let track = null;
         if (getMicId() && navigator.mediaDevices?.getUserMedia) {
           try { const st = await openMic(); browserStreamRef.current = st; track = st.getAudioTracks()[0] || null; } catch { /* Standard */ }
+        }
+        // Während das Mikrofon geöffnet wurde, hat der Nutzer "Stopp" geklickt (oder das Feld wurde
+        // geschlossen): nicht mehr starten, Mikrofon wieder freigeben (Codex-Review).
+        if (stoppedByUser.current) {
+          browserStreamRef.current?.getTracks().forEach((t) => t.stop());
+          browserStreamRef.current = null;
+          recRef.current = null;
+          setState("idle");
+          resolve();
+          return;
         }
         try {
           if (track) {
@@ -251,6 +262,8 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
   const startWhisper = useCallback(async (cfg) => {
     if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { speech: "insecure" });
     const stream = await openMic(); // gewähltes Mikrofon (sonst Standard)
+    // "Stopp" während der Berechtigungsabfrage/Geräteöffnung: Aufnahme nicht mehr beginnen
+    if (stoppedByUser.current) { stream.getTracks().forEach((t) => t.stop()); setState("idle"); return; }
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const m = { recorder, stream, chunks: [], timer: null };
@@ -299,7 +312,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     for (const mode of modes) {
       try {
         setActiveMode(mode);
-        if (mode === "browser") { await startBrowser(fresh); startMeter(browserStreamRef.current); }
+        if (mode === "browser") { await startBrowser(fresh); if (!stoppedByUser.current) startMeter(browserStreamRef.current); }
         else await startWhisper(fresh);
         return;
       } catch (e) {
