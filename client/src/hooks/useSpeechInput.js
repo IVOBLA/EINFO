@@ -9,6 +9,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { blobToPcm16k, encodeWav, splitPcm } from "../utils/wavEncoder.js";
+import { getMicId, openMic, peakLevel } from "../utils/micSelect.js";
+
+// Unter diesem Spitzenpegel enthält die Aufnahme praktisch nur Stille (falsches/stummes Mikrofon).
+// Whisper würde daraus Phantomtexte wie "Danke." oder "[MUSIK]" machen – deshalb gar nicht erst senden.
+const MIN_PEAK = 0.02;
+const NO_SIGNAL = "Kein Signal vom Mikrofon – anderes Mikrofon wählen (Zahnrad neben „Sprechen“) oder Eingangspegel im System prüfen.";
 
 const CONFIG_TTL_MS = 15000;
 let cfgCache = { at: 0, value: null, inflight: null };
@@ -65,15 +71,20 @@ async function transcribePcm(pcm) {
   return parts.join(" ");
 }
 
-export default function useSpeechInput({ onText, onInterim } = {}) {
+// Callbacks:
+//   onText(text)    – endgültig erkannter Text (Browser: je Äußerung, Whisper: gesamte Aufnahme)
+//   onInterim(text) – vorläufiger Text der laufenden Äußerung (nur Browser), wird laufend ersetzt
+//   onEnd()         – Diktat beendet (Live-Text bleibt stehen, nichts mehr ersetzen)
+export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
   const [cfg, setCfg] = useState(null);
   const [state, setState] = useState("idle"); // idle | listening | processing
   const [error, setError] = useState("");
   const [activeMode, setActiveMode] = useState(null);
 
-  const cbRef = useRef({ onText, onInterim });
-  cbRef.current = { onText, onInterim };
+  const cbRef = useRef({ onText, onInterim, onEnd });
+  cbRef.current = { onText, onInterim, onEnd };
   const recRef = useRef(null);
+  const browserStreamRef = useRef(null); // Stream des gewählten Mikrofons für die Browser-Erkennung
   const mediaRef = useRef({ recorder: null, stream: null, chunks: [], timer: null });
   const stoppedByUser = useRef(false);
 
@@ -142,19 +153,35 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
         setError(ERRORS[code] || `Spracherkennung: ${code}`);
       };
       rec.onend = () => {
-        cbRef.current.onInterim?.("");
+        browserStreamRef.current?.getTracks().forEach((t) => t.stop());
+        browserStreamRef.current = null;
+        // Nicht mehr onInterim("") – sonst würde der live im Feld stehende Text wieder gelöscht.
+        cbRef.current.onEnd?.();
         recRef.current = null;
         setState((s) => (s === "listening" ? "idle" : s));
         if (!started) reject(Object.assign(new Error("end"), { speech: "network" }));
       };
       recRef.current = rec;
-      try { rec.start(); } catch (e) { reject(e); }
+      (async () => {
+        // Gewähltes Mikrofon an die Browser-Erkennung übergeben (start(MediaStreamTrack), neuere Chrome/Edge).
+        // Kann der Browser das nicht, nimmt er das Standard-Mikrofon des Systems.
+        let track = null;
+        if (getMicId() && navigator.mediaDevices?.getUserMedia) {
+          try { const st = await openMic(); browserStreamRef.current = st; track = st.getAudioTracks()[0] || null; } catch { /* Standard */ }
+        }
+        try {
+          if (track) {
+            try { rec.start(track); return; } catch { browserStreamRef.current?.getTracks().forEach((t) => t.stop()); browserStreamRef.current = null; }
+          }
+          rec.start();
+        } catch (e) { reject(e); }
+      })();
     });
   }, [Ctor]);
 
   const startWhisper = useCallback(async (cfg) => {
     if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { speech: "insecure" });
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const stream = await openMic(); // gewähltes Mikrofon (sonst Standard)
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const m = { recorder, stream, chunks: [], timer: null };
@@ -163,15 +190,18 @@ export default function useSpeechInput({ onText, onInterim } = {}) {
     recorder.onstop = async () => {
       const blob = new Blob(m.chunks, { type: recorder.mimeType || "audio/webm" });
       cleanupMedia();
-      if (stoppedByUser.current === "cancel" || blob.size < 2000) { setState("idle"); return; }
+      if (stoppedByUser.current === "cancel" || blob.size < 2000) { cbRef.current.onEnd?.(); setState("idle"); return; }
       setState("processing");
       try {
         const pcm = await blobToPcm16k(blob);
+        if (peakLevel(pcm) < MIN_PEAK) { setError(NO_SIGNAL); return; }
         const text = await transcribePcm(pcm);
         if (text) cbRef.current.onText?.(text);
+        else setError("Keine Sprache erkannt – näher ans Mikrofon oder anderes Mikrofon wählen.");
       } catch (e) {
         setError(`Whisper: ${e.message}`);
       } finally {
+        cbRef.current.onEnd?.();
         setState("idle");
       }
     };

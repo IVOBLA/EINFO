@@ -14,6 +14,7 @@
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
 import useSpeechInput from "../hooks/useSpeechInput.js";
+import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
 
 const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   { value, onChange, onKeyDown, onBlur, readOnly, speech = false, ...rest },
@@ -33,25 +34,69 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     else if (forwardedRef) forwardedRef.current = node;
   }, [forwardedRef]);
 
-  const [interim, setInterim] = useState("");
+  // ---- Live-Diktat -------------------------------------------------------------
+  // Der erkannte Text erscheint sofort im Feld: Zwischenergebnisse (interim) werden als
+  // "Live-Segment" an der Cursorposition eingefuegt und bei jedem neuen Ergebnis ersetzt,
+  // bis die Aeusserung endgueltig erkannt ist. Danach beginnt das naechste Segment direkt dahinter.
+  //
+  // valueRef: zuletzt geschriebener Wert. Mehrere Ergebnisse koennen schneller kommen, als React
+  // neu rendert – mit el.value wuerde sonst ein Ergebnis das vorige ueberschreiben.
+  const valueRef = useRef(value ?? "");
+  valueRef.current = value ?? "";
+  // liveRef: { start, len, detached } = Position/Laenge des Live-Texts im Feld, null = kein Segment
+  const liveRef = useRef(null);
 
-  // Erkannten Text an der Cursorposition einfuegen (mit Leerzeichen/Zeilenumbruch-Logik)
-  const insertSpoken = (text) => {
+  const emit = (next, caret) => {
+    valueRef.current = next;
     const el = innerRef.current;
-    if (!el || !text) return;
-    const cur = el.value;
-    const pos = Math.min(el.selectionStart ?? cur.length, cur.length);
-    const end = Math.min(el.selectionEnd ?? pos, cur.length);
-    const prev = cur[pos - 1];
-    const sep = pos > 0 && prev !== " " && prev !== "\n" ? " " : "";
-    const next = cur.slice(0, pos) + sep + text + cur.slice(end);
-    const caret = pos + sep.length + text.length;
-    onChange?.({ target: { name: el.name, value: next } });
-    requestAnimationFrame(() => { el.setSelectionRange(caret, caret); });
+    onChange?.({ target: { name: el?.name, value: next } });
+    requestAnimationFrame(() => { innerRef.current?.setSelectionRange(caret, caret); });
   };
 
-  const mic = useSpeechInput({ onText: insertSpoken, onInterim: setInterim });
+  const writeLive = (text, isFinal) => {
+    const cur = valueRef.current;
+    let seg = liveRef.current;
+    if (!seg) {
+      if (!text) return;
+      // neues Segment an der Cursorposition (markierter Text wird ersetzt – wie bisher)
+      const el = innerRef.current;
+      const pos = Math.min(el?.selectionStart ?? cur.length, cur.length);
+      const end = Math.max(pos, Math.min(el?.selectionEnd ?? pos, cur.length));
+      seg = { start: pos, len: end - pos, detached: false };
+    }
+    if (seg.detached) {
+      // Nutzer hat in den Live-Text hineingetippt: seine Fassung bleibt, diese Aeusserung
+      // wird nicht mehr ueberschrieben. Mit dem Endergebnis beginnt das naechste Segment am Cursor.
+      liveRef.current = isFinal ? null : seg;
+      return;
+    }
+    const prev = cur[seg.start - 1];
+    const sep = text && seg.start > 0 && !/\s/.test(prev) ? " " : "";
+    const ins = text ? sep + text : "";
+    const next = cur.slice(0, seg.start) + ins + cur.slice(seg.start + seg.len);
+    const caret = seg.start + ins.length;
+    liveRef.current = isFinal
+      ? { start: caret, len: 0, detached: false }          // fixiert, naechstes Segment dahinter
+      : { start: seg.start, len: ins.length, detached: false };
+    if (next !== cur) emit(next, caret);
+  };
+
+  const mic = useSpeechInput({
+    onInterim: (t) => writeLive(t, false),
+    onText: (t) => writeLive(t, true),
+    onEnd: () => { liveRef.current = null; }, // Live-Text bleibt stehen
+  });
   const showMic = speech && !readOnly && mic.available;
+
+  // Mikrofon-Auswahl (Zahnrad): Liste erst beim Öffnen laden (braucht ggf. Mikrofon-Berechtigung)
+  const [micMenu, setMicMenu] = useState(null); // null = zu, sonst { list, id, loading }
+  const openMicMenu = async () => {
+    if (micMenu) return setMicMenu(null);
+    setMicMenu({ list: [], id: getMicId(), loading: true });
+    const list = await listMics().catch(() => []);
+    setMicMenu((m) => (m ? { ...m, list, loading: false } : m));
+  };
+  const chooseMic = (id) => { setMicId(id); setMicMenu(null); mic.clearError(); };
 
   const close = () => { setState({ items: [], start: 0, caret: 0 }); setActive(0); setNavigated(false); };
 
@@ -77,7 +122,31 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(caret, caret); });
   };
 
-  const handleChange = (e) => { onChange?.(e); refresh(e.target); };
+  const handleChange = (e) => {
+    // Tippt der Nutzer waehrend des Diktats, Live-Segment mitfuehren:
+    // geaenderten Bereich ueber gemeinsamen Anfang/Ende von alt/neu bestimmen.
+    const seg = liveRef.current;
+    if (seg) {
+      const old = valueRef.current, nv = e.target.value;
+      let p = 0;
+      while (p < old.length && p < nv.length && old[p] === nv[p]) p++;
+      let s = 0;
+      while (s < old.length - p && s < nv.length - p && old[old.length - 1 - s] === nv[nv.length - 1 - s]) s++;
+      const changedEnd = old.length - s; // Ende des geaenderten Bereichs im alten Text
+      if (changedEnd <= seg.start) seg.start += nv.length - old.length;      // vor dem Live-Text
+      else if (p >= seg.start + seg.len) { /* nach dem Live-Text: nichts zu tun */ }
+      else liveRef.current = seg.len > 0 ? { ...seg, detached: true } : null; // im Live-Text
+    }
+    valueRef.current = e.target.value;
+    onChange?.(e);
+    refresh(e.target);
+  };
+
+  // Cursor zwischen zwei Aeusserungen versetzt -> naechster Text kommt an die neue Stelle
+  const handleSelect = (e) => {
+    if (liveRef.current && liveRef.current.len === 0) liveRef.current = null;
+    rest.onSelect?.(e);
+  };
 
   const handleKeyDown = (e) => {
     const open = state.items.length > 0;
@@ -95,7 +164,44 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
       {showMic && (
         <button
           type="button"
-          onClick={() => (mic.state === "idle" ? mic.start() : mic.stop())}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={openMicMenu}
+          disabled={mic.state !== "idle"}
+          title="Mikrofon auswählen"
+          aria-haspopup="listbox"
+          aria-expanded={!!micMenu}
+          className="absolute -top-7 right-[5.5rem] z-10 rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.3 2.7h4l.3-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)" /></svg>
+        </button>
+      )}
+      {showMic && micMenu && (
+        <ul role="listbox" className="absolute -top-1 right-0 z-40 min-w-[16rem] max-w-[24rem] rounded border border-gray-300 bg-white text-sm shadow-lg">
+          <li className="border-b bg-gray-50 px-2 py-1 text-[11px] text-gray-600">Mikrofon für die Spracheingabe (gilt für diesen Browser)</li>
+          {micMenu.loading && <li className="px-2 py-1 text-gray-500">Suche Mikrofone …</li>}
+          {[{ id: "", label: "Standard des Systems" }, ...micMenu.list].map((m) => (
+            <li
+              key={m.id || "default"}
+              role="option"
+              aria-selected={micMenu.id === m.id}
+              onMouseDown={(ev) => { ev.preventDefault(); chooseMic(m.id); }}
+              className={`cursor-pointer truncate px-2 py-1 ${micMenu.id === m.id ? "bg-blue-100" : "hover:bg-gray-100"}`}
+            >
+              {micMenu.id === m.id ? "✓ " : ""}{m.label}
+            </li>
+          ))}
+          {!micMenu.loading && !micMenu.list.length && <li className="px-2 py-1 text-xs text-gray-500">Keine weiteren Mikrofone gefunden (Berechtigung erteilt?)</li>}
+        </ul>
+      )}
+      {showMic && (
+        <button
+          type="button"
+          // Fokus/Cursor im Textfeld behalten, damit der Live-Text dort erscheint, wo der Cursor stand
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (mic.state === "idle") { innerRef.current?.focus({ preventScroll: true }); mic.start(); }
+            else mic.stop();
+          }}
           disabled={mic.state === "processing"}
           aria-pressed={mic.state === "listening"}
           title={mic.state === "listening" ? "Aufnahme beenden" : mic.state === "processing" ? "Wird erkannt …" : "Spracheingabe starten"}
@@ -115,11 +221,12 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         readOnly={readOnly}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onSelect={handleSelect}
         onBlur={(e) => { setTimeout(close, 120); onBlur?.(e); }}
       />
-      {showMic && (interim || mic.error) && (
-        <div className={`mt-1 text-xs ${mic.error ? "text-red-700" : "text-gray-500 italic"}`} role="status">
-          {mic.error ? <>{mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button></> : interim}
+      {showMic && mic.error && (
+        <div className="mt-1 text-xs text-red-700" role="status">
+          {mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button>
         </div>
       )}
       {state.items.length > 0 && (
