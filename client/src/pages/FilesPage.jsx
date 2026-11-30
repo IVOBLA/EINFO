@@ -290,7 +290,8 @@ export default function FilesPage() {
     </button>
   );
   const SideItem = ({ value, icon, children }) => (
-    <button type="button" onClick={() => setFilter(value)} aria-current={filter === value ? "true" : undefined}
+    // Wie im Explorer: Klick im linken Bereich springt an den Anfang der Dateiablage (oberste Ebene) mit dieser Auswahl
+    <button type="button" onClick={() => { setFilter(value); if (dir) setDir(""); }} aria-current={filter === value ? "true" : undefined}
       className={`flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm ${filter === value ? "bg-blue-100 font-medium text-gray-900" : "text-gray-700 hover:bg-gray-100"}`}>
       <span className="w-5 text-center" aria-hidden="true">{icon}</span><span className="truncate">{children}</span>
     </button>
