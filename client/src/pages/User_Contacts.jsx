@@ -119,7 +119,7 @@ export default function User_Contacts() {
         organization: Array.isArray(item.organization) ? item.organization : [],
       });
     } catch {
-      setFieldOptions({ role_function: [], organization: [] });
+      // Abruf fehlgeschlagen: letzte bekannte Optionen behalten (sonst würden gesetzte Filter fälschlich zurückgesetzt)
     }
   }, []);
 
@@ -134,8 +134,10 @@ export default function User_Contacts() {
   // Wird eine Funktion/Organisation von keinem Kontakt mehr verwendet, fällt sie aus der Auswahl –
   // ein darauf gesetzter Filter würde sonst unsichtbar weiter wirken (leere Liste). Dann Filter zurücksetzen.
   useEffect(() => {
-    if (filterFunction && !fieldOptions.role_function.includes(filterFunction)) setFilterFunction("");
-    if (filterOrganization && !fieldOptions.organization.includes(filterOrganization)) setFilterOrganization("");
+    // Vergleich ohne Groß-/Kleinschreibung – so filtert auch der Server (LOWER(...) = LOWER(filter))
+    const has = (list, value) => list.some((opt) => String(opt).toLowerCase() === String(value).toLowerCase());
+    if (filterFunction && !has(fieldOptions.role_function, filterFunction)) setFilterFunction("");
+    if (filterOrganization && !has(fieldOptions.organization, filterOrganization)) setFilterOrganization("");
   }, [fieldOptions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
