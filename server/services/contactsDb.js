@@ -495,10 +495,17 @@ export async function listContactFieldOptions() {
   await ensureInitialized();
   const targetPool = await getPool();
   const { rows } = await targetPool.query(
-    `SELECT field_name, value
-     FROM contact_field_options
-     WHERE field_name = ANY($1::text[])
-     ORDER BY field_name ASC, value ASC`,
+    // Nur Werte, die noch von mindestens einem Kontakt verwendet werden – so verschwinden
+    // alte Funktionen/Organisationen aus der Auswahl, nachdem sie umbenannt oder zusammengefasst wurden.
+    `SELECT o.field_name, o.value
+     FROM contact_field_options o
+     WHERE o.field_name = ANY($1::text[])
+       AND EXISTS (
+         SELECT 1 FROM contacts c
+         WHERE (o.field_name = 'role_function' AND TRIM(c.role_function) = o.value)
+            OR (o.field_name = 'organization' AND TRIM(c.organization) = o.value)
+       )
+     ORDER BY o.field_name ASC, o.value ASC`,
     [["role_function", "organization"]]
   );
   const out = {
