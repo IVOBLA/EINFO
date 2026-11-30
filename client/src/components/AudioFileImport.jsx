@@ -7,8 +7,19 @@
 import React, { useRef, useState } from "react";
 
 const ACCEPT = "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wma,.amr,.3gp,.mp4,.webm,.mka,.caf";
+const AUDIO_EXT = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|wma|amr|3gp|mp4|webm|mka|caf)$/i;
 
-export function AudioFileButton({ audio }) {
+/** Ist die Datei (z. B. per Drag & Drop) eine Audiodatei? Der Server prüft zusätzlich selbst. */
+export function isAudioFile(file) {
+  return !!file && ((file.type || "").startsWith("audio/") || AUDIO_EXT.test(file.name || ""));
+}
+
+/** Zieht der Benutzer Dateien (nicht Text) über das Feld? */
+export function dragHasFiles(e) {
+  return Array.from(e.dataTransfer?.types || []).includes("Files");
+}
+
+export function AudioFileButton({ audio, disabled = false }) {
   const input = useRef(null);
   return (
     <>
@@ -19,8 +30,8 @@ export function AudioFileButton({ audio }) {
       <button
         type="button"
         onClick={() => input.current?.click()}
-        disabled={audio.busy}
-        title="Audiodatei (Funk-Mitschnitt, Sprachmemo) in Text umwandeln"
+        disabled={audio.busy || disabled}
+        title={disabled ? "Whisper-Dienst läuft derzeit nicht" : "Audiodatei (Funk-Mitschnitt, Sprachmemo) in Text umwandeln – oder Datei auf das Feld ziehen"}
         className="flex items-center gap-1 rounded border border-gray-300 bg-white px-2 py-0.5 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 3 7 8h3v6h4V8h3l-5-5zM5 18v3h14v-3H5z" /></svg>

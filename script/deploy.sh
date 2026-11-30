@@ -36,6 +36,8 @@ SKIP_BUILD=false
 RESTART_CHATBOT=false
 DRY_RUN=false
 SETUP_NGINX=false
+# nginx-Upload-Grenze: Audiodateien sind im Adminpanel bis 200 MB einstellbar (+ Reserve für den Formular-Rahmen)
+NGINX_UPLOAD_MB=210
 
 #-------------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -343,6 +345,57 @@ restart_chatbot() {
     fi
 }
 
+# Hebt client_max_body_size in einer bestehenden nginx-Konfiguration auf NGINX_UPLOAD_MB an (läuft bei JEDEM
+# Deployment, nicht nur mit -x; sudo nur, wenn wirklich etwas zu ändern ist). Ohne passenden Wert weist nginx
+# Audiodateien über der alten Grenze (früher 1 bzw. 12 MB) mit 413 ab, bevor sie den Server erreichen.
+ensure_nginx_upload_limit() {
+    local conf="$NGINX_CONF_PATH"
+    [[ -f "$conf" ]] && command -v nginx &> /dev/null || return 0
+    grep -q 'proxy_pass' "$conf" 2>/dev/null || return 0
+
+    # kleinsten gesetzten Wert in MB ermitteln (k/m/g, ohne Einheit = Bytes)
+    local cur_mb="" val num unit mb
+    while read -r val; do
+        num="${val%%[kKmMgG]}"; unit="${val:${#num}}"
+        case "$unit" in
+            k|K) mb=$(( num / 1024 )) ;;
+            m|M) mb=$num ;;
+            g|G) mb=$(( num * 1024 )) ;;
+            *)   mb=$(( num / 1048576 )) ;;
+        esac
+        [[ -z "$cur_mb" || $mb -lt $cur_mb ]] && cur_mb=$mb
+    done < <(grep -oE 'client_max_body_size[[:space:]]+[0-9]+[kKmMgG]?' "$conf" | awk '{print $2}')
+
+    if [[ -n "$cur_mb" && $cur_mb -ge $NGINX_UPLOAD_MB ]]; then
+        return 0
+    fi
+    log_info "nginx: Upload-Grenze ${cur_mb:-1 (Standard)} MB -> ${NGINX_UPLOAD_MB} MB (Audiodateien)"
+    local backup="${conf}.bak-$(date +%Y%m%d-%H%M%S)"
+    sudo cp "$conf" "$backup"
+    if [[ -n "$cur_mb" ]]; then
+        # nur zu kleine Werte anheben, größere (z. B. in einem location-Block) bleiben
+        sudo env N="$NGINX_UPLOAD_MB" perl -pi -e '
+            s{(client_max_body_size\s+)(\d+)([kKmMgG]?)(\s*;)}{
+                my %f = (k => 1/1024, m => 1, g => 1024, "" => 1/1048576);
+                ($2 * $f{lc $3} < $ENV{N}) ? "$1$ENV{N}m$4" : "$1$2$3$4"
+            }ge' "$conf"
+    else
+        # im HTTPS-Block (bzw. im einzigen server-Block) nach der listen-Zeile einfügen
+        if grep -qE 'listen[[:space:]]+443' "$conf"; then
+            sudo sed -i -E "0,/listen[[:space:]]+443[^;]*;/s//&\n    client_max_body_size ${NGINX_UPLOAD_MB}m;/" "$conf"
+        else
+            sudo sed -i -E "0,/listen[[:space:]]+[0-9]+[^;]*;/s//&\n    client_max_body_size ${NGINX_UPLOAD_MB}m;/" "$conf"
+        fi
+    fi
+    if sudo nginx -t 2>/dev/null; then
+        sudo nginx -s reload
+        log_success "nginx: client_max_body_size ${NGINX_UPLOAD_MB}m"
+    else
+        sudo cp "$backup" "$conf"
+        log_warn "nginx-Konfiguration nach Anpassung ungültig – zurückgesetzt ($backup). Bitte manuell: client_max_body_size ${NGINX_UPLOAD_MB}m;"
+    fi
+}
+
 setup_nginx() {
     if [[ "$SETUP_NGINX" != true ]]; then
         return
@@ -452,7 +505,7 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
     # Uploads (Audiodateien für die Spracherkennung bis 200 MB einstellbar, Anhänge); nginx-Standard wäre 1 MB
-    client_max_body_size 64m;
+    client_max_body_size ${NGINX_UPLOAD_MB}m;
 
     location / {
         proxy_pass http://127.0.0.1:${upstream_port};
@@ -591,5 +644,6 @@ build_client
 fix_permissions
 restart_service
 restart_chatbot
+ensure_nginx_upload_limit
 setup_nginx
 show_status

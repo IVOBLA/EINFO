@@ -21,7 +21,7 @@ import { loadTextInputConfig, loadWordlist, suggestWords } from "../utils/wordli
 import useSpeechInput, { useSpeechConfig } from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
 import useAudioFileJob from "../hooks/useAudioFileJob.js";
-import { AudioFileButton, AudioFilePanel } from "./AudioFileImport.jsx";
+import { AudioFileButton, AudioFilePanel, dragHasFiles, isAudioFile } from "./AudioFileImport.jsx";
 
 // Ab diesem Anzeigepegel (≈ -34 dB, entspricht der Signalgrenze im Hook) gilt "Ton erkannt"
 const SOUND_LEVEL = 0.43;
@@ -119,8 +119,33 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const insertText = (text) => { liveRef.current = null; writeLive(text, true); liveRef.current = null; };
   const showMic = speech && !readOnly && mic.available;
   const speechCfg = useSpeechConfig();
-  const showAudio = speech && !readOnly && !!speechCfg?.filesReady;
-  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: showAudio });
+  // Audiodateien: Freigabe der Rolle entscheidet über die Anzeige (auch fertige Ergebnisse bleiben sichtbar,
+  // wenn Whisper kurz nicht läuft); neue Dateien nur, wenn der Dienst bereit ist (filesReady).
+  const audioAccess = speech && !readOnly && !!(speechCfg?.filesAccess ?? speechCfg?.files);
+  const canUploadAudio = audioAccess && !!speechCfg?.filesReady;
+  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: audioAccess });
+  const showAudio = audioAccess || !!audio.job || audio.uploading || !!audio.error;
+
+  // Drag & Drop einer Audiodatei auf das Feld (z. B. Meldestelle: Funk-Mitschnitt, Sprachmemo)
+  const [dropActive, setDropActive] = useState(false);
+  const dragDepth = useRef(0);
+  const dropProps = audioAccess ? {
+    onDragEnter: (e) => { if (!dragHasFiles(e)) return; e.preventDefault(); dragDepth.current += 1; setDropActive(true); },
+    onDragOver: (e) => { if (!dragHasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = canUploadAudio && !audio.busy ? "copy" : "none"; },
+    onDragLeave: (e) => { if (!dragHasFiles(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDropActive(false); },
+    onDrop: (e) => {
+      if (!dragHasFiles(e)) return; // gezogener Text: normales Verhalten des Textfelds
+      e.preventDefault();           // sonst öffnet der Browser die Datei und verlässt die Seite
+      dragDepth.current = 0; setDropActive(false);
+      const files = Array.from(e.dataTransfer.files || []);
+      const file = files.find(isAudioFile);
+      if (!file) { audio.setError(files.length ? `„${files[0].name}“ ist keine Audiodatei.` : "Keine Datei erkannt."); return; }
+      if (!canUploadAudio) { audio.setError("Whisper-Dienst läuft derzeit nicht – Audiodatei später erneut ablegen."); return; }
+      if (audio.busy) { audio.setError("Es wird bereits eine Audiodatei verarbeitet."); return; }
+      if (files.length > 1) audio.setError(`Nur eine Datei je Vorgang – verwendet: „${file.name}“.`);
+      audio.start(file);
+    },
+  } : {};
 
   // Mikrofon-Auswahl (Zahnrad): Liste erst beim Öffnen laden (braucht ggf. Mikrofon-Berechtigung)
   const [micMenu, setMicMenu] = useState(null); // null = zu, sonst { list, id, loading }
@@ -208,7 +233,12 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
 
   return (
     <>
-    <div className="relative w-full">
+    <div className="relative w-full" {...dropProps}>
+      {dropActive && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded border-2 border-dashed border-blue-500 bg-blue-50/80 text-sm font-medium text-blue-800">
+          {canUploadAudio && !audio.busy ? "Audiodatei hier ablegen – wird in Text umgewandelt" : "Whisper-Dienst derzeit nicht bereit"}
+        </div>
+      )}
       {/* Leiste über dem Feld: Pegel (während der Aufnahme) · Audiodatei · Mikrofon-Auswahl · Sprechen */}
       {(showMic || showAudio) && (
         <div className="absolute -top-7 right-0 z-10 flex items-center gap-1">
@@ -226,7 +256,7 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
               <span className={`whitespace-nowrap ${micStatus.cls}`}>{micStatus.text}</span>
             </div>
           )}
-          {showAudio && <AudioFileButton audio={audio} />}
+          {audioAccess && <AudioFileButton audio={audio} disabled={!canUploadAudio} />}
           {showMic && (
             <button
               type="button"
