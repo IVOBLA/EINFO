@@ -8,11 +8,16 @@
 //   Klick        -> Vorschlag uebernehmen
 // Ohne Vorschlaege verhaelt sich das Feld exakt wie ein normales Textarea.
 //
+// Zusaetzlich (im Adminpanel schaltbar, "Texteingabe"):
+//   - Wortvorschlaege aus der oesterreichischen Wortliste (nach den Thesaurus-Treffern, ab 3 Buchstaben)
+//   - Rechtschreibpruefung des Browsers (spellcheck + lang, Standard de-AT)
+//
 // Optional (prop `speech`): Mikrofon-Button fuer Spracheingabe (Browser lokal und/oder Whisper,
 // pro Rolle im Adminpanel freigegeben). Der erkannte Text wird an der Cursorposition eingefuegt.
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
+import { loadTextInputConfig, loadWordlist, suggestWords } from "../utils/wordlist.js";
 import useSpeechInput from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
 
@@ -30,6 +35,25 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const [navigated, setNavigated] = useState(false);
 
   useEffect(() => { let alive = true; loadThesaurus().then((e) => alive && setEntries(e)); return () => { alive = false; }; }, []);
+
+  // Texteingabe-Hilfen (Admin-Schalter) + Wortliste (nur laden, wenn aktiv)
+  const [ti, setTi] = useState(null);
+  const [wordIndex, setWordIndex] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    loadTextInputConfig().then((c) => {
+      if (!alive) return;
+      setTi(c);
+      if (c?.wordlist && !readOnly) loadWordlist(c.wordlistVersion).then((idx) => alive && setWordIndex(idx));
+      else setWordIndex(null);
+    });
+    return () => { alive = false; };
+  }, [readOnly]);
+  // Rechtschreibpruefung des Browsers: nur setzen, wenn der Server einen Schalter liefert
+  // (sonst Browser-Standard). lang bestimmt das Woerterbuch des Browsers (de-AT, falls installiert).
+  const spellProps = ti && typeof ti.spellcheck === "boolean"
+    ? { spellCheck: ti.spellcheck && !readOnly, ...(ti.spellcheck ? { lang: ti.lang } : {}) }
+    : {};
 
   const setRefs = useCallback((node) => {
     innerRef.current = node;
@@ -104,11 +128,16 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const close = () => { setState({ items: [], start: 0, caret: 0 }); setActive(0); setNavigated(false); };
 
   const refresh = (el) => {
-    if (readOnly || !entries.length || !el) return close();
+    if (readOnly || (!entries.length && !wordIndex) || !el) return close();
     const caret = el.selectionStart;
     if (caret !== el.selectionEnd) return close();
     const tk = tokenBeforeCaret(el.value, caret);
-    const items = tk ? suggest(entries, tk.token) : [];
+    let items = tk && entries.length ? suggest(entries, tk.token) : [];
+    // Wortvorschlaege auffuellen (Thesaurus zuerst, insgesamt max. 6)
+    if (tk && wordIndex && items.length < 6) {
+      const words = suggestWords(wordIndex, tk.token, 6 - items.length, new Set(items.map((x) => x.text)));
+      items = items.concat(words.map((w) => ({ kurz: "", text: w, word: true })));
+    }
     if (!items.length) return close();
     setState({ items, start: tk.start, caret });
     setActive(0);
@@ -241,6 +270,7 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
       )}
       <textarea
         {...rest}
+        {...spellProps}
         ref={setRefs}
         value={value}
         readOnly={readOnly}
@@ -261,13 +291,15 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         >
           {state.items.map((it, i) => (
             <li
-              key={`${it.kurz}-${i}`}
+              key={`${it.kurz || it.text}-${i}`}
               role="option"
               aria-selected={i === active}
               onMouseDown={(ev) => { ev.preventDefault(); accept(it); }}
               className={`px-2 py-1 cursor-pointer flex gap-2 ${i === active ? "bg-blue-100" : "hover:bg-gray-100"}`}
             >
-              <span className="font-mono text-gray-600 shrink-0">{it.kurz}</span>
+              {it.word
+                ? <span className="text-[10px] uppercase tracking-wide text-gray-400 shrink-0 self-center" title="Wörterbuch (Österreich)">Wort</span>
+                : <span className="font-mono text-gray-600 shrink-0">{it.kurz}</span>}
               <span className="truncate">{it.text}</span>
             </li>
           ))}
