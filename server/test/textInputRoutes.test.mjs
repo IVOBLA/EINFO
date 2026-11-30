@@ -7,7 +7,8 @@ import express from "express";
 import {
   createTextInputService, createTextInputRoutes, sanitizeTextInputConfig, WORDLIST_FILE,
 } from "../routes/textInputRoutes.js";
-import { filterWords } from "../../script/build_wordlist.mjs";
+import { addCounts, filterCounts, filterWords } from "../../script/build_wordlist.mjs";
+import { buildIndex, suggestWords } from "../../client/src/utils/wordlist.js";
 
 async function serve(confDir) {
   const service = createTextInputService({ confDir });
@@ -69,4 +70,19 @@ test("build_wordlist: Leipzig-Format filtern und nach Häufigkeit sortieren", ()
   ].join("\n");
   assert.deepEqual(filterWords(src, { minFreq: 3 }),
     ["Feuerwehr", "Jänner", "Landesstraße", "Bezirkshauptmannschaft"]);
+});
+
+test("build_wordlist: mehrere Korpora addieren, zusammengeklebte Wörter verwerfen", () => {
+  const counts = addCounts("1\tJänner\t10\n2\tJanuar\t12\n3\tKärntenDamit\t50");
+  addCounts("1\tJänner\t10\n2\tHochwasser\t5", counts);
+  assert.deepEqual(filterCounts(counts), ["Jänner", "Januar", "Hochwasser"]);
+});
+
+test("Wortvorschläge: ab 3 Zeichen, Hauptwörter zuerst bei Großschreibung, ohne Duplikate", () => {
+  const idx = buildIndex(["halten", "Halle", "Haltung", "Hall", "hochwertige", "Hochwasser"]);
+  assert.deepEqual(suggestWords(idx, "Ha"), []);
+  assert.deepEqual(suggestWords(idx, "Hal"), ["Halle", "Haltung", "Halten"]);
+  assert.deepEqual(suggestWords(idx, "hal"), ["halten", "Halle", "Haltung"]);
+  assert.deepEqual(suggestWords(idx, "Hochw"), ["Hochwasser", "Hochwertige"]);
+  assert.deepEqual(suggestWords(idx, "hal", 6, new Set(["Halle"])), ["halten", "Haltung"]);
 });

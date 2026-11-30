@@ -12,6 +12,8 @@
 //   node script/build_wordlist.mjs --corpus deu-at_news_2023_300K   # anderes Korpus herunterladen
 //   node script/build_wordlist.mjs --file ~/Downloads/deu-at_news_2023_300K.tar.gz   # schon geladene Datei
 //   node script/build_wordlist.mjs --file deu-at_news_2023_300K-words.txt            # entpackte Wortliste
+//   node script/build_wordlist.mjs --file a.tar.gz --file b.tar.gz                   # mehrere Korpora zusammenführen
+//     (Häufigkeiten werden addiert – z. B. deu-at_newscrawl_2012 + deu-at_web_2019 + deu-at_web-public_2019)
 // Optionen: --max 40000 (Anzahl Wörter)  --min-freq 3  --out <Pfad>
 //
 // Danach ist kein Neustart nötig: der Server erkennt die neue Datei, die Browser laden sie beim
@@ -24,41 +26,55 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_CORPUS = "deu-at_news_2023_300K";
+// Hinweis: Welche Korpora es gibt, steht auf https://wortschatz.uni-leipzig.de/de/download/German
+const DEFAULT_CORPUS = "deu-at_newscrawl_2012_300K";
 const DOWNLOAD_BASE = "https://downloads.wortschatz-leipzig.de/corpora";
 
 function arg(name, dflt) {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
 }
+function args(name) {
+  const out = [];
+  process.argv.forEach((a, i) => { if (a === `--${name}` && process.argv[i + 1]) out.push(process.argv[i + 1]); });
+  return out;
+}
 
 // Nur echte Wörter: Buchstaben (inkl. Umlaute/ß), Bindestrich nur innen; 4–40 Zeichen.
 const WORD_RE = /^[A-Za-zÄÖÜäöüß](?:[A-Za-zÄÖÜäöüß-]*[A-Za-zÄÖÜäöüß])?$/u;
 
-/** Leipzig-Format "ID<TAB>Wort<TAB>Häufigkeit" -> bereinigte Wörter in Häufigkeitsreihenfolge */
-export function filterWords(text, { max = 40000, minFreq = 3 } = {}) {
-  const rows = [];
+/** Leipzig-Format "ID<TAB>Wort<TAB>Häufigkeit" -> Häufigkeiten addieren (auch über mehrere Korpora) */
+export function addCounts(text, counts = new Map()) {
   for (const line of text.split("\n")) {
     const cols = line.split("\t");
     if (cols.length < 3) continue;
     const word = cols[1].trim();
     const freq = Number(cols[2]);
-    if (!Number.isFinite(freq) || freq < minFreq) continue;
+    if (!word || !Number.isFinite(freq)) continue;
+    counts.set(word, (counts.get(word) || 0) + freq);
+  }
+  return counts;
+}
+
+/** Häufigkeiten -> bereinigte Wörter in Häufigkeitsreihenfolge */
+export function filterCounts(counts, { max = 40000, minFreq = 3 } = {}) {
+  const rows = [];
+  for (const [word, freq] of counts) {
+    if (freq < minFreq) continue;
     if (word.length < 4 || word.length > 40 || !WORD_RE.test(word) || word.includes("--")) continue;
     // GROSSBUCHSTABEN-Wörter ab 6 Zeichen sind meist Überschriften/Schreien, keine Begriffe
     if (word.length >= 6 && word === word.toUpperCase()) continue;
+    // Zusammengeklebte Wörter aus Webtexten ("KärntenDamit"): Großbuchstabe direkt nach Kleinbuchstabe
+    if (/[a-zäöüß][A-ZÄÖÜ]/u.test(word)) continue;
     rows.push({ word, freq });
   }
-  rows.sort((a, b) => b.freq - a.freq);
-  const seen = new Set();
-  const out = [];
-  for (const r of rows) {
-    if (seen.has(r.word)) continue;
-    seen.add(r.word);
-    out.push(r.word);
-    if (out.length >= max) break;
-  }
-  return out;
+  rows.sort((a, b) => b.freq - a.freq || (a.word < b.word ? -1 : 1));
+  return rows.slice(0, max).map((r) => r.word);
+}
+
+/** Ein Korpus (Text der *-words.txt) -> bereinigte Wörter */
+export function filterWords(text, opts) {
+  return filterCounts(addCounts(text), opts);
 }
 
 async function readWordsFile(file) {
@@ -88,23 +104,27 @@ async function main() {
   const max = Number(arg("max", 40000));
   const minFreq = Number(arg("min-freq", 3));
   const out = path.resolve(arg("out", path.join(ROOT, "server", "data", "conf", "wordlist_de-AT.txt")));
-  let file = arg("file", "");
-  let corpus = arg("corpus", DEFAULT_CORPUS);
+  let files = args("file").map((f) => f.replace(/^~(?=\/)/, os.homedir()));
+  let corpora;
   let tmp = null;
-  if (file) {
-    file = file.replace(/^~(?=\/)/, os.homedir());
-    corpus = path.basename(file).replace(/(-words)?\.(tar\.gz|txt)$/i, "");
+  if (files.length) {
+    // auch "…_tar.gz" (so benennen manche Browser die Downloads)
+    corpora = files.map((f) => path.basename(f).replace(/(-words)?(?:[._]tar\.gz|\.tgz|\.txt)$/i, ""));
   } else {
+    const corpus = arg("corpus", DEFAULT_CORPUS);
     const d = await download(corpus);
-    file = tmp = d.dest;
+    files = [tmp = d.dest];
+    corpora = [corpus];
   }
 
-  const words = filterWords(await readWordsFile(file), { max, minFreq });
+  const counts = new Map();
+  for (const f of files) { console.log(`Lese ${f} …`); addCounts(await readWordsFile(f), counts); }
+  const words = filterCounts(counts, { max, minFreq });
   if (words.length < 1000) throw new Error(`Nur ${words.length} Wörter – Datei/Korpus prüfen.`);
 
   const header = [
     `# EINFO Wortliste Österreich (${words.length} Wörter, nach Häufigkeit sortiert)`,
-    `# Quelle: Leipzig Corpora Collection, Korpus ${corpus}, Universität Leipzig – Lizenz CC BY 4.0`,
+    `# Quelle: Leipzig Corpora Collection, Korpus ${corpora.join(" + ")}, Universität Leipzig – Lizenz CC BY 4.0`,
     `# https://wortschatz.uni-leipzig.de – erzeugt ${new Date().toISOString().slice(0, 10)} mit script/build_wordlist.mjs`,
   ];
   fs.mkdirSync(path.dirname(out), { recursive: true });

@@ -77,8 +77,11 @@ export function suggestWords(index, token, limit = 6, exclude = new Set()) {
   for (let i = lowerBound(index, t); i < index.length && index[i].lc.startsWith(t); i++) {
     if (index[i].lc.length >= t.length + MIN_EXTRA) matches.push(index[i]);
   }
-  matches.sort((a, b) => a.rank - b.rank);
   const upper = token[0] !== token[0].toLowerCase();
+  // Groß getippt -> meist ein Hauptwort gemeint: Wörter, die im Wörterbuch groß stehen, zuerst
+  // ("Hal" -> Halle, Haltung … vor halten); sonst nur nach Häufigkeit.
+  const isUpper = (w) => w[0] !== w[0].toLowerCase();
+  matches.sort((a, b) => (upper ? (isUpper(a.w) ? 0 : 1) - (isUpper(b.w) ? 0 : 1) : 0) || a.rank - b.rank);
   const out = [];
   const seen = new Set([...exclude].map((x) => x.toLowerCase()));
   for (const m of matches) {
