@@ -4,7 +4,7 @@
 // Rechte je Ordner und Rolle: kein Zugriff / Lesen / Schreiben (+ "alle übrigen Stabsstellen"); Unterordner erben.
 // Admin/LtStb/LtStbStv dürfen immer alles.
 // Anzeige: Ordnersymbol farbig = von der eigenen Rolle angelegt; Abzeichen am Symbol = eigenes Recht
-// (✎ Schreiben, 👁 nur Lesen); 🔒 = eingeschränkte Freigabe. Filter: Alle / Meine / angelegt von Rolle X.
+// (✎ Schreiben, 👁 nur Lesen); Schloss = eingeschränkte Freigabe. Auswahlbox am Pfadanfang: Alle / Meine / Rolle X.
 // Ordner, Hochladen (Button oder Dateien auf die Liste ziehen), Herunterladen, PDF/Bilder ansehen,
 // Umbenennen/Löschen (wer angelegt hat, LtStb, LtStbStv, Admin – nur mit Schreibrecht im Ordner).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,13 +20,12 @@ const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("de-AT", { day: "2-
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const viewable = (name) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name);
 const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const FILTER_KEY = "einfo.files.filter";
 
 const OWN_COLOR = "var(--col-accent, #1e40af)"; // eigene Stabsstelle
 const OTHER_COLOR = "#f59e0b";                   // andere
 
 /** Ordnersymbol: Farbe = eigene Rolle / andere; Abzeichen = eigenes Recht (✎ Schreiben, 👁 Lesen) */
-export function FolderIcon({ mine, level, restricted, detail = "", size = 22 }) {
+export function FolderIcon({ mine, level, restricted, detail = "", size = 30 }) {
   const write = level === "write";
   const title = `${mine ? "Ordner der eigenen Stabsstelle" : "Ordner"} – ${write ? "Lesen & Schreiben" : "nur Lesen"}`
     + (restricted ? ` – eingeschränkte Freigabe${detail ? `: ${detail}` : ""}` : "");
@@ -37,7 +36,8 @@ export function FolderIcon({ mine, level, restricted, detail = "", size = 22 }) 
           fill={mine ? OWN_COLOR : OTHER_COLOR} stroke={mine ? OWN_COLOR : "#d97706"} strokeWidth="0.8" />
         {restricted && <path d="M9.5 12.5v-1a2.5 2.5 0 0 1 5 0v1h.5v4h-6v-4zm1.2 0h2.6v-1a1.3 1.3 0 0 0-2.6 0z" fill="#fff" />}
       </svg>
-      <span className={`absolute -bottom-1 right-0 flex h-[13px] w-[13px] items-center justify-center rounded-full border border-white text-[8px] leading-none text-white ${write ? "bg-emerald-600" : "bg-slate-500"}`}
+      <span className={`absolute -bottom-1 right-0 flex items-center justify-center rounded-full border border-white leading-none text-white ${write ? "bg-emerald-600" : "bg-slate-500"}`}
+        style={{ width: Math.round(size * 0.6), height: Math.round(size * 0.6), fontSize: Math.round(size * 0.38) }}
         aria-hidden="true">{write ? "✎" : "👁"}</span>
     </span>
   );
@@ -113,8 +113,8 @@ export default function FilesPage() {
   const [newFolder, setNewFolder] = useState(null);   // { name, access }
   const [editAccess, setEditAccess] = useState(null); // { name, access }
   // Filter: "all" | "mine" | "role:<id>" (Ordner, die von dieser Rolle angelegt wurden)
-  const [filter, setFilterState] = useState(() => { try { return localStorage.getItem(FILTER_KEY) || "all"; } catch { return "all"; } });
-  const setFilter = (f) => { setFilterState(f); try { localStorage.setItem(FILTER_KEY, f); } catch { /* privat */ } };
+  // Standard beim Öffnen immer "Meine" (Ordner/Dateien der eigenen Stabsstelle); gilt, bis die Seite verlassen wird
+  const [filter, setFilter] = useState("mine");
   useEffect(() => {
     fetch("/api/user/roles", { credentials: "include" }).then((r) => (r.ok ? r.json() : { roles: [] }))
       .then((d) => setRoles((d.roles || []).map((x) => ({ id: x.id, label: x.label || x.id })).filter((x) => x.id !== "Admin")))
@@ -213,8 +213,19 @@ export default function FilesPage() {
     <div className="flex h-full min-h-0 flex-col gap-2 p-2">
       <header className="flex flex-wrap items-center gap-2 rounded border bg-white p-2 shadow-sm">
         <h1 className="mr-2 text-lg font-bold">Dateiablage</h1>
-        <nav className="flex flex-wrap items-center gap-1 text-sm">
-          <button type="button" className="text-blue-700 hover:underline" onClick={() => setDir("")}>Alle Dokumente</button>
+        {/* Pfad: Auswahlbox statt "Alle Dokumente" (Filter), danach die Unterordner */}
+        <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Pfad">
+          {dir && (
+            <button type="button" className="rounded px-1 text-blue-700 hover:bg-blue-50" title="Zur obersten Ebene" aria-label="Zur obersten Ebene" onClick={() => setDir("")}>⌂</button>
+          )}
+          <select className={`rounded border px-2 py-1 ${filter !== "all" ? "border-amber-400 bg-amber-100 text-amber-900" : "text-blue-700"}`}
+            value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Anzeigen" title="Welche Ordner und Dateien angezeigt werden">
+            <option value="all">Alle Ordner &amp; Dateien</option>
+            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
+            <optgroup label="Angelegt von Stabsstelle">
+              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
+            </optgroup>
+          </select>
           {crumbs.map((c, i) => (
             <React.Fragment key={i}>
               <span className="text-gray-400">/</span>
@@ -222,18 +233,6 @@ export default function FilesPage() {
             </React.Fragment>
           ))}
         </nav>
-        {/* Filter direkt neben Titel/Pfad */}
-        <div className="ml-2 text-sm">
-          <label className={`flex items-center gap-1 rounded px-1 ${filter !== "all" ? "bg-amber-100 text-amber-900" : "text-gray-700"}`}>Anzeigen:
-          <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
-            <option value="all">Alle Ordner &amp; Dateien</option>
-            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
-            <optgroup label="Angelegt von Stabsstelle">
-              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
-            </optgroup>
-          </select>
-        </label>
-        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
 
           <button type="button" className="rounded border bg-white px-2 py-1 disabled:opacity-50" disabled={!canWriteHere}
@@ -248,11 +247,11 @@ export default function FilesPage() {
 
       {/* Legende */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-gray-600">
-        <span className="flex items-center gap-1"><FolderIcon mine level="write" size={16} /> eigene Stabsstelle</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="write" size={16} /> andere</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-emerald-600 px-1 text-[9px] text-white">✎</span> Lesen &amp; Schreiben</span>
-        <span className="flex items-center gap-1"><span className="rounded-full bg-slate-500 px-1 text-[9px] text-white">👁</span> nur Lesen</span>
-        <span className="flex items-center gap-1"><FolderIcon mine={false} level="read" restricted size={16} /> eingeschränkte Freigabe</span>
+        <span className="flex items-center gap-1"><FolderIcon mine level="write" size={20} /> eigene Stabsstelle</span>
+        <span className="flex items-center gap-1"><FolderIcon mine={false} level="write" size={20} /> andere</span>
+        <span className="flex items-center gap-1"><span className="rounded-full bg-emerald-600 px-1.5 text-[11px] text-white">✎</span> Lesen &amp; Schreiben</span>
+        <span className="flex items-center gap-1"><span className="rounded-full bg-slate-500 px-1.5 text-[11px] text-white">👁</span> nur Lesen</span>
+        <span className="flex items-center gap-1"><FolderIcon mine={false} level="read" restricted size={20} /> eingeschränkte Freigabe</span>
       </div>
 
       {data.access && (
@@ -320,7 +319,7 @@ export default function FilesPage() {
               return (
                 <tr key={`f-${f.name}`} className="border-t hover:bg-gray-50">
                   <td className="px-3 py-1.5">
-                    <a className="text-gray-900 hover:underline" href={href}>📄 {f.name}</a>
+                    <a className="inline-flex items-center gap-2 text-gray-900 hover:underline" href={href}><span className="text-2xl leading-none" aria-hidden="true">📄</span>{f.name}</a>
                     {viewable(f.name) && <a className="ml-2 text-xs text-blue-700 underline" href={`${href}&inline=1`} target="_blank" rel="noreferrer">ansehen</a>}
                   </td>
                   <td className="px-2 text-gray-600">{fmtSize(f.size)}</td>
