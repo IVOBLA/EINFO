@@ -190,14 +190,16 @@ export default function FilesPage() {
     catch (e) { setErr(e.message); }
   };
 
-  // Ordner filtern: Alle / Meine (eigene Rolle hat angelegt) / von einer bestimmten Rolle angelegt
-  const createdBy = (f) => String(f.createdRole || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-  const folders = useMemo(() => {
-    if (filter === "mine") return data.folders.filter((f) => f.mine);
-    if (filter.startsWith("role:")) { const id = filter.slice(5).toLowerCase(); return data.folders.filter((f) => createdBy(f).includes(id)); }
-    return data.folders;
-  }, [data.folders, filter]);
-  const hiddenByFilter = data.folders.length - folders.length;
+  // Filtern: Alle / Meine (eigene Rolle hat angelegt bzw. hochgeladen) / von einer bestimmten Rolle
+  const createdBy = (x) => String(x.createdRole ?? x.role ?? "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
+  const applyFilter = useCallback((list) => {
+    if (filter === "mine") return list.filter((x) => x.mine);
+    if (filter.startsWith("role:")) { const id = filter.slice(5).toLowerCase(); return list.filter((x) => createdBy(x).includes(id)); }
+    return list;
+  }, [filter]);
+  const folders = useMemo(() => applyFilter(data.folders), [data.folders, applyFilter]);
+  const files = useMemo(() => applyFilter(data.files), [data.files, applyFilter]);
+  const hiddenByFilter = data.folders.length - folders.length + data.files.length - files.length;
   const myRoleText = (data.myRoles || []).filter((r) => r !== "Admin").map(roleLabel).join(", ");
 
   const crumbs = dir ? dir.split("/") : [];
@@ -220,16 +222,20 @@ export default function FilesPage() {
             </React.Fragment>
           ))}
         </nav>
+        {/* Filter direkt neben Titel/Pfad */}
+        <div className="ml-2 text-sm">
+          <label className={`flex items-center gap-1 rounded px-1 ${filter !== "all" ? "bg-amber-100 text-amber-900" : "text-gray-700"}`}>Anzeigen:
+          <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
+            <option value="all">Alle Ordner &amp; Dateien</option>
+            <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
+            <optgroup label="Angelegt von Stabsstelle">
+              {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
+            </optgroup>
+          </select>
+        </label>
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
-          <label className="flex items-center gap-1 text-gray-700">Ordner:
-            <select className="rounded border px-2 py-1" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Ordner filtern">
-              <option value="all">Alle</option>
-              <option value="mine">Meine{myRoleText ? ` (${myRoleText})` : ""}</option>
-              <optgroup label="Angelegt von Rolle">
-                {roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.label}</option>)}
-              </optgroup>
-            </select>
-          </label>
+
           <button type="button" className="rounded border bg-white px-2 py-1 disabled:opacity-50" disabled={!canWriteHere}
             title={canWriteHere ? undefined : "Nur Leserecht in diesem Ordner"} onClick={() => setNewFolder({ name: "", access: null })}>Neuer Ordner</button>
           <input ref={input} type="file" multiple hidden onChange={(e) => { const f = e.target.files; uploadFiles(f); e.target.value = ""; }} />
@@ -306,10 +312,10 @@ export default function FilesPage() {
             ))}
             {hiddenByFilter > 0 && (
               <tr className="border-t"><td colSpan={5} className="px-3 py-1 text-xs text-gray-500">
-                {hiddenByFilter} Ordner durch den Filter ausgeblendet – <button type="button" className="underline" onClick={() => setFilter("all")}>alle anzeigen</button>
+                {hiddenByFilter} Einträge durch den Filter ausgeblendet – <button type="button" className="underline" onClick={() => setFilter("all")}>alle anzeigen</button>
               </td></tr>
             )}
-            {data.files.map((f) => {
+            {files.map((f) => {
               const href = `/api/files/download?path=${encodeURIComponent(join(dir, f.name))}`;
               return (
                 <tr key={`f-${f.name}`} className="border-t hover:bg-gray-50">
@@ -327,7 +333,7 @@ export default function FilesPage() {
                 </tr>
               );
             })}
-            {!folders.length && !data.files.length && !hiddenByFilter && (
+            {!folders.length && !files.length && !hiddenByFilter && (
               <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-500">{canWriteHere ? "Leer – Dateien hochladen oder hierher ziehen." : "Leer."}</td></tr>
             )}
           </tbody>

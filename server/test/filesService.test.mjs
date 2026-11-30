@@ -174,3 +174,23 @@ test("Lese- und Schreibrecht je Rolle, eigene Ordner gekennzeichnet", async () =
   assert.equal(allg.mine, false);
   assert.equal(allg.restricted, false);
 });
+
+test("Ältere Einträge ohne Rolle: Rolle über den Ersteller nachtragen (Filter/Kennzeichnung)", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
+  fs.mkdirSync(path.join(dataDir, "files", "MSTEST"), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "files", "alt.txt"), "x");
+  // Stand vor dem Update: nur byId, keine Rolle
+  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({
+    MSTEST: { by: "Melder", byId: 7, folder: true }, "alt.txt": { by: "Melder", byId: 7 }, Weg: { byId: 99, folder: true },
+  }));
+  const users = { 7: { id: 7, username: "ms", role: "MS", roles: ["MS"] } };
+  const svc = createFilesService({ dataDir, hasRole, userById: async (id) => users[id] || null });
+  const MS = { id: 8, username: "ms2", role: "MS" };
+  const l = await svc.list("", MS);
+  assert.equal(l.folders[0].createdRole, "MS");
+  assert.equal(l.folders[0].mine, true);          // andere Person, gleiche Rolle -> "Meine"
+  assert.equal(l.files[0].mine, true);
+  assert.equal((await svc.list("", S2)).folders[0].mine, false);
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
+  assert.equal(saved.MSTEST.role, "MS");           // dauerhaft nachgetragen
+});
