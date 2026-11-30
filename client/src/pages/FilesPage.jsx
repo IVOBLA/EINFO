@@ -124,6 +124,7 @@ export default function FilesPage() {
   const [selected, setSelected] = useState(null);     // { kind: "d"|"f", name }
   const [menu, setMenu] = useState(null);             // "neu" | "sort" | null
   const [sort, setSort] = useState({ key: "name", dir: 1 });
+  const [query, setQuery] = useState("");             // Suche im Kopfbereich (Name, Von)
   // Standard beim Öffnen immer "Meine" (Ordner/Dateien der eigenen Stabsstelle); gilt, bis die Seite verlassen wird
   const [filter, setFilter] = useState("mine");
   // Verlauf für Zurück/Vor (wie im Explorer)
@@ -223,10 +224,12 @@ export default function FilesPage() {
   // Filtern (linker Bereich): Meine / Alle / angelegt von Stabsstelle
   const createdBy = (x) => String(x.createdRole ?? x.role ?? "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
   const applyFilter = useCallback((list) => {
-    if (filter === "mine") return list.filter((x) => x.mine);
-    if (filter.startsWith("role:")) { const id = filter.slice(5).toLowerCase(); return list.filter((x) => createdBy(x).includes(id)); }
-    return list;
-  }, [filter]);
+    const q = query.trim().toLowerCase();
+    const hit = (x) => !q || `${x.name} ${x.by || ""} ${x.createdRole || x.role || ""}`.toLowerCase().includes(q);
+    if (filter === "mine") return list.filter((x) => x.mine && hit(x));
+    if (filter.startsWith("role:")) { const id = filter.slice(5).toLowerCase(); return list.filter((x) => createdBy(x).includes(id) && hit(x)); }
+    return list.filter(hit);
+  }, [filter, query]);
   // Sortieren wie im Explorer: Ordner immer zuerst, dann nach Spalte
   const typeOf = (f) => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(f.name); return m ? `${m[1].toUpperCase()}-Datei` : "Datei"; };
   const sorter = useCallback((kind) => (a, b) => {
@@ -287,7 +290,8 @@ export default function FilesPage() {
     </button>
   );
   const SideItem = ({ value, icon, children }) => (
-    <button type="button" onClick={() => setFilter(value)} aria-current={filter === value ? "true" : undefined}
+    // Wie im Explorer: Klick im linken Bereich springt an den Anfang der Dateiablage (oberste Ebene) mit dieser Auswahl
+    <button type="button" onClick={() => { setFilter(value); if (dir) setDir(""); }} aria-current={filter === value ? "true" : undefined}
       className={`flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm ${filter === value ? "bg-blue-100 font-medium text-gray-900" : "text-gray-700 hover:bg-gray-100"}`}>
       <span className="w-5 text-center" aria-hidden="true">{icon}</span><span className="truncate">{children}</span>
     </button>
@@ -302,7 +306,20 @@ export default function FilesPage() {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {/* Kopfbereich wie Aufgabenboard (aufg-header) */}
+      <header className="aufg-header !mb-0">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Dateiablage</h1>
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:ml-auto md:w-auto md:justify-end">
+          <input className="search-input w-full max-w-full sm:w-64 md:w-72" placeholder="Suche Name / Von…" value={query}
+            onChange={(e) => setQuery(e.target.value)} aria-label="Im Ordner suchen" />
+          <button type="button" className="btn-primary" disabled={!canWriteHere || busy} title={canWriteHere ? "Dateien hochladen" : "Nur Leserecht in diesem Ordner"}
+            onClick={() => input.current?.click()}>{busy ? "Lade hoch …" : "+ Hochladen"}</button>
+          <button type="button" className="btn-secondary" onClick={load}>Aktualisieren</button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-white shadow-sm">
       {/* Adressleiste */}
       <div className="flex items-center gap-1 border-b px-2 py-1.5">
         <NavBtn title="Zurück" onClick={() => goHist(-1)} disabled={hist.pos <= 0}>←</NavBtn>
@@ -454,6 +471,8 @@ export default function FilesPage() {
             {hiddenByFilter} ausgeblendet – <button type="button" className="underline" onClick={() => setFilter("all")}>alle anzeigen</button>
           </span>
         )}
+      </div>
+
       </div>
 
       {/* Dialoge */}
