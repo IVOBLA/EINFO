@@ -62,8 +62,12 @@ export default function User_AuthProvider({ children }) {
   const lastActivityRef = useRef(Date.now());
   const idleLogoutRef = useRef(false);
   const skipLogoutOnUnloadRef = useRef(false);
+  // Jede Änderung des Anmeldestands erhöht die Version. Die Abfrage "bin ich angemeldet?" beim Laden
+  // der Seite darf eine inzwischen erfolgte Anmeldung nicht mehr überschreiben (langsames Netz).
+  const authVersionRef = useRef(0);
 
   const applyAuthPayload = useCallback((payload) => {
+    authVersionRef.current += 1;
     if (payload && typeof payload === "object") {
       const { session, ...userData } = payload;
       setUser(userData);
@@ -80,12 +84,13 @@ export default function User_AuthProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false;
+    const startVersion = authVersionRef.current;
     (async () => {
       try {
         const me = await User_me();
-        if (!cancelled) applyAuthPayload(me);
+        if (!cancelled && authVersionRef.current === startVersion) applyAuthPayload(me);
       } catch {
-        if (!cancelled) applyAuthPayload(null);
+        if (!cancelled && authVersionRef.current === startVersion) applyAuthPayload(null);
       } finally {
         if (!cancelled) setReady(true);
       }

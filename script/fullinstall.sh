@@ -64,6 +64,7 @@ EMBED_MODEL="mxbai-embed-large"
 ONLY_MODELS=false               # --nur-modelle: nur KI-Profil/Modelle neu wählen
 WITH_WHISPER=""                 # "1" | "0" | "" (fragen) – Spracheingabe (whisper.cpp), unabhängig von der KI
 WHISPER_MODEL="small"
+WHISPER_ALL_MODELS=true         # Standard: alle mehrsprachigen Whisper-Modelle laden (~11 GB), im Adminpanel wählbar
 ONLY_WHISPER=false              # --nur-whisper: nur Whisper nachrüsten
 ASSUME_YES=false
 DB_NAME="einfo_osm"
@@ -96,7 +97,7 @@ Optionen:
   --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
   --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
   --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
-  --whisper-model NAME     Whisper-Modell (tiny | base | small (Standard) | medium ...)
+  --whisper-model NAME     nur dieses Whisper-Modell laden statt aller (tiny | base | small | medium ...)
   --nur-whisper            Whisper nachrüsten (bestehende Installation)
   -y | --yes               keine Rückfragen
 EOF
@@ -122,7 +123,7 @@ while [[ $# -gt 0 ]]; do
     --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
     --mit-whisper) WITH_WHISPER=1; shift ;;
     --ohne-whisper) WITH_WHISPER=0; shift ;;
-    --whisper-model) WHISPER_MODEL="$2"; shift 2 ;;
+    --whisper-model) WHISPER_MODEL="$2"; WHISPER_ALL_MODELS=false; shift 2 ;;
     --nur-whisper) ONLY_WHISPER=true; WITH_WHISPER=1; shift ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
     -h|--help)     usage; exit 0 ;;
@@ -259,7 +260,7 @@ fi
 [[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
 if [[ -z "$WITH_WHISPER" ]]; then
   if $ASSUME_YES; then WITH_WHISPER=0
-  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren? (baut whisper.cpp, ca. 10 Min., ~1 GB)"; then WITH_WHISPER=1
+  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren? (baut whisper.cpp + alle Modelle, ca. 20 Min., ~12 GB)"; then WITH_WHISPER=1
   else WITH_WHISPER=0; fi
 fi
 
@@ -765,8 +766,10 @@ setup_web() {
 
 # ------------------------------------------- Spracheingabe (Whisper, optional) --
 setup_whisper() {
-  if bash "$APP_DIR/script/install_whisper.sh" --user "$APP_USER" --model "$WHISPER_MODEL"; then
-    WHISPER_STATUS="installiert (Modell $WHISPER_MODEL) – im Adminpanel aktivieren und Rollen freigeben"
+  local opts=(--model "$WHISPER_MODEL") label="Modell $WHISPER_MODEL"
+  if $WHISPER_ALL_MODELS; then opts=(--alle-modelle); label="alle Modelle, im Adminpanel wählbar"; fi
+  if bash "$APP_DIR/script/install_whisper.sh" --user "$APP_USER" "${opts[@]}"; then
+    WHISPER_STATUS="installiert ($label) – im Adminpanel aktivieren und Rollen freigeben"
   else
     WHISPER_STATUS="FEHLGESCHLAGEN – später nachholen: sudo bash script/install_whisper.sh"
     warn "Whisper-Installation fehlgeschlagen – das übrige System ist davon nicht betroffen."

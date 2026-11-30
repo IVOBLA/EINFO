@@ -8,6 +8,8 @@ export const DEFAULT_SPEECH_CONFIG = Object.freeze({
   // Bei Rollen mit beiden Wegen wird dieser zuerst versucht (Rückfall auf den anderen)
   preferred: "browser",
   browser: { requireLocal: true, lang: "de-DE" },
+  // Audiodateien (Funk-Mitschnitte, Sprachmemos) -> Text zum Übernehmen; braucht Whisper + ffmpeg
+  files: { maxMB: 50, maxMinutes: 30 },
   whisper: {
     enabled: false,        // Dienst an/aus (wird beim Serverstart automatisch gestartet)
     model: "small",
@@ -18,7 +20,7 @@ export const DEFAULT_SPEECH_CONFIG = Object.freeze({
     maxSeconds: 120,       // längste erlaubte Aufnahme
     maxQueue: 8,           // wartende Aufträge, darüber HTTP 429
   },
-  roles: {},               // { "<Rollen-ID>": { browser: bool, whisper: bool } }
+  roles: {},               // { "<Rollen-ID>": { browser: bool, whisper: bool, files: bool } }
 });
 
 const clampInt = (v, min, max, dflt) => {
@@ -32,6 +34,7 @@ export function sanitizeSpeechConfig(input) {
   const d = DEFAULT_SPEECH_CONFIG;
   const b = src.browser && typeof src.browser === "object" ? src.browser : {};
   const w = src.whisper && typeof src.whisper === "object" ? src.whisper : {};
+  const f = src.files && typeof src.files === "object" ? src.files : {};
 
   const model = str(w.model, 40, d.whisper.model);
   const language = str(w.language, 8, d.whisper.language).toLowerCase();
@@ -42,8 +45,8 @@ export function sanitizeSpeechConfig(input) {
     for (const [id, v] of Object.entries(src.roles)) {
       const key = String(id).trim().slice(0, 60);
       if (!key || !v || typeof v !== "object") continue;
-      const entry = { browser: v.browser === true, whisper: v.whisper === true };
-      if (entry.browser || entry.whisper) roles[key] = entry;
+      const entry = { browser: v.browser === true, whisper: v.whisper === true, files: v.files === true };
+      if (entry.browser || entry.whisper || entry.files) roles[key] = entry;
     }
   }
 
@@ -53,6 +56,10 @@ export function sanitizeSpeechConfig(input) {
     browser: {
       requireLocal: b.requireLocal !== false, // nur ausdrücklich false erlaubt Cloud-Erkennung
       lang: /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(lang) ? lang : d.browser.lang,
+    },
+    files: {
+      maxMB: clampInt(f.maxMB, 1, 200, d.files.maxMB),
+      maxMinutes: clampInt(f.maxMinutes, 1, 120, d.files.maxMinutes),
     },
     whisper: {
       enabled: w.enabled === true,
@@ -70,12 +77,13 @@ export function sanitizeSpeechConfig(input) {
 
 /** Welche Wege darf dieser Benutzer nutzen? (Vereinigung über alle seine Rollen) */
 export function speechAccessForUser(config, user, hasRole) {
-  const out = { browser: false, whisper: false };
+  const out = { browser: false, whisper: false, files: false };
   if (!user || !config?.roles) return out;
   for (const [roleId, perm] of Object.entries(config.roles)) {
     if (!hasRole(user, roleId)) continue;
     if (perm.browser) out.browser = true;
     if (perm.whisper) out.whisper = true;
+    if (perm.files) out.files = true;
   }
   return out;
 }

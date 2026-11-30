@@ -368,24 +368,41 @@ pro Rolle im Adminpanel (**Spracheingabe**) einzeln freigegeben:
 **Installation von Whisper (optional, unabhängig von der KI):**
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # baut whisper.cpp + lädt das Modell
-# oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper [--whisper-model small]
+sudo bash /home/bfkdo/kanban/script/install_whisper.sh --alle-modelle     # baut whisper.cpp + lädt alle Modelle (~11 GB)
+sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # nur ein Modell
+# oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper   (lädt alle Modelle; nur eines: --whisper-model small)
 # oder nachrüsten:               fullinstall.sh --nur-whisper
 ```
 
+„Alle Modelle“ sind die mehrsprachigen Modelle von whisper.cpp: `tiny`, `base`, `small`, `medium`, `large-v3-turbo`,
+`large-v3`, jeweils auch quantisiert (`-q5_0`/`-q5_1`/`-q8_0`: kleiner und schneller, kaum schlechter). Im Adminpanel
+sind nur die **am Server installierten** Modelle auswählbar (mit Größe und Kurzbeschreibung). Einzelne Modelle
+nachladen: `install_whisper.sh --nur-modell "medium-q5_0 large-v3-turbo-q5_0"`.
+
 Danach im Adminpanel unter **Spracheingabe** „Whisper-Dienst aktiv“ anhaken, Rollen freigeben, speichern. Der
 Dienst startet ohne Neustart des Servers und beim Serverstart automatisch; Abhaken beendet ihn sofort. Ein größeres
-Modell (`medium`) erkennt besser, braucht aber mehr CPU und RAM: `install_whisper.sh --nur-modell medium`,
-dann das Modell im Adminpanel wählen. Fachbegriffe (Ortsnamen, Fahrzeugkürzel) verbessern die Erkennung, wenn
+Modell (`medium`, `large-v3-turbo`) erkennt besser, braucht aber mehr CPU und RAM; auf dem NUC ohne GPU ist
+`small` der empfohlene Standard, `medium-q5_0` ein guter Kompromiss. Fachbegriffe (Ortsnamen, Fahrzeugkürzel) verbessern die Erkennung, wenn
 sie im Feld „Fachbegriffe“ eingetragen sind.
 
 * Das Mikrofon funktioniert nur über **HTTPS** (oder `localhost`). Bei Zugriff per `http://<ip>:4040` blockiert
   der Browser die Aufnahme – dafür die Domain mit Zertifikat verwenden (siehe 3.2).
 * Über nginx begrenzt `client_max_body_size` die Aufnahmelänge (Standard 1 MB ≈ 30 s). Neue Installationen setzen
-  12 MB. Bei bestehender nginx-Konfiguration `client_max_body_size 12m;` im `server`-Block von
+  64 MB. Bei bestehender nginx-Konfiguration `client_max_body_size 64m;` im `server`-Block von
   `/etc/nginx/sites-enabled/einsatz.conf` ergänzen (`sudo nginx -t && sudo nginx -s reload`) oder
   `NGINX_DOMAIN=<domain> bash script/deploy.sh -s -n -x` erneut ausführen. Ohne Anpassung sendet der Browser
   längere Aufnahmen automatisch in Teilen (ca. 24 s) – das funktioniert, kann aber mitten in Wörtern trennen.
+**Audiodateien (Funk-Mitschnitte, Sprachmemos):** Rollen mit der Freigabe „Audiodateien“ sehen im Protokollfeld zusätzlich
+den Button „Audiodatei“. Die Datei (wav, mp3, m4a, ogg/opus, flac, aac, amr, 3gp, mp4, webm) wird hochgeladen, im Hintergrund
+mit ffmpeg umgewandelt und in Abschnitten von ca. 60 s (geschnitten in Sprechpausen) erkannt. Das Ergebnis erscheint als
+bearbeitbarer Text und wird erst mit „In Protokoll übernehmen“ eingefügt – es wird nichts automatisch gespeichert.
+
+* Diktate haben Vorrang: Abschnitte von Dateien werden erst bearbeitet, wenn kein Diktat wartet.
+* Je Benutzer läuft eine Datei gleichzeitig, insgesamt höchstens 1 laufende + 3 wartende. Die Audiodatei wird nach der
+  Erkennung sofort gelöscht (nur Text bleibt, 1 Stunde im Arbeitsspeicher). Grenzen (Standard 50 MB, 30 Minuten) im Adminpanel.
+* Voraussetzung: `ffmpeg` (wird von `install_whisper.sh` mitinstalliert; sonst `sudo apt-get install -y ffmpeg`).
+* Dauer: grob einige Minuten Rechenzeit je 10 Minuten Aufnahme auf der CPU (abhängig von Modell und Last); während einer
+  KI-Analyse oder Simulation dauert es länger.
 * Whisper läuft als Kindprozess des Servers (`whisper-server`, nur auf `127.0.0.1`, Standard-Port 8178). Der Pfad
   ist `~/whisper.cpp` des Dienstbenutzers; abweichend per `WHISPER_DIR` (Verzeichnis) oder `WHISPER_BIN` in `server/.env`.
 * Läuft eine KI-Analyse oder Simulation, dauert die Erkennung länger (beides nutzt die CPU).

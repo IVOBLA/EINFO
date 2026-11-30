@@ -38,9 +38,26 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
   let startPromise = null;
 
   const modelPath = (cfg = config) => path.join(whisperDir, "models", `ggml-${cfg.whisper.model}.bin`);
+  // Installierte Modelle (models/ggml-<name>.bin) – das Adminpanel bietet nur diese zur Auswahl an.
+  // Dateien wie "for-tests-ggml-*.bin" aus dem whisper.cpp-Repo zählen nicht.
+  const installedModels = () => {
+    try {
+      return fs.readdirSync(path.join(whisperDir, "models"))
+        .map((f) => /^ggml-([A-Za-z0-9][A-Za-z0-9._-]*)\.bin$/.exec(f))
+        .filter(Boolean)
+        .map((m) => {
+          let bytes = 0;
+          try { bytes = fs.statSync(path.join(whisperDir, "models", m[0])).size; } catch { /* weg */ }
+          return { name: m[1], mb: Math.round(bytes / 1048576) };
+        })
+        .filter((m) => m.mb >= 1) // abgebrochene/leere Downloads ausblenden
+        .sort((a, b) => a.mb - b.mb || a.name.localeCompare(b.name));
+    } catch { return []; }
+  };
   const installed = (cfg = config) => ({
     binary: fs.existsSync(binary),
     model: fs.existsSync(modelPath(cfg)),
+    models: installedModels(),
   });
 
   async function loadConfig() {
@@ -162,7 +179,7 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
     if (config.whisper.enabled) await start();
   }
 
-  async function transcribe(wav, { signal } = {}) {
+  async function transcribe(wav, { signal, low = false } = {}) {
     if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
     return queue.push(async () => {
       if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
@@ -183,7 +200,7 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
       if (!data || typeof data.text !== "string") throw fail(502, "Unerwartete Antwort des Whisper-Dienstes");
       // Phantomtexte bei Stille ("Danke.", "[MUSIK]" …) verwerfen
       return cleanWhisperText(data.text);
-    });
+    }, { low });
   }
 
   function getStatus() {

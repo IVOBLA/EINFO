@@ -18,8 +18,10 @@
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
 import { loadTextInputConfig, loadWordlist, suggestWords } from "../utils/wordlist.js";
-import useSpeechInput from "../hooks/useSpeechInput.js";
+import useSpeechInput, { useSpeechConfig } from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
+import useAudioFileJob from "../hooks/useAudioFileJob.js";
+import { AudioFileButton, AudioFilePanel } from "./AudioFileImport.jsx";
 
 // Ab diesem Anzeigepegel (≈ -34 dB, entspricht der Signalgrenze im Hook) gilt "Ton erkannt"
 const SOUND_LEVEL = 0.43;
@@ -113,7 +115,12 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     onText: (t) => writeLive(t, true),
     onEnd: () => { liveRef.current = null; }, // Live-Text bleibt stehen
   });
+  // Fertigen Text (z. B. Ergebnis einer Audiodatei) an der Cursorposition einfuegen
+  const insertText = (text) => { liveRef.current = null; writeLive(text, true); liveRef.current = null; };
   const showMic = speech && !readOnly && mic.available;
+  const speechCfg = useSpeechConfig();
+  const showAudio = speech && !readOnly && !!speechCfg?.filesReady;
+  const audio = useAudioFileJob({ maxMB: speechCfg?.filesMaxMB || 50, enabled: showAudio });
 
   // Mikrofon-Auswahl (Zahnrad): Liste erst beim Öffnen laden (braucht ggf. Mikrofon-Berechtigung)
   const [micMenu, setMicMenu] = useState(null); // null = zu, sonst { list, id, loading }
@@ -200,34 +207,62 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     : { text: "Warte auf Ton …", cls: "text-gray-500" };
 
   return (
+    <>
     <div className="relative w-full">
-      {listening && (
-        <div className="absolute -top-7 right-[7.75rem] z-10 flex items-center gap-1.5 text-xs" role="status" aria-live="polite">
-          <div
-            className="h-2 w-16 overflow-hidden rounded bg-gray-200"
-            role="meter" aria-label="Mikrofon-Pegel" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}
-          >
-            <div
-              className={`h-full transition-[width] duration-100 ${mic.noSignal ? "bg-red-500" : hasSound ? "bg-green-500" : "bg-gray-400"}`}
-              style={{ width: `${Math.round(mic.level * 100)}%` }}
-            />
-          </div>
-          <span className={`whitespace-nowrap ${micStatus.cls}`}>{micStatus.text}</span>
+      {/* Leiste über dem Feld: Pegel (während der Aufnahme) · Audiodatei · Mikrofon-Auswahl · Sprechen */}
+      {(showMic || showAudio) && (
+        <div className="absolute -top-7 right-0 z-10 flex items-center gap-1">
+          {listening && (
+            <div className="mr-1 flex items-center gap-1.5 text-xs" role="status" aria-live="polite">
+              <div
+                className="h-2 w-16 overflow-hidden rounded bg-gray-200"
+                role="meter" aria-label="Mikrofon-Pegel" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}
+              >
+                <div
+                  className={`h-full transition-[width] duration-100 ${mic.noSignal ? "bg-red-500" : hasSound ? "bg-green-500" : "bg-gray-400"}`}
+                  style={{ width: `${Math.round(mic.level * 100)}%` }}
+                />
+              </div>
+              <span className={`whitespace-nowrap ${micStatus.cls}`}>{micStatus.text}</span>
+            </div>
+          )}
+          {showAudio && <AudioFileButton audio={audio} />}
+          {showMic && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openMicMenu}
+              disabled={mic.state !== "idle"}
+              title="Mikrofon auswählen"
+              aria-haspopup="listbox"
+              aria-expanded={!!micMenu}
+              className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.3 2.7h4l.3-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)" /></svg>
+            </button>
+          )}
+          {showMic && (
+            <button
+              type="button"
+              // Fokus/Cursor im Textfeld behalten, damit der Live-Text dort erscheint, wo der Cursor stand
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (mic.state === "idle") { innerRef.current?.focus({ preventScroll: true }); mic.start(); }
+                else mic.stop();
+              }}
+              disabled={mic.state === "processing"}
+              aria-pressed={mic.state === "listening"}
+              title={mic.state === "listening" ? "Aufnahme beenden" : mic.state === "processing" ? "Wird erkannt …" : "Spracheingabe starten"}
+              className={`flex items-center gap-1 rounded border px-2 py-0.5 text-xs ${
+                mic.state === "listening" ? "bg-red-600 text-white border-red-700 animate-pulse"
+                  : mic.state === "processing" ? "bg-amber-100 border-amber-400 text-amber-900"
+                  : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"}`}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" /></svg>
+              {mic.state === "listening" ? "Stopp" : mic.state === "processing" ? "Erkenne …" : "Sprechen"}
+            </button>
+          )}
         </div>
-      )}
-      {showMic && (
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={openMicMenu}
-          disabled={mic.state !== "idle"}
-          title="Mikrofon auswählen"
-          aria-haspopup="listbox"
-          aria-expanded={!!micMenu}
-          className="absolute -top-7 right-[5.5rem] z-10 rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-        >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.3 2.7h4l.3-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)" /></svg>
-        </button>
       )}
       {showMic && micMenu && (
         <ul role="listbox" className="absolute -top-1 right-0 z-40 min-w-[16rem] max-w-[24rem] rounded border border-gray-300 bg-white text-sm shadow-lg">
@@ -247,27 +282,6 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
           {!micMenu.loading && !micMenu.list.length && <li className="px-2 py-1 text-xs text-gray-500">Keine weiteren Mikrofone gefunden (Berechtigung erteilt?)</li>}
         </ul>
       )}
-      {showMic && (
-        <button
-          type="button"
-          // Fokus/Cursor im Textfeld behalten, damit der Live-Text dort erscheint, wo der Cursor stand
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (mic.state === "idle") { innerRef.current?.focus({ preventScroll: true }); mic.start(); }
-            else mic.stop();
-          }}
-          disabled={mic.state === "processing"}
-          aria-pressed={mic.state === "listening"}
-          title={mic.state === "listening" ? "Aufnahme beenden" : mic.state === "processing" ? "Wird erkannt …" : "Spracheingabe starten"}
-          className={`absolute -top-7 right-0 z-10 flex items-center gap-1 rounded border px-2 py-0.5 text-xs ${
-            mic.state === "listening" ? "bg-red-600 text-white border-red-700 animate-pulse"
-              : mic.state === "processing" ? "bg-amber-100 border-amber-400 text-amber-900"
-              : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"}`}
-        >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" /></svg>
-          {mic.state === "listening" ? "Stopp" : mic.state === "processing" ? "Erkenne …" : "Sprechen"}
-        </button>
-      )}
       <textarea
         {...rest}
         {...spellProps}
@@ -279,11 +293,6 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         onSelect={handleSelect}
         onBlur={(e) => { setTimeout(close, 120); onBlur?.(e); }}
       />
-      {showMic && mic.error && (
-        <div className="mt-1 text-xs text-red-700" role="status">
-          {mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button>
-        </div>
-      )}
       {state.items.length > 0 && (
         <ul
           role="listbox"
@@ -307,6 +316,13 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
         </ul>
       )}
     </div>
+      {showAudio && <AudioFilePanel audio={audio} onInsert={insertText} />}
+      {showMic && mic.error && (
+        <div className="mt-1 text-xs text-red-700" role="status">
+          {mic.error} <button type="button" className="underline" onClick={mic.clearError}>ok</button>
+        </div>
+      )}
+    </>
   );
 });
 

@@ -3943,11 +3943,9 @@ async function updateGroupAlertedStatuses(alertedGroups) {
         const normalized = normalizeGroupNameForAlert(name);
         if (!normalized) continue;
 
-        const hadPrev = Object.prototype.hasOwnProperty.call(prev || {}, normalized);
-        const prevValue = prev?.[normalized];
-
         if (normalizedAlerted.has(normalized)) {
-          next[normalized] = prevValue === true || !hadPrev;
+          // Neue Alarmierung gilt immer – auch für Gruppen, die vorher auf "nicht alarmiert" standen
+          next[normalized] = true;
         } else {
           next[normalized] = false;
         }
@@ -4772,11 +4770,13 @@ app.use("/api/admin/textinput", User_requireAuth, createAdminTextInputRoutes({ s
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";
 import { createSpeechRoutes, createAdminSpeechRoutes } from "./routes/speechRoutes.js";
+import { createAudioFileService } from "./audioFileService.js";
 const speechService = createWhisperService({ confDir: path.join(DATA_DIR, "conf") });
 await speechService.loadConfig();
+const audioFileService = createAudioFileService({ whisper: speechService, getConfig: () => speechService.getConfig() });
 process.once("exit", () => speechService.killSync());
-app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService }));
-app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService }));
+app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
+app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
 if (speechService.getConfig().whisper.enabled) {
   speechService.start().catch((e) => console.warn("[speech] Whisper-Autostart fehlgeschlagen:", e.message));
 }

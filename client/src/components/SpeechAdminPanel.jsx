@@ -25,7 +25,18 @@ const STATUS = {
   running: ["läuft", "text-green-700"],
   error: ["Fehler", "text-red-700"],
 };
-const MODELS = ["tiny", "base", "small", "medium", "large-v3-turbo"];
+// Kurzbeschreibung für die Auswahlliste (nur Anzeige; gewählt werden kann jedes installierte Modell)
+const modelHint = (name) => {
+  if (/\.en(-|$)/.test(name)) return "nur Englisch";
+  const q = /-q[58]_[01]$/.test(name) ? ", quantisiert (schneller)" : "";
+  if (name.startsWith("tiny")) return `sehr schnell, ungenau${q}`;
+  if (name.startsWith("base")) return `schnell, einfach${q}`;
+  if (name.startsWith("small")) return `ausgewogen – empfohlen${q}`;
+  if (name.startsWith("medium")) return `genauer, ca. 2–3× langsamer${q}`;
+  if (name.startsWith("large-v3-turbo")) return `sehr genau, langsam${q}`;
+  if (name.startsWith("large")) return `am genauesten, sehr langsam${q}`;
+  return "";
+};
 
 export default function SpeechAdminPanel({ locked = false }) {
   const [state, setState] = useState(null);
@@ -65,7 +76,7 @@ export default function SpeechAdminPanel({ locked = false }) {
   const setW = (k, v) => setCfg((c) => ({ ...c, whisper: { ...c.whisper, [k]: v } }));
   const setB = (k, v) => setCfg((c) => ({ ...c, browser: { ...c.browser, [k]: v } }));
   const setRole = (id, k, v) => setCfg((c) => {
-    const cur = c.roles?.[id] || { browser: false, whisper: false };
+    const cur = c.roles?.[id] || { browser: false, whisper: false, files: false };
     return { ...c, roles: { ...c.roles, [id]: { ...cur, [k]: v } } };
   });
 
@@ -79,7 +90,11 @@ export default function SpeechAdminPanel({ locked = false }) {
   const save = () => act(() => call("PUT", "/config", cfg), (r) => (r?.startError ? "" : "Gespeichert."));
   const restart = () => act(() => call("POST", "/restart"), "Whisper-Dienst neu gestartet.");
 
-  const missing = st && (!st.installed?.binary || !st.installed?.model);
+  // Auswahl nur aus den am Server installierten Modellen (models/ggml-*.bin)
+  const models = st?.installed?.models || [];
+  const modelInstalled = models.some((m) => m.name === cfg.whisper.model);
+  const missing = st && (!st.installed?.binary || !modelInstalled);
+  const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
     <details className="border rounded p-3" open>
@@ -105,14 +120,21 @@ export default function SpeechAdminPanel({ locked = false }) {
             <div className="text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-1">
               Whisper ist auf diesem Server nicht (vollständig) installiert
               ({!st.installed.binary ? "Programm fehlt" : "Modell „" + cfg.whisper.model + "“ fehlt"}).
-              Installation: <code>sudo bash script/install_whisper.sh --model {cfg.whisper.model}</code>
+              Installation: <code>sudo bash script/install_whisper.sh {st.installed?.binary ? `--nur-modell ${cfg.whisper.model}` : "--alle-modelle"}</code>
+              {models.length > 0 && !modelInstalled && <> – oder oben ein installiertes Modell wählen.</>}
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="grid gap-1">Modell
-              <input list="whisper-models" className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked}
-                onChange={(e) => setW("model", e.target.value)} />
-              <datalist id="whisper-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+            <label className="grid gap-1">Modell (installiert am Server)
+              <select className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked || !models.length}
+                onChange={(e) => setW("model", e.target.value)}>
+                {!modelInstalled && <option value={cfg.whisper.model}>{cfg.whisper.model} – nicht installiert</option>}
+                {models.map((m) => (
+                  <option key={m.name} value={m.name}>
+                    {m.name} ({m.mb >= 1024 ? `${(m.mb / 1024).toFixed(1)} GB` : `${m.mb} MB`}{modelHint(m.name) ? `, ${modelHint(m.name)}` : ""})
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="grid gap-1">Threads (CPU)
               <input type="number" min={1} max={32} className="border rounded px-2 py-1" value={cfg.whisper.threads} disabled={locked}
@@ -136,6 +158,31 @@ export default function SpeechAdminPanel({ locked = false }) {
             Der Dienst läuft mit niedriger Priorität auf dem Server und verarbeitet immer nur eine Aufnahme gleichzeitig;
             weitere warten (max. {cfg.whisper.maxQueue}). Audio wird nicht gespeichert.
             Änderungen an Modell, Threads oder Sprache starten den Dienst neu.
+          </div>
+        </section>
+
+        {/* Audiodateien */}
+        <section className="grid gap-2">
+          <div className="font-medium">Audiodateien (Funk-Mitschnitte, Sprachmemos → Text zum Übernehmen)</div>
+          {st && !st.ffmpeg && (
+            <div className="text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-1">
+              ffmpeg fehlt auf dem Server – ohne ffmpeg sind Audiodateien nicht möglich. Installation: <code>sudo apt-get install -y ffmpeg</code>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-4">
+            <label className="flex items-center gap-2">Max. Dateigröße (MB)
+              <input type="number" min={1} max={200} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMB} disabled={locked}
+                onChange={(e) => setF("maxMB", Number(e.target.value))} />
+            </label>
+            <label className="flex items-center gap-2">Max. Dauer (Minuten)
+              <input type="number" min={1} max={120} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMinutes} disabled={locked}
+                onChange={(e) => setF("maxMinutes", Number(e.target.value))} />
+            </label>
+          </div>
+          <div className="text-xs text-gray-500">
+            Die Datei wird im Hintergrund in Abschnitten erkannt (Diktate haben Vorrang) und danach sofort gelöscht.
+            Nur der Text wird angezeigt und kann ins Protokoll übernommen werden. Je Benutzer läuft eine Datei gleichzeitig.
+            Das Limit für Uploads in nginx (<code>client_max_body_size</code>) muss mindestens so groß sein.
           </div>
         </section>
 
@@ -164,16 +211,17 @@ export default function SpeechAdminPanel({ locked = false }) {
         <section className="grid gap-2">
           <div className="font-medium">Freigabe je Rolle</div>
           <table className="text-sm border-collapse w-full max-w-xl">
-            <thead><tr className="text-left border-b"><th className="py-1 pr-3">Rolle</th><th className="pr-3">Browser (lokal)</th><th>Whisper</th></tr></thead>
+            <thead><tr className="text-left border-b"><th className="py-1 pr-3">Rolle</th><th className="pr-3">Browser (lokal)</th><th className="pr-3">Whisper</th><th>Audiodateien</th></tr></thead>
             <tbody>
               {roles.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
                   <td className="py-1 pr-3">{r.label}{r.label !== r.id ? <span className="text-gray-500"> ({r.id})</span> : null}</td>
                   <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.browser} onChange={(e) => setRole(r.id, "browser", e.target.checked)} /></td>
                   <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.whisper} onChange={(e) => setRole(r.id, "whisper", e.target.checked)} /></td>
+                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.files} onChange={(e) => setRole(r.id, "files", e.target.checked)} /></td>
                 </tr>
               ))}
-              {!roles.length && <tr><td colSpan={3} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}
+              {!roles.length && <tr><td colSpan={4} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}
             </tbody>
           </table>
           <div className="text-xs text-gray-500">

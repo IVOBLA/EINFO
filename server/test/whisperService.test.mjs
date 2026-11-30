@@ -82,3 +82,18 @@ test("Änderung von Threads startet den Prozess neu", { skip }, async () => {
   assert.equal(svc.getStatus().status, "running");
   await svc.stop();
 });
+
+test("Installierte Modelle: nur vollständige ggml-*.bin, nach Größe sortiert", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whisper-"));
+  fs.mkdirSync(path.join(dir, "models"));
+  const mk = (name, mb) => fs.writeFileSync(path.join(dir, "models", name), Buffer.alloc(Math.round(mb * 1048576)));
+  mk("ggml-small.bin", 3);
+  mk("ggml-tiny.bin", 1);
+  mk("ggml-medium-q5_0.bin", 2);
+  mk("ggml-base.bin", 0.1);            // abgebrochener Download -> ausgeblendet
+  mk("for-tests-ggml-tiny.bin", 2);    // Testdatei aus dem whisper.cpp-Repo -> ausgeblendet
+  fs.writeFileSync(path.join(dir, "models", "download-ggml-model.sh"), "#!/bin/sh");
+  const svc = createWhisperService({ confDir: dir, env: { WHISPER_DIR: dir }, logger: { log() {}, warn() {} } });
+  assert.deepEqual(svc.getStatus().installed.models.map((m) => m.name), ["tiny", "medium-q5_0", "small"]);
+  assert.equal(svc.getStatus().installed.model, true); // Standardmodell "small" vorhanden
+});
