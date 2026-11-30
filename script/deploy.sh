@@ -298,15 +298,25 @@ fix_permissions() {
     fi
 }
 
+# Dienst steuern, ohne an einer Passwortabfrage hängen zu bleiben:
+#   1. systemctl ohne Rückfrage (klappt mit der polkit-Regel aus script/install_polkit_rule.sh)
+#   2. sonst sudo (nutzt die bereits zwischengespeicherte sudo-Anmeldung, z. B. vom chown davor;
+#      fragt sonst einmal im Terminal nach dem Passwort – ohne den polkit-Zeitablauf)
+svc() {
+    systemctl --no-ask-password "$@" 2>/dev/null && return 0
+    log_info "  systemctl $* braucht Berechtigung – über sudo"
+    sudo systemctl "$@"
+}
+
 restart_service() {
     log_info "Starte $SERVICE_NAME Service neu..."
 
     if systemctl is-active --quiet "$SERVICE_NAME"; then
-        systemctl restart "$SERVICE_NAME"
-        log_success "$SERVICE_NAME Service neu gestartet"
+        if svc restart "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service neu gestartet"
+        else log_error "Neustart fehlgeschlagen – manuell: sudo systemctl restart $SERVICE_NAME"; fi
     elif systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null; then
-        systemctl start "$SERVICE_NAME"
-        log_success "$SERVICE_NAME Service gestartet"
+        if svc start "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service gestartet"
+        else log_error "Start fehlgeschlagen – manuell: sudo systemctl start $SERVICE_NAME"; fi
     else
         log_warn "Service $SERVICE_NAME nicht als systemd Service gefunden"
         log_info "Versuche manuellen Start..."
@@ -319,7 +329,8 @@ restart_service() {
 
     # WMS-Dienst (Lagekarte) mit neu starten, falls eingerichtet (script/LinuxServiceWms)
     if systemctl is-enabled --quiet "$WMS_SERVICE_NAME" 2>/dev/null; then
-        systemctl restart "$WMS_SERVICE_NAME" && log_success "$WMS_SERVICE_NAME Service neu gestartet"
+        svc restart "$WMS_SERVICE_NAME" && log_success "$WMS_SERVICE_NAME Service neu gestartet" \
+            || log_warn "$WMS_SERVICE_NAME konnte nicht neu gestartet werden – manuell: sudo systemctl restart $WMS_SERVICE_NAME"
     fi
 }
 
@@ -331,8 +342,8 @@ restart_chatbot() {
     log_info "Starte Chatbot Service neu..."
 
     if systemctl is-active --quiet "$CHATBOT_SERVICE_NAME"; then
-        systemctl restart "$CHATBOT_SERVICE_NAME"
-        log_success "Chatbot Service neu gestartet"
+        if svc restart "$CHATBOT_SERVICE_NAME"; then log_success "Chatbot Service neu gestartet"
+        else log_error "Chatbot-Neustart fehlgeschlagen – manuell: sudo systemctl restart $CHATBOT_SERVICE_NAME"; fi
     else
         log_warn "Chatbot Service nicht als systemd Service gefunden"
         if [[ -f "$PROJECT_DIR/chatbot/start_ubuntu.sh" ]]; then

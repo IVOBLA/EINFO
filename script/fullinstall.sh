@@ -641,6 +641,8 @@ EOF
   systemctl enable --now kanban-server
   systemctl enable --now kanban-wms
   ok "Dienste kanban-server (Port $APP_PORT) und kanban-wms (Port 8090) aktiv"
+  # deploy.sh darf die Dienste ohne Passwort neu starten (sonst hängt es an der polkit-Abfrage)
+  bash "$APP_DIR/script/install_polkit_rule.sh" "$APP_USER" || warn "polkit-Regel nicht angelegt – Updates fragen beim Neustart nach dem Passwort"
 
   # deploy.conf für spätere Updates
   if [[ ! -f "$APP_HOME/deploy.conf" ]]; then
