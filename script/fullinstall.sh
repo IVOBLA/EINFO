@@ -46,7 +46,10 @@ WITH_AI=""                      # "1" | "0" | "" (fragen)
 WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
 PBF_PATH=""
-PBF_URL="https://download.geofabrik.de/europe/austria/kaernten-latest.osm.pbf"
+# Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
+# Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
+PBF_URL="https://download.geofabrik.de/europe/austria-latest.osm.pbf"
+PBF_BBOX="12.6,46.36,15.2,47.18"   # Kärnten mit Rand (lon_min,lat_min,lon_max,lat_max), wie HYDRO_BBOX
 # KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
 # --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
 KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
@@ -76,7 +79,7 @@ Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM + Einzugsgebiete (Standard: wie KI-Auswahl)
   --ohne-hydro             Einzugsgebiete nicht laden
-  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Kärnten)
+  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, Kärnten wird ausgeschnitten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
@@ -424,15 +427,37 @@ setup_postgres() {
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
+# Lädt Österreich (Geofabrik) und schneidet Kärnten aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
+# Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
+fetch_kaernten_pbf() {
+  local tmp="$1" out="$2" src="$1/austria-latest.osm.pbf"
+  mkdir -p "$tmp"
+  if [[ ! -s "$src" ]]; then
+    info "OSM-Daten Österreich herunterladen (ca. 800 MB) ..."
+    # .part: ein abgebrochener Download bleibt nicht als "vorhanden" liegen
+    curl -fL --retry 3 -o "$src.part" "$PBF_URL" && mv -f "$src.part" "$src" \
+      || { rm -f "$src.part"; warn "Download fehlgeschlagen: $PBF_URL"; return 1; }
+  fi
+  command -v osmium >/dev/null || apt-get install -y osmium-tool >/dev/null \
+    || { warn "osmium-tool konnte nicht installiert werden"; return 1; }
+  info "Kärnten ausschneiden (Bounding-Box $PBF_BBOX) ..."
+  osmium extract -b "$PBF_BBOX" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
+    && mv -f "$out.part" "$out" \
+    || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
+  rm -f "$src"   # nur der Ausschnitt wird gebraucht (spart ~800 MB)
+  ok "OSM-Ausschnitt Kärnten: $(du -h "$out" | cut -f1)"
+}
+
 setup_geo() {
   local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
   local pbf="$PBF_PATH"
   if [[ -z "$pbf" ]]; then
     pbf="$pipe/tmp/kaernten-latest.osm.pbf"
-    if [[ ! -s "$pbf" ]]; then
-      info "OSM-Daten Kärnten herunterladen ..."
-      mkdir -p "$pipe/tmp"
-      curl -fL --retry 2 -o "$pbf" "$PBF_URL"
+    if [[ ! -s "$pbf" ]] && ! fetch_kaernten_pbf "$pipe/tmp" "$pbf"; then
+      GEO_STATUS="FEHLER – OSM-Daten nicht verfügbar (Download/Ausschnitt, Log oben prüfen; Kernsystem läuft trotzdem)"
+      warn "OSM-Daten konnten nicht geladen werden – Geo-Import übersprungen. Später: --pbf PFAD"
+      chown -R "$APP_USER:$APP_USER" "$pipe"
+      return 0
     fi
   fi
   info "PostGIS-Pipeline (Import dauert 5–15 min) ..."
