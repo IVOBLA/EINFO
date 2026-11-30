@@ -79,8 +79,10 @@ log_error()   { echo -e "${RED}[ERROR]${NC} $1"; }
 load_config() {
     if [[ -f "$CONFIG_FILE" ]]; then
         log_info "Lade Konfiguration aus $CONFIG_FILE"
+        # CR entfernen: eine unter Windows bearbeitete deploy.conf (CRLF) würde sonst
+        # "$'\r': command not found" auslösen und Werte wie SERVICE_NAME="kanban-server\r" setzen.
         # shellcheck source=/dev/null
-        source "$CONFIG_FILE"
+        source <(tr -d '\r' < "$CONFIG_FILE")
     fi
 }
 
