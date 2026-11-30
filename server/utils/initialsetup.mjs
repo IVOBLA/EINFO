@@ -5,10 +5,12 @@
 import path from "path";
 import fs from "fs/promises";
 import { writeFileAtomic, withProtocolLock } from "./atomicFile.mjs";
+import { runInitialSetupHooks } from "./initialSetupHooks.mjs";
 
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
 const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
-const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf"]);
+// files/mailbox/mailbox-files: Nutzerdokumente und Mails – hochgeladene CSV-Dateien dürfen hier nicht gelöscht werden
+const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf", "files", "mailbox", "mailbox-files"]);
 
 async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
@@ -135,6 +137,9 @@ export async function runInitialSetup({ dataDir }) {
     const chatbotBase = process.env.CHATBOT_BASE_URL || "http://127.0.0.1:3100";
     await fetch(`${chatbotBase}/api/memory/reset`, { method: "POST" });
   } catch { /* Chatbot nicht erreichbar - Datei ist bereits geloescht */ }
+
+  // Angemeldete Dienste (z. B. E-Mail-Postfächer: Protokoll-Verknüpfungen lösen)
+  await runInitialSetupHooks({ dataDir: baseDir });
 
   return { deletedCount, copiedCount: files.length, overwrittenCount, newCount, deletedImagesCount };
 }

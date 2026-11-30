@@ -21,6 +21,7 @@
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
     "imapflow": "^1.0.186",
+    "mailparser": "^3.15.1",
     "multer": "^2.0.0",
     "pdf-to-printer": "^5.6.1",
     "pdfkit": "^0.15.0",

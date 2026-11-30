@@ -8,6 +8,7 @@ import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
+import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 
 function collectUserRoleIds(u) {
@@ -2452,6 +2453,8 @@ export default function User_AdminPanel() {
       <SpeechAdminPanel locked={locked} />
       {/* 6d) Texteingabe: Wortvorschläge (Österreich) + Rechtschreibprüfung, ein-/ausschaltbar */}
       <TextInputAdminPanel locked={locked} />
+      {/* 6e) E-Mail-Postfächer je Stabsstelle (IMAP/SMTP) */}
+      <MailboxAdminPanel locked={locked} />
       {/* 7) Wartung: Initialsetup & Archive */}
       <details className="border rounded p-3" open>
         <summary className="cursor-pointer font-medium">Wartung (Admin)</summary>

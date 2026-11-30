@@ -1,0 +1,139 @@
+// server/routes/mailboxRoutes.js
+//
+// E-Mail-Postfächer je Stabsstelle.
+//   Benutzer:  /api/mailbox                      – Postfächer, die der Benutzer sehen darf (+ ungelesen)
+//              /api/mailbox/:role/messages        – Liste (?folder=inbox|sent)
+//              /api/mailbox/:role/messages/:id    – Nachricht (markiert als gelesen)
+//              /api/mailbox/:role/messages/:id/attachments/:n
+//              POST /api/mailbox/:role/send       – senden (optional gleich ins Protokoll)
+//              POST /api/mailbox/:role/messages/:id/protocol – "Ins Protokoll"
+//              POST /api/mailbox/:role/refresh    – jetzt abrufen
+//   Admin:     /api/admin/mailbox (GET/PUT), POST /api/admin/mailbox/test/:role
+//
+// Sichtbarkeit: eigene Rolle; LtStb und LtStbStv sehen alle Postfächer.
+
+import express from "express";
+import { User_hasRole, User_requireAdmin } from "../User_auth.mjs";
+import { publicMailboxConfig } from "../services/mailboxService.js";
+
+const OVERVIEW_ROLES = ["LtStb", "LtStbStv"];
+
+export function canAccessMailbox(user, roleId) {
+  if (!user || !roleId) return false;
+  return User_hasRole(user, roleId) || OVERVIEW_ROLES.some((r) => User_hasRole(user, r));
+}
+
+const sendError = (res, e, fallback = "Fehler") => {
+  const status = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600 ? e.status : 500;
+  res.status(status).json({ ok: false, error: e?.message || fallback, ...(e?.data?.existingNr ? { existingNr: e.data.existingNr } : {}) });
+};
+
+export function createMailboxRoutes({ service, files = null }) {
+  const router = express.Router();
+  router.use(express.json({ limit: "1mb" }));
+
+  router.get("/", (req, res) => {
+    const cfg = service.getConfig();
+    const st = service.getStatus();
+    const boxes = service.mailboxIds()
+      .filter((id) => canAccessMailbox(req.user, id))
+      .map((id) => ({
+        role: id,
+        address: cfg.mailboxes[id].address,
+        displayName: cfg.mailboxes[id].displayName,
+        own: User_hasRole(req.user, id),
+        canSend: !!st[id]?.smtpReady,
+        canReceive: !!st[id]?.imapReady,
+        lastPollAt: st[id]?.lastPollAt || null,
+        lastError: st[id]?.lastError || null,
+      }));
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, mailboxes: boxes });
+  });
+
+  // Zugriff auf ein bestimmtes Postfach
+  router.use("/:role", (req, res, next) => {
+    const role = req.params.role;
+    if (!service.mailboxIds().includes(role)) return res.status(404).json({ ok: false, error: "Postfach nicht vorhanden" });
+    if (!canAccessMailbox(req.user, role)) return res.status(403).json({ ok: false, error: "Kein Zugriff auf dieses Postfach" });
+    next();
+  });
+
+  router.get("/:role/messages", async (req, res) => {
+    try {
+      const folder = req.query.folder === "sent" ? "sent" : "inbox";
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, ...(await service.list(req.params.role, { folder, limit: Number(req.query.limit) || 200 })) });
+    } catch (e) { sendError(res, e); }
+  });
+
+  router.get("/:role/messages/:id", async (req, res) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, message: await service.get(req.params.role, req.params.id) });
+    } catch (e) { sendError(res, e); }
+  });
+
+  router.get("/:role/messages/:id/attachments/:n", async (req, res) => {
+    try {
+      const a = await service.attachment(req.params.role, req.params.id, req.params.n);
+      // immer als Download (kein Anzeigen im Browser-Kontext von EINFO)
+      res.attachment(a.filename);
+      res.set("Content-Type", "application/octet-stream"); // NACH attachment(), das sonst den Typ aus der Endung setzt
+      res.set("X-Content-Type-Options", "nosniff");
+      res.sendFile(a.file);
+    } catch (e) { sendError(res, e); }
+  });
+
+  // Anhang in die zentrale Dateiablage übernehmen
+  router.post("/:role/messages/:id/attachments/:n/save", async (req, res) => {
+    try {
+      if (!files) return res.status(501).json({ ok: false, error: "Dateiablage nicht verfügbar" });
+      const a = await service.attachment(req.params.role, req.params.id, req.params.n);
+      res.json({ ok: true, ...(await files.addFile(req.body?.path || "", a.filename, a.file, req.user, { move: false })) });
+    } catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
+  });
+
+  router.post("/:role/send", async (req, res) => {
+    try {
+      const { to, cc, subject, text, replyTo, protocol } = req.body || {};
+      const r = await service.send(req.params.role, {
+        to, cc, subject, text, replyTo,
+        protocol: protocol ? { infoTyp: protocol.infoTyp } : null,
+      }, { cookie: req.headers.cookie, user: req.user });
+      res.json({ ok: true, ...r });
+    } catch (e) { sendError(res, e, "Senden fehlgeschlagen"); }
+  });
+
+  router.post("/:role/messages/:id/protocol", async (req, res) => {
+    try {
+      const { infoTyp, confirmDuplicate } = req.body || {};
+      res.json(await service.logToProtocol(req.params.role, req.params.id, { infoTyp, confirmDuplicate: confirmDuplicate === true }, { cookie: req.headers.cookie }));
+    } catch (e) { sendError(res, e, "Protokolleintrag fehlgeschlagen"); }
+  });
+
+  router.post("/:role/refresh", async (req, res) => {
+    try { res.json({ ok: true, ...(await service.poll(req.params.role)) }); }
+    catch (e) { sendError(res, e); }
+  });
+
+  return router;
+}
+
+export function createAdminMailboxRoutes({ service }) {
+  const router = express.Router();
+  router.use(User_requireAdmin);
+  router.use(express.json({ limit: "100kb" }));
+  const state = () => ({ ok: true, config: publicMailboxConfig(service.getConfig()), status: service.getStatus() });
+
+  router.get("/", (_req, res) => { res.set("Cache-Control", "no-store"); res.json(state()); });
+  router.put("/", async (req, res) => {
+    try { await service.saveConfig(req.body); res.json(state()); }
+    catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
+  });
+  router.post("/test/:role", async (req, res) => {
+    try { res.json(await service.testImap(req.params.role)); }
+    catch (e) { sendError(res, e, "Verbindung fehlgeschlagen"); }
+  });
+  return router;
+}

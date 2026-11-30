@@ -42,7 +42,8 @@ export const DEFAULT_CONFIG = Object.freeze({
 
 // Nicht gesichert: Sicherungen selbst, Altlasten/Caches, erzeugte Ausdrucke, Sperr-/Temp-Dateien
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
-const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints"]);
+// mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
+const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
 const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
