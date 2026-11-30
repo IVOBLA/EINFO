@@ -7,6 +7,7 @@
 // (✎ Schreiben, 👁 nur Lesen); Schloss = eingeschränkte Freigabe. Auswahlbox am Pfadanfang: Alle / Meine / Rolle X.
 // Ordner, Hochladen (Button oder Dateien auf die Liste ziehen), Herunterladen, PDF/Bilder ansehen,
 // Umbenennen/Löschen (wer angelegt hat, LtStb, LtStbStv, Admin – nur mit Schreibrecht im Ordner).
+// Im Ordner der eigenen Stabsstelle (und darunter) gilt immer Lesen & Schreiben.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 async function api(url, opts = {}) {
@@ -53,9 +54,10 @@ function accessSummary(acc, roleLabel) {
 }
 
 /** Auswahl kein Zugriff / Lesen / Schreiben */
-function Sel({ value, onChange, label }) {
+function Sel({ value, onChange, label, disabled = false, title }) {
   return (
-    <select className="rounded border px-1.5 py-0.5 text-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+    <select className="rounded border px-1.5 py-0.5 text-sm disabled:bg-gray-100" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
+      disabled={disabled} title={title}>
       <option value="none">kein Zugriff</option><option value="read">👁 Lesen</option><option value="write">✎ Schreiben</option>
     </select>
   );
@@ -65,8 +67,10 @@ function Sel({ value, onChange, label }) {
  * Freigabe bearbeiten. value: null = wie übergeordneter Ordner, sonst { others, roles: { id: level } }.
  * Pro Rolle: kein Zugriff / Lesen / Schreiben; "alle übrigen" gilt für nicht aufgeführte Rollen.
  */
-function AccessEditor({ roles, value, onChange, myRoles, parentAccess, roleLabel }) {
+function AccessEditor({ roles, value, onChange, myRoles, parentAccess, roleLabel, ownerRoles = [] }) {
   const own = !!value;
+  // Anlegende Stabsstelle: im eigenen Ordner immer Lesen & Schreiben (nicht änderbar)
+  const owners = new Set(ownerRoles.map((r) => String(r).toLowerCase()));
   const acc = value || { others: "none", roles: {} };
   const levelOf = (id) => acc.roles?.[id] ?? acc.others ?? "none";
   const setRole = (id, lvl) => onChange({ ...acc, roles: { ...acc.roles, [id]: lvl } });
@@ -88,14 +92,16 @@ function AccessEditor({ roles, value, onChange, myRoles, parentAccess, roleLabel
             {roles.map((r) => (
               <label key={r.id} className="flex items-center justify-between gap-2 rounded border bg-gray-50 px-2 py-1">
                 <span className="truncate">{r.label}</span>
-                <Sel value={levelOf(r.id)} onChange={(l) => setRole(r.id, l)} label={`Recht für ${r.label}`} />
+                {owners.has(r.id.toLowerCase())
+                  ? <Sel value="write" onChange={() => {}} disabled label={`Recht für ${r.label}`} title="Eigene Stabsstelle: immer Lesen & Schreiben" />
+                  : <Sel value={levelOf(r.id)} onChange={(l) => setRole(r.id, l)} label={`Recht für ${r.label}`} />}
               </label>
             ))}
           </div>
           <label className="flex items-center gap-2">Alle übrigen Stabsstellen:
             <Sel value={acc.others || "none"} onChange={(l) => onChange({ ...acc, others: l })} label="Recht für alle übrigen" />
           </label>
-          <span className="text-xs text-gray-500">LtStb, LtStbStv und Admin dürfen immer alles. Die eigene Rolle behält immer „Schreiben“.</span>
+          <span className="text-xs text-gray-500">LtStb, LtStbStv und Admin dürfen immer alles. Die Stabsstelle, die den Ordner angelegt hat, hat darin immer Lesen &amp; Schreiben.</span>
         </div>
       )}
     </div>
@@ -264,14 +270,17 @@ export default function FilesPage() {
         <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
           <div className="font-semibold">Neuer Ordner in „{dir || "Alle Dokumente"}“</div>
           <input autoFocus className="w-72 rounded border px-2 py-1" placeholder="Name" value={newFolder.name} onChange={(e) => setNewFolder((f) => ({ ...f, name: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && mkdir()} />
-          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel} value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel} ownerRoles={(data.myRoles || []).filter((r) => r !== "Admin")}
+            value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
           <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={mkdir}>Anlegen</button><button type="button" className="underline" onClick={() => setNewFolder(null)}>Abbrechen</button></div>
         </div>
       )}
       {editAccess && (
         <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
           <div className="font-semibold">Freigabe für Ordner „{editAccess.name}“</div>
-          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel} value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} roleLabel={roleLabel}
+            ownerRoles={String(data.folders.find((x) => x.name === editAccess.name)?.createdRole || "").split(",").map((x) => x.trim()).filter(Boolean)}
+            value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
           <div className="text-xs text-gray-500">Gilt auch für alle Unterordner und Dateien darin (sofern diese keine eigene Freigabe haben).</div>
           <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={saveAccess}>Speichern</button><button type="button" className="underline" onClick={() => setEditAccess(null)}>Abbrechen</button></div>
         </div>

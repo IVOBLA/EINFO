@@ -499,8 +499,8 @@ LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files
 **Rechte je Ordner:** Je Rolle „kein Zugriff“, „Lesen“ oder „Schreiben“, dazu ein Recht für „alle übrigen Stabsstellen“.
 Lesen = Ordner sehen und Dateien herunterladen; Schreiben = zusätzlich hochladen, Unterordner anlegen, eigene Dateien
 umbenennen/löschen. Festlegen beim Anlegen oder über „Freigabe“ (Ersteller, LtStb, LtStbStv, Admin); ohne eigene Freigabe
-gilt die des übergeordneten Ordners, ganz oben „alle: Schreiben“. LtStb, LtStbStv und Admin dürfen immer alles; wer eine
-Freigabe setzt, behält für die eigene Rolle „Schreiben“. Ältere Freigaben („nur für Rollen“) gelten als „Schreiben“ für
+gilt die des übergeordneten Ordners, ganz oben „alle: Schreiben“. LtStb, LtStbStv und Admin dürfen immer alles. Die Stabsstelle,
+die einen Ordner angelegt hat, hat darin (und in allen Unterordnern) immer Lesen & Schreiben – das kann keine Freigabe einschränken. Ältere Freigaben („nur für Rollen“) gelten als „Schreiben“ für
 diese Rollen. Anzeige: Ordnersymbol in der Akzentfarbe = von der eigenen Rolle angelegt (Zeile hinterlegt), orange = andere;
 Abzeichen am Symbol ✎ = Lesen & Schreiben, 👁 = nur Lesen; Schloss im Symbol = eingeschränkte Freigabe.
 Filter „Ordner: Alle / Meine / angelegt von Rolle …“ (wird je Arbeitsplatz gemerkt).
