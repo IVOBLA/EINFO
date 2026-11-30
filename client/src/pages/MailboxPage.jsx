@@ -9,6 +9,7 @@
 //     automatisch als Eintrag "ein" an (ZU = Nummer des Sende-Eintrags)
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RichTextEditor from "../components/RichTextEditor.jsx";
+import { contactsList } from "../api";
 
 const INFOTYPES = [["Information", "Info"], ["Auftrag", "Auftrag"], ["Lagemeldung", "Lage"]];
 
@@ -120,7 +121,124 @@ function LogToProtocol({ role, m, onDone }) {
   );
 }
 
+/**
+ * E-Mail-Adressen aus "Kontakte" (nur aktive, für die Rolle sichtbare Kontakte mit E-Mail-Kanal).
+ * Je Kontakt und E-Mail-Adresse ein Eintrag; primäre Adresse zuerst.
+ */
+function useMailContacts() {
+  const [entries, setEntries] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    contactsList({ activeOnly: true }).then((d) => {
+      if (!alive) return;
+      const out = [];
+      for (const c of Array.isArray(d?.items) ? d.items : []) {
+        const mails = (c.channels || []).filter((ch) => ch?.type === "email" && String(ch.value || "").includes("@"));
+        mails.sort((a, b) => Number(!!b.is_primary) - Number(!!a.is_primary));
+        for (const ch of mails) {
+          // Komma/Semikolon/Spitzklammern im Namen würden die Empfängerliste zerlegen -> entfernen
+          const name = String(c.display_name || "").replace(/[,;<>"]/g, " ").replace(/\s+/g, " ").trim();
+          const address = String(ch.value).trim();
+          out.push({
+            key: `${c.id}-${address}`,
+            name,
+            address,
+            info: [c.role_function, c.organization, ch.label].filter(Boolean).join(" · "),
+            search: [c.display_name, c.role_function, c.organization, address, ch.label].join(" ").toLowerCase(),
+          });
+        }
+      }
+      setEntries(out);
+    }).catch(() => { if (alive) setEntries([]); });
+    return () => { alive = false; };
+  }, []);
+  return entries;
+}
+
+/**
+ * Empfängerfeld (An/Cc): freie Eingabe wie bisher + Vorschläge aus "Kontakte".
+ * Beim Tippen wird der Teil nach dem letzten Komma/Semikolon gesucht; "Kontakte" zeigt die ganze Liste.
+ * Auswahl ersetzt diesen Teil durch "Name <adresse>".
+ */
+function AddressField({ label, value, onChange, contacts, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [active, setActive] = useState(0);
+  const wrapRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const token = String(value || "").split(/[,;]/).pop().trim().toLowerCase();
+  const already = useMemo(() => new Set(
+    String(value || "").toLowerCase().match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || []
+  ), [value]);
+  const matches = useMemo(() => {
+    const list = contacts.filter((c) => !already.has(c.address.toLowerCase()));
+    if (showAll && !token) return list.slice(0, 200);
+    if (token.length < 2) return [];
+    const terms = token.split(/\s+/);
+    return list.filter((c) => terms.every((t) => c.search.includes(t))).slice(0, 50);
+  }, [contacts, already, token, showAll]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => { if (!wrapRef.current?.contains(e.target)) { setOpen(false); setShowAll(false); } };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+  useEffect(() => { setActive(0); }, [token, showAll]);
+
+  const pick = (c) => {
+    const parts = String(value || "").split(/([,;])/);
+    // letzten (Such-)Teil ersetzen, bereits fertige Adressen bleiben
+    const head = parts.length > 1 ? parts.slice(0, -1).join("") : "";
+    const entry = c.name ? `${c.name} <${c.address}>` : c.address;
+    onChange(`${head}${head ? " " : ""}${entry}, `);
+    setOpen(false);
+    setShowAll(false);
+    inputRef.current?.focus();
+  };
+
+  const onKeyDown = (e) => {
+    if (!open || !matches.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, matches.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(matches[active]); }
+    else if (e.key === "Escape") { setOpen(false); setShowAll(false); }
+  };
+
+  return (
+    <div className="relative grid gap-1" ref={wrapRef}>
+      <span>{label}</span>
+      <div className="flex gap-1">
+        <input ref={inputRef} className="min-w-0 flex-1 rounded border px-2 py-1" value={value} placeholder={placeholder}
+          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)} onKeyDown={onKeyDown} autoComplete="off" />
+        <button type="button" className="shrink-0 rounded border px-2 py-1 text-xs" disabled={!contacts.length}
+          title={contacts.length ? "Empfänger aus Kontakte wählen" : "Keine Kontakte mit E-Mail-Adresse vorhanden"}
+          onClick={() => { setShowAll((v) => !v || !open); setOpen(true); inputRef.current?.focus(); }}>
+          Kontakte
+        </button>
+      </div>
+      {open && matches.length > 0 && (
+        <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded border bg-white shadow-lg">
+          {matches.map((c, i) => (
+            <li key={c.key}>
+              <button type="button" className={`block w-full px-2 py-1 text-left ${i === active ? "bg-blue-100" : "hover:bg-gray-100"}`}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                <span className="font-medium">{c.name || c.address}</span>{" "}
+                <span className="text-gray-600">&lt;{c.address}&gt;</span>
+                {c.info && <div className="truncate text-xs text-gray-500">{c.info}</div>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Compose({ box, draft, onClose, onSent }) {
+  const mailContacts = useMailContacts();
   const [to, setTo] = useState(draft.to || "");
   const [cc, setCc] = useState(draft.cc || "");
   const [subject, setSubject] = useState(draft.subject || "");
@@ -180,8 +298,8 @@ function Compose({ box, draft, onClose, onSent }) {
           <button type="button" className="text-gray-500 hover:text-gray-800" onClick={onClose} title="Schließen">✕</button>
         </div>
       </div>
-      <label className="grid gap-1">An <input className="rounded border px-2 py-1" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@beispiel.at, Leitstelle <lst@…>" /></label>
-      <label className="grid gap-1">Cc <input className="rounded border px-2 py-1" value={cc} onChange={(e) => setCc(e.target.value)} /></label>
+      <AddressField label="An" value={to} onChange={setTo} contacts={mailContacts} placeholder="Name oder Adresse tippen, oder „Kontakte“ – name@beispiel.at, Leitstelle <lst@…>" />
+      <AddressField label="Cc" value={cc} onChange={setCc} contacts={mailContacts} />
       <label className="grid gap-1">Betreff <input className="rounded border px-2 py-1" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
       <RichTextEditor value={html} onChange={setHtml} placeholder="Text der E-Mail" />
       <div className="flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-2 py-1.5">

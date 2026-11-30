@@ -630,12 +630,25 @@ export default function ProtokollPage({
   const s3BlockedByLtStb = isS3 && ltStbOnline;
   const meldestelleAwaitingConfirmationLock =
     isEditMode && isMeldestelle && awaitingOtherRecipientConfirmation;
+  // Meldestelle darf den Inhalt (Datum, Zeit, Typ, An/Von, Kanal, Richtung, Information) noch bearbeiten,
+  // solange die Meldung weder gedruckt (printCount 0) noch erledigt (DuMeBest) noch bestätigt ist
+  // (LtStb-Bestätigung, manuelle Bestätigung durch MS oder direkt durch eine Stabsstelle kommuniziert).
+  // Der Server prüft dieselben Bedingungen (CORE_LOCKED).
+  const msCoreEditable =
+    isEditMode &&
+    isMeldestelle &&
+    !serverItem?.DuMeBest &&
+    (Number(serverItem?.printCount) || 0) === 0 &&
+    // auch Einzeldruck (1 Kopie) anderer Rollen zählt als Druck (printCount zählt nur den MS-Druck)
+    !(Array.isArray(serverItem?.history) && serverItem.history.some((h) => String(h?.action || "").startsWith("print"))) &&
+    !effectiveConfirmed;
+  const fieldsLocked = isEditMode && !msCoreEditable;
+  // Warten auf LtStb-Bestätigung sperrt für die MS nur noch den Druck, nicht das Bearbeiten
   const canModify =
     effectiveCanEdit &&
     hasEditLock &&
     !lockedByOtherRole &&
     !s3BlockedByLtStb &&
-    !meldestelleAwaitingConfirmationLock &&
     !serverItem?.DuMeBest;
   const canPrintAsTaskCreator = useMemo(() => {
     if (!createdViaTask) return false;
@@ -649,7 +662,7 @@ export default function ProtokollPage({
     ? `Gerade in Bearbeitung durch ${lockError?.lockedBy || lockError?.lock?.lockedBy || "Unbekannt"}`
     : null;
   const awaitingConfirmationInfoText = meldestelleAwaitingConfirmationLock
-    ? "Ausgehende Meldungen an externe Empfänger müssen zuerst bestätigt werden. Änderungen und Druck sind bis dahin gesperrt."
+    ? "Ausgehende Meldungen an externe Empfänger müssen zuerst bestätigt werden. Der Druck ist bis dahin gesperrt – bearbeiten ist bis zur Bestätigung möglich."
     : null;
   const confirmationDisplayLines = confirmationDetails
     ? [
@@ -1509,6 +1522,14 @@ const startPdfPrint = (fileUrl) => {
           } catch {}
           throw new Error("Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
         }
+        if (r?.error === "CORE_LOCKED") {
+          // Inzwischen gedruckt/bestätigt -> Felder sperren (serverItem neu laden)
+          try {
+            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then((res) => res.json());
+            if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
+          } catch {}
+          throw new Error("Meldung wurde bereits gedruckt oder bestätigt – Inhalt kann nicht mehr geändert werden.");
+        }
         throw new Error(r?.error || "Speichern fehlgeschlagen");
       }
       setNr(r.nr); setId(r.id || id || null); setZu(typeof r.zu === "string" ? r.zu : zu);
@@ -1880,13 +1901,13 @@ const startPdfPrint = (fileUrl) => {
                 <input
                   ref={datumRef}
                   name="datum" type="text"
-                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.datum ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.datum ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
                   placeholder="yyyy-mm-dd"
                   value={form.datum}
-                  onChange={(e) => { if (!isEditMode) { clearError("datum"); set("datum", e.target.value); } }}
-                  onBlur={(e) => { if (!isEditMode) set("datum", normDate(e.target.value)); }}
-                  readOnly={isEditMode}
-                  title={isEditMode ? "Datum nach dem Speichern gesperrt" : "Datum (auch 101025 oder 10.10.2025 möglich)"}
+                  onChange={(e) => { if (!fieldsLocked) { clearError("datum"); set("datum", e.target.value); } }}
+                  onBlur={(e) => { if (!fieldsLocked) set("datum", normDate(e.target.value)); }}
+                  readOnly={fieldsLocked}
+                  title={fieldsLocked ? "Datum nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Datum (auch 101025 oder 10.10.2025 möglich)"}
                 />
               </div>
               {/* Uhrzeit */}
@@ -1895,44 +1916,44 @@ const startPdfPrint = (fileUrl) => {
                 <input
                   ref={zeitRef}
                   name="zeit" type="text"
-                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.zeit ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full ${errors.zeit ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
                   placeholder="hh:mm"
                   value={form.zeit}
-                  onChange={(e) => { if (!isEditMode) { clearError("zeit"); set("zeit", e.target.value); } }}
-                  onBlur={(e) => { if (!isEditMode) set("zeit", normTime(e.target.value)); }}
-                  readOnly={isEditMode}
-                  title={isEditMode ? "Uhrzeit nach dem Speichern gesperrt" : "Uhrzeit (915, 09:15 oder 0915 möglich)"}
+                  onChange={(e) => { if (!fieldsLocked) { clearError("zeit"); set("zeit", e.target.value); } }}
+                  onBlur={(e) => { if (!fieldsLocked) set("zeit", normTime(e.target.value)); }}
+                  readOnly={fieldsLocked}
+                  title={fieldsLocked ? "Uhrzeit nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Uhrzeit (915, 09:15 oder 0915 möglich)"}
                 />
               </div>
               {/* Typ → exakt über Richtung */}
               <div className="col-span-3 p-2">
                 <div className="text-[11px] text-gray-600 mb-1">Typ</div>
-                <div className={`grid grid-cols-3 gap-x-4 h-6 items-center text-[13px] ${errors.infoTyp ? "outline outline-2 outline-red-500 rounded-md" : ""}${isEditMode ? " opacity-60" : ""}`}>
-                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
+                <div className={`grid grid-cols-3 gap-x-4 h-6 items-center text-[13px] ${errors.infoTyp ? "outline outline-2 outline-red-500 rounded-md" : ""}${fieldsLocked ? " opacity-60" : ""}`}>
+                  <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Typ nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : ""}>
                     <input
                       ref={infoTypInfoRef}
                       type="radio" name="infoTyp" value="Information" required
                       checked={form.infoTyp === "Information"}
-                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Information"); } }}
-                      disabled={isEditMode}
+                      onChange={() => { if (!fieldsLocked) { clearError("infoTyp"); set("infoTyp", "Information"); } }}
+                      disabled={fieldsLocked}
                     />
                     <span>Info</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
+                  <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Typ nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : ""}>
                     <input
                       type="radio" name="infoTyp" value="Auftrag"
                       checked={form.infoTyp === "Auftrag"}
-                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Auftrag"); } }}
-                      disabled={isEditMode}
+                      onChange={() => { if (!fieldsLocked) { clearError("infoTyp"); set("infoTyp", "Auftrag"); } }}
+                      disabled={fieldsLocked}
                     />
                     <span>Auftrag</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Typ nach dem Speichern gesperrt" : ""}>
+                  <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Typ nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : ""}>
                     <input
                       type="radio" name="infoTyp" value="Lagemeldung"
                       checked={form.infoTyp === "Lagemeldung"}
-                      onChange={() => { if (!isEditMode) { clearError("infoTyp"); set("infoTyp", "Lagemeldung"); } }}
-                      disabled={isEditMode}
+                      onChange={() => { if (!fieldsLocked) { clearError("infoTyp"); set("infoTyp", "Lagemeldung"); } }}
+                      disabled={fieldsLocked}
                     />
                     <span>Lage</span>
                   </label>
@@ -1953,15 +1974,15 @@ const startPdfPrint = (fileUrl) => {
                     ref={anvonInputRef}
                     name="anvonName"
                     className={`border rounded px-2 h-6 text-[13px] w-full flex-1 ${errors.anvonName ?
-                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
+                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
                     placeholder="Name / Stelle"
                     list="dl-anvon"
                     value={form.anvon.name}
                     onChange={(e) => {
-                      if (!isEditMode) { clearError("anvonName"); set(["anvon","name"], e.target.value); }
+                      if (!fieldsLocked) { clearError("anvonName"); set(["anvon","name"], e.target.value); }
                     }}
-                    title={isEditMode ? "Von-Feld nach dem Speichern gesperrt" : "Name / Stelle der meldenden Person oder Stelle"}
-                    readOnly={isEditMode || !canModify}
+                    title={fieldsLocked ? "Von-Feld nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Name / Stelle der meldenden Person oder Stelle"}
+                    readOnly={fieldsLocked || !canModify}
                   />
                   <label
                     className={`inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 ${(!canEditPrioritaet && isEditMode) ? "opacity-60 cursor-default" : "cursor-pointer"}`}
@@ -1992,12 +2013,12 @@ const startPdfPrint = (fileUrl) => {
                 <div className="text-[11px] text-gray-600 mb-1">Kanal</div>
                 <input
                   name="kanalNr"
-                  className={`border rounded px-2 h-6 text-[13px] w-full${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
                   list="dl-kanal"
                   value={form.uebermittlungsart.kanalNr}
-                  onChange={(e) => { if (!isEditMode) set(["uebermittlungsart","kanalNr"], e.target.value); }}
-                  readOnly={isEditMode}
-                  title={isEditMode ? "Kanal nach dem Speichern gesperrt" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
+                  onChange={(e) => { if (!fieldsLocked) set(["uebermittlungsart","kanalNr"], e.target.value); }}
+                  readOnly={fieldsLocked}
+                  title={fieldsLocked ? "Kanal nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
                 />
                 <datalist id="dl-kanal">{suggKanal.map((v) => <option key={v} value={v} />)}</datalist>
               </div>
@@ -2005,23 +2026,23 @@ const startPdfPrint = (fileUrl) => {
               {/* Richtung → exakt unter „Typ“ */}
               <div className="col-span-3 p-2">
                 <div className="text-[11px] text-gray-600 mb-1">Richtung</div>
-                <div className={`grid grid-cols-2 gap-x-4 h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}${isEditMode ? " opacity-60" : ""}`}>
-                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Richtung nach dem Speichern gesperrt" : "Meldung wurde empfangen"}>
+                <div className={`grid grid-cols-2 gap-x-4 h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}${fieldsLocked ? " opacity-60" : ""}`}>
+                  <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Richtung nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Meldung wurde empfangen"}>
                     <input
                       ref={richtungEinRef}
                       type="radio" name="richtung" value="ein"
                       checked={form.uebermittlungsart.richtung === "ein"}
-                      onChange={() => { if (!isEditMode) { clearError("richtung"); set(["uebermittlungsart","richtung"], "ein"); } }}
-                      disabled={isEditMode}
+                      onChange={() => { if (!fieldsLocked) { clearError("richtung"); set(["uebermittlungsart","richtung"], "ein"); } }}
+                      disabled={fieldsLocked}
                     />
                     <span>Eingang</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5" title={isEditMode ? "Richtung nach dem Speichern gesperrt" : "Meldung wurde gesendet"}>
+                  <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Richtung nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Meldung wurde gesendet"}>
                     <input
                       type="radio" name="richtung" value="aus"
                       checked={form.uebermittlungsart.richtung === "aus"}
-                      onChange={() => { if (!isEditMode) { clearError("richtung"); set(["uebermittlungsart","richtung"], "aus"); } }}
-                      disabled={isEditMode}
+                      onChange={() => { if (!fieldsLocked) { clearError("richtung"); set(["uebermittlungsart","richtung"], "aus"); } }}
+                      disabled={fieldsLocked}
                     />
                     <span>Ausgang</span>
                   </label>
@@ -2038,11 +2059,11 @@ const startPdfPrint = (fileUrl) => {
               speech
               name="information"
               className={`border rounded px-2 py-2 w-full min-h-[420px] md:min-h-[520px] text-[15px] leading-relaxed ${errors.information ?
-              "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${isEditMode ? " bg-gray-50 cursor-default" : ""}`}
+              "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
               value={form.information}
-              onChange={(e) => { if (!isEditMode) { clearError("information"); set("information", e.target.value); } }}
-              readOnly={isEditMode}
-              title={isEditMode ? "Inhalt nach dem Speichern gesperrt – kann nicht mehr bearbeitet werden" : "Sachverhalt / Meldetext"}
+              onChange={(e) => { if (!fieldsLocked) { clearError("information"); set("information", e.target.value); } }}
+              readOnly={fieldsLocked}
+              title={fieldsLocked ? "Inhalt nach dem Speichern gesperrt – kann nicht mehr bearbeitet werden" : "Sachverhalt / Meldetext"}
             />
           </div>
 
