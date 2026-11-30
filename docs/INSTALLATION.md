@@ -518,7 +518,9 @@ cd ~/kanban && bash script/deploy.sh
 
 * **Kein `-c`:** Diese Option startet den Chatbot über `start_ubuntu.sh` als eigenen Prozess. Der kollidiert mit dem
   Chatbot, den der Server startet (Port 3100). Den Chatbot nach dem Update im **Admin-Panel** neu starten.
-* `deploy.sh` startet `kanban-server` und `kanban-wms` neu und fragt dabei das Passwort von `bfkdo` ab.
+* `deploy.sh` startet `kanban-server` und `kanban-wms` neu. Mit der polkit-Regel (legt `fullinstall.sh` an; auf
+  bestehenden Systemen einmalig `sudo bash ~/kanban/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
+  startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
 * Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
   Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
 * Abgelaufener GitHub-Token: `GIT_REPO_URL` in `~/deploy.conf` ersetzen. Der Token steht nur dort (Rechte 600).

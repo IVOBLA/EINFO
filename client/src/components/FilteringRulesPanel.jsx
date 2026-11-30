@@ -1188,7 +1188,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">{name}</span>
                     <span className="text-xs text-gray-600">
-                      {data.initial_weight?.toFixed(2)} -> {data.current_weight?.toFixed(2)}
+                      {data.initial_weight?.toFixed(2)} → {data.current_weight?.toFixed(2)}
                     </span>
                   </div>
                   {data.success_rate !== undefined && (
