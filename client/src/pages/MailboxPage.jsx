@@ -215,7 +215,9 @@ export default function MailboxPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState("");     // Suche im Kopfbereich (Betreff, Absender, Empfänger, Text-Auszug)
+  const [query, setQuery] = useState("");     // Suche im Kopfbereich (Betreff, Absender, An, Cc, Text-Auszug)
+  const queryRef = useRef("");
+  queryRef.current = query;
   const roleRef = useRef(role);
   roleRef.current = role;
 
@@ -224,7 +226,8 @@ export default function MailboxPage() {
     const q = query.trim().toLowerCase();
     if (!q) return list.items;
     const addr = (a) => `${a?.name || ""} ${a?.address || ""}`;
-    return list.items.filter((m) => [m.subject, addr(m.from), ...(m.to || []).map(addr), m.snippet].join(" ").toLowerCase().includes(q));
+    // Sofortanzeige im geladenen Ausschnitt; die vollständige Suche macht der Server (siehe loadList)
+    return list.items.filter((m) => q.split(/\s+/).every((t) => [m.subject, addr(m.from), ...(m.to || []).map(addr), ...(m.cc || []).map(addr), m.snippet].join(" ").toLowerCase().includes(t)));
   }, [list.items, query]);
 
   const loadBoxes = useCallback(async () => {
@@ -238,12 +241,18 @@ export default function MailboxPage() {
   const loadList = useCallback(async () => {
     if (!roleRef.current) return;
     try {
-      const d = await api(`/api/mailbox/${roleRef.current}/messages?folder=${folder}`);
+      const q = queryRef.current.trim();
+      const d = await api(`/api/mailbox/${roleRef.current}/messages?folder=${folder}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
       setList({ items: d.items, unread: d.unread });
     } catch (e) { setErr(e.message); }
   }, [folder]);
 
   useEffect(() => { loadBoxes(); }, [loadBoxes]);
+  // Suche: kurz nach der letzten Eingabe am Server über alle aufbewahrten Nachrichten suchen
+  useEffect(() => {
+    const t = setTimeout(() => { loadList(); }, 350);
+    return () => clearTimeout(t);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     try { if (role) localStorage.setItem("einfo.mailbox.role", role); } catch { /* privat */ }
     setSel(null); setCompose(null); loadList();
