@@ -220,6 +220,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     return !!m && !!user && String(m.byId) === String(user.id ?? user.username);
   };
 
+  const ROLE_LOOKUP_VERSION = 2; // erhöhen, wenn sich die Suche ändert -> alte Fehlschläge werden neu versucht
   /** Rolle(n) eines Benutzers als Text, wie sie beim Anlegen gespeichert werden */
   const roleText = (user) => userRoleIds(user).filter((x) => x !== "Admin").join(", ") || userRoleIds(user).join(", ");
 
@@ -233,10 +234,12 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     for (const e of entries) {
       const relPath = dirRel ? `${dirRel}/${e.name}` : e.name;
       const m = meta[relPath];
-      if (!m || m.role || m.byId == null || m.roleLookupFailed) continue;
+      // Fehlschlag-Marker mit Version: ältere Marker (vor dem Namens-Fallback, Codex #839) werden erneut versucht
+      if (!m || m.role || m.byId == null || m.roleLookupFailed === ROLE_LOOKUP_VERSION) continue;
       try {
         const u = await userById(m.byId);
-        if (u) m.role = roleText(u); else m.roleLookupFailed = true; // nicht jedes Mal erneut suchen
+        if (u) { m.role = roleText(u); delete m.roleLookupFailed; }
+        else m.roleLookupFailed = ROLE_LOOKUP_VERSION;   // nicht jedes Mal erneut suchen
         changed = true;
       } catch { /* später erneut */ }
     }
