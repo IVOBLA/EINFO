@@ -1,0 +1,6 @@
+# Shell-Skripte, SQL und Linux-Konfigurationsvorlagen immer mit LF auschecken –
+# CRLF bricht bash ("$'\r': command not found"), auch nach Bearbeitung unter Windows.
+*.sh            text eol=lf
+*.sql           text eol=lf
+*.conf.example  text eol=lf
+script/dot.env.linux text eol=lf

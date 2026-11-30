@@ -640,6 +640,7 @@ EOF
     local line
     ( umask 077
       while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"   # Vorlage evtl. mit CRLF eingecheckt -> deploy.conf immer mit LF
         case "$line" in
           GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$(auth_repo_url)" ;;
           GIT_BRANCH=*)   printf 'GIT_BRANCH="%s"\n' "$BRANCH" ;;
