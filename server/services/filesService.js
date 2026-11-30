@@ -262,7 +262,8 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
           level: levelFor(user, relPath),                 // Recht des Benutzers: read | write
           mine: isOwnFolder(user, relPath),               // von der eigenen Rolle angelegt
           createdRole: meta[relPath]?.role || "", by: meta[relPath]?.by || "",
-          canManage: canManage(user, relPath),
+          // Freigabe ändern: Ersteller/LtStb UND Schreibrecht im Ordner (sonst lehnt setAccess ab – Codex #837)
+          canManage: canManage(user, relPath) && canWrite(user, relPath),
           canEdit: canManage(user, relPath) && canWrite(user, r),
           access: own,                                     // eigene Freigabe (null = geerbt)
           restricted: !!eff && !(eff.others === "write" && !Object.keys(eff.roles).length),

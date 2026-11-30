@@ -237,3 +237,13 @@ test("Codex #836: Rolle nachtragen – Fehler beim Nachschlagen wird später ern
   saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
   assert.equal(saved.Alt.role, "MS");
 });
+
+test("Codex #837: Ersteller mit nur Leserecht sieht keine 'Freigabe'-Aktion", async () => {
+  const { svc } = setup();
+  await svc.list("", S2);
+  await svc.mkdir("", "F", S2);
+  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "F").canManage, true);
+  await svc.setAccess("F", { others: "read", roles: { S2: "read" } }, LTSTB);
+  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "F").canManage, false);
+  assert.equal((await svc.list("", LTSTB)).folders.find((f) => f.name === "F").canManage, true);
+});

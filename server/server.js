@@ -4801,7 +4801,8 @@ const filesService = createFilesService({
   // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
   // Codex #836: über den Auth-Index (geht auch, solange der Master noch gesperrt ist). Fehler (z. B. MASTER_LOCKED
   // beim Namens-Fallback) werden NICHT als "nicht gefunden" gewertet – dann wird später erneut gesucht.
-  userById: async (id) => (/^\d+$/.test(String(id)) ? User_getByIdLoose(id) : User_getByName(id)),
+  // Zuerst als ID (auch rein numerische Benutzernamen), sonst als Benutzername (Codex #837).
+  userById: async (id) => ((/^\d+$/.test(String(id)) ? await User_getByIdLoose(id) : null) || User_getByName(id)),
 });
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 
