@@ -5,7 +5,8 @@
 //     Ohne eigene Freigabe erbt ein Ordner die des nächsten Ordners darüber; ganz oben gilt "alle: Schreiben".
 //     Lesen = Ordner sehen, Dateien herunterladen. Schreiben = zusätzlich hochladen, Unterordner anlegen,
 //     eigene Dateien/Ordner umbenennen und löschen. Admin, LtStb, LtStbStv dürfen immer alles.
-//   - Ordner merken sich die Rolle, die sie angelegt hat (Anzeige "eigene Stabsstelle").
+//   - Ordner merken sich die Rolle, die sie angelegt hat (Anzeige "eigene Stabsstelle"). Diese Rolle hat im
+//     Ordner und allem darunter IMMER Lesen & Schreiben – eine Freigabe kann sie nicht einschränken.
 //   - Ablage unter <DATA_DIR>/files/ (Teil der automatischen Sicherung), Ordner verschachtelbar
 //   - Zusatzinfos (hochgeladen von / Rolle / Zeit) in <DATA_DIR>/files-meta.json
 //   - Löschen/Umbenennen: wer hochgeladen hat, sowie LtStb, LtStbStv und Admin
@@ -141,6 +142,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
   /** Recht des Benutzers in einem Ordner: "none" | "read" | "write" */
   function levelFor(user, relPath) {
     if (isManager(user)) return "write";
+    if (ownsPath(user, relPath)) return "write";   // eigene Stabsstelle: immer Lesen & Schreiben
     const acc = effectiveAccess(relPath);
     if (!acc) return "write";
     return levelIn(user, acc);
@@ -191,6 +193,18 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     if (!canWrite(user, relPath)) throw Object.assign(new Error("Nur Leserecht in diesem Ordner"), { status: 403 });
   };
   /** Ordner wurde von einer Rolle des Benutzers angelegt (bei alten Ordnern ohne Rolle: vom Benutzer selbst) */
+  /**
+   * Liegt der Pfad in einem Ordner (oder ist er einer), den eine Rolle des Benutzers angelegt hat?
+   * Dort hat die eigene Stabsstelle immer Lesen & Schreiben – keine Freigabe kann das einschränken.
+   */
+  const ownsPath = (user, relPath) => {
+    const segs = String(relPath || "").split("/").filter(Boolean);
+    for (let i = segs.length; i > 0; i--) {
+      const p = segs.slice(0, i).join("/");
+      if (meta?.[p]?.folder && isOwnFolder(user, p)) return true;
+    }
+    return false;
+  };
   const isOwnFolder = (user, relPath) => {
     const m = meta?.[relPath];
     if (!m || !user) return false;

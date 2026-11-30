@@ -209,8 +209,8 @@ test("Codex #835: genannte Rolle geht vor 'übrige', Freigabe ändern nur mit Sc
   const S2S3 = { id: "u23", username: "x", roles: ["S2", "S3"] };
   await svc.mkdir("", "C", LTSTB, { others: "write", roles: { S3: "read", S2: "write" } });
   assert.equal((await svc.list("", S2S3)).folders.find((f) => f.name === "C").level, "write");
-  // Ersteller S2 legt Ordner an, LtStb setzt S2 auf Lesen -> S2 darf die Freigabe nicht mehr ändern
-  await svc.mkdir("", "D", S2);
+  // Ordner einer anderen Stabsstelle (LtStb), S2 nur Lesen -> S2 darf die Freigabe nicht ändern
+  await svc.mkdir("", "D", LTSTB);
   await svc.setAccess("D", { others: "read", roles: { S2: "read" } }, LTSTB);
   await assert.rejects(svc.setAccess("D", { others: "write", roles: {} }, S2), { status: 403 });
   // Eltern nur Lesen für S2, Unterordner mit eigener Schreib-Freigabe; "wie übergeordneter Ordner" sperrt S2 nicht aus
@@ -238,12 +238,19 @@ test("Codex #836: Rolle nachtragen – Fehler beim Nachschlagen wird später ern
   assert.equal(saved.Alt.role, "MS");
 });
 
-test("Codex #837: Ersteller mit nur Leserecht sieht keine 'Freigabe'-Aktion", async () => {
-  const { svc } = setup();
+test("Eigene Stabsstelle hat im eigenen Ordner immer Lesen & Schreiben (auch nach Einschränkung)", async () => {
+  const { svc, tmp } = setup();
+  const S2b = { id: "u22", username: "s2b", displayName: "Kollege", role: "S2" };   // andere Person, gleiche Rolle
   await svc.list("", S2);
   await svc.mkdir("", "F", S2);
-  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "F").canManage, true);
-  await svc.setAccess("F", { others: "read", roles: { S2: "read" } }, LTSTB);
-  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "F").canManage, false);
-  assert.equal((await svc.list("", LTSTB)).folders.find((f) => f.name === "F").canManage, true);
+  await svc.mkdir("F", "Unter", S3);                                  // von S3 angelegt, liegt aber im S2-Ordner
+  await svc.setAccess("F", { others: "none", roles: { S2: "read" } }, LTSTB);   // LtStb versucht S2 einzuschränken
+  const f = (await svc.list("", S2b)).folders.find((x) => x.name === "F");
+  assert.equal(f.level, "write");
+  assert.equal(f.mine, true);
+  assert.equal(f.canManage, false);                                  // Freigabe ändern: nur Ersteller selbst/LtStb
+  assert.equal((await svc.list("", S2)).folders.find((x) => x.name === "F").canManage, true);
+  assert.equal((await svc.list("F", S2b)).folders[0].level, "write"); // auch Unterordner im eigenen Ordner
+  await svc.addFile("F/Unter", "x.txt", tmp(), S2b);
+  assert.ok(!(await svc.list("", S3)).folders.some((x) => x.name === "F")); // S3: kein Zugriff auf F
 });
