@@ -4727,6 +4727,9 @@ const backupService = createBackupService({
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
     try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
+    // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
+    // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.
+    try { await textInputService.loadConfig(); } catch (e) { console.warn("[backup] textInput loadConfig:", e?.message); }
     // Timer-gesteuerte Dienste aus der wiederhergestellten Konfiguration neu starten (Starter räumen alte Timer selbst ab)
     for (const [label, fn] of [
       ["auto-import", () => startAutoTimer()],
