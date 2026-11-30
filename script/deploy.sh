@@ -313,10 +313,10 @@ restart_service() {
 
     if systemctl is-active --quiet "$SERVICE_NAME"; then
         if svc restart "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service neu gestartet"
-        else log_error "Neustart fehlgeschlagen – manuell: sudo systemctl restart $SERVICE_NAME"; fi
+        else log_error "Neustart fehlgeschlagen – der alte Server läuft weiter! Manuell: sudo systemctl restart $SERVICE_NAME"; return 1; fi
     elif systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null; then
         if svc start "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service gestartet"
-        else log_error "Start fehlgeschlagen – manuell: sudo systemctl start $SERVICE_NAME"; fi
+        else log_error "Start fehlgeschlagen – manuell: sudo systemctl start $SERVICE_NAME"; return 1; fi
     else
         log_warn "Service $SERVICE_NAME nicht als systemd Service gefunden"
         log_info "Versuche manuellen Start..."
