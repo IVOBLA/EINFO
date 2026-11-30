@@ -15,6 +15,9 @@ export function isProtocolCoreFieldPath(pathStr) {
 export function msCanEditCoreFields(entry) {
   if (!entry || entry.DuMeBest === true) return false;
   if ((Number(entry.printCount) || 0) > 0) return false;
+  // printCount zählt nur den MS-Druck ("print"); auch der Einzeldruck anderer Rollen
+  // ("print_single_non_ms") hat bereits ein Papierexemplar erzeugt.
+  if (Array.isArray(entry.history) && entry.history.some((h) => String(h?.action || "").startsWith("print"))) return false;
   if (entry.otherRecipientConfirmation?.confirmed) return false;
   if (entry.msManualLtStbConfirmation?.confirmed) return false;
   if (entry.directCommunication) return false;

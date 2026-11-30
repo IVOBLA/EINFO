@@ -639,6 +639,8 @@ export default function ProtokollPage({
     isMeldestelle &&
     !serverItem?.DuMeBest &&
     (Number(serverItem?.printCount) || 0) === 0 &&
+    // auch Einzeldruck (1 Kopie) anderer Rollen zählt als Druck (printCount zählt nur den MS-Druck)
+    !(Array.isArray(serverItem?.history) && serverItem.history.some((h) => String(h?.action || "").startsWith("print"))) &&
     !effectiveConfirmed;
   const fieldsLocked = isEditMode && !msCoreEditable;
   // Warten auf LtStb-Bestätigung sperrt für die MS nur noch den Druck, nicht das Bearbeiten
@@ -1983,9 +1985,9 @@ const startPdfPrint = (fileUrl) => {
                     readOnly={fieldsLocked || !canModify}
                   />
                   <label
-                    className={`inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 ${(!canEditPrioritaet && fieldsLocked) ? "opacity-60 cursor-default" : "cursor-pointer"}`}
+                    className={`inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 ${(!canEditPrioritaet && isEditMode) ? "opacity-60 cursor-default" : "cursor-pointer"}`}
                     title={
-                      !canEditPrioritaet && fieldsLocked
+                      !canEditPrioritaet && isEditMode
                         ? "Priorität kann nur durch LtStb geändert werden"
                         : "Eintrag als Priorität markieren – wird in der Übersicht oben angezeigt"
                     }
@@ -1995,9 +1997,9 @@ const startPdfPrint = (fileUrl) => {
                       name="prioritaet"
                       checked={!!form.prioritaet}
                       onChange={(e) => {
-                        if (canEditPrioritaet || !fieldsLocked) set("prioritaet", e.target.checked);
+                        if (canEditPrioritaet || !isEditMode) set("prioritaet", e.target.checked);
                       }}
-                      disabled={(!canEditPrioritaet && fieldsLocked) || !canModify}
+                      disabled={(!canEditPrioritaet && isEditMode) || !canModify}
                       className="w-4 h-4 accent-orange-500"
                     />
                     <span>Priorität</span>
