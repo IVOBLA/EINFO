@@ -37,7 +37,7 @@ export function normalizeAccess(acc) {
   const roles = {};
   for (const [k, v] of Object.entries(acc.roles && typeof acc.roles === "object" ? acc.roles : {})) {
     const id = String(k).trim();
-    if (!ROLE_ID_RE.test(id) || !LEVELS.includes(v) || v === others) continue;   // gleich wie "übrige" = nicht nötig
+    if (!ROLE_ID_RE.test(id) || !LEVELS.includes(v)) continue; // auch "gleich wie übrige" behalten: genannte Rollen gehen vor
     if (Object.keys(roles).some((x) => x.toLowerCase() === id.toLowerCase())) continue; // Groß/klein: erste gewinnt
     roles[id] = v;
   }
@@ -97,7 +97,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     return meta;
   }
   async function saveMeta() {
-    const tmp = `${META}.tmp-${process.pid}`;
+    const tmp = `${META}.tmp-${process.pid}-${crypto.randomBytes(4).toString("hex")}`; // je Schreibvorgang eigene Datei
     await fsp.writeFile(tmp, JSON.stringify(meta, null, 1));
     await fsp.rename(tmp, META);
   }
@@ -126,17 +126,24 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     }
     return null;
   }
+  /**
+   * Recht eines Benutzers nach einer Freigabe. Ausdrücklich genannte Rollen gehen vor "alle übrigen" – auch
+   * wenn sie weniger dürfen (Codex #835). Hat der Benutzer mehrere genannte Rollen, gilt die höchste davon.
+   */
+  function levelIn(user, acc) {
+    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
+    let best = null;
+    for (const [rid, lvl] of Object.entries(acc.roles || {})) {
+      if (mine.has(rid.toLowerCase()) && (best === null || levelRank(lvl) > levelRank(best))) best = lvl;
+    }
+    return best ?? acc.others;
+  }
   /** Recht des Benutzers in einem Ordner: "none" | "read" | "write" */
   function levelFor(user, relPath) {
     if (isManager(user)) return "write";
     const acc = effectiveAccess(relPath);
     if (!acc) return "write";
-    let best = acc.others;
-    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
-    for (const [rid, lvl] of Object.entries(acc.roles)) {
-      if (mine.has(rid.toLowerCase()) && levelRank(lvl) > levelRank(best)) best = lvl;
-    }
-    return best;
+    return levelIn(user, acc);
   }
   /**
    * Eigene Freigabe eines Ordners nur speichern, wenn sie vom übergeordneten Ordner abweicht.
@@ -155,13 +162,24 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     const acc = normalizeAccess(access);
     if (!acc || isManager(user)) return acc;
     const roles = { ...acc.roles };
-    if (acc.others === "write") return acc;
     for (const r of userRoleIds(user)) {
       if (!ROLE_ID_RE.test(r)) continue;
       const key = Object.keys(roles).find((k) => k.toLowerCase() === r.toLowerCase()) || r; // Groß/klein egal
       roles[key] = "write";
     }
     return { ...acc, roles };
+  }
+  /**
+   * Gewünschte Freigabe für einen Ordner unter parentRel bestimmen (null = erben).
+   * "Wie übergeordneter Ordner" darf den Ersteller nicht aussperren (Codex #835): würde er dadurch das
+   * Schreibrecht verlieren, wird die geerbte Freigabe übernommen und um "Schreiben" für ihn ergänzt.
+   */
+  function desiredAccess(user, parentRel, access) {
+    if (access != null) return keepOwnWrite(user, access);
+    if (isManager(user)) return null;
+    const inherited = effectiveAccess(parentRel);
+    if (!inherited) return null;                         // ganz oben: alle schreiben
+    return levelIn(user, inherited) === "write" ? null : keepOwnWrite(user, { others: inherited.others, roles: inherited.roles });
   }
   const canSee = (user, relPath) => levelFor(user, relPath) !== "none";
   const canWrite = (user, relPath) => levelFor(user, relPath) === "write";
@@ -208,7 +226,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
         changed = true;
       } catch { /* später erneut */ }
     }
-    if (changed) await saveMeta();
+    if (changed) await serial(() => saveMeta()); // nacheinander mit addFile/mkdir/… (Codex #836)
   }
 
   async function uniqueName(dirAbs, name) {
@@ -308,7 +326,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       await fsp.mkdir(dest, { recursive: true });
       await loadMeta();
       const relPath = r ? `${r}/${clean}` : clean;
-      const acc = ownAccess(relPath, keepOwnWrite(user, access));
+      const acc = ownAccess(relPath, desiredAccess(user, r, access));
       meta[relPath] = {
         by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
         role: roleText(user), // anlegende Rolle(n)
@@ -383,9 +401,10 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       await loadMeta();
       assertSee(user, e.rel);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin"), { status: 403 });
+      assertWrite(user, e.rel); // Ersteller mit nur Leserecht darf sich nicht selbst wieder Schreibrecht geben (Codex #835)
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
-      const clean = ownAccess(e.rel, keepOwnWrite(user, access));
+      const clean = ownAccess(e.rel, desiredAccess(user, e.parent, access));
       meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
       if (clean) meta[e.rel].access = clean; else delete meta[e.rel].access;
       await saveMeta();
