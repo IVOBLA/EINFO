@@ -52,7 +52,12 @@ export async function loadWordlist(version) {
   if (list.inflight && list.version === version) return list.inflight;
   list = { version, index: null, inflight: null };
   list.inflight = fetch(`/api/textinput/wordlist?v=${encodeURIComponent(version)}`, { credentials: "include" })
-    .then((r) => (r.ok ? r.text() : ""))
+    .then((r) => {
+      // Nur eine erfolgreiche Antwort zwischenspeichern: ein vorübergehender Fehler (z. B. 404, weil der
+      // Admin die Wortliste kurz abgeschaltet hat) darf keine leere Liste dauerhaft festschreiben (Codex-Review).
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    })
     .then((t) => { const idx = buildIndex(parseWordlist(t)); if (list.version === version) list.index = idx; return idx; })
     .catch(() => null)
     .finally(() => { if (list.version === version) list.inflight = null; });
