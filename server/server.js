@@ -1775,6 +1775,30 @@ app.use("/api/protocol", protocolRouter);
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 
 app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
+
+// E-Mail-Postfächer je Stabsstelle (IMAP/SMTP je Postfach, im Adminpanel). Automatische Protokolleinträge für
+// Antworten laufen über die normale Protokoll-API mit einem internen Benutzer (nur 127.0.0.1 + Schlüssel im Speicher).
+import { ImapFlow } from "imapflow";
+import { simpleParser } from "mailparser";
+import { createMailboxService } from "./services/mailboxService.js";
+import { createMailboxRoutes, createAdminMailboxRoutes } from "./routes/mailboxRoutes.js";
+const mailboxService = createMailboxService({
+  dataDir: DATA_DIR,
+  sendMail,
+  parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
+  imapFactory: (options) => new ImapFlow(options),
+  protocolBaseUrl: `http://127.0.0.1:${PORT}`,
+  emit: (event, data) => io.emit(event, data),
+});
+import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
+onInitialSetup(() => mailboxService.clearProtocolLinks());
+app.use((req, _res, next) => {
+  if (!req.user) {
+    const internal = mailboxService.internalUser(req);
+    if (internal) req.user = internal;
+  }
+  next();
+});
 app.use("/api/user", User_createRouter({
   dataDir: DATA_DIR,
   secureCookies: SECURE_COOKIES
@@ -4759,6 +4783,17 @@ app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
 // Thesaurus / Textbausteine fuer Texteingaben
 import createThesaurusRouter from "./routes/thesaurus.js";
 app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: path.join(DATA_DIR, "conf") }));
+
+// Zentrale Dateiablage (alle Rollen sehen alle Dokumente)
+import { createFilesService } from "./services/filesService.js";
+import { createFilesRoutes } from "./routes/filesRoutes.js";
+const filesService = createFilesService({ dataDir: DATA_DIR, emit: (event, data) => io.emit(event, data), hasRole: User_hasRole });
+app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
+
+// E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)
+app.use("/api/mailbox", User_requireAuth, createMailboxRoutes({ service: mailboxService, files: filesService }));
+app.use("/api/admin/mailbox", User_requireAuth, createAdminMailboxRoutes({ service: mailboxService }));
+mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
 
 // Texteingabe-Hilfen: Wortvorschläge (österreichische Wortliste) + Rechtschreibprüfung, im Adminpanel schaltbar
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";

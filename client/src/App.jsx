@@ -23,6 +23,8 @@ import { initSound, playGong } from "./sound";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
+import MailboxPage from "./pages/MailboxPage.jsx";
+import FilesPage from "./pages/FilesPage.jsx";
 import { useUserAuth } from "./components/User_AuthProvider.jsx";
 import useOnlineRoles from "./hooks/useOnlineRoles.js";
 import useSimulationStatus from "./hooks/useSimulationStatus.js";
@@ -108,6 +110,22 @@ const NAV_TARGETS = {
     title: "Zu Kontakte",
     onClick: () => {
       window.location.href = "/#/kontakte";
+    },
+  },
+  postfach: {
+    key: "postfach",
+    label: "@",
+    title: "Zum Postfach (E-Mail)",
+    onClick: () => {
+      window.location.href = "/#/postfach";
+    },
+  },
+  dateien: {
+    key: "dateien",
+    label: "D",
+    title: "Zur Dateiablage",
+    onClick: () => {
+      window.location.href = "/#/dateien";
     },
   },
 };
@@ -2155,6 +2173,30 @@ if (route.startsWith("/protokoll/neu")) {
           mode="create"
           onRequestClose={() => { window.location.hash = neuOverviewHash; }}
         />
+      </div>
+    </div>
+  );
+}
+
+// Postfach: #/postfach
+if (route.startsWith("/postfach")) {
+  return (
+    <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
+      <CornerHelpLogout navButtons={getNavButtons("postfach")} />
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <MailboxPage />
+      </div>
+    </div>
+  );
+}
+
+// Dateiablage: #/dateien
+if (route.startsWith("/dateien")) {
+  return (
+    <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
+      <CornerHelpLogout navButtons={getNavButtons("dateien")} />
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <FilesPage />
       </div>
     </div>
   );

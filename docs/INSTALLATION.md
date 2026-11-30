@@ -436,6 +436,37 @@ Nichts zu installieren: die Wortliste `server/data/conf/wordlist_de-AT.txt` ist 
 Neu erzeugen: `node script/build_wordlist.mjs --file <korpus1.tar.gz> --file <korpus2.tar.gz>` (Korpora unter
 https://wortschatz.uni-leipzig.de/de/download/German, „deu-at_…“ = Österreich).
 
+
+### 8.6 E-Mail-Postfächer je Stabsstelle (Menü „@“)
+
+Jede Stabsstelle kann ein eigenes E-Mail-Postfach in EINFO haben. Einrichten im Adminpanel unter
+**E-Mail-Postfächer**: Rolle wählen, Absender-Adresse, Empfang (IMAP: Server, Port, SSL, Benutzer, Passwort) und
+Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speichert und prüft die Verbindung.
+
+* **Sichtbarkeit:** die eigene Rolle; LtStb und LtStbStv sehen alle Postfächer.
+* **Abruf:** EINFO holt neue Mails im eingestellten Abstand (Standard 60 s) und auf „Abrufen“. Die Mails bleiben am
+  Mailserver und werden dort nicht als gelesen markiert. Beim ersten Abruf werden die letzten 30 Mails übernommen.
+  Gesendete Mails werden zusätzlich im Ordner „Gesendet“ des Mailservers abgelegt (wenn vorhanden).
+* **Protokoll:** Eine Mail kommt nur ins Protokoll, wenn es jemand entscheidet – Button **„Ins Protokoll“** bei
+  empfangenen und gesendeten Mails bzw. Schalter **„Ins Protokoll (Ausgang)“** beim Senden (Infotyp Info/Auftrag/Lage).
+  Der Eintrag enthält Datum, Zeit, An/Von, Infotyp, Betreff und Text, Kanal „E-Mail“, Richtung ein/aus.
+* **Antworten automatisch:** Wurde eine Mail beim Senden ins Protokoll eingetragen, legt EINFO für jede Antwort darauf
+  (erkannt über die Mail-Kopfzeilen In-Reply-To/References) **automatisch** einen Eintrag „ein“ an – mit dem Infotyp der
+  gesendeten Mail und **ZU = Nummer des Sende-Eintrags**. Ersteller: „E-Mail (automatisch)“ in der Rolle des Postfachs.
+  Die Rolle braucht dafür Bearbeitungsrecht für das Protokoll (sonst Fehlerhinweis an der Mail).
+* **Stab hochfahren / Initialsetup:** Das Protokoll beginnt neu bei 1 – die Verknüpfungen Mail ↔ Protokollnummer werden
+  gelöst, die Mails bleiben.
+* Ablage: `server/data/mailbox/` (Liste, Texte – in der automatischen Sicherung), Anhänge in `server/data/mailbox-files/`
+  (nicht in der Sicherung, sie liegen am Mailserver). Zugangsdaten in `server/data/conf/mailboxes.json` (Rechte 600).
+  Anhänge lassen sich mit „in Ablage“ in die Dateiablage übernehmen.
+
+### 8.7 Dateiablage (Menü „D“)
+
+Zentrale Ablage für alle Rollen: Ordner anlegen, Dateien hochladen (Button oder auf die Liste ziehen, max. 200 MB je Datei),
+herunterladen, PDF und Bilder im Browser ansehen. Umbenennen und Löschen darf, wer die Datei hochgeladen hat, sowie LtStb,
+LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files/` – Teil der automatischen Sicherung
+(große Dateien vergrößern die Sicherungen entsprechend). Die Dateiablage bleibt beim Initialsetup erhalten.
+
 ---
 
 ## 9. Updates

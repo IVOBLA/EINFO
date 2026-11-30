@@ -447,11 +447,26 @@ function buildMessage({ from, to, cc, bcc, subject, text, html, replyTo, headers
 }
 
 export async function sendMail(options = {}) {
-  // Immer frisch aus Store laden (kein Neustart nötig nach Admin-Änderungen)
-  await reloadMailConfig();
-  const cfg = getMailConfig();
-  if (!(await isMailConfiguredFromStore())) {
-    throw new Error("Mail configuration is incomplete");
+  let cfg;
+  if (options.config && typeof options.config === "object") {
+    // Eigenes Konto (z. B. Postfach einer Stabsstelle): globale Einstellungen nur als Rahmen (Timeout, clientId)
+    const base = getMailConfig();
+    cfg = {
+      ...base,
+      allowedFrom: [],
+      replyTo: "",
+      ...options.config,
+      timeoutMs: Math.max(1000, Number(options.config.timeoutMs) || base.timeoutMs || 15000),
+      clientId: options.config.clientId || base.clientId || os.hostname() || "localhost",
+    };
+    if (!cfg.host || !cfg.port || !cfg.from) throw new Error("Postfach: SMTP-Einstellungen unvollständig");
+  } else {
+    // Immer frisch aus Store laden (kein Neustart nötig nach Admin-Änderungen)
+    await reloadMailConfig();
+    cfg = getMailConfig();
+    if (!(await isMailConfiguredFromStore())) {
+      throw new Error("Mail configuration is incomplete");
+    }
   }
 
   const from = parseAddress(options.from ?? cfg.from);
@@ -665,6 +680,7 @@ export async function sendMail(options = {}) {
       accepted,
       rejected,
       response: sendResp.message,
+      raw: payload, // vollständige Nachricht (z. B. für den Ordner "Gesendet")
     };
   } catch (error) {
     if (socket && !socket.destroyed) {
