@@ -277,7 +277,12 @@ export default function MailboxPage() {
     try {
       const r = await api(`/api/mailbox/${role}/messages/${m.id}`, { method: "DELETE" });
       setSel(null);
-      setMsg(r.server === false ? "Lokal gelöscht (am Mailserver nicht möglich)." : "Gelöscht.");
+      // r.server: "Papierkorb" | "gelöscht" | "nicht möglich: …" | null (gesendete/wartende Mail nur lokal)
+      if (typeof r.server === "string" && r.server.startsWith("nicht möglich")) {
+        setErr(`In EINFO gelöscht, am Mailserver aber ${r.server} – die Mail liegt dort noch.`);
+      } else {
+        setMsg(r.server === "Papierkorb" ? "Gelöscht (am Mailserver in den Papierkorb verschoben)." : "Gelöscht.");
+      }
       loadList();
     } catch (e) { setErr(e.message); }
   };

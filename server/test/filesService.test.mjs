@@ -121,3 +121,17 @@ test("Ordnerrechte: für alle / nur Stabsstelle, Vererbung, LtStb sieht alles", 
   await svc.setAccess("S2 intern", [], LTSTB);                   // wieder für alle
   assert.equal((await svc.list("S2 intern", S3)).access, null);
 });
+
+test("Unterordner mit gleichen Rollen wie der Elternordner erbt weiter (Codex #831)", async () => {
+  const { svc } = setup();
+  await svc.list("", S2);
+  await svc.mkdir("", "S2 intern", S2, ["S2"]);
+  await svc.mkdir("S2 intern", "Entwürfe", S2, ["S2"]);          // gleiche Rollen -> keine eigene Freigabe
+  assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
+  await svc.setAccess("S2 intern", ["S2", "S3"], S2);              // Eltern erweitern
+  assert.deepEqual((await svc.list("S2 intern/Entwürfe", S3)).access, ["S2", "S3"]);  // S3 sieht Unterordner
+  await svc.setAccess("S2 intern/Entwürfe", ["s2", "S3"], S2);     // gleich wie Eltern (Groß/klein egal) -> erbt
+  assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
+  await svc.setAccess("S2 intern/Entwürfe", ["S2"], S2);           // abweichend -> eigene Freigabe
+  assert.deepEqual((await svc.list("S2 intern", S2)).folders[0].access, ["S2"]);
+});

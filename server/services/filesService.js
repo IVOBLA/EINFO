@@ -91,6 +91,20 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     }
     return null;
   }
+  /**
+   * Eigene Freigabe eines Ordners nur speichern, wenn sie vom übergeordneten Ordner abweicht.
+   * Gleiche Rollen wie beim Elternordner = erben (nichts speichern) – sonst würde eine spätere
+   * Änderung am Elternordner an diesem Unterordner "hängen bleiben" (Codex #831).
+   */
+  function ownAccess(relPath, roles) {
+    const clean = cleanRoles(roles);
+    if (!clean.length) return [];
+    const parent = String(relPath || "").split("/").filter(Boolean).slice(0, -1).join("/");
+    const inherited = effectiveAccess(parent)?.roles || [];
+    const a = new Set(clean.map((r) => r.toLowerCase()));
+    const b = new Set(inherited.map((r) => String(r).toLowerCase()));
+    return a.size === b.size && [...a].every((x) => b.has(x)) ? [] : clean;
+  }
   const canSee = (user, relPath) => {
     if (isManager(user)) return true;
     const acc = effectiveAccess(relPath);
@@ -193,7 +207,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       await fsp.mkdir(dest, { recursive: true });
       await loadMeta();
       const relPath = r ? `${r}/${clean}` : clean;
-      const roles = cleanRoles(access);
+      const roles = ownAccess(relPath, access);
       meta[relPath] = {
         by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
         ...(roles.length ? { access: roles } : {}),
@@ -267,12 +281,12 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin"), { status: 403 });
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
-      const clean = cleanRoles(roles);
+      const clean = ownAccess(e.rel, roles);
       meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
       if (clean.length) meta[e.rel].access = clean; else delete meta[e.rel].access;
       await saveMeta();
       emit("files:changed", { path: e.parent });
-      return { path: e.rel, access: clean.length ? clean : null };
+      return { path: e.rel, access: clean.length ? clean : null, inherited: !clean.length && !!effectiveAccess(e.rel) };
     });
   }
 

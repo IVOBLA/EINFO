@@ -19,13 +19,15 @@ const viewable = (name) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name);
 const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Freigabe wählen: Alle / Rollen (Häkchen) */
-function AccessEditor({ roles, value, onChange, myRoles }) {
+// value [] = keine eigene Freigabe → erbt vom übergeordneten Ordner (oben: für alle)
+function AccessEditor({ roles, value, onChange, myRoles, parentAccess, parentLabel }) {
   const all = !value || !value.length;
   const set = new Set(value || []);
   const toggle = (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); onChange([...n]); };
   return (
     <div className="grid gap-1 text-sm">
-      <label className="flex items-center gap-2"><input type="radio" checked={all} onChange={() => onChange([])} /> Für alle Stabsstellen</label>
+      <label className="flex items-center gap-2"><input type="radio" checked={all} onChange={() => onChange([])} />
+        {parentAccess?.length ? `Wie übergeordneter Ordner (${parentLabel}) – Änderungen dort gelten mit` : "Für alle Stabsstellen"}</label>
       <label className="flex items-center gap-2"><input type="radio" checked={!all} onChange={() => onChange(myRoles?.length ? myRoles.filter((r) => r !== "Admin") : [])} /> Nur für bestimmte Rollen:</label>
       {!all && (
         <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1">
@@ -142,7 +144,7 @@ export default function FilesPage() {
           ))}
         </nav>
         <div className="ml-auto flex gap-2 text-sm">
-          <button type="button" className="rounded border bg-white px-2 py-1" onClick={() => setNewFolder({ name: "", access: data.access || [] })}>Neuer Ordner</button>
+          <button type="button" className="rounded border bg-white px-2 py-1" onClick={() => setNewFolder({ name: "", access: [] })}>Neuer Ordner</button>
           <input ref={input} type="file" multiple hidden onChange={(e) => { const f = e.target.files; uploadFiles(f); e.target.value = ""; }} />
           <button type="button" className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50" disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "Lade hoch …" : "Hochladen"}
@@ -154,14 +156,14 @@ export default function FilesPage() {
         <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
           <div className="font-semibold">Neuer Ordner in „{dir || "Alle Dokumente"}“</div>
           <input autoFocus className="w-72 rounded border px-2 py-1" placeholder="Name" value={newFolder.name} onChange={(e) => setNewFolder((f) => ({ ...f, name: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && mkdir()} />
-          <AccessEditor roles={roles} myRoles={data.myRoles} value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} parentLabel={roleLabel(data.access)} value={newFolder.access} onChange={(access) => setNewFolder((f) => ({ ...f, access }))} />
           <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={mkdir}>Anlegen</button><button type="button" className="underline" onClick={() => setNewFolder(null)}>Abbrechen</button></div>
         </div>
       )}
       {editAccess && (
         <div className="grid gap-2 rounded border bg-white p-3 text-sm shadow-sm">
           <div className="font-semibold">Freigabe für Ordner „{editAccess.name}“</div>
-          <AccessEditor roles={roles} myRoles={data.myRoles} value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
+          <AccessEditor roles={roles} myRoles={data.myRoles} parentAccess={data.access} parentLabel={roleLabel(data.access)} value={editAccess.access} onChange={(access) => setEditAccess((f) => ({ ...f, access }))} />
           <div className="text-xs text-gray-500">Gilt auch für alle Unterordner und Dateien darin.</div>
           <div className="flex gap-2"><button type="button" className="rounded bg-blue-600 px-3 py-1 text-white" onClick={saveAccess}>Speichern</button><button type="button" className="underline" onClick={() => setEditAccess(null)}>Abbrechen</button></div>
         </div>
