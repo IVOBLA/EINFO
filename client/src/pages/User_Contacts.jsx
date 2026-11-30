@@ -86,7 +86,11 @@ export default function User_Contacts() {
       );
       await Promise.all([load(), loadFieldOptions()]);
     } catch (err) {
-      setError(`Import fehlgeschlagen: ${err?.message || err}`);
+      const msg = String(err?.message || err);
+      // "invalid_id" kommt von POST /api/contacts/:id -> der Server kennt /import noch nicht (alte Version läuft)
+      setError(msg.includes("invalid_id")
+        ? "Import fehlgeschlagen: Der Server läuft noch mit einer älteren Version (Import unbekannt). Bitte den Dienst kanban-server neu starten."
+        : `Import fehlgeschlagen: ${msg}`);
     } finally {
       setImportBusy(false);
       if (importInputRef.current) importInputRef.current.value = "";
