@@ -317,9 +317,10 @@ mit `ollama pull <name>` geladen sein.
 
 ## 8. Optionale Funktionen
 
-**Adminpanel – Aufbau:** Links die Bereiche (Zugang & Benutzer · Einsatzdaten & Import · Protokoll & Druck · E-Mail ·
-Eingabe & Sprache · KI & Chatbot · Karte & Geodaten · Darstellung · Sicherung & Wartung), rechts die Einstellungen des
-gewählten Bereichs. Je Bereich gibt es unten genau **einen** Knopf „Speichern“ und „Abbrechen“: gespeichert werden alle
+**Adminpanel – Aufbau:** Links die Navigation mit den Bereichen als aufklappbare Gruppen (Zugang & Benutzer · Einsatzdaten &
+Import · Protokoll & Druck · E-Mail · Eingabe & Sprache · KI & Chatbot · Karte & Geodaten · Darstellung · Sicherung & Wartung);
+die Unterpunkte springen zum jeweiligen Abschnitt, „☰“ klappt die Navigation auf Symbole ein. Rechts die Einstellungen des
+gewählten Bereichs. Je Bereich gibt es in der Kopfleiste genau **einen** Knopf „Speichern“ und „Abbrechen“: gespeichert werden alle
 geänderten Abschnitte des Bereichs, „Abbrechen“ stellt den gespeicherten Stand wieder her. Beim Wechsel des Bereichs mit
 ungespeicherten Änderungen fragt EINFO nach. Sofort-Aktionen (z. B. Benutzer anlegen/löschen, Testen, Starten/Stoppen,
 Sicherung jetzt, Initialsetup) bleiben eigene Knöpfe im jeweiligen Abschnitt.

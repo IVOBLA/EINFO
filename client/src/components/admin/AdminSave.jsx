@@ -182,10 +182,37 @@ export function AdminSaveBar({ locked = false }) {
   );
 }
 
-/** Abschnitt (Karte) innerhalb eines Bereichs – ersetzt die früheren aufklappbaren Blöcke */
-export function AdminSection({ title, description, children, actions }) {
+/** Kompakte Variante für die Kopfleiste der Inhaltskarte: Status + genau ein Abbrechen/Speichern */
+export function AdminSaveToolbar({ locked = false }) {
+  const ctx = useContext(Ctx);
+  if (!ctx) return null;
+  const { dirtyIds, dirtyLabels, busy, result, saveAll, resetAll } = ctx;
+  const has = dirtyIds.length > 0;
+  const status = busy ? <span className="text-gray-600">Speichere …</span>
+    : result && !result.ok ? <span className="text-rose-700">{result.text}</span>
+    : has ? <span className="text-amber-800" title={dirtyLabels.join(", ")}>● Ungespeichert: {dirtyLabels.join(", ")}</span>
+    : result ? <span className="text-emerald-700">{result.text}</span>
+    : null;
   return (
-    <section className="rounded-lg border bg-white p-4 shadow-sm">
+    <div className="flex flex-wrap items-center justify-end gap-2" role="toolbar" aria-label="Speichern">
+      {status && <span className="max-w-[28rem] truncate text-xs" aria-live="polite">{status}</span>}
+      <button type="button" className="inline-flex items-center gap-1 rounded-md border bg-white px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-40"
+        disabled={!has || busy} onClick={resetAll} title="Änderungen verwerfen">
+        <span aria-hidden="true">✕</span> Abbrechen
+      </button>
+      <button type="button" className="inline-flex items-center gap-1 rounded-md px-4 py-1 text-sm font-medium text-white disabled:opacity-40"
+        style={{ background: "var(--col-accent, #1e40af)" }}
+        disabled={!has || busy || locked} onClick={saveAll} title={locked ? "Gesperrt (Master-Lock aktiv)" : "Alle Änderungen dieses Bereichs speichern"}>
+        <span aria-hidden="true">✓</span> {busy ? "Speichere …" : "Speichern"}
+      </button>
+    </div>
+  );
+}
+
+/** Abschnitt (Karte) innerhalb eines Bereichs – ersetzt die früheren aufklappbaren Blöcke */
+export function AdminSection({ id, title, description, children, actions }) {
+  return (
+    <section id={id} className="scroll-mt-20 rounded-lg border bg-white p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-2">
         <h2 className="text-base font-semibold text-gray-800">{title}</h2>
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}

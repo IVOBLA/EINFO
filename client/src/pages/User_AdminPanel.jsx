@@ -10,51 +10,98 @@ import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
-import { AdminSaveProvider, AdminSaveBar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
+import { AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 
-// Bereiche des Adminpanels (linke Navigationsleiste). Reihenfolge = Anzeige.
+// Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
+// Reihenfolge der Abschnitte = Reihenfolge im Bereich.
 const ADMIN_AREAS = [
-  { id: "zugang",     icon: "🔑", label: "Zugang & Benutzer",   hint: "Master-Key, Rollen, Rechte, Benutzer" },
-  { id: "einsatz",    icon: "🚒", label: "Einsatzdaten & Import", hint: "Auto-Import, Fetcher, API-Abrufe" },
-  { id: "protokoll",  icon: "🖨️", label: "Protokoll & Druck",   hint: "Auto-Druck" },
-  { id: "email",      icon: "✉️", label: "E-Mail",              hint: "Postfächer, SMTP, zeitgesteuerter Versand" },
-  { id: "eingabe",    icon: "🎙️", label: "Eingabe & Sprache",   hint: "Spracheingabe, Wortvorschläge" },
-  { id: "ki",         icon: "🤖", label: "KI & Chatbot",        hint: "Chatbot, Worker, Analyse, Modelle, Wissen, Filter" },
-  { id: "karte",      icon: "🗺️", label: "Karte & Geodaten",    hint: "Lagekarte, PostGIS, DJI Live" },
-  { id: "darstellung",icon: "🎨", label: "Darstellung",         hint: "Farben & Wasserzeichen" },
-  { id: "wartung",    icon: "🛠️", label: "Sicherung & Wartung", hint: "Sicherung, Initialsetup, Reset" },
+  { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
+    ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["users", "Benutzer"]] },
+  { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
+    ["import", "Import-Einstellungen"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
+  { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["autoprint", "Auto-Druck"]] },
+  { id: "email", icon: "✉️", label: "E-Mail", sections: [
+    ["mailboxes", "Postfächer je Stabsstelle"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
+  { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
+  { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
+    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
+    ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"]] },
+  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["dji", "DJI Live"]] },
+  { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
+  { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
 const AREA_STORAGE_KEY = "einfo.admin.area";
+const NAV_COLLAPSED_KEY = "einfo.admin.navCollapsed";
+const sectionDomId = (id) => `admin-sec-${id}`;
 
-/** Linke Navigationsleiste – bei ungespeicherten Änderungen vor dem Wechsel nachfragen */
-function AdminNav({ area, onArea }) {
+/**
+ * Linke Navigation (Aufbau wie Gruppen-Menü): Bereich = Gruppe (auf-/zuklappbar), Abschnitte = Unterpunkte.
+ * Unterpunkt springt zum Abschnitt. Beim Bereichswechsel mit ungespeicherten Änderungen wird nachgefragt.
+ */
+function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleCollapsed }) {
   const save = useAdminSaveState();
-  const go = (id) => {
-    if (id === area) return;
+  const [open, setOpen] = useState(() => new Set([area]));
+  useEffect(() => { setOpen((o) => (o.has(area) ? o : new Set([...o, area]))); }, [area]);
+  const switchArea = (id) => {
+    if (id === area) return true;
     if (save?.dirtyIds?.length) {
       const ok = window.confirm(`Ungespeicherte Änderungen (${save.dirtyLabels.join(", ")}) verwerfen und Bereich wechseln?`);
-      if (!ok) return;
+      if (!ok) return false;
       save.resetAll();
     }
     save?.clearResult?.();
     onArea(id);
+    return true;
   };
+  const toggleGroup = (id) => {
+    if (id !== area) { if (switchArea(id)) setOpen((o) => new Set([...o, id])); return; }
+    setOpen((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
+  const dirty = (save?.dirtyIds?.length || 0) > 0;
   return (
-    <nav className="flex flex-col gap-0.5 p-2" aria-label="Bereiche">
-      {ADMIN_AREAS.map((a) => {
-        const active = a.id === area;
-        return (
-          <button key={a.id} type="button" onClick={() => go(a.id)} aria-current={active ? "page" : undefined}
-            className={`flex items-start gap-2 rounded-md px-3 py-2 text-left text-sm transition ${active ? "text-white shadow" : "text-gray-700 hover:bg-gray-200"}`}
-            style={active ? { background: "var(--col-accent, #1e40af)" } : undefined}>
-            <span className="w-5 shrink-0 text-center" aria-hidden="true">{a.icon}</span>
-            <span className="min-w-0">
-              <span className="block font-medium">{a.label}</span>
-              <span className={`block truncate text-[11px] ${active ? "text-white/80" : "text-gray-500"}`}>{a.hint}</span>
-            </span>
-          </button>
-        );
-      })}
+    <nav aria-label="Navigation" className="flex h-full flex-col">
+      <div className="flex h-11 shrink-0 items-center border-b px-2">
+        <button type="button" onClick={onToggleCollapsed} className="rounded p-1.5 text-lg leading-none hover:bg-gray-200"
+          title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} aria-label="Navigation ein-/ausklappen">☰</button>
+        {!collapsed && <span className="flex-1 text-center text-sm text-gray-700">Navigation</span>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {ADMIN_AREAS.map((a) => {
+          const isArea = a.id === area;
+          const isOpen = open.has(a.id) && !collapsed;
+          return (
+            <div key={a.id} className="border-b">
+              <button type="button" onClick={() => (collapsed ? switchArea(a.id) : toggleGroup(a.id))}
+                aria-expanded={isOpen} aria-current={isArea ? "page" : undefined} title={a.label}
+                className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm ${isArea ? "bg-gray-100 font-semibold text-gray-900" : "text-gray-700 hover:bg-gray-50"}`}>
+                <span className="w-5 shrink-0 text-center" aria-hidden="true">{a.icon}</span>
+                {!collapsed && <>
+                  <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                  {isArea && dirty && <span className="h-2 w-2 rounded-full bg-amber-500" title="Ungespeicherte Änderungen" />}
+                  <span className="text-xs text-gray-500" aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+                </>}
+              </button>
+              {isOpen && (
+                <ul className="pb-1">
+                  {a.sections.map(([sid, label]) => {
+                    const act = isArea && activeSection === sid;
+                    return (
+                      <li key={sid}>
+                        <button type="button"
+                          onClick={() => { if (switchArea(a.id)) onSection(sid); }}
+                          className={`flex w-full items-center gap-2 border-l-4 py-1.5 pl-10 pr-3 text-left text-sm ${act ? "font-semibold text-gray-900" : "border-transparent text-gray-600 hover:bg-gray-50"}`}
+                          style={act ? { borderLeftColor: "var(--col-accent, #1e40af)" } : undefined}>
+                          {label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </nav>
   );
 }
@@ -240,7 +287,28 @@ export default function User_AdminPanel() {
     try { const a = localStorage.getItem(AREA_STORAGE_KEY); if (ADMIN_AREAS.some((x) => x.id === a)) return a; } catch { /* privat */ }
     return "zugang";
   });
-  const setArea = (a) => { setAreaState(a); setMsg(""); setErrState(""); try { localStorage.setItem(AREA_STORAGE_KEY, a); } catch { /* privat */ } };
+  const setArea = (a) => { setAreaState(a); setActiveSection(null); mainRef.current?.scrollTo?.({ top: 0 }); setMsg(""); setErrState(""); try { localStorage.setItem(AREA_STORAGE_KEY, a); } catch { /* privat */ } };
+  const [navCollapsed, setNavCollapsed] = useState(() => { try { return localStorage.getItem(NAV_COLLAPSED_KEY) === "1"; } catch { return false; } });
+  const toggleNav = () => setNavCollapsed((v) => { try { localStorage.setItem(NAV_COLLAPSED_KEY, v ? "0" : "1"); } catch { /* privat */ } return !v; });
+  const mainRef = useRef(null);
+  const [activeSection, setActiveSection] = useState(null);
+  const jumpToSection = (sid) => {
+    setActiveSection(sid);
+    // nach evtl. Bereichswechsel erst rendern lassen, dann springen
+    setTimeout(() => document.getElementById(sectionDomId(sid))?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  };
+  // beim Blättern den sichtbaren Abschnitt in der Navigation markieren
+  const onMainScroll = () => {
+    const main = mainRef.current; if (!main) return;
+    const top = main.getBoundingClientRect().top + 70;
+    const list = (ADMIN_AREAS.find((a) => a.id === area)?.sections || []).map(([sid]) => sid);
+    let cur = list[0] || null;
+    for (const sid of list) {
+      const el = document.getElementById(sectionDomId(sid));
+      if (el && el.getBoundingClientRect().top <= top) cur = sid;
+    }
+    setActiveSection(cur);
+  };
   const [rolesLoadedAt, setRolesLoadedAt] = useState(0);
   const [fetcherDraft, setFetcherDraft] = useState({ username: "", password: "" });
 
@@ -1541,23 +1609,28 @@ export default function User_AdminPanel() {
           onAdd={() => { window.location.href = "/"; }}
           addTitle="Zur Einsatzübersicht"
         />
-        <header className="flex flex-wrap items-center gap-3 border-b bg-white px-4 py-2 pr-28 shadow-sm">
-          <h1 className="text-xl font-semibold">Adminpanel</h1>
-          <span className="text-sm text-gray-400">/</span>
-          <span className="text-sm font-medium text-gray-700">{areaInfo.label}</span>
+        {/* App-Kopf */}
+        <header className="flex h-11 shrink-0 items-center gap-3 border-b bg-white px-3 pr-28 shadow-sm">
+          <img src="/ESAS_logo.png" alt="" className="h-7 w-auto" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+          <span className="font-semibold text-gray-800">Adminpanel</span>
           {locked && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Gesperrt (Master-Lock aktiv)</span>}
         </header>
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <aside className="max-h-56 shrink-0 overflow-y-auto border-b bg-gray-50 md:max-h-none md:w-64 md:border-b-0 md:border-r">
-            <AdminNav area={area} onArea={setArea} />
+        <div className="flex min-h-0 flex-1">
+          <aside className={`shrink-0 border-r bg-white transition-[width] ${navCollapsed ? "w-14" : "w-64"}`}>
+            <AdminNav area={area} onArea={setArea} activeSection={activeSection} onSection={jumpToSection}
+              collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
           </aside>
-          <main className="min-w-0 flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-6xl space-y-4 p-4">
-              <div>
-                <h2 className="text-lg font-semibold text-gray-800"><span aria-hidden="true">{areaInfo.icon}</span> {areaInfo.label}</h2>
-                <p className="text-xs text-gray-500">{areaInfo.hint}</p>
+          <main ref={mainRef} onScroll={onMainScroll} className="min-w-0 flex-1 overflow-y-auto p-3"
+            style={{ background: "color-mix(in srgb, var(--col-accent, #1e40af) 10%, #eef2f1)" }}>
+            <div className="mx-auto max-w-7xl rounded-lg border bg-white shadow-sm">
+              {/* Kopfleiste der Inhaltskarte: Bereich + genau ein Speichern/Abbrechen */}
+              <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 rounded-t-lg border-b bg-gray-100 px-4 py-2">
+                <span aria-hidden="true">{areaInfo.icon}</span>
+                <h1 className="font-semibold text-gray-900">{areaInfo.label}</h1>
+                <span className="hidden text-sm text-gray-500 sm:inline">{areaInfo.sections.map((x) => x[1]).join(" · ")}</span>
+                <div className="ml-auto"><AdminSaveToolbar locked={locked} /></div>
               </div>
-
+              <div className="space-y-4 p-4">
               {(msg || err || locked) && (
                 <div className="space-y-1 rounded-lg border bg-white px-3 py-2 text-sm">
                   {locked && <div className="text-amber-700">Gesperrt (Master-Lock aktiv) – im Bereich „Zugang &amp; Benutzer“ entsperren.</div>}
@@ -1569,13 +1642,13 @@ export default function User_AdminPanel() {
 
           {area === "zugang" && (
             <>
-              <AdminSection title="Master entsperren (nach Server-Neustart)">
+              <AdminSection id={sectionDomId("master-unlock")} title="Master entsperren (nach Server-Neustart)">
                 <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
                   <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
                   <button className="border rounded px-3 py-1 w-32">Entsperren</button>
                 </form>
               </AdminSection>
-              <AdminSection title="Master-Key initial setzen">
+              <AdminSection id={sectionDomId("master-setup")} title="Master-Key initial setzen">
                 <form onSubmit={onMasterSetup} className="mt-3 grid gap-2 max-w-xl">
                   <input name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
                   <div className="grid grid-cols-2 gap-2">
@@ -1585,7 +1658,7 @@ export default function User_AdminPanel() {
                   <button className="border rounded px-3 py-1 w-48">Setzen</button>
                 </form>
               </AdminSection>
-              <AdminSection title="Rollen (Admin + weitere)">
+              <AdminSection id={sectionDomId("roles")} title="Rollen (Admin + weitere)">
                 <SaveSlot id="roles" label="Rollen & Rechte" value={roles} setValue={setRoles} baseKey={rolesLoadedAt} save={onSaveRoles} />
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -1643,7 +1716,7 @@ export default function User_AdminPanel() {
                   Hinweis: <b>Admin</b> kann nicht gelöscht werden.
                 </div>
               </AdminSection>
-              <AdminSection title="Rechte pro Rolle">
+              <AdminSection id={sectionDomId("rights")} title="Rechte pro Rolle">
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
                     <thead>
@@ -1682,7 +1755,7 @@ export default function User_AdminPanel() {
                   </table>
                 </div>
               </AdminSection>
-              <AdminSection title="Benutzer">
+              <AdminSection id={sectionDomId("users")} title="Benutzer">
                 <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
                   save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />
 
@@ -1800,7 +1873,7 @@ export default function User_AdminPanel() {
 
           {area === "einsatz" && (
             <>
-              <AdminSection title="Import-Einstellungen">
+              <AdminSection id={sectionDomId("import")} title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
                   save={() => saveAutoConfig(autoConfigDraft)} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -1844,7 +1917,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="Fetcher-Zugangsdaten (global)">
+              <AdminSection id={sectionDomId("fetcher")} title="Fetcher-Zugangsdaten (global)">
                 <SaveSlot id="fetcher" label="Fetcher-Zugangsdaten" value={fetcherDraft} setValue={setFetcherDraft} baseKey="fetcher" save={saveFetcher} />
                 <div className="mt-3 text-sm">
                   Status:{" "}
@@ -1867,7 +1940,7 @@ export default function User_AdminPanel() {
                   Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
                 </div>
               </AdminSection>
-              <AdminSection title="Zeitgesteuerte API-Calls">
+              <AdminSection id={sectionDomId("apisched")} title="Zeitgesteuerte API-Calls">
                 <SaveSlot id="apischedule" label={editingApiSchedule ? "API-Zeitplan (Änderung)" : "API-Zeitplan (neu)"} value={apiScheduleDraft} setValue={setApiScheduleDraft}
                   baseKey={apiScheduleDraft.id || "neu"} save={() => onSaveApiSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2060,7 +2133,7 @@ export default function User_AdminPanel() {
 
           {area === "protokoll" && (
             <>
-              <AdminSection title="Auto-Druck (Protokoll)">
+              <AdminSection id={sectionDomId("autoprint")} title="Auto-Druck (Protokoll)">
                 <SaveSlot id="autoprint" label="Auto-Druck" value={autoPrintDraft} setValue={setAutoPrintDraft} baseKey={autoPrintConfig} save={onSaveAutoPrintConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
@@ -2249,8 +2322,8 @@ export default function User_AdminPanel() {
 
           {area === "email" && (
             <>
-              <MailboxAdminPanel locked={locked} />
-              <AdminSection title={<>E-Mail / SMTP
+              <div id={sectionDomId("mailboxes")} className="scroll-mt-20"><MailboxAdminPanel locked={locked} /></div>
+              <AdminSection id={sectionDomId("smtp")} title={<>E-Mail / SMTP
                   {mailConfig && (
                     <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
                       mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
@@ -2375,7 +2448,7 @@ export default function User_AdminPanel() {
                   </p>
                 </div>
               </AdminSection>
-              <AdminSection title="Zeitgesteuerter Mailversand">
+              <AdminSection id={sectionDomId("mailsched")} title="Zeitgesteuerter Mailversand">
                 <SaveSlot id="mailschedule" label={editingMailSchedule ? "Mail-Zeitplan (Änderung)" : "Mail-Zeitplan (neu)"} value={mailScheduleDraft} setValue={setMailScheduleDraft}
                   baseKey={mailScheduleDraft.id || "neu"} save={() => onSaveMailSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2570,14 +2643,14 @@ export default function User_AdminPanel() {
 
           {area === "eingabe" && (
             <>
-              <SpeechAdminPanel locked={locked} />
-              <TextInputAdminPanel locked={locked} />
+              <div id={sectionDomId("speech")} className="scroll-mt-20"><SpeechAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /></div>
             </>
           )}
 
           {area === "ki" && (
             <>
-              <AdminSection title="Chatbot & Worker">
+              <AdminSection id={sectionDomId("chatbot")} title="Chatbot & Worker">
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
@@ -2716,7 +2789,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="Worker-Intervall Einstellung">
+              <AdminSection id={sectionDomId("worker")} title="Worker-Intervall Einstellung">
                 <SaveSlot id="worker" label="Worker-Intervall" value={workerConfigDraft} setValue={setWorkerConfigDraft} baseKey={workerConfig} save={saveWorkerConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <p className="text-gray-600">
@@ -2746,7 +2819,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="KI-Analyse">
+              <AdminSection id={sectionDomId("analysis")} title="KI-Analyse">
                 <SaveSlot id="analysis" label="KI-Analyse" value={analysisConfigDraft} setValue={setAnalysisConfigDraft} baseKey={analysisConfig} save={onSaveAnalysisConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <label className="inline-flex items-center gap-2">
@@ -2789,12 +2862,12 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="KI-Modell-Verwaltung">
+              <AdminSection id={sectionDomId("llm")} title="KI-Modell-Verwaltung">
                 <div className="mt-3">
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                 </div>
               </AdminSection>
-              <AdminSection title="Knowledge-Basis (RAG)">
+              <AdminSection id={sectionDomId("knowledge")} title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">
                   {/* Datei-Upload */}
                   <div className="space-y-2">
@@ -2962,7 +3035,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
+              <AdminSection id={sectionDomId("filter")} title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
                 <div className="mt-3">
                   <FilteringRulesPanel locked={locked} />
                 </div>
@@ -2972,7 +3045,7 @@ export default function User_AdminPanel() {
 
           {area === "karte" && (
             <>
-              <AdminSection title="Asset-Proxy & Lagekarte">
+              <AdminSection id={sectionDomId("assetproxy")} title="Asset-Proxy & Lagekarte">
                 <SaveSlot id="assetproxy" label="Asset-Proxy & Lagekarte" value={assetProxyDraft} setValue={setAssetProxyDraft} baseKey={assetProxyConfig} save={saveAssetProxy} />
                 <div className="mt-3 space-y-4 text-sm max-w-xl">
 
@@ -3079,7 +3152,7 @@ export default function User_AdminPanel() {
 
                 </div>
               </AdminSection>
-              <AdminSection title={<>PostGIS (Geo-Pipeline)
+              <AdminSection id={sectionDomId("postgis")} title={<>PostGIS (Geo-Pipeline)
                   <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
                     pgStatus.status === "CONNECTED" ? "bg-green-100 text-green-800" :
                     pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
@@ -3549,7 +3622,7 @@ export default function User_AdminPanel() {
                   </fieldset>
                 </div>
               </AdminSection>
-              <AdminSection title="DJI Live (extern)">
+              <AdminSection id={sectionDomId("dji")} title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">
                     Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
@@ -3618,7 +3691,7 @@ export default function User_AdminPanel() {
 
           {area === "darstellung" && (
             <>
-              <AdminSection title="UI Theme (Farben & Wasserzeichen)">
+              <AdminSection id={sectionDomId("theme")} title="UI Theme (Farben & Wasserzeichen)">
                 <SaveSlot id="theme" label="UI Theme" value={themeDraft ?? undefined} enabled={!!themeDraft} baseKey={themeDraft ? "geladen" : "laden"}
                   setValue={(v) => { setThemeDraft(v); applyUiTheme(v); }} save={saveTheme} />
                 <div className="mt-3 space-y-4">
@@ -3759,8 +3832,8 @@ export default function User_AdminPanel() {
 
           {area === "wartung" && (
             <>
-              <BackupPanel locked={locked} />
-              <AdminSection title="Wartung (Admin)">
+              <div id={sectionDomId("backup")} className="scroll-mt-20"><BackupPanel locked={locked} /></div>
+              <AdminSection id={sectionDomId("maintenance")} title="Wartung (Admin)">
                 <div className="mt-3 grid gap-2 max-w-xl">
                   <div className="flex items-center gap-2">
                     <button
@@ -3871,7 +3944,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection title="Einsatzboard zurücksetzen">
+              <AdminSection id={sectionDomId("reset")} title="Einsatzboard zurücksetzen">
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <button
                     type="button"
@@ -3887,8 +3960,7 @@ export default function User_AdminPanel() {
             </>
           )}
 
-              {/* Genau ein Speichern + Abbrechen je Bereich */}
-              <AdminSaveBar locked={locked} />
+              </div>
             </div>
           </main>
         </div>
