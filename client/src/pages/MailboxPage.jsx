@@ -1,7 +1,8 @@
 // client/src/pages/MailboxPage.jsx
 //
 // E-Mail-Postfach je Stabsstelle (Route #/postfach). Eigene Rolle; LtStb/LtStbStv sehen alle Postfächer.
-//   - Eingang / Gesendet, Lesen, Antworten, Neue E-Mail (WYSIWYG, Vorlagen je Rolle), Löschen, Anhänge
+//   - Eingang / Gesendet, Lesen, Antworten, Neue E-Mail (WYSIWYG mit Farben), Löschen, Anhänge
+//   - Vorlage der Stabsstelle (eine je Postfach, Adminpanel) wird beim Schreiben/Antworten automatisch eingesetzt
 //   - Postfach mit "Versand nach Bestätigung" (Meldestelle): Mail wartet, bis der LtStb den Protokolleintrag bestätigt
 //   - "Ins Protokoll" bei empfangenen und gesendeten Mails (Infotyp wählbar)
 //   - Beim Senden: Schalter "Ins Protokoll" -> Eintrag "aus"; Antworten darauf legt der Server
@@ -127,24 +128,36 @@ function Compose({ box, draft, onClose, onSent }) {
   const mustLog = !!box.confirmBeforeSend;
   const [logIt, setLogIt] = useState(mustLog || !!draft.logIt);
   const [infoTyp, setInfoTyp] = useState(draft.infoTyp || "Information");
-  const [templates, setTemplates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [hasTemplate, setHasTemplate] = useState(false);
+  // Senden erst, wenn die Vorlage geladen ist (sonst fehlt sie in der Mail – Codex #832)
+  const [templateLoading, setTemplateLoading] = useState(true);
 
+  // Vorlage der Stabsstelle automatisch einsetzen (einmal beim Öffnen).
+  // Neue Mail: An/Cc/Betreff/Text/Infotyp aus der Vorlage. Antwort: Empfänger und "AW:"-Betreff bleiben,
+  // der Vorlagentext kommt vor das Zitat; Cc nur, wenn noch leer.
   useEffect(() => {
-    api(`/api/mailbox/${box.role}/templates`).then((d) => setTemplates(d.templates || [])).catch(() => {});
-  }, [box.role]);
-
-  const applyTemplate = (id) => {
-    const t = templates.find((x) => x.id === id);
-    if (!t) return;
-    if (t.to && !draft.replyTo) setTo(fillTemplate(t.to, box));
-    if (t.cc) setCc(fillTemplate(t.cc, box));
-    if (t.subject && !draft.replyTo) setSubject(fillTemplate(t.subject, box));
-    // Vorlagentext vor ein evtl. Zitat der beantworteten Mail setzen
-    setHtml(fillTemplate(t.html, box) + (draft.quoteHtml || ""));
-    if (t.infoTyp) { setInfoTyp(t.infoTyp); setLogIt(true); }
-  };
+    let alive = true;
+    setTemplateLoading(true);
+    api(`/api/mailbox/${box.role}/template`).then((d) => {
+      const t = d.template;
+      if (!alive || !t) return;
+      setHasTemplate(true);
+      const reply = !!draft.replyTo;
+      if (!reply && t.to) setTo((v) => v || fillTemplate(t.to, box));
+      if (t.cc) setCc((v) => v || fillTemplate(t.cc, box));
+      if (!reply && t.subject) setSubject((v) => v || fillTemplate(t.subject, box));
+      if (t.html) {
+        const tpl = fillTemplate(t.html, box);
+        // Unverändert (nur Zitat/leer): Vorlage + Zitat. Hat der Benutzer schon getippt: Vorlage davor, nichts überschreiben.
+        setHtml((cur) => ((cur || "") === (draft.html || "") ? tpl + (draft.quoteHtml || "") : tpl + (cur || "")));
+      }
+      // Infotyp der Vorlage nur, wenn die Antwort nicht schon den Typ der ursprünglichen Mail übernimmt
+      if (t.infoTyp && !(reply && draft.logIt)) { setInfoTyp(t.infoTyp); setLogIt(true); }
+    }).catch(() => {}).finally(() => { if (alive) setTemplateLoading(false); });
+    return () => { alive = false; };
+  }, [box.role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async () => {
     setBusy(true); setErr("");
@@ -163,12 +176,7 @@ function Compose({ box, draft, onClose, onSent }) {
       <div className="flex items-center justify-between gap-2">
         <div className="font-semibold">{draft.replyTo ? "Antworten" : "Neue E-Mail"} – von {box.displayName || box.role} &lt;{box.address}&gt;</div>
         <div className="flex items-center gap-2">
-          {templates.length > 0 && (
-            <select className="rounded border px-2 py-1" defaultValue="" onChange={(e) => { applyTemplate(e.target.value); e.target.value = ""; }} title="Vorlage einfügen">
-              <option value="">Vorlage …</option>
-              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          )}
+          {hasTemplate && <span className="text-xs text-gray-500" title="Im Adminpanel beim Postfach einstellbar">Vorlage der Stabsstelle eingesetzt</span>}
           <button type="button" className="text-gray-500 hover:text-gray-800" onClick={onClose} title="Schließen">✕</button>
         </div>
       </div>
@@ -184,11 +192,12 @@ function Compose({ box, draft, onClose, onSent }) {
         {logIt && <InfoTypPicker value={infoTyp} onChange={setInfoTyp} name="compose-infotyp" />}
         {mustLog
           ? <span className="text-xs text-amber-900">Dieses Postfach versendet erst, wenn der LtStb den Protokolleintrag bestätigt hat.</span>
-          : logIt && <span className="text-xs text-gray-600">Antworten auf diese Mail werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
+          : logIt && <span className="text-xs text-gray-600">Im Protokoll: „Durch {box.role} direkt kommuniziert“ – keine Bestätigung durch den LtStb nötig.
+              Antworten werden automatisch protokolliert und verknüpft{draft.zu ? ` (ZU Nr. ${draft.zu})` : ""}.</span>}
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || !to.trim()} onClick={send}>
-          {busy ? "Sende …" : mustLog ? "Zur Bestätigung eintragen" : "Senden"}
+        <button type="button" className="rounded bg-blue-600 px-4 py-1.5 text-white disabled:opacity-50" disabled={busy || templateLoading || !to.trim()} onClick={send}>
+          {busy ? "Sende …" : templateLoading ? "Lade Vorlage …" : mustLog ? "Zur Bestätigung eintragen" : "Senden"}
         </button>
         {err && <span className="text-red-700">{err}</span>}
       </div>
@@ -294,7 +303,7 @@ export default function MailboxPage() {
       replyTo: m.id,
       to: m.folder === "sent" ? (m.to || []).map(fmtAddr).join(", ") : fmtAddr(m.from),
       subject: /^(aw|re):/i.test(m.subject || "") ? m.subject : `AW: ${m.subject || ""}`,
-      quoteHtml: `<p></p><p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
+      quoteHtml: `<p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
       html: `<p></p><p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
       // Antwort auf protokollierte Mail: standardmäßig wieder ins Protokoll, verknüpft (ZU)
       logIt: !!m.protocolNr, infoTyp: m.protocolInfoTyp || "Information", zu: m.protocolNr || "",

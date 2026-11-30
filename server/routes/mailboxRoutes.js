@@ -96,9 +96,10 @@ export function createMailboxRoutes({ service, files = null }) {
     } catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
   });
 
-  router.get("/:role/templates", (req, res) => {
+  // Vorlage der Stabsstelle (eine je Postfach) – wird im Client beim Schreiben automatisch eingesetzt
+  router.get("/:role/template", (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, templates: service.templates(req.params.role) });
+    res.json({ ok: true, template: service.template(req.params.role) });
   });
 
   router.delete("/:role/messages/:id", async (req, res) => {

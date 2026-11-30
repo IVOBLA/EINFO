@@ -7,7 +7,7 @@ import {
   resolveSeenStorageKey,
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
-import { requiresOtherRecipientConfirmation } from "../utils/protocolRecipients.js";
+import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
 import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
 import { filterProtocols } from "../utils/protokollFilter.js";
 
@@ -859,6 +859,8 @@ const hoverTitle = changeDetails
               if (confirmation?.confirmed) {
                 const label = confirmedRole || "Bestätigt";
                 printTitleParts.push(`Bestätigt durch ${label}`);
+              } else if (directCommunicationText(r)) {
+                printTitleParts.push(directCommunicationText(r));
               }
 
               const printTitle = printTitleParts.join(" • ");

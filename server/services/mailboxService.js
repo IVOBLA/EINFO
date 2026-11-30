@@ -41,13 +41,14 @@ const bool = (v, dflt) => (typeof v === "boolean" ? v : dflt);
 // keine Skripte, Formulare, Ereignis-Attribute, externen Bilder (Tracking) oder eingebetteten Inhalte.
 const HTML_OPTIONS = {
   allowedTags: ["p", "br", "div", "span", "b", "strong", "i", "em", "u", "s", "strike", "sub", "sup", "blockquote",
-    "ul", "ol", "li", "h1", "h2", "h3", "h4", "a", "hr", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "font", "img"],
+    "ul", "ol", "li", "h1", "h2", "h3", "h4", "a", "hr", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "font", "img", "mark"],
   allowedAttributes: {
     a: ["href", "title"], td: ["colspan", "rowspan", "align"], th: ["colspan", "rowspan", "align"],
-    font: ["color"], img: ["src", "alt", "width", "height"], "*": ["style"],
+    font: ["color"], img: ["src", "alt", "width", "height"], mark: ["data-color"], "*": ["style"],
   },
   allowedStyles: { "*": {
-    color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i], "text-align": [/^(left|right|center|justify)$/],
+    color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i],
+    "background-color": [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/i], "text-align": [/^(left|right|center|justify)$/],
     "font-weight": [/^(bold|normal|\d{3})$/], "font-style": [/^(italic|normal)$/], "text-decoration": [/^[a-z -]+$/],
   } },
   allowedSchemes: ["http", "https", "mailto", "tel"],
@@ -95,18 +96,15 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
     const roleId = String(rawId).trim();
     if (!ROLE_KEY_RE.test(roleId) || !mb || typeof mb !== "object") continue;
     const old = prevBoxes[roleId] || {};
-    const templates = [];
-    for (const t of Array.isArray(mb.templates) ? mb.templates.slice(0, 50) : []) {
-      if (!t || typeof t !== "object") continue;
-      const name = str(t.name, 80);
-      if (!name) continue;
-      templates.push({
-        id: /^[A-Za-z0-9_-]{4,40}$/.test(t.id || "") ? t.id : crypto.randomBytes(6).toString("hex"),
-        name, subject: str(t.subject, 500), to: str(t.to, 500), cc: str(t.cc, 500),
-        html: cleanHtml(String(t.html || "").slice(0, 100_000)),
-        infoTyp: INFOTYPES.has(t.infoTyp) ? t.infoTyp : "", // leer = keine Vorgabe
-      });
-    }
+    // Genau EINE Vorlage je Postfach (Stabsstelle) – wird beim Schreiben automatisch eingesetzt.
+    // Übernahme aus der früheren Liste "templates" (erste Vorlage), falls noch keine "template" gespeichert ist.
+    const t = mb.template && typeof mb.template === "object" ? mb.template
+      : (Array.isArray(mb.templates) && mb.templates[0] && typeof mb.templates[0] === "object" ? mb.templates[0] : null);
+    const template = t ? {
+      subject: str(t.subject, 500), to: str(t.to, 500), cc: str(t.cc, 500),
+      html: cleanHtml(String(t.html || "").slice(0, 100_000)),
+      infoTyp: INFOTYPES.has(t.infoTyp) ? t.infoTyp : "", // leer = keine Vorgabe
+    } : null;
     mailboxes[roleId] = {
       enabled: mb.enabled !== false,
       address: str(mb.address, 200),
@@ -116,7 +114,7 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
       confirmBeforeSend: mb.confirmBeforeSend === true,
       imap: sanitizeServer(mb.imap, "imap", old.imap),
       smtp: sanitizeServer(mb.smtp, "smtp", old.smtp),
-      templates,
+      template: template && (template.subject || template.to || template.cc || template.html || template.infoTyp) ? template : null,
     };
   }
   return { version: 1, pollSeconds: int(src.pollSeconds, 20, 3600, DEFAULT_MAILBOX_CONFIG.pollSeconds), mailboxes };
@@ -305,7 +303,10 @@ export function createMailboxService({
   async function createProtocol(payload, { cookie = null, internalRole = null, clientRequestId, confirmDuplicate = false } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (cookie) headers.cookie = cookie;
-    if (internalRole) { headers[INTERNAL_HEADER] = internalToken; headers[INTERNAL_ROLE_HEADER] = internalRole; }
+    if (internalRole) headers[INTERNAL_ROLE_HEADER] = internalRole;
+    // Schlüssel immer mitsenden: weist den Aufruf als "vom Postfach-Dienst" aus (nötig für directCommunication).
+    // Ohne Rollen-Kopfzeile bleibt der angemeldete Benutzer (cookie) der Ersteller.
+    headers[INTERNAL_HEADER] = internalToken;
     const res = await fetchFn(`${protocolBaseUrl}/api/protocol`, {
       method: "POST", headers,
       body: JSON.stringify({ ...payload, clientRequestId, ...(confirmDuplicate ? { confirmDuplicate: true } : {}) }),
@@ -317,13 +318,18 @@ export function createMailboxService({
     return data; // { nr, id, zu }
   }
 
-  /** Interner Benutzer für automatische Einträge (nur 127.0.0.1 + gültiger Schlüssel) */
-  function internalUser(req) {
+  /** Aufruf kommt vom Postfach-Dienst selbst (nur 127.0.0.1 + gültiger Schlüssel) */
+  function isAttested(req) {
     const tok = req?.headers?.[INTERNAL_HEADER];
-    if (typeof tok !== "string" || tok.length !== internalToken.length) return null;
-    if (!crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(internalToken))) return null;
+    if (typeof tok !== "string" || tok.length !== internalToken.length) return false;
+    if (!crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(internalToken))) return false;
     const remote = req?.socket?.remoteAddress || "";
-    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) return null;
+    return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote);
+  }
+
+  /** Interner Benutzer für automatische Einträge (nur 127.0.0.1 + gültiger Schlüssel + Rollen-Kopfzeile) */
+  function internalUser(req) {
+    if (!isAttested(req)) return null;
     const role = String(req.headers[INTERNAL_ROLE_HEADER] || "");
     if (!ROLE_KEY_RE.test(role) || !config.mailboxes[role]) return null;
     return { id: `system-mail-${role}`, username: "system-mail", displayName: "E-Mail (automatisch)", role, roles: [role] };
@@ -703,6 +709,11 @@ export function createMailboxService({
         zuNr = idx.messages.find((x) => x.messageId === m.inReplyTo && x.protocolNr)?.protocolNr || "";
       }
       const payload = buildProtocolPayload({ msg: m, text: body.text, dir, roleId, infoTyp, zu: zuNr });
+      // Von der Stabsstelle selbst versendet (nicht "wartet auf Bestätigung"): direkt kommuniziert ->
+      // keine LtStb-Bestätigung nötig, Meldestelle kann drucken und abschließen
+      if (dir === "aus" && m.status === "sent") {
+        payload.directCommunication = { role: roleId, at: Date.parse(m.date) || Date.now(), by: m.sentBy || "" };
+      }
       const r = await createProtocol(payload, { cookie, clientRequestId: `mail-${m.id}`, confirmDuplicate });
       Object.assign(m, { protocolNr: r.nr, protocolInfoTyp: payload.infoTyp, protocolAuto: false, protocolZu: zuNr ? String(zuNr) : "", protocolError: null });
       await writeJsonAtomic(indexFile(roleId), idx);
@@ -754,9 +765,9 @@ export function createMailboxService({
 
   return {
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
-    list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, clearProtocolLinks,
+    list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, isAttested, clearProtocolLinks,
     remove, deliverConfirmed,
-    templates: (id) => (config.mailboxes[id]?.templates || []),
+    template: (id) => (config.mailboxes[id]?.template || null),
     mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]), reload,
   };
 }

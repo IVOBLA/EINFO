@@ -292,14 +292,40 @@ test("Löschen: Eingang am Mailserver in den Papierkorb, Gesendet nur lokal", as
   assert.equal((await svc.remove("S2", s.id)).server, null);
 });
 
-test("Vorlagen je Rolle: bereinigt gespeichert", () => {
-  const c = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, templates: [
-    { name: "Lagemeldung an BH", subject: "Lagemeldung {{datum}}", to: "bh@ktn.gv.at", html: "<p>Text<script>x</script></p>", infoTyp: "Lagemeldung" },
-    { name: "", subject: "ohne Namen" },
-  ] } } });
-  const t = c.mailboxes.S2.templates;
-  assert.equal(t.length, 1);
-  assert.equal(t[0].html, "<p>Text</p>");
-  assert.equal(t[0].infoTyp, "Lagemeldung");
-  assert.ok(t[0].id);
+test("Eine Vorlage je Rolle: bereinigt, Farben bleiben, alte Liste wird übernommen", () => {
+  const c = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, template: {
+    subject: "Lagemeldung {{datum}}", to: "bh@ktn.gv.at", infoTyp: "Lagemeldung",
+    html: '<p>Text<script>x</script> <span style="color: #dc2626">rot</span> <mark data-color="#fef08a" style="background-color: #fef08a">gelb</mark> <span style="color: expression(alert(1))">x</span></p>',
+  } } } });
+  const t = c.mailboxes.S2.template;
+  assert.equal(t.html, '<p>Text <span style="color:#dc2626">rot</span> <mark data-color="#fef08a" style="background-color:#fef08a">gelb</mark> <span>x</span></p>');
+  assert.equal(t.infoTyp, "Lagemeldung");
+  // Migration aus der früheren Liste
+  const m = sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, templates: [{ name: "a", subject: "Alt", html: "<p>alt</p>" }, { name: "b" }] } } });
+  assert.equal(m.mailboxes.S2.template.subject, "Alt");
+  assert.equal(m.mailboxes.S2.templates, undefined);
+  // leere Vorlage = keine
+  assert.equal(sanitizeMailboxConfig({ mailboxes: { S2: { ...S2, template: { html: "" } } } }).mailboxes.S2.template, null);
+});
+
+test("Direkt kommuniziert: Stabsstelle sendet -> kein LtStb nötig; MS mit Bestätigungspflicht -> nicht", async () => {
+  const { protocol, svc } = setup();
+  await svc.saveConfig({ mailboxes: { S2, MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true }, MSX: { ...S2, address: "x@stab.at" } } });
+  const before = Date.now();
+  await svc.send("S2", { to: "bh@ktn.gv.at", subject: "Lage", text: "stabil", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  const p = protocol[0];
+  assert.equal(p.body.directCommunication.role, "S2");
+  assert.ok(p.body.directCommunication.at >= before);
+  assert.equal(p.headers[INTERNAL_HEADER].length, 64);          // signiert: nur so übernimmt das Protokoll das Feld
+  assert.equal(p.headers["x-einfo-internal-role"], undefined);  // Ersteller bleibt der angemeldete Benutzer
+  assert.equal(p.headers.cookie, "c");
+  // Meldestelle mit Bestätigungspflicht: kein directCommunication (LtStb bestätigt)
+  await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lage", text: "x", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  assert.equal(protocol[1].body.directCommunication, undefined);
+  // signierter Aufruf wird erkannt, fremder nicht
+  const tok = p.headers[INTERNAL_HEADER];
+  assert.equal(svc.isAttested({ headers: { [INTERNAL_HEADER]: tok }, socket: { remoteAddress: "127.0.0.1" } }), true);
+  assert.equal(svc.isAttested({ headers: { [INTERNAL_HEADER]: tok }, socket: { remoteAddress: "10.0.0.5" } }), false);
+  assert.equal(svc.isAttested({ headers: { [INTERNAL_HEADER]: "0".repeat(64) }, socket: { remoteAddress: "127.0.0.1" } }), false);
+  assert.equal(svc.internalUser({ headers: { [INTERNAL_HEADER]: tok }, socket: { remoteAddress: "127.0.0.1" } }), null);
 });

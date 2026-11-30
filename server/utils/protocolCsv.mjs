@@ -1,4 +1,5 @@
 import fs from "fs";
+import { directCommunicationText } from "./directCommunication.mjs";
 
 const CSV_BOM = "\uFEFF";
 
@@ -136,7 +137,9 @@ function entryToRecord(item, entry) {
       createdBy,
       confirmedBy: (isConfirmChange && isConfirmedAfter)
         ? (entry?.by || snapshotItem?.otherRecipientConfirmation?.by || "")
-        : ""   // ← bei Entfernen der Bestätigung bleibt die Spalte leer
+        : (entry?.action === "create" && snapshotItem?.directCommunication)
+          ? directCommunicationText(snapshotItem.directCommunication)   // "Durch S2 direkt kommuniziert …"
+          : ""   // ← bei Entfernen der Bestätigung bleibt die Spalte leer
     },
   };
 }
@@ -268,7 +271,9 @@ export function rewriteCsvFromJson(arr, csvFile) {
         createdBy: snapshotItem.createdBy ?? "",
         confirmedBy: (confirmChange && confirmedAfter)
           ? (entry?.by || snapshotItem?.otherRecipientConfirmation?.by || "")
-          : ""   // ← bei „Bestätigung entfernt“ wird die Spalte geleert
+          : (entry?.action === "create" && snapshotItem?.directCommunication)
+            ? directCommunicationText(snapshotItem.directCommunication)
+            : ""   // ← bei „Bestätigung entfernt“ wird die Spalte geleert
       });
     }
   }

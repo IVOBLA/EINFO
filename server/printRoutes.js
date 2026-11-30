@@ -6,6 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import puppeteer from "puppeteer";
 import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
+import { directCommunicationText, hasDirectCommunication } from "./utils/directCommunication.mjs";
 import { writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { resolveUserName } from "./auditLog.mjs";
 import { invalidateProtocolCache } from "./routes/protocol.js";
@@ -120,6 +121,7 @@ function hasExternalRecipients(item) {
 
 function requiresOtherRecipientConfirmation(item) {
   if (!isOutgoingProtocolEntry(item)) return false;
+  if (hasDirectCommunication(item)) return false; // direkt durch Stabsstelle kommuniziert
   return hasExternalRecipients(item);
 }
 
@@ -278,6 +280,7 @@ function sheetHtml(item, recipient, nr) {
     : null;
   const confirmActive = !!confirm?.confirmed;
   const msManualActive = !confirmActive && !!msManualConfirm?.confirmed;
+  const directText = !confirmActive && !msManualActive ? directCommunicationText(item?.directCommunication) : "";
   let confirmText = "";
   if (confirmActive) {
     // LtStb/primary confirmation
@@ -302,6 +305,9 @@ function sheetHtml(item, recipient, nr) {
     if (time) {
       confirmText = `${confirmText} – ${time}`;
     }
+  } else if (directText) {
+    // E-Mail direkt aus dem Postfach einer Stabsstelle: "Durch S2 direkt kommuniziert 30.11.2026 13:05"
+    confirmText = directText;
   } else {
     confirmText = `Bestätigt durch: ${DEFAULT_CONFIRM_TEXT}`;
   }
