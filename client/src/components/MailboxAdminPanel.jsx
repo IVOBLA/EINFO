@@ -3,6 +3,7 @@
 // Passwörter werden nie angezeigt; leeres Passwortfeld = bisheriges behalten.
 import React, { useEffect, useState } from "react";
 import RichTextEditor from "./RichTextEditor.jsx";
+import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/mailbox";
 async function call(method, url = "", body) {
@@ -74,7 +75,8 @@ export default function MailboxAdminPanel({ locked = false }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
-  const apply = (d) => { setCfg(d.config); setStatus(d.status || {}); };
+  const [serverCfg, setServerCfg] = useState(null);   // zuletzt vom Server geladener Stand (Basis für "geändert")
+  const apply = (d) => { setCfg(d.config); setServerCfg(d.config); setStatus(d.status || {}); };
   useEffect(() => {
     call("GET").then(apply).catch((e) => setErr(e.message));
     fetch("/api/user/roles", { credentials: "include" })
@@ -83,8 +85,15 @@ export default function MailboxAdminPanel({ locked = false }) {
       .catch(() => {});
   }, []);
 
+  // Speichern/Abbrechen über die Leiste des Admin-Bereichs. baseKey = zuletzt vom Server geladener Stand
+  // (auch "Empfang testen" speichert vorher – danach gilt der Stand als gespeichert).
+  useAdminSave("mailboxes", {
+    label: "E-Mail-Postfächer", value: cfg ?? undefined, setValue: setCfg, baseKey: serverCfg, enabled: !!cfg,
+    save: async () => { setErr(""); setMsg(""); apply(await call("PUT", "", cfg)); },
+  });
+
   if (!cfg) {
-    return <details className="border rounded p-3"><summary className="cursor-pointer font-medium">E-Mail-Postfächer (je Stabsstelle)</summary><div className="mt-2 text-sm text-gray-500">{err || "Lade …"}</div></details>;
+    return <AdminSection title="E-Mail-Postfächer (je Stabsstelle)"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const setBox = (id, fn) => setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [id]: fn(c.mailboxes[id]) } }));
@@ -95,7 +104,6 @@ export default function MailboxAdminPanel({ locked = false }) {
     catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   };
-  const save = () => act(() => call("PUT", "", cfg), "Gespeichert.");
   // Testen mit den eingegebenen Werten: vorher speichern
   const test = (id) => act(async () => {
     apply(await call("PUT", "", cfg));
@@ -105,9 +113,8 @@ export default function MailboxAdminPanel({ locked = false }) {
   const free = roles.filter((r) => !cfg.mailboxes[r.id]);
 
   return (
-    <details className="border rounded p-3">
-      <summary className="cursor-pointer font-medium">E-Mail-Postfächer (je Stabsstelle)</summary>
-      <div className="mt-3 grid gap-4 text-sm">
+    <AdminSection title="E-Mail-Postfächer (je Stabsstelle)">
+      <div className="grid gap-4 text-sm">
         <div className="text-xs text-gray-600">
           Jede Stabsstelle kann ein eigenes Postfach haben (Menü „@“). Sichtbar für die eigene Rolle; LtStb und LtStbStv sehen alle.
           Mails bleiben am Mailserver; EINFO holt neue Nachrichten alle {cfg.pollSeconds} s ab. Ein Protokolleintrag entsteht nur über
@@ -201,13 +208,14 @@ export default function MailboxAdminPanel({ locked = false }) {
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button type="button" className="rounded border bg-blue-50 px-3 py-1" onClick={save} disabled={locked || busy}>Speichern</button>
-          {busy && <span className="text-gray-500">…</span>}
-          {msg && <span className="text-green-700">{msg}</span>}
-          {err && <span className="text-red-700">{err}</span>}
-        </div>
+        {(busy || msg || err) && (
+          <div className="flex items-center gap-3">
+            {busy && <span className="text-gray-500">…</span>}
+            {msg && <span className="text-green-700">{msg}</span>}
+            {err && <span className="text-red-700">{err}</span>}
+          </div>
+        )}
       </div>
-    </details>
+    </AdminSection>
   );
 }

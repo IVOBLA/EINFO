@@ -2,6 +2,7 @@
 // Adminpanel: Texteingabe-Hilfen – Wortvorschläge (österreichische Wortliste) und
 // Rechtschreibprüfung des Browsers, jeweils ein-/ausschaltbar (gilt für alle Benutzer).
 import React, { useEffect, useState } from "react";
+import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/textinput";
 
@@ -27,24 +28,27 @@ export default function TextInputAdminPanel({ locked = false }) {
   const apply = (d) => { setCfg(d.config); setWl(d.wordlist); };
   useEffect(() => { call("GET").then(apply).catch((e) => setErr(e.message)); }, []);
 
+  // Speichern/Abbrechen über die Leiste des Admin-Bereichs
+  useAdminSave("textinput", {
+    label: "Texteingabe", value: cfg ?? undefined, setValue: setCfg, baseKey: cfg ? "loaded" : "loading", enabled: !!cfg,
+    save: async () => {
+      setErr(""); setMsg("");
+      apply(await call("PUT", cfg));
+      setMsg("Wirkt beim nächsten Öffnen eines Protokolls.");
+    },
+  });
+
   if (!cfg) {
     return (
-      <details className="border rounded p-3"><summary className="cursor-pointer font-medium">Texteingabe (Wortvorschläge / Rechtschreibung)</summary>
-        <div className="mt-2 text-sm text-gray-500">{err || "Lade …"}</div></details>
+      <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)">
+        <div className="text-sm text-gray-500">{err || "Lade …"}</div>
+      </AdminSection>
     );
   }
 
-  const save = async () => {
-    setErr(""); setMsg(""); setBusy(true);
-    try { apply(await call("PUT", cfg)); setMsg("Gespeichert – wirkt beim nächsten Öffnen eines Protokolls."); }
-    catch (e) { setErr(e.message); }
-    finally { setBusy(false); }
-  };
-
   return (
-    <details className="border rounded p-3">
-      <summary className="cursor-pointer font-medium">Texteingabe (Wortvorschläge / Rechtschreibung)</summary>
-      <div className="mt-3 grid gap-4 text-sm">
+    <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)">
+      <div className="grid gap-4 text-sm">
         <section className="grid gap-1">
           <label className="flex items-center gap-2 font-medium">
             <input type="checkbox" checked={cfg.wordlist.enabled} disabled={locked || busy}
@@ -84,13 +88,14 @@ export default function TextInputAdminPanel({ locked = false }) {
           </div>
         </section>
 
-        <div className="flex items-center gap-3">
-          <button className="border rounded px-3 py-1 bg-blue-50" onClick={save} disabled={locked || busy}>Speichern</button>
-          {busy && <span className="text-gray-500">…</span>}
-          {msg && <span className="text-green-700">{msg}</span>}
-          {err && <span className="text-red-700">{err}</span>}
-        </div>
+        {(busy || msg || err) && (
+          <div className="flex items-center gap-3">
+            {busy && <span className="text-gray-500">…</span>}
+            {msg && <span className="text-green-700">{msg}</span>}
+            {err && <span className="text-red-700">{err}</span>}
+          </div>
+        )}
       </div>
-    </details>
+    </AdminSection>
   );
 }

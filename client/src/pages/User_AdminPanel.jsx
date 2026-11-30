@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
@@ -10,6 +10,54 @@ import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
+import { AdminSaveProvider, AdminSaveBar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
+
+// Bereiche des Adminpanels (linke Navigationsleiste). Reihenfolge = Anzeige.
+const ADMIN_AREAS = [
+  { id: "zugang",     icon: "🔑", label: "Zugang & Benutzer",   hint: "Master-Key, Rollen, Rechte, Benutzer" },
+  { id: "einsatz",    icon: "🚒", label: "Einsatzdaten & Import", hint: "Auto-Import, Fetcher, API-Abrufe" },
+  { id: "protokoll",  icon: "🖨️", label: "Protokoll & Druck",   hint: "Auto-Druck" },
+  { id: "email",      icon: "✉️", label: "E-Mail",              hint: "Postfächer, SMTP, zeitgesteuerter Versand" },
+  { id: "eingabe",    icon: "🎙️", label: "Eingabe & Sprache",   hint: "Spracheingabe, Wortvorschläge" },
+  { id: "ki",         icon: "🤖", label: "KI & Chatbot",        hint: "Chatbot, Worker, Analyse, Modelle, Wissen, Filter" },
+  { id: "karte",      icon: "🗺️", label: "Karte & Geodaten",    hint: "Lagekarte, PostGIS, DJI Live" },
+  { id: "darstellung",icon: "🎨", label: "Darstellung",         hint: "Farben & Wasserzeichen" },
+  { id: "wartung",    icon: "🛠️", label: "Sicherung & Wartung", hint: "Sicherung, Initialsetup, Reset" },
+];
+const AREA_STORAGE_KEY = "einfo.admin.area";
+
+/** Linke Navigationsleiste – bei ungespeicherten Änderungen vor dem Wechsel nachfragen */
+function AdminNav({ area, onArea }) {
+  const save = useAdminSaveState();
+  const go = (id) => {
+    if (id === area) return;
+    if (save?.dirtyIds?.length) {
+      const ok = window.confirm(`Ungespeicherte Änderungen (${save.dirtyLabels.join(", ")}) verwerfen und Bereich wechseln?`);
+      if (!ok) return;
+      save.resetAll();
+    }
+    save?.clearResult?.();
+    onArea(id);
+  };
+  return (
+    <nav className="flex flex-col gap-0.5 p-2" aria-label="Bereiche">
+      {ADMIN_AREAS.map((a) => {
+        const active = a.id === area;
+        return (
+          <button key={a.id} type="button" onClick={() => go(a.id)} aria-current={active ? "page" : undefined}
+            className={`flex items-start gap-2 rounded-md px-3 py-2 text-left text-sm transition ${active ? "text-white shadow" : "text-gray-700 hover:bg-gray-200"}`}
+            style={active ? { background: "var(--col-accent, #1e40af)" } : undefined}>
+            <span className="w-5 shrink-0 text-center" aria-hidden="true">{a.icon}</span>
+            <span className="min-w-0">
+              <span className="block font-medium">{a.label}</span>
+              <span className={`block truncate text-[11px] ${active ? "text-white/80" : "text-gray-500"}`}>{a.hint}</span>
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 function collectUserRoleIds(u) {
   const out = [];
@@ -181,7 +229,20 @@ export default function User_AdminPanel() {
   const [locked, setLocked]   = useState(false);  // 423 Master-Lock
   const [loading, setLoading] = useState(true);
   const [msg, setMsg]         = useState("");
-  const [err, setErr]         = useState("");
+  const [err, setErrState]    = useState("");
+  // Fehler-Sonde für "Speichern" des Bereichs: die bestehenden Speicherfunktionen melden Fehler über
+  // setErr/setMailErr/…; was während eines Speicherlaufs gemeldet wird, gilt als "nicht gespeichert".
+  const errProbeRef = useRef("");
+  const probe = (setter) => (v) => { if (typeof v === "string" && v) errProbeRef.current = v; setter(v); };
+  const setErr = probe(setErrState);
+  const errorProbe = useMemo(() => ({ reset: () => { errProbeRef.current = ""; }, get: () => errProbeRef.current }), []);
+  const [area, setAreaState] = useState(() => {
+    try { const a = localStorage.getItem(AREA_STORAGE_KEY); if (ADMIN_AREAS.some((x) => x.id === a)) return a; } catch { /* privat */ }
+    return "zugang";
+  });
+  const setArea = (a) => { setAreaState(a); setMsg(""); setErrState(""); try { localStorage.setItem(AREA_STORAGE_KEY, a); } catch { /* privat */ } };
+  const [rolesLoadedAt, setRolesLoadedAt] = useState(0);
+  const [fetcherDraft, setFetcherDraft] = useState({ username: "", password: "" });
 
   // Daten-Buckets
   const [roles, setRoles]             = useState([]); // Strings ODER Objekte {id,label,apps|capabilities}
@@ -214,7 +275,8 @@ export default function User_AdminPanel() {
     timeoutMs: "15000", rejectUnauthorized: true,
   });
   const [mailMsg, setMailMsg] = useState("");
-  const [mailErr, setMailErr] = useState("");
+  const [mailErr, setMailErrState] = useState("");
+  const setMailErr = probe(setMailErrState);
   const [savingMail, setSavingMail] = useState(false);
   const [testingMail, setTestingMail] = useState(false);
   const [mailTestAddr, setMailTestAddr] = useState("");
@@ -271,7 +333,8 @@ export default function User_AdminPanel() {
   const [pgLogsOpen, setPgLogsOpen] = useState(false);
   const [pgLogsLive, setPgLogsLive] = useState(false);
   const [pgMsg, setPgMsg] = useState("");
-  const [pgErr, setPgErr] = useState("");
+  const [pgErr, setPgErrState] = useState("");
+  const setPgErr = probe(setPgErrState);
 
   // PostGIS Tabellen-Verwaltung (CRUD)
   const [pgTableList, setPgTableList] = useState([]);
@@ -279,7 +342,8 @@ export default function User_AdminPanel() {
   const [pgTableColumns, setPgTableColumns] = useState([]);
   const [pgTableRows, setPgTableRows] = useState([]);
   const [pgTableLoading, setPgTableLoading] = useState(false);
-  const [pgTableErr, setPgTableErr] = useState("");
+  const [pgTableErr, setPgTableErrState] = useState("");
+  const setPgTableErr = probe(setPgTableErrState);
   const [pgTableMsg, setPgTableMsg] = useState("");
   const [pgTableEditMap, setPgTableEditMap] = useState({});
   const [pgTableNewRow, setPgTableNewRow] = useState(null);
@@ -297,7 +361,8 @@ export default function User_AdminPanel() {
   const [assetProxyDraft, setAssetProxyDraft] = useState({ mode: "online-first" });
   const [savingAssetProxy, setSavingAssetProxy] = useState(false);
   const [assetProxyMsg, setAssetProxyMsg] = useState("");
-  const [assetProxyErr, setAssetProxyErr] = useState("");
+  const [assetProxyErr, setAssetProxyErrState] = useState("");
+  const setAssetProxyErr = probe(setAssetProxyErrState);
 
   // ---- capabilities ↔ apps Konvertierung ----
   const parseCapToken = (t) => {
@@ -512,6 +577,7 @@ export default function User_AdminPanel() {
     try {
       const r = await get("/roles");  // { roles: [...] }
       setRoles(r.roles || []);
+      setRolesLoadedAt(Date.now());
       const u = await get("/users");  // { users: [...] }
       setUsers(u.users || []);
       setLocked(false);
@@ -943,20 +1009,8 @@ export default function User_AdminPanel() {
     }
   }
 
-  const toggleDemoMode = async () => {
-    const nextValue = !autoConfigDraft.demoMode;
-    await saveAutoConfig({ ...autoConfigDraft, demoMode: nextValue }, nextValue
-      ? "Demomodus aktiviert. Fetcher wird beim Import nicht gestartet."
-      : "Demomodus deaktiviert. Fetcher startet beim Import wieder.");
-  };
 
-  const toggleAutoImport = async () => {
-    await saveAutoConfig({ ...autoConfigDraft, enabled: !autoConfigDraft.enabled });
-  };
 
-  const saveAutoImportInterval = async () => {
-    await saveAutoConfig(autoConfigDraft);
-  };
 
   async function saveWorkerConfig() {
     if (savingWorkerConfig) return;
@@ -1349,35 +1403,6 @@ export default function User_AdminPanel() {
     finally { setPgTableLoading(false); }
   };
 
-  const pgSaveRow = async (rowIdx) => {
-    const draft = pgTableEditMap[rowIdx];
-    if (!draft) return;
-    const pkValues = {};
-    pgTableColumns.filter((c) => c.isPrimaryKey).forEach((c) => {
-      pkValues[c.name] = pgTableRows[rowIdx][c.name];
-    });
-    if (Object.keys(pkValues).length === 0) {
-      setPgTableErr("Keine Primary Keys – Update nicht möglich.");
-      return;
-    }
-    setPgTableSavingIdx(rowIdx); setPgTableErr(""); setPgTableMsg("");
-    try {
-      const res = await fetch(`/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`, {
-        method: "PUT", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pk: pkValues, data: draft }),
-      });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || "Update fehlgeschlagen");
-      const updatedRows = [...pgTableRows];
-      updatedRows[rowIdx] = data.row || draft;
-      setPgTableRows(updatedRows);
-      setPgTableEditMap((prev) => ({ ...prev, [rowIdx]: data.row || draft }));
-      setPgTableMsg(`Zeile ${rowIdx + 1} gespeichert.`);
-      setTimeout(() => setPgTableMsg(""), 3000);
-    } catch (ex) { setPgTableErr(ex.message); }
-    finally { setPgTableSavingIdx(null); }
-  };
 
   const pgDeleteRow = async (rowIdx) => {
     const row = pgTableRows[rowIdx];
@@ -1410,2558 +1435,2464 @@ export default function User_AdminPanel() {
     finally { setPgTableDeletingIdx(null); }
   };
 
-  const pgInsertNewRow = async () => {
-    if (!pgTableNewRow) return;
-    setPgTableSavingNew(true); setPgTableErr(""); setPgTableMsg("");
+
+  // ---- Speicherfunktionen für "Speichern" des Bereichs (vorher Inline-Knöpfe je Abschnitt) ----
+  async function saveAssetProxy() {
+    setSavingAssetProxy(true);
+    setAssetProxyMsg(""); setAssetProxyErr("");
     try {
-      const res = await fetch(`/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`, {
+      const res = await fetch("/api/admin/assetproxy/config", {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pgTableNewRow),
+        body: JSON.stringify({
+          mode: assetProxyDraft.mode,
+          urlOverrides: assetProxyDraft.urlOverrides || {},
+          lagekartUrl: assetProxyDraft.lagekartUrl || "",
+        }),
       });
       const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Fehler beim Speichern");
+      setAssetProxyConfig(data.config);
+    } finally {
+      setSavingAssetProxy(false);
+    }
+  }
+
+  async function saveTheme() {
+    setSavingTheme(true);
+    setThemeMsg("");
+    try {
+      const saved = await saveUiTheme(themeDraft);
+      setThemeDraft(saved);
+      applyUiTheme(saved);
+    } finally {
+      setSavingTheme(false);
+    }
+  }
+
+  async function savePgConfig() {
+    setSavingPg(true); setPgErr(""); setPgMsg("");
+    try {
+      const res = await fetch("/api/admin/postgis/config", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pgDraft),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Speichern fehlgeschlagen");
+      setPgConfig(data.config);
+      setPgDraft({ ...data.config, password: "" });
+    } finally { setSavingPg(false); }
+  }
+
+  /** PostGIS-Tabelle: alle geänderten Zeilen + ggf. neue Zeile speichern */
+  async function pgSaveChangedRows() {
+    const pkCols = pgTableColumns.filter((c) => c.isPrimaryKey);
+    const rows = [...pgTableRows];
+    const editMap = { ...pgTableEditMap };
+    const changed = rows.map((row, idx) => idx).filter((idx) => {
+      const d = editMap[idx];
+      return d && pgTableColumns.some((c) => String(d[c.name] ?? "") !== String(rows[idx]?.[c.name] ?? ""));
+    });
+    if (changed.length && !pkCols.length) throw new Error("Keine Primary Keys – Update nicht möglich.");
+    const base = `/api/admin/postgis/table/${encodeURIComponent(pgSelectedTable)}/rows`;
+    setPgTableErr(""); setPgTableMsg("");
+    for (const idx of changed) {
+      const pk = Object.fromEntries(pkCols.map((c) => [c.name, rows[idx][c.name]]));
+      const res = await fetch(base, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pk, data: editMap[idx] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) throw new Error(`Zeile ${idx + 1}: ${data.error || "Update fehlgeschlagen"}`);
+      rows[idx] = data.row || editMap[idx];
+      editMap[idx] = { ...rows[idx] };
+    }
+    if (pgTableNewRow) {
+      const res = await fetch(base, {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pgTableNewRow),
+      });
+      const data = await res.json().catch(() => ({}));
       if (!data.ok) throw new Error(data.error || "Anlegen fehlgeschlagen");
-      const newRows = [...pgTableRows, data.row];
-      setPgTableRows(newRows);
-      setPgTableEditMap((prev) => ({ ...prev, [newRows.length - 1]: data.row }));
+      rows.push(data.row);
+      editMap[rows.length - 1] = { ...data.row };
       setPgTableNewRow(null);
-      setPgTableMsg("Eintrag angelegt.");
-      setTimeout(() => setPgTableMsg(""), 3000);
-    } catch (ex) { setPgTableErr(ex.message); }
-    finally { setPgTableSavingNew(false); }
-  };
+    }
+    setPgTableRows(rows);       // neue Zeilen-Liste = neuer Ausgangsstand
+    setPgTableEditMap(editMap);
+    setPgTableMsg(`${changed.length + (pgTableNewRow ? 1 : 0)} Zeile(n) gespeichert.`);
+  }
+
+  async function saveFetcher() {
+    await put("/fetcher", { username: fetcherDraft.username, password: fetcherDraft.password });
+    setFetcherDraft({ username: "", password: "" });
+    setMsg("Fetcher-Zugangsdaten gespeichert (global).");
+    await refresh();
+  }
+
+  const areaInfo = ADMIN_AREAS.find((a) => a.id === area) || ADMIN_AREAS[0];
 
   return (
-    <div className="p-4 space-y-6">
-      <CornerHelpLogout
-        helpHref="/Hilfe.pdf"
-        onAdd={() => { window.location.href = "/"; }}
-        addTitle="Zur Einsatzübersicht"
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">User Admin</h1>
-        <button
-          type="button"
-          onClick={onResetBoard}
-          className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-800 text-white disabled:opacity-60"
-          disabled={resettingBoard || locked}
-        >
-          {resettingBoard ? "Reset läuft…" : "Reset"}
-        </button>
-      </div>
-
-      {(msg || err || locked) && (
-        <div className="space-y-1">
-          {locked && <div className="text-amber-700">Gesperrt (Master-Lock aktiv).</div>}
-          {err && <div className="text-rose-700">{err}</div>}
-          {msg && <div className="text-emerald-700" style={{ whiteSpace: "pre-wrap" }}>{msg}</div>}
-        </div>
-      )}
-
-      {/* 1) Master initial setzen */}
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">Master-Key initial setzen</summary>
-        <form onSubmit={onMasterSetup} className="mt-3 grid gap-2 max-w-xl">
-          <input name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
-          <div className="grid grid-cols-2 gap-2">
-            <input name="adminUser" placeholder="Admin Benutzer (z. B. admin)" className="border px-2 py-1 rounded" />
-            <input name="adminPass" placeholder="Admin Passwort" className="border px-2 py-1 rounded" />
-          </div>
-          <button className="border rounded px-3 py-1 w-48">Setzen</button>
-        </form>
-      </details>
-
-      {/* 2) Master entsperren */}
-      <details className="border rounded p-3" open={locked}>
-        <summary className="cursor-pointer font-medium">Master entsperren (nach Server-Neustart)</summary>
-        <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
-          <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
-          <button className="border rounded px-3 py-1 w-32">Entsperren</button>
-        </form>
-      </details>
-
-      {/* 3) Rollen (Chips, wie bisher) */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Rollen (Admin + weitere)</summary>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {roleChips.length === 0 && <span className="text-gray-500 text-sm">– keine Rollen geladen –</span>}
-          {roleChips.map((c) => (
-            <span key={c.key}
-              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border ${
-                c.label === "Admin" ? "bg-slate-100 border-slate-300 text-slate-700" :
-                "bg-gray-50 border-gray-300 text-gray-700"
-              }`}>
-              {c.label}
-              {c.label !== "Admin" && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveRole(c.label)}
-                  className="ml-1 text-gray-500 hover:text-red-600"
-                  title="Rolle entfernen"
-                >✕</button>
-              )}
-            </span>
-          ))}
-        </div>
-
-        <div className="mt-3 flex items-center gap-2">
-          <input
-            id="addRole"
-            placeholder="Rolle hinzufügen"
-            className="border px-2 py-1 rounded"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                onAddRole(e.currentTarget.value);
-                e.currentTarget.value = "";
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="border rounded px-3 py-1"
-            onClick={() => {
-              const el = document.getElementById("addRole");
-              if (!el) return;
-              const v = el.value.trim();
-              if (!v) return;
-              onAddRole(v);
-              el.value = "";
-            }}
-          >
-            Hinzufügen
-          </button>
-
-          <div className="ml-auto">
-            <button className="border rounded px-3 py-1" onClick={onSaveRoles} disabled={locked || loading}>
-              Rollen speichern
-            </button>
-          </div>
-        </div>
-
-        <div className="text-xs text-gray-500 mt-2">
-          Hinweis: <b>Admin</b> kann nicht gelöscht werden.
-        </div>
-      </details>
-
-      {/* 3b) Rechte pro Rolle */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Rechte pro Rolle</summary>
-        <div className="mt-3 overflow-x-auto">
-          <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
-            <thead>
-              <tr className="text-left text-xs text-gray-500">
-                <th className="px-2">Rolle</th>
-                {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
-              </tr>
-            </thead>
-            <tbody>
-              {roleIds.map((rid) => {
-                const role = (roles || []).find(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === rid);
-                const obj = toRoleObj(role);
-                return (
-                  <tr key={rid} className="bg-white shadow-sm rounded">
-                    <td className="px-2 py-1 font-medium">{rid}</td>
-                    {allApps.map(app => {
-                      const cur = obj.apps?.[app] ?? "none";
-                      return (
-                        <td key={app} className="px-2 py-1">
-                          <select
-                            value={cur}
-                            onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                            className="border rounded px-2 py-1"
-                            disabled={locked || loading || rid === "Admin"}
-                            title={rid === "Admin" ? "Admin ist immer edit" : undefined}
-                          >
-                            {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
-                          </select>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-3">
-          <button type="button" className="border rounded px-3 py-1" onClick={onSaveRoles} disabled={locked || loading}>
-            Rechte speichern
-          </button>
-        </div>
-      </details>
-
-      {/* 4) Benutzer */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Benutzer</summary>
-
-        {/* Benutzer anlegen (robustes Rollen-Select) */}
-        <form onSubmit={onCreateUser} className="mt-3 grid grid-cols-5 gap-2 items-start max-w-5xl">
-          <input name="u" placeholder="username" className="border px-2 py-1 rounded" disabled={locked} />
-          <input name="p" placeholder="passwort" className="border px-2 py-1 rounded" disabled={locked} />
-          <input name="d" placeholder="Anzeigename" className="border px-2 py-1 rounded" disabled={locked} />
-          <select
-            key={roleIds.join("|")}
-            name="roles"
-            multiple
-            size={Math.min(6, Math.max(roleIds.length || 0, 3))}
-            className="border px-2 py-1 rounded min-h-[6rem]"
-            defaultValue={roleIds.length ? [roleIds[0]] : []}
-            disabled={locked}
-          >
-            {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
-          </select>
-          <button className="border rounded px-3 py-1" disabled={locked}>Anlegen</button>
-        </form>
-        <div className="text-xs text-gray-500 mt-1">
-          Mehrfachauswahl über Strg (Windows) bzw. ⌘ (macOS) möglich.
-        </div>
-
-        {/* Liste inkl. Edit */}
-        <div className="mt-4">
-          {users.length === 0 ? (
-            <div className="text-sm text-gray-500">– keine Benutzer –</div>
-          ) : (
-            <table className="text-sm w-full max-w-5xl border-separate border-spacing-y-1">
-              <thead>
-                <tr className="text-left text-gray-500">
-                  <th className="px-2">ID</th>
-                  <th className="px-2">Benutzername</th>
-                  <th className="px-2">Rollen</th>
-                  <th className="px-2">Anzeigename</th>
-                  <th className="px-2 w-40">Aktionen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => {
-                  const isEditing = editId === u.id;
-                  const userRoleList = collectUserRoleIds(u);
-                  const isAdminUser = userHasAdminRole(u);
-                  return (
-                    <tr key={u.id} className="bg-white border rounded">
-                      <td className="px-2 py-1">{u.id}</td>
-                      <td className="px-2 py-1">{u.username}</td>
-                      <td className="px-2 py-1">
-                        {isEditing ? (
-                          <select
-                            multiple
-                            size={Math.min(4, Math.max(roleIds.length || 0, 2))}
-                            value={editForm.roles}
-                            onChange={(e)=>changeEdit("roles", Array.from(e.target.selectedOptions || []).map((opt) => String(opt.value || "").trim()).filter(Boolean))}
-                            className="border rounded px-2 py-1 w-full min-h-[4rem]"
-                            disabled={locked || loading}
-                          >
-                            {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
-                          </select>
-                        ) : (userRoleList.length ? userRoleList.join(", ") : "—")}
-                      </td>
-                      <td className="px-2 py-1">
-                        {isEditing ? (
-                          <input
-                            value={editForm.displayName}
-                            onChange={(e)=>changeEdit("displayName", e.target.value)}
-                            className="border rounded px-2 py-1 w-full"
-                            disabled={locked || loading}
-                          />
-                        ) : (u.displayName || "—")}
-                      </td>
-                      <td className="px-2 py-1 space-x-2">
-                        {isEditing ? (
-                          <>
-                            {/* optional neues Passwort inline */}
-                            <input
-                              type="password"
-                              placeholder="neues Passwort (optional)"
-                              value={editForm.password}
-                              onChange={(e)=>changeEdit("password", e.target.value)}
-                              className="border rounded px-2 py-1 w-40 mr-2"
-                              disabled={locked || loading}
-                            />
-                            <button
-                              className="px-2 py-1 rounded border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                              onClick={()=>saveEdit(u.id)}
-                              disabled={locked || loading}
-                              title="Änderungen speichern"
-                            >Speichern</button>
-                            <button
-                              className="px-2 py-1 rounded border"
-                              onClick={cancelEdit}
-                              disabled={loading}
-                              title="Abbrechen"
-                            >Abbrechen</button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              className="px-2 py-1 rounded border"
-                              onClick={()=>startEdit(u)}
-                              disabled={locked || loading}
-                              title="Benutzer bearbeiten"
-                            >Bearbeiten</button>
-                            <button
-                              className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
-                              onClick={() => onDeleteUser(u.id, u.username)}
-                              disabled={locked || isAdminUser}
-                              title={isAdminUser ? "Admin kann nicht gelöscht werden" : "Benutzer löschen"}
-                            >Löschen</button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </details>
-
-      {/* 5) Import-Einstellungen */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Import-Einstellungen</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={!!autoConfigDraft.enabled}
-                onChange={toggleAutoImport}
-                disabled={locked || savingAutoConfig}
-              />
-              Auto-Import aktivieren
-            </label>
-            <label className="flex items-center gap-2">
-              <span>Intervall (Sekunden)</span>
-              <input
-                type="number"
-                min={5}
-                max={3600}
-                className="border px-2 py-1 rounded w-24"
-                value={autoConfigDraft.intervalSec}
-                onChange={(e) => {
-                  const value = e.target.value.replace(/[^0-9]/g, "");
-                  setAutoConfigDraft((prev) => ({ ...prev, intervalSec: value }));
-                }}
-                disabled={locked || savingAutoConfig}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={saveAutoImportInterval}
-              disabled={locked || savingAutoConfig}
-              className="px-3 py-1 rounded border border-blue-300 text-blue-700 hover:bg-blue-50 disabled:opacity-60"
-            >
-              Speichern
-            </button>
-          </div>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!autoConfigDraft.demoMode}
-              onChange={toggleDemoMode}
-              disabled={locked || savingAutoConfig}
-            />
-            Demomodus (Fetcher beim Import nicht starten)
-          </label>
-          <div className="text-xs text-gray-500">
-            Bei aktivem Demomodus wird der Fetcher für manuelle und automatische Importe nicht aufgerufen.
-          </div>
-        </div>
-      </details>
-
-      {/* 5b) Auto-Druck */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Auto-Druck (Protokoll)</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!autoPrintDraft.enabled}
-              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
-              disabled={locked || savingAutoPrintConfig}
-            />
-            Automatischen Druck aktivieren
-          </label>
-          <div className="flex items-center gap-3 flex-wrap">
-            <label htmlFor="autoPrintPrinter" className="text-sm text-gray-700">
-              Drucker
-            </label>
-            <select
-              id="autoPrintPrinter"
-              className="border px-2 py-1 rounded w-64"
-              value={autoPrintDraft.printer}
-              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, printer: e.target.value }))}
-              disabled={locked || savingAutoPrintConfig}
-            >
-              <option value="">
-                Systemstandard{serverPrinters.defaultPrinter ? ` (${serverPrinters.defaultPrinter})` : ""}
-              </option>
-              {printerOptionsFor(autoPrintDraft.printer).map((name) => (
-                <option key={name} value={name}>
-                  {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              onClick={() => onTestAutoPrint("pdf")}
-              disabled={locked || !!testingPrint}
-            >
-              {testingPrint === "pdf" ? "Druckt…" : "Testdruck"}
-            </button>
-          </div>
-          <div className="flex items-center gap-3">
-            <label htmlFor="autoPrintInterval" className="text-sm text-gray-700">
-              Intervall (Minuten)
-            </label>
-            <input
-              id="autoPrintInterval"
-              type="number"
-              min={1}
-              className="border px-2 py-1 rounded w-24"
-              value={autoPrintDraft.intervalMinutes}
-              onChange={(e) => {
-                const value = e.target.value.replace(/[^0-9]/g, "");
-                setAutoPrintDraft((prev) => ({ ...prev, intervalMinutes: value }));
-              }}
-              disabled={locked || savingAutoPrintConfig}
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <label htmlFor="autoPrintScope" className="text-sm text-gray-700">
-              Umfang
-            </label>
-            <select
-              id="autoPrintScope"
-              className="border px-2 py-1 rounded w-64"
-              value={autoPrintDraft.entryScope}
-              onChange={(e) => {
-                const value = normalizeAutoPrintScope(e.target.value);
-                setAutoPrintDraft((prev) => ({ ...prev, entryScope: value }));
-              }}
-              disabled={locked || savingAutoPrintConfig}
-            >
-              <option value="interval">Nur Meldungen im Intervall</option>
-              <option value="all">Alle Meldungen</option>
-            </select>
-          </div>
-          <div className="text-xs text-gray-500">
-            {autoPrintDraft.entryScope === "all"
-              ? "Es werden alle vorhandenen Protokollmeldungen gedruckt."
-              : "Es werden nur Meldungen gedruckt, die seit dem letzten Lauf erfasst wurden."}
-          </div>
-          <div className="flex items-center gap-3 text-xs text-gray-500">
-            <span>Letzter Lauf:</span>
-            <span>{autoPrintLastRunLabel || "—"}</span>
-          </div>
-
-          <hr className="my-2" />
-
-          <div className="font-medium text-gray-800">Variante 2: Zeilendruck (Nadeldrucker, jede Meldung einzeln)</div>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!autoPrintDraft.lineEnabled}
-              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, lineEnabled: e.target.checked }))}
-              disabled={locked || savingAutoPrintConfig}
-            />
-            Zeilendruck aktivieren
-          </label>
-          <div className="flex items-center gap-3 flex-wrap">
-            <label htmlFor="linePrintPrinter" className="text-sm text-gray-700">
-              Drucker
-            </label>
-            <select
-              id="linePrintPrinter"
-              className="border px-2 py-1 rounded w-64"
-              value={autoPrintDraft.linePrinter}
-              onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, linePrinter: e.target.value }))}
-              disabled={locked || savingAutoPrintConfig}
-            >
-              <option value="">– bitte wählen –</option>
-              {printerOptionsFor(autoPrintDraft.linePrinter).map((name) => (
-                <option key={name} value={name}>
-                  {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              onClick={() => onTestAutoPrint("line")}
-              disabled={locked || !!testingPrint || !autoPrintDraft.linePrinter}
-            >
-              {testingPrint === "line" ? "Druckt…" : "Testzeile"}
-            </button>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <label htmlFor="linePrintCols" className="text-sm text-gray-700">
-              Zeichen pro Zeile
-            </label>
-            <input
-              id="linePrintCols"
-              type="number"
-              min={40}
-              max={160}
-              className="border px-2 py-1 rounded w-24"
-              value={autoPrintDraft.lineCols}
-              onChange={(e) => {
-                const value = e.target.value.replace(/[^0-9]/g, "");
-                setAutoPrintDraft((prev) => ({ ...prev, lineCols: value }));
-              }}
-              disabled={locked || savingAutoPrintConfig}
-            />
-            <label htmlFor="linePrintPoll" className="text-sm text-gray-700">
-              Prüfintervall (Sekunden)
-            </label>
-            <input
-              id="linePrintPoll"
-              type="number"
-              min={5}
-              className="border px-2 py-1 rounded w-24"
-              value={autoPrintDraft.linePollSec}
-              onChange={(e) => {
-                const value = e.target.value.replace(/[^0-9]/g, "");
-                setAutoPrintDraft((prev) => ({ ...prev, linePollSec: value }));
-              }}
-              disabled={locked || savingAutoPrintConfig}
-            />
-          </div>
-          <div className="text-xs text-gray-500">
-            Jede neu angelegte Meldung wird als Text ohne Seitenvorschub gedruckt (80 Zeichen = 10 cpi).
-            Der Drucker muss in CUPS als RAW-Warteschlange eingerichtet sein. Beim Aktivieren wird der
-            bisherige Bestand nicht nachgedruckt.
-          </div>
-          <div className="flex items-center gap-3 text-xs text-gray-500">
-            <span>Letzte Prüfung:</span>
-            <span>{linePrintLastRunLabel || "—"}</span>
-          </div>
-
-          {serverPrinters.error && (
-            <div className="text-xs text-red-600">Druckerliste: {serverPrinters.error}</div>
-          )}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              onClick={onSaveAutoPrintConfig}
-              disabled={locked || savingAutoPrintConfig}
-            >
-              Einstellungen speichern
-            </button>
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              onClick={loadServerPrinters}
-              disabled={locked}
-            >
-              Druckerliste aktualisieren
-            </button>
-          </div>
-        </div>
-      </details>
-
-      {/* 5c) KI-Analyse */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">KI-Analyse</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!analysisConfigDraft.enabled}
-              onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
-              disabled={locked || savingAnalysisConfig}
-            />
-            KI-Analyse aktivieren
-          </label>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!!analysisConfigDraft.useRagContext}
-              onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, useRagContext: e.target.checked }))}
-              disabled={locked || savingAnalysisConfig}
-            />
-            RAG-Wissensdatenbank einbeziehen (SOPs, Richtlinien)
-          </label>
-          <div className="flex items-center gap-3">
-            <label htmlFor="analysisInterval" className="text-sm text-gray-700">
-              Intervall (Minuten)
-            </label>
-            <input
-              id="analysisInterval"
-              type="number"
-              min={0}
-              className="border px-2 py-1 rounded w-24"
-              value={analysisConfigDraft.intervalMinutes}
-              onChange={(e) => {
-                const value = e.target.value.replace(/[^0-9]/g, "");
-                setAnalysisConfigDraft((prev) => ({ ...prev, intervalMinutes: value }));
-              }}
-              disabled={locked || savingAnalysisConfig}
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              onClick={onSaveAnalysisConfig}
-              disabled={locked || savingAnalysisConfig}
-            >
-              Einstellungen speichern
-            </button>
-          </div>
-          <div className="text-xs text-gray-500">
-            Aktuell: {analysisConfig.enabled ? "aktiv" : "deaktiviert"} · {analysisConfig.intervalMinutes} min · RAG: {analysisConfig.useRagContext ? "aktiviert" : "deaktiviert"}
-          </div>
-        </div>
-      </details>
-
-      {/* 5d) Zeitgesteuerte Mails */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Zeitgesteuerter Mailversand</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <div className="text-xs text-gray-500">
-            Versand an hinterlegte Empfänger mit festem Intervall oder täglicher Uhrzeit. Anhänge werden vom Serverpfad geladen.
-          </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm border-separate border-spacing-y-2">
-              <thead>
-                <tr className="text-left text-xs text-gray-500">
-                  <th className="px-2">Titel / Betreff</th>
-                  <th className="px-2">Empfänger</th>
-                  <th className="px-2">Rhythmus</th>
-                  <th className="px-2">Anhang</th>
-                  <th className="px-2">Letzter Versand</th>
-                  <th className="px-2">Aktiv</th>
-                  <th className="px-2">Aktionen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {mailSchedules.length === 0 ? (
-                  <tr>
-                    <td className="px-2 py-2 text-gray-500" colSpan={7}>– keine Zeitpläne hinterlegt –</td>
-                  </tr>
-                ) : (
-                  mailSchedules.map((entry) => (
-                    <tr key={entry.id} className="bg-white shadow-sm rounded">
-                      <td className="px-2 py-2 font-medium">{entry.label || entry.subject || "(ohne Titel)"}</td>
-                      <td className="px-2 py-2">{entry.to}</td>
-                      <td className="px-2 py-2">
-                        {entry.mode === "time"
-                          ? `täglich ${entry.timeOfDay || "–"}`
-                          : `${entry.intervalMinutes || "–"} min`}
-                      </td>
-                      <td className="px-2 py-2 break-all">{entry.attachmentPath || "—"}</td>
-                      <td className="px-2 py-2 text-xs text-gray-600">{mailScheduleLastRunLabel(entry.lastSentAt)}</td>
-                      <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
-                      <td className="px-2 py-2 space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border"
-                          onClick={() => startEditMailSchedule(entry)}
-                          disabled={savingMailSchedule}
-                        >
-                          Bearbeiten
-                        </button>
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border"
-                          onClick={() => onResetMailScheduleLastSent(entry.id)}
-                          disabled={savingMailSchedule}
-                        >
-                          Zurücksetzen
-                        </button>
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
-                          onClick={() => onDeleteMailSchedule(entry.id)}
-                          disabled={savingMailSchedule}
-                        >
-                          Löschen
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {loadingMailSchedules && (
-            <div className="text-xs text-gray-500">Lade Zeitpläne …</div>
-          )}
-          <form onSubmit={onSaveMailSchedule} className="grid gap-3 lg:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Titel (optional)</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  value={mailScheduleDraft.label}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
-                  disabled={savingMailSchedule}
-                />
+    <AdminSaveProvider errorProbe={errorProbe}>
+      <div className="flex h-screen flex-col bg-gray-100">
+        <CornerHelpLogout
+          helpHref="/Hilfe.pdf"
+          onAdd={() => { window.location.href = "/"; }}
+          addTitle="Zur Einsatzübersicht"
+        />
+        <header className="flex flex-wrap items-center gap-3 border-b bg-white px-4 py-2 pr-28 shadow-sm">
+          <h1 className="text-xl font-semibold">Adminpanel</h1>
+          <span className="text-sm text-gray-400">/</span>
+          <span className="text-sm font-medium text-gray-700">{areaInfo.label}</span>
+          {locked && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Gesperrt (Master-Lock aktiv)</span>}
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <aside className="max-h-56 shrink-0 overflow-y-auto border-b bg-gray-50 md:max-h-none md:w-64 md:border-b-0 md:border-r">
+            <AdminNav area={area} onArea={setArea} />
+          </aside>
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-6xl space-y-4 p-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-800"><span aria-hidden="true">{areaInfo.icon}</span> {areaInfo.label}</h2>
+                <p className="text-xs text-gray-500">{areaInfo.hint}</p>
               </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Empfänger</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  type="email"
-                  required
-                  value={mailScheduleDraft.to}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, to: e.target.value }))}
-                  disabled={savingMailSchedule}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Betreff</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  required
-                  value={mailScheduleDraft.subject}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, subject: e.target.value }))}
-                  disabled={savingMailSchedule}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Mailtext</label>
-                <textarea
-                  className="border px-2 py-1 rounded min-h-[120px]"
-                  required
-                  value={mailScheduleDraft.text}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, text: e.target.value }))}
-                  disabled={savingMailSchedule}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Versandart</label>
-                <select
-                  className="border px-2 py-1 rounded"
-                  value={mailScheduleDraft.mode}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
-                  disabled={savingMailSchedule}
-                >
-                  <option value="interval">Intervall (Minuten)</option>
-                  <option value="time">Uhrzeit (täglich)</option>
-                </select>
-              </div>
-              {mailScheduleDraft.mode === "time" ? (
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
-                  <input
-                    className="border px-2 py-1 rounded w-40"
-                    type="time"
-                    value={mailScheduleDraft.timeOfDay}
-                    onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, timeOfDay: e.target.value }))}
-                    disabled={savingMailSchedule}
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm text-gray-700">Intervall (Minuten)</label>
-                  <input
-                    className="border px-2 py-1 rounded w-32"
-                    type="number"
-                    min={1}
-                    value={mailScheduleDraft.intervalMinutes}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/[^0-9]/g, "");
-                      setMailScheduleDraft((prev) => ({ ...prev, intervalMinutes: value }));
-                    }}
-                    disabled={savingMailSchedule}
-                  />
+
+              {(msg || err || locked) && (
+                <div className="space-y-1 rounded-lg border bg-white px-3 py-2 text-sm">
+                  {locked && <div className="text-amber-700">Gesperrt (Master-Lock aktiv) – im Bereich „Zugang &amp; Benutzer“ entsperren.</div>}
+                  {err && <div className="text-rose-700">{err}</div>}
+                  {msg && <div className="text-emerald-700" style={{ whiteSpace: "pre-wrap" }}>{msg}</div>}
                 </div>
               )}
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Anhang (Serverpfad)</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  placeholder="prints/uebersicht/feldkirchen_show-all_24h.svg"
-                  value={mailScheduleDraft.attachmentPath}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, attachmentPath: e.target.value }))}
-                  disabled={savingMailSchedule}
-                />
-              </div>
-              <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={!!mailScheduleDraft.enabled}
-                  onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
-                  disabled={savingMailSchedule}
-                />
-                Aktiv
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  className="border rounded px-3 py-1"
-                  disabled={savingMailSchedule}
-                >
-                  {editingMailSchedule ? "Zeitplan speichern" : "Zeitplan anlegen"}
-                </button>
-                <button
-                  type="button"
-                  className="border rounded px-3 py-1"
-                  onClick={resetMailScheduleDraft}
-                  disabled={savingMailSchedule}
-                >
-                  Neu
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      </details>
+              {loading && <div className="text-sm text-gray-500">Lade…</div>}
 
-      {/* 5d) Zeitgesteuerte API-Calls */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Zeitgesteuerte API-Calls</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <div className="text-xs text-gray-500">
-            Ruft hinterlegte URLs im gewünschten Rhythmus auf (GET/POST/PUT/PATCH/DELETE). Antwortinhalt wird verworfen, Fehler werden protokolliert.
-          </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm border-separate border-spacing-y-2">
-              <thead>
-                <tr className="text-left text-xs text-gray-500">
-                  <th className="px-2">Titel</th>
-                  <th className="px-2">URL</th>
-                  <th className="px-2">Methode</th>
-                  <th className="px-2">Rhythmus</th>
-                  <th className="px-2">Letzter Aufruf</th>
-                  <th className="px-2">Aktiv</th>
-                  <th className="px-2">Aktionen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {apiSchedules.length === 0 ? (
-                  <tr>
-                    <td className="px-2 py-2 text-gray-500" colSpan={7}>– keine Zeitpläne hinterlegt –</td>
-                  </tr>
-                ) : (
-                  apiSchedules.map((entry) => (
-                    <tr key={entry.id} className="bg-white shadow-sm rounded">
-                      <td className="px-2 py-2 font-medium">{entry.label || "(ohne Titel)"}</td>
-                      <td className="px-2 py-2 break-all">{entry.url}</td>
-                      <td className="px-2 py-2">{entry.method || "GET"}</td>
-                      <td className="px-2 py-2">
-                        {entry.mode === "time"
-                          ? `täglich ${entry.timeOfDay || "–"}`
-                          : `${entry.intervalMinutes || "–"} min`}
-                      </td>
-                      <td className="px-2 py-2 text-xs text-gray-600">{apiScheduleLastRunLabel(entry.lastRunAt)}</td>
-                      <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
-                      <td className="px-2 py-2 space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border"
-                          onClick={() => startEditApiSchedule(entry)}
-                          disabled={savingApiSchedule}
-                        >
-                          Bearbeiten
-                        </button>
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border"
-                          onClick={() => onResetApiScheduleLastRun(entry.id)}
-                          disabled={savingApiSchedule}
-                        >
-                          Zurücksetzen
-                        </button>
-                        <button
-                          type="button"
-                          className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
-                          onClick={() => onDeleteApiSchedule(entry.id)}
-                          disabled={savingApiSchedule}
-                        >
-                          Löschen
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {loadingApiSchedules && (
-            <div className="text-xs text-gray-500">Lade Zeitpläne …</div>
-          )}
-          <form onSubmit={onSaveApiSchedule} className="grid gap-3 lg:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Titel (optional)</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  value={apiScheduleDraft.label}
-                  onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
-                  disabled={savingApiSchedule}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">URL</label>
-                <input
-                  className="border px-2 py-1 rounded"
-                  type="text"
-                  required
-                  placeholder="https://example.com/webhook"
-                  value={apiScheduleDraft.url}
-                  onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, url: e.target.value }))}
-                  disabled={savingApiSchedule}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">HTTP-Methode</label>
-                <select
-                  className="border px-2 py-1 rounded w-40"
-                  value={apiScheduleDraft.method}
-                  onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, method: e.target.value }))}
-                  disabled={savingApiSchedule}
-                >
-                  <option value="GET">GET</option>
-                  <option value="POST">POST</option>
-                  <option value="PUT">PUT</option>
-                  <option value="PATCH">PATCH</option>
-                  <option value="DELETE">DELETE</option>
-                </select>
-              </div>
-              {apiScheduleDraft.method && apiScheduleDraft.method !== "GET" && (
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm text-gray-700">Request-Body (optional, wird unverändert gesendet)</label>
-                  <textarea
-                    className="border px-2 py-1 rounded min-h-[80px]"
-                    placeholder="z. B. JSON"
-                    value={apiScheduleDraft.body}
-                    onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, body: e.target.value }))}
-                    disabled={savingApiSchedule}
-                  />
-                </div>
-              )}
-            </div>
-            <div className="space-y-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-gray-700">Aufrufart</label>
-                <select
-                  className="border px-2 py-1 rounded"
-                  value={apiScheduleDraft.mode}
-                  onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
-                  disabled={savingApiSchedule}
-                >
-                  <option value="interval">Intervall (Minuten)</option>
-                  <option value="time">Uhrzeit (täglich)</option>
-                </select>
-              </div>
-              {apiScheduleDraft.mode === "time" ? (
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
-                  <input
-                    className="border px-2 py-1 rounded w-40"
-                    type="time"
-                    value={apiScheduleDraft.timeOfDay}
-                    onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, timeOfDay: e.target.value }))}
-                    disabled={savingApiSchedule}
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm text-gray-700">Intervall (Minuten)</label>
-                  <input
-                    className="border px-2 py-1 rounded w-32"
-                    type="number"
-                    min={1}
-                    value={apiScheduleDraft.intervalMinutes}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/[^0-9]/g, "");
-                      setApiScheduleDraft((prev) => ({ ...prev, intervalMinutes: value }));
-                    }}
-                    disabled={savingApiSchedule}
-                  />
-                </div>
-              )}
-              <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={!!apiScheduleDraft.enabled}
-                  onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
-                  disabled={savingApiSchedule}
-                />
-                Aktiv
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  className="border rounded px-3 py-1"
-                  disabled={savingApiSchedule}
-                >
-                  {editingApiSchedule ? "Zeitplan speichern" : "Zeitplan anlegen"}
-                </button>
-                <button
-                  type="button"
-                  className="border rounded px-3 py-1"
-                  onClick={resetApiScheduleDraft}
-                  disabled={savingApiSchedule}
-                >
-                  Neu
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      </details>
-
-      {/* 6) Globale Fetcher-Creds (beibehalten) */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Fetcher-Zugangsdaten (global)</summary>
-        <div className="mt-3 text-sm">
-          Status:{" "}
-          {fetcherInfo.has ? (
-            <b className="text-emerald-700">gesetzt</b>
-          ) : (
-            <b className="text-rose-700">fehlt</b>
-          )}
-          {fetcherInfo.updatedAt && (
-            <> • zuletzt geändert: <code>{new Date(fetcherInfo.updatedAt).toLocaleString("de-AT",{hour12:false})}</code></>
-          )}
-        </div>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setErr(""); setMsg("");
-            const f = e.target;
-            try {
-              await put("/fetcher", { username: f.u.value, password: f.p.value });
-              f.reset();
-              setMsg("Fetcher-Creds gespeichert (global).");
-              await refresh();
-            } catch (ex) { setErr(ex.message || "Speichern fehlgeschlagen"); }
-          }}
-          className="mt-3 grid grid-cols-3 gap-2 items-center max-w-4xl"
-        >
-          <input name="u" placeholder="Fetcher Benutzername" className="border px-2 py-1 rounded" disabled={locked} />
-          <input name="p" placeholder="Fetcher Passwort" className="border px-2 py-1 rounded" disabled={locked} />
-          <button className="border rounded px-3 py-1" disabled={locked}>Speichern</button>
-        </form>
-        <div className="text-xs text-gray-500 mt-2">
-          Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
-        </div>
-      </details>
-      {/* 6b) Sicherung: automatisch, Rücksicherung, extern */}
-      <BackupPanel locked={locked} />
-      {/* 6c) Spracheingabe: Browser lokal / Whisper, je Rolle */}
-      <SpeechAdminPanel locked={locked} />
-      {/* 6d) Texteingabe: Wortvorschläge (Österreich) + Rechtschreibprüfung, ein-/ausschaltbar */}
-      <TextInputAdminPanel locked={locked} />
-      {/* 6e) E-Mail-Postfächer je Stabsstelle (IMAP/SMTP) */}
-      <MailboxAdminPanel locked={locked} />
-      {/* 7) Wartung: Initialsetup & Archive */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Wartung (Admin)</summary>
-        <div className="mt-3 grid gap-2 max-w-xl">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              disabled={locked || loading}
-              onClick={async () => {
-                const confirmed = window.confirm(
-                  "Initialsetup ausführen?\n\n" +
-                  "Alle Dateien in data/ werden durch den Stand aus data/initial/ ersetzt.\n" +
-                  "Das betrifft board.json, protocol.json, vehicles.json und alle weiteren JSON-Dateien.\n\n" +
-                  "Aktuelle Einsatzdaten gehen verloren. Fortfahren?"
-                );
-                if (!confirmed) return;
-
-                setErr(""); setMsg(""); setLoading(true);
-                try {
-                  const r = await post("/admin/initialsetup");
-                  if (r?.ok) {
-                    setMsg(r.message || "Initialsetup erfolgreich.");
-                  } else {
-                    setMsg("Initialsetup ausgeführt.");
-                  }
-                } catch (ex) {
-                  setErr(ex.message || "Initialsetup fehlgeschlagen");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-              title='Kopiert *.csv & *.json aus "data/initial" nach "data" (überschreibt).'
-            >
-              Initialsetup
-            </button>
-
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              disabled={locked || loading}
-              onClick={async () => {
-                setErr(""); setMsg(""); setLoading(true);
-                try {
-                  const r = await post("/admin/archive");
-                  const fn = r?.file || r?.filename || "archive.zip";
-                  setMsg(`Archiv erstellt: ${fn}`);
-
-                  // ⬇️ Automatischer Download
-                  const url = `/api/user/admin/archive/download/${encodeURIComponent(fn)}`;
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = fn;   // Hinweis für Browser
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                } catch (ex) {
-                  setErr(ex.message || "Archiv-Erstellung fehlgeschlagen");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-              title='Packt *.csv & *.json aus "data" in eine ZIP unter "data/archive" (mit Zeitstempel) und lädt es herunter.'
-            >
-              Archive
-            </button>
-
-            <button
-              type="button"
-              className="border rounded px-3 py-1"
-              disabled={locked || loading}
-              onClick={async () => {
-                setErr(""); setMsg(""); setLoading(true);
-                try {
-                  const res = await fetch("/api/user/admin/logs/download", { credentials: "include" });
-                  if (!res.ok) {
-                    const text = await res.text();
-                    let message = "Log-Download fehlgeschlagen";
-                    try {
-                      const data = JSON.parse(text);
-                      message = data?.error || message;
-                    } catch {
-                      if (text) message = text;
-                    }
-                    throw new Error(message);
-                  }
-                  const blob = await res.blob();
-                  const filename = getDownloadFilename(res.headers.get("Content-Disposition"), "logs.zip");
-                  const url = window.URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = filename;
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                  window.URL.revokeObjectURL(url);
-                  setMsg("Logfiles heruntergeladen.");
-                } catch (ex) {
-                  setErr(ex.message || "Log-Download fehlgeschlagen");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-              title="Lädt alle Logfiles als ZIP herunter."
-            >
-              Logfiles herunterladen
-            </button>
-          </div>
-          <div className="text-xs text-gray-500">
-            Hinweis: Nur <b>Admin</b>. Initialsetup überschreibt bestehende Dateien im Datenverzeichnis.
-          </div>
-        </div>
-      </details>
-
-          {/* Asset-Proxy Einstellungen */}
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">Asset-Proxy & Lagekarte</summary>
-        <div className="mt-3 space-y-4 text-sm max-w-xl">
-
-          {/* Globaler Modus */}
-          <div>
-            <p className="text-gray-600 text-xs mb-2">
-              Globaler Standard-Modus (gilt für alle URLs ohne eigene Einstellung):
-            </p>
-            <div className="flex flex-col gap-2">
-              {[
-                { value: "offline-only", label: "Nur lokaler Cache", desc: "kein Internet-Zugriff, ausschließlich lokal gecachte Dateien" },
-                { value: "online-first", label: "Online-First", desc: "versucht zuerst das Internet, fällt bei Ausfall auf Cache zurück" },
-              ].map(({ value, label, desc }) => (
-                <label key={value} className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="assetProxyMode"
-                    value={value}
-                    checked={assetProxyDraft.mode === value}
-                    onChange={() => setAssetProxyDraft((d) => ({ ...d, mode: value }))}
-                    disabled={locked}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <strong>{label}</strong>
-                    <span className="text-gray-500 ml-1">– {desc}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* Per-URL Overrides */}
-          <div>
-            <p className="text-gray-600 text-xs mb-2 font-medium">
-              Modus pro URL (überschreibt globalen Standard):
-            </p>
-            <div className="space-y-2">
-              {Object.entries(assetProxyDraft.urlOverrides || {}).map(([host, mode]) => (
-                <div key={host} className="flex items-center gap-2">
-                  <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded flex-1 truncate">
-                    {host}
-                  </span>
-                  <select
-                    value={mode}
-                    disabled={locked}
-                    onChange={(e) => setAssetProxyDraft((d) => ({
-                      ...d,
-                      urlOverrides: { ...d.urlOverrides, [host]: e.target.value },
-                    }))}
-                    className="border rounded px-1 py-0.5 text-xs"
-                  >
-                    <option value="offline-only">Nur Cache</option>
-                    <option value="online-first">Online-First</option>
-                  </select>
-                  <button
-                    type="button"
-                    disabled={locked}
-                    className="text-red-500 text-xs hover:underline disabled:opacity-50"
-                    onClick={() => setAssetProxyDraft((d) => {
-                      const next = { ...d.urlOverrides };
-                      delete next[host];
-                      return { ...d, urlOverrides: next };
-                    })}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-              <AddUrlOverride
-                disabled={locked}
-                onAdd={(host, mode) => setAssetProxyDraft((d) => ({
-                  ...d,
-                  urlOverrides: { ...d.urlOverrides, [host]: mode },
-                }))}
-              />
-            </div>
-          </div>
-
-          {/* Lagekarte URL */}
-          <div>
-            <p className="text-gray-600 text-xs mb-1 font-medium">
-              URL für Button „Lagekarte":
-            </p>
-            <input
-              type="text"
-              className="border rounded px-2 py-1 w-full text-xs font-mono"
-              disabled={locked}
-              value={assetProxyDraft.lagekartUrl || ""}
-              onChange={(e) => setAssetProxyDraft((d) => ({ ...d, lagekartUrl: e.target.value }))}
-              placeholder="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info"
-            />
-          </div>
-
-          {/* Speichern */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="border rounded px-3 py-1 disabled:opacity-50"
-              disabled={locked || savingAssetProxy}
-              onClick={async () => {
-                setSavingAssetProxy(true);
-                setAssetProxyMsg(""); setAssetProxyErr("");
-                try {
-                  const res = await fetch("/api/admin/assetproxy/config", {
-                    method: "POST",
-                    credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      mode: assetProxyDraft.mode,
-                      urlOverrides: assetProxyDraft.urlOverrides || {},
-                      lagekartUrl: assetProxyDraft.lagekartUrl || "",
-                    }),
-                  });
-                  const data = await res.json();
-                  if (!res.ok || !data.ok) throw new Error(data.error || "Fehler beim Speichern");
-                  setAssetProxyConfig(data.config);
-                  setAssetProxyMsg("Einstellungen gespeichert.");
-                } catch (ex) {
-                  setAssetProxyErr(ex.message || "Speichern fehlgeschlagen");
-                } finally {
-                  setSavingAssetProxy(false);
-                }
-              }}
-            >
-              {savingAssetProxy ? "Speichern…" : "Speichern"}
-            </button>
-            {assetProxyMsg && <span className="text-green-700 text-xs">{assetProxyMsg}</span>}
-            {assetProxyErr && <span className="text-red-600 text-xs">{assetProxyErr}</span>}
-          </div>
-          <div className="text-xs text-gray-400">
-            Aktiver Modus: <strong>
-              {assetProxyConfig.mode === "offline-only" ? "Nur lokaler Cache" : "Online-First"}
-            </strong>
-          </div>
-
-        </div>
-      </details>
-
-      {/* 8) Chatbot & Worker Kontrolle */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Chatbot & Worker</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className={`inline-block w-3 h-3 rounded-full ${
-                chatbotStatus.chatbot?.ready ? "bg-green-500" :
-                chatbotStatus.chatbot?.running ? "bg-yellow-500" : "bg-gray-400"
-              }`} />
-              <span>Chatbot: <b>{
-                chatbotStatus.chatbot?.ready ? "Läuft" :
-                chatbotStatus.chatbot?.running ? "Startet..." : "Gestoppt"
-              }</b></span>
-              {chatbotStatus.chatbot?.pid && <span className="text-xs text-gray-500">(PID: {chatbotStatus.chatbot.pid})</span>}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={`inline-block w-3 h-3 rounded-full ${chatbotStatus.worker?.running ? "bg-green-500" : "bg-gray-400"}`} />
-              <span>Worker: <b>{chatbotStatus.worker?.running ? "Läuft" : "Gestoppt"}</b></span>
-              {chatbotStatus.worker?.pid && <span className="text-xs text-gray-500">(PID: {chatbotStatus.worker.pid})</span>}
-            </div>
-            <button
-              type="button"
-              className="ml-auto px-2 py-1 border rounded text-xs"
-              disabled={chatbotLoading}
-              onClick={async () => {
-                setChatbotLoading(true);
-                await refreshChatbotStatus();
-                setChatbotLoading(false);
-              }}
-            >
-              Status aktualisieren
-            </button>
-          </div>
-
-          <div className="grid gap-2 text-xs text-gray-600">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-[70px] font-medium text-gray-700">Chatbot</span>
-              <button
-                type="button"
-                className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
-                disabled={locked || chatbotLoading || chatbotStatus.chatbot?.running}
-                onClick={async () => {
-                  setErr(""); setMsg(""); setChatbotLoading(true);
-                  try {
-                    const res = await fetch("/api/user/admin/chatbot/server/start", { method: "POST", credentials: "include" });
-                    const js = await res.json();
-                    if (!res.ok || js.error) throw new Error(js.error || "Start fehlgeschlagen");
-                    const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
-                    if (nextStatus) setChatbotStatus(nextStatus);
-                    else await refreshChatbotStatus();
-                    setMsg("Chatbot gestartet.");
-                  } catch (ex) {
-                    setErr(ex.message || "Start fehlgeschlagen");
-                  } finally {
-                    setChatbotLoading(false);
-                  }
-                }}
-              >
-                Starten
-              </button>
-              <button
-                type="button"
-                className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
-                disabled={locked || chatbotLoading || !chatbotStatus.chatbot?.running}
-                onClick={async () => {
-                  setErr(""); setMsg(""); setChatbotLoading(true);
-                  try {
-                    const res = await fetch("/api/user/admin/chatbot/server/stop", { method: "POST", credentials: "include" });
-                    const js = await res.json();
-                    if (!res.ok || js.error) throw new Error(js.error || "Stop fehlgeschlagen");
-                    const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
-                    if (nextStatus) setChatbotStatus(nextStatus);
-                    else await refreshChatbotStatus();
-                    setMsg("Chatbot gestoppt.");
-                  } catch (ex) {
-                    setErr(ex.message || "Stop fehlgeschlagen");
-                  } finally {
-                    setChatbotLoading(false);
-                  }
-                }}
-              >
-                Stoppen
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-[70px] font-medium text-gray-700">Worker</span>
-              <button
-                type="button"
-                className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
-                disabled={locked || chatbotLoading || chatbotStatus.worker?.running}
-                onClick={async () => {
-                  setErr(""); setMsg(""); setChatbotLoading(true);
-                  try {
-                    const res = await fetch("/api/user/admin/chatbot/worker/start", { method: "POST", credentials: "include" });
-                    const js = await res.json();
-                    if (!res.ok || js.error) throw new Error(js.error || "Start fehlgeschlagen");
-                    const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
-                    if (nextStatus) setChatbotStatus(nextStatus);
-                    else await refreshChatbotStatus();
-                    setMsg("Worker gestartet.");
-                  } catch (ex) {
-                    setErr(ex.message || "Start fehlgeschlagen");
-                  } finally {
-                    setChatbotLoading(false);
-                  }
-                }}
-              >
-                Starten
-              </button>
-              <button
-                type="button"
-                className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
-                disabled={locked || chatbotLoading || !chatbotStatus.worker?.running}
-                onClick={async () => {
-                  setErr(""); setMsg(""); setChatbotLoading(true);
-                  try {
-                    const res = await fetch("/api/user/admin/chatbot/worker/stop", { method: "POST", credentials: "include" });
-                    const js = await res.json();
-                    if (!res.ok || js.error) throw new Error(js.error || "Stop fehlgeschlagen");
-                    const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
-                    if (nextStatus) setChatbotStatus(nextStatus);
-                    else await refreshChatbotStatus();
-                    setMsg("Worker gestoppt.");
-                  } catch (ex) {
-                    setErr(ex.message || "Stop fehlgeschlagen");
-                  } finally {
-                    setChatbotLoading(false);
-                  }
-                }}
-              >
-                Stoppen
-              </button>
-            </div>
-          </div>
-
-          <div className="text-xs text-gray-500">
-            Chatbot-Server (Port 3100) und Simulations-Worker lassen sich getrennt starten/stoppen.
-          </div>
-        </div>
-      </details>
-
-      {/* 8.5) Worker-Intervall Einstellung */}
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">Worker-Intervall Einstellung</summary>
-        <div className="mt-3 space-y-3 text-sm">
-          <p className="text-gray-600">
-            Aktuelles Intervall: <strong>{(workerConfig.intervalMs / 1000).toFixed(1)}s</strong>
-            {chatbotStatus.worker?.running && (
-              <span className="ml-2 text-green-600 font-medium">
-                (Worker läuft, Änderung wird in ~10s übernommen)
-              </span>
-            )}
-          </p>
-
-          <div className="flex items-center gap-3">
-            <label className="font-medium">Intervall (Sekunden):</label>
-            <input
-              type="number"
-              min="5"
-              step="1"
-              className="border rounded px-2 py-1 w-24"
-              disabled={locked || savingWorkerConfig}
-              value={workerConfigDraft.intervalSec}
-              onChange={(e) => setWorkerConfigDraft({ ...workerConfigDraft, intervalSec: e.target.value })}
-            />
-            <button
-              type="button"
-              className="px-4 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
-              disabled={locked || savingWorkerConfig}
-              onClick={saveWorkerConfig}
-            >
-              {savingWorkerConfig ? "Speichert..." : "Speichern"}
-            </button>
-          </div>
-
-          <div className="text-xs text-gray-500">
-            Min. 5 Sekunden. Der Worker überwacht die Config-Datei und passt das Intervall automatisch an.
-          </div>
-        </div>
-      </details>
-
-      {/* 9) Knowledge-Verwaltung */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Knowledge-Basis (RAG)</summary>
-        <div className="mt-3 space-y-4 text-sm">
-          {/* Datei-Upload */}
-          <div className="space-y-2">
-            <label className="font-medium">Neue Dateien hochladen</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="file"
-                multiple
-                accept=".txt,.pdf,.json,.jsonl,.md"
-                disabled={uploadingFiles || locked}
-                onChange={async (e) => {
-                  const files = e.target.files;
-                  if (!files || files.length === 0) return;
-                  setErr(""); setMsg(""); setUploadingFiles(true);
-                  try {
-                    const formData = new FormData();
-                    const subdirInput = e.target.closest(".space-y-2")?.querySelector("[data-knowledge-subdir]");
-                    const subdir = subdirInput?.value?.trim() || "";
-                    if (subdir) formData.append("targetSubdir", subdir);
-                    for (const file of files) {
-                      formData.append("files", file);
-                    }
-                    const res = await fetch("/api/user/admin/knowledge/upload-multiple", {
-                      method: "POST",
-                      credentials: "include",
-                      body: formData,
-                    });
-                    const js = await res.json();
-                    if (!res.ok || js.error) throw new Error(js.error || "Upload fehlgeschlagen");
-                    setMsg(js.message || `${js.count} Datei(en) hochgeladen`);
-                    // Liste aktualisieren
-                    const listRes = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
-                    const listJs = await listRes.json();
-                    if (listJs.ok !== false) setKnowledgeFiles(listJs.files || []);
-                  } catch (ex) {
-                    setErr(ex.message || "Upload fehlgeschlagen");
-                  } finally {
-                    setUploadingFiles(false);
-                    e.target.value = "";
-                  }
-                }}
-                className="block flex-1 text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-gray-600 whitespace-nowrap">Unterordner (optional):</label>
-              <input
-                type="text"
-                data-knowledge-subdir="true"
-                placeholder="z.B. s2/hochwasser"
-                disabled={uploadingFiles || locked}
-                className="border rounded px-2 py-1 text-xs flex-1 max-w-xs"
-              />
-            </div>
-            <div className="text-xs text-gray-500">
-              Erlaubte Dateitypen: .txt, .pdf, .json, .jsonl, .md (max. 50MB pro Datei)
-            </div>
-          </div>
-
-          {/* Ingest starten */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
-              disabled={ingestRunning || locked}
-              onClick={async () => {
-                setErr(""); setMsg(""); setIngestRunning(true);
-                try {
-                  const res = await fetch("/api/user/admin/knowledge/ingest", { method: "POST", credentials: "include" });
-                  const js = await res.json();
-                  if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
-                  setMsg("Knowledge-Index erfolgreich aktualisiert.");
-                } catch (ex) {
-                  setErr(ex.message || "Ingest fehlgeschlagen");
-                } finally {
-                  setIngestRunning(false);
-                }
-              }}
-            >
-              {ingestRunning ? "Indexierung läuft…" : "Ingest starten"}
-            </button>
-            <button
-              type="button"
-              className="px-3 py-2 border rounded"
-              disabled={knowledgeLoading}
-              onClick={async () => {
-                setKnowledgeLoading(true);
-                try {
-                  const res = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
-                  const js = await res.json();
-                  if (js.ok !== false) setKnowledgeFiles(js.files || []);
-                } catch {}
-                setKnowledgeLoading(false);
-              }}
-            >
-              Liste aktualisieren
-            </button>
-          </div>
-
-          {/* Dateiliste */}
-          <div>
-            <label className="font-medium">Vorhandene Knowledge-Dateien</label>
-            {knowledgeLoading ? (
-              <div className="text-xs text-gray-500 mt-2">Lade…</div>
-            ) : knowledgeFiles.length === 0 ? (
-              <div className="text-xs text-gray-500 mt-2">– keine Dateien vorhanden –</div>
-            ) : (
-              <div className="mt-2 max-h-64 overflow-y-auto border rounded">
-                <table className="w-full text-xs">
-                  <thead className="bg-gray-50 sticky top-0">
-                    <tr>
-                      <th className="px-2 py-1 text-left">Pfad</th>
-                      <th className="px-2 py-1 text-right">Größe</th>
-                      <th className="px-2 py-1 text-right">Geändert</th>
-                      <th className="px-2 py-1"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {knowledgeFiles.map((f) => {
-                      const displayPath = f.relPath || f.name;
-                      return (
-                      <tr key={displayPath} className="border-t hover:bg-gray-50">
-                        <td className="px-2 py-1 font-mono" title={displayPath}>{displayPath}</td>
-                        <td className="px-2 py-1 text-right text-gray-500 whitespace-nowrap">
-                          {f.size < 1024 ? `${f.size} B` : f.size < 1048576 ? `${(f.size / 1024).toFixed(1)} KB` : `${(f.size / 1048576).toFixed(1)} MB`}
-                        </td>
-                        <td className="px-2 py-1 text-right text-gray-500 whitespace-nowrap">
-                          {new Date(f.modified).toLocaleString("de-AT", { hour12: false })}
-                        </td>
-                        <td className="px-2 py-1 text-right">
-                          <button
-                            type="button"
-                            className="text-red-600 hover:text-red-800"
-                            onClick={async () => {
-                              if (!window.confirm(`Datei "${displayPath}" wirklich löschen?`)) return;
-                              setErr(""); setMsg("");
-                              try {
-                                const res = await fetch(`/api/user/admin/knowledge/files/${encodeURIComponent(f.name)}?relPath=${encodeURIComponent(displayPath)}`, {
-                                  method: "DELETE",
-                                  credentials: "include",
-                                });
-                                const js = await res.json();
-                                if (!res.ok || js.error) throw new Error(js.error || "Löschen fehlgeschlagen");
-                                setKnowledgeFiles((prev) => prev.filter((x) => (x.relPath || x.name) !== displayPath));
-                                setMsg(`Datei "${displayPath}" gelöscht.`);
-                              } catch (ex) {
-                                setErr(ex.message || "Löschen fehlgeschlagen");
-                              }
-                            }}
-                          >
-                            Löschen
-                          </button>
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="text-xs text-gray-500">
-            Nach dem Hochladen neuer Dateien muss <b>Ingest</b> gestartet werden, um den Index zu aktualisieren.
-          </div>
-        </div>
-      </details>
-
-      {/* 10) UI Theme */}
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">UI Theme (Farben &amp; Wasserzeichen)</summary>
-        <div className="mt-3 space-y-4">
-          {themeMsg && <div className="text-sm text-green-700 bg-green-50 px-3 py-1.5 rounded">{themeMsg}</div>}
-          {themeDraft && (
+          {area === "zugang" && (
             <>
-              {/* Farben */}
-              <fieldset className="border rounded p-3 space-y-2">
-                <legend className="font-medium text-sm px-1">Farben</legend>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {Object.entries(themeDraft.colors || {}).map(([key, val]) => (
-                    <label key={key} className="flex flex-col gap-1 text-xs">
-                      <span className="font-medium text-slate-600">{key.replace(/_/g, " ")}</span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={val.startsWith("#") ? val : "#000000"}
-                          disabled={locked}
-                          onChange={(e) => setThemeDraft((prev) => ({ ...prev, colors: { ...prev.colors, [key]: e.target.value } }))}
-                          className="w-8 h-8 rounded cursor-pointer border"
-                        />
-                        <input
-                          type="text"
-                          value={val}
-                          disabled={locked}
-                          onChange={(e) => setThemeDraft((prev) => ({ ...prev, colors: { ...prev.colors, [key]: e.target.value } }))}
-                          className="flex-1 text-xs border rounded px-2 py-1"
-                        />
-                      </div>
-                    </label>
+              <AdminSection title="Master entsperren (nach Server-Neustart)">
+                <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
+                  <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
+                  <button className="border rounded px-3 py-1 w-32">Entsperren</button>
+                </form>
+              </AdminSection>
+              <AdminSection title="Master-Key initial setzen">
+                <form onSubmit={onMasterSetup} className="mt-3 grid gap-2 max-w-xl">
+                  <input name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input name="adminUser" placeholder="Admin Benutzer (z. B. admin)" className="border px-2 py-1 rounded" />
+                    <input name="adminPass" placeholder="Admin Passwort" className="border px-2 py-1 rounded" />
+                  </div>
+                  <button className="border rounded px-3 py-1 w-48">Setzen</button>
+                </form>
+              </AdminSection>
+              <AdminSection title="Rollen (Admin + weitere)">
+                <SaveSlot id="roles" label="Rollen & Rechte" value={roles} setValue={setRoles} baseKey={rolesLoadedAt} save={onSaveRoles} />
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {roleChips.length === 0 && <span className="text-gray-500 text-sm">– keine Rollen geladen –</span>}
+                  {roleChips.map((c) => (
+                    <span key={c.key}
+                      className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border ${
+                        c.label === "Admin" ? "bg-slate-100 border-slate-300 text-slate-700" :
+                        "bg-gray-50 border-gray-300 text-gray-700"
+                      }`}>
+                      {c.label}
+                      {c.label !== "Admin" && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveRole(c.label)}
+                          className="ml-1 text-gray-500 hover:text-red-600"
+                          title="Rolle entfernen"
+                        >✕</button>
+                      )}
+                    </span>
                   ))}
                 </div>
-              </fieldset>
 
-              {/* Wasserzeichen */}
-              <fieldset className="border rounded p-3 space-y-3">
-                <legend className="font-medium text-sm px-1">Wasserzeichen</legend>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Bild-Pfad</span>
-                    <input
-                      type="text"
-                      value={themeDraft.watermark?.image || ""}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, image: e.target.value } }))}
-                      className="border rounded px-2 py-1 text-xs"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Deckkraft (0–1): {themeDraft.watermark?.opacity ?? 0.18}</span>
-                    <input
-                      type="range"
-                      min="0" max="1" step="0.01"
-                      value={themeDraft.watermark?.opacity ?? 0.18}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, opacity: parseFloat(e.target.value) } }))}
-                      className="w-full"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Groesse (vw)</span>
-                    <input
-                      type="number" min="10" max="200"
-                      value={themeDraft.watermark?.sizeVw ?? 90}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, sizeVw: Number(e.target.value) } }))}
-                      className="border rounded px-2 py-1 text-xs"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Max. Groesse (px)</span>
-                    <input
-                      type="number" min="100" max="2000"
-                      value={themeDraft.watermark?.maxPx ?? 900}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, maxPx: Number(e.target.value) } }))}
-                      className="border rounded px-2 py-1 text-xs"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Position X (0–100%)</span>
-                    <input
-                      type="number" min="0" max="100"
-                      value={themeDraft.watermark?.posX ?? 50}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, posX: Number(e.target.value) } }))}
-                      className="border rounded px-2 py-1 text-xs"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span className="font-medium text-slate-600">Position Y (0–100%)</span>
-                    <input
-                      type="number" min="0" max="100"
-                      value={themeDraft.watermark?.posY ?? 50}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, posY: Number(e.target.value) } }))}
-                      className="border rounded px-2 py-1 text-xs"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={themeDraft.watermark?.grayscale ?? true}
-                      disabled={locked}
-                      onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, grayscale: e.target.checked } }))}
-                    />
-                    <span className="font-medium text-slate-600">Graustufen</span>
-                  </label>
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    id="addRole"
+                    placeholder="Rolle hinzufügen"
+                    className="border px-2 py-1 rounded"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        onAddRole(e.currentTarget.value);
+                        e.currentTarget.value = "";
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="border rounded px-3 py-1"
+                    onClick={() => {
+                      const el = document.getElementById("addRole");
+                      if (!el) return;
+                      const v = el.value.trim();
+                      if (!v) return;
+                      onAddRole(v);
+                      el.value = "";
+                    }}
+                  >
+                    Hinzufügen
+                  </button>
+
                 </div>
-              </fieldset>
 
-              {/* Buttons */}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={locked || savingTheme}
-                  className="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-60"
-                  onClick={async () => {
-                    setSavingTheme(true);
-                    setThemeMsg("");
-                    try {
-                      const saved = await saveUiTheme(themeDraft);
-                      setThemeDraft(saved);
-                      applyUiTheme(saved);
-                      setThemeMsg("Theme gespeichert.");
-                      setTimeout(() => setThemeMsg(""), 3000);
-                    } catch (e) {
-                      setThemeMsg("Fehler: " + (e.message || "Unbekannt"));
-                    } finally {
-                      setSavingTheme(false);
-                    }
-                  }}
-                >
-                  {savingTheme ? "Speichern…" : "Speichern"}
-                </button>
-                <button
-                  type="button"
-                  disabled={locked || savingTheme}
-                  className="px-3 py-1.5 rounded-md bg-gray-200 hover:bg-gray-300 text-sm disabled:opacity-60"
-                  onClick={async () => {
-                    const defaults = { ...DEFAULT_THEME };
-                    setThemeDraft(defaults);
-                    setSavingTheme(true);
-                    setThemeMsg("");
-                    try {
-                      const saved = await saveUiTheme(defaults);
-                      setThemeDraft(saved);
-                      applyUiTheme(saved);
-                      setThemeMsg("Auf Standardwerte zurueckgesetzt.");
-                      setTimeout(() => setThemeMsg(""), 3000);
-                    } catch (e) {
-                      setThemeMsg("Fehler: " + (e.message || "Unbekannt"));
-                    } finally {
-                      setSavingTheme(false);
-                    }
-                  }}
-                >
-                  Zuruecksetzen
-                </button>
-                <button
-                  type="button"
-                  disabled={locked}
-                  className="px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 text-sm disabled:opacity-60"
-                  onClick={() => { applyUiTheme(themeDraft); setThemeMsg("Vorschau angewendet (nicht gespeichert)."); setTimeout(() => setThemeMsg(""), 3000); }}
-                >
-                  Vorschau
-                </button>
-              </div>
-            </>
-          )}
-          {!themeDraft && !loading && <div className="text-sm text-gray-500">Theme konnte nicht geladen werden.</div>}
-        </div>
-      </details>
-
-      {/* 11) Hybrid-Filtersystem */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)</summary>
-        <div className="mt-3">
-          <FilteringRulesPanel locked={locked} />
-        </div>
-      </details>
-
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium">
-          E-Mail / SMTP
-          {mailConfig && (
-            <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
-              mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
-            }`}>
-              {mailConfig.host ? "konfiguriert" : "nicht konfiguriert"}
-            </span>
-          )}
-        </summary>
-        <div className="mt-3 space-y-4 text-sm">
-          {mailMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{mailMsg}</div>}
-          {mailErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1">{mailErr}</div>}
-
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">SMTP Verbindung</legend>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label className="block col-span-2">
-                <span className="text-xs text-gray-500">Host</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.host}
-                  placeholder="smtp.example.com"
-                  onChange={e => setMailDraft(d => ({ ...d, host: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-              <label className="block">
-                <span className="text-xs text-gray-500">Port</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.port}
-                  onChange={e => setMailDraft(d => ({ ...d, port: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-              <div className="flex flex-col gap-1 pt-1">
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={mailDraft.starttls}
-                    onChange={e => setMailDraft(d => ({ ...d, starttls: e.target.checked }))}
-                    disabled={locked || savingMail} />
-                  STARTTLS (Port 587)
-                </label>
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={mailDraft.secure}
-                    onChange={e => setMailDraft(d => ({ ...d, secure: e.target.checked }))}
-                    disabled={locked || savingMail} />
-                  SMTPS / TLS (Port 465)
-                </label>
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Zugangsdaten</legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="block">
-                <span className="text-xs text-gray-500">Benutzername / E-Mail</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.user}
-                  placeholder="postfach@domain.at"
-                  onChange={e => setMailDraft(d => ({ ...d, user: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-              <label className="block">
-                <span className="text-xs text-gray-500">
-                  Passwort {mailPasswordSet && !mailDraft.pass ? "(gesetzt)" : ""}
-                </span>
-                <input type="password" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.pass}
-                  placeholder={mailPasswordSet ? "••••••••" : "Passwort eingeben"}
-                  onChange={e => setMailDraft(d => ({ ...d, pass: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-            </div>
-          </fieldset>
-
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Absender</legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="block">
-                <span className="text-xs text-gray-500">Absenderadresse (From)</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.from}
-                  placeholder="Feuerwehr Leitstelle <postfach@domain.at>"
-                  onChange={e => setMailDraft(d => ({ ...d, from: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-              <label className="block">
-                <span className="text-xs text-gray-500">Reply-To (optional)</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailDraft.replyTo}
-                  placeholder="antwort@domain.at"
-                  onChange={e => setMailDraft(d => ({ ...d, replyTo: e.target.value }))}
-                  disabled={locked || savingMail} />
-              </label>
-            </div>
-          </fieldset>
-
-          <div className="flex flex-wrap gap-2 items-center">
-            <button
-              className="px-3 py-1.5 rounded bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50"
-              onClick={saveMailConfig}
-              disabled={locked || savingMail}>
-              {savingMail ? "Speichern…" : "Speichern"}
-            </button>
-          </div>
-
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Verbindungstest</legend>
-            <div className="flex gap-2 items-end">
-              <label className="block flex-1">
-                <span className="text-xs text-gray-500">Test-Mail senden an</span>
-                <input type="email" className="w-full border rounded px-2 py-1 text-sm"
-                  value={mailTestAddr}
-                  placeholder="test@domain.at"
-                  onChange={e => setMailTestAddr(e.target.value)}
-                  disabled={locked || testingMail} />
-              </label>
-              <button
-                className="px-3 py-1.5 rounded border border-blue-400 text-blue-700 text-sm hover:bg-blue-50 disabled:opacity-50 whitespace-nowrap"
-                onClick={testMailConfig}
-                disabled={locked || testingMail || !mailTestAddr}>
-                {testingMail ? "Sende…" : "Test senden"}
-              </button>
-            </div>
-            <p className="text-xs text-gray-400">
-              Sendet eine Test-Mail mit der aktuell gespeicherten Konfiguration.
-              Speichere zuerst, bevor du den Test verwendest.
-            </p>
-          </fieldset>
-
-          <p className="text-xs text-gray-400">
-            Änderungen werden sofort aktiv – kein Serverneustart erforderlich.
-            Env-Variablen (MAIL_HOST etc.) gelten als Fallback wenn keine Datei-Config vorhanden.
-          </p>
-        </div>
-      </details>
-
-      {/* 12) PostGIS (Geo-Pipeline) */}
-      <details className="border rounded p-3">
-        <summary className="cursor-pointer font-medium flex items-center gap-2">
-          PostGIS (Geo-Pipeline)
-          <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
-            pgStatus.status === "CONNECTED" ? "bg-green-100 text-green-800" :
-            pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
-            "bg-gray-100 text-gray-600"
-          }`}>{pgStatus.status}</span>
-        </summary>
-        <div className="mt-3 space-y-4 text-sm">
-          {pgMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{pgMsg}</div>}
-          {pgErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1">{pgErr}</div>}
-
-          {/* Connection Settings */}
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Verbindung</legend>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label className="block"><span className="text-xs text-gray-500">Host</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.host || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, host: e.target.value }))} disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Port</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.port || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, port: e.target.value }))} disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Database</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.database || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, database: e.target.value }))} disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Schema</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.schema || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, schema: e.target.value }))} disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">User</span>
-                <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.user || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, user: e.target.value }))} disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Password {pgConfig.passwordSet && !pgDraft.password ? "(gesetzt)" : ""}</span>
-                <input type="password" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.password || ""} placeholder={pgConfig.passwordSet ? "********" : ""}
-                  onChange={e => setPgDraft(p => ({ ...p, password: e.target.value }))} disabled={locked || savingPg} autoComplete="off" />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">SSL Mode</span>
-                <select className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.sslMode || "disabled"}
-                  onChange={e => setPgDraft(p => ({ ...p, sslMode: e.target.value }))} disabled={locked || savingPg}>
-                  <option value="disabled">disabled</option>
-                  <option value="require">require (unsicher, self-signed)</option>
-                  <option value="verify-full">verify-full</option>
-                </select>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <label className="block"><span className="text-xs text-gray-500">Statement Timeout (ms)</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.statementTimeoutMs || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, statementTimeoutMs: e.target.value }))} disabled={locked || savingPg} min="100" max="60000" />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Max Rows</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.maxRows || ""}
-                  onChange={e => setPgDraft(p => ({ ...p, maxRows: e.target.value }))} disabled={locked || savingPg} min="1" max="10000" />
-              </label>
-            </div>
-          </fieldset>
-
-          {/* Logging Toggles */}
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Logging</legend>
-            <div className="flex flex-wrap gap-4">
-              <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={!!pgDraft.logSql}
-                  onChange={e => setPgDraft(p => ({ ...p, logSql: e.target.checked }))} disabled={locked || savingPg} />
-                <span>SQL loggen</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={!!pgDraft.logResponse}
-                  onChange={e => setPgDraft(p => ({ ...p, logResponse: e.target.checked }))} disabled={locked || savingPg} />
-                <span>Response loggen</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={pgDraft.logErrors !== false}
-                  onChange={e => setPgDraft(p => ({ ...p, logErrors: e.target.checked }))} disabled={locked || savingPg} />
-                <span>Auch Fehler loggen</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={pgDraft.persistLogs !== false}
-                  onChange={e => setPgDraft(p => ({ ...p, persistLogs: e.target.checked }))} disabled={locked || savingPg} />
-                <span>Persistente Logs speichern</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={pgDraft.maskSensitive !== false}
-                  onChange={e => setPgDraft(p => ({ ...p, maskSensitive: e.target.checked }))} disabled={locked || savingPg} />
-                <span>Maskierung sensibler Daten</span>
-              </label>
-            </div>
-          </fieldset>
-
-          {/* Availability TTL Config */}
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Availability (TTL / Retry)</legend>
-            <p className="text-xs text-gray-500">
-              Steuerung des Healthcheck-Cachings. Nach einem DB-Ausfall wird nach failTtlMs automatisch erneut gepr&uuml;ft.
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <label className="block"><span className="text-xs text-gray-500">OK TTL (ms)</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="3600000"
-                  value={pgDraft.availability?.okTtlMs ?? 300000}
-                  onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, okTtlMs: Number(e.target.value) || 300000 } }))}
-                  disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Fail TTL (ms)</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="300000"
-                  value={pgDraft.availability?.failTtlMs ?? 15000}
-                  onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, failTtlMs: Number(e.target.value) || 15000 } }))}
-                  disabled={locked || savingPg} />
-              </label>
-              <label className="block"><span className="text-xs text-gray-500">Query Timeout (ms)</span>
-                <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="500" max="30000"
-                  value={pgDraft.availability?.queryTimeoutMs ?? 2000}
-                  onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, queryTimeoutMs: Number(e.target.value) || 2000 } }))}
-                  disabled={locked || savingPg} />
-              </label>
-            </div>
-          </fieldset>
-
-          {/* Action Buttons */}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={locked || savingPg}
-              className="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-60"
-              onClick={async () => {
-                setSavingPg(true); setPgErr(""); setPgMsg("");
-                try {
-                  const res = await fetch("/api/admin/postgis/config", {
-                    method: "POST", credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(pgDraft),
-                  });
-                  const data = await res.json();
-                  if (!res.ok || !data.ok) throw new Error(data.error || "Speichern fehlgeschlagen");
-                  setPgConfig(data.config);
-                  setPgDraft({ ...data.config, password: "" });
-                  setPgMsg("Konfiguration gespeichert.");
-                  setTimeout(() => setPgMsg(""), 4000);
-                } catch (ex) { setPgErr(ex.message); } finally { setSavingPg(false); }
-              }}>Speichern</button>
-            <button type="button" disabled={locked || testingPg}
-              className="px-3 py-1.5 rounded-md bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60"
-              onClick={async () => {
-                setTestingPg(true); setPgErr(""); setPgMsg("");
-                try {
-                  const res = await fetch("/api/admin/postgis/test", {
-                    method: "POST", credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                  });
-                  const data = await res.json();
-                  setPgStatus({
-                    status: data.ok ? "CONNECTED" : "FAILED",
-                    durationMs: data.durationMs,
-                    serverVersion: data.serverVersion,
-                    testedAt: data.testedAt,
-                    error: data.error,
-                  });
-                  if (data.ok) {
-                    setPgMsg(`Verbunden (${data.durationMs}ms)${data.serverVersion ? " – PostgreSQL " + data.serverVersion : ""}`);
-                    setTimeout(() => setPgMsg(""), 6000);
-                  } else {
-                    setPgErr(data.error || "Verbindung fehlgeschlagen");
-                  }
-                } catch (ex) {
-                  setPgStatus({ status: "FAILED", error: ex.message });
-                  setPgErr(ex.message);
-                } finally { setTestingPg(false); }
-              }}>{testingPg ? "Teste…" : "Verbindung testen"}</button>
-            <button type="button" disabled={locked}
-              className="px-3 py-1.5 rounded-md bg-yellow-600 hover:bg-yellow-700 text-white text-sm disabled:opacity-60"
-              onClick={async () => {
-                setPgErr(""); setPgMsg("");
-                try {
-                  const res = await fetch("/api/admin/postgis/healthcheck", {
-                    method: "POST", credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                  });
-                  const data = await res.json();
-                  if (data.ok) {
-                    setPgMsg(`Healthcheck OK (${data.durationMs}ms)`);
-                    setPgStatus({ status: "CONNECTED", durationMs: data.durationMs, testedAt: data.checkedAt });
-                  } else {
-                    setPgErr(`Healthcheck fehlgeschlagen: ${data.error || "unbekannt"}`);
-                    setPgStatus({ status: "FAILED", error: data.error, testedAt: data.checkedAt });
-                  }
-                  setTimeout(() => setPgMsg(""), 6000);
-                } catch (ex) { setPgErr(ex.message); }
-              }}>Healthcheck jetzt</button>
-            <button type="button" disabled={locked}
-              className="px-3 py-1.5 rounded-md bg-gray-500 hover:bg-gray-600 text-white text-sm disabled:opacity-60"
-              onClick={async () => {
-                setPgErr(""); setPgMsg("");
-                try {
-                  const res = await fetch("/api/admin/postgis/availability-reset", {
-                    method: "POST", credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                  });
-                  const data = await res.json();
-                  if (data.ok) {
-                    setPgMsg("Availability Cache zurückgesetzt.");
-                  } else {
-                    setPgErr(data.error || "Reset fehlgeschlagen");
-                  }
-                  setTimeout(() => setPgMsg(""), 4000);
-                } catch (ex) { setPgErr(ex.message); }
-              }}>Availability Cache reset</button>
-          </div>
-
-          {/* Status Details */}
-          {pgStatus.status !== "UNKNOWN" && (
-            <div className={`rounded p-2 text-xs ${pgStatus.status === "CONNECTED" ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"}`}>
-              <div className="flex flex-wrap gap-3">
-                <span>Status: <strong>{pgStatus.status}</strong></span>
-                {pgStatus.durationMs != null && <span>Latenz: {pgStatus.durationMs}ms</span>}
-                {pgStatus.serverVersion && <span>Version: {pgStatus.serverVersion}</span>}
-                {pgStatus.testedAt && <span>Zeitpunkt: {new Date(pgStatus.testedAt).toLocaleString("de-DE")}</span>}
-              </div>
-              {pgStatus.error && <div className="mt-1 text-red-700">{pgStatus.error}</div>}
-            </div>
-          )}
-
-          {/* Test-SQL */}
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Test-SQL ausfuehren (nur SELECT)</legend>
-            <textarea className="w-full border rounded px-2 py-1 text-sm font-mono" rows={3} value={pgSql}
-              onChange={e => setPgSql(e.target.value)} disabled={locked || runningPgQuery}
-              placeholder="SELECT * FROM spatial_ref_sys LIMIT 5" />
-            <button type="button" disabled={locked || runningPgQuery || !pgSql.trim()}
-              className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm disabled:opacity-60"
-              onClick={async () => {
-                setRunningPgQuery(true); setPgQueryResult(null); setPgErr("");
-                try {
-                  const res = await fetch("/api/admin/postgis/query", {
-                    method: "POST", credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ sql: pgSql }),
-                  });
-                  const data = await res.json();
-                  if (!res.ok || !data.ok) throw new Error(data.error || "Query fehlgeschlagen");
-                  setPgQueryResult(data);
-                } catch (ex) { setPgErr(ex.message); } finally { setRunningPgQuery(false); }
-              }}>{runningPgQuery ? "Laeuft…" : "Run"}</button>
-            {pgQueryResult && (
-              <div className="mt-2">
-                <div className="text-xs text-gray-500 mb-1">
-                  {pgQueryResult.rowCount} Zeile(n) in {pgQueryResult.durationMs}ms
+                <div className="text-xs text-gray-500 mt-2">
+                  Hinweis: <b>Admin</b> kann nicht gelöscht werden.
                 </div>
-                <div className="overflow-auto max-h-80 border rounded">
-                  <table className="min-w-full text-xs font-mono">
-                    <thead className="bg-gray-100 sticky top-0">
-                      <tr>
-                        {(pgQueryResult.columns || []).map((col, i) => (
-                          <th key={i} className="px-2 py-1 text-left border-b font-semibold">{col}</th>
-                        ))}
+              </AdminSection>
+              <AdminSection title="Rechte pro Rolle">
+                <div className="mt-3 overflow-x-auto">
+                  <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
+                    <thead>
+                      <tr className="text-left text-xs text-gray-500">
+                        <th className="px-2">Rolle</th>
+                        {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
                       </tr>
                     </thead>
                     <tbody>
-                      {(pgQueryResult.rows || []).map((row, ri) => (
-                        <tr key={ri} className={ri % 2 ? "bg-gray-50" : ""}>
-                          {(pgQueryResult.columns || []).map((col, ci) => (
-                            <td key={ci} className="px-2 py-0.5 border-b whitespace-nowrap max-w-xs truncate">
-                              {row[col] == null ? <span className="text-gray-400 italic">NULL</span> : String(row[col])}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
+                      {roleIds.map((rid) => {
+                        const role = (roles || []).find(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === rid);
+                        const obj = toRoleObj(role);
+                        return (
+                          <tr key={rid} className="bg-white shadow-sm rounded">
+                            <td className="px-2 py-1 font-medium">{rid}</td>
+                            {allApps.map(app => {
+                              const cur = obj.apps?.[app] ?? "none";
+                              return (
+                                <td key={app} className="px-2 py-1">
+                                  <select
+                                    value={cur}
+                                    onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
+                                    className="border rounded px-2 py-1"
+                                    disabled={locked || loading || rid === "Admin"}
+                                    title={rid === "Admin" ? "Admin ist immer edit" : undefined}
+                                  >
+                                    {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+                                  </select>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
-          </fieldset>
+              </AdminSection>
+              <AdminSection title="Benutzer">
+                <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
+                  save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />
 
-          {/* Logs */}
-          <fieldset className="border rounded p-3 space-y-2">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Letzte Logs</legend>
-            <div className="flex items-center gap-3">
-              <button type="button"
-                className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
-                onClick={async () => {
-                  setPgLogsOpen(true);
-                  try {
-                    const res = await fetch("/api/admin/postgis/logs?limit=200", { credentials: "include", cache: "no-store" });
-                    const data = await res.json();
-                    if (data.ok) setPgLogs(data.logs || []);
-                  } catch {}
-                }}>Logs laden</button>
-              <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={pgLogsLive}
-                  onChange={e => setPgLogsLive(e.target.checked)} />
-                Live-Refresh (3s)
-              </label>
-              {pgLogs.length > 0 && (
-                <button type="button" className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
-                  onClick={() => {
-                    const text = pgLogs.map(l => JSON.stringify(l)).join("\n");
-                    navigator.clipboard.writeText(text).catch(() => {});
-                  }}>Copy All</button>
-              )}
-            </div>
-            {pgLogsOpen && (
-              <div className="overflow-auto max-h-64 border rounded bg-gray-50 p-2 font-mono text-xs space-y-1">
-                {pgLogs.length === 0 && <div className="text-gray-400">Keine Logs vorhanden.</div>}
-                {pgLogs.slice().reverse().map((entry, i) => (
-                  <div key={i} className={`p-1.5 rounded ${entry.success ? "bg-white" : "bg-red-50"} border border-gray-200 flex flex-col gap-0.5`}>
-                    <div className="flex flex-wrap gap-2 items-center">
-                      <span className={`font-semibold ${entry.success ? "text-green-700" : "text-red-700"}`}>{entry.success ? "OK" : "ERR"}</span>
-                      <span className="text-gray-400">{entry.timestamp}</span>
-                      <span className="text-gray-500">[{entry.action || entry.kind || "?"}]</span>
-                      {entry.durationMs != null && <span>{entry.durationMs}ms</span>}
-                      {entry.rowCount != null && <span>{entry.rowCount} rows</span>}
-                      <span className="text-gray-400">{entry.user || entry.source || ""}</span>
-                      <button type="button" className="ml-auto text-gray-400 hover:text-gray-700 text-xs"
-                        onClick={() => navigator.clipboard.writeText(JSON.stringify(entry, null, 2)).catch(() => {})}>Copy</button>
+                {/* Benutzer anlegen (robustes Rollen-Select) */}
+                <form onSubmit={onCreateUser} className="mt-3 grid grid-cols-5 gap-2 items-start max-w-5xl">
+                  <input name="u" placeholder="username" className="border px-2 py-1 rounded" disabled={locked} />
+                  <input name="p" placeholder="passwort" className="border px-2 py-1 rounded" disabled={locked} />
+                  <input name="d" placeholder="Anzeigename" className="border px-2 py-1 rounded" disabled={locked} />
+                  <select
+                    key={roleIds.join("|")}
+                    name="roles"
+                    multiple
+                    size={Math.min(6, Math.max(roleIds.length || 0, 3))}
+                    className="border px-2 py-1 rounded min-h-[6rem]"
+                    defaultValue={roleIds.length ? [roleIds[0]] : []}
+                    disabled={locked}
+                  >
+                    {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
+                  </select>
+                  <button className="border rounded px-3 py-1" disabled={locked}>Anlegen</button>
+                </form>
+                <div className="text-xs text-gray-500 mt-1">
+                  Mehrfachauswahl über Strg (Windows) bzw. ⌘ (macOS) möglich.
+                </div>
+
+                {/* Liste inkl. Edit */}
+                <div className="mt-4">
+                  {users.length === 0 ? (
+                    <div className="text-sm text-gray-500">– keine Benutzer –</div>
+                  ) : (
+                    <table className="text-sm w-full max-w-5xl border-separate border-spacing-y-1">
+                      <thead>
+                        <tr className="text-left text-gray-500">
+                          <th className="px-2">ID</th>
+                          <th className="px-2">Benutzername</th>
+                          <th className="px-2">Rollen</th>
+                          <th className="px-2">Anzeigename</th>
+                          <th className="px-2 w-40">Aktionen</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users.map((u) => {
+                          const isEditing = editId === u.id;
+                          const userRoleList = collectUserRoleIds(u);
+                          const isAdminUser = userHasAdminRole(u);
+                          return (
+                            <tr key={u.id} className="bg-white border rounded">
+                              <td className="px-2 py-1">{u.id}</td>
+                              <td className="px-2 py-1">{u.username}</td>
+                              <td className="px-2 py-1">
+                                {isEditing ? (
+                                  <select
+                                    multiple
+                                    size={Math.min(4, Math.max(roleIds.length || 0, 2))}
+                                    value={editForm.roles}
+                                    onChange={(e)=>changeEdit("roles", Array.from(e.target.selectedOptions || []).map((opt) => String(opt.value || "").trim()).filter(Boolean))}
+                                    className="border rounded px-2 py-1 w-full min-h-[4rem]"
+                                    disabled={locked || loading}
+                                  >
+                                    {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
+                                  </select>
+                                ) : (userRoleList.length ? userRoleList.join(", ") : "—")}
+                              </td>
+                              <td className="px-2 py-1">
+                                {isEditing ? (
+                                  <input
+                                    value={editForm.displayName}
+                                    onChange={(e)=>changeEdit("displayName", e.target.value)}
+                                    className="border rounded px-2 py-1 w-full"
+                                    disabled={locked || loading}
+                                  />
+                                ) : (u.displayName || "—")}
+                              </td>
+                              <td className="px-2 py-1 space-x-2">
+                                {isEditing ? (
+                                  <>
+                                    {/* optional neues Passwort inline */}
+                                    <input
+                                      type="password"
+                                      placeholder="neues Passwort (optional)"
+                                      value={editForm.password}
+                                      onChange={(e)=>changeEdit("password", e.target.value)}
+                                      className="border rounded px-2 py-1 w-40 mr-2"
+                                      disabled={locked || loading}
+                                    />
+                                    <span className="text-xs text-amber-800">in Bearbeitung</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      className="px-2 py-1 rounded border"
+                                      onClick={()=>startEdit(u)}
+                                      disabled={locked || loading || (editId !== null && editId !== u.id)}
+                                      title="Benutzer bearbeiten"
+                                    >Bearbeiten</button>
+                                    <button
+                                      className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
+                                      onClick={() => onDeleteUser(u.id, u.username)}
+                                      disabled={locked || isAdminUser}
+                                      title={isAdminUser ? "Admin kann nicht gelöscht werden" : "Benutzer löschen"}
+                                    >Löschen</button>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "einsatz" && (
+            <>
+              <AdminSection title="Import-Einstellungen">
+                <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
+                  save={() => saveAutoConfig(autoConfigDraft)} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={!!autoConfigDraft.enabled}
+                        onChange={(e) => setAutoConfigDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                        disabled={locked || savingAutoConfig}
+                      />
+                      Auto-Import aktivieren
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span>Intervall (Sekunden)</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={3600}
+                        className="border px-2 py-1 rounded w-24"
+                        value={autoConfigDraft.intervalSec}
+                        onChange={(e) => {
+                          const value = e.target.value.replace(/[^0-9]/g, "");
+                          setAutoConfigDraft((prev) => ({ ...prev, intervalSec: value }));
+                        }}
+                        disabled={locked || savingAutoConfig}
+                      />
+                    </label>
+                  </div>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!autoConfigDraft.demoMode}
+                      onChange={(e) => setAutoConfigDraft((prev) => ({ ...prev, demoMode: e.target.checked }))}
+                      disabled={locked || savingAutoConfig}
+                    />
+                    Demomodus (Fetcher beim Import nicht starten)
+                  </label>
+                  <div className="text-xs text-gray-500">
+                    Bei aktivem Demomodus wird der Fetcher für manuelle und automatische Importe nicht aufgerufen.
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="Fetcher-Zugangsdaten (global)">
+                <SaveSlot id="fetcher" label="Fetcher-Zugangsdaten" value={fetcherDraft} setValue={setFetcherDraft} baseKey="fetcher" save={saveFetcher} />
+                <div className="mt-3 text-sm">
+                  Status:{" "}
+                  {fetcherInfo.has ? (
+                    <b className="text-emerald-700">gesetzt</b>
+                  ) : (
+                    <b className="text-rose-700">fehlt</b>
+                  )}
+                  {fetcherInfo.updatedAt && (
+                    <> • zuletzt geändert: <code>{new Date(fetcherInfo.updatedAt).toLocaleString("de-AT",{hour12:false})}</code></>
+                  )}
+                </div>
+                <form onSubmit={(e) => e.preventDefault()} className="mt-3 grid grid-cols-2 gap-2 items-center max-w-3xl" autoComplete="off">
+                  <input placeholder="Fetcher Benutzername" className="border px-2 py-1 rounded" disabled={locked}
+                    value={fetcherDraft.username} onChange={(e) => setFetcherDraft((d) => ({ ...d, username: e.target.value }))} />
+                  <input type="password" placeholder="Fetcher Passwort" className="border px-2 py-1 rounded" disabled={locked} autoComplete="new-password"
+                    value={fetcherDraft.password} onChange={(e) => setFetcherDraft((d) => ({ ...d, password: e.target.value }))} />
+                </form>
+                <div className="text-xs text-gray-500 mt-2">
+                  Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
+                </div>
+              </AdminSection>
+              <AdminSection title="Zeitgesteuerte API-Calls">
+                <SaveSlot id="apischedule" label={editingApiSchedule ? "API-Zeitplan (Änderung)" : "API-Zeitplan (neu)"} value={apiScheduleDraft} setValue={setApiScheduleDraft}
+                  baseKey={apiScheduleDraft.id || "neu"} save={() => onSaveApiSchedule({ preventDefault() {} })} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="text-xs text-gray-500">
+                    Ruft hinterlegte URLs im gewünschten Rhythmus auf (GET/POST/PUT/PATCH/DELETE). Antwortinhalt wird verworfen, Fehler werden protokolliert.
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm border-separate border-spacing-y-2">
+                      <thead>
+                        <tr className="text-left text-xs text-gray-500">
+                          <th className="px-2">Titel</th>
+                          <th className="px-2">URL</th>
+                          <th className="px-2">Methode</th>
+                          <th className="px-2">Rhythmus</th>
+                          <th className="px-2">Letzter Aufruf</th>
+                          <th className="px-2">Aktiv</th>
+                          <th className="px-2">Aktionen</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {apiSchedules.length === 0 ? (
+                          <tr>
+                            <td className="px-2 py-2 text-gray-500" colSpan={7}>– keine Zeitpläne hinterlegt –</td>
+                          </tr>
+                        ) : (
+                          apiSchedules.map((entry) => (
+                            <tr key={entry.id} className="bg-white shadow-sm rounded">
+                              <td className="px-2 py-2 font-medium">{entry.label || "(ohne Titel)"}</td>
+                              <td className="px-2 py-2 break-all">{entry.url}</td>
+                              <td className="px-2 py-2">{entry.method || "GET"}</td>
+                              <td className="px-2 py-2">
+                                {entry.mode === "time"
+                                  ? `täglich ${entry.timeOfDay || "–"}`
+                                  : `${entry.intervalMinutes || "–"} min`}
+                              </td>
+                              <td className="px-2 py-2 text-xs text-gray-600">{apiScheduleLastRunLabel(entry.lastRunAt)}</td>
+                              <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
+                              <td className="px-2 py-2 space-x-2 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border"
+                                  onClick={() => startEditApiSchedule(entry)}
+                                  disabled={savingApiSchedule}
+                                >
+                                  Bearbeiten
+                                </button>
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border"
+                                  onClick={() => onResetApiScheduleLastRun(entry.id)}
+                                  disabled={savingApiSchedule}
+                                >
+                                  Zurücksetzen
+                                </button>
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
+                                  onClick={() => onDeleteApiSchedule(entry.id)}
+                                  disabled={savingApiSchedule}
+                                >
+                                  Löschen
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {loadingApiSchedules && (
+                    <div className="text-xs text-gray-500">Lade Zeitpläne …</div>
+                  )}
+                  <div className="font-medium text-gray-700">{editingApiSchedule ? "Zeitplan bearbeiten" : "Neuer Zeitplan"}</div>
+                  <form onSubmit={(e) => e.preventDefault()} className="grid gap-3 lg:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Titel (optional)</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          value={apiScheduleDraft.label}
+                          onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
+                          disabled={savingApiSchedule}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">URL</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          type="text"
+                          required
+                          placeholder="https://example.com/webhook"
+                          value={apiScheduleDraft.url}
+                          onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, url: e.target.value }))}
+                          disabled={savingApiSchedule}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">HTTP-Methode</label>
+                        <select
+                          className="border px-2 py-1 rounded w-40"
+                          value={apiScheduleDraft.method}
+                          onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, method: e.target.value }))}
+                          disabled={savingApiSchedule}
+                        >
+                          <option value="GET">GET</option>
+                          <option value="POST">POST</option>
+                          <option value="PUT">PUT</option>
+                          <option value="PATCH">PATCH</option>
+                          <option value="DELETE">DELETE</option>
+                        </select>
+                      </div>
+                      {apiScheduleDraft.method && apiScheduleDraft.method !== "GET" && (
+                        <div className="flex flex-col gap-1">
+                          <label className="text-sm text-gray-700">Request-Body (optional, wird unverändert gesendet)</label>
+                          <textarea
+                            className="border px-2 py-1 rounded min-h-[80px]"
+                            placeholder="z. B. JSON"
+                            value={apiScheduleDraft.body}
+                            onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, body: e.target.value }))}
+                            disabled={savingApiSchedule}
+                          />
+                        </div>
+                      )}
                     </div>
-                    {entry.sql && <div className="text-gray-600 truncate">SQL: {entry.sql}</div>}
-                    {entry.params && Array.isArray(entry.params) && entry.params.length > 0 && (
-                      <details className="text-gray-500">
-                        <summary className="cursor-pointer text-xs hover:text-gray-700">Params ({entry.params.length})</summary>
-                        <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-32 whitespace-pre-wrap break-all">{JSON.stringify(entry.params, null, 2)}</pre>
-                      </details>
+                    <div className="space-y-2">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Aufrufart</label>
+                        <select
+                          className="border px-2 py-1 rounded"
+                          value={apiScheduleDraft.mode}
+                          onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
+                          disabled={savingApiSchedule}
+                        >
+                          <option value="interval">Intervall (Minuten)</option>
+                          <option value="time">Uhrzeit (täglich)</option>
+                        </select>
+                      </div>
+                      {apiScheduleDraft.mode === "time" ? (
+                        <div className="flex flex-col gap-1">
+                          <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
+                          <input
+                            className="border px-2 py-1 rounded w-40"
+                            type="time"
+                            value={apiScheduleDraft.timeOfDay}
+                            onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, timeOfDay: e.target.value }))}
+                            disabled={savingApiSchedule}
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1">
+                          <label className="text-sm text-gray-700">Intervall (Minuten)</label>
+                          <input
+                            className="border px-2 py-1 rounded w-32"
+                            type="number"
+                            min={1}
+                            value={apiScheduleDraft.intervalMinutes}
+                            onChange={(e) => {
+                              const value = e.target.value.replace(/[^0-9]/g, "");
+                              setApiScheduleDraft((prev) => ({ ...prev, intervalMinutes: value }));
+                            }}
+                            disabled={savingApiSchedule}
+                          />
+                        </div>
+                      )}
+                      <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={!!apiScheduleDraft.enabled}
+                          onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                          disabled={savingApiSchedule}
+                        />
+                        Aktiv
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          className="border rounded px-3 py-1"
+                          onClick={resetApiScheduleDraft}
+                          disabled={savingApiSchedule}
+                        >
+                          Neuer Zeitplan
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "protokoll" && (
+            <>
+              <AdminSection title="Auto-Druck (Protokoll)">
+                <SaveSlot id="autoprint" label="Auto-Druck" value={autoPrintDraft} setValue={setAutoPrintDraft} baseKey={autoPrintConfig} save={onSaveAutoPrintConfig} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!autoPrintDraft.enabled}
+                      onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                      disabled={locked || savingAutoPrintConfig}
+                    />
+                    Automatischen Druck aktivieren
+                  </label>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label htmlFor="autoPrintPrinter" className="text-sm text-gray-700">
+                      Drucker
+                    </label>
+                    <select
+                      id="autoPrintPrinter"
+                      className="border px-2 py-1 rounded w-64"
+                      value={autoPrintDraft.printer}
+                      onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, printer: e.target.value }))}
+                      disabled={locked || savingAutoPrintConfig}
+                    >
+                      <option value="">
+                        Systemstandard{serverPrinters.defaultPrinter ? ` (${serverPrinters.defaultPrinter})` : ""}
+                      </option>
+                      {printerOptionsFor(autoPrintDraft.printer).map((name) => (
+                        <option key={name} value={name}>
+                          {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      onClick={() => onTestAutoPrint("pdf")}
+                      disabled={locked || !!testingPrint}
+                    >
+                      {testingPrint === "pdf" ? "Druckt…" : "Testdruck"}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label htmlFor="autoPrintInterval" className="text-sm text-gray-700">
+                      Intervall (Minuten)
+                    </label>
+                    <input
+                      id="autoPrintInterval"
+                      type="number"
+                      min={1}
+                      className="border px-2 py-1 rounded w-24"
+                      value={autoPrintDraft.intervalMinutes}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[^0-9]/g, "");
+                        setAutoPrintDraft((prev) => ({ ...prev, intervalMinutes: value }));
+                      }}
+                      disabled={locked || savingAutoPrintConfig}
+                    />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label htmlFor="autoPrintScope" className="text-sm text-gray-700">
+                      Umfang
+                    </label>
+                    <select
+                      id="autoPrintScope"
+                      className="border px-2 py-1 rounded w-64"
+                      value={autoPrintDraft.entryScope}
+                      onChange={(e) => {
+                        const value = normalizeAutoPrintScope(e.target.value);
+                        setAutoPrintDraft((prev) => ({ ...prev, entryScope: value }));
+                      }}
+                      disabled={locked || savingAutoPrintConfig}
+                    >
+                      <option value="interval">Nur Meldungen im Intervall</option>
+                      <option value="all">Alle Meldungen</option>
+                    </select>
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    {autoPrintDraft.entryScope === "all"
+                      ? "Es werden alle vorhandenen Protokollmeldungen gedruckt."
+                      : "Es werden nur Meldungen gedruckt, die seit dem letzten Lauf erfasst wurden."}
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-gray-500">
+                    <span>Letzter Lauf:</span>
+                    <span>{autoPrintLastRunLabel || "—"}</span>
+                  </div>
+
+                  <hr className="my-2" />
+
+                  <div className="font-medium text-gray-800">Variante 2: Zeilendruck (Nadeldrucker, jede Meldung einzeln)</div>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!autoPrintDraft.lineEnabled}
+                      onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, lineEnabled: e.target.checked }))}
+                      disabled={locked || savingAutoPrintConfig}
+                    />
+                    Zeilendruck aktivieren
+                  </label>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label htmlFor="linePrintPrinter" className="text-sm text-gray-700">
+                      Drucker
+                    </label>
+                    <select
+                      id="linePrintPrinter"
+                      className="border px-2 py-1 rounded w-64"
+                      value={autoPrintDraft.linePrinter}
+                      onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, linePrinter: e.target.value }))}
+                      disabled={locked || savingAutoPrintConfig}
+                    >
+                      <option value="">– bitte wählen –</option>
+                      {printerOptionsFor(autoPrintDraft.linePrinter).map((name) => (
+                        <option key={name} value={name}>
+                          {name}{serverPrinters.printers.includes(name) ? "" : " (nicht gefunden)"}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      onClick={() => onTestAutoPrint("line")}
+                      disabled={locked || !!testingPrint || !autoPrintDraft.linePrinter}
+                    >
+                      {testingPrint === "line" ? "Druckt…" : "Testzeile"}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label htmlFor="linePrintCols" className="text-sm text-gray-700">
+                      Zeichen pro Zeile
+                    </label>
+                    <input
+                      id="linePrintCols"
+                      type="number"
+                      min={40}
+                      max={160}
+                      className="border px-2 py-1 rounded w-24"
+                      value={autoPrintDraft.lineCols}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[^0-9]/g, "");
+                        setAutoPrintDraft((prev) => ({ ...prev, lineCols: value }));
+                      }}
+                      disabled={locked || savingAutoPrintConfig}
+                    />
+                    <label htmlFor="linePrintPoll" className="text-sm text-gray-700">
+                      Prüfintervall (Sekunden)
+                    </label>
+                    <input
+                      id="linePrintPoll"
+                      type="number"
+                      min={5}
+                      className="border px-2 py-1 rounded w-24"
+                      value={autoPrintDraft.linePollSec}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[^0-9]/g, "");
+                        setAutoPrintDraft((prev) => ({ ...prev, linePollSec: value }));
+                      }}
+                      disabled={locked || savingAutoPrintConfig}
+                    />
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    Jede neu angelegte Meldung wird als Text ohne Seitenvorschub gedruckt (80 Zeichen = 10 cpi).
+                    Der Drucker muss in CUPS als RAW-Warteschlange eingerichtet sein. Beim Aktivieren wird der
+                    bisherige Bestand nicht nachgedruckt.
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-gray-500">
+                    <span>Letzte Prüfung:</span>
+                    <span>{linePrintLastRunLabel || "—"}</span>
+                  </div>
+
+                  {serverPrinters.error && (
+                    <div className="text-xs text-red-600">Druckerliste: {serverPrinters.error}</div>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      onClick={loadServerPrinters}
+                      disabled={locked}
+                    >
+                      Druckerliste aktualisieren
+                    </button>
+                  </div>
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "email" && (
+            <>
+              <MailboxAdminPanel locked={locked} />
+              <AdminSection title={<>E-Mail / SMTP
+                  {mailConfig && (
+                    <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
+                      mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
+                    }`}>
+                <SaveSlot id="smtp" label="E-Mail / SMTP" value={mailDraft} setValue={setMailDraft} baseKey={mailConfig} save={saveMailConfig} />
+                      {mailConfig.host ? "konfiguriert" : "nicht konfiguriert"}
+                    </span>
+                  )}</>}>
+                <div className="mt-3 space-y-4 text-sm">
+                  {mailMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{mailMsg}</div>}
+                  {mailErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1">{mailErr}</div>}
+
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">SMTP Verbindung</legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <label className="block col-span-2">
+                        <span className="text-xs text-gray-500">Host</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.host}
+                          placeholder="smtp.example.com"
+                          onChange={e => setMailDraft(d => ({ ...d, host: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs text-gray-500">Port</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.port}
+                          onChange={e => setMailDraft(d => ({ ...d, port: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                      <div className="flex flex-col gap-1 pt-1">
+                        <label className="flex items-center gap-2 text-xs">
+                          <input type="checkbox" checked={mailDraft.starttls}
+                            onChange={e => setMailDraft(d => ({ ...d, starttls: e.target.checked }))}
+                            disabled={locked || savingMail} />
+                          STARTTLS (Port 587)
+                        </label>
+                        <label className="flex items-center gap-2 text-xs">
+                          <input type="checkbox" checked={mailDraft.secure}
+                            onChange={e => setMailDraft(d => ({ ...d, secure: e.target.checked }))}
+                            disabled={locked || savingMail} />
+                          SMTPS / TLS (Port 465)
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Zugangsdaten</legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="text-xs text-gray-500">Benutzername / E-Mail</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.user}
+                          placeholder="postfach@domain.at"
+                          onChange={e => setMailDraft(d => ({ ...d, user: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs text-gray-500">
+                          Passwort {mailPasswordSet && !mailDraft.pass ? "(gesetzt)" : ""}
+                        </span>
+                        <input type="password" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.pass}
+                          placeholder={mailPasswordSet ? "••••••••" : "Passwort eingeben"}
+                          onChange={e => setMailDraft(d => ({ ...d, pass: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Absender</legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="text-xs text-gray-500">Absenderadresse (From)</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.from}
+                          placeholder="Feuerwehr Leitstelle <postfach@domain.at>"
+                          onChange={e => setMailDraft(d => ({ ...d, from: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs text-gray-500">Reply-To (optional)</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailDraft.replyTo}
+                          placeholder="antwort@domain.at"
+                          onChange={e => setMailDraft(d => ({ ...d, replyTo: e.target.value }))}
+                          disabled={locked || savingMail} />
+                      </label>
+                    </div>
+                  </fieldset>
+
+
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Verbindungstest</legend>
+                    <div className="flex gap-2 items-end">
+                      <label className="block flex-1">
+                        <span className="text-xs text-gray-500">Test-Mail senden an</span>
+                        <input type="email" className="w-full border rounded px-2 py-1 text-sm"
+                          value={mailTestAddr}
+                          placeholder="test@domain.at"
+                          onChange={e => setMailTestAddr(e.target.value)}
+                          disabled={locked || testingMail} />
+                      </label>
+                      <button
+                        className="px-3 py-1.5 rounded border border-blue-400 text-blue-700 text-sm hover:bg-blue-50 disabled:opacity-50 whitespace-nowrap"
+                        onClick={testMailConfig}
+                        disabled={locked || testingMail || !mailTestAddr}>
+                        {testingMail ? "Sende…" : "Test senden"}
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400">
+                      Sendet eine Test-Mail mit der aktuell gespeicherten Konfiguration.
+                      Speichere zuerst, bevor du den Test verwendest.
+                    </p>
+                  </fieldset>
+
+                  <p className="text-xs text-gray-400">
+                    Änderungen werden sofort aktiv – kein Serverneustart erforderlich.
+                    Env-Variablen (MAIL_HOST etc.) gelten als Fallback wenn keine Datei-Config vorhanden.
+                  </p>
+                </div>
+              </AdminSection>
+              <AdminSection title="Zeitgesteuerter Mailversand">
+                <SaveSlot id="mailschedule" label={editingMailSchedule ? "Mail-Zeitplan (Änderung)" : "Mail-Zeitplan (neu)"} value={mailScheduleDraft} setValue={setMailScheduleDraft}
+                  baseKey={mailScheduleDraft.id || "neu"} save={() => onSaveMailSchedule({ preventDefault() {} })} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="text-xs text-gray-500">
+                    Versand an hinterlegte Empfänger mit festem Intervall oder täglicher Uhrzeit. Anhänge werden vom Serverpfad geladen.
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm border-separate border-spacing-y-2">
+                      <thead>
+                        <tr className="text-left text-xs text-gray-500">
+                          <th className="px-2">Titel / Betreff</th>
+                          <th className="px-2">Empfänger</th>
+                          <th className="px-2">Rhythmus</th>
+                          <th className="px-2">Anhang</th>
+                          <th className="px-2">Letzter Versand</th>
+                          <th className="px-2">Aktiv</th>
+                          <th className="px-2">Aktionen</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mailSchedules.length === 0 ? (
+                          <tr>
+                            <td className="px-2 py-2 text-gray-500" colSpan={7}>– keine Zeitpläne hinterlegt –</td>
+                          </tr>
+                        ) : (
+                          mailSchedules.map((entry) => (
+                            <tr key={entry.id} className="bg-white shadow-sm rounded">
+                              <td className="px-2 py-2 font-medium">{entry.label || entry.subject || "(ohne Titel)"}</td>
+                              <td className="px-2 py-2">{entry.to}</td>
+                              <td className="px-2 py-2">
+                                {entry.mode === "time"
+                                  ? `täglich ${entry.timeOfDay || "–"}`
+                                  : `${entry.intervalMinutes || "–"} min`}
+                              </td>
+                              <td className="px-2 py-2 break-all">{entry.attachmentPath || "—"}</td>
+                              <td className="px-2 py-2 text-xs text-gray-600">{mailScheduleLastRunLabel(entry.lastSentAt)}</td>
+                              <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
+                              <td className="px-2 py-2 space-x-2 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border"
+                                  onClick={() => startEditMailSchedule(entry)}
+                                  disabled={savingMailSchedule}
+                                >
+                                  Bearbeiten
+                                </button>
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border"
+                                  onClick={() => onResetMailScheduleLastSent(entry.id)}
+                                  disabled={savingMailSchedule}
+                                >
+                                  Zurücksetzen
+                                </button>
+                                <button
+                                  type="button"
+                                  className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
+                                  onClick={() => onDeleteMailSchedule(entry.id)}
+                                  disabled={savingMailSchedule}
+                                >
+                                  Löschen
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {loadingMailSchedules && (
+                    <div className="text-xs text-gray-500">Lade Zeitpläne …</div>
+                  )}
+                  <div className="font-medium text-gray-700">{editingMailSchedule ? "Zeitplan bearbeiten" : "Neuer Zeitplan"}</div>
+                  <form onSubmit={(e) => e.preventDefault()} className="grid gap-3 lg:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Titel (optional)</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          value={mailScheduleDraft.label}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
+                          disabled={savingMailSchedule}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Empfänger</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          type="email"
+                          required
+                          value={mailScheduleDraft.to}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, to: e.target.value }))}
+                          disabled={savingMailSchedule}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Betreff</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          required
+                          value={mailScheduleDraft.subject}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, subject: e.target.value }))}
+                          disabled={savingMailSchedule}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Mailtext</label>
+                        <textarea
+                          className="border px-2 py-1 rounded min-h-[120px]"
+                          required
+                          value={mailScheduleDraft.text}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, text: e.target.value }))}
+                          disabled={savingMailSchedule}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Versandart</label>
+                        <select
+                          className="border px-2 py-1 rounded"
+                          value={mailScheduleDraft.mode}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
+                          disabled={savingMailSchedule}
+                        >
+                          <option value="interval">Intervall (Minuten)</option>
+                          <option value="time">Uhrzeit (täglich)</option>
+                        </select>
+                      </div>
+                      {mailScheduleDraft.mode === "time" ? (
+                        <div className="flex flex-col gap-1">
+                          <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
+                          <input
+                            className="border px-2 py-1 rounded w-40"
+                            type="time"
+                            value={mailScheduleDraft.timeOfDay}
+                            onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, timeOfDay: e.target.value }))}
+                            disabled={savingMailSchedule}
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1">
+                          <label className="text-sm text-gray-700">Intervall (Minuten)</label>
+                          <input
+                            className="border px-2 py-1 rounded w-32"
+                            type="number"
+                            min={1}
+                            value={mailScheduleDraft.intervalMinutes}
+                            onChange={(e) => {
+                              const value = e.target.value.replace(/[^0-9]/g, "");
+                              setMailScheduleDraft((prev) => ({ ...prev, intervalMinutes: value }));
+                            }}
+                            disabled={savingMailSchedule}
+                          />
+                        </div>
+                      )}
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm text-gray-700">Anhang (Serverpfad)</label>
+                        <input
+                          className="border px-2 py-1 rounded"
+                          placeholder="prints/uebersicht/feldkirchen_show-all_24h.svg"
+                          value={mailScheduleDraft.attachmentPath}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, attachmentPath: e.target.value }))}
+                          disabled={savingMailSchedule}
+                        />
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={!!mailScheduleDraft.enabled}
+                          onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                          disabled={savingMailSchedule}
+                        />
+                        Aktiv
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          className="border rounded px-3 py-1"
+                          onClick={resetMailScheduleDraft}
+                          disabled={savingMailSchedule}
+                        >
+                          Neuer Zeitplan
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "eingabe" && (
+            <>
+              <SpeechAdminPanel locked={locked} />
+              <TextInputAdminPanel locked={locked} />
+            </>
+          )}
+
+          {area === "ki" && (
+            <>
+              <AdminSection title="Chatbot & Worker">
+                <div className="mt-3 space-y-3 text-sm">
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2">
+                      <span className={`inline-block w-3 h-3 rounded-full ${
+                        chatbotStatus.chatbot?.ready ? "bg-green-500" :
+                        chatbotStatus.chatbot?.running ? "bg-yellow-500" : "bg-gray-400"
+                      }`} />
+                      <span>Chatbot: <b>{
+                        chatbotStatus.chatbot?.ready ? "Läuft" :
+                        chatbotStatus.chatbot?.running ? "Startet..." : "Gestoppt"
+                      }</b></span>
+                      {chatbotStatus.chatbot?.pid && <span className="text-xs text-gray-500">(PID: {chatbotStatus.chatbot.pid})</span>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`inline-block w-3 h-3 rounded-full ${chatbotStatus.worker?.running ? "bg-green-500" : "bg-gray-400"}`} />
+                      <span>Worker: <b>{chatbotStatus.worker?.running ? "Läuft" : "Gestoppt"}</b></span>
+                      {chatbotStatus.worker?.pid && <span className="text-xs text-gray-500">(PID: {chatbotStatus.worker.pid})</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className="ml-auto px-2 py-1 border rounded text-xs"
+                      disabled={chatbotLoading}
+                      onClick={async () => {
+                        setChatbotLoading(true);
+                        await refreshChatbotStatus();
+                        setChatbotLoading(false);
+                      }}
+                    >
+                      Status aktualisieren
+                    </button>
+                  </div>
+
+                  <div className="grid gap-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-[70px] font-medium text-gray-700">Chatbot</span>
+                      <button
+                        type="button"
+                        className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
+                        disabled={locked || chatbotLoading || chatbotStatus.chatbot?.running}
+                        onClick={async () => {
+                          setErr(""); setMsg(""); setChatbotLoading(true);
+                          try {
+                            const res = await fetch("/api/user/admin/chatbot/server/start", { method: "POST", credentials: "include" });
+                            const js = await res.json();
+                            if (!res.ok || js.error) throw new Error(js.error || "Start fehlgeschlagen");
+                            const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
+                            if (nextStatus) setChatbotStatus(nextStatus);
+                            else await refreshChatbotStatus();
+                            setMsg("Chatbot gestartet.");
+                          } catch (ex) {
+                            setErr(ex.message || "Start fehlgeschlagen");
+                          } finally {
+                            setChatbotLoading(false);
+                          }
+                        }}
+                      >
+                        Starten
+                      </button>
+                      <button
+                        type="button"
+                        className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
+                        disabled={locked || chatbotLoading || !chatbotStatus.chatbot?.running}
+                        onClick={async () => {
+                          setErr(""); setMsg(""); setChatbotLoading(true);
+                          try {
+                            const res = await fetch("/api/user/admin/chatbot/server/stop", { method: "POST", credentials: "include" });
+                            const js = await res.json();
+                            if (!res.ok || js.error) throw new Error(js.error || "Stop fehlgeschlagen");
+                            const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
+                            if (nextStatus) setChatbotStatus(nextStatus);
+                            else await refreshChatbotStatus();
+                            setMsg("Chatbot gestoppt.");
+                          } catch (ex) {
+                            setErr(ex.message || "Stop fehlgeschlagen");
+                          } finally {
+                            setChatbotLoading(false);
+                          }
+                        }}
+                      >
+                        Stoppen
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-[70px] font-medium text-gray-700">Worker</span>
+                      <button
+                        type="button"
+                        className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
+                        disabled={locked || chatbotLoading || chatbotStatus.worker?.running}
+                        onClick={async () => {
+                          setErr(""); setMsg(""); setChatbotLoading(true);
+                          try {
+                            const res = await fetch("/api/user/admin/chatbot/worker/start", { method: "POST", credentials: "include" });
+                            const js = await res.json();
+                            if (!res.ok || js.error) throw new Error(js.error || "Start fehlgeschlagen");
+                            const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
+                            if (nextStatus) setChatbotStatus(nextStatus);
+                            else await refreshChatbotStatus();
+                            setMsg("Worker gestartet.");
+                          } catch (ex) {
+                            setErr(ex.message || "Start fehlgeschlagen");
+                          } finally {
+                            setChatbotLoading(false);
+                          }
+                        }}
+                      >
+                        Starten
+                      </button>
+                      <button
+                        type="button"
+                        className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
+                        disabled={locked || chatbotLoading || !chatbotStatus.worker?.running}
+                        onClick={async () => {
+                          setErr(""); setMsg(""); setChatbotLoading(true);
+                          try {
+                            const res = await fetch("/api/user/admin/chatbot/worker/stop", { method: "POST", credentials: "include" });
+                            const js = await res.json();
+                            if (!res.ok || js.error) throw new Error(js.error || "Stop fehlgeschlagen");
+                            const nextStatus = js.status ?? ((js.chatbot || js.worker) ? js : null);
+                            if (nextStatus) setChatbotStatus(nextStatus);
+                            else await refreshChatbotStatus();
+                            setMsg("Worker gestoppt.");
+                          } catch (ex) {
+                            setErr(ex.message || "Stop fehlgeschlagen");
+                          } finally {
+                            setChatbotLoading(false);
+                          }
+                        }}
+                      >
+                        Stoppen
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-gray-500">
+                    Chatbot-Server (Port 3100) und Simulations-Worker lassen sich getrennt starten/stoppen.
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="Worker-Intervall Einstellung">
+                <SaveSlot id="worker" label="Worker-Intervall" value={workerConfigDraft} setValue={setWorkerConfigDraft} baseKey={workerConfig} save={saveWorkerConfig} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <p className="text-gray-600">
+                    Aktuelles Intervall: <strong>{(workerConfig.intervalMs / 1000).toFixed(1)}s</strong>
+                    {chatbotStatus.worker?.running && (
+                      <span className="ml-2 text-green-600 font-medium">
+                        (Worker läuft, Änderung wird in ~10s übernommen)
+                      </span>
                     )}
-                    {entry.error && <div className="text-red-600 truncate">Fehler: {entry.error}</div>}
-                    {(entry.responsePreview || entry.sampleRows) && (
-                      <details className="text-gray-500">
-                        <summary className="cursor-pointer text-xs hover:text-gray-700">Response{entry.truncated ? " (gekuerzt)" : ""}</summary>
-                        <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-40 whitespace-pre-wrap break-all">{JSON.stringify(entry.responsePreview || entry.sampleRows, null, 2)}</pre>
-                      </details>
+                  </p>
+
+                  <div className="flex items-center gap-3">
+                    <label className="font-medium">Intervall (Sekunden):</label>
+                    <input
+                      type="number"
+                      min="5"
+                      step="1"
+                      className="border rounded px-2 py-1 w-24"
+                      disabled={locked || savingWorkerConfig}
+                      value={workerConfigDraft.intervalSec}
+                      onChange={(e) => setWorkerConfigDraft({ ...workerConfigDraft, intervalSec: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="text-xs text-gray-500">
+                    Min. 5 Sekunden. Der Worker überwacht die Config-Datei und passt das Intervall automatisch an.
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="KI-Analyse">
+                <SaveSlot id="analysis" label="KI-Analyse" value={analysisConfigDraft} setValue={setAnalysisConfigDraft} baseKey={analysisConfig} save={onSaveAnalysisConfig} />
+                <div className="mt-3 space-y-3 text-sm">
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!analysisConfigDraft.enabled}
+                      onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                      disabled={locked || savingAnalysisConfig}
+                    />
+                    KI-Analyse aktivieren
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!analysisConfigDraft.useRagContext}
+                      onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, useRagContext: e.target.checked }))}
+                      disabled={locked || savingAnalysisConfig}
+                    />
+                    RAG-Wissensdatenbank einbeziehen (SOPs, Richtlinien)
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <label htmlFor="analysisInterval" className="text-sm text-gray-700">
+                      Intervall (Minuten)
+                    </label>
+                    <input
+                      id="analysisInterval"
+                      type="number"
+                      min={0}
+                      className="border px-2 py-1 rounded w-24"
+                      value={analysisConfigDraft.intervalMinutes}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[^0-9]/g, "");
+                        setAnalysisConfigDraft((prev) => ({ ...prev, intervalMinutes: value }));
+                      }}
+                      disabled={locked || savingAnalysisConfig}
+                    />
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    Aktuell: {analysisConfig.enabled ? "aktiv" : "deaktiviert"} · {analysisConfig.intervalMinutes} min · RAG: {analysisConfig.useRagContext ? "aktiviert" : "deaktiviert"}
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="KI-Modell-Verwaltung">
+                <div className="mt-3">
+                  <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
+                </div>
+              </AdminSection>
+              <AdminSection title="Knowledge-Basis (RAG)">
+                <div className="mt-3 space-y-4 text-sm">
+                  {/* Datei-Upload */}
+                  <div className="space-y-2">
+                    <label className="font-medium">Neue Dateien hochladen</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="file"
+                        multiple
+                        accept=".txt,.pdf,.json,.jsonl,.md"
+                        disabled={uploadingFiles || locked}
+                        onChange={async (e) => {
+                          const files = e.target.files;
+                          if (!files || files.length === 0) return;
+                          setErr(""); setMsg(""); setUploadingFiles(true);
+                          try {
+                            const formData = new FormData();
+                            const subdirInput = e.target.closest(".space-y-2")?.querySelector("[data-knowledge-subdir]");
+                            const subdir = subdirInput?.value?.trim() || "";
+                            if (subdir) formData.append("targetSubdir", subdir);
+                            for (const file of files) {
+                              formData.append("files", file);
+                            }
+                            const res = await fetch("/api/user/admin/knowledge/upload-multiple", {
+                              method: "POST",
+                              credentials: "include",
+                              body: formData,
+                            });
+                            const js = await res.json();
+                            if (!res.ok || js.error) throw new Error(js.error || "Upload fehlgeschlagen");
+                            setMsg(js.message || `${js.count} Datei(en) hochgeladen`);
+                            // Liste aktualisieren
+                            const listRes = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
+                            const listJs = await listRes.json();
+                            if (listJs.ok !== false) setKnowledgeFiles(listJs.files || []);
+                          } catch (ex) {
+                            setErr(ex.message || "Upload fehlgeschlagen");
+                          } finally {
+                            setUploadingFiles(false);
+                            e.target.value = "";
+                          }
+                        }}
+                        className="block flex-1 text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs text-gray-600 whitespace-nowrap">Unterordner (optional):</label>
+                      <input
+                        type="text"
+                        data-knowledge-subdir="true"
+                        placeholder="z.B. s2/hochwasser"
+                        disabled={uploadingFiles || locked}
+                        className="border rounded px-2 py-1 text-xs flex-1 max-w-xs"
+                      />
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      Erlaubte Dateitypen: .txt, .pdf, .json, .jsonl, .md (max. 50MB pro Datei)
+                    </div>
+                  </div>
+
+                  {/* Ingest starten */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
+                      disabled={ingestRunning || locked}
+                      onClick={async () => {
+                        setErr(""); setMsg(""); setIngestRunning(true);
+                        try {
+                          const res = await fetch("/api/user/admin/knowledge/ingest", { method: "POST", credentials: "include" });
+                          const js = await res.json();
+                          if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
+                          setMsg("Knowledge-Index erfolgreich aktualisiert.");
+                        } catch (ex) {
+                          setErr(ex.message || "Ingest fehlgeschlagen");
+                        } finally {
+                          setIngestRunning(false);
+                        }
+                      }}
+                    >
+                      {ingestRunning ? "Indexierung läuft…" : "Ingest starten"}
+                    </button>
+                    <button
+                      type="button"
+                      className="px-3 py-2 border rounded"
+                      disabled={knowledgeLoading}
+                      onClick={async () => {
+                        setKnowledgeLoading(true);
+                        try {
+                          const res = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
+                          const js = await res.json();
+                          if (js.ok !== false) setKnowledgeFiles(js.files || []);
+                        } catch {}
+                        setKnowledgeLoading(false);
+                      }}
+                    >
+                      Liste aktualisieren
+                    </button>
+                  </div>
+
+                  {/* Dateiliste */}
+                  <div>
+                    <label className="font-medium">Vorhandene Knowledge-Dateien</label>
+                    {knowledgeLoading ? (
+                      <div className="text-xs text-gray-500 mt-2">Lade…</div>
+                    ) : knowledgeFiles.length === 0 ? (
+                      <div className="text-xs text-gray-500 mt-2">– keine Dateien vorhanden –</div>
+                    ) : (
+                      <div className="mt-2 max-h-64 overflow-y-auto border rounded">
+                        <table className="w-full text-xs">
+                          <thead className="bg-gray-50 sticky top-0">
+                            <tr>
+                              <th className="px-2 py-1 text-left">Pfad</th>
+                              <th className="px-2 py-1 text-right">Größe</th>
+                              <th className="px-2 py-1 text-right">Geändert</th>
+                              <th className="px-2 py-1"></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {knowledgeFiles.map((f) => {
+                              const displayPath = f.relPath || f.name;
+                              return (
+                              <tr key={displayPath} className="border-t hover:bg-gray-50">
+                                <td className="px-2 py-1 font-mono" title={displayPath}>{displayPath}</td>
+                                <td className="px-2 py-1 text-right text-gray-500 whitespace-nowrap">
+                                  {f.size < 1024 ? `${f.size} B` : f.size < 1048576 ? `${(f.size / 1024).toFixed(1)} KB` : `${(f.size / 1048576).toFixed(1)} MB`}
+                                </td>
+                                <td className="px-2 py-1 text-right text-gray-500 whitespace-nowrap">
+                                  {new Date(f.modified).toLocaleString("de-AT", { hour12: false })}
+                                </td>
+                                <td className="px-2 py-1 text-right">
+                                  <button
+                                    type="button"
+                                    className="text-red-600 hover:text-red-800"
+                                    onClick={async () => {
+                                      if (!window.confirm(`Datei "${displayPath}" wirklich löschen?`)) return;
+                                      setErr(""); setMsg("");
+                                      try {
+                                        const res = await fetch(`/api/user/admin/knowledge/files/${encodeURIComponent(f.name)}?relPath=${encodeURIComponent(displayPath)}`, {
+                                          method: "DELETE",
+                                          credentials: "include",
+                                        });
+                                        const js = await res.json();
+                                        if (!res.ok || js.error) throw new Error(js.error || "Löschen fehlgeschlagen");
+                                        setKnowledgeFiles((prev) => prev.filter((x) => (x.relPath || x.name) !== displayPath));
+                                        setMsg(`Datei "${displayPath}" gelöscht.`);
+                                      } catch (ex) {
+                                        setErr(ex.message || "Löschen fehlgeschlagen");
+                                      }
+                                    }}
+                                  >
+                                    Löschen
+                                  </button>
+                                </td>
+                              </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     )}
                   </div>
-                ))}
-              </div>
-            )}
-          </fieldset>
 
-          {/* Tabellen-Verwaltung (CRUD) */}
-          <fieldset className="border rounded p-3 space-y-3">
-            <legend className="text-xs font-semibold text-gray-500 px-1">Tabellen-Verwaltung (CRUD)</legend>
+                  <div className="text-xs text-gray-500">
+                    Nach dem Hochladen neuer Dateien muss <b>Ingest</b> gestartet werden, um den Index zu aktualisieren.
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
+                <div className="mt-3">
+                  <FilteringRulesPanel locked={locked} />
+                </div>
+              </AdminSection>
+            </>
+          )}
 
-            {/* Table selector */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <select
-                className="border rounded px-2 py-1 text-sm"
-                value={pgSelectedTable}
-                onChange={async (e) => {
-                  const t = e.target.value;
-                  setPgSelectedTable(t);
-                  if (t) await pgLoadTableData(t);
-                  else { setPgTableRows([]); setPgTableColumns([]); setPgTableEditMap({}); setPgTableNewRow(null); }
-                }}
-              >
-                <option value="">-- Tabelle wählen --</option>
-                {pgTableList.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
-                onClick={pgLoadTablesForCrud}
-              >
-                Tabellen laden
-              </button>
-              {pgSelectedTable && (
-                <button
-                  type="button"
-                  className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
-                  onClick={() => pgLoadTableData(pgSelectedTable)}
-                >
-                  Neu laden
-                </button>
-              )}
-            </div>
+          {area === "karte" && (
+            <>
+              <AdminSection title="Asset-Proxy & Lagekarte">
+                <SaveSlot id="assetproxy" label="Asset-Proxy & Lagekarte" value={assetProxyDraft} setValue={setAssetProxyDraft} baseKey={assetProxyConfig} save={saveAssetProxy} />
+                <div className="mt-3 space-y-4 text-sm max-w-xl">
 
-            {pgTableErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1 text-xs">{pgTableErr}</div>}
-            {pgTableMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1 text-xs">{pgTableMsg}</div>}
-            {pgTableLoading && <div className="text-gray-500 text-xs">Lade Tabellendaten…</div>}
-
-            {pgSelectedTable && !pgTableLoading && pgTableColumns.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-gray-100">
-                      {pgTableColumns.map((col) => (
-                        <th key={col.name} className="px-2 py-1 text-left border font-semibold whitespace-nowrap text-gray-700">
-                          {col.name}
-                          {col.isPrimaryKey && (
-                            <span className="ml-1 text-yellow-600 text-xs" title="Primary Key">PK</span>
-                          )}
-                          <span className="ml-1 text-gray-400 font-normal text-xs">{col.udtName || col.dataType}</span>
-                        </th>
+                  {/* Globaler Modus */}
+                  <div>
+                    <p className="text-gray-600 text-xs mb-2">
+                      Globaler Standard-Modus (gilt für alle URLs ohne eigene Einstellung):
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      {[
+                        { value: "offline-only", label: "Nur lokaler Cache", desc: "kein Internet-Zugriff, ausschließlich lokal gecachte Dateien" },
+                        { value: "online-first", label: "Online-First", desc: "versucht zuerst das Internet, fällt bei Ausfall auf Cache zurück" },
+                      ].map(({ value, label, desc }) => (
+                        <label key={value} className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="assetProxyMode"
+                            value={value}
+                            checked={assetProxyDraft.mode === value}
+                            onChange={() => setAssetProxyDraft((d) => ({ ...d, mode: value }))}
+                            disabled={locked}
+                            className="mt-0.5"
+                          />
+                          <span>
+                            <strong>{label}</strong>
+                            <span className="text-gray-500 ml-1">– {desc}</span>
+                          </span>
+                        </label>
                       ))}
-                      <th className="px-2 py-1 border bg-gray-100 whitespace-nowrap">Aktionen</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pgTableRows.map((row, rowIdx) => {
-                      const draft = pgTableEditMap[rowIdx] || {};
-                      const isSaving = pgTableSavingIdx === rowIdx;
-                      const isDeleting = pgTableDeletingIdx === rowIdx;
-                      return (
-                        <tr key={rowIdx} className={rowIdx % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                          {pgTableColumns.map((col) => (
-                            <td key={col.name} className="px-1 py-0.5 border">
-                              <input
-                                type="text"
-                                className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px]"
-                                value={draft[col.name] != null ? String(draft[col.name]) : ""}
-                                disabled={isSaving || isDeleting}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setPgTableEditMap((prev) => ({
-                                    ...prev,
-                                    [rowIdx]: { ...prev[rowIdx], [col.name]: val },
-                                  }));
-                                }}
-                              />
-                            </td>
-                          ))}
-                          <td className="px-1 py-0.5 border whitespace-nowrap">
-                            <button
-                              type="button"
-                              disabled={isSaving || isDeleting}
-                              className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs mr-1 disabled:opacity-50"
-                              onClick={() => pgSaveRow(rowIdx)}
-                            >
-                              {isSaving ? "…" : "Speichern"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSaving || isDeleting}
-                              className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs disabled:opacity-50"
-                              onClick={() => pgDeleteRow(rowIdx)}
-                            >
-                              {isDeleting ? "…" : "Löschen"}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    </div>
+                  </div>
 
-                    {/* New row for inserting */}
-                    {pgTableNewRow && (
-                      <tr className="bg-yellow-50">
-                        {pgTableColumns.map((col) => (
-                          <td key={col.name} className="px-1 py-0.5 border">
-                            <input
-                              type="text"
-                              className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px] bg-yellow-50"
-                              value={pgTableNewRow[col.name] ?? ""}
-                              placeholder={col.isPrimaryKey ? `${col.name} (PK)` : col.name}
-                              disabled={pgTableSavingNew}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPgTableNewRow((prev) => ({ ...prev, [col.name]: val }));
-                              }}
-                            />
-                          </td>
-                        ))}
-                        <td className="px-1 py-0.5 border whitespace-nowrap">
-                          <button
-                            type="button"
-                            disabled={pgTableSavingNew}
-                            className="px-2 py-0.5 rounded bg-green-600 hover:bg-green-700 text-white text-xs mr-1 disabled:opacity-50"
-                            onClick={pgInsertNewRow}
+                  {/* Per-URL Overrides */}
+                  <div>
+                    <p className="text-gray-600 text-xs mb-2 font-medium">
+                      Modus pro URL (überschreibt globalen Standard):
+                    </p>
+                    <div className="space-y-2">
+                      {Object.entries(assetProxyDraft.urlOverrides || {}).map(([host, mode]) => (
+                        <div key={host} className="flex items-center gap-2">
+                          <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded flex-1 truncate">
+                            {host}
+                          </span>
+                          <select
+                            value={mode}
+                            disabled={locked}
+                            onChange={(e) => setAssetProxyDraft((d) => ({
+                              ...d,
+                              urlOverrides: { ...d.urlOverrides, [host]: e.target.value },
+                            }))}
+                            className="border rounded px-1 py-0.5 text-xs"
                           >
-                            {pgTableSavingNew ? "…" : "Anlegen"}
-                          </button>
+                            <option value="offline-only">Nur Cache</option>
+                            <option value="online-first">Online-First</option>
+                          </select>
                           <button
                             type="button"
-                            className="px-2 py-0.5 rounded bg-gray-400 hover:bg-gray-500 text-white text-xs"
-                            onClick={() => setPgTableNewRow(null)}
+                            disabled={locked}
+                            className="text-red-500 text-xs hover:underline disabled:opacity-50"
+                            onClick={() => setAssetProxyDraft((d) => {
+                              const next = { ...d.urlOverrides };
+                              delete next[host];
+                              return { ...d, urlOverrides: next };
+                            })}
                           >
                             ✕
                           </button>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                        </div>
+                      ))}
+                      <AddUrlOverride
+                        disabled={locked}
+                        onAdd={(host, mode) => setAssetProxyDraft((d) => ({
+                          ...d,
+                          urlOverrides: { ...d.urlOverrides, [host]: mode },
+                        }))}
+                      />
+                    </div>
+                  </div>
 
-                {!pgTableNewRow && (
+                  {/* Lagekarte URL */}
+                  <div>
+                    <p className="text-gray-600 text-xs mb-1 font-medium">
+                      URL für Button „Lagekarte":
+                    </p>
+                    <input
+                      type="text"
+                      className="border rounded px-2 py-1 w-full text-xs font-mono"
+                      disabled={locked}
+                      value={assetProxyDraft.lagekartUrl || ""}
+                      onChange={(e) => setAssetProxyDraft((d) => ({ ...d, lagekartUrl: e.target.value }))}
+                      placeholder="/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    {assetProxyMsg && <span className="text-green-700 text-xs">{assetProxyMsg}</span>}
+                    {assetProxyErr && <span className="text-red-600 text-xs">{assetProxyErr}</span>}
+                  </div>
+                  <div className="text-xs text-gray-400">
+                    Aktiver Modus: <strong>
+                      {assetProxyConfig.mode === "offline-only" ? "Nur lokaler Cache" : "Online-First"}
+                    </strong>
+                  </div>
+
+                </div>
+              </AdminSection>
+              <AdminSection title={<>PostGIS (Geo-Pipeline)
+                  <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
+                    pgStatus.status === "CONNECTED" ? "bg-green-100 text-green-800" :
+                    pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
+                    "bg-gray-100 text-gray-600"
+                  }`}>{pgStatus.status}</span></>}>
+                <SaveSlot id="pg-config" label="PostGIS-Verbindung" value={pgDraft} setValue={setPgDraft} baseKey={pgConfig} save={savePgConfig} />
+                <SaveSlot id="pg-rows" label={`PostGIS-Tabelle ${pgSelectedTable}`} value={{ edit: pgTableEditMap, neu: pgTableNewRow }}
+                  setValue={(v) => { setPgTableEditMap(v.edit || {}); setPgTableNewRow(v.neu || null); }}
+                  baseKey={pgTableRows} enabled={!!pgSelectedTable} save={pgSaveChangedRows}
+                  dirty={!!pgTableNewRow || pgTableRows.some((row, idx) => pgTableColumns.some((c) => String(pgTableEditMap[idx]?.[c.name] ?? "") !== String(row?.[c.name] ?? "")))} />
+                <div className="mt-3 space-y-4 text-sm">
+                  {pgMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1">{pgMsg}</div>}
+                  {pgErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1">{pgErr}</div>}
+
+                  {/* Connection Settings */}
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Verbindung</legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <label className="block"><span className="text-xs text-gray-500">Host</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.host || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, host: e.target.value }))} disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Port</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.port || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, port: e.target.value }))} disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Database</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.database || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, database: e.target.value }))} disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Schema</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.schema || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, schema: e.target.value }))} disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">User</span>
+                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.user || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, user: e.target.value }))} disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Password {pgConfig.passwordSet && !pgDraft.password ? "(gesetzt)" : ""}</span>
+                        <input type="password" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.password || ""} placeholder={pgConfig.passwordSet ? "********" : ""}
+                          onChange={e => setPgDraft(p => ({ ...p, password: e.target.value }))} disabled={locked || savingPg} autoComplete="off" />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">SSL Mode</span>
+                        <select className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.sslMode || "disabled"}
+                          onChange={e => setPgDraft(p => ({ ...p, sslMode: e.target.value }))} disabled={locked || savingPg}>
+                          <option value="disabled">disabled</option>
+                          <option value="require">require (unsicher, self-signed)</option>
+                          <option value="verify-full">verify-full</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                      <label className="block"><span className="text-xs text-gray-500">Statement Timeout (ms)</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.statementTimeoutMs || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, statementTimeoutMs: e.target.value }))} disabled={locked || savingPg} min="100" max="60000" />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Max Rows</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.maxRows || ""}
+                          onChange={e => setPgDraft(p => ({ ...p, maxRows: e.target.value }))} disabled={locked || savingPg} min="1" max="10000" />
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {/* Logging Toggles */}
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Logging</legend>
+                    <div className="flex flex-wrap gap-4">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input type="checkbox" checked={!!pgDraft.logSql}
+                          onChange={e => setPgDraft(p => ({ ...p, logSql: e.target.checked }))} disabled={locked || savingPg} />
+                        <span>SQL loggen</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input type="checkbox" checked={!!pgDraft.logResponse}
+                          onChange={e => setPgDraft(p => ({ ...p, logResponse: e.target.checked }))} disabled={locked || savingPg} />
+                        <span>Response loggen</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input type="checkbox" checked={pgDraft.logErrors !== false}
+                          onChange={e => setPgDraft(p => ({ ...p, logErrors: e.target.checked }))} disabled={locked || savingPg} />
+                        <span>Auch Fehler loggen</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input type="checkbox" checked={pgDraft.persistLogs !== false}
+                          onChange={e => setPgDraft(p => ({ ...p, persistLogs: e.target.checked }))} disabled={locked || savingPg} />
+                        <span>Persistente Logs speichern</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input type="checkbox" checked={pgDraft.maskSensitive !== false}
+                          onChange={e => setPgDraft(p => ({ ...p, maskSensitive: e.target.checked }))} disabled={locked || savingPg} />
+                        <span>Maskierung sensibler Daten</span>
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {/* Availability TTL Config */}
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Availability (TTL / Retry)</legend>
+                    <p className="text-xs text-gray-500">
+                      Steuerung des Healthcheck-Cachings. Nach einem DB-Ausfall wird nach failTtlMs automatisch erneut gepr&uuml;ft.
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block"><span className="text-xs text-gray-500">OK TTL (ms)</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="3600000"
+                          value={pgDraft.availability?.okTtlMs ?? 300000}
+                          onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, okTtlMs: Number(e.target.value) || 300000 } }))}
+                          disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Fail TTL (ms)</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="300000"
+                          value={pgDraft.availability?.failTtlMs ?? 15000}
+                          onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, failTtlMs: Number(e.target.value) || 15000 } }))}
+                          disabled={locked || savingPg} />
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-500">Query Timeout (ms)</span>
+                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="500" max="30000"
+                          value={pgDraft.availability?.queryTimeoutMs ?? 2000}
+                          onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, queryTimeoutMs: Number(e.target.value) || 2000 } }))}
+                          disabled={locked || savingPg} />
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={locked || testingPg}
+                      className="px-3 py-1.5 rounded-md bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60"
+                      onClick={async () => {
+                        setTestingPg(true); setPgErr(""); setPgMsg("");
+                        try {
+                          const res = await fetch("/api/admin/postgis/test", {
+                            method: "POST", credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                          });
+                          const data = await res.json();
+                          setPgStatus({
+                            status: data.ok ? "CONNECTED" : "FAILED",
+                            durationMs: data.durationMs,
+                            serverVersion: data.serverVersion,
+                            testedAt: data.testedAt,
+                            error: data.error,
+                          });
+                          if (data.ok) {
+                            setPgMsg(`Verbunden (${data.durationMs}ms)${data.serverVersion ? " – PostgreSQL " + data.serverVersion : ""}`);
+                            setTimeout(() => setPgMsg(""), 6000);
+                          } else {
+                            setPgErr(data.error || "Verbindung fehlgeschlagen");
+                          }
+                        } catch (ex) {
+                          setPgStatus({ status: "FAILED", error: ex.message });
+                          setPgErr(ex.message);
+                        } finally { setTestingPg(false); }
+                      }}>{testingPg ? "Teste…" : "Verbindung testen"}</button>
+                    <button type="button" disabled={locked}
+                      className="px-3 py-1.5 rounded-md bg-yellow-600 hover:bg-yellow-700 text-white text-sm disabled:opacity-60"
+                      onClick={async () => {
+                        setPgErr(""); setPgMsg("");
+                        try {
+                          const res = await fetch("/api/admin/postgis/healthcheck", {
+                            method: "POST", credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                          });
+                          const data = await res.json();
+                          if (data.ok) {
+                            setPgMsg(`Healthcheck OK (${data.durationMs}ms)`);
+                            setPgStatus({ status: "CONNECTED", durationMs: data.durationMs, testedAt: data.checkedAt });
+                          } else {
+                            setPgErr(`Healthcheck fehlgeschlagen: ${data.error || "unbekannt"}`);
+                            setPgStatus({ status: "FAILED", error: data.error, testedAt: data.checkedAt });
+                          }
+                          setTimeout(() => setPgMsg(""), 6000);
+                        } catch (ex) { setPgErr(ex.message); }
+                      }}>Healthcheck jetzt</button>
+                    <button type="button" disabled={locked}
+                      className="px-3 py-1.5 rounded-md bg-gray-500 hover:bg-gray-600 text-white text-sm disabled:opacity-60"
+                      onClick={async () => {
+                        setPgErr(""); setPgMsg("");
+                        try {
+                          const res = await fetch("/api/admin/postgis/availability-reset", {
+                            method: "POST", credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                          });
+                          const data = await res.json();
+                          if (data.ok) {
+                            setPgMsg("Availability Cache zurückgesetzt.");
+                          } else {
+                            setPgErr(data.error || "Reset fehlgeschlagen");
+                          }
+                          setTimeout(() => setPgMsg(""), 4000);
+                        } catch (ex) { setPgErr(ex.message); }
+                      }}>Availability Cache reset</button>
+                  </div>
+
+                  {/* Status Details */}
+                  {pgStatus.status !== "UNKNOWN" && (
+                    <div className={`rounded p-2 text-xs ${pgStatus.status === "CONNECTED" ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"}`}>
+                      <div className="flex flex-wrap gap-3">
+                        <span>Status: <strong>{pgStatus.status}</strong></span>
+                        {pgStatus.durationMs != null && <span>Latenz: {pgStatus.durationMs}ms</span>}
+                        {pgStatus.serverVersion && <span>Version: {pgStatus.serverVersion}</span>}
+                        {pgStatus.testedAt && <span>Zeitpunkt: {new Date(pgStatus.testedAt).toLocaleString("de-DE")}</span>}
+                      </div>
+                      {pgStatus.error && <div className="mt-1 text-red-700">{pgStatus.error}</div>}
+                    </div>
+                  )}
+
+                  {/* Test-SQL */}
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Test-SQL ausfuehren (nur SELECT)</legend>
+                    <textarea className="w-full border rounded px-2 py-1 text-sm font-mono" rows={3} value={pgSql}
+                      onChange={e => setPgSql(e.target.value)} disabled={locked || runningPgQuery}
+                      placeholder="SELECT * FROM spatial_ref_sys LIMIT 5" />
+                    <button type="button" disabled={locked || runningPgQuery || !pgSql.trim()}
+                      className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm disabled:opacity-60"
+                      onClick={async () => {
+                        setRunningPgQuery(true); setPgQueryResult(null); setPgErr("");
+                        try {
+                          const res = await fetch("/api/admin/postgis/query", {
+                            method: "POST", credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ sql: pgSql }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok || !data.ok) throw new Error(data.error || "Query fehlgeschlagen");
+                          setPgQueryResult(data);
+                        } catch (ex) { setPgErr(ex.message); } finally { setRunningPgQuery(false); }
+                      }}>{runningPgQuery ? "Laeuft…" : "Run"}</button>
+                    {pgQueryResult && (
+                      <div className="mt-2">
+                        <div className="text-xs text-gray-500 mb-1">
+                          {pgQueryResult.rowCount} Zeile(n) in {pgQueryResult.durationMs}ms
+                        </div>
+                        <div className="overflow-auto max-h-80 border rounded">
+                          <table className="min-w-full text-xs font-mono">
+                            <thead className="bg-gray-100 sticky top-0">
+                              <tr>
+                                {(pgQueryResult.columns || []).map((col, i) => (
+                                  <th key={i} className="px-2 py-1 text-left border-b font-semibold">{col}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(pgQueryResult.rows || []).map((row, ri) => (
+                                <tr key={ri} className={ri % 2 ? "bg-gray-50" : ""}>
+                                  {(pgQueryResult.columns || []).map((col, ci) => (
+                                    <td key={ci} className="px-2 py-0.5 border-b whitespace-nowrap max-w-xs truncate">
+                                      {row[col] == null ? <span className="text-gray-400 italic">NULL</span> : String(row[col])}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </fieldset>
+
+                  {/* Logs */}
+                  <fieldset className="border rounded p-3 space-y-2">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Letzte Logs</legend>
+                    <div className="flex items-center gap-3">
+                      <button type="button"
+                        className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
+                        onClick={async () => {
+                          setPgLogsOpen(true);
+                          try {
+                            const res = await fetch("/api/admin/postgis/logs?limit=200", { credentials: "include", cache: "no-store" });
+                            const data = await res.json();
+                            if (data.ok) setPgLogs(data.logs || []);
+                          } catch {}
+                        }}>Logs laden</button>
+                      <label className="inline-flex items-center gap-1 text-xs">
+                        <input type="checkbox" checked={pgLogsLive}
+                          onChange={e => setPgLogsLive(e.target.checked)} />
+                        Live-Refresh (3s)
+                      </label>
+                      {pgLogs.length > 0 && (
+                        <button type="button" className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
+                          onClick={() => {
+                            const text = pgLogs.map(l => JSON.stringify(l)).join("\n");
+                            navigator.clipboard.writeText(text).catch(() => {});
+                          }}>Copy All</button>
+                      )}
+                    </div>
+                    {pgLogsOpen && (
+                      <div className="overflow-auto max-h-64 border rounded bg-gray-50 p-2 font-mono text-xs space-y-1">
+                        {pgLogs.length === 0 && <div className="text-gray-400">Keine Logs vorhanden.</div>}
+                        {pgLogs.slice().reverse().map((entry, i) => (
+                          <div key={i} className={`p-1.5 rounded ${entry.success ? "bg-white" : "bg-red-50"} border border-gray-200 flex flex-col gap-0.5`}>
+                            <div className="flex flex-wrap gap-2 items-center">
+                              <span className={`font-semibold ${entry.success ? "text-green-700" : "text-red-700"}`}>{entry.success ? "OK" : "ERR"}</span>
+                              <span className="text-gray-400">{entry.timestamp}</span>
+                              <span className="text-gray-500">[{entry.action || entry.kind || "?"}]</span>
+                              {entry.durationMs != null && <span>{entry.durationMs}ms</span>}
+                              {entry.rowCount != null && <span>{entry.rowCount} rows</span>}
+                              <span className="text-gray-400">{entry.user || entry.source || ""}</span>
+                              <button type="button" className="ml-auto text-gray-400 hover:text-gray-700 text-xs"
+                                onClick={() => navigator.clipboard.writeText(JSON.stringify(entry, null, 2)).catch(() => {})}>Copy</button>
+                            </div>
+                            {entry.sql && <div className="text-gray-600 truncate">SQL: {entry.sql}</div>}
+                            {entry.params && Array.isArray(entry.params) && entry.params.length > 0 && (
+                              <details className="text-gray-500">
+                                <summary className="cursor-pointer text-xs hover:text-gray-700">Params ({entry.params.length})</summary>
+                                <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-32 whitespace-pre-wrap break-all">{JSON.stringify(entry.params, null, 2)}</pre>
+                              </details>
+                            )}
+                            {entry.error && <div className="text-red-600 truncate">Fehler: {entry.error}</div>}
+                            {(entry.responsePreview || entry.sampleRows) && (
+                              <details className="text-gray-500">
+                                <summary className="cursor-pointer text-xs hover:text-gray-700">Response{entry.truncated ? " (gekuerzt)" : ""}</summary>
+                                <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-40 whitespace-pre-wrap break-all">{JSON.stringify(entry.responsePreview || entry.sampleRows, null, 2)}</pre>
+                              </details>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </fieldset>
+
+                  {/* Tabellen-Verwaltung (CRUD) */}
+                  <fieldset className="border rounded p-3 space-y-3">
+                    <legend className="text-xs font-semibold text-gray-500 px-1">Tabellen-Verwaltung (CRUD)</legend>
+
+                    {/* Table selector */}
+                    <div className="flex flex-wrap gap-2 items-center">
+                      <select
+                        className="border rounded px-2 py-1 text-sm"
+                        value={pgSelectedTable}
+                        onChange={async (e) => {
+                          const t = e.target.value;
+                          setPgSelectedTable(t);
+                          if (t) await pgLoadTableData(t);
+                          else { setPgTableRows([]); setPgTableColumns([]); setPgTableEditMap({}); setPgTableNewRow(null); }
+                        }}
+                      >
+                        <option value="">-- Tabelle wählen --</option>
+                        {pgTableList.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
+                        onClick={pgLoadTablesForCrud}
+                      >
+                        Tabellen laden
+                      </button>
+                      {pgSelectedTable && (
+                        <button
+                          type="button"
+                          className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
+                          onClick={() => pgLoadTableData(pgSelectedTable)}
+                        >
+                          Neu laden
+                        </button>
+                      )}
+                    </div>
+
+                    {pgTableErr && <div className="text-red-700 bg-red-50 border border-red-200 rounded px-3 py-1 text-xs">{pgTableErr}</div>}
+                    {pgTableMsg && <div className="text-green-700 bg-green-50 border border-green-200 rounded px-3 py-1 text-xs">{pgTableMsg}</div>}
+                    {pgTableLoading && <div className="text-gray-500 text-xs">Lade Tabellendaten…</div>}
+
+                    {pgSelectedTable && !pgTableLoading && pgTableColumns.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-gray-100">
+                              {pgTableColumns.map((col) => (
+                                <th key={col.name} className="px-2 py-1 text-left border font-semibold whitespace-nowrap text-gray-700">
+                                  {col.name}
+                                  {col.isPrimaryKey && (
+                                    <span className="ml-1 text-yellow-600 text-xs" title="Primary Key">PK</span>
+                                  )}
+                                  <span className="ml-1 text-gray-400 font-normal text-xs">{col.udtName || col.dataType}</span>
+                                </th>
+                              ))}
+                              <th className="px-2 py-1 border bg-gray-100 whitespace-nowrap">Aktionen</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pgTableRows.map((row, rowIdx) => {
+                              const draft = pgTableEditMap[rowIdx] || {};
+                              const isSaving = pgTableSavingIdx === rowIdx;
+                              const isDeleting = pgTableDeletingIdx === rowIdx;
+                              return (
+                                <tr key={rowIdx} className={rowIdx % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                                  {pgTableColumns.map((col) => (
+                                    <td key={col.name} className="px-1 py-0.5 border">
+                                      <input
+                                        type="text"
+                                        className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px]"
+                                        value={draft[col.name] != null ? String(draft[col.name]) : ""}
+                                        disabled={isSaving || isDeleting}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setPgTableEditMap((prev) => ({
+                                            ...prev,
+                                            [rowIdx]: { ...prev[rowIdx], [col.name]: val },
+                                          }));
+                                        }}
+                                      />
+                                    </td>
+                                  ))}
+                                  <td className="px-1 py-0.5 border whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      disabled={isSaving || isDeleting}
+                                      className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs disabled:opacity-50"
+                                      onClick={() => pgDeleteRow(rowIdx)}
+                                    >
+                                      {isDeleting ? "…" : "Löschen"}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+
+                            {/* New row for inserting */}
+                            {pgTableNewRow && (
+                              <tr className="bg-yellow-50">
+                                {pgTableColumns.map((col) => (
+                                  <td key={col.name} className="px-1 py-0.5 border">
+                                    <input
+                                      type="text"
+                                      className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px] bg-yellow-50"
+                                      value={pgTableNewRow[col.name] ?? ""}
+                                      placeholder={col.isPrimaryKey ? `${col.name} (PK)` : col.name}
+                                      disabled={pgTableSavingNew}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setPgTableNewRow((prev) => ({ ...prev, [col.name]: val }));
+                                      }}
+                                    />
+                                  </td>
+                                ))}
+                                <td className="px-1 py-0.5 border whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    className="px-2 py-0.5 rounded bg-gray-400 hover:bg-gray-500 text-white text-xs"
+                                    onClick={() => setPgTableNewRow(null)}
+                                  >
+                                    ✕
+                                  </button>
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+
+                        {!pgTableNewRow && (
+                          <button
+                            type="button"
+                            className="mt-2 px-3 py-1 rounded bg-green-50 hover:bg-green-100 text-green-800 text-xs border border-green-300"
+                            onClick={() => {
+                              const newRow = {};
+                              pgTableColumns.forEach((col) => { newRow[col.name] = ""; });
+                              setPgTableNewRow(newRow);
+                            }}
+                          >
+                            + Neuen Eintrag anlegen
+                          </button>
+                        )}
+                        <div className="text-xs text-gray-400 mt-1">{pgTableRows.length} Zeile(n)</div>
+                      </div>
+                    )}
+                  </fieldset>
+                </div>
+              </AdminSection>
+              <AdminSection title="DJI Live (extern)">
+                <div className="mt-3 space-y-3">
+                  <p className="text-sm text-gray-500">
+                    Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
+                    EINFO hostet keine DJI-Logik und verwaltet keine DJI-Secrets.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
+                      onClick={() => {
+                        setShowDjiIframe((v) => {
+                          if (!v) setDjiIframeLoading(true);
+                          return !v;
+                        });
+                      }}
+                    >
+                      {showDjiIframe ? "DJI Viewer ausblenden" : "DJI Viewer anzeigen (eingebettet)"}
+                    </button>
+                    <button
+                      type="button"
+                      className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
+                      onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
+                    >
+                      DJI Viewer im neuen Tab öffnen
+                    </button>
+                    <button
+                      type="button"
+                      className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
+                      onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
+                    >
+                      DJI Viewer öffnen
+                    </button>
+                  </div>
+                  {showDjiIframe && (
+                    <div className="relative border rounded overflow-hidden">
+                      {djiIframeLoading && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-80 z-10 text-sm text-gray-500">
+                          Lade DJI Viewer…
+                        </div>
+                      )}
+                      <iframe
+                        src={DJI_VIEWER_PATH}
+                        title="DJI Viewer"
+                        width="100%"
+                        height={djiIframeHeight}
+                        style={{ border: 0, display: "block" }}
+                        onLoad={() => setDjiIframeLoading(false)}
+                        onError={() => setDjiIframeLoading(false)}
+                      />
+                      <p className="text-xs text-gray-400 p-1">
+                        Falls leer: DJI Live Stack nicht erreichbar oder Reverse Proxy fehlt.{" "}
+                        <button
+                          type="button"
+                          className="underline text-blue-600"
+                          onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
+                        >
+                          Im neuen Tab öffnen
+                        </button>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "darstellung" && (
+            <>
+              <AdminSection title="UI Theme (Farben & Wasserzeichen)">
+                <SaveSlot id="theme" label="UI Theme" value={themeDraft ?? undefined} enabled={!!themeDraft} baseKey={themeDraft ? "geladen" : "laden"}
+                  setValue={(v) => { setThemeDraft(v); applyUiTheme(v); }} save={saveTheme} />
+                <div className="mt-3 space-y-4">
+                  {themeMsg && <div className="text-sm text-green-700 bg-green-50 px-3 py-1.5 rounded">{themeMsg}</div>}
+                  {themeDraft && (
+                    <>
+                      {/* Farben */}
+                      <fieldset className="border rounded p-3 space-y-2">
+                        <legend className="font-medium text-sm px-1">Farben</legend>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                          {Object.entries(themeDraft.colors || {}).map(([key, val]) => (
+                            <label key={key} className="flex flex-col gap-1 text-xs">
+                              <span className="font-medium text-slate-600">{key.replace(/_/g, " ")}</span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="color"
+                                  value={val.startsWith("#") ? val : "#000000"}
+                                  disabled={locked}
+                                  onChange={(e) => setThemeDraft((prev) => ({ ...prev, colors: { ...prev.colors, [key]: e.target.value } }))}
+                                  className="w-8 h-8 rounded cursor-pointer border"
+                                />
+                                <input
+                                  type="text"
+                                  value={val}
+                                  disabled={locked}
+                                  onChange={(e) => setThemeDraft((prev) => ({ ...prev, colors: { ...prev.colors, [key]: e.target.value } }))}
+                                  className="flex-1 text-xs border rounded px-2 py-1"
+                                />
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+
+                      {/* Wasserzeichen */}
+                      <fieldset className="border rounded p-3 space-y-3">
+                        <legend className="font-medium text-sm px-1">Wasserzeichen</legend>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Bild-Pfad</span>
+                            <input
+                              type="text"
+                              value={themeDraft.watermark?.image || ""}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, image: e.target.value } }))}
+                              className="border rounded px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Deckkraft (0–1): {themeDraft.watermark?.opacity ?? 0.18}</span>
+                            <input
+                              type="range"
+                              min="0" max="1" step="0.01"
+                              value={themeDraft.watermark?.opacity ?? 0.18}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, opacity: parseFloat(e.target.value) } }))}
+                              className="w-full"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Groesse (vw)</span>
+                            <input
+                              type="number" min="10" max="200"
+                              value={themeDraft.watermark?.sizeVw ?? 90}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, sizeVw: Number(e.target.value) } }))}
+                              className="border rounded px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Max. Groesse (px)</span>
+                            <input
+                              type="number" min="100" max="2000"
+                              value={themeDraft.watermark?.maxPx ?? 900}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, maxPx: Number(e.target.value) } }))}
+                              className="border rounded px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Position X (0–100%)</span>
+                            <input
+                              type="number" min="0" max="100"
+                              value={themeDraft.watermark?.posX ?? 50}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, posX: Number(e.target.value) } }))}
+                              className="border rounded px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-slate-600">Position Y (0–100%)</span>
+                            <input
+                              type="number" min="0" max="100"
+                              value={themeDraft.watermark?.posY ?? 50}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, posY: Number(e.target.value) } }))}
+                              className="border rounded px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <label className="flex items-center gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={themeDraft.watermark?.grayscale ?? true}
+                              disabled={locked}
+                              onChange={(e) => setThemeDraft((prev) => ({ ...prev, watermark: { ...prev.watermark, grayscale: e.target.checked } }))}
+                            />
+                            <span className="font-medium text-slate-600">Graustufen</span>
+                          </label>
+                        </div>
+                      </fieldset>
+
+                      {/* Buttons */}
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={locked || savingTheme}
+                          className="px-3 py-1.5 rounded-md bg-gray-200 hover:bg-gray-300 text-sm disabled:opacity-60"
+                          onClick={() => { setThemeDraft(JSON.parse(JSON.stringify(DEFAULT_THEME))); setThemeMsg("Standardwerte eingesetzt – mit „Speichern“ übernehmen."); }}
+                        >
+                          Auf Standard setzen
+                        </button>
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className="px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 text-sm disabled:opacity-60"
+                          onClick={() => { applyUiTheme(themeDraft); setThemeMsg("Vorschau angewendet (nicht gespeichert)."); setTimeout(() => setThemeMsg(""), 3000); }}
+                        >
+                          Vorschau
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {!themeDraft && !loading && <div className="text-sm text-gray-500">Theme konnte nicht geladen werden.</div>}
+                </div>
+              </AdminSection>
+            </>
+          )}
+
+          {area === "wartung" && (
+            <>
+              <BackupPanel locked={locked} />
+              <AdminSection title="Wartung (Admin)">
+                <div className="mt-3 grid gap-2 max-w-xl">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      disabled={locked || loading}
+                      onClick={async () => {
+                        const confirmed = window.confirm(
+                          "Initialsetup ausführen?\n\n" +
+                          "Alle Dateien in data/ werden durch den Stand aus data/initial/ ersetzt.\n" +
+                          "Das betrifft board.json, protocol.json, vehicles.json und alle weiteren JSON-Dateien.\n\n" +
+                          "Aktuelle Einsatzdaten gehen verloren. Fortfahren?"
+                        );
+                        if (!confirmed) return;
+
+                        setErr(""); setMsg(""); setLoading(true);
+                        try {
+                          const r = await post("/admin/initialsetup");
+                          if (r?.ok) {
+                            setMsg(r.message || "Initialsetup erfolgreich.");
+                          } else {
+                            setMsg("Initialsetup ausgeführt.");
+                          }
+                        } catch (ex) {
+                          setErr(ex.message || "Initialsetup fehlgeschlagen");
+                        } finally {
+                          setLoading(false);
+                        }
+                      }}
+                      title='Kopiert *.csv & *.json aus "data/initial" nach "data" (überschreibt).'
+                    >
+                      Initialsetup
+                    </button>
+
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      disabled={locked || loading}
+                      onClick={async () => {
+                        setErr(""); setMsg(""); setLoading(true);
+                        try {
+                          const r = await post("/admin/archive");
+                          const fn = r?.file || r?.filename || "archive.zip";
+                          setMsg(`Archiv erstellt: ${fn}`);
+
+                          // ⬇️ Automatischer Download
+                          const url = `/api/user/admin/archive/download/${encodeURIComponent(fn)}`;
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = fn;   // Hinweis für Browser
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                        } catch (ex) {
+                          setErr(ex.message || "Archiv-Erstellung fehlgeschlagen");
+                        } finally {
+                          setLoading(false);
+                        }
+                      }}
+                      title='Packt *.csv & *.json aus "data" in eine ZIP unter "data/archive" (mit Zeitstempel) und lädt es herunter.'
+                    >
+                      Archive
+                    </button>
+
+                    <button
+                      type="button"
+                      className="border rounded px-3 py-1"
+                      disabled={locked || loading}
+                      onClick={async () => {
+                        setErr(""); setMsg(""); setLoading(true);
+                        try {
+                          const res = await fetch("/api/user/admin/logs/download", { credentials: "include" });
+                          if (!res.ok) {
+                            const text = await res.text();
+                            let message = "Log-Download fehlgeschlagen";
+                            try {
+                              const data = JSON.parse(text);
+                              message = data?.error || message;
+                            } catch {
+                              if (text) message = text;
+                            }
+                            throw new Error(message);
+                          }
+                          const blob = await res.blob();
+                          const filename = getDownloadFilename(res.headers.get("Content-Disposition"), "logs.zip");
+                          const url = window.URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = filename;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          window.URL.revokeObjectURL(url);
+                          setMsg("Logfiles heruntergeladen.");
+                        } catch (ex) {
+                          setErr(ex.message || "Log-Download fehlgeschlagen");
+                        } finally {
+                          setLoading(false);
+                        }
+                      }}
+                      title="Lädt alle Logfiles als ZIP herunter."
+                    >
+                      Logfiles herunterladen
+                    </button>
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    Hinweis: Nur <b>Admin</b>. Initialsetup überschreibt bestehende Dateien im Datenverzeichnis.
+                  </div>
+                </div>
+              </AdminSection>
+              <AdminSection title="Einsatzboard zurücksetzen">
+                <div className="flex flex-wrap items-center gap-3 text-sm">
                   <button
                     type="button"
-                    className="mt-2 px-3 py-1 rounded bg-green-50 hover:bg-green-100 text-green-800 text-xs border border-green-300"
-                    onClick={() => {
-                      const newRow = {};
-                      pgTableColumns.forEach((col) => { newRow[col.name] = ""; });
-                      setPgTableNewRow(newRow);
-                    }}
+                    onClick={onResetBoard}
+                    className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-800 text-white disabled:opacity-60"
+                    disabled={resettingBoard || locked}
                   >
-                    + Neuen Eintrag anlegen
+                    {resettingBoard ? "Reset läuft…" : "Board zurücksetzen"}
                   </button>
-                )}
-                <div className="text-xs text-gray-400 mt-1">{pgTableRows.length} Zeile(n)</div>
-              </div>
-            )}
-          </fieldset>
-        </div>
-      </details>
-
-      {/* 13) KI-Modell-Verwaltung */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">KI-Modell-Verwaltung</summary>
-        <div className="mt-3">
-          <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
-        </div>
-      </details>
-
-      {/* 14) DJI Live */}
-      <details className="border rounded p-3" open>
-        <summary className="cursor-pointer font-medium">DJI Live (extern)</summary>
-        <div className="mt-3 space-y-3">
-          <p className="text-sm text-gray-500">
-            Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
-            EINFO hostet keine DJI-Logik und verwaltet keine DJI-Secrets.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
-              onClick={() => {
-                setShowDjiIframe((v) => {
-                  if (!v) setDjiIframeLoading(true);
-                  return !v;
-                });
-              }}
-            >
-              {showDjiIframe ? "DJI Viewer ausblenden" : "DJI Viewer anzeigen (eingebettet)"}
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
-              onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
-            >
-              DJI Viewer im neuen Tab öffnen
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
-              onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
-            >
-              DJI Viewer öffnen
-            </button>
-          </div>
-          {showDjiIframe && (
-            <div className="relative border rounded overflow-hidden">
-              {djiIframeLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-80 z-10 text-sm text-gray-500">
-                  Lade DJI Viewer…
+                  <span className="text-xs text-gray-500">Setzt das Einsatzboard zurück (mit Rückfrage). Sofortige Aktion – nicht über „Speichern“.</span>
                 </div>
-              )}
-              <iframe
-                src={DJI_VIEWER_PATH}
-                title="DJI Viewer"
-                width="100%"
-                height={djiIframeHeight}
-                style={{ border: 0, display: "block" }}
-                onLoad={() => setDjiIframeLoading(false)}
-                onError={() => setDjiIframeLoading(false)}
-              />
-              <p className="text-xs text-gray-400 p-1">
-                Falls leer: DJI Live Stack nicht erreichbar oder Reverse Proxy fehlt.{" "}
-                <button
-                  type="button"
-                  className="underline text-blue-600"
-                  onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
-                >
-                  Im neuen Tab öffnen
-                </button>
-              </p>
-            </div>
+              </AdminSection>
+            </>
           )}
-        </div>
-      </details>
 
-      {loading && <div className="text-sm text-gray-500">Lade…</div>}
-    </div>
+              {/* Genau ein Speichern + Abbrechen je Bereich */}
+              <AdminSaveBar locked={locked} />
+            </div>
+          </main>
+        </div>
+      </div>
+    </AdminSaveProvider>
   );
 }

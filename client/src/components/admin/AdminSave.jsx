@@ -1,0 +1,197 @@
+// client/src/components/admin/AdminSave.jsx
+//
+// Adminpanel: EIN "Speichern" + "Abbrechen" je Bereich.
+//
+// Jeder Abschnitt eines Bereichs meldet sich mit useAdminSave() (oder <SaveSlot/>) an:
+//   value/setValue  – aktueller Entwurf (z. B. Formularwerte)
+//   baseKey         – ändert sich, wenn der Stand vom Server neu geladen wurde (dann gilt der Entwurf als unverändert)
+//   save()          – speichert den Abschnitt; Fehler werfen (oder über errorProbe melden)
+//   dirty/reset     – optional eigene Logik (z. B. Benutzer in Bearbeitung)
+// Der Speichern-Knopf unten speichert alle geänderten Abschnitte des Bereichs nacheinander,
+// "Abbrechen" setzt sie auf den zuletzt gespeicherten Stand zurück.
+// Es sind immer nur die Abschnitte des offenen Bereichs angemeldet (die anderen sind nicht eingehängt).
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+const Ctx = createContext(null);
+
+/** JSON mit sortierten Schlüsseln – gleiche Inhalte = gleicher Text, unabhängig von der Reihenfolge */
+export function stableJson(v) {
+  return JSON.stringify(v, (_k, val) => {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      return Object.keys(val).sort().reduce((o, k) => { o[k] = val[k]; return o; }, {});
+    }
+    return val;
+  });
+}
+
+const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+export function AdminSaveProvider({ children, errorProbe }) {
+  const entries = useRef(new Map());   // id -> optsRef (aktuelle Optionen des Abschnitts)
+  const baselines = useRef(new Map()); // id -> { baseKey, json }  (bleibt beim Bereichswechsel erhalten)
+  const [dirtyMap, setDirtyMap] = useState({}); // id -> label (nur geänderte)
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null); // { ok, text }
+
+  const getBaseline = useCallback((id, baseKey, json) => {
+    const b = baselines.current.get(id);
+    if (!b || b.baseKey !== baseKey) {
+      baselines.current.set(id, { baseKey, json });
+      return json;
+    }
+    return b.json;
+  }, []);
+
+  const register = useCallback((id, optsRef) => { entries.current.set(id, optsRef); }, []);
+  const unregister = useCallback((id) => {
+    entries.current.delete(id);
+    setDirtyMap((m) => { if (!(id in m)) return m; const n = { ...m }; delete n[id]; return n; });
+  }, []);
+  const setDirty = useCallback((id, dirty, label) => {
+    setDirtyMap((m) => {
+      if (dirty) return m[id] === (label || id) ? m : { ...m, [id]: label || id };
+      if (!(id in m)) return m;
+      const n = { ...m }; delete n[id]; return n;
+    });
+    if (dirty) setResult((r) => (r && !r.ok ? r : null));
+  }, []);
+
+  const markClean = useCallback((id) => {
+    const o = entries.current.get(id)?.current;
+    if (!o) { baselines.current.delete(id); return; }
+    const prev = baselines.current.get(id);
+    baselines.current.set(id, { baseKey: prev ? prev.baseKey : o.baseKey, json: o.value === undefined ? undefined : stableJson(o.value) });
+  }, []);
+
+  const dirtyIds = Object.keys(dirtyMap);
+
+  const saveAll = useCallback(async () => {
+    const ids = Object.keys(dirtyMap);
+    if (!ids.length) return;
+    setBusy(true); setResult(null);
+    const failed = [];
+    for (const id of ids) {
+      const o = entries.current.get(id)?.current;
+      if (!o?.save) continue;
+      errorProbe?.reset?.();
+      try {
+        await o.save();
+        await tick();                         // State-Änderungen aus save() abwarten
+        const probeErr = errorProbe?.get?.();
+        if (probeErr) throw new Error(probeErr);
+        markClean(id);
+      } catch (e) {
+        failed.push(`${o.label || id}: ${e?.message || e}`);
+      }
+    }
+    await tick();
+    setVersion((v) => v + 1);                 // Abschnitte neu bewerten (dirty)
+    setBusy(false);
+    setResult(failed.length
+      ? { ok: false, text: `Nicht gespeichert – ${failed.join(" · ")}` }
+      : { ok: true, text: `Gespeichert (${ids.length} ${ids.length === 1 ? "Abschnitt" : "Abschnitte"}).` });
+  }, [dirtyMap, errorProbe, markClean]);
+
+  const resetAll = useCallback(() => {
+    for (const id of Object.keys(dirtyMap)) {
+      const o = entries.current.get(id)?.current;
+      if (!o) continue;
+      if (o.reset) { o.reset(); continue; }
+      const b = baselines.current.get(id);
+      if (b && b.json !== undefined && o.setValue) o.setValue(JSON.parse(b.json));
+    }
+    setResult(null);
+    setVersion((v) => v + 1);
+  }, [dirtyMap]);
+
+  const clearResult = useCallback(() => setResult(null), []);
+
+  const value = useMemo(() => ({
+    register, unregister, setDirty, getBaseline, saveAll, resetAll, clearResult,
+    dirtyIds, dirtyLabels: dirtyIds.map((id) => dirtyMap[id]), busy, result, version,
+  }), [register, unregister, setDirty, getBaseline, saveAll, resetAll, clearResult, dirtyMap, busy, result, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Browser schließen/neu laden mit ungespeicherten Änderungen: nachfragen
+  useEffect(() => {
+    if (!dirtyIds.length) return undefined;
+    const h = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirtyIds.length]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAdminSaveState() {
+  return useContext(Ctx);
+}
+
+/** Abschnitt beim Speichern/Abbrechen des Bereichs anmelden */
+export function useAdminSave(id, opts) {
+  const ctx = useContext(Ctx);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const enabled = opts.enabled !== false;
+  const json = opts.value === undefined ? undefined : stableJson(opts.value);
+  const base = ctx && enabled ? ctx.getBaseline(id, opts.baseKey, json) : json;
+  const dirty = enabled && (opts.dirty !== undefined ? !!opts.dirty : json !== base);
+
+  useEffect(() => {
+    if (!ctx || !enabled) return undefined;
+    ctx.register(id, optsRef);
+    return () => ctx.unregister(id);
+  }, [id, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ctx && enabled) ctx.setDirty(id, dirty, opts.label);
+  }, [dirty, opts.label, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { dirty, inArea: !!ctx };
+}
+
+/** Variante als Komponente (für Abschnitte, deren Zustand im Elternteil liegt) */
+export function SaveSlot({ id, ...opts }) {
+  useAdminSave(id, opts);
+  return null;
+}
+
+/** Fußleiste des Bereichs: genau ein Speichern + Abbrechen */
+export function AdminSaveBar({ locked = false }) {
+  const ctx = useContext(Ctx);
+  if (!ctx) return null;
+  const { dirtyIds, dirtyLabels, busy, result, saveAll, resetAll } = ctx;
+  const has = dirtyIds.length > 0;
+  return (
+    <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white/95 px-4 py-2 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] backdrop-blur">
+      <div className="min-w-0 flex-1 text-sm">
+        {busy ? <span className="text-gray-600">Speichere …</span>
+          : result && !result.ok ? <span className="text-rose-700">{result.text}</span>
+          : has ? <span className="text-amber-800">Ungespeicherte Änderungen: <b>{dirtyLabels.join(", ")}</b></span>
+          : result ? <span className={result.ok ? "text-emerald-700" : "text-rose-700"}>{result.text}</span>
+          : <span className="text-gray-500">Keine Änderungen</span>}
+      </div>
+      <button type="button" className="rounded-md border bg-white px-4 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
+        disabled={!has || busy} onClick={resetAll}>
+        Abbrechen
+      </button>
+      <button type="button" className="rounded-md px-5 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+        style={{ background: "var(--col-accent, #1e40af)" }}
+        disabled={!has || busy || locked} onClick={saveAll} title={locked ? "Gesperrt (Master-Lock aktiv)" : undefined}>
+        {busy ? "Speichere …" : "Speichern"}
+      </button>
+    </div>
+  );
+}
+
+/** Abschnitt (Karte) innerhalb eines Bereichs – ersetzt die früheren aufklappbaren Blöcke */
+export function AdminSection({ title, description, children, actions }) {
+  return (
+    <section className="rounded-lg border bg-white p-4 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-2">
+        <h2 className="text-base font-semibold text-gray-800">{title}</h2>
+        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+      </div>
+      {description && <p className="mb-3 text-xs text-gray-500">{description}</p>}
+      {children}
+    </section>
+  );
+}

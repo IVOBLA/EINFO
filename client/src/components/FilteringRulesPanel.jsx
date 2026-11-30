@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useAdminSave } from "./admin/AdminSave.jsx";
 
 const DEFAULT_FACTOR_STATE = { name: "", keywords: "", weight: 0.2 };
 const DEFAULT_R5_OUTPUT = {
@@ -164,6 +165,32 @@ export default function FilteringRulesPanel({ locked = false }) {
   const [editingScenario, setEditingScenario] = useState(false);
   const [editedScenario, setEditedScenario] = useState({});
   const [savingScenario, setSavingScenario] = useState(false);
+  const [aiConfigServer, setAiConfigServer] = useState(null); // zuletzt gespeicherter Stand (Basis für "geändert")
+
+  async function putJson(url, body) {
+    const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) throw new Error(data.error || "Speichern fehlgeschlagen");
+    return data;
+  }
+
+  // ---- Speichern/Abbrechen über die Leiste des Admin-Bereichs ----
+  useAdminSave("filter-ai", {
+    label: "KI-Analyse Context-Modus", value: aiConfig ?? undefined, setValue: setAiConfig, baseKey: aiConfigServer, enabled: !!aiConfig,
+    save: async () => { const d = await putJson("/api/admin/filtering-rules/ai-analysis-config", aiConfig); setAiConfig(d.config); setAiConfigServer(d.config); },
+  });
+  useAdminSave("filter-rules", {
+    label: "Filterregeln", value: editedRules ?? undefined, baseKey: rules, enabled: !!rules,
+    dirty: editMode, // in Bearbeitung: Speichern beendet, Abbrechen verwirft
+    save: async () => { await putJson("/api/admin/filtering-rules", editedRules); setRules(editedRules); setEditMode(false); setErr(""); await loadStatus(); },
+    reset: () => cancelEdit(),
+  });
+  useAdminSave("filter-scenario", {
+    label: "Szenario-Konfiguration", value: editedScenario, baseKey: scenario, enabled: !!scenario,
+    dirty: editingScenario,
+    save: async () => { await putJson("/api/admin/filtering-rules/scenario", editedScenario); setScenario(editedScenario); setEditingScenario(false); setErr(""); await loadStatus(); },
+    reset: () => { setEditedScenario(scenario || {}); setEditingScenario(false); },
+  });
 
   useEffect(() => {
     loadStatus();
@@ -180,6 +207,7 @@ export default function FilteringRulesPanel({ locked = false }) {
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Laden fehlgeschlagen");
       setAiConfig(data);
+      setAiConfigServer(data);
     } catch (ex) {
       console.warn("AI-Analyse-Konfiguration laden fehlgeschlagen:", ex.message);
       // Default-Konfiguration setzen
@@ -198,34 +226,13 @@ export default function FilteringRulesPanel({ locked = false }) {
     }
   }
 
-  // NEU: AI-Analyse-Konfiguration speichern
-  async function saveAiConfig(updates) {
-    try {
-      setAiConfigSaving(true);
-      setAiConfigMsg("");
-
-      const newConfig = { ...aiConfig, ...updates };
-      if (updates.llmSummarization) {
-        newConfig.llmSummarization = { ...aiConfig.llmSummarization, ...updates.llmSummarization };
-      }
-
-      const res = await fetch("/api/admin/filtering-rules/ai-analysis-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(newConfig)
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Speichern fehlgeschlagen");
-
-      setAiConfig(data.config);
-      setAiConfigMsg("Konfiguration gespeichert");
-      setTimeout(() => setAiConfigMsg(""), 3000);
-    } catch (ex) {
-      setErr(ex.message || "Speichern fehlgeschlagen");
-    } finally {
-      setAiConfigSaving(false);
-    }
+  // AI-Analyse-Konfiguration ändern (nur Entwurf – gespeichert wird über "Speichern" des Bereichs)
+  function saveAiConfig(updates) {
+    setAiConfig((cur) => {
+      const newConfig = { ...cur, ...updates };
+      if (updates.llmSummarization) newConfig.llmSummarization = { ...cur?.llmSummarization, ...updates.llmSummarization };
+      return newConfig;
+    });
   }
 
   // NEU: Toggle zwischen Regelbasiert und LLM
@@ -284,55 +291,7 @@ export default function FilteringRulesPanel({ locked = false }) {
     }
   }
 
-  async function saveScenario() {
-    try {
-      setSavingScenario(true);
-      const res = await fetch("/api/admin/filtering-rules/scenario", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(editedScenario)
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Speichern fehlgeschlagen");
 
-      setScenario(editedScenario);
-      setEditingScenario(false);
-      setErr("");
-      // Status neu laden um aktualisierte Werte zu sehen
-      await loadStatus();
-    } catch (ex) {
-      setErr(ex.message || "Szenario speichern fehlgeschlagen");
-    } finally {
-      setSavingScenario(false);
-    }
-  }
-
-  async function saveRules() {
-    if (!editedRules) return;
-
-    try {
-      setSaving(true);
-      const res = await fetch("/api/admin/filtering-rules", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(editedRules)
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Speichern fehlgeschlagen");
-
-      setRules(editedRules);
-      setEditMode(false);
-      setErr("");
-      // Status neu laden um aktualisierte Regeln zu sehen
-      await loadStatus();
-    } catch (ex) {
-      setErr(ex.message || "Speichern fehlgeschlagen");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   function cancelEdit() {
     setEditedRules(JSON.parse(JSON.stringify(rules)));
@@ -707,23 +666,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                 Bearbeiten
               </button>
             ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="px-3 py-1 rounded bg-gray-500 hover:bg-gray-600 text-white text-sm"
-                  onClick={cancelEdit}
-                >
-                  Abbrechen
-                </button>
-                <button
-                  type="button"
-                  className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60"
-                  disabled={saving}
-                  onClick={saveRules}
-                >
-                  {saving ? "Speichern..." : "Speichern"}
-                </button>
-              </div>
+              <span className="text-xs text-amber-800">In Bearbeitung – unten „Speichern“ oder „Abbrechen“</span>
             )}
           </div>
 
@@ -1000,24 +943,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               Bearbeiten
             </button>
           ) : (
-            <div className="flex gap-2">
-              <button
-                onClick={saveScenario}
-                disabled={savingScenario}
-                className="text-xs px-2 py-1 bg-green-500 text-white rounded hover:bg-green-600 disabled:opacity-50"
-              >
-                {savingScenario ? "..." : "Speichern"}
-              </button>
-              <button
-                onClick={() => {
-                  setEditedScenario(scenario || {});
-                  setEditingScenario(false);
-                }}
-                className="text-xs px-2 py-1 bg-gray-400 text-white rounded hover:bg-gray-500"
-              >
-                Abbrechen
-              </button>
-            </div>
+            <span className="text-xs text-amber-800">In Bearbeitung – unten „Speichern“ oder „Abbrechen“</span>
           )}
         </div>
 

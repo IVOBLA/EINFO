@@ -2,6 +2,7 @@
 // Adminpanel: automatische Sicherung (Intervall, Aufbewahrung), Liste der Sicherungen mit Rücksicherung,
 // Download und externe Sicherung per SFTP/SSH.
 import React, { useCallback, useEffect, useState } from "react";
+import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/backup";
 
@@ -50,15 +51,21 @@ export default function BackupPanel({ locked = false }) {
   const setExt = (k, v) => setCfg((c) => ({ ...c, external: { ...c.external, [k]: v } }));
   const disabled = locked || busy;
 
+  // Einstellungen über die Leiste des Admin-Bereichs speichern/verwerfen
+  useAdminSave("backup", {
+    label: "Sicherung", value: cfg ?? undefined, setValue: setCfg, baseKey: cfg ? "loaded" : "loading", enabled: !!cfg,
+    save: async () => { setErr(""); setMsg(""); const r = await call("PUT", "/config", cfg); setCfg(r.config); await load(); },
+  });
+
   if (!cfg) return (
-    <details className="border rounded p-3"><summary className="cursor-pointer font-medium">Sicherung</summary>
-      <div className="mt-2 text-sm text-gray-600">{err || "Lade …"}</div></details>
+    <AdminSection title="Sicherung">
+      <div className="text-sm text-gray-600">{err || "Lade …"}</div>
+    </AdminSection>
   );
 
   return (
-    <details className="border rounded p-3">
-      <summary className="cursor-pointer font-medium">Sicherung (automatisch, Rücksicherung, extern)</summary>
-      <div className="mt-3 grid gap-4 max-w-3xl text-sm">
+    <AdminSection title="Sicherung (automatisch, Rücksicherung, extern)">
+      <div className="grid gap-4 max-w-3xl text-sm">
         {state?.configError && <div className="text-red-700">{state.configError}</div>}
         {(msg || err) && (
           <div>
@@ -118,10 +125,6 @@ export default function BackupPanel({ locked = false }) {
 
         <div className="flex flex-wrap gap-2">
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(async () => { const r = await call("PUT", "/config", cfg); setCfg(r.config); return r; }, "Einstellungen gespeichert.")}>
-            Einstellungen speichern
-          </button>
-          <button type="button" className="border rounded px-3 py-1" disabled={disabled}
             onClick={() => act(() => call("POST", "/external/test", { external: cfg.external }), "Verbindung zum externen System erfolgreich.")}>
             Verbindung testen
           </button>
@@ -162,6 +165,6 @@ export default function BackupPanel({ locked = false }) {
           ))}
         </section>
       </div>
-    </details>
+    </AdminSection>
   );
 }
