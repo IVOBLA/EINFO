@@ -111,8 +111,9 @@ test("Ordnerrechte: für alle / nur Stabsstelle, Vererbung, LtStb sieht alles", 
   await assert.rejects(svc.addFile("S2 intern", "x.txt", tmp(), S3), { status: 403 });
   assert.equal((await svc.fileFor("S2 intern/Entwürfe/lage.docx", LTSTB)).name, "lage.docx");
   const sub = await svc.list("S2 intern", S2);
-  assert.deepEqual(sub.access, ["S2"]);
-  assert.deepEqual(sub.folders[0].inherited, ["S2"]);
+  assert.deepEqual(sub.access, { others: "none", roles: { S2: "write" } });   // alte Listenform = Schreiben
+  assert.equal(sub.folders[0].access, null);                                   // geerbt
+  assert.deepEqual(sub.folders[0].effective, { others: "none", roles: { S2: "write" } });
 
   // Freigabe ändern: S3 darf nicht, Ersteller schon -> S3 sieht den Ordner danach
   await assert.rejects(svc.setAccess("S2 intern", ["S2", "S3"], S3), { status: 403 });
@@ -129,9 +130,47 @@ test("Unterordner mit gleichen Rollen wie der Elternordner erbt weiter (Codex #8
   await svc.mkdir("S2 intern", "Entwürfe", S2, ["S2"]);          // gleiche Rollen -> keine eigene Freigabe
   assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
   await svc.setAccess("S2 intern", ["S2", "S3"], S2);              // Eltern erweitern
-  assert.deepEqual((await svc.list("S2 intern/Entwürfe", S3)).access, ["S2", "S3"]);  // S3 sieht Unterordner
+  assert.deepEqual((await svc.list("S2 intern/Entwürfe", S3)).access, { others: "none", roles: { S2: "write", S3: "write" } });
   await svc.setAccess("S2 intern/Entwürfe", ["s2", "S3"], S2);     // gleich wie Eltern (Groß/klein egal) -> erbt
   assert.equal((await svc.list("S2 intern", S2)).folders[0].access, null);
   await svc.setAccess("S2 intern/Entwürfe", ["S2"], S2);           // abweichend -> eigene Freigabe
-  assert.deepEqual((await svc.list("S2 intern", S2)).folders[0].access, ["S2"]);
+  assert.deepEqual((await svc.list("S2 intern", S2)).folders[0].access, { others: "none", roles: { S2: "write" } });
+});
+
+test("Lese- und Schreibrecht je Rolle, eigene Ordner gekennzeichnet", async () => {
+  const { svc, tmp } = setup();
+  const S4 = { id: "u4", username: "s4", displayName: "Gruber", role: "S4" };
+  await svc.list("", S2);
+  // S2 legt an: S2 schreibt, S3 liest, übrige kein Zugriff
+  await svc.mkdir("", "Lage", S2, { others: "none", roles: { S2: "write", S3: "read" } });
+  await svc.addFile("Lage", "lage.pdf", tmp("x"), S2);
+  const asS3 = (await svc.list("", S3)).folders.find((f) => f.name === "Lage");
+  assert.equal(asS3.level, "read");
+  assert.equal(asS3.mine, false);
+  const asS2 = (await svc.list("", S2)).folders.find((f) => f.name === "Lage");
+  assert.equal(asS2.level, "write");
+  assert.equal(asS2.mine, true);                                    // von der eigenen Rolle angelegt
+  assert.equal(asS2.createdRole, "S2");
+  assert.ok(!(await svc.list("", S4)).folders.some((f) => f.name === "Lage")); // kein Zugriff -> unsichtbar
+  // S3 darf lesen/herunterladen, aber nicht hochladen, keinen Unterordner anlegen, nicht löschen
+  assert.equal((await svc.fileFor("Lage/lage.pdf", S3)).name, "lage.pdf");
+  assert.equal((await svc.list("Lage", S3)).level, "read");
+  assert.equal((await svc.list("Lage", S3)).files[0].canManage, false);
+  await assert.rejects(svc.addFile("Lage", "x.txt", tmp(), S3), { status: 403 });
+  await assert.rejects(svc.mkdir("Lage", "neu", S3), { status: 403 });
+  await assert.rejects(svc.remove("Lage/lage.pdf", S3), { status: 403 });
+  // LtStb darf immer schreiben
+  await svc.addFile("Lage", "chef.txt", tmp(), LTSTB);
+  // "Alle übrigen: Lesen"
+  await svc.setAccess("Lage", { others: "read", roles: { S2: "write" } }, S2);
+  assert.equal((await svc.list("", S4)).folders.find((f) => f.name === "Lage").level, "read");
+  // Ersteller kann sich nicht selbst aussperren
+  await svc.setAccess("Lage", { others: "none", roles: { S3: "write" } }, S2);
+  assert.equal((await svc.list("", S2)).folders.find((f) => f.name === "Lage").level, "write");
+  // Ganz oben: alle schreiben; Ordner einer anderen Rolle ist nicht "eigen"
+  await svc.mkdir("", "Allgemein", S3);
+  const allg = (await svc.list("", S2)).folders.find((f) => f.name === "Allgemein");
+  assert.equal(allg.level, "write");
+  assert.equal(allg.mine, false);
+  assert.equal(allg.restricted, false);
 });

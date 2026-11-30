@@ -496,10 +496,14 @@ herunterladen, PDF und Bilder im Browser ansehen. Umbenennen und Löschen darf, 
 LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files/` – Teil der automatischen Sicherung
 (große Dateien vergrößern die Sicherungen entsprechend). Die Dateiablage bleibt beim Initialsetup erhalten.
 
-**Rechte je Ordner:** Ein Ordner ist entweder „für alle“ oder nur für bestimmte Rollen (z. B. nur S2). Festlegen beim
-Anlegen oder später über „Freigabe“ (LtStb, LtStbStv, Admin und wer den Ordner angelegt hat). Unterordner erben die
-Freigabe des übergeordneten Ordners. LtStb, LtStbStv und Admin sehen immer alle Ordner. Eingeschränkte Ordner sind
-mit 🔒 markiert; nicht freigegebene Ordner und Dateien sind für andere Rollen unsichtbar und nicht herunterladbar.
+**Rechte je Ordner:** Je Rolle „kein Zugriff“, „Lesen“ oder „Schreiben“, dazu ein Recht für „alle übrigen Stabsstellen“.
+Lesen = Ordner sehen und Dateien herunterladen; Schreiben = zusätzlich hochladen, Unterordner anlegen, eigene Dateien
+umbenennen/löschen. Festlegen beim Anlegen oder über „Freigabe“ (Ersteller, LtStb, LtStbStv, Admin); ohne eigene Freigabe
+gilt die des übergeordneten Ordners, ganz oben „alle: Schreiben“. LtStb, LtStbStv und Admin dürfen immer alles; wer eine
+Freigabe setzt, behält für die eigene Rolle „Schreiben“. Ältere Freigaben („nur für Rollen“) gelten als „Schreiben“ für
+diese Rollen. Anzeige: Ordnersymbol in der Akzentfarbe = von der eigenen Rolle angelegt (Zeile hinterlegt), orange = andere;
+Abzeichen am Symbol ✎ = Lesen & Schreiben, 👁 = nur Lesen; Schloss im Symbol = eingeschränkte Freigabe.
+Filter „Ordner: Alle / Meine / angelegt von Rolle …“ (wird je Arbeitsplatz gemerkt).
 
 ---
 

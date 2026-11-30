@@ -1,8 +1,11 @@
 // server/services/filesService.js
 //
 // Zentrale Dateiablage (Wunsch aus dem Testlauf ESAS v1.4).
-//   - Rechte je Ordner: "für alle" (Standard) oder nur für bestimmte Rollen (z. B. nur S2). Unterordner und
-//     Dateien erben die Freigabe des nächsten Ordners darüber, der eine hat. Admin, LtStb, LtStbStv sehen alles.
+//   - Rechte je Ordner und Rolle: kein Zugriff / Lesen / Schreiben, dazu ein Recht für "alle übrigen Stabsstellen".
+//     Ohne eigene Freigabe erbt ein Ordner die des nächsten Ordners darüber; ganz oben gilt "alle: Schreiben".
+//     Lesen = Ordner sehen, Dateien herunterladen. Schreiben = zusätzlich hochladen, Unterordner anlegen,
+//     eigene Dateien/Ordner umbenennen und löschen. Admin, LtStb, LtStbStv dürfen immer alles.
+//   - Ordner merken sich die Rolle, die sie angelegt hat (Anzeige "eigene Stabsstelle").
 //   - Ablage unter <DATA_DIR>/files/ (Teil der automatischen Sicherung), Ordner verschachtelbar
 //   - Zusatzinfos (hochgeladen von / Rolle / Zeit) in <DATA_DIR>/files-meta.json
 //   - Löschen/Umbenennen: wer hochgeladen hat, sowie LtStb, LtStbStv und Admin
@@ -14,6 +17,38 @@ import fsp from "fs/promises";
 import path from "path";
 
 export const MANAGER_ROLES = ["Admin", "LtStb", "LtStbStv"];
+export const LEVELS = ["none", "read", "write"];
+const levelRank = (l) => Math.max(0, LEVELS.indexOf(l));
+const ROLE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * Freigabe vereinheitlichen: { others: "none"|"read"|"write", roles: { S2: "write", ... } } oder null (= erben).
+ * Alte Form (Liste von Rollen) = diese Rollen dürfen schreiben, alle übrigen haben keinen Zugriff.
+ */
+export function normalizeAccess(acc) {
+  if (acc == null) return null;
+  if (Array.isArray(acc)) {
+    const roles = {};
+    for (const r of acc) { const id = String(r).trim(); if (ROLE_ID_RE.test(id)) roles[id] = "write"; }
+    return Object.keys(roles).length ? { others: "none", roles } : null;
+  }
+  if (typeof acc !== "object") return null;
+  const others = LEVELS.includes(acc.others) ? acc.others : "none";
+  const roles = {};
+  for (const [k, v] of Object.entries(acc.roles && typeof acc.roles === "object" ? acc.roles : {})) {
+    const id = String(k).trim();
+    if (!ROLE_ID_RE.test(id) || !LEVELS.includes(v) || v === others) continue;   // gleich wie "übrige" = nicht nötig
+    if (Object.keys(roles).some((x) => x.toLowerCase() === id.toLowerCase())) continue; // Groß/klein: erste gewinnt
+    roles[id] = v;
+  }
+  return { others, roles };
+}
+const sameAccess = (a, b) => {
+  const na = normalizeAccess(a) || { others: "write", roles: {} };
+  const nb = normalizeAccess(b) || { others: "write", roles: {} };
+  const key = (x) => JSON.stringify([x.others, Object.entries(x.roles).map(([k, v]) => [k.toLowerCase(), v]).sort()]);
+  return key(na) === key(nb);
+};
 const MAX_NAME = 150;
 
 /** Datei-/Ordnername bereinigen; null = unzulässig */
@@ -82,40 +117,70 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
 
   const isManager = (user) => MANAGER_ROLES.some((r) => hasRole(user, r));
 
-  /** Freigabe (Rollenliste) des nächsten Ordners mit Einschränkung; null = für alle */
+  /** Freigabe des nächsten Ordners (selbst oder darüber) mit eigener Freigabe; null = ganz oben: alle Schreiben */
   function effectiveAccess(relPath) {
     const segs = String(relPath || "").split("/").filter(Boolean);
     for (let i = segs.length; i > 0; i--) {
-      const roles = meta?.[segs.slice(0, i).join("/")]?.access;
-      if (Array.isArray(roles) && roles.length) return { roles, from: segs.slice(0, i).join("/") };
+      const acc = normalizeAccess(meta?.[segs.slice(0, i).join("/")]?.access);
+      if (acc) return { ...acc, from: segs.slice(0, i).join("/") };
     }
     return null;
   }
+  /** Recht des Benutzers in einem Ordner: "none" | "read" | "write" */
+  function levelFor(user, relPath) {
+    if (isManager(user)) return "write";
+    const acc = effectiveAccess(relPath);
+    if (!acc) return "write";
+    let best = acc.others;
+    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
+    for (const [rid, lvl] of Object.entries(acc.roles)) {
+      if (mine.has(rid.toLowerCase()) && levelRank(lvl) > levelRank(best)) best = lvl;
+    }
+    return best;
+  }
   /**
    * Eigene Freigabe eines Ordners nur speichern, wenn sie vom übergeordneten Ordner abweicht.
-   * Gleiche Rollen wie beim Elternordner = erben (nichts speichern) – sonst würde eine spätere
+   * Gleiche Freigabe wie beim Elternordner = erben (nichts speichern) – sonst würde eine spätere
    * Änderung am Elternordner an diesem Unterordner "hängen bleiben" (Codex #831).
    */
-  function ownAccess(relPath, roles) {
-    const clean = cleanRoles(roles);
-    if (!clean.length) return [];
+  function ownAccess(relPath, access) {
+    const acc = normalizeAccess(access);
+    if (!acc) return null;
     const parent = String(relPath || "").split("/").filter(Boolean).slice(0, -1).join("/");
-    const inherited = effectiveAccess(parent)?.roles || [];
-    const a = new Set(clean.map((r) => r.toLowerCase()));
-    const b = new Set(inherited.map((r) => String(r).toLowerCase()));
-    return a.size === b.size && [...a].every((x) => b.has(x)) ? [] : clean;
+    const inherited = effectiveAccess(parent);
+    return sameAccess(acc, inherited) ? null : acc;
   }
-  const canSee = (user, relPath) => {
-    if (isManager(user)) return true;
-    const acc = effectiveAccess(relPath);
-    if (!acc) return true;
-    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
-    return acc.roles.some((r) => mine.has(String(r).toLowerCase()));
-  };
+  /** Wer kein Admin/LtStb ist, darf sich nicht selbst aussperren: eigene Rollen behalten "Schreiben" */
+  function keepOwnWrite(user, access) {
+    const acc = normalizeAccess(access);
+    if (!acc || isManager(user)) return acc;
+    const roles = { ...acc.roles };
+    if (acc.others === "write") return acc;
+    for (const r of userRoleIds(user)) {
+      if (!ROLE_ID_RE.test(r)) continue;
+      const key = Object.keys(roles).find((k) => k.toLowerCase() === r.toLowerCase()) || r; // Groß/klein egal
+      roles[key] = "write";
+    }
+    return { ...acc, roles };
+  }
+  const canSee = (user, relPath) => levelFor(user, relPath) !== "none";
+  const canWrite = (user, relPath) => levelFor(user, relPath) === "write";
   const assertSee = (user, relPath) => {
     if (!canSee(user, relPath)) throw Object.assign(new Error("Kein Zugriff auf diesen Ordner"), { status: 403 });
   };
-  const cleanRoles = (roles) => (Array.isArray(roles) ? [...new Set(roles.map((r) => String(r).trim()).filter((r) => /^[A-Za-z0-9_-]{1,40}$/.test(r)))] : []);
+  const assertWrite = (user, relPath) => {
+    assertSee(user, relPath);
+    if (!canWrite(user, relPath)) throw Object.assign(new Error("Nur Leserecht in diesem Ordner"), { status: 403 });
+  };
+  /** Ordner wurde von einer Rolle des Benutzers angelegt (bei alten Ordnern ohne Rolle: vom Benutzer selbst) */
+  const isOwnFolder = (user, relPath) => {
+    const m = meta?.[relPath];
+    if (!m || !user) return false;
+    const mine = new Set(userRoleIds(user).map((r) => r.toLowerCase()));
+    const created = String(m.role || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (created.length) return created.some((r) => mine.has(r));
+    return String(m.byId) === String(user.id ?? user.username);
+  };
 
   const canManage = (user, relPath) => {
     if (MANAGER_ROLES.some((r) => hasRole(user, r))) return true;
@@ -148,22 +213,34 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const st = await fsp.stat(path.join(abs, e.name)).catch(() => null);
       if (!st) continue;
       if (e.isDirectory()) {
-        const own = meta[relPath]?.access;
+        const own = normalizeAccess(meta[relPath]?.access);
+        const eff = effectiveAccess(relPath);
         folders.push({
-          name: e.name, modified: st.mtime.toISOString(), canManage: canManage(user, relPath),
-          access: Array.isArray(own) && own.length ? own : null,            // eigene Freigabe
-          inherited: !(Array.isArray(own) && own.length) ? effectiveAccess(relPath)?.roles || null : null,
+          name: e.name, modified: st.mtime.toISOString(),
+          level: levelFor(user, relPath),                 // Recht des Benutzers: read | write
+          mine: isOwnFolder(user, relPath),               // von der eigenen Rolle angelegt
+          createdRole: meta[relPath]?.role || "", by: meta[relPath]?.by || "",
+          canManage: canManage(user, relPath),
+          canEdit: canManage(user, relPath) && canWrite(user, r),
+          access: own,                                     // eigene Freigabe (null = geerbt)
+          restricted: !!eff && !(eff.others === "write" && !Object.keys(eff.roles).length),
+          effective: eff ? { others: eff.others, roles: eff.roles } : null,
         });
       }
       else if (e.isFile()) {
         const m = meta[relPath] || {};
-        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", canManage: canManage(user, relPath) });
+        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "",
+          canManage: canManage(user, relPath) && canWrite(user, r) });
       }
     }
     folders.sort((a, b) => a.name.localeCompare(b.name, "de"));
     files.sort((a, b) => b.modified.localeCompare(a.modified));
     const acc = effectiveAccess(r);
-    return { path: r, folders, files, access: acc?.roles || null, isManager: isManager(user), myRoles: userRoleIds(user) };
+    return {
+      path: r, folders, files, level: levelFor(user, r),
+      access: acc ? { others: acc.others, roles: acc.roles } : null,
+      isManager: isManager(user), myRoles: userRoleIds(user),
+    };
   }
 
   /** Datei aus einer temporären Datei übernehmen (Upload, Mail-Anhang) */
@@ -172,7 +249,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const { abs, rel: r } = resolveDir(rel);
       if (!fs.existsSync(abs)) throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 });
       await loadMeta();
-      assertSee(user, r);
+      assertWrite(user, r);
       const clean = cleanName(originalName) || `datei-${crypto.randomBytes(3).toString("hex")}`;
       const name = await uniqueName(abs, clean);
       const dest = path.join(abs, name);
@@ -194,12 +271,12 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
     });
   }
 
-  /** access: null/"all" = wie übergeordneter Ordner (bzw. für alle), sonst Liste von Rollen-IDs */
+  /** access: null = wie übergeordneter Ordner, sonst { others, roles } (alte Form: Liste von Rollen-IDs) */
   async function mkdir(rel, name, user, access = null) {
     return serial(async () => {
       const { abs, rel: r } = resolveDir(rel);
       await loadMeta();
-      assertSee(user, r);
+      assertWrite(user, r);
       const clean = cleanName(name);
       if (!clean) throw Object.assign(new Error("Ungültiger Ordnername"), { status: 400 });
       const dest = path.join(abs, clean);
@@ -207,10 +284,11 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       await fsp.mkdir(dest, { recursive: true });
       await loadMeta();
       const relPath = r ? `${r}/${clean}` : clean;
-      const roles = ownAccess(relPath, access);
+      const acc = ownAccess(relPath, keepOwnWrite(user, access));
       meta[relPath] = {
         by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
-        ...(roles.length ? { access: roles } : {}),
+        role: userRoleIds(user).filter((x) => x !== "Admin").join(", ") || userRoleIds(user).join(", "), // anlegende Rolle(n)
+        ...(acc ? { access: acc } : {}),
       };
       await saveMeta();
       emit("files:changed", { path: r });
@@ -223,6 +301,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const e = resolveEntry(rel);
       await loadMeta();
       assertSee(user, e.rel);
+      assertWrite(user, e.parent);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf löschen"), { status: 403 });
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st) throw Object.assign(new Error("Nicht gefunden"), { status: 404 });
@@ -242,6 +321,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       const e = resolveEntry(rel);
       await loadMeta();
       assertSee(user, e.rel);
+      assertWrite(user, e.parent);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf umbenennen"), { status: 403 });
       const clean = cleanName(newName);
       if (!clean) throw Object.assign(new Error("Ungültiger Name"), { status: 400 });
@@ -272,8 +352,8 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
   /** z. B. nach einer Rücksicherung: Zusatzinfos neu von der Platte lesen */
   const invalidate = () => { meta = null; };
 
-  /** Freigabe eines Ordners ändern (Ersteller, LtStb, LtStbStv, Admin); roles leer = für alle */
-  async function setAccess(rel, roles, user) {
+  /** Freigabe eines Ordners ändern (Ersteller, LtStb, LtStbStv, Admin); null/leer = wie übergeordneter Ordner */
+  async function setAccess(rel, access, user) {
     return serial(async () => {
       const e = resolveEntry(rel);
       await loadMeta();
@@ -281,12 +361,12 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole }) {
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin"), { status: 403 });
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
-      const clean = ownAccess(e.rel, roles);
+      const clean = ownAccess(e.rel, keepOwnWrite(user, access));
       meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
-      if (clean.length) meta[e.rel].access = clean; else delete meta[e.rel].access;
+      if (clean) meta[e.rel].access = clean; else delete meta[e.rel].access;
       await saveMeta();
       emit("files:changed", { path: e.parent });
-      return { path: e.rel, access: clean.length ? clean : null, inherited: !clean.length && !!effectiveAccess(e.rel) };
+      return { path: e.rel, access: clean, inherited: !clean && !!effectiveAccess(e.rel) };
     });
   }
 

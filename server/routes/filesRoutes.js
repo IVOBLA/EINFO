@@ -6,7 +6,8 @@
 //   POST   /api/files/upload?path=a/b       – Dateien hochladen (multipart "files")
 //   POST   /api/files/folder                – { path, name } Ordner anlegen
 //   POST   /api/files/rename                – { path, name }
-//   POST   /api/files/access                – { path, roles } Freigabe eines Ordners (leer = für alle)
+//   POST   /api/files/access                – { path, access: { others, roles: { S2: "write"|"read"|"none" } } }
+//                                              (null = wie übergeordneter Ordner; alte Form { roles: [..] } geht weiter)
 //   DELETE /api/files?path=a/b/x            – Datei oder leeren Ordner löschen
 
 import express from "express";
@@ -72,7 +73,7 @@ export function createFilesRoutes({ service }) {
   });
 
   router.post("/access", express.json(), async (req, res) => {
-    try { res.json({ ok: true, ...(await service.setAccess(req.body?.path || "", req.body?.roles, req.user)) }); }
+    try { res.json({ ok: true, ...(await service.setAccess(req.body?.path || "", req.body?.access !== undefined ? req.body.access : req.body?.roles, req.user)) }); }
     catch (e) { sendError(res, e); }
   });
 
