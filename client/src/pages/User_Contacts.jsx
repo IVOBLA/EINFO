@@ -131,6 +131,13 @@ export default function User_Contacts() {
     loadFieldOptions().catch(() => {});
   }, [loadFieldOptions]);
 
+  // Wird eine Funktion/Organisation von keinem Kontakt mehr verwendet, fällt sie aus der Auswahl –
+  // ein darauf gesetzter Filter würde sonst unsichtbar weiter wirken (leere Liste). Dann Filter zurücksetzen.
+  useEffect(() => {
+    if (filterFunction && !fieldOptions.role_function.includes(filterFunction)) setFilterFunction("");
+    if (filterOrganization && !fieldOptions.organization.includes(filterOrganization)) setFilterOrganization("");
+  }, [fieldOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
