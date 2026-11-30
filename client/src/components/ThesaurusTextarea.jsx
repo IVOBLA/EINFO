@@ -16,6 +16,9 @@ import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../ut
 import useSpeechInput from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
 
+// Ab diesem Anzeigepegel (≈ -34 dB, entspricht der Signalgrenze im Hook) gilt "Ton erkannt"
+const SOUND_LEVEL = 0.43;
+
 const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   { value, onChange, onKeyDown, onBlur, readOnly, speech = false, ...rest },
   forwardedRef
@@ -159,8 +162,30 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     onKeyDown?.(e);
   };
 
+  // Live-Rückmeldung während der Aufnahme: Pegel + Status
+  const listening = showMic && mic.state === "listening";
+  const hasSound = mic.level >= SOUND_LEVEL;
+  const micStatus = mic.noSignal ? { text: "Kein Signal – Mikrofon prüfen", cls: "text-red-700 font-semibold" }
+    : mic.heard === "speech" ? { text: "Sprache erkannt", cls: "text-green-700 font-semibold" }
+    : hasSound || mic.heard === "sound" ? { text: "Ton erkannt", cls: "text-gray-700" }
+    : { text: "Warte auf Ton …", cls: "text-gray-500" };
+
   return (
     <div className="relative w-full">
+      {listening && (
+        <div className="absolute -top-7 right-[7.75rem] z-10 flex items-center gap-1.5 text-xs" role="status" aria-live="polite">
+          <div
+            className="h-2 w-16 overflow-hidden rounded bg-gray-200"
+            role="meter" aria-label="Mikrofon-Pegel" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}
+          >
+            <div
+              className={`h-full transition-[width] duration-100 ${mic.noSignal ? "bg-red-500" : hasSound ? "bg-green-500" : "bg-gray-400"}`}
+              style={{ width: `${Math.round(mic.level * 100)}%` }}
+            />
+          </div>
+          <span className={`whitespace-nowrap ${micStatus.cls}`}>{micStatus.text}</span>
+        </div>
+      )}
       {showMic && (
         <button
           type="button"
