@@ -7,7 +7,7 @@
 // (✎ Schreiben, 👁 nur Lesen); Schloss = eingeschränkte Freigabe.
 // Aufbau wie der Windows-Explorer: Adressleiste (Zurück/Vor/Hoch/Aktualisieren + Pfad), Befehlsleiste (Neu, Umbenennen,
 // Löschen, Freigabe, Herunterladen, Sortieren), links der Navigationsbereich (Meine / Alle / angelegt von Stabsstelle),
-// rechts die Detailliste (Name, Änderungsdatum, Typ, Größe, Von) – Klick wählt aus, Doppelklick öffnet.
+// rechts die Detailliste – Ordner per Klick öffnen, Checkbox zur Auswahl; Dateien per Doppelklick öffnen.
 // Ordner, Hochladen (Button oder Dateien auf die Liste ziehen), Herunterladen, PDF/Bilder ansehen,
 // Umbenennen/Löschen (wer angelegt hat, LtStb, LtStbStv, Admin – nur mit Schreibrecht im Ordner).
 // Im Ordner der eigenen Stabsstelle (und darunter) gilt immer Lesen & Schreiben.
@@ -113,7 +113,7 @@ function AccessEditor({ roles, value, onChange, myRoles, parentAccess, roleLabel
 
 export default function FilesPage() {
   const [dir, setDirState] = useState(() => decodeURIComponent((window.location.hash.split("?path=")[1] || "")));
-  const [data, setData] = useState({ folders: [], files: [] });
+  const [data, setData] = useState({ folders: [], files: [], level: "read", loadedDir: null });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -152,12 +152,21 @@ export default function FilesPage() {
     return () => window.removeEventListener("click", close);
   }, [menu]);
   const input = useRef(null);
+  const loadSequence = useRef(0);
   const dirRef = useRef(dir);
   dirRef.current = dir;
 
   const load = useCallback(async () => {
-    try { setData(await api(`/api/files?path=${encodeURIComponent(dirRef.current)}`)); setErr(""); }
-    catch (e) { setErr(e.message); if (dirRef.current) setDir(""); }
+    const requestedDir = dirRef.current;
+    const seq = ++loadSequence.current;
+    try {
+      const result = await api(`/api/files?path=${encodeURIComponent(requestedDir)}`);
+      if (seq !== loadSequence.current || requestedDir !== dirRef.current) return;
+      setData({ ...result, loadedDir: requestedDir }); setErr("");
+    } catch (e) {
+      if (seq !== loadSequence.current || requestedDir !== dirRef.current) return;
+      setErr(e.message); if (requestedDir) setDir("");
+    }
   }, [setDir]);
 
   useEffect(() => {
@@ -180,7 +189,8 @@ export default function FilesPage() {
     return () => { destroyed = true; socket?.disconnect(); };
   }, [load]);
 
-  const canWriteHere = (data.level || "write") === "write";
+  const loadedHere = data.loadedDir === dir;
+  const canWriteHere = loadedHere && (data.level || "write") === "write";
 
   const uploadFiles = async (fileList) => {
     const files = Array.from(fileList || []);
@@ -243,9 +253,9 @@ export default function FilesPage() {
     const c = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), "de", { numeric: true });
     return (c || a.name.localeCompare(b.name, "de", { numeric: true })) * sort.dir;
   }, [sort]);
-  const folders = useMemo(() => applyFilter(data.folders).sort(sorter("d")), [data.folders, applyFilter, sorter]);
-  const files = useMemo(() => applyFilter(data.files).sort(sorter("f")), [data.files, applyFilter, sorter]);
-  const hiddenByFilter = data.folders.length - folders.length + data.files.length - files.length;
+  const folders = useMemo(() => loadedHere ? applyFilter(data.folders).sort(sorter("d")) : [], [loadedHere, data.folders, applyFilter, sorter]);
+  const files = useMemo(() => loadedHere ? applyFilter(data.files).sort(sorter("f")) : [], [loadedHere, data.files, applyFilter, sorter]);
+  const hiddenByFilter = loadedHere ? data.folders.length - folders.length + data.files.length - files.length : 0;
   const myRoleText = (data.myRoles || []).filter((r) => r !== "Admin").map(roleLabel).join(", ");
 
   const crumbs = dir ? dir.split("/") : [];
@@ -258,7 +268,8 @@ export default function FilesPage() {
     "✎ = Lesen & Schreiben · 👁 = nur Lesen · Schloss = eingeschränkte Freigabe",
     "Details zur Freigabe: Maus auf das Ordnersymbol",
     "",
-    "Klick = auswählen, Doppelklick = öffnen; Dateien hierher ziehen = hochladen",
+    "Ordner: Klick = öffnen, Checkbox = auswählen (Umbenennen/Freigabe/Löschen)",
+    "Dateien: Klick = auswählen, Doppelklick = öffnen; Dateien hierher ziehen = hochladen",
   ].join("\n");
 
   // Ausgewählter Eintrag + was damit möglich ist (Befehlsleiste)
@@ -418,11 +429,21 @@ export default function FilesPage() {
                 const isSel = selected?.kind === "d" && selected.name === f.name;
                 return (
                   <tr key={`d-${f.name}`} tabIndex={0} aria-selected={isSel}
-                    onClick={() => setSelected({ kind: "d", name: f.name })} onDoubleClick={() => openEntry("d", f.name)}
-                    onKeyDown={(e) => { if (e.key === "Enter") openEntry("d", f.name); }}
-                    className={`cursor-default outline-none ${isSel ? "bg-blue-100" : "hover:bg-blue-50"} focus-visible:ring-1 focus-visible:ring-blue-400`}>
+                    onClick={() => openEntry("d", f.name)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter") { e.preventDefault(); openEntry("d", f.name); }
+                      if (e.key === " ") { e.preventDefault(); setSelected(isSel ? null : { kind: "d", name: f.name }); }
+                    }}
+                    className={`cursor-pointer outline-none ${isSel ? "bg-blue-100" : "hover:bg-blue-50"} focus-visible:ring-1 focus-visible:ring-blue-400`}>
                     <td className="py-1 pl-4 pr-2">
                       <span className={`inline-flex items-center gap-2 ${f.mine ? "font-medium text-blue-900" : "text-gray-900"}`}>
+                        <label className="inline-flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center"
+                          title="Ordner auswählen (Umbenennen, Freigabe, Löschen)" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" className="h-4 w-4 cursor-pointer" checked={isSel}
+                            aria-label={`Ordner „${f.name}“ auswählen`}
+                            onChange={(e) => setSelected(e.target.checked ? { kind: "d", name: f.name } : null)} />
+                        </label>
                         <FolderIcon mine={f.mine} level={f.level} restricted={f.restricted} detail={accessSummary(f.access || f.effective, roleLabel)} />
                         {f.name}
                       </span>
@@ -455,7 +476,7 @@ export default function FilesPage() {
               })}
               {!folders.length && !files.length && (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                  {hiddenByFilter ? "Keine Einträge für diese Auswahl." : canWriteHere ? "Dieser Ordner ist leer – Dateien hierher ziehen oder „Neu“." : "Dieser Ordner ist leer."}
+                  {!loadedHere ? "Ordner wird geladen …" : hiddenByFilter ? "Keine Einträge für diese Auswahl." : canWriteHere ? "Dieser Ordner ist leer – Dateien hierher ziehen oder „Neu“." : "Dieser Ordner ist leer."}
                 </td></tr>
               )}
             </tbody>
