@@ -279,9 +279,10 @@ Im Browser: Board öffnen, Lagekarte öffnen, im ESAS-Bedienfeld „Einzugsgebie
 Teilgebiet klicken, oder im Feld „Gewässer suchen“ z. B. `Tiebel` eingeben (Abschnitt 6c von
 `11_check_hydro.sql`: Tiebel an der Mündung ≈ 86,5 km²).
 
-**Lagekarte-Sicherung:** „ESAS Auto-Export“ bzw. „Jetzt sichern“ speichert die Lagekarte (GeoJSON) am Server
-unter `/home/bfkdo/kanban/server/data/lage_export/lagekarte_aktuell.geojson`; jede Sicherung überschreibt die
-vorige. Der Auto-Export läuft im Browser: nur solange eine Lagekarte geöffnet und in ESAS angemeldet ist.
+**Lagekarte-Sicherung:** „ESAS Auto-Export“ bzw. „Jetzt sichern“ speichert die Lagekarte im Format „Lagekarte“
+(mit allen Symbolen, in der Lagekarte über „Daten importieren“ wieder einlesbar) am Server unter
+`/home/bfkdo/kanban/server/data/lage_export/lagekarte_aktuell.json`; jede Sicherung überschreibt die vorige.
+Der Export-Dialog der Lagekarte bleibt dabei unsichtbar. Der Auto-Export läuft im Browser: nur solange eine Lagekarte geöffnet und in ESAS angemeldet ist.
 Die Datei ist Teil der automatischen Sicherung (Betriebsdaten `server/data`).
 
 ---
