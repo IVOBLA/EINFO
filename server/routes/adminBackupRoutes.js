@@ -56,6 +56,10 @@ export default function createAdminBackupRoutes({ service }) {
     } catch (e) { fail(res, e); }
   });
 
+  router.post("/external/run", async (_req, res) => {
+    try { res.json({ ok: true, result: await service.runExternalNow() }); } catch (e) { fail(res, e); }
+  });
+
   router.post("/external/send", async (req, res) => {
     try { await service.sendExternal(String(req.body?.name || "")); res.json({ ok: true }); } catch (e) { fail(res, e); }
   });
