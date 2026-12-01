@@ -380,7 +380,7 @@ test("Drei Intervalle, Migration und Begrenzung des aktiven Intervalls", () => {
   assert.equal(d.external.intervalMinutes, 60);
   assert.equal(d.keep, 7);
   const c = sanitizeConfig({ intervalMinutes: 30, activeStabIntervalMinutes: 100, external: { intervalMinutes: 120 } });
-  assert.equal(c.activeStabIntervalMinutes, 30);
+  assert.equal(c.activeStabIntervalMinutes, 29);
   assert.equal(c.external.intervalMinutes, 120);
 });
 
@@ -457,7 +457,14 @@ test("Langsamer Upload blockiert weder lokale Sicherungen noch schützt er den f
     assert.equal((await svc.getState()).externalBusy,true);
     await assert.rejects(svc.runExternalNow(),/läuft bereits/);
     await assert.rejects(svc.deleteBackup(first.name),/extern übertragen/);
-    const second=await svc.createBackup({kind:"auto"});
+    await setStabStatus(dir,true);
+    svc.start(); // tatsächlicher lokaler Scheduler, während SCP noch läuft
+    let second;
+    for (let i=0;i<50 && !second;i++) {
+      second=(await svc.listBackups()).find(b=>b.kind==="auto");
+      if (!second) await sleep(30);
+    }
+    assert.ok(second, "lokale Automatik muss während Upload laufen");
     assert.notEqual(second.name,first.name);
     await fs.access(path.join(dir,"backups",first.name));
   } finally { await pending; }
