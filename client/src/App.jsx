@@ -20,6 +20,7 @@ import AddIncidentModal from "./components/AddIncidentModal";
 import DroppableColumn from "./components/DroppableColumn.jsx";
 import IncidentInfoModal from "./components/IncidentInfoModal";
 import { initSound, playGong } from "./sound";
+import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
@@ -527,6 +528,7 @@ const primaryRoleId = useMemo(() => {
   const suppressPulseIdsRef  = useRef(new Set()); // IDs, für die kein Pulse erlaubt ist
   const initialPulseSuppressUntilRef = useRef(0); // Start-Sperre nach Laden
   const lastPulseTriggerRef = useRef(0);        // Zeitpunkt des letzten fremden Neu-Pulses
+  const soundPendingRef = useRef(false);        // Ton nur für NEUE, nicht selbst angelegte Einsätze
   const prevBoardRef = useRef(null);            // Merker für letzte Board-Struktur
   const dragTimestampRef = useRef(0);             // Zeitpunkt des letzten Drag-Drops (Polling-Sperre)
 
@@ -1089,6 +1091,15 @@ function updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs = 8000 }) 
 
   const eligible = new Set([...filteredAdded, ...changedIds]);
 
+  // Ton: nur neu hinzugekommene Einsätze, die nicht der angemeldete Benutzer angelegt hat
+  // (lokal angelegte sind schon über `suppressed` ausgeschlossen, createdBy deckt andere
+  // Tabs/Geräte desselben Benutzers ab). Geänderte Einsätze markieren nur optisch.
+  const myIds = userIdentifiers(user);
+  const soundIds = [...filteredAdded].filter((id) => {
+    const card = getCardById(newBoard, id);
+    return !isCreatedByUser(card?.createdBy, myIds);
+  });
+
   if (eligible.size > 0) {
     if (now < initialPulseSuppressUntilRef.current) {
       rememberBoardSnapshot(newBoard);
@@ -1096,6 +1107,7 @@ function updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs = 8000 }) 
       return;
     }
 
+    soundPendingRef.current = soundIds.length > 0;
     setNewlyImportedIds(eligible);
     lastPulseTriggerRef.current = now;
     setPulseUntilMs(now + pulseMs);
@@ -1122,6 +1134,8 @@ useEffect(() => {
   if (!newlyImportedIds.size) return;
   const triggeredAt = lastPulseTriggerRef.current;
   if (!triggeredAt) return;
+  if (!soundPendingRef.current) return;          // nur Änderungen / eigene Einsätze -> kein Ton
+  soundPendingRef.current = false;
   if (Date.now() < suppressSoundUntilRef.current) return;
 
   let raf = requestAnimationFrame(() => {

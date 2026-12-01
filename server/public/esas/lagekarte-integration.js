@@ -33,7 +33,9 @@
   var LS_AUTO = "esas_auto_export";         // "1" = Auto-Export an
   // Format, das die Auto-Sicherung wählt. Muss einem Wert der Format-Auswahl im
   // Export-Dialog entsprechen (Lagekarte / GeoJSON / GPX / KML).
-  var AUTO_FORMAT = "GeoJSON";
+  // "Lagekarte" = natives Format (alle Symbole/Stile, per "Daten importieren" wieder einlesbar);
+  // die Lagekarte speichert es als lagekarte.json.
+  var AUTO_FORMAT = "Lagekarte";
   var HYDRO_API = "/api/hydro";
   var LS_HYDRO = "esas_hydro_layer";        // "1" = Layer Einzugsgebiete an
   var LS_INC = "esas_layer_incidents";      // "0" = Einsätze (WMS) ausgeblendet, sonst sichtbar
@@ -72,6 +74,11 @@
       if (on && !wms.map.hasLayer(layer)) layer.addTo(wms.map);
       if (!on && wms.map.hasLayer(layer)) wms.map.removeLayer(layer);
     });
+    // Fahrzeuge immer über den Einsätzen (wie im WMS gezeichnet): ein erneut eingeblendeter
+    // Einsatz-Layer würde sonst im gemeinsamen overlayPane hinten angehängt und überdecken.
+    if (wms.vehicles && wms.map.hasLayer(wms.vehicles)) {
+      try { wms.vehicles.bringToFront(); } catch (e) {}
+    }
   }
 
   function addWmsOverlays(map) {
@@ -445,72 +452,116 @@
     return document.querySelector("#save #btn-export-data");
   }
 
+  // Wartet, bis cond() wahr ist (Abfrage alle 50 ms), höchstens timeoutMs.
+  function waitFor(cond, timeoutMs, done) {
+    var t0 = Date.now();
+    (function tick() {
+      var ok = false;
+      try { ok = !!cond(); } catch (e) {}
+      if (ok || Date.now() - t0 >= timeoutMs) return done(ok);
+      setTimeout(tick, 50);
+    })();
+  }
+
+  var exportRunning = false;
   function runAutoExport() {
+    if (exportRunning) return;
+    // Hat der Benutzer gerade selbst einen Dialog der Lagekarte offen, nicht dazwischenfunken
+    // (derselbe #customModal) – beim nächsten Intervall erneut versuchen.
+    if (document.querySelector("#customModal.show")) {
+      exportStatus("Sicherung übersprungen: Dialog der Lagekarte ist geöffnet", true);
+      return;
+    }
     var btn = exportButton();
     if (!btn) {
       log("Auto-Export: Button nicht gefunden");
       exportStatus("Sicherung fehlgeschlagen: Export-Funktion der Lagekarte nicht gefunden", true);
       return;
     }
+    exportRunning = true;
     exportStatus("Sicherung läuft …");
 
-    // Dialog kurz unsichtbar schalten, damit kein Flackern entsteht
+    // Export-Dialog samt Abdunklung vollständig ausblenden (display:none statt opacity:0 –
+    // sonst blieb er sichtbar, wenn er nach dem OK noch offen war). Erst entfernen, wenn der
+    // Dialog wirklich geschlossen ist.
     var style = document.createElement("style");
-    style.textContent = "#customModal{opacity:0 !important;pointer-events:none !important;}";
+    style.textContent =
+      "#customModal,.modal-backdrop{display:none !important;}" +
+      "body.modal-open{overflow:auto !important;padding-right:0 !important;}";
     document.head.appendChild(style);
-    var cleanup = function () { try { style.remove(); } catch (e) {} };
 
-    try {
-      btn.click(); // öffnet #customModal mit Format- und Ausgabe-Auswahl
-    } catch (e) { cleanup(); return; }
-
-    // Nach dem Öffnen Auswahl setzen und bestätigen
-    setTimeout(function () {
-      try {
-        if (!document.querySelector("#customBody #export-format-select")) {
-          exportStatus("Sicherung fehlgeschlagen: Export-Dialog der Lagekarte hat sich nicht geöffnet", true);
-          window.__esasSuppressNext = false; window.__esasCapture = false;
-          cleanup();
-          return;
+    function closeModalHard() {
+      var jq = window.jQuery || window.$;
+      try { if (jq && jq.fn && jq.fn.modal) jq("#customModal").modal("hide"); } catch (e) {}
+    }
+    function finish() {
+      // Warten, bis Bootstrap den Dialog geschlossen hat (Ausblend-Animation), notfalls erzwingen
+      waitFor(function () {
+        return !document.querySelector("#customModal.show") && !document.querySelector(".modal-backdrop");
+      }, 2500, function (closed) {
+        if (!closed) {
+          closeModalHard();
+          var m = document.querySelector("#customModal");
+          if (m) { m.classList.remove("show"); m.style.display = "none"; m.setAttribute("aria-hidden", "true"); }
+          document.querySelectorAll(".modal-backdrop").forEach(function (b) { b.remove(); });
+          document.body.classList.remove("modal-open");
+          document.body.style.paddingRight = "";
         }
-        var body = document.querySelector("#customBody") || document;
-        // Ausgabe = Download
-        var out = body.querySelector("#export-type-select");
-        if (out) { out.value = "Download"; out.dispatchEvent(new Event("change", { bubbles: true })); }
-        // Format = AUTO_FORMAT (erste passende Option)
-        var selects = body.querySelectorAll("select");
-        for (var i = 0; i < selects.length; i++) {
-          if (selects[i].id === "export-type-select") continue;
-          var opts = selects[i].options || [];
-          for (var j = 0; j < opts.length; j++) {
-            if ((opts[j].value || opts[j].textContent).toLowerCase().indexOf(AUTO_FORMAT.toLowerCase()) >= 0) {
-              selects[i].value = opts[j].value;
-              selects[i].dispatchEvent(new Event("change", { bubbles: true }));
-              break;
+        try { style.remove(); } catch (e) {}
+        exportRunning = false;
+      });
+    }
+    function fail(msg) {
+      window.__esasSuppressNext = false; window.__esasCapture = false;
+      exportStatus("Sicherung fehlgeschlagen: " + msg, true);
+      closeModalHard();
+      finish();
+    }
+
+    try { btn.click(); } catch (e) { return fail(e.message); } // öffnet #customModal
+
+    // Erst bestätigen, wenn der Dialog fertig geöffnet ist (Bootstrap ignoriert ein Schließen
+    // während der Einblend-Animation – der Dialog blieb dann offen).
+    waitFor(function () {
+      var m = document.querySelector("#customModal");
+      return m && m.classList.contains("show") && document.querySelector("#customBody #export-format-select");
+    }, 3000, function (ready) {
+      if (!ready) return fail("Export-Dialog der Lagekarte hat sich nicht geöffnet");
+      setTimeout(function () {                    // Rest der Einblend-Animation (Bootstrap: 300 ms)
+        try {
+          var body = document.querySelector("#customBody") || document;
+          var out = body.querySelector("#export-type-select");
+          if (out) { out.value = "Download"; out.dispatchEvent(new Event("change", { bubbles: true })); }
+          var fmt = body.querySelector("#export-format-select");
+          if (fmt) {
+            var opts = fmt.options || [];
+            for (var j = 0; j < opts.length; j++) {
+              if ((opts[j].value || opts[j].textContent).toLowerCase() === AUTO_FORMAT.toLowerCase()) {
+                fmt.value = opts[j].value;
+                fmt.dispatchEvent(new Event("change", { bubbles: true }));
+                break;
+              }
             }
           }
+          window.__esasCapture = true;           // ab jetzt den folgenden Export-Download erfassen
+          window.__esasSuppressNext = true;      // und den lokalen Download unterdrücken
+          clearTimeout(captureTimer);
+          captureTimer = setTimeout(function () { // Sicherung, falls kein Download kommt
+            if (!window.__esasCapture) return;
+            window.__esasCapture = false;
+            window.__esasSuppressNext = false;
+            exportStatus("Sicherung fehlgeschlagen: kein Export von der Lagekarte erhalten", true);
+          }, 8000);
+          var ok = document.querySelector("#btn-custom");
+          if (!ok) return fail("Export-Dialog nicht gefunden");
+          ok.click();
+          finish();
+        } catch (e) {
+          console.error("[ESAS] Auto-Export:", e);
+          fail(e.message);
         }
-        window.__esasCapture = true;             // ab jetzt den folgenden Export-Download erfassen
-        window.__esasSuppressNext = true;        // und den lokalen Download unterdrücken
-        clearTimeout(captureTimer);
-        captureTimer = setTimeout(function () {           // Sicherung, falls kein Download kommt
-          if (!window.__esasCapture) return;
-          window.__esasCapture = false;
-          window.__esasSuppressNext = false;
-          exportStatus("Sicherung fehlgeschlagen: kein Export von der Lagekarte erhalten", true);
-        }, 8000);
-        var ok = document.querySelector("#btn-custom");
-        if (ok) ok.click();
-        else {
-          window.__esasSuppressNext = false; window.__esasCapture = false;
-          exportStatus("Sicherung fehlgeschlagen: Export-Dialog nicht gefunden", true);
-        }
-      } catch (e) {
-        console.error("[ESAS] Auto-Export:", e);
-        exportStatus("Sicherung fehlgeschlagen: " + e.message, true);
-      }
-      setTimeout(cleanup, 500);
-    }, 300);
+      }, 350);
+    });
   }
 
   var autoTimer = null;
@@ -530,7 +581,7 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       var cd = r.headers.get("Content-Disposition") || "";
       var m = /filename="?([^";]+)"?/i.exec(cd);
-      var name = m ? m[1] : "lagekarte_aktuell.geojson";
+      var name = m ? m[1] : "lagekarte_aktuell.json";
       return r.blob().then(function (blob) {
         var url = URL.createObjectURL(blob);
         var a = document.createElement("a");
@@ -591,7 +642,7 @@
       box.style.width = min ? "auto" : "210px";
       minBtn.textContent = min ? "+" : "–";
       minBtn.title = min ? "Aufklappen" : "Minimieren";
-      clampPanel(box);
+      fitPanel(box);
     }
     minBtn.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -634,13 +685,33 @@
     restorePanelPos(box);
     makeDraggable(box, box.querySelector("[data-esas-head]"));
     applyMin();
-    window.addEventListener("resize", function () { clampPanel(box); });
+    window.addEventListener("resize", function () { fitPanel(box); });
+  }
+
+  // Inhalt nie höher als das Fenster (Kopfzeile + Rand bleiben sichtbar, Rest scrollt),
+  // danach Position in den sichtbaren Bereich ziehen – auch an der Standardposition unten links.
+  function fitPanel(box) {
+    var head = box.querySelector("[data-esas-head]");
+    var body = box.querySelector("[data-esas-body]");
+    if (body) {
+      var headH = head ? head.getBoundingClientRect().height : 30;
+      body.style.maxHeight = Math.max(60, window.innerHeight - headH - 24) + "px";
+      body.style.overflowY = "auto";
+    }
+    clampPanel(box);
   }
 
   // Panel in den sichtbaren Bereich zwingen (z. B. nach Fenster-Verkleinerung)
   function clampPanel(box) {
-    if (box.style.bottom !== "auto") return;           // noch an der Standardposition unten links
     var r = box.getBoundingClientRect();
+    if (box.style.bottom !== "auto") {                 // Standardposition unten links
+      if (r.top < 0) {                                 // höher als das Fenster -> oben anschlagen
+        box.style.bottom = "auto";
+        box.style.top = "0px";
+        box.style.left = Math.max(0, r.left) + "px";
+      }
+      return;
+    }
     var left = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth - r.width));
     var top = Math.min(Math.max(0, r.top), Math.max(0, window.innerHeight - r.height));
     box.style.left = left + "px";
@@ -654,7 +725,7 @@
     box.style.bottom = "auto";
     box.style.left = pos.left + "px";
     box.style.top = pos.top + "px";
-    clampPanel(box);
+    fitPanel(box);
   }
 
   // Verschieben über die Kopfzeile (Maus, Touch, Stift). Doppelklick = zurück nach unten links.

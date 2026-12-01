@@ -22,6 +22,9 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
   const seenStorageKey = useMemo(() => resolveSeenStorageKey(user), [user]);
   const [seenEntries, setSeenEntries] = useState({});
   const [protocolData, setProtocolData] = useState([]);
+  // Erst nach dem ersten erfolgreichen Laden wird der Ausgangsstand gemerkt. Vorher lief der
+  // Ton-Effekt mit der leeren Startliste -> beim Laden galten ALLE Einträge als neu (Ton bei jedem Neuladen).
+  const [protocolLoaded, setProtocolLoaded] = useState(false);
   const prevUnreadRef = useRef(0);
   const initialLoadRef = useRef(true);
   const prevKnownNrsRef = useRef(new Set());
@@ -60,6 +63,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
       const payload = await res.json();
       const items = Array.isArray(payload?.items) ? payload.items : [];
       setProtocolData(items);
+      setProtocolLoaded(true);
     } catch (err) {
       if (err?.name === "AbortError") return;
     }
@@ -144,6 +148,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
 
   // Sound: nur bei genuinely NEUEN Protokolleinträgen (neue NR, nicht nur Token-Änderung)
   useEffect(() => {
+    if (!protocolLoaded) return;                 // Startliste (leer) ist kein Ausgangsstand
     const isInitial = initialLoadRef.current;
     const roleUpper = roleId ? roleId.toUpperCase() : "";
     const userIds = [user?.displayName, user?.username, user?.name, user?.id]
@@ -182,7 +187,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
     prevKnownNrsRef.current = currentNrs;
     prevUnreadRef.current = unreadCount;
     initialLoadRef.current = false;
-  }, [protocolData, roleId, user, unreadCount]);
+  }, [protocolData, protocolLoaded, roleId, user, unreadCount]);
 
   // Update browser tab title
   useEffect(() => {
