@@ -317,8 +317,10 @@ disable_default_sites() {
       sed -i -E 's/(listen[^;]*[^0-9]80[^0-9][^;]*)[[:space:]]+default_server/\1/' "$f"
       info "default_server in $f entfernt."
     elif [[ -L $f ]]; then
+      MOVED_DEFAULTS+=("L|$f|$(readlink "$f")")
       rm -f "$f"; info "Standardseite deaktiviert (Link entfernt): $f"
     else
+      MOVED_DEFAULTS+=("M|$f|$DISABLED_DIR/$(basename "$f")")
       mv "$f" "$DISABLED_DIR/"; info "Standardseite nach $DISABLED_DIR verschoben: $f"
     fi
   done < <(nginx_files)
@@ -423,6 +425,18 @@ vhost_scan() {
 }
 adopted_names() { vhost_scan "$1" | awk '$1 == "NAME" { print $2 }' | sort -u; }
 
+# Alle Dateien mit übernommenen listen-Zeilen – aktive (nginx -T) UND derzeit
+# deaktivierte (z. B. sites-available ohne Link) unterhalb des nginx-Verzeichnisses
+marked_files() {
+  { nginx_files; grep -rlE "$MARK_RE" "$NGX_DIR" 2>/dev/null || true; } | while IFS= read -r f; do
+    [[ -n $f && -f $f ]] || continue
+    f=$(readlink -f "$f")
+    [[ $f == "$GW_DIR"/* ]] && continue
+    grep -qE "$MARK_RE" "$f" && echo "$f"
+  done | sort -u
+}
+MARK_RE='^[[:space:]]*(listen[^#]*# (dji|domain)-gateway$|# (dji|domain)-gateway-(orig|v6) )'
+
 ADOPT_BAK=""
 ADOPT_FILES=()
 bakname() { printf '%s' "$1" | tr '/' '%'; }
@@ -472,15 +486,26 @@ Bitte dort exakte Namen eintragen oder den Block selbst verlagern – es wurde n
 # wiederhergestellt (läuft als EXIT-Trap, solange INIT_DONE nicht gesetzt ist).
 INIT_DONE=0
 REG_BAK=""
+MOVED_DEFAULTS=()
+INIT_BAK=""
+OLD_PORTS=""
 init_rollback() {
   (( INIT_DONE )) && return 0
-  local f
-  if (( ${#ADOPT_FILES[@]} > 0 )); then
-    for f in "${ADOPT_FILES[@]}"; do cp -p "$ADOPT_BAK/$(bakname "$f")" "$f"; done
-    echo "==> init abgebrochen – übernommene vHosts wiederhergestellt." >&2
+  local f e kind src dst
+  echo "==> init abgebrochen – vorheriger Zustand wird wiederhergestellt." >&2
+  if [[ -n $INIT_BAK && -d $INIT_BAK ]]; then
+    [[ -f $INIT_BAK/nginx.conf ]] && cp -p "$INIT_BAK/nginx.conf" "$NGX_CONF"
+    for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
+      if [[ -f $INIT_BAK/$(basename "$f") ]]; then cp -p "$INIT_BAK/$(basename "$f")" "$f"; else rm -f "$f"; fi
+    done
   fi
+  for e in "${MOVED_DEFAULTS[@]}"; do
+    IFS='|' read -r kind src dst <<<"$e"
+    if [[ $kind == L ]]; then ln -sfn "$dst" "$src"; else mv -f "$dst" "$src"; fi
+  done
+  for f in "${ADOPT_FILES[@]}"; do cp -p "$ADOPT_BAK/$(bakname "$f")" "$f"; done
   [[ -n $REG_BAK && -f $REG_BAK ]] && cat "$REG_BAK" > "$REG"
-  if (( ${#ADOPT_FILES[@]} > 0 )) && nginx -t >/dev/null 2>&1; then nginx_reload >/dev/null 2>&1 || true; fi
+  if nginx -t >/dev/null 2>&1; then nginx_reload >/dev/null 2>&1 || true; fi
 }
 
 # Interne Ports dürfen nur von nginx (diesem Gateway) belegt sein
@@ -489,7 +514,9 @@ check_internal_ports() {
   for p in "$RELAY_PORT" "$LOCAL_TLS_PORT"; do
     valid_port "$p"
     users=$(ss -ltnpH "sport = :$p" 2>/dev/null || true)
-    if [[ -n $users ]] && ! grep nginx <<<"$users" >/dev/null; then
+    [[ -n $users ]] || continue
+    # erlaubt nur: nginx auf einem Port, den dieses Gateway schon vorher verwendet hat
+    if ! { grep nginx <<<"$users" >/dev/null && [[ " $OLD_PORTS " == *" $p "* ]]; }; then
       die "Interner Port $p ist bereits belegt: $users
 Anderen Port wählen, z. B.: sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 $0 init"
     fi
@@ -850,6 +877,12 @@ cmd_init() {
   valid_port "$LOCAL_TLS_PORT"; valid_port "$RELAY_PORT"
   [[ $LOCAL_TLS_PORT != "$RELAY_PORT" ]] || die "GW_LOCAL_PORT und GW_RELAY_PORT müssen verschieden sein (beide $LOCAL_TLS_PORT)."
   REG_BAK=$(mktemp); cp -p "$REG" "$REG_BAK"
+  # Zustand vor init sichern (nginx.conf, erzeugte Dateien) – Rollback bei jedem Abbruch
+  INIT_BAK=$(mktemp -d)
+  cp -p "$NGX_CONF" "$INIT_BAK/nginx.conf"
+  local gf
+  for gf in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do [[ -f $gf ]] && cp -p "$gf" "$INIT_BAK/"; done
+  [[ -f $GW_ENV ]] && OLD_PORTS="$(sed -n 's/^GW_\(LOCAL\|RELAY\)_PORT=//p' "$GW_ENV" | tr '\n' ' ')"
   trap init_rollback EXIT
   setup_nginx_includes
   ensure_stream_module
@@ -860,14 +893,13 @@ cmd_init() {
   ADOPT_BAK=$GW_DIR/backup/adopt-$(date +%Y%m%d-%H%M%S); mkdir -p "$ADOPT_BAK"
   local mf
   while IFS= read -r mf; do
-    [[ -n $mf && -f $mf ]] || continue
-    mf=$(readlink -f "$mf"); [[ $mf == "$GW_DIR"/* ]] && continue
+    [[ -n $mf ]] || continue
     if grep -qE '^[[:space:]]*listen[^#]*# (dji|domain)-gateway$' "$mf"; then
       cp -p "$mf" "$ADOPT_BAK/$(bakname "$mf")"; ADOPT_FILES+=("$mf")
       adopt_file "$mf"
       awk -F'|' -v p="127.0.0.1:$LOCAL_TLS_PORT" 'BEGIN{OFS="|"} $2=="vhost"{$3=p} {print}' "$REG" > "$REG.tmp" && cat "$REG.tmp" > "$REG" && rm -f "$REG.tmp"
     fi
-  done < <(nginx_files)
+  done < <(marked_files)
 
   # Nachträgliche Installation: vorhandene HTTPS-vHosts hinter das Gateway stellen
   local -a c443=()
@@ -891,7 +923,7 @@ cmd_init() {
   printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_SCRIPT=%s\n' \
     "$LOCAL_TLS_PORT" "$RELAY_PORT" "$(readlink -f "$0")" > "$GW_ENV.tmp"
   chmod 644 "$GW_ENV.tmp"; mv -f "$GW_ENV.tmp" "$GW_ENV"
-  INIT_DONE=1; trap - EXIT; rm -f "$REG_BAK"
+  INIT_DONE=1; trap - EXIT; rm -rf "$REG_BAK" "$INIT_BAK"
   info "Einrichtung abgeschlossen. Ermittelte Pfade:"
   cmd_paths
   cmd_verify || true
@@ -974,13 +1006,10 @@ cmd_uninstall() {
   cp -p "$NGX_CONF" "$bak/nginx.conf"
   for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do [[ -f $f ]] && cp -p "$f" "$bak/"; done
   while IFS= read -r f; do
-    [[ -n $f && -f $f ]] || continue
-    f=$(readlink -f "$f")
-    [[ $f == "$GW_DIR"/* ]] && continue
-    grep -qE '^[[:space:]]*(listen[^#]*# (dji|domain)-gateway$|# (dji|domain)-gateway-(orig|v6) )' "$f" || continue
+    [[ -n $f ]] || continue
     cp -p "$f" "$bak/$(printf '%s' "$f" | tr '/' '%')"
     changed+=("$f")
-  done < <(nginx_files)
+  done < <(marked_files)
 
   for f in "${changed[@]}"; do release_file "$f"; info "zurückgestellt: $f"; done
   rm -f "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"
