@@ -395,8 +395,30 @@
   // 2b) Automatischer Export über den Export-Dialog (unsichtbar)
   // ---------------------------------------------------------------------------
   var captureTimer = null;
+  // Die Lagekarte bindet "Daten exportieren" erst, wenn der Tab "Speichern" geöffnet wird:
+  // dann klont sie #save-window nach #save und hängt den Handler an diesen Button. Bis dahin
+  // gibt es nur die versteckte Vorlage ohne Handler -> Klick bewirkt nichts.
+  // triggerHandler führt nur den jQuery-Handler des Tabs aus (Klonen + Binden), ohne die
+  // Seitenleiste zu öffnen.
+  function exportButton() {
+    var btn = document.querySelector("#save #btn-export-data");
+    if (btn) return btn;
+    var tab = document.querySelector("#save-tab");
+    if (!tab) return null;
+    var jq = window.jQuery || window.$;
+    if (jq && jq.fn) {
+      try { jq(tab).triggerHandler("click"); } catch (e) { console.error("[ESAS] Speichern-Tab:", e); }
+    }
+    btn = document.querySelector("#save #btn-export-data");
+    if (btn) return btn;
+    // Rückfall (eigene jQuery-Instanz im Bundle): echter Klick auf den Tab. Öffnet einmalig
+    // die Seitenleiste "Speichern"; danach bleibt der Button gebunden.
+    try { tab.click(); } catch (e) { console.error("[ESAS] Speichern-Tab:", e); }
+    return document.querySelector("#save #btn-export-data");
+  }
+
   function runAutoExport() {
-    var btn = document.querySelector("#btn-export-data");
+    var btn = exportButton();
     if (!btn) {
       log("Auto-Export: Button nicht gefunden");
       exportStatus("Sicherung fehlgeschlagen: Export-Funktion der Lagekarte nicht gefunden", true);
@@ -417,6 +439,12 @@
     // Nach dem Öffnen Auswahl setzen und bestätigen
     setTimeout(function () {
       try {
+        if (!document.querySelector("#customBody #export-format-select")) {
+          exportStatus("Sicherung fehlgeschlagen: Export-Dialog der Lagekarte hat sich nicht geöffnet", true);
+          window.__esasSuppressNext = false; window.__esasCapture = false;
+          cleanup();
+          return;
+        }
         var body = document.querySelector("#customBody") || document;
         // Ausgabe = Download
         var out = body.querySelector("#export-type-select");

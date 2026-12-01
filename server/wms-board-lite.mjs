@@ -41,7 +41,9 @@ const GROUPS_FILE  = f("group_locations.json");
 
 /* ---------- Proj ---------- */
 const EPSG4326 = "+proj=longlat +datum=WGS84 +no_defs";
-const EPSG3857 = "+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+// Web-Mercator (Kugel, wie Leaflet/OSM). NICHT "+datum=WGS84": das ist das ellipsoidische
+// Mercator (EPSG:3395) und verschiebt Punkte in Kärnten um ~21 km nach Süden (46,72° -> 46,53°).
+const EPSG3857 = "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs";
 
 /* ---------- Utils ---------- */
 const norm = (s) => String(s || "").trim().toLowerCase();
