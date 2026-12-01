@@ -243,8 +243,9 @@ setup_nginx_includes() {
   chmod 755 "$WEBROOT" "$WEBROOT/.well-known" "$WEBROOT/.well-known/acme-challenge"
 
   local need_http=0 need_stream=0
-  grep -qF "$HTTP_DIR/"   "$NGX_CONF" || need_http=1
-  grep -qF "$STREAM_DIR/" "$NGX_CONF" || need_stream=1
+  # nur aktive (nicht auskommentierte) include-Zeilen zählen
+  grep -qE "^[[:space:]]*include[[:space:]]+${HTTP_DIR//./\\.}/"   "$NGX_CONF" || need_http=1
+  grep -qE "^[[:space:]]*include[[:space:]]+${STREAM_DIR//./\\.}/" "$NGX_CONF" || need_stream=1
   (( need_http || need_stream )) || return 0
 
   cp -a "$NGX_CONF" "$NGX_CONF.bak.$(date +%Y%m%d%H%M%S)"
@@ -346,29 +347,47 @@ conflicting_443() {
 # markierte Zeilen werden auf den aktuellen Port gebracht (Portwechsel bei init).
 adopt_file() {
   local f=$1 t; t=$(mktemp)
-  awk -v port="$LOCAL_TLS_PORT" '
+  awk -v port="$LOCAL_TLS_PORT" -v only="" '
     function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
     function gwl(s) { return ind(s) "listen 127.0.0.1:" port " ssl proxy_protocol; set_real_ip_from 127.0.0.1; real_ip_header proxy_protocol; # domain-gateway" }
-    {
-      out = 0
-      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) gwdone = 0
-      if ($0 ~ /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/) {
-        if (!gwdone) { print gwl($0); gwdone = 1 }
-        out = 1
-      } else if ($0 ~ /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) /) {
-        print; out = 1
-      } else if ($0 ~ /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/) {
-        print ind($0) "# domain-gateway-v6 " substr($0, length(ind($0)) + 1)
-        if (!gwdone) { print gwl($0); gwdone = 1 }
-        out = 1
-      } else if ($0 ~ /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/) {
-        print ind($0) "# domain-gateway-orig " substr($0, length(ind($0)) + 1)
-        if (!gwdone) { print gwl($0); gwdone = 1 }
-        out = 1
+    # Einen server-Block ausgeben; umgestellt wird nur, wenn "only" leer ist oder
+    # einer seiner server_name in "only" steht.
+    function flushblk(   i, l, gwdone) {
+      gwdone = 0
+      for (i = 1; i <= nb; i++) {
+        l = buf[i]
+        if (!(only == "" || hit)) { print l; continue }
+        if (l ~ /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/) {
+          if (!gwdone) { print gwl(l); gwdone = 1 }
+        } else if (l ~ /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) /) {
+          print l
+        } else if (l ~ /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/) {
+          print ind(l) "# domain-gateway-v6 " substr(l, length(ind(l)) + 1)
+          if (!gwdone) { print gwl(l); gwdone = 1 }
+        } else if (l ~ /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/) {
+          print ind(l) "# domain-gateway-orig " substr(l, length(ind(l)) + 1)
+          if (!gwdone) { print gwl(l); gwdone = 1 }
+        } else print l
       }
-      if (!out) print
+      nb = 0; hit = 0; insn = 0
+    }
+    BEGIN { n = split(only, a, /[[:space:]]+/); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
+    {
+      if (!insrv && depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) { insrv = 1; nb = 0; hit = 0; insn = 0 }
+      if (insrv) {
+        buf[++nb] = $0
+        if (insn || $1 == "server_name")
+          for (i = (insn ? 1 : 2); i <= NF; i++) {
+            if ($i ~ /^#/) break
+            x = $i; sub(/;.*$/, "", x); if (x in want) hit = 1
+            if ($i ~ /;/) { insn = 0; break }
+            insn = 1
+          }
+      } else print
       line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line); depth += o - c
-    }' "$f" > "$t"
+      if (insrv && depth == 0 && c > 0) { flushblk(); insrv = 0 }
+    }
+    END { if (insrv) flushblk() }' "$f" > "$t"
   cmp -s "$f" "$t" || cat "$t" > "$f"
   rm -f "$t"
 }
@@ -888,6 +907,19 @@ cmd_init() {
   ensure_stream_module
   disable_default_sites
   check_internal_ports
+
+  # Portwechsel: nur möglich, wenn jede vhost-Domain in einer markierten (vom
+  # Gateway bzw. DJI install.sh verwalteten) Datei liegt – sonst bliebe sie am alten Port
+  if [[ -n $OLD_PORTS && " $OLD_PORTS " != *" $LOCAL_TLS_PORT "* ]]; then
+    local known missing="" vd
+    known=$(marked_files | while IFS= read -r mf2; do adopted_names "$mf2"; done | sort -u)
+    while IFS='|' read -r vd t _ _; do
+      [[ $t == vhost ]] || continue
+      grep -qxF "$vd" <<<"$known" || missing+=" $vd"
+    done < <(reg_entries)
+    [[ -z $missing ]] || die "Portwechsel auf $LOCAL_TLS_PORT nicht möglich – diese Domains haben eigene, nicht markierte vHosts:$missing
+Deren listen-Zeile zuerst selbst auf 127.0.0.1:$LOCAL_TLS_PORT umstellen oder beim bisherigen Port bleiben."
+  fi
 
   # Bereits übernommene vHosts auf den aktuellen internen Port bringen (Portwechsel)
   ADOPT_BAK=$GW_DIR/backup/adopt-$(date +%Y%m%d-%H%M%S); mkdir -p "$ADOPT_BAK"
