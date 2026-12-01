@@ -113,7 +113,8 @@ async function loadData() {
   // GPS Index (realname = label + ort normalisiert)
   const gpsByKey = new Map(
     gpsList
-      .filter(g => Number.isFinite(g?.lat) && Number.isFinite(g?.lng) && g?.realname)
+      // lat/lng kommen als Strings -> erst umwandeln (sonst wird jede GPS-Position verworfen)
+      .filter(g => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
       .map(g => [norm(g.realname), { lat: +g.lat, lng: +g.lng }])
   );
 

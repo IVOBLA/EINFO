@@ -116,7 +116,7 @@ funktioniert weiterhin, aber nur in derselben Shell und mit klassischem sudo bzw
 sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 ```
 
-**Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte):
+**Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte inkl. Einzugsgebiete):
 
 ```bash
 sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --ohne-ki --domain einsatz.bfkdo-fe.at
@@ -133,8 +133,9 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | Option | Wirkung |
 |---|---|
 | `--mit-ki` / `--ohne-ki` | KI installieren oder nicht. Ohne Angabe fragt das Skript. |
-| `--mit-geo` / `--ohne-geo` | PostGIS, OSM-Adressen und Einzugsgebiete. Standard: wie die KI-Auswahl. Auch ohne KI sinnvoll, weil die Lagekarte die Einzugsgebiete anzeigt. |
-| `--ohne-hydro` | Einzugsgebiete nicht laden |
+| `--mit-geo` / `--ohne-geo` | PostGIS und OSM-Adressen/POI. Standard: wie die KI-Auswahl. |
+| `--ohne-hydro` | Einzugsgebiete nicht laden. Standard: **immer laden**, auch ohne KI und ohne Geo (nur PostGIS + INSPIRE-Download ca. 100 MB, 2–5 min). |
+| `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Ältere Installationen ohne `/home/bfkdo/.einfo_db_pass`: `EINFO_DB_PASS=... sudo -E bash fullinstall.sh --nur-hydro` |
 | `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
 | `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
@@ -198,7 +199,8 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Server + Client, Dienst `kanban-server` | ✓ | ✓ | Port 4040 |
 | WMS-Dienst `kanban-wms` (`wms-board.mjs`) | ✓ | ✓ | Port 8090, Einsätze und Fahrzeuge in der Lagekarte |
 | **PostgreSQL** (DB `einfo_osm`, User `einfo`) | ✓ | ✓ | **Pflicht für „Kontakte“** |
-| PostGIS, OSM-Import, Einzugsgebiete | mit `--mit-geo` | ✓ | |
+| PostGIS, OSM-Import | mit `--mit-geo` | ✓ | |
+| PostGIS, Einzugsgebiete (INSPIRE, Gewässer) | ✓ (außer `--ohne-hydro`) | ✓ | Lagekarte-Layer, Gewässersuche, Chatbot |
 | Ollama, Modelle je KI-Profil, RAG-Index | – | ✓ | NVIDIA-Treiber nur, wenn eine NVIDIA-GPU erkannt wird |
 | `EINFO_AI_ENABLED` in `server/.env` | `0` | `1` | |
 
@@ -274,7 +276,13 @@ systemctl status ollama --no-pager
 ```
 
 Im Browser: Board öffnen, Lagekarte öffnen, im ESAS-Bedienfeld „Einzugsgebiete“ einschalten und auf ein
-Teilgebiet klicken.
+Teilgebiet klicken, oder im Feld „Gewässer suchen“ z. B. `Tiebel` eingeben (Abschnitt 6c von
+`11_check_hydro.sql`: Tiebel an der Mündung ≈ 86,5 km²).
+
+**Lagekarte-Sicherung:** „ESAS Auto-Export“ bzw. „Jetzt sichern“ speichert die Lagekarte (GeoJSON) am Server
+unter `/home/bfkdo/kanban/server/data/lage_export/lagekarte_aktuell.geojson`; jede Sicherung überschreibt die
+vorige. Der Auto-Export läuft im Browser: nur solange eine Lagekarte geöffnet und in ESAS angemeldet ist.
+Die Datei ist Teil der automatischen Sicherung (Betriebsdaten `server/data`).
 
 ---
 

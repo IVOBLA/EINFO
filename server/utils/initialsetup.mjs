@@ -121,9 +121,13 @@ export async function runInitialSetup({ dataDir }) {
   // /api/protocol/stab/hochfahren, der runInitialSetup ebenfalls aufruft).
   // Die Situationsanalyse laeuft fuer echte Einsaetze weiter, nur ohne alte
   // Szenario-Rahmung. scenario_config.json wird von hochfahren danach neu geschrieben.
+  // vehicles-overrides.json: manuell (oder von der Simulation) gesetzte Fahrzeugpositionen
+  // des vorigen Einsatzes. Ohne Datei gelten wieder GPS bzw. Feuerwehrhaus-Standort
+  // (Server, MapModal und WMS lesen fehlend als {}).
   const simResidue = [
     path.join(baseDir, "scenario_config.json"),
     path.join(baseDir, "pending_initial_ops.json"),
+    path.join(baseDir, "vehicles-overrides.json"),
     path.join(baseDir, "..", "..", "chatbot", "data", "memory_store.jsonl"),
   ];
   for (const f of simResidue) {
