@@ -84,7 +84,7 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
    - Ein späteres `init` mit anderem `GW_LOCAL_PORT` stellt die übernommenen vHosts automatisch auf den neuen Port um.
    - Übernommen werden nur server-Blöcke mit **exakten** `server_name`, auch wenn sie über mehrere Zeilen gehen. Hat ein HTTPS-Block nur Wildcards (`*.example.at`), Regex (`~…`), `_` oder gar keinen Namen, bricht `init` **vor** jeder Änderung ab und nennt Datei und Zeile.
    - War eine Domain schon anders eingetragen (z. B. als `remote`), wird der Eintrag durch den übernommenen vHost ersetzt.
-   - vHosts, die nur auf IPv6 (`listen [::]:443 ssl`) lauschen, werden genauso übernommen. Je server-Block gibt es genau eine interne listen-Zeile.
+   - vHosts, die nur auf IPv6 (`listen [::]:443 ssl`) lauschen, werden genauso übernommen. Hat der Rechner IPv6, lauscht das Gateway selbst auch auf `[::]:443` und `[::]:80`, damit IPv6-Clients weiter durchkommen (abschaltbar mit `GW_IPV6=off`). Je server-Block gibt es genau eine interne listen-Zeile.
    - Bricht `init` nach der Übernahme ab, z. B. bei der Zertifikatsverlängerung oder bei `generate`, werden die vHosts und die Domain-Liste automatisch wiederhergestellt. `gateway.env` wird erst geschrieben, wenn `init` vollständig durchgelaufen ist.
    - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
    - Sicherungen liegen unter `…/domain-gateway/backup/`. Ist das Ergebnis ungültig, stellt `init` die Dateien sofort wieder her.
@@ -169,6 +169,7 @@ set_real_ip_from 127.0.0.1;
 real_ip_header   proxy_protocol;
 ```
 
+`add-vhost` trägt die Domain erst ein, wenn nginx dafür wirklich einen solchen server-Block hat. Bei einem Tippfehler oder einem noch nicht umgestellten vHost bricht es ab, sonst käme die Domain beim Standard-vHost eines anderen Dienstes an.
 Zertifikat und Port 80 (server_name-Block für die Erneuerung) verwaltet die Anwendung selbst. **DJI `install.sh` erledigt das automatisch** (siehe Abschnitt 6), `add-vhost` musst du dafür nicht von Hand aufrufen.
 
 ### 4.4 Domain entfernen
@@ -344,6 +345,7 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 | `LE_EMAIL=…` | E-Mail für Let's Encrypt (Ablaufwarnungen). Mit `sudo LE_EMAIL=… ./domain-gateway.sh …` übergeben. |
 | `GW_LOCAL_PORT=…` | interner HTTPS-Port der lokalen Domains (Standard `10443`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. |
 | `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. Muss sich von `GW_LOCAL_PORT` unterscheiden. |
+| `GW_IPV6=off` | Gateway nur auf IPv4 (sonst zusätzlich `[::]:80` und `[::]:443`, wenn der Rechner IPv6 hat). |
 | `GW_NO_VERIFY=1` | nach `add-…`/`remove` keine Überprüfung ausführen (für Installer). |
 | `GW_HTTP2=off` | HTTP/2 für lokale Domains immer abschalten. Standard: HTTP/2 nur bei nginx ≥ 1.30.7 (1.30.x) bzw. ≥ 1.31.9 wegen CVE-2026-123007, sonst aus. |
 

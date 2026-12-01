@@ -508,6 +508,7 @@ REG_BAK=""
 MOVED_DEFAULTS=()
 INIT_BAK=""
 OLD_PORTS=""
+OLD_LOCAL=""
 init_rollback() {
   (( INIT_DONE )) && return 0
   local f e kind src dst
@@ -746,6 +747,13 @@ EOF
     done < <(reg_entries)
   } > "$tmp/local"
 
+  # --- IPv6: öffentliche Listener auch auf [::] (wenn der Rechner IPv6 hat) -----
+  # Übernommene vHosts verlieren ihr [::]:443 – das Gateway lauscht dann dort.
+  if [[ ${GW_IPV6:-auto} != off && -f /proc/net/if_inet6 ]]; then
+    sed -i 's/^    listen 443;$/&\n    listen [::]:443;/' "$tmp/sni"
+    sed -i 's/^    listen 80 default_server;$/&\n    listen [::]:80 default_server;/; s/^    listen 80;$/&\n    listen [::]:80;/' "$tmp/p80"
+  fi
+
   # --- Sichern, übernehmen, prüfen, ggf. Rollback ------------------------------
   for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
     [[ -f $f ]] && cp -a "$f" "$tmp/bak.$(basename "$f")"
@@ -831,11 +839,7 @@ cmd_verify() {
     elif [[ $t == local ]]; then
       if tcp_open "127.0.0.1:$a"; then v_ok "lokaler Dienst auf Port $a läuft"; else v_fail "lokaler Dienst auf Port $a läuft NICHT"; fi
     else
-      if nginx -T 2>/dev/null | awk -v d="$d" -v p="127.0.0.1:$LOCAL_TLS_PORT" '
-           /^[[:space:]]*server[[:space:]]*\{/ {l=0; n=0}
-           index($0,"listen") && index($0,p) && index($0,"proxy_protocol") {l=1}
-           $1=="server_name" { for(i=2;i<=NF;i++){ x=$i; sub(/;$/,"",x); if(x==d) n=1 } }
-           l && n {f=1} END{exit !f}'; then
+      if vhost_ready "$d"; then
         v_ok "eigener vHost lauscht auf 127.0.0.1:$LOCAL_TLS_PORT (proxy_protocol)"
       else
         v_fail "kein vHost für $d auf 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol (Anwendung im Gateway-Modus einrichten)"
@@ -901,7 +905,10 @@ cmd_init() {
   cp -p "$NGX_CONF" "$INIT_BAK/nginx.conf"
   local gf
   for gf in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do [[ -f $gf ]] && cp -p "$gf" "$INIT_BAK/"; done
-  [[ -f $GW_ENV ]] && OLD_PORTS="$(sed -n 's/^GW_\(LOCAL\|RELAY\)_PORT=//p' "$GW_ENV" | tr '\n' ' ')"
+  if [[ -f $GW_ENV ]]; then
+    OLD_PORTS="$(sed -n 's/^GW_\(LOCAL\|RELAY\)_PORT=//p' "$GW_ENV" | tr '\n' ' ')"
+    OLD_LOCAL="$(sed -n 's/^GW_LOCAL_PORT=//p' "$GW_ENV")"
+  fi
   trap init_rollback EXIT
   setup_nginx_includes
   ensure_stream_module
@@ -910,7 +917,7 @@ cmd_init() {
 
   # Portwechsel: nur möglich, wenn jede vhost-Domain in einer markierten (vom
   # Gateway bzw. DJI install.sh verwalteten) Datei liegt – sonst bliebe sie am alten Port
-  if [[ -n $OLD_PORTS && " $OLD_PORTS " != *" $LOCAL_TLS_PORT "* ]]; then
+  if [[ -n $OLD_LOCAL && $OLD_LOCAL != "$LOCAL_TLS_PORT" ]]; then
     local known missing="" vd
     known=$(marked_files | while IFS= read -r mf2; do adopted_names "$mf2"; done | sort -u)
     while IFS='|' read -r vd t _ _; do
@@ -998,6 +1005,27 @@ cmd_add_local() {
   maybe_verify
 }
 
+# Lauscht für <domain> ein server-Block auf 127.0.0.1:<LOCAL_TLS_PORT> mit proxy_protocol?
+# (server_name auch mehrzeilig)
+vhost_ready() {
+  nginx -T 2>/dev/null | awk -v d="$1" -v p="127.0.0.1:$LOCAL_TLS_PORT" '
+    function endblk() { if (l && n) f = 1; l = 0; n = 0; insn = 0 }
+    {
+      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) endblk()
+      if ($0 ~ /^[[:space:]]*listen/ && index($0, p " ") && index($0, "proxy_protocol")) l = 1
+      if (insn || $1 == "server_name")
+        for (i = (insn ? 1 : 2); i <= NF; i++) {
+          if ($i ~ /^#/) break
+          x = $i; sub(/;.*$/, "", x); if (x == d) n = 1
+          if ($i ~ /;/) { insn = 0; break }
+          insn = 1
+        }
+      line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line); depth += o - c
+      if (depth == 0 && c > 0) endblk()
+    }
+    END { endblk(); exit !f }'
+}
+
 # Domain mit eigenem nginx-vHost auf diesem Rechner (z. B. von DJI install.sh).
 # Der vHost lauscht selbst auf 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol
 # und kümmert sich um Zertifikat und Port 80 (server_name-Block).
@@ -1005,6 +1033,10 @@ cmd_add_vhost() {
   [[ $# -ge 1 ]] || die "Aufruf: $0 add-vhost <domain>"
   local d=$1
   valid_domain "$d"
+  # erst veröffentlichen, wenn der vHost wirklich intern lauscht (sonst käme die
+  # Domain beim Standard-vHost eines anderen Dienstes an)
+  vhost_ready "$d" || die "Kein nginx-server-Block für $d auf 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol gefunden – nicht eingetragen.
+Erwartet im vHost:  listen 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol;  und  server_name $d;"
   reg_has "$d" && reg_del "$d"
   echo "$d|vhost|127.0.0.1:$LOCAL_TLS_PORT|-" >> "$REG"
   generate
