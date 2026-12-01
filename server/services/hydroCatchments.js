@@ -84,7 +84,8 @@ export async function hydroAvailable() {
     SELECT to_regclass('einfo.hydro_basins') IS NOT NULL AS ok,
            EXISTS (SELECT 1 FROM information_schema.columns
                     WHERE table_schema = 'einfo' AND table_name = 'hydro_basins'
-                      AND column_name = 'water_name') AS names`);
+                      AND column_name = 'water_key')
+           AND to_regclass('einfo.hydro_waters') IS NOT NULL AS names`);
   availability = { at: Date.now(), ok: !!r.rows[0]?.ok, names: !!r.rows[0]?.names };
   return availability.ok;
 }
@@ -97,8 +98,8 @@ export function hydroHasNames() {
 function nameCols(alias = "") {
   const a = alias ? `${alias}.` : "";
   return hydroHasNames()
-    ? `${a}water_name, ${a}basin_name`
-    : "NULL::text AS water_name, NULL::text AS basin_name";
+    ? `${a}water_name, ${a}basin_name, ${a}water_key`
+    : "NULL::text AS water_name, NULL::text AS basin_name, NULL::text AS water_key";
 }
 
 /** Teileinzugsgebiete im Ausschnitt (vereinfachte Geometrie, begrenzte Anzahl). */
@@ -128,6 +129,7 @@ export async function basinsInBbox(bbox, { limit = 500, tolerance = 0.0005 } = {
         area_km2: Number(Number(x.area_km2).toFixed(3)),
         water_name: x.water_name || null,
         basin_name: x.basin_name || null,
+        water_key: x.water_key || null,
         kind: "basin",
       },
     })),
@@ -163,6 +165,7 @@ export async function catchmentAtPoint({ lon, lat }, { withGeometry = true, tole
     basin_id: basinId,
     water_name: own.rows[0].water_name || null,
     basin_name: own.rows[0].basin_name || null,
+    water_key: own.rows[0].water_key || null,
     own_area_km2: Number(Number(own.rows[0].area_km2).toFixed(2)),
     upstream_basin_count: st.rows[0].basin_count, // inkl. des Teilgebiets selbst
     catchment_area_km2: Number(Number(st.rows[0].area_km2).toFixed(2)),
@@ -185,7 +188,7 @@ export async function catchmentAtPoint({ lon, lat }, { withGeometry = true, tole
 export async function upstreamOfBasin(basinId, { tolerance = 0.0003 } = {}) {
   const p = await getPool();
   const r = await p.query(
-    `SELECT s.basin_count, s.area_km2, n.water_name, n.basin_name,
+    `SELECT s.basin_count, s.area_km2, n.water_name, n.basin_name, n.water_key,
             ST_AsGeoJSON(ST_SimplifyPreserveTopology(einfo.hydro_catchment_geom($1), $2), 5)::json AS geometry
        FROM einfo.hydro_catchment_stats($1) s
        LEFT JOIN (SELECT ${nameCols()} FROM einfo.hydro_basins WHERE basin_id = $1) n ON true`,
@@ -197,6 +200,7 @@ export async function upstreamOfBasin(basinId, { tolerance = 0.0003 } = {}) {
     basin_id: String(basinId),
     water_name: row.water_name || null,
     basin_name: row.basin_name || null,
+    water_key: row.water_key || null,
     upstream_basin_count: row.basin_count,
     catchment_area_km2: Number(Number(row.area_km2).toFixed(2)),
     geometry: row.geometry,
@@ -205,7 +209,8 @@ export async function upstreamOfBasin(basinId, { tolerance = 0.0003 } = {}) {
 
 /**
  * Gewässer nach Namen suchen (Präfix, Groß-/Kleinschreibung egal).
- * Liefert je Gewässer Anzahl und Fläche der zugeordneten Teilgebiete.
+ * Gleichnamige Gewässer (z. B. mehrere "Mühlbach") kommen getrennt (water_key);
+ * outlet_name hilft bei der Unterscheidung. Fläche = Einzugsgebiet an der Mündung (HZB).
  */
 export async function searchWaters(q, { limit = 20 } = {}) {
   const term = String(q || "").trim();
@@ -214,45 +219,75 @@ export async function searchWaters(q, { limit = 20 } = {}) {
   const p = await getPool();
   const like = term.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const r = await p.query(
-    `SELECT water_name, count(*)::int AS basin_count, sum(area_km2) AS area_km2,
-            ST_AsGeoJSON(ST_Envelope(ST_Collect(geom)), 5)::json AS bbox
-       FROM einfo.hydro_basins
-      WHERE water_name ILIKE $1
-      GROUP BY water_name
-      ORDER BY (lower(water_name) = lower($2)) DESC, sum(area_km2) DESC
+    `SELECT w.water_key, w.water_name, w.own_basin_count, w.own_area_km2,
+            w.catchment_basin_count, w.catchment_area_km2,
+            o.basin_name AS outlet_name,
+            ST_AsGeoJSON(w.bbox, 5)::json AS bbox
+       FROM einfo.hydro_waters w
+       LEFT JOIN einfo.hydro_basins o ON o.basin_id = w.outlet_basin_id
+      WHERE w.water_name ILIKE $1
+      ORDER BY (lower(w.water_name) = lower($2)) DESC, w.catchment_area_km2 DESC
       LIMIT $3`,
     [like, term, lim]
   );
   return r.rows.map((x) => ({
+    water_key: x.water_key,
     water_name: x.water_name,
-    basin_count: x.basin_count,
-    area_km2: Number(Number(x.area_km2).toFixed(2)),
+    outlet_name: x.outlet_name || null,
+    own_basin_count: x.own_basin_count,
+    own_area_km2: Number(Number(x.own_area_km2).toFixed(2)),
+    catchment_basin_count: x.catchment_basin_count,
+    catchment_area_km2: Number(Number(x.catchment_area_km2).toFixed(2)),
     bbox: x.bbox,
   }));
 }
 
-/** Alle Teilgebiete, die einem Gewässer zugeordnet sind (exakter Name). */
-export async function basinsOfWater(name, { tolerance = 0.0005 } = {}) {
+/**
+ * Gewässer auflösen: exakter water_key, sonst exakter Name (bei mehreren gleichnamigen
+ * das größte Einzugsgebiet, optional bevorzugt innerhalb bbox [w,s,e,n]).
+ */
+export async function resolveWater({ key, name, bbox } = {}) {
+  if (!hydroHasNames()) return null;
+  const p = await getPool();
+  if (key) {
+    const r = await p.query("SELECT * FROM einfo.hydro_waters WHERE water_key = $1", [String(key)]);
+    return r.rows[0] || null;
+  }
   const n = String(name || "").trim();
-  if (!n || !hydroHasNames()) return null;
-  const key = `w:${n.toLowerCase()}:${tolerance}`;
-  const hit = cacheGet(key);
+  if (!n) return null;
+  const b = Array.isArray(bbox) && bbox.length === 4 ? bbox : null;
+  const r = await p.query(
+    `SELECT * FROM einfo.hydro_waters
+      WHERE lower(water_name) = lower($1)
+      ORDER BY ${b ? "(bbox && ST_MakeEnvelope($2,$3,$4,$5,4326)) DESC," : ""} catchment_area_km2 DESC
+      LIMIT 1`,
+    b ? [n, ...b] : [n]
+  );
+  return r.rows[0] || null;
+}
+
+/** Teilgebiete, die einem Gewässer selbst zugeordnet sind (ohne Zubringer). */
+export async function basinsOfWater({ key, name } = {}, { tolerance = 0.0005 } = {}) {
+  const w = await resolveWater({ key, name });
+  if (!w) return null;
+  const ck = `w:${w.water_key}:${tolerance}`;
+  const hit = cacheGet(ck);
   if (hit) return hit;
   const p = await getPool();
   const r = await p.query(
     `SELECT basin_id, area_km2, water_name, basin_name,
             ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, $2), 5)::json AS geometry
        FROM einfo.hydro_basins
-      WHERE lower(water_name) = lower($1)
+      WHERE water_key = $1
       ORDER BY area_km2 DESC
       LIMIT 500`,
-    [n, tolerance]
+    [w.water_key, tolerance]
   );
-  if (!r.rows.length) return null;
   const out = {
     type: "FeatureCollection",
     properties: {
-      water_name: r.rows[0].water_name,
+      water_key: w.water_key,
+      water_name: w.water_name,
       basin_count: r.rows.length,
       area_km2: Number(r.rows.reduce((a, x) => a + Number(x.area_km2), 0).toFixed(2)),
     },
@@ -268,7 +303,26 @@ export async function basinsOfWater(name, { tolerance = 0.0005 } = {}) {
       },
     })),
   };
-  cacheSet(key, out);
+  cacheSet(ck, out);
+  return out;
+}
+
+/** Gesamtes Einzugsgebiet eines Gewässers an seiner Mündung (inkl. aller Zubringer). */
+export async function catchmentOfWater({ key, name, bbox } = {}) {
+  const w = await resolveWater({ key, name, bbox });
+  if (!w) return null;
+  const ck = `wc:${w.water_key}`;
+  const hit = cacheGet(ck);
+  if (hit) return hit;
+  const up = await upstreamOfBasin(w.outlet_basin_id);
+  if (!up) return null;
+  const out = {
+    ...up,
+    water_key: w.water_key,
+    water_name: w.water_name,
+    outlet_basin_id: w.outlet_basin_id,
+  };
+  cacheSet(ck, out);
   return out;
 }
 

@@ -11,7 +11,7 @@ import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress, catchmentAtPoint, riverOutletPoint } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
 
@@ -875,7 +875,23 @@ async function handleGeoCatchment(query, bboxFilter, centerPoint, pgCtx = {}) {
     }
   }
 
-  // 2) Gewässer – für alle Formulierungen ("Einzugsgebiet der Tiebel", "Welche Oberlieger hat die Tiebel?").
+  // 2a) Gewässer direkt aus INSPIRE (amtliche Gewässerordnung, Einzugsgebiet an der Mündung)
+  if (!point) {
+    for (const name of extractWaterCandidates(query)) {
+      const wc = await catchmentOfWater({ name, bbox });
+      if (wc) {
+        logDebug("GEO_CATCHMENT", { pointLabel: `Gewässer ${wc.waterName}`, found: true, basinId: wc.basinId });
+        return {
+          type: "geo_catchment",
+          point: null,
+          ...wc,
+          _postgisContext: formatCatchmentContext(wc, { pointLabel: `Mündung des Gewässers ${wc.waterName} (INSPIRE)` }),
+        };
+      }
+    }
+  }
+
+  // 2b) Gewässer – für alle Formulierungen ("Einzugsgebiet der Tiebel", "Welche Oberlieger hat die Tiebel?").
   //    Kandidaten nach Artikel/Präposition, jeweils gegen OSM geprüft (kein Treffer -> nächster Kandidat).
   if (!point) {
     for (const name of extractWaterCandidates(query)) {

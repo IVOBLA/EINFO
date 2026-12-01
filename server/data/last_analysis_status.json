@@ -1,7 +1,7 @@
 {
   "lastAnalysis": {
-    "timestamp": 1770975387384,
-    "tokensUsed": 326,
+    "timestamp": 1796129019941,
+    "tokensUsed": 327,
     "tokensLimit": 2500,
     "appliedRules": {
       "R1_ABSCHNITTE": {
@@ -43,7 +43,7 @@
     },
     "fingerprint": {
       "version": "1.0",
-      "timestamp": 1770975387384,
+      "timestamp": 1796129019940,
       "disaster_type": "Schnee",
       "phase": "initial",
       "hours_running": 0,
@@ -67,14 +67,14 @@
       "trend_direction": "escalating",
       "trend_strength": "strong",
       "forecast_2h_incidents": 5,
-      "total_units": 8,
-      "available_units": 8,
+      "total_units": 41,
+      "available_units": 41,
       "deployed_units": 0,
       "utilization_percent": 0,
       "resource_shortage": false,
-      "total_personnel": 66,
+      "total_personnel": 461,
       "deployed_personnel": 0,
-      "available_personnel": 66,
+      "available_personnel": 461,
       "avg_incident_duration_minutes": 25,
       "dominant_protocol_types": [
         "Sicherheitskritisch"
@@ -93,5 +93,5 @@
       "communication_problems": false
     }
   },
-  "timestamp": 1770975387384
+  "timestamp": 1796129019941
 }

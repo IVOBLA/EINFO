@@ -5,7 +5,7 @@ import express from "express";
 import {
   initHydro, parseBbox, parseLonLat, hydroAvailable,
   basinsInBbox, catchmentAtPoint, upstreamOfBasin, hydroStatus, hydroDiagnose,
-  searchWaters, basinsOfWater,
+  searchWaters, basinsOfWater, catchmentOfWater,
 } from "../services/hydroCatchments.js";
 
 export default function createHydroRoutes({ dataDir } = {}) {
@@ -38,16 +38,38 @@ export default function createHydroRoutes({ dataDir } = {}) {
     catch { res.status(500).json({ ok: false, error: "hydro_waters_failed" }); }
   });
 
-  // GET /api/hydro/waters/basins?name=Tiebel -> FeatureCollection der zugeordneten Teilgebiete
-  router.get("/waters/basins", async (req, res) => {
+  // Gewässer per ?key= (aus /waters) oder ?name= (exakt; bei Gleichnamigen das größte)
+  function waterArgs(req) {
+    const key = String(req.query.key || "").trim();
     const name = String(req.query.name || "").trim();
-    if (!name || name.length > 200) return res.status(400).json({ ok: false, error: "name_invalid" });
+    if ((!key && !name) || key.length > 300 || name.length > 200) return null;
+    return key ? { key } : { name };
+  }
+
+  // GET /api/hydro/waters/basins?key=|name= -> FeatureCollection der Teilgebiete am Gewässer selbst
+  router.get("/waters/basins", async (req, res) => {
+    const args = waterArgs(req);
+    if (!args) return res.status(400).json({ ok: false, error: "water_invalid" });
     try {
-      const fc = await basinsOfWater(name);
+      const fc = await basinsOfWater(args);
       if (!fc) return res.status(404).json({ ok: false, error: "water_unknown" });
       return res.json(fc);
     } catch {
       return res.status(500).json({ ok: false, error: "hydro_water_basins_failed" });
+    }
+  });
+
+  // GET /api/hydro/waters/catchment?key=|name= -> Feature: gesamtes Einzugsgebiet an der Mündung
+  router.get("/waters/catchment", async (req, res) => {
+    const args = waterArgs(req);
+    if (!args) return res.status(400).json({ ok: false, error: "water_invalid" });
+    try {
+      const r = await catchmentOfWater(args);
+      if (!r) return res.status(404).json({ ok: false, error: "water_unknown" });
+      const { geometry, ...props } = r;
+      return res.json({ type: "Feature", geometry, properties: { ...props, kind: "water_catchment" } });
+    } catch {
+      return res.status(500).json({ ok: false, error: "hydro_water_catchment_failed" });
     }
   });
 

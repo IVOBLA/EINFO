@@ -134,8 +134,9 @@
         ? "Gewässer: <b>" + esc(p.water_name) + "</b><br>" +
           (p.basin_name ? "<small>" + esc(p.basin_name) + "</small><br>" : "")
         : "";
-      var waterLink = p.water_name
-        ? '<a href="#" data-esas-hydro-water="' + esc(p.water_name) + '">Alle Teilgebiete von ' + esc(p.water_name) + " anzeigen</a><br>"
+      var waterLink = p.water_key
+        ? '<a href="#" data-esas-hydro-wcatch="' + esc(p.water_key) + '">Gesamtes Einzugsgebiet von ' + esc(p.water_name) + "</a><br>" +
+          '<a href="#" data-esas-hydro-water="' + esc(p.water_key) + '">Nur Teilgebiete am Gewässer ' + esc(p.water_name) + "</a><br>"
         : "";
       hydro.upstream.bindPopup(
         "<b>Oberliegendes Einzugsgebiet</b><br>" + waterLine +
@@ -150,28 +151,84 @@
     }).catch(function (e) { hydroStatus(e.message); });
   }
 
-  // Alle einem Gewässer zugeordneten Teilgebiete hervorheben
-  function showWater(name) {
+  function clearWater() {
+    if (hydro.water) { hydro.map.removeLayer(hydro.water); hydro.water = null; }
+  }
+
+  function ensureHydroOn() {
+    if (hydroEnabled()) return;
+    localStorage.setItem(LS_HYDRO, "1");
+    var cb = document.querySelector("input[data-esas-hydro]");
+    if (cb) cb.checked = true;
+    applyHydroState();
+  }
+
+  function addWaterLayer(data, style, popupHtml) {
     var map = hydro.map;
+    clearWater();
+    hydro.water = L.geoJSON(data, { pane: "esasHydro", style: style }).addTo(map);
+    hydro.water.bindPopup(popupHtml);
+    try { map.fitBounds(hydro.water.getBounds(), { maxZoom: 13 }); } catch (e) {}
+    hydro.water.openPopup();
+  }
+
+  // Teilgebiete, die direkt am Gewässer liegen (ohne Zubringer)
+  function showWater(key) {
+    if (!hydro.map) return;
+    ensureHydroOn();
     hydroStatus("Gewässer wird geladen …");
-    hydroFetch(HYDRO_API + "/waters/basins?name=" + encodeURIComponent(name)).then(function (fc) {
+    hydroFetch(HYDRO_API + "/waters/basins?key=" + encodeURIComponent(key)).then(function (fc) {
       if (!hydroEnabled()) return;
-      if (hydro.water) { map.removeLayer(hydro.water); hydro.water = null; }
       var p = fc.properties || {};
-      hydro.water = L.geoJSON(fc, {
-        pane: "esasHydro",
-        style: { color: "#00838f", weight: 2, fillColor: "#26c6da", fillOpacity: 0.22 }
-      }).addTo(map);
-      hydro.water.bindPopup(
+      addWaterLayer(fc, { color: "#00838f", weight: 2, fillColor: "#26c6da", fillOpacity: 0.22 },
         "<b>" + esc(p.water_name) + "</b><br>" +
-        "Zugeordnete Teilgebiete: " + p.basin_count + "<br>" +
-        "Fläche: " + p.area_km2 + " km²<br>" +
-        "<small>Teilgebiete, die direkt an diesem Gewässer liegen (ohne Zubringer).</small><br>" +
-        '<a href="#" data-esas-hydro-clear="1">Ausblenden</a>'
-      );
-      try { map.fitBounds(hydro.water.getBounds(), { maxZoom: 13 }); } catch (e) {}
+        "Teilgebiete am Gewässer: " + p.basin_count + " (" + p.area_km2 + " km²)<br>" +
+        "<small>Ohne Zubringer.</small><br>" +
+        '<a href="#" data-esas-hydro-wcatch="' + esc(p.water_key) + '">Gesamtes Einzugsgebiet anzeigen</a><br>' +
+        '<a href="#" data-esas-hydro-clear="1">Ausblenden</a>');
       hydroStatus("");
     }).catch(function (e) { hydroStatus(e.message); });
+  }
+
+  // Gesamtes Einzugsgebiet an der Mündung (amtliche HZB-Gewässerordnung, inkl. Zubringer)
+  function showWaterCatchment(key) {
+    if (!hydro.map) return;
+    ensureHydroOn();
+    hydroStatus("Einzugsgebiet wird berechnet …");
+    hydroFetch(HYDRO_API + "/waters/catchment?key=" + encodeURIComponent(key)).then(function (f) {
+      if (!hydroEnabled()) return;
+      var p = f.properties || {};
+      addWaterLayer(f, { color: "#0b3d91", weight: 2.5, fillColor: "#1f6fd1", fillOpacity: 0.2 },
+        "<b>Einzugsgebiet " + esc(p.water_name) + "</b><br>" +
+        "Fläche an der Mündung: " + p.catchment_area_km2 + " km²<br>" +
+        "Teilgebiete: " + p.upstream_basin_count + "<br>" +
+        "<small>Nach HZB-Gewässerordnung (INSPIRE, statisch) – keine Pegel/Prognose.</small><br>" +
+        '<a href="#" data-esas-hydro-water="' + esc(p.water_key) + '">Nur Teilgebiete am Gewässer</a><br>' +
+        '<a href="#" data-esas-hydro-clear="1">Ausblenden</a>');
+      hydroStatus("");
+    }).catch(function (e) { hydroStatus(e.message); });
+  }
+
+  // Gewässersuche im ESAS-Panel
+  var waterSearchTimer = null;
+  function searchWater(q, out) {
+    clearTimeout(waterSearchTimer);
+    q = String(q || "").trim();
+    if (q.length < 2) { out.innerHTML = ""; return; }
+    waterSearchTimer = setTimeout(function () {
+      hydroFetch(HYDRO_API + "/waters?q=" + encodeURIComponent(q) + "&limit=8").then(function (j) {
+        var list = (j && j.data) || [];
+        out.innerHTML = list.length
+          ? list.map(function (w) {
+              return '<a href="#" data-esas-hydro-wcatch="' + esc(w.water_key) + '" ' +
+                'style="display:block;color:#fff;margin-top:3px;text-decoration:none">' +
+                "▸ " + esc(w.water_name) + " – " + w.catchment_area_km2 + " km²" +
+                (w.outlet_name ? '<br><small style="opacity:.75">' + esc(w.outlet_name) + "</small>" : "") +
+                "</a>";
+            }).join("")
+          : '<small style="opacity:.8">Kein Gewässer gefunden</small>';
+      }).catch(function (e) { out.innerHTML = '<small>' + esc(e.message) + "</small>"; });
+    }, 300);
   }
 
   function loadBasins() {
@@ -204,7 +261,7 @@
     } else {
       if (map.hasLayer(hydro.basins)) map.removeLayer(hydro.basins);
       if (hydro.upstream) { map.removeLayer(hydro.upstream); hydro.upstream = null; }
-      if (hydro.water) { map.removeLayer(hydro.water); hydro.water = null; }
+      clearWater();
       hydro.lastKey = "";
       hydroStatus("");
     }
@@ -236,6 +293,13 @@
       hydro.timer = setTimeout(loadBasins, 400);
     });
     document.addEventListener("click", function (ev) {
+      var c = ev.target && ev.target.closest ? ev.target.closest("[data-esas-hydro-wcatch]") : null;
+      if (c) {
+        ev.preventDefault();
+        map.closePopup();
+        showWaterCatchment(c.getAttribute("data-esas-hydro-wcatch"));
+        return;
+      }
       var w = ev.target && ev.target.closest ? ev.target.closest("[data-esas-hydro-water]") : null;
       if (w) {
         ev.preventDefault();
@@ -247,7 +311,7 @@
       if (!a) return;
       ev.preventDefault();
       if (hydro.upstream) { map.removeLayer(hydro.upstream); hydro.upstream = null; }
-      if (hydro.water) { map.removeLayer(hydro.water); hydro.water = null; }
+      clearWater();
       map.closePopup();
     });
     applyHydroState();
@@ -371,6 +435,9 @@
       '<label style="cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:4px">' +
       '<input type="checkbox" data-esas-hydro ' + (hydroEnabled() ? "checked" : "") + '> Einzugsgebiete</label>' +
       '<div data-esas-hydro-status style="font-size:11px;opacity:.85;max-width:190px"></div>' +
+      '<input type="search" data-esas-water-q placeholder="Gewässer suchen (z. B. Tiebel)" ' +
+      'style="margin-top:4px;width:100%;box-sizing:border-box;font:12px sans-serif">' +
+      '<div data-esas-water-res style="max-height:160px;overflow:auto;max-width:190px"></div>' +
       '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
       '<a href="/api/lagekarte/export" download style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
     var cb = box.querySelector("input");
@@ -385,6 +452,9 @@
       setupAuto();
     });
     box.querySelector("button").addEventListener("click", runAutoExport);
+    var wq = box.querySelector("input[data-esas-water-q]");
+    var wres = box.querySelector("[data-esas-water-res]");
+    wq.addEventListener("input", function () { searchWater(wq.value, wres); });
     document.body.appendChild(box);
   }
 
