@@ -28,6 +28,7 @@ export default function BackupPanel({ locked = false }) {
   const [state, setState] = useState(null);
   const [cfg, setCfg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [externalActionBusy, setExternalActionBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -41,16 +42,17 @@ export default function BackupPanel({ locked = false }) {
 
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
 
-  const act = async (fn, okMsg) => {
-    setErr(""); setMsg(""); setBusy(true);
+  const act = async (fn, okMsg, isExternal = false) => {
+    const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
+    setErr(""); setMsg(""); setActionBusy(true);
     try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
-    finally { setBusy(false); }
+    finally { setActionBusy(false); }
   };
 
   const setExt = (k, v) => setCfg((c) => ({ ...c, external: { ...c.external, [k]: v } }));
   const disabled = locked || busy;
-  const externalDisabled = disabled || state?.externalBusy;
+  const externalDisabled = locked || externalActionBusy || state?.externalBusy;
 
   // Einstellungen über die Leiste des Admin-Bereichs speichern/verwerfen
   useAdminSave("backup", {
@@ -88,7 +90,7 @@ export default function BackupPanel({ locked = false }) {
                 value={cfg.intervalMinutes} onChange={(e) => setCfg({ ...cfg, intervalMinutes: e.target.value })} />
             </label>
             <label>Intervall aktiver Stab (Minuten)
-              <input type="number" min="1" max={cfg.intervalMinutes} className="border rounded px-2 py-1 ml-2 w-24"
+              <input type="number" min="1" max={Math.max(1, Number(cfg.intervalMinutes) - 1)} className="border rounded px-2 py-1 ml-2 w-24"
                 value={cfg.activeStabIntervalMinutes} onChange={(e) => setCfg({ ...cfg, activeStabIntervalMinutes: e.target.value })} />
             </label>
             <label>Aufbewahren (Anzahl)
@@ -136,7 +138,7 @@ export default function BackupPanel({ locked = false }) {
 
         <div className="flex flex-wrap gap-2">
           <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled}
-            onClick={() => act(() => call("POST", "/external/test", { external: cfg.external }), "Verbindung zum externen System erfolgreich.")}>
+            onClick={() => act(() => call("POST", "/external/test", { external: cfg.external }), "Verbindung zum externen System erfolgreich.", true)}>
             Verbindung testen
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
@@ -144,7 +146,7 @@ export default function BackupPanel({ locked = false }) {
             Jetzt intern sichern
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !state?.config?.external?.enabled}
-            onClick={() => act(() => call("POST", "/external/run"), (r) => `Extern abgelegt: ${r.result?.name}`)}>
+            onClick={() => act(() => call("POST", "/external/run"), (r) => `Extern abgelegt: ${r.result?.name}`, true)}>
             Jetzt extern sichern
           </button>
         </div>
@@ -162,7 +164,7 @@ export default function BackupPanel({ locked = false }) {
               <a className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
               {cfg.external.enabled && (
                 <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
-                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.")}>Extern senden</button>
+                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.", true)}>Extern senden</button>
               )}
               <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {
