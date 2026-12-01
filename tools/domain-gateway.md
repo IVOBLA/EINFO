@@ -78,7 +78,8 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
 4. **Stream-Modul prüfen.** Fehlt es, wird es installiert bzw. per `load_module` geladen.
 5. **Standardseiten deaktivieren,** die Port 80 als `default_server` belegen, z. B. die `default`-Seite unter Debian. Sie werden nach `…/domain-gateway/disabled/` verschoben bzw. der Link wird entfernt.
 6. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
-   - In diesen Dateien wird nur die Zeile `listen 443 ssl` auf `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP) umgestellt. Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
+   - In diesen Dateien wird nur die Zeile `listen 443 ssl` ersetzt. Sie bleibt als Kommentar `# domain-gateway-orig …` erhalten, darunter steht `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP). Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
+   - Ein späteres `init` mit anderem `GW_LOCAL_PORT` stellt die übernommenen vHosts automatisch auf den neuen Port um.
    - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
    - Sicherungen liegen unter `…/domain-gateway/backup/`. Ist das Ergebnis ungültig, stellt `init` die Dateien sofort wieder her.
 7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
@@ -296,7 +297,7 @@ DJI muss dafür **nicht** neu installiert werden. Spätere `install.sh`-Läufe (
 
 **Neuer Rechner, Gateway zuerst:** `init`, danach `sudo bash install.sh --fullsetup --gateway=on`. DJI richtet sich dann direkt im Gateway-Betrieb ein und trägt seine Domains selbst ein. Ohne `--gateway=on` installiert sich DJI standardmäßig **eigenständig** auf 443.
 
-**DJI ohne Gateway** ist der Standard: `sudo bash install.sh --fullsetup` lauscht direkt auf 443, wie bisher. `--gateway=on` stellt auf den Gateway-Betrieb um, `--gateway=off` stellt eine übernommene Anlage wieder auf 443 zurück. Beide Richtungen sind jederzeit möglich.
+**DJI ohne Gateway** ist der Standard: `sudo bash install.sh --fullsetup` lauscht direkt auf 443, wie bisher. `--gateway=on` stellt auf den Gateway-Betrieb um. Zurück auf eigenständig geht mit `domain-gateway.sh uninstall`; solange ein Gateway eingerichtet ist, belegt es Port 443, deshalb bricht `install.sh --gateway=off` dann mit Hinweis ab.
 
 **Reihenfolge der Umstellung (ohne Ausfall):**
 
@@ -367,7 +368,8 @@ sudo ./domain-gateway.sh uninstall
 
 `uninstall` macht Folgendes:
 
-- Alle übernommenen vHosts (Markierung `# domain-gateway`) lauschen danach **wieder auf 443**, z. B. DJI eigenständig.
+- Alle übernommenen vHosts lauschen danach **wieder auf 443**, mit ihrer **ursprünglichen** `listen`-Zeile (inkl. Optionen wie `http2`, `default_server` oder fester IP), z. B. DJI eigenständig.
+- Vorher werden alle betroffenen Dateien gesichert (`…/domain-gateway/backup/uninstall-<Datum>/`). Ist die Konfiguration danach ungültig, werden **alle** Dateien wiederhergestellt.
 - Die erzeugte Gateway-Konfiguration und die eigenen Zeilen in der `nginx.conf` werden entfernt (Sicherung `nginx.conf.bak.<Datum>`).
 - `gateway.env` und die Domain-Liste werden umbenannt (`….removed.<Datum>`). Spätere DJI-`install.sh`-Läufe arbeiten damit wieder eigenständig.
 

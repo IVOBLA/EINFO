@@ -338,25 +338,34 @@ conflicting_443() {
 # Vorhandene vHosts übernehmen (nachträgliche Installation) / zurückgeben
 # Gleiche Markierung wie DJI install.sh: "… # domain-gateway" bzw. "# domain-gateway-v6 …"
 # ----------------------------------------------------------------------------
+# Gateway: Original-Zeile bleibt als Kommentar "# domain-gateway-orig …" erhalten,
+# darunter folgt die interne listen-Zeile "… # domain-gateway". Bereits markierte
+# Zeilen werden auf den aktuellen Port gebracht (Portwechsel bei erneutem init).
 adopt_file() {
   local f=$1 t; t=$(mktemp)
   awk -v port="$LOCAL_TLS_PORT" '
     function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
     function gwl(s) { return ind(s) "listen 127.0.0.1:" port " ssl proxy_protocol; set_real_ip_from 127.0.0.1; real_ip_header proxy_protocol; # domain-gateway" }
-    /^[[:space:]]*listen[^#]*# domain-gateway$/ { print gwl($0); next }
+    /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/ { print gwl($0); next }
+    /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) / { print; next }
     /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/ { print ind($0) "# domain-gateway-v6 " substr($0, length(ind($0)) + 1); next }
-    /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/ { print gwl($0); next }
+    /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/ {
+      print ind($0) "# domain-gateway-orig " substr($0, length(ind($0)) + 1); print gwl($0); next }
     { print }' "$f" > "$t"
-  cat "$t" > "$f"; rm -f "$t"
+  cmp -s "$f" "$t" || cat "$t" > "$f"
+  rm -f "$t"
 }
 
+# Rückgabe: Original-Zeilen wiederherstellen, interne listen-Zeilen entfernen
+# (ältere Markierung ohne Original → "listen 443 ssl;")
 release_file() {
   local f=$1 t; t=$(mktemp)
   awk '
     function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
-    /^[[:space:]]*listen[^#]*# domain-gateway$/ { print ind($0) "listen 443 ssl;"; next }
-    /^[[:space:]]*# domain-gateway-v6 / { x = $0; sub(/# domain-gateway-v6 /, "", x); print x; next }
-    { print }' "$f" > "$t"
+    /^[[:space:]]*# (dji|domain)-gateway-orig / { x = $0; sub(/# (dji|domain)-gateway-orig /, "", x); print x; orig = 1; next }
+    /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/ { if (!orig) print ind($0) "listen 443 ssl;"; orig = 0; next }
+    /^[[:space:]]*# (dji|domain)-gateway-v6 / { x = $0; sub(/# (dji|domain)-gateway-v6 /, "", x); print x; orig = 0; next }
+    { orig = 0; print }' "$f" > "$t"
   cmp -s "$f" "$t" || cat "$t" > "$f"
   rm -f "$t"
 }
@@ -785,6 +794,17 @@ cmd_init() {
   disable_default_sites
   check_internal_ports
 
+  # Bereits übernommene vHosts auf den aktuellen internen Port bringen (Portwechsel)
+  local mf
+  while IFS= read -r mf; do
+    [[ -n $mf && -f $mf ]] || continue
+    mf=$(readlink -f "$mf"); [[ $mf == "$GW_DIR"/* ]] && continue
+    if grep -qE '^[[:space:]]*listen[^#]*# (dji|domain)-gateway$' "$mf"; then
+      adopt_file "$mf"
+      awk -F'|' -v p="127.0.0.1:$LOCAL_TLS_PORT" 'BEGIN{OFS="|"} $2=="vhost"{$3=p} {print}' "$REG" > "$REG.tmp" && cat "$REG.tmp" > "$REG" && rm -f "$REG.tmp"
+    fi
+  done < <(nginx_files)
+
   # Nachträgliche Installation: vorhandene HTTPS-vHosts hinter das Gateway stellen
   local -a c443=()
   mapfile -t c443 < <(conflicting_443)
@@ -877,15 +897,23 @@ cmd_remove() {
 
 # Gateway entfernen: übernommene vHosts wieder auf 443, eigene Konfiguration raus
 cmd_uninstall() {
-  local f t stamp; stamp=$(date +%Y%m%d-%H%M%S)
-  cp -a "$NGX_CONF" "$NGX_CONF.bak.$stamp"
+  local f t stamp bak; stamp=$(date +%Y%m%d-%H%M%S)
+  bak=$GW_DIR/backup/uninstall-$stamp
+  mkdir -p "$bak"
+  local -a changed=()
+  # Sicherung aller Dateien, die verändert oder gelöscht werden
+  cp -p "$NGX_CONF" "$bak/nginx.conf"
+  for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do [[ -f $f ]] && cp -p "$f" "$bak/"; done
   while IFS= read -r f; do
     [[ -n $f && -f $f ]] || continue
     f=$(readlink -f "$f")
     [[ $f == "$GW_DIR"/* ]] && continue
-    grep -qE '^[[:space:]]*(listen[^#]*# domain-gateway$|# domain-gateway-v6 )' "$f" || continue
-    release_file "$f"; info "zurück auf 443: $f"
+    grep -qE '^[[:space:]]*(listen[^#]*# (dji|domain)-gateway$|# (dji|domain)-gateway-(orig|v6) )' "$f" || continue
+    cp -p "$f" "$bak/$(printf '%s' "$f" | tr '/' '%')"
+    changed+=("$f")
   done < <(nginx_files)
+
+  for f in "${changed[@]}"; do release_file "$f"; info "zurückgestellt: $f"; done
   rm -f "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"
   # nur eigene Zeilen aus nginx.conf entfernen (ein ggf. leerer stream{}-Block bleibt gültig)
   t=$(mktemp)
@@ -894,16 +922,22 @@ cmd_uninstall() {
     index($0, "include") && (index($0, h) || index($0, s)) { next }
     { print }' "$NGX_CONF" > "$t"
   cat "$t" > "$NGX_CONF"; rm -f "$t"
+
   if nginx -t 2>/dev/null; then
     nginx_reload
   else
-    cp -a "$NGX_CONF.bak.$stamp" "$NGX_CONF"
     nginx -t 2>&1 | tail -n 5 >&2 || true
-    die "nginx-Konfiguration nach dem Entfernen ungültig – nginx.conf wiederhergestellt."
+    # alles zurück: nginx.conf, erzeugte Dateien, vHosts
+    cp -p "$bak/nginx.conf" "$NGX_CONF"
+    for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
+      [[ -f $bak/$(basename "$f") ]] && cp -p "$bak/$(basename "$f")" "$f"
+    done
+    for f in "${changed[@]}"; do cp -p "$bak/$(printf '%s' "$f" | tr '/' '%')" "$f"; done
+    die "nginx-Konfiguration nach dem Entfernen ungültig – alle Dateien wiederhergestellt (Sicherung: $bak)."
   fi
   mv -f "$GW_ENV" "$GW_ENV.removed.$stamp" 2>/dev/null || true
   mv -f "$REG" "$REG.removed.$stamp" 2>/dev/null || true
-  info "Gateway entfernt. Deaktivierte Standardseiten liegen weiterhin in $DISABLED_DIR."
+  info "Gateway entfernt (Sicherung: $bak). Deaktivierte Standardseiten liegen weiterhin in $DISABLED_DIR."
   info "Portfreigaben 80/443 am Router auf den gewünschten Server umstellen."
 }
 
