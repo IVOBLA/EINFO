@@ -33,6 +33,8 @@ Daraus folgt:
 - Der Zielserver funktioniert auch **ohne Gateway**, z. B. hinter einem anderen Router.
 - Der Zielserver verlängert sein Zertifikat weiterhin selbst. Das Gateway reicht die Prüfanfragen von Let's Encrypt auf Port 80 nur an ihn weiter.
 
+**Nur eingetragene Domains sind erreichbar.** HTTPS-Anfragen für nicht eingetragene oder mit `remove` entfernte Domains weist das Gateway ab, auch wenn auf dem Rechner noch ein passender vHost existiert.
+
 ---
 
 ## 2. Voraussetzungen
@@ -80,6 +82,8 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
 6. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
    - In diesen Dateien wird nur die Zeile `listen 443 ssl` ersetzt. Sie bleibt als Kommentar `# domain-gateway-orig …` erhalten, darunter steht `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP). Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
    - Ein späteres `init` mit anderem `GW_LOCAL_PORT` stellt die übernommenen vHosts automatisch auf den neuen Port um.
+   - vHosts, die nur auf IPv6 (`listen [::]:443 ssl`) lauschen, werden genauso übernommen. Je server-Block gibt es genau eine interne listen-Zeile.
+   - Bricht `init` nach der Übernahme ab, z. B. bei der Zertifikatsverlängerung oder bei `generate`, werden die vHosts und die Domain-Liste automatisch wiederhergestellt. `gateway.env` wird erst geschrieben, wenn `init` vollständig durchgelaufen ist.
    - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
    - Sicherungen liegen unter `…/domain-gateway/backup/`. Ist das Ergebnis ungültig, stellt `init` die Dateien sofort wieder her.
 7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.

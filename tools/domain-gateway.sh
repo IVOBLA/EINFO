@@ -338,20 +338,35 @@ conflicting_443() {
 # Vorhandene vHosts übernehmen (nachträgliche Installation) / zurückgeben
 # Gleiche Markierung wie DJI install.sh: "… # domain-gateway" bzw. "# domain-gateway-v6 …"
 # ----------------------------------------------------------------------------
-# Gateway: Original-Zeile bleibt als Kommentar "# domain-gateway-orig …" erhalten,
-# darunter folgt die interne listen-Zeile "… # domain-gateway". Bereits markierte
-# Zeilen werden auf den aktuellen Port gebracht (Portwechsel bei erneutem init).
+# Gateway: Original-Zeilen bleiben als Kommentar "# domain-gateway-orig …" bzw.
+# "# domain-gateway-v6 …" erhalten; je server-Block folgt GENAU EINE interne
+# listen-Zeile "… # domain-gateway" (auch bei vHosts nur mit [::]:443). Bereits
+# markierte Zeilen werden auf den aktuellen Port gebracht (Portwechsel bei init).
 adopt_file() {
   local f=$1 t; t=$(mktemp)
   awk -v port="$LOCAL_TLS_PORT" '
     function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
     function gwl(s) { return ind(s) "listen 127.0.0.1:" port " ssl proxy_protocol; set_real_ip_from 127.0.0.1; real_ip_header proxy_protocol; # domain-gateway" }
-    /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/ { print gwl($0); next }
-    /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) / { print; next }
-    /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/ { print ind($0) "# domain-gateway-v6 " substr($0, length(ind($0)) + 1); next }
-    /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/ {
-      print ind($0) "# domain-gateway-orig " substr($0, length(ind($0)) + 1); print gwl($0); next }
-    { print }' "$f" > "$t"
+    {
+      out = 0
+      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) gwdone = 0
+      if ($0 ~ /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/) {
+        if (!gwdone) { print gwl($0); gwdone = 1 }
+        out = 1
+      } else if ($0 ~ /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) /) {
+        print; out = 1
+      } else if ($0 ~ /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/) {
+        print ind($0) "# domain-gateway-v6 " substr($0, length(ind($0)) + 1)
+        if (!gwdone) { print gwl($0); gwdone = 1 }
+        out = 1
+      } else if ($0 ~ /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/) {
+        print ind($0) "# domain-gateway-orig " substr($0, length(ind($0)) + 1)
+        if (!gwdone) { print gwl($0); gwdone = 1 }
+        out = 1
+      }
+      if (!out) print
+      line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line); depth += o - c
+    }' "$f" > "$t"
   cmp -s "$f" "$t" || cat "$t" > "$f"
   rm -f "$t"
 }
@@ -362,9 +377,8 @@ release_file() {
   local f=$1 t; t=$(mktemp)
   awk '
     function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
-    /^[[:space:]]*# (dji|domain)-gateway-orig / { x = $0; sub(/# (dji|domain)-gateway-orig /, "", x); print x; orig = 1; next }
+    /^[[:space:]]*# (dji|domain)-gateway-(orig|v6) / { x = $0; sub(/# (dji|domain)-gateway-(orig|v6) /, "", x); print x; orig = 1; next }
     /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/ { if (!orig) print ind($0) "listen 443 ssl;"; orig = 0; next }
-    /^[[:space:]]*# (dji|domain)-gateway-v6 / { x = $0; sub(/# (dji|domain)-gateway-v6 /, "", x); print x; orig = 0; next }
     { orig = 0; print }' "$f" > "$t"
   cmp -s "$f" "$t" || cat "$t" > "$f"
   rm -f "$t"
@@ -390,17 +404,20 @@ adopted_names() {
     END { flush() }' "$1" | sort -u
 }
 
+ADOPT_BAK=""
+ADOPT_FILES=()
+bakname() { printf '%s' "$1" | tr '/' '%'; }
+
 adopt_vhosts() {
-  local f real names n bakdir=$GW_DIR/backup stamp
-  stamp=$(date +%Y%m%d-%H%M%S)
-  mkdir -p "$bakdir"
-  local -a done_files=()
+  local f real names n
+  : "${ADOPT_BAK:=$GW_DIR/backup/adopt-$(date +%Y%m%d-%H%M%S)}"
+  mkdir -p "$ADOPT_BAK"
   for f in "$@"; do
     real=$(readlink -f "$f")
     [[ $real == "$NGX_CONF" ]] && die "$NGX_CONF selbst enthält 'listen 443' – bitte von Hand in eine eigene vHost-Datei auslagern."
-    cp -p "$real" "$bakdir/$(basename "$real").$stamp"
+    cp -p "$real" "$ADOPT_BAK/$(bakname "$real")"
     adopt_file "$real"
-    done_files+=("$real")
+    ADOPT_FILES+=("$real")
     names=$(adopted_names "$real")
     for n in $names; do
       if reg_has "$n"; then
@@ -414,11 +431,25 @@ adopt_vhosts() {
   # Übrig gebliebene 443-Zeilen (ohne ssl) oder ungültige Konfiguration → zurückrollen
   local rest; rest=$(conflicting_443 | tr '\n' ' ')
   if [[ -n $rest ]] || ! nginx -t >/dev/null 2>&1; then
-    for f in "${done_files[@]}"; do cp -p "$bakdir/$(basename "$f").$stamp" "$f"; done
     nginx -t 2>&1 | tail -n 5 >&2 || true
-    die "Übernahme nicht möglich (verbleibende 443-Konfiguration: ${rest:-–}). Dateien wiederhergestellt."
+    die "Übernahme nicht möglich (verbleibende 443-Konfiguration: ${rest:-–})."   # Rollback über init_rollback
   fi
-  info "Sicherungen der übernommenen vHosts: $bakdir"
+  info "Sicherungen der übernommenen vHosts: $ADOPT_BAK"
+}
+
+# Bricht init nach der Übernahme ab, werden die vHosts und die Domain-Liste
+# wiederhergestellt (läuft als EXIT-Trap, solange INIT_DONE nicht gesetzt ist).
+INIT_DONE=0
+REG_BAK=""
+init_rollback() {
+  (( INIT_DONE )) && return 0
+  local f
+  if (( ${#ADOPT_FILES[@]} > 0 )); then
+    for f in "${ADOPT_FILES[@]}"; do cp -p "$ADOPT_BAK/$(bakname "$f")" "$f"; done
+    echo "==> init abgebrochen – übernommene vHosts wiederhergestellt." >&2
+  fi
+  [[ -n $REG_BAK && -f $REG_BAK ]] && cat "$REG_BAK" > "$REG"
+  if (( ${#ADOPT_FILES[@]} > 0 )) && nginx -t >/dev/null 2>&1; then nginx_reload >/dev/null 2>&1 || true; fi
 }
 
 # Interne Ports dürfen nur von nginx (diesem Gateway) belegt sein
@@ -529,7 +560,7 @@ generate() {
       if [[ $t == remote ]]; then printf '    %-40s 127.0.0.1:%s;\n' "$d" "$RELAY_PORT"
       else printf '    %-40s 127.0.0.1:%s;\n' "$d" "$LOCAL_TLS_PORT"; fi
     done < <(reg_entries)
-    printf '    %-40s 127.0.0.1:%s;\n' default "$LOCAL_TLS_PORT"
+    printf '    %-40s 127.0.0.1:9;\n' default   # nicht eingetragene Domains: geschlossen
     echo '}'
     echo
     echo 'map $ssl_preread_server_name $gw_remote {'
@@ -786,20 +817,21 @@ cmd_init() {
   mkdir -p "$REG_DIR"
   [[ -f $REG ]] || echo "# domain|typ|ziel|zusatz  (verwaltet von $NAME.sh)" > "$REG"
   valid_port "$LOCAL_TLS_PORT"; valid_port "$RELAY_PORT"
-  printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_SCRIPT=%s\n' \
-    "$LOCAL_TLS_PORT" "$RELAY_PORT" "$(readlink -f "$0")" > "$GW_ENV"
-  chmod 644 "$GW_ENV"
+  REG_BAK=$(mktemp); cp -p "$REG" "$REG_BAK"
+  trap init_rollback EXIT
   setup_nginx_includes
   ensure_stream_module
   disable_default_sites
   check_internal_ports
 
   # Bereits übernommene vHosts auf den aktuellen internen Port bringen (Portwechsel)
+  ADOPT_BAK=$GW_DIR/backup/adopt-$(date +%Y%m%d-%H%M%S); mkdir -p "$ADOPT_BAK"
   local mf
   while IFS= read -r mf; do
     [[ -n $mf && -f $mf ]] || continue
     mf=$(readlink -f "$mf"); [[ $mf == "$GW_DIR"/* ]] && continue
     if grep -qE '^[[:space:]]*listen[^#]*# (dji|domain)-gateway$' "$mf"; then
+      cp -p "$mf" "$ADOPT_BAK/$(bakname "$mf")"; ADOPT_FILES+=("$mf")
       adopt_file "$mf"
       awk -F'|' -v p="127.0.0.1:$LOCAL_TLS_PORT" 'BEGIN{OFS="|"} $2=="vhost"{$3=p} {print}' "$REG" > "$REG.tmp" && cat "$REG.tmp" > "$REG" && rm -f "$REG.tmp"
     fi
@@ -823,6 +855,11 @@ cmd_init() {
   setup_firewall
   setup_renewal
   generate
+  # Erst jetzt gilt das Gateway als eingerichtet (andere Installer lesen gateway.env)
+  printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_SCRIPT=%s\n' \
+    "$LOCAL_TLS_PORT" "$RELAY_PORT" "$(readlink -f "$0")" > "$GW_ENV.tmp"
+  chmod 644 "$GW_ENV.tmp"; mv -f "$GW_ENV.tmp" "$GW_ENV"
+  INIT_DONE=1; trap - EXIT; rm -f "$REG_BAK"
   info "Einrichtung abgeschlossen. Ermittelte Pfade:"
   cmd_paths
   cmd_verify || true
