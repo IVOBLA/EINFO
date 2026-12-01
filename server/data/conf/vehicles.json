@@ -103,7 +103,7 @@
   },
   {
     "id": "TLFA-1000-3",
-    "label": "TLFA 1000",
+    "label": "TLFA 2000",
     "ort": "FF Feldkirchen",
     "mannschaft": 7
   },
@@ -163,7 +163,7 @@
   },
   {
     "id": "TLFA-1000-4",
-    "label": "TLFA 1000",
+    "label": "TLFA 2000",
     "ort": "FF Glanhofen",
     "mannschaft": 7
   },
@@ -187,7 +187,7 @@
   },
   {
     "id": "KRFA-6",
-    "label": "KRFA",
+    "label": "KRFS",
     "ort": "FF Bodensdorf",
     "mannschaft": 5
   },
