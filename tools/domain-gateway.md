@@ -292,11 +292,11 @@ sudo ./tools/domain-gateway.sh add-remote einsatz.bfkdo-fe.at     192.168.1.30
 sudo ./tools/domain-gateway.sh verify --full
 ```
 
-DJI muss dafür **nicht** neu installiert werden. Spätere `install.sh`-Läufe (Update oder `--fullsetup`) erkennen das Gateway automatisch (`--gateway=auto`) und lassen die Umstellung bestehen.
+DJI muss dafür **nicht** neu installiert werden. Spätere `install.sh`-Läufe (Update oder `--fullsetup` ohne `--gateway`) erkennen die übernommenen vHosts und lassen die Umstellung bestehen.
 
-**Neuer Rechner, Gateway zuerst:** `init`, danach `sudo bash install.sh --fullsetup`. DJI richtet sich dann direkt im Gateway-Betrieb ein und trägt seine Domains selbst ein.
+**Neuer Rechner, Gateway zuerst:** `init`, danach `sudo bash install.sh --fullsetup --gateway=on`. DJI richtet sich dann direkt im Gateway-Betrieb ein und trägt seine Domains selbst ein. Ohne `--gateway=on` installiert sich DJI standardmäßig **eigenständig** auf 443.
 
-**DJI ohne Gateway** (eigener Router, eigene öffentliche IP) funktioniert wie bisher: `sudo bash install.sh --fullsetup` erkennt, dass kein Gateway eingerichtet ist, und lauscht direkt auf 443. Mit `--gateway=off` lässt sich das auch bei vorhandenem Gateway erzwingen, und `--gateway=on` stellt wieder um. Beide Richtungen sind jederzeit möglich.
+**DJI ohne Gateway** ist der Standard: `sudo bash install.sh --fullsetup` lauscht direkt auf 443, wie bisher. `--gateway=on` stellt auf den Gateway-Betrieb um, `--gateway=off` stellt eine übernommene Anlage wieder auf 443 zurück. Beide Richtungen sind jederzeit möglich.
 
 **Reihenfolge der Umstellung (ohne Ausfall):**
 
