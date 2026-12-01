@@ -161,7 +161,9 @@ async function loadData() {
   // GPS-Index wie im Modal: key = norm(`${label} ${ort}`) ⇄ realname
   const gpsByKey = new Map(
     gpsList
-      .filter(g => Number.isFinite(g?.lat) && Number.isFinite(g?.lng) && g?.realname)
+      // vehicles_gps.json liefert lat/lng als Strings ("46.72192330") -> erst umwandeln,
+      // sonst wird JEDE GPS-Position verworfen (wie in MapModal.jsx: Number(...)).
+      .filter(g => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
       .map(g => [norm(g.realname), { lat: Number(g.lat), lng: Number(g.lng) }])
   );
 
