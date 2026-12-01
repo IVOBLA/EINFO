@@ -529,6 +529,7 @@ const primaryRoleId = useMemo(() => {
   const initialPulseSuppressUntilRef = useRef(0); // Start-Sperre nach Laden
   const lastPulseTriggerRef = useRef(0);        // Zeitpunkt des letzten fremden Neu-Pulses
   const soundPendingRef = useRef(false);        // Ton nur für NEUE, nicht selbst angelegte Einsätze
+  const knownCardIdsRef = useRef(new Set());    // jemals bekannte Einsatz-IDs (wird nie geleert)
   const prevBoardRef = useRef(null);            // Merker für letzte Board-Struktur
   const dragTimestampRef = useRef(0);             // Zeitpunkt des letzten Drag-Drops (Polling-Sperre)
 
@@ -939,6 +940,9 @@ const prevIdsRef = useRef(new Set());  // Merker der zuletzt bekannten Karten-ID
 const rememberBoardSnapshot = (boardLike) => {
   prevBoardRef.current = boardLike;
   prevIdsRef.current = getAllCardIds(boardLike);
+  // Alle je gesehenen IDs merken: ein Polling, das VOR einem Sofort-Import gestartet wurde,
+  // vergleicht sonst mit einem veralteten Stand und meldet bereits importierte Einsätze als neu.
+  for (const id of prevIdsRef.current) knownCardIdsRef.current.add(id);
 };
 
 const markLocalChange = (...cardIds) => {
@@ -1096,6 +1100,7 @@ function updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs = 8000 }) 
   // Tabs/Geräte desselben Benutzers ab). Geänderte Einsätze markieren nur optisch.
   const myIds = userIdentifiers(user);
   const soundIds = [...filteredAdded].filter((id) => {
+    if (knownCardIdsRef.current.has(String(id))) return false;   // schon einmal im Board gewesen
     const card = getCardById(newBoard, id);
     return !isCreatedByUser(card?.createdBy, myIds);
   });
@@ -1162,6 +1167,9 @@ try {
 
   const newBoard = await fetchBoard();
   setBoard(newBoard);
+  // Sofort-Import hat der angemeldete Benutzer selbst ausgelöst: neue Einsätze markieren,
+  // aber keinen Ton – und sie gelten ab jetzt als bekannt (auch für ein laufendes Polling).
+  rememberBoardSnapshot(newBoard);
   updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs: 8000 });
   setSec(0); // (6) Countdown reset
 } catch (e) {
