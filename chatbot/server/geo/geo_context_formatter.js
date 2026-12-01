@@ -163,8 +163,14 @@ export function formatCatchmentContext(result, meta = {}) {
     `### EINZUGSGEBIET (PostGIS) ###`,
     ...(meta.pointLabel ? [`Bezugspunkt: ${meta.pointLabel}`] : []),
     `Teileinzugsgebiet am Punkt: ${result.basinId} (Fläche ${result.ownAreaKm2} km²)`,
+    ...(result.waterName ? [`Zugeordnetes Gewässer (INSPIRE): ${result.waterName}${result.basinName ? ` – Teilgebiet „${result.basinName}“` : ""}`] : []),
   ];
-  if (result.topologyAvailable) {
+  if (result.byWater) {
+    lines.push(
+      `Gesamtes Einzugsgebiet des Gewässers ${result.waterName} an der Mündung: ${result.catchmentAreaKm2} km² (${result.upstreamBasinCount} Teilgebiete, inkl. aller Zubringer).`,
+      "Ermittelt nach der amtlichen HZB-Gewässerordnung. Zuflüsse aus anderen Gewässersystemen sind nicht enthalten."
+    );
+  } else if (result.topologyAvailable) {
     lines.push(
       `Gesamtes oberliegendes Einzugsgebiet am Auslauf dieses Teilgebiets: ${result.catchmentAreaKm2} km² (${result.upstreamBasinCount} Teilgebiete inkl. dem eigenen).`,
       `Unterliegendes Teilgebiet: ${result.downstreamBasinIds.length ? result.downstreamBasinIds.join(", ") : "keines ermittelt"}.`
@@ -174,7 +180,7 @@ export function formatCatchmentContext(result, meta = {}) {
   }
   if (result.watercourses?.length) lines.push(`Gewässer im Teilgebiet (OSM): ${result.watercourses.join(", ")}.`);
   lines.push(
-    "Hinweis: Die Fläche gilt für das Teilgebiet am Auslauf, nicht punktgenau für den abgefragten Ort. " +
+    (result.byWater ? "" : "Hinweis: Die Fläche gilt für das Teilgebiet am Auslauf, nicht punktgenau für den abgefragten Ort. ") +
     "Quelle: amtliche INSPIRE-Hydrografiedaten (statisch, keine Live-Pegelwerte). Keine Hochwasserprognose."
   );
   return lines.join("\n") + "\n";

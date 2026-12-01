@@ -978,6 +978,50 @@ export async function riverOutletPoint({ name, bbox }) {
 }
 
 /**
+ * Einzugsgebiet eines Gewässers an seiner Mündung (INSPIRE, HZB-Gewässerordnung).
+ * Exakter Name (Groß-/Kleinschreibung egal); bei gleichnamigen Gewässern das im
+ * Einsatzbereich (bbox), sonst das mit dem größten Einzugsgebiet.
+ * Liefert dieselbe Struktur wie catchmentAtPoint() oder null (-> OSM-Rückfall).
+ */
+export async function catchmentOfWater({ name, bbox }) {
+  const p = getPool();
+  const n = String(name || "").trim();
+  if (!p || !n) return null;
+  try {
+    const t = await queryWithLogging(p, "SELECT to_regclass('einfo.hydro_waters') IS NOT NULL AS ok", []);
+    if (!t.rows[0]?.ok) return null;
+    const b = Array.isArray(bbox) && bbox.length === 4 ? bbox : null;
+    const w = await queryWithLogging(p,
+      `SELECT water_key, water_name, outlet_basin_id, own_basin_count,
+              catchment_basin_count, catchment_area_km2
+         FROM einfo.hydro_waters
+        WHERE lower(water_name) = lower($1)
+        ORDER BY ${b ? "(bbox && ST_MakeEnvelope($2,$3,$4,$5,4326)) DESC," : ""} catchment_area_km2 DESC
+        LIMIT 1`, b ? [n, ...b] : [n]);
+    const r = w.rows[0];
+    if (!r) return null;
+    const own = await queryWithLogging(p,
+      "SELECT area_km2, basin_name FROM einfo.hydro_basins WHERE basin_id = $1", [r.outlet_basin_id]);
+    return {
+      found: true,
+      basinId: r.outlet_basin_id,
+      waterName: r.water_name,
+      basinName: own.rows[0]?.basin_name || null,
+      ownAreaKm2: Number(Number(own.rows[0]?.area_km2 || 0).toFixed(2)),
+      upstreamBasinCount: r.catchment_basin_count,
+      catchmentAreaKm2: Number(Number(r.catchment_area_km2).toFixed(2)),
+      downstreamBasinIds: [],
+      topologyAvailable: true,
+      byWater: true,
+      watercourses: [],
+    };
+  } catch (err) {
+    logDebug("PostGIS catchmentOfWater nicht möglich", { error: String(err) });
+    return null;
+  }
+}
+
+/**
  * Einzugsgebiet an einem Punkt: Teileinzugsgebiet + gesamtes oberliegendes Gebiet.
  * Nur Kennzahlen (keine Geometrie) – reicht für die KI.
  * Kein Nächster-Nachbar-Ersatz: liegt der Punkt in keinem Teilgebiet -> found=false.
@@ -996,7 +1040,13 @@ export async function catchmentAtPoint({ center }) {
     const basinId = b.rows[0]?.basin_id || null;
     if (!basinId) return { found: false, error: "Kein Teileinzugsgebiet an diesem Punkt" };
 
-    const own = await queryWithLogging(p, "SELECT area_km2 FROM einfo.hydro_basins WHERE basin_id = $1", [basinId]);
+    // Gewässer-Zuordnung (INSPIRE) nur, wenn der Import die Spalte schon enthält
+    const nc = await queryWithLogging(p,
+      `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'einfo' AND table_name = 'hydro_basins'
+                         AND column_name = 'water_name') AS ok`, []);
+    const nameSel = nc.rows[0]?.ok ? "water_name, basin_name" : "NULL::text AS water_name, NULL::text AS basin_name";
+    const own = await queryWithLogging(p, `SELECT area_km2, ${nameSel} FROM einfo.hydro_basins WHERE basin_id = $1`, [basinId]);
     const st = await queryWithLogging(p, "SELECT basin_count, area_km2 FROM einfo.hydro_catchment_stats($1)", [basinId]);
     const down = await queryWithLogging(p, "SELECT to_basin_id FROM einfo.hydro_basin_edges WHERE from_basin_id = $1 ORDER BY 1 LIMIT 5", [basinId]);
     const edges = await queryWithLogging(p, "SELECT EXISTS (SELECT 1 FROM einfo.hydro_basin_edges) AS any", []);
@@ -1018,6 +1068,8 @@ export async function catchmentAtPoint({ center }) {
     return {
       found: true,
       basinId,
+      waterName: own.rows[0].water_name || null,
+      basinName: own.rows[0].basin_name || null,
       ownAreaKm2: Number(Number(own.rows[0].area_km2).toFixed(2)),
       upstreamBasinCount: st.rows[0].basin_count,
       catchmentAreaKm2: Number(Number(st.rows[0].area_km2).toFixed(2)),

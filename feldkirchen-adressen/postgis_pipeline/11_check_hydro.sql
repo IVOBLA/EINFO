@@ -38,6 +38,17 @@ WHERE EXISTS (
     AND b.basin_id IN (SELECT upstream_basin_id FROM einfo.hydro_upstream_ids(e.from_basin_id))
 );
 
+-- 6b) Gewässer-Zuordnung (Erwartung: ohne_gewaesser klein; Feldkirchen -> Tiebel)
+SELECT COALESCE(water_name_source, 'ohne_gewaesser') AS quelle, count(*) FROM einfo.hydro_basins GROUP BY 1 ORDER BY 1;
+SELECT basin_id, water_name, basin_name FROM einfo.hydro_basins
+ WHERE basin_id = einfo.hydro_basin_at(14.0958, 46.7237);
+
+-- 6c) Einzugsgebiet nach HZB-Gewässerordnung (Erwartung Tiebel an der Mündung ≈ 86,5 km²)
+SELECT water_name, hzb_root, own_basin_count, round(catchment_area_km2::numeric, 1) AS einzugsgebiet_km2
+  FROM einfo.hydro_waters WHERE water_name IN ('Tiebel', 'Ossiacher See', 'Seebach') ORDER BY 1;
+--     Hinweis: Abschnitt 6 (Zyklen) prüft nur die Kanten; diese dienen nur noch als
+--     Rückfall für Teilgebiete ohne HZB-Code.
+
 -- 7) Inhaltliche Plausibilität (manuell, einmalig):
 --    Für 2-3 bekannte Pegel die ermittelte Einzugsgebietsfläche mit der amtlichen
 --    Pegel-Einzugsgebietsgröße (eHYD / Hydrographisches Jahrbuch) vergleichen.
