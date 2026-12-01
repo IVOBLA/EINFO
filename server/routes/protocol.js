@@ -19,6 +19,7 @@ import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
+import { setStabStatus } from "../utils/stabStatus.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 import { sanitizeDirectCommunication, hasDirectCommunication } from "../utils/directCommunication.mjs";
@@ -1552,7 +1553,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     const { einsatztitel = "", ausgangslage = "", wetter = "" } = req.body || {};
 
     // 1) Initialsetup
-    await runInitialSetup({ dataDir: DATA_DIR });
+    await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true });
     // Invalidate cached protocol JSON after initialsetup
     cachedJson = null;
 
@@ -1579,6 +1580,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     // Only CSV – no entry in protocol.json
     appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
+    await setStabStatus(DATA_DIR, true);
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
   } catch (err) {
     console.error("[protocol/stab/hochfahren]", err);
@@ -1613,6 +1615,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     // Only CSV – no entry in protocol.json
     appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
+    await setStabStatus(DATA_DIR, false);
     res.json({ ok: true });
   } catch (err) {
     console.error("[protocol/einsatz/beenden]", err);

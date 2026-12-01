@@ -19,18 +19,21 @@ import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
+import { readStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 
 export const BACKUP_PREFIX = "esas-backup-";
 export const BACKUP_SUFFIX = ".tar.gz";
-const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|pre-restore)\.tar\.gz$/;
+const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|external|pre-restore)\.tar\.gz$/;
 const MANIFEST = ".esas-backup.json";
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   intervalMinutes: 60,
+  activeStabIntervalMinutes: 5,
   keep: 5,
   external: Object.freeze({
     enabled: false,
+    intervalMinutes: 60,
     host: "",
     port: 22,
     user: "",
@@ -44,7 +47,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts"]);
+const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -78,12 +81,15 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
   };
   const str = (v, dflt) => (typeof v === "string" ? v.trim() : dflt);
+  const intervalMinutes = int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, DEFAULT_CONFIG.intervalMinutes);
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
-    intervalMinutes: int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, base.intervalMinutes),
+    intervalMinutes,
+    activeStabIntervalMinutes: Math.min(intervalMinutes - 1, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
     keep: int(src.keep ?? base.keep, 1, 30, base.keep),
     external: {
       enabled: typeof ext.enabled === "boolean" ? ext.enabled : !!bext.enabled,
+      intervalMinutes: int(ext.intervalMinutes ?? bext.intervalMinutes, 5, 10080, DEFAULT_CONFIG.external.intervalMinutes),
       host: str(ext.host, bext.host),
       port: int(ext.port ?? bext.port, 1, 65535, bext.port),
       user: str(ext.user, bext.user),
@@ -175,9 +181,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   const PROTOCOL_FILE = path.join(DATA, "protocol.json");
 
   let busy = null;          // laufende Sicherung/Rücksicherung (nur eine zur Zeit)
-  let timer = null;
+  let localTimer = null, externalTimer = null;
+  let localTickRunning = false, externalTickRunning = false;
+  let externalBusy = false;
   let started = false;
-  const status = { lastRun: null, lastExternal: null };
+  let firstDue = Date.now() + 60_000;
+  let lastAutoAt = 0; // unabhängiger Takt, auch wenn Rotation das letzte Auto-Archiv entfernt
+  const status = { lastRun: null, lastExternal: null, lastExternalSuccess: null };
   const uploading = new Set(); // Archive, die gerade extern hochgeladen werden (von der Rotation ausgenommen)
   let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
 
@@ -202,7 +212,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     if (err) { const e = new Error(err); e.status = 400; throw e; }
     await fs.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
     await writeFileAtomic(CONFIG_FILE, JSON.stringify(merged, null, 2));
-    if (started) scheduleNext().catch(() => {});
+    // Beide Scheduler lesen die aktuelle Konfiguration beim nächsten Tick.
     return merged;
   }
 
@@ -223,12 +233,14 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   }
 
   async function rotate(cfg, protect = null) {
-    const keepNames = new Set([protect, ...uploading].filter(Boolean));
+    const keepNames = new Set([protect].filter(Boolean));
     const all = await listBackups();
     const regular = all.filter((b) => b.kind !== "pre-restore");
     const pre = all.filter((b) => b.kind === "pre-restore");
     const drop = [...regular.slice(cfg.keep), ...pre.slice(3)].filter((b) => !keepNames.has(b.name));
-    for (const b of drop) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
+    for (const b of drop) {
+      if (!uploading.has(b.name)) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
+    }
     return drop.map((b) => b.name);
   }
 
@@ -298,6 +310,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       "-o", "BatchMode=yes",
       "-o", "IdentitiesOnly=yes",
       "-o", "ConnectTimeout=15",
+      "-o", "ServerAliveInterval=15",
+      "-o", "ServerAliveCountMax=2",
       "-o", "StrictHostKeyChecking=accept-new",
       "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`,
     ];
@@ -330,25 +344,58 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     // Rotation auf der Gegenseite (best effort)
     try {
       await run("ssh", [...base, "-p", String(e.port), "--", target,
-        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-pre-restore${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
+        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-external${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-pre-restore${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
         { timeoutMs: 30_000 });
     } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
     return { ok: true };
   }
 
-  async function sendExternal(name, cfg) {
-    const at = new Date().toISOString();
-    uploading.add(name);
+  // Externe Sperre ist unabhängig von der Archiv-/Restore-Sperre.
+  async function withExternalJob(select, cfgIn) {
+    if (externalBusy) throw Object.assign(new Error("Externe Sicherung läuft bereits"), { status: 409 });
+    externalBusy = true;
+    let name = null;
     try {
+      const cfg = cfgIn || await loadConfig();
+      if (!cfg.external.enabled) throw new Error("Externe Sicherung deaktiviert");
+      // Auswahl und Pinning gemeinsam unter der lokalen Sperre; Netzwerk niemals darin.
+      name = await exclusive(async () => {
+        const selected = await select(cfg);
+        if (!isBackupName(selected)) throw new Error("Ungültiger Sicherungsname");
+        await fs.access(path.join(BACKUP_DIR, selected));
+        uploading.add(selected);
+        return selected;
+      });
       await uploadExternal(name, cfg);
-      status.lastExternal = { at, name, ok: true, error: null };
+      status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
+      status.lastExternalSuccess = status.lastExternal;
+      return { ok: true, name };
     } catch (e) {
-      status.lastExternal = { at, name, ok: false, error: e.message };
-      logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
+      // Lokaler Lock-Konflikt ist kein Netzwerkfehler: später erneut versuchen.
+      if (e?.status !== 409) {
+        status.lastExternal = { at: new Date().toISOString(), name, ok: false, error: e.message };
+        logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
+      }
       throw e;
     } finally {
-      uploading.delete(name);
+      if (name) uploading.delete(name);
+      externalBusy = false;
     }
+  }
+
+  async function sendExternal(name, cfg) {
+    return withExternalJob(async () => name, cfg);
+  }
+
+  async function runExternalNow(cfgIn) {
+    return withExternalJob(async (cfg) => {
+      const latest = (await listBackups()).find((b) => b.kind !== "pre-restore");
+      const fresh = latest && Date.now() - Date.parse(latest.createdAt) < cfg.external.intervalMinutes * 60_000;
+      if (fresh && latest.name !== status.lastExternalSuccess?.name) return latest.name;
+      // Falls extern häufiger als lokal gesichert wird: eigenes Archiv erzeugen,
+      // ohne den Zeitplan der regulären lokalen Sicherungen zurückzusetzen.
+      return (await createBackupInner({ kind: "external" })).name;
+    }, cfgIn);
   }
 
   function exclusive(fn) {
@@ -383,15 +430,20 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       await run("tar", ["-tzf", part], {}); // lesbar/vollständig?
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);
+      if (kind === "auto") lastAutoAt = Math.max(lastAutoAt, st.mtimeMs);
       const dropped = await rotate(cfg, protect); // das für eine Rücksicherung gewählte Archiv bleibt bestehen
       const result = { name, kind, size: st.size, fileCount, durationMs: Date.now() - started, dropped };
-      failures = 0;
-      status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
+      if (kind !== "external") {
+        failures = 0;
+        status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
+      }
       logger.log?.(`[backup] ${name} (${fileCount} Dateien, ${Math.round(st.size / 1024)} KB)`);
       return result;
     } catch (e) {
-      failures++;
-      status.lastRun = { at: new Date().toISOString(), ok: false, error: e.message, kind };
+      if (kind !== "external") {
+        failures++;
+        status.lastRun = { at: new Date().toISOString(), ok: false, error: e.message, kind };
+      }
       logger.error?.("[backup] Sicherung fehlgeschlagen:", e.message);
       throw e;
     } finally {
@@ -401,7 +453,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   }
 
   /** Erstellt eine Sicherung; externer Upload (falls aktiv) läuft danach, ohne die Sicherung zu gefährden. */
-  async function createBackup({ kind = "manual", external = true } = {}) {
+  async function createBackup({ kind = "manual", external = false } = {}) {
     const result = await exclusive(() => createBackupInner({ kind }));
     if (external && kind !== "pre-restore") {
       const cfg = await loadConfig();
@@ -533,7 +585,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
 
   async function deleteBackup(name) {
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
-    await fs.unlink(path.join(BACKUP_DIR, name));
+    await exclusive(async () => {
+      if (uploading.has(name)) throw Object.assign(new Error("Sicherung wird gerade extern übertragen"), { status: 409 });
+      await fs.unlink(path.join(BACKUP_DIR, name));
+    });
   }
 
   function openDownload(name) {
@@ -542,57 +597,103 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     return fs.stat(file).then((st) => ({ stream: createReadStream(file), size: st.size }));
   }
 
-  // ---- Zeitplan ------------------------------------------------------
-  async function nextRunAt() {
-    const cfg = await loadConfig();
+  // ---- Unabhängige Zeitpläne (kein Netzwerk-Warten im lokalen Scheduler) ----
+  function effectiveInterval(cfg, stab) {
+    return stab.active === false ? cfg.intervalMinutes : cfg.activeStabIntervalMinutes;
+  }
+
+  async function nextRunAt(cfgIn, stabIn) {
+    const cfg = cfgIn || await loadConfig();
     if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
+    const stab = stabIn || await readStabStatus(DATA);
     const last = (await listBackups()).find((b) => b.kind === "auto");
-    const intervalMs = cfg.intervalMinutes * 60_000;
-    let due = last ? new Date(last.createdAt).getTime() + intervalMs : Date.now() + 60_000;
-    // Nach Fehlschlägen nicht im 5-s-Takt wiederholen: Backoff 1, 2, 4 … Min., höchstens ein Intervall
+    const intervalMs = effectiveInterval(cfg, stab) * 60_000;
+    const lastAt = Math.max(lastAutoAt, last ? Date.parse(last.createdAt) : 0);
+    lastAutoAt = lastAt;
+    let due = lastAt ? lastAt + intervalMs : firstDue;
+    const activation = stab.active === true ? Date.parse(stab.startedAt) : NaN;
+    if (Number.isFinite(activation) && activation > lastAt) due = Math.min(due, activation);
     if (failures > 0 && status.lastRun && !status.lastRun.ok) {
       const wait = Math.min(intervalMs, 60_000 * 2 ** Math.min(failures - 1, 10));
-      due = Math.max(due, new Date(status.lastRun.at).getTime() + wait);
+      due = Math.max(due, Date.parse(status.lastRun.at) + wait);
     }
-    return Math.max(due, Date.now() + 5_000);
+    return due;
   }
 
-  async function scheduleNext() {
-    if (timer) { clearTimeout(timer); timer = null; }
-    let when;
-    try { when = await nextRunAt(); } catch { when = Date.now() + 60_000; }
-    if (when == null) return;
-    const delay = Math.min(Math.max(when - Date.now(), 1000), 2 ** 31 - 1);
-    timer = setTimeout(async () => {
-      timer = null;
-      try { await createBackup({ kind: "auto" }); }
-      catch (e) { logger.error?.("[backup] Automatische Sicherung:", e.message); }
-      scheduleNext().catch(() => {});
-    }, delay);
-    timer.unref?.();
+  function nextExternalAt(cfg) {
+    if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
+    const intervalMs = cfg.external.intervalMinutes * 60_000;
+    return status.lastExternal ? Date.parse(status.lastExternal.at) + intervalMs : firstDue;
   }
 
-  function start() { started = true; scheduleNext().catch(() => {}); }
-  function stop() { started = false; if (timer) clearTimeout(timer); timer = null; }
+  async function localTick() {
+    if (!started || localTickRunning) return;
+    localTickRunning = true;
+    try {
+      const due = await nextRunAt();
+      if (started && due !== null && due <= Date.now() && !busy) {
+        await createBackup({ kind: "auto", external: false });
+      }
+    } catch (e) {
+      if (e?.status !== 409) logger.error?.("[backup] Automatische lokale Sicherung:", e.message);
+    } finally { localTickRunning = false; }
+  }
+
+  async function externalTick() {
+    if (!started || externalTickRunning || externalBusy) return;
+    externalTickRunning = true;
+    try {
+      const cfg = await loadConfig();
+      const due = nextExternalAt(cfg);
+      if (started && due !== null && due <= Date.now() && !busy && !externalBusy) {
+        await runExternalNow(cfg);
+      }
+    } catch (e) {
+      if (e?.status !== 409) logger.error?.("[backup] Automatische externe Sicherung:", e.message);
+    } finally { externalTickRunning = false; }
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    firstDue = Date.now() + 60_000;
+    // Kurzer Poll erkennt Konfigurations- und Stabswechsel auch bei geschlossenem Browser.
+    localTimer = setInterval(() => { localTick().catch(() => {}); }, 5000);
+    externalTimer = setInterval(() => { externalTick().catch(() => {}); }, 5000);
+    localTimer.unref?.();
+    externalTimer.unref?.();
+    localTick().catch(() => {});
+    externalTick().catch(() => {});
+  }
+
+  function stop() {
+    started = false;
+    clearInterval(localTimer); clearInterval(externalTimer);
+    localTimer = externalTimer = null;
+  }
 
   async function getState() {
     let cfg, configError = null;
     try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({}); configError = e.message; }
-    const next = configError ? null : await nextRunAt().catch(() => null);
+    const stabStatus = await readStabStatus(DATA);
+    const next = configError ? null : await nextRunAt(cfg, stabStatus).catch(() => null);
+    const extNext = configError ? null : nextExternalAt(cfg);
     return {
-      config: cfg,
-      configError,
+      config: cfg, configError,
       backups: await listBackups(),
-      nextRunAt: next ? new Date(next).toISOString() : null,
+      nextRunAt: next === null ? null : new Date(next).toISOString(),
+      nextExternalAt: extNext === null ? null : new Date(extNext).toISOString(),
       autoDisabledByEnv: process.env.BACKUP_AUTO === "off",
-      busy: !!busy,
-      lastRun: status.lastRun,
-      lastExternal: status.lastExternal,
+      stabStatus, effectiveIntervalMinutes: effectiveInterval(cfg, stabStatus),
+      busy: !!busy, externalBusy,
+      lastRun: status.lastRun, lastExternal: status.lastExternal,
+      lastExternalSuccess: status.lastExternalSuccess,
+      externalPaused: cfg.external.enabled && status.lastExternal?.ok === false,
     };
   }
 
   return {
     loadConfig, saveConfig, listBackups, createBackup, restoreBackup, deleteBackup,
-    openDownload, testExternal, sendExternal: (name) => sendExternal(name), getState, start, stop,
+    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop,
   };
 }

@@ -22,12 +22,13 @@ async function call(method, path, body) {
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("de-AT") : "–");
 const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const KIND = { auto: "automatisch", manual: "manuell", "pre-restore": "vor Rücksicherung" };
+const KIND = { auto: "automatisch", manual: "manuell", external: "für externen Upload", "pre-restore": "vor Rücksicherung" };
 
 export default function BackupPanel({ locked = false }) {
   const [state, setState] = useState(null);
   const [cfg, setCfg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [externalActionBusy, setExternalActionBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -41,15 +42,17 @@ export default function BackupPanel({ locked = false }) {
 
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
 
-  const act = async (fn, okMsg) => {
-    setErr(""); setMsg(""); setBusy(true);
+  const act = async (fn, okMsg, isExternal = false) => {
+    const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
+    setErr(""); setMsg(""); setActionBusy(true);
     try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
-    finally { setBusy(false); }
+    finally { setActionBusy(false); }
   };
 
   const setExt = (k, v) => setCfg((c) => ({ ...c, external: { ...c.external, [k]: v } }));
   const disabled = locked || busy;
+  const externalDisabled = locked || externalActionBusy || state?.externalBusy;
 
   // Einstellungen über die Leiste des Admin-Bereichs speichern/verwerfen
   useAdminSave("backup", {
@@ -76,15 +79,19 @@ export default function BackupPanel({ locked = false }) {
 
         {/* Einstellungen */}
         <section className="grid gap-2">
-          <div className="font-medium">Automatische Sicherung</div>
+          <div className="font-medium">Automatische interne Sicherung</div>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={cfg.enabled} onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })} />
             Aktiv {state?.autoDisabledByEnv && <span className="text-amber-700">(per Umgebungsvariable BACKUP_AUTO=off abgeschaltet)</span>}
           </label>
           <div className="flex flex-wrap gap-3 items-center">
-            <label>Intervall (Minuten)
+            <label>Intervall Normalbetrieb (Minuten)
               <input type="number" min="5" max="10080" className="border rounded px-2 py-1 ml-2 w-24"
                 value={cfg.intervalMinutes} onChange={(e) => setCfg({ ...cfg, intervalMinutes: e.target.value })} />
+            </label>
+            <label>Intervall aktiver Stab (Minuten)
+              <input type="number" min="1" max={Math.max(1, Number(cfg.intervalMinutes) - 1)} className="border rounded px-2 py-1 ml-2 w-24"
+                value={cfg.activeStabIntervalMinutes} onChange={(e) => setCfg({ ...cfg, activeStabIntervalMinutes: e.target.value })} />
             </label>
             <label>Aufbewahren (Anzahl)
               <input type="number" min="1" max="30" className="border rounded px-2 py-1 ml-2 w-20"
@@ -92,7 +99,11 @@ export default function BackupPanel({ locked = false }) {
             </label>
           </div>
           <div className="text-gray-600">
-            Nächste automatische Sicherung: {state?.nextRunAt ? fmtDate(state.nextRunAt) : "–"}
+            <div className={state?.stabStatus?.active === false ? "text-gray-600" : "text-amber-700"}>
+              {state?.stabStatus?.active === true ? "Stab hochgefahren" : state?.stabStatus?.active === false ? "Normalbetrieb" : "Stabsstatus unbekannt – vorsorglich kurzes Intervall"}
+              {state?.effectiveIntervalMinutes != null && <> · Wirksames Intervall: {state.effectiveIntervalMinutes} Min.</>}
+            </div>
+            Nächste interne Sicherung: {state?.nextRunAt ? fmtDate(state.nextRunAt) : "–"}
             {state?.lastRun && (
               <> · Letzte: {fmtDate(state.lastRun.at)} {state.lastRun.ok ? "✓" : <span className="text-red-700">✗ {state.lastRun.error}</span>}</>
             )}
@@ -104,9 +115,10 @@ export default function BackupPanel({ locked = false }) {
           <div className="font-medium">Externe Sicherung (SFTP/SSH, Schlüssel-Login)</div>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={cfg.external.enabled} onChange={(e) => setExt("enabled", e.target.checked)} />
-            Nach jeder Sicherung zusätzlich extern ablegen
+            Automatische externe Sicherung aktiv
           </label>
           <div className="grid grid-cols-2 gap-2">
+            <label>Intervall extern (Minuten)<input type="number" min="5" max="10080" className="border rounded px-2 py-1 w-full" value={cfg.external.intervalMinutes} onChange={(e) => setExt("intervalMinutes", e.target.value)} /></label>
             <label>Host<input className="border rounded px-2 py-1 w-full" value={cfg.external.host} onChange={(e) => setExt("host", e.target.value)} placeholder="nas.example.at" /></label>
             <label>Port<input type="number" className="border rounded px-2 py-1 w-full" value={cfg.external.port} onChange={(e) => setExt("port", e.target.value)} /></label>
             <label>Benutzer<input className="border rounded px-2 py-1 w-full" value={cfg.external.user} onChange={(e) => setExt("user", e.target.value)} /></label>
@@ -117,20 +129,25 @@ export default function BackupPanel({ locked = false }) {
               <input className="border rounded px-2 py-1 w-full" value={cfg.external.remoteDir} onChange={(e) => setExt("remoteDir", e.target.value)} placeholder="/srv/backup/esas" /></label>
           </div>
           <div className="text-gray-600">
-            {state?.lastExternal
-              ? <>Letzter Upload: {fmtDate(state.lastExternal.at)} {state.lastExternal.ok ? "✓" : <span className="text-red-700">✗ {state.lastExternal.error}</span>}</>
-              : "Noch kein externer Upload seit dem Serverstart."}
+            <div>{state?.externalBusy ? "Externer Upload läuft" : state?.externalPaused ? <span className="text-amber-700">Externe Sicherung vorübergehend ausgesetzt – neuer Versuch automatisch</span> : state?.config?.external?.enabled ? "Externe Sicherung aktiv" : "Externe Sicherung deaktiviert"}</div>
+            <div>Letzter erfolgreicher Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
+            {state?.lastExternal?.ok === false && <div className="text-amber-700">Letzter Fehler: {state.lastExternal.error}</div>}
+            <div>Nächste externe Sicherung / Versuch: {fmtDate(state?.nextExternalAt)}</div>
           </div>
         </section>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(() => call("POST", "/external/test", { external: cfg.external }), "Verbindung zum externen System erfolgreich.")}>
+          <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled}
+            onClick={() => act(() => call("POST", "/external/test", { external: cfg.external }), "Verbindung zum externen System erfolgreich.", true)}>
             Verbindung testen
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(() => call("POST", "/run"), (r) => `Sicherung erstellt: ${r.result?.name}${r.result?.external ? (r.result.external.ok ? " (extern ✓)" : ` (extern ✗ ${r.result.external.error})`) : ""}`)}>
-            Jetzt sichern
+            onClick={() => act(() => call("POST", "/run"), (r) => `Interne Sicherung erstellt: ${r.result?.name}`)}>
+            Jetzt intern sichern
+          </button>
+          <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !state?.config?.external?.enabled}
+            onClick={() => act(() => call("POST", "/external/run"), (r) => `Extern abgelegt: ${r.result?.name}`, true)}>
+            Jetzt extern sichern
           </button>
         </div>
 
@@ -146,8 +163,8 @@ export default function BackupPanel({ locked = false }) {
               </div>
               <a className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
               {cfg.external.enabled && (
-                <button type="button" className="border rounded px-2 py-1" disabled={disabled}
-                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.")}>Extern senden</button>
+                <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
+                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.", true)}>Extern senden</button>
               )}
               <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {
