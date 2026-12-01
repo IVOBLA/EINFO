@@ -17,6 +17,7 @@
 #   Optional: LE_EMAIL=mail@domain.at sudo -E ./domain-gateway.sh ...
 #   Paketverwaltung: apt, dnf/yum, zypper, pacman, apk (Alpine: vorher apk add bash)
 #   Alle Pfade (nginx, Module, certbot, Dienst) werden automatisch ermittelt.
+#   Ausführliche Anleitung: domain-gateway.md (gleicher Ordner)
 # =============================================================================
 set -euo pipefail
 
@@ -25,7 +26,8 @@ MARK="# $NAME"
 REG_DIR=/etc/$NAME
 REG=$REG_DIR/domains.conf
 WEBROOT=/var/lib/$NAME/acme
-LOCAL_TLS_PORT=8443
+LOCAL_TLS_PORT=8443     # intern: HTTPS der lokalen Dienste
+RELAY_PORT=8442         # intern: Relay zu den entfernten Zielservern
 LE_EMAIL="${LE_EMAIL:-}"
 PM=""
 
@@ -206,25 +208,46 @@ nginx_reload() {
 version_ge()    { [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]; }
 nginx_version() { nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9.]*\).*|\1|p'; }
 
+# HTTP/2 erst ab nginx >= 1.30.7 (1.30.x) bzw. >= 1.31.9 (CVE-2026-123007);
+# GW_HTTP2=off schaltet es immer ab.
+http2_safe() {
+  [[ ${GW_HTTP2:-auto} == off ]] && return 1
+  local v; v=$(nginx_version)
+  version_ge "$v" "1.31.9" && return 0
+  [[ $v == 1.30.* ]] && version_ge "$v" "1.30.7" && return 0
+  return 1
+}
+
 setup_nginx_includes() {
   mkdir -p "$HTTP_DIR" "$STREAM_DIR" "$DISABLED_DIR" "$WEBROOT/.well-known/acme-challenge"
   chmod 755 "$WEBROOT" "$WEBROOT/.well-known" "$WEBROOT/.well-known/acme-challenge"
 
-  grep -qF "$MARK" "$NGX_CONF" && return 0
-  if grep -qE '^[[:space:]]*stream[[:space:]]*\{' "$NGX_CONF"; then
-    die "$NGX_CONF enthält bereits einen stream{}-Block. Dort 'include $STREAM_DIR/*.conf;' ergänzen, Zeile '$MARK' darüber setzen und init erneut starten."
+  local need_http=0 need_stream=0
+  grep -qF "$HTTP_DIR/"   "$NGX_CONF" || need_http=1
+  grep -qF "$STREAM_DIR/" "$NGX_CONF" || need_stream=1
+  (( need_http || need_stream )) || return 0
+
+  # Eigener stream{}-Block vorhanden → nicht anfassen, Anleitung ausgeben
+  if (( need_stream )) && grep -qE '^[[:space:]]*stream[[:space:]]*\{' "$NGX_CONF"; then
+    die "$NGX_CONF enthält bereits einen stream{}-Block. Darin die Zeile 'include $STREAM_DIR/*.conf;' ergänzen und init erneut starten."
   fi
 
   cp -a "$NGX_CONF" "$NGX_CONF.bak.$(date +%Y%m%d%H%M%S)"
 
-  local t; t=$(mktemp)
-  awk -v line="    include $HTTP_DIR/*.conf;  $MARK" '
-    !done && /^[[:space:]]*http[[:space:]]*\{/ { print; print line; done=1; next }
-    { print }' "$NGX_CONF" > "$t"
-  grep -qF "$HTTP_DIR" "$t" || { rm -f "$t"; die "http{}-Block in $NGX_CONF nicht gefunden."; }
-  cat "$t" > "$NGX_CONF"; rm -f "$t"
+  # include innerhalb von http { … } (unabhängig vom stream-Teil)
+  if (( need_http )); then
+    local t; t=$(mktemp)
+    awk -v line="    include $HTTP_DIR/*.conf;  $MARK" '
+      !done && /^[[:space:]]*http[[:space:]]*\{/ { print; print line; done=1; next }
+      { print }' "$NGX_CONF" > "$t"
+    grep -qF "$HTTP_DIR/" "$t" || { rm -f "$t"; die "http{}-Block in $NGX_CONF nicht gefunden."; }
+    cat "$t" > "$NGX_CONF"; rm -f "$t"
+  fi
 
-  printf '\n%s\nstream {\n    include %s/*.conf;\n}\n' "$MARK" "$STREAM_DIR" >> "$NGX_CONF"
+  # stream { … } auf oberster Ebene
+  if (( need_stream )); then
+    printf '\n%s\nstream {\n    include %s/*.conf;\n}\n' "$MARK" "$STREAM_DIR" >> "$NGX_CONF"
+  fi
   info "$NGX_CONF ergänzt (Sicherung angelegt)."
 }
 
@@ -355,28 +378,50 @@ generate() {
   local -a local_names=()
   tmp=$(mktemp -d)
 
-  if version_ge "$(nginx_version)" "1.25.1"; then
-    listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl;"; http2_line="    http2 on;"
-  else
-    listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl http2;"
+  # HTTP/2 nur bei nginx-Versionen mit Fix für CVE-2026-123007 (>= 1.30.7 bzw. >= 1.31.9)
+  listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol;"
+  if http2_safe; then
+    if version_ge "$(nginx_version)" "1.25.1"; then http2_line="    http2 on;"
+    else listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl http2 proxy_protocol;"; fi
   fi
 
   # --- 443: SNI-Weiche (wird innerhalb von stream { } geladen) ----------------
+  # Stufe 1 (Port 443): schickt per PROXY-Protokoll die echte Client-IP mit.
+  #   lokale Domains → 127.0.0.1:8443 (nginx http, wertet PROXY-Protokoll aus)
+  #   entfernte      → 127.0.0.1:8442 (Relay, entfernt PROXY-Protokoll wieder)
+  # Stufe 2 (Relay 8442): leitet unverändert an den Zielserver weiter. Die
+  #   Zielserver brauchen dadurch keine Änderung (auch alleine lauffähig).
   {
     echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
-    echo 'map $ssl_preread_server_name $gw_backend {'
+    echo 'map $ssl_preread_server_name $gw_entry {'
     while IFS='|' read -r d t a b; do
-      if [[ $t == remote ]]; then printf '    %-40s %s;\n' "$d" "$a"
+      if [[ $t == remote ]]; then printf '    %-40s 127.0.0.1:%s;\n' "$d" "$RELAY_PORT"
       else printf '    %-40s 127.0.0.1:%s;\n' "$d" "$LOCAL_TLS_PORT"; fi
     done < <(reg_entries)
     printf '    %-40s 127.0.0.1:%s;\n' default "$LOCAL_TLS_PORT"
     echo '}'
-    cat <<'EOF'
+    echo
+    echo 'map $ssl_preread_server_name $gw_remote {'
+    while IFS='|' read -r d t a b; do
+      [[ $t == remote ]] && printf '    %-40s %s;\n' "$d" "$a"
+    done < <(reg_entries)
+    printf '    %-40s 127.0.0.1:9;\n' default
+    echo '}'
+    cat <<EOF
 
 server {
     listen 443;
     ssl_preread on;
-    proxy_pass $gw_backend;
+    proxy_protocol on;
+    proxy_pass \$gw_entry;
+    proxy_connect_timeout 5s;
+    proxy_timeout 1h;
+}
+
+server {
+    listen 127.0.0.1:$RELAY_PORT proxy_protocol;
+    ssl_preread on;
+    proxy_pass \$gw_remote;
     proxy_connect_timeout 5s;
     proxy_timeout 1h;
 }
@@ -441,10 +486,16 @@ $http2_line
     ssl_certificate_key $LE_DIR/live/$d/privkey.pem;
     client_max_body_size $b;
 
+    # echte Client-IP aus dem PROXY-Protokoll der Weiche übernehmen
+    set_real_ip_from 127.0.0.1;
+    real_ip_header   proxy_protocol;
+
     location / {
         proxy_pass http://127.0.0.1:$a;
         proxy_http_version 1.1;
         proxy_set_header Host              \$host;
+        proxy_set_header X-Real-IP         \$remote_addr;
+        proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade           \$http_upgrade;
         proxy_set_header Connection        \$gw_conn_upgrade;
@@ -629,10 +680,13 @@ cmd_add_local() {
     info "Zertifikat für $d holen …"
     local -a mail=(--register-unsafely-without-email)
     [[ -n $LE_EMAIL ]] && mail=(--email "$LE_EMAIL")
-    certbot certonly --webroot -w "$WEBROOT" -d "$d" \
+    # --cert-name erzwingt das Verzeichnis live/<domain> (kein live/<domain>-0001)
+    certbot certonly --webroot -w "$WEBROOT" -d "$d" --cert-name "$d" \
       --non-interactive --agree-tos "${mail[@]}" \
       || die "certbot fehlgeschlagen – DNS von $d und Portfreigabe 80 am Router prüfen, dann erneut: $0 add-local $d $port $size"
   fi
+  [[ -f $LE_DIR/live/$d/fullchain.pem && -f $LE_DIR/live/$d/privkey.pem ]] \
+    || die "Zertifikat für $d nicht unter $LE_DIR/live/$d gefunden. Vorhandene Zertifikate: certbot certificates"
   generate      # jetzt mit HTTPS-Block
   info "$d → 127.0.0.1:$port (Upload max. $size)"
   cmd_verify
@@ -659,7 +713,7 @@ cmd_list() {
   done < <(reg_entries)
 }
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # ----------------------------------------------------------------------------
 need_root

@@ -1,0 +1,325 @@
+# domain-gateway.sh – Anleitung
+
+`domain-gateway.sh` richtet auf einem beliebigen Linux-Rechner ein **Gateway** ein. Es nimmt die Ports **80 und 443** für mehrere Domains an und verteilt die Anfragen nach dem **Domainnamen** auf die richtigen Server. Damit können mehrere HTTPS-Domains hinter **einer** öffentlichen IP liegen.
+
+Das Script installiert alles, was fehlt, ermittelt alle Pfade selbst und prüft nach jeder Änderung das Ergebnis.
+
+---
+
+## 1. Funktionsweise
+
+```
+Internet ── Router (80/443) ── Gateway (domain-gateway.sh)
+                                 ├─ Port 443: SNI-Weiche nach Domainname
+                                 │    ├─ remote-Domain → Zielserver (eigenes Zertifikat)
+                                 │    └─ local-Domain  → Dienst auf dem Gateway
+                                 └─ Port 80: Umleitung auf HTTPS
+                                      + Weitergabe der Let's-Encrypt-Prüfung
+```
+
+Es gibt zwei Arten von Domains:
+
+| Art | Bedeutung | Zertifikat liegt | Typisches Beispiel |
+|---|---|---|---|
+| **remote** | Der Dienst läuft auf einem **anderen** Server | am **Zielserver** | `einsatz`, `testeinsatz` |
+| **local** | Der Dienst läuft **auf dem Gateway selbst** | am **Gateway** | `skyeye` |
+
+**Wichtig bei remote-Domains:** Das Gateway **entschlüsselt nichts**. Es liest beim Verbindungsaufbau nur den Domainnamen, den der Browser unverschlüsselt mitschickt (SNI), und reicht die Verbindung unverändert weiter.
+
+Daraus folgt:
+
+- Der Zielserver behält sein eigenes nginx und sein eigenes Zertifikat und wird **nicht verändert**.
+- Der Zielserver funktioniert auch **ohne Gateway**, z. B. hinter einem anderen Router.
+- Der Zielserver verlängert sein Zertifikat weiterhin selbst. Das Gateway reicht die Prüfanfragen von Let's Encrypt auf Port 80 nur an ihn weiter.
+
+---
+
+## 2. Voraussetzungen
+
+**Am Gateway-Rechner**
+
+- Linux mit einer der Paketverwaltungen apt (Debian, Ubuntu, Raspberry Pi OS), dnf/yum (Fedora, RHEL, Rocky, Alma), zypper (openSUSE), pacman (Arch) oder apk (Alpine).
+- Die Hardware ist egal (x86_64, ARM …).
+- Root-Rechte (`sudo`).
+- Auf **Alpine** zuerst `apk add bash` ausführen.
+- Die Ports **80, 443, 8442 und 8443** dürfen nicht von anderen Programmen belegt sein. 8442 und 8443 werden nur intern auf 127.0.0.1 genutzt.
+
+**Im Netzwerk**
+
+1. **Feste IPs:** Gateway und alle Zielserver bekommen am Router eine **DHCP-Reservierung**.
+2. **Router-Portfreigabe:** Die Ports **80 und 443** zeigen auf das **Gateway**.
+3. **DNS:** Alle Domains zeigen auf die **öffentliche IP** des Routers, z. B. über einen A-Record mit DynDNS und weitere Domains als CNAME darauf.
+4. **Zielserver (remote):** nginx lauscht dort auf 443 mit eigenem Zertifikat und auf Port 80, damit certbot sein Zertifikat verlängern kann. Das ist der Normalzustand eines nginx mit certbot.
+
+> **Andere Ports** wie SSH, MQTT oder Videostreams lassen sich nicht nach Namen verteilen. Sie werden am Router **direkt** an den jeweiligen Server freigegeben. Jeder externe Port gehört dabei genau einem Ziel, z. B. SSH 2221 → Gateway, 2222 → Testserver, 2223 → NUC.
+
+---
+
+## 3. Ersteinrichtung
+
+```bash
+# Script auf das Gateway kopieren (z. B. aus dem Repository)
+cd tools
+chmod +x domain-gateway.sh
+
+# Einrichten (E-Mail für Let's-Encrypt-Hinweise ist optional, aber empfohlen)
+sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
+```
+
+`init` macht der Reihe nach Folgendes:
+
+1. **Paketverwaltung erkennen** und fehlende Pakete installieren: nginx, das nginx-Stream-Modul, certbot, openssl, curl und iproute2. Auf RHEL-Klonen wird bei Bedarf EPEL aktiviert.
+2. **Pfade ermitteln:** nginx.conf, Modulverzeichnis, Dienstname und certbot-Verzeichnis.
+3. **Die `nginx.conf` ergänzen.** Vorher wird eine Sicherung `nginx.conf.bak.<Datum>` angelegt. Hinzu kommen:
+   - eine Zeile `include …/domain-gateway/http/*.conf;` im `http { }`-Block
+   - ein Block `stream { include …/domain-gateway/stream/*.conf; }`
+4. **Stream-Modul prüfen.** Fehlt es, wird es installiert bzw. per `load_module` geladen.
+5. **Standardseiten deaktivieren,** die Port 80 als `default_server` belegen, z. B. die `default`-Seite unter Debian. Sie werden nach `…/domain-gateway/disabled/` verschoben bzw. der Link wird entfernt.
+6. **Port 443 prüfen.** Belegt bereits eine andere Konfiguration Port 443, bricht `init` mit dem Dateinamen ab.
+7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
+8. **Zertifikatsverlängerung einrichten:** vorhandener certbot-Timer, sonst ein Cronjob, dazu ein Hook, der nginx nach jeder Verlängerung neu lädt.
+9. **Konfiguration erzeugen,** nginx starten und `verify` ausführen.
+
+`init` kann gefahrlos **mehrmals** ausgeführt werden. Schon erledigte Schritte werden übersprungen.
+
+---
+
+## 4. Domains verwalten
+
+### 4.1 Entfernte Domain (Zielserver mit eigenem Zertifikat)
+
+```bash
+sudo ./domain-gateway.sh add-remote <domain> <ip[:port]> [http-ip[:port]]
+```
+
+| Parameter | Bedeutung | Standard |
+|---|---|---|
+| `<domain>` | Domainname, z. B. `einsatz.bfkdo-fe.at` | – |
+| `<ip[:port]>` | HTTPS-Ziel | Port 443 |
+| `[http-ip[:port]]` | Ziel für die Let's-Encrypt-Prüfung (Port 80) | gleiche IP, Port 80 |
+
+Beispiele:
+
+```bash
+# Testserver im selben Netz
+sudo ./domain-gateway.sh add-remote testeinsatz.bfkdo-fe.at 192.168.1.20
+
+# NUC hinter Router 2: Ziel ist die WAN-IP von Router 2,
+# der 80/443 an den NUC weiterleitet
+sudo ./domain-gateway.sh add-remote einsatz.bfkdo-fe.at 192.168.1.30
+
+# Zielserver mit HTTPS auf einem anderen Port
+sudo ./domain-gateway.sh add-remote app.bfkdo-fe.at 192.168.1.40:8443 192.168.1.40:80
+```
+
+### 4.2 Lokale Domain (Dienst läuft auf dem Gateway)
+
+```bash
+sudo ./domain-gateway.sh add-local <domain> <app-port> [max-upload]
+```
+
+| Parameter | Bedeutung | Standard |
+|---|---|---|
+| `<domain>` | Domainname, z. B. `skyeye.bfkdo-fe.at` | – |
+| `<app-port>` | Port, auf dem die Anwendung **lokal** lauscht (HTTP) | – |
+| `[max-upload]` | maximale Upload-Größe, z. B. `500m` | `100m` |
+
+Beispiel:
+
+```bash
+sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh add-local skyeye.bfkdo-fe.at 3000 500m
+```
+
+`add-local` erledigt dabei Folgendes:
+
+1. Port 80 für die Domain bereitstellen.
+2. Das Zertifikat bei Let's Encrypt holen, per Webroot-Verfahren unter `live/<domain>`. Dafür müssen **DNS und Portfreigabe 80 schon stimmen**.
+3. Einen HTTPS-Block anlegen. Er nimmt die Anfragen intern auf 127.0.0.1:8443 an und leitet sie an `127.0.0.1:<app-port>` weiter, mit WebSocket-Unterstützung und langen Timeouts.
+
+Die Anwendung bekommt die **echte Client-IP** in `X-Real-IP` und `X-Forwarded-For`. Die Weiche reicht sie intern per PROXY-Protokoll durch. Bei Express gehört dazu in der App `app.set('trust proxy', 'loopback')`.
+
+### 4.3 Domain entfernen
+
+```bash
+sudo ./domain-gateway.sh remove <domain>               # nur aus dem Gateway entfernen
+sudo ./domain-gateway.sh remove <domain> --purge-cert  # zusätzlich das lokale Zertifikat löschen
+```
+
+### 4.4 Übersicht und Pfade
+
+```bash
+sudo ./domain-gateway.sh list    # alle Domains mit Typ und Ziel
+sudo ./domain-gateway.sh paths   # alle automatisch ermittelten Pfade
+```
+
+### 4.5 Konfiguration neu erzeugen
+
+```bash
+sudo ./domain-gateway.sh regenerate
+```
+
+Das ist z. B. nach einem nginx-Update oder einer manuellen Änderung der Domain-Liste sinnvoll.
+
+---
+
+## 5. Überprüfung
+
+```bash
+sudo ./domain-gateway.sh verify          # schneller Check
+sudo ./domain-gateway.sh verify --full   # zusätzlich Testlauf der Zertifikatsverlängerung
+```
+
+`verify` läuft auch nach **jedem** `add-…`, `remove` und `regenerate` automatisch. Der Exit-Code ist **0**, wenn es keine Fehler gibt, sonst **1**. Damit eignet sich `verify` auch für Monitoring oder Cronjobs.
+
+**Systemprüfungen:**
+
+| Prüfung | Bedeutung bei FEHLER |
+|---|---|
+| Programme vorhanden | `init` erneut ausführen |
+| nginx-Konfiguration gültig | Ausgabe von `sudo nginx -t` prüfen |
+| Dienst läuft | `sudo systemctl status nginx` bzw. `rc-service nginx status` |
+| nginx lauscht auf 80/443 | ein anderes Programm belegt den Port: `sudo ss -ltnp` |
+| keine fremde 443-Konfiguration | die genannte Datei deaktivieren |
+| SNI-Weiche aktiv | `regenerate` ausführen |
+| Zertifikatsverlängerung eingerichtet | `init` erneut ausführen |
+
+**Prüfungen je Domain:**
+
+| Prüfung | Hinweis |
+|---|---|
+| DNS | WARN, wenn die Domain auf eine andere als die aktuelle öffentliche IP zeigt. Bei einem Server mit eigener Leitung, z. B. bei LTE-Rückfall, ist das normal. |
+| Ziel erreichbar | remote: Zielserver auf 443 bzw. 80 erreichbar; local: Anwendung auf dem App-Port läuft |
+| Zertifikat passt zur Domain | Liefert das Ziel ein falsches Zertifikat, ist meist am Zielserver nginx falsch eingerichtet. |
+| Zertifikat gültig | WARN, wenn es in weniger als 14 Tagen abläuft. Dann `certbot renew` am Server mit dem Zertifikat ausführen. |
+| HTTPS-Aufruf | FEHLER bei 502/503/504: Die Anwendung hinter nginx läuft nicht. |
+| Zertifikatsprüfung über Port 80 | Ohne diesen Weg kann das Zertifikat nicht verlängert werden. |
+
+Beispielausgabe:
+
+```
+===== Überprüfung 01.12.2026 08:30 =====
+System:
+  [OK]     nginx vorhanden
+  [OK]     nginx-Konfiguration gültig (/etc/nginx/nginx.conf)
+  [OK]     Dienst nginx läuft
+  [OK]     nginx lauscht auf Port 80
+  [OK]     nginx lauscht auf Port 443
+  [OK]     SNI-Weiche aktiv
+  ...
+einsatz.bfkdo-fe.at  (remote → 192.168.1.30:443)
+  [OK]     DNS: 203.0.113.10
+  [OK]     HTTPS-Ziel 192.168.1.30:443 erreichbar
+  [OK]     Zertifikat passt zur Domain
+  [OK]     Zertifikat gültig bis Feb 28 10:00:00 2027 GMT
+  [OK]     HTTPS-Aufruf liefert 200
+  [OK]     Zertifikatsprüfung wird an 192.168.1.30:80 weitergereicht (404)
+===== Ergebnis: 0 Fehler, 0 Warnungen =====
+```
+
+Bei remote-Domains ist die Antwort **404** auf die Prüfanfrage richtig. Die Anfrage kommt am Zielserver an, nur die Testdatei gibt es dort nicht.
+
+---
+
+## 6. Beispiel: Gesamtes Setup BFKDO
+
+```
+Router 1 (öffentliche IP)          LAN 192.168.1.0/24
+ ├─ skyeye (Gateway + DJI-App)     192.168.1.10
+ ├─ testeinsatz                    192.168.1.20
+ └─ Router 2 (WAN)                 192.168.1.30   + LTE-Rückfall
+      └─ NUC (einsatz)             192.168.2.10
+```
+
+**Router 1:**
+
+| Extern | Ziel |
+|---|---|
+| 80, 443 | 192.168.1.10 (Gateway) |
+| 2221 | 192.168.1.10:22 (SSH skyeye) |
+| 2222 | 192.168.1.20:22 (SSH testeinsatz) |
+| 2223 | 192.168.1.30:2223 (SSH NUC über Router 2) |
+| DJI-Ports | 192.168.1.10 |
+
+**Router 2** (gilt für WAN **und** LTE):
+
+| Extern | Ziel |
+|---|---|
+| 80, 443 | 192.168.2.10 (NUC) |
+| 2223 | 192.168.2.10:22 |
+
+Dazu bekommt Router 2 einen lokalen DNS-Eintrag `einsatz.bfkdo-fe.at` → `192.168.2.10`. Damit erreichen die Stabsstellen den NUC auch ohne Internet.
+
+**Am Gateway (skyeye):**
+
+```bash
+sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
+sudo ./domain-gateway.sh add-remote testeinsatz.bfkdo-fe.at 192.168.1.20
+sudo ./domain-gateway.sh add-remote einsatz.bfkdo-fe.at     192.168.1.30
+sudo ./domain-gateway.sh add-local  skyeye.bfkdo-fe.at      <APP-PORT> 500m
+sudo ./domain-gateway.sh verify --full
+```
+
+**Reihenfolge der Umstellung (ohne Ausfall):**
+
+1. Gateway einrichten (`init`, `add-…`). Router 1 noch **nicht** umstellen.
+2. Am Gateway lokal testen: `sudo ./domain-gateway.sh verify`. Für remote-Domains sollte alles OK sein.
+3. Router 1: Port 80/443 auf das Gateway umstellen.
+4. Für lokale Domains `add-local` ausführen. Erst jetzt kann Let's Encrypt das Gateway erreichen.
+5. `sudo ./domain-gateway.sh verify --full`.
+6. Am NUC einmal `sudo certbot renew --dry-run` ausführen. Das bestätigt, dass die Verlängerung über das Gateway funktioniert.
+
+**DynDNS:** `einsatz` braucht ein **eigenes** DynDNS-Update von Router 2 oder vom NUC aus, **kein** CNAME. Bei LTE-Rückfall hat der NUC eine andere öffentliche IP.
+
+---
+
+## 7. Dateien und Verzeichnisse
+
+Alle Pfade ermittelt das Script automatisch. `paths` zeigt die tatsächlichen Werte; die Tabelle nennt die üblichen.
+
+| Pfad | Inhalt |
+|---|---|
+| `/etc/domain-gateway/domains.conf` | Domain-Liste (`domain\|typ\|ziel\|zusatz`) |
+| `<nginx-Verzeichnis>/domain-gateway/stream/domain-gateway-sni.conf` | SNI-Weiche (erzeugt) |
+| `<nginx-Verzeichnis>/domain-gateway/http/domain-gateway-port80.conf` | Port 80 (erzeugt) |
+| `<nginx-Verzeichnis>/domain-gateway/http/domain-gateway-local.conf` | HTTPS der lokalen Domains (erzeugt) |
+| `<nginx-Verzeichnis>/domain-gateway/disabled/` | deaktivierte Standardseiten |
+| `/var/lib/domain-gateway/acme/` | Webroot für die Let's-Encrypt-Prüfung |
+| `<certbot-Verzeichnis>/renewal-hooks/deploy/domain-gateway-reload.sh` | nginx-Reload nach Verlängerung |
+
+Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl überschrieben. Änderungen immer über das Script machen.
+
+---
+
+## 8. Optionen (Umgebungsvariablen)
+
+| Variable | Wirkung |
+|---|---|
+| `LE_EMAIL=…` | E-Mail für Let's Encrypt (Ablaufwarnungen). Mit `sudo LE_EMAIL=… ./domain-gateway.sh …` übergeben. |
+| `GW_HTTP2=off` | HTTP/2 für lokale Domains immer abschalten. Standard: HTTP/2 nur bei nginx ≥ 1.30.7 (1.30.x) bzw. ≥ 1.31.9 wegen CVE-2026-123007, sonst aus. |
+
+---
+
+## 9. Fehlerbehebung
+
+| Problem | Lösung |
+|---|---|
+| `nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt` | Die Fehlermeldung darüber lesen. Das Gateway läuft mit der alten Konfiguration weiter. |
+| `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
+| `enthält bereits einen stream{}-Block` | Im vorhandenen `stream { }` die Zeile `include <pfad>/stream/*.conf;` ergänzen (Pfad siehe Meldung) und `init` erneut ausführen. |
+| `Diese Konfiguration belegt bereits Port 443` | Die genannte nginx-Datei deaktivieren, da ihre Aufgabe die Weiche übernimmt, dann `init` erneut ausführen. |
+| `ohne ssl_preread gebaut` | nginx aus dem offiziellen nginx.org-Repository installieren. |
+| Remote-Domain liefert ein falsches Zertifikat | Am Zielserver prüfen: `sudo nginx -T \| grep server_name`. Für die Domain muss es einen `listen 443 ssl`-Block geben. |
+| Zertifikat am Zielserver verlängert sich nicht | `sudo ./domain-gateway.sh verify` am Gateway. Meldet die Zeile „Zertifikatsprüfung …“ 502/504, ist Port 80 am Zielserver nicht erreichbar. |
+| Anwendung sieht nur 127.0.0.1 als Client | In der App dem lokalen Proxy vertrauen, z. B. Express: `app.set('trust proxy', 'loopback')`. |
+
+---
+
+## 10. Rückbau
+
+```bash
+# alle Domains entfernen
+sudo ./domain-gateway.sh list
+sudo ./domain-gateway.sh remove <domain>        # für jede Domain
+```
+
+Danach in der `nginx.conf` die Zeilen mit dem Kommentar `# domain-gateway` und den `stream { }`-Block entfernen. Alternativ spielst du die Sicherung `nginx.conf.bak.<Datum>` zurück. Zum Schluss den Ordner `<nginx-Verzeichnis>/domain-gateway` löschen und nginx neu laden.
