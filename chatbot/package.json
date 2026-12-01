@@ -20,8 +20,8 @@
     "pg": "^8.13.0"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.0.0",
-    "@vitest/ui": "^4.0.0",
-    "vitest": "^4.0.0"
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
+    "vitest": "^4.1.12"
   }
 }
