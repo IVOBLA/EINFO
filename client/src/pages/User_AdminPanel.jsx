@@ -3856,7 +3856,7 @@ export default function User_AdminPanel() {
                         const confirmed = window.confirm(
                           "Initialsetup ausführen?\n\n" +
                           "Alle Dateien in data/ werden durch den Stand aus data/initial/ ersetzt.\n" +
-                          "Das betrifft board.json, protocol.json, vehicles.json und alle weiteren JSON-Dateien.\n\n" +
+                          "Das Einsatzboard wird archiviert und geleert; Protokoll, Aufgaben und weitere JSON-Dateien werden zurückgesetzt.\n\n" +
                           "Aktuelle Einsatzdaten gehen verloren. Fortfahren?"
                         );
                         if (!confirmed) return;
