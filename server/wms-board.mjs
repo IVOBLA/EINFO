@@ -206,9 +206,9 @@ function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overrides, gr
     return { pos: offsetLatLng(center, ORBIT_RADIUS_M, angle), source: "orbit", assignedIncident: assignedIncidentKey };
   }
 
-  // 4) Unzugeordnet: Gruppen-Standort (falls vorhanden)
-  const gp = groupPos.get(v?.ort || "");
-  if (gp) return { pos: gp, source: "group", assignedIncident: assignedIncidentKey };
+  // KEIN Rückfall auf den Feuerwehrhaus-Standort (group_locations.json): wie die ESAS-Karte
+  // (MapModal.jsx) werden Fahrzeuge ohne GPS, ohne manuelle Position und ohne Zuordnung
+  // nicht gezeichnet – sonst zeigte die Lagekarte Fahrzeuge, die ESAS nicht kennt.
 
   // 5) keine Position
   return { pos: null, source: "none", assignedIncident: assignedIncidentKey };
