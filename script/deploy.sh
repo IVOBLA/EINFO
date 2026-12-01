@@ -36,6 +36,10 @@ SKIP_BUILD=false
 RESTART_CHATBOT=false
 DRY_RUN=false
 SETUP_NGINX=false
+HYDRO_MODE=auto        # auto = nur wenn sich die Hydro-Pipeline geändert hat | force | skip
+OLD_HEAD=""
+NEW_HEAD=""
+HYDRO_LOG="/tmp/einfo-hydro-rebuild.log"
 # nginx-Upload-Grenze: Audiodateien sind im Adminpanel bis 200 MB einstellbar (+ Reserve für den Formular-Rahmen)
 NGINX_UPLOAD_MB=210
 
@@ -130,6 +134,9 @@ Optionen:
     -s, --skip-git      Git pull überspringen
     -n, --skip-build    Build überspringen (nur Restart)
     -c, --chatbot       Chatbot-Service auch neu starten
+    --hydro             Einzugsgebiete auf jeden Fall neu aufbauen (aus den Rohdaten, ohne Download)
+    --skip-hydro        Einzugsgebiete nicht neu aufbauen
+                        (Standard: automatisch, wenn sich 10_build_hydro_catchments.sql geändert hat)
     -x, --setup-nginx   Nginx-Konfiguration für WebSocket prüfen/setzen
     -d, --dry-run       Nur anzeigen, was gemacht würde
 
@@ -204,6 +211,7 @@ git_pull() {
     log_info "Hole neuesten Code von Git (Branch: $GIT_BRANCH)..."
 
     cd "$PROJECT_DIR"
+    OLD_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
 
     # Token nur aus deploy.conf (chmod 600) verwenden, NICHT in .git/config ablegen:
     # origin zeigt immer auf die URL ohne Zugangsdaten (entfernt auch Token aus älteren
@@ -236,7 +244,61 @@ git_pull() {
     git checkout "$GIT_BRANCH"
     git_with_creds pull "$fetch_url" "$GIT_BRANCH"
 
+    NEW_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
     log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
+}
+
+# Einzugsgebiete (einfo.hydro_*) aus den vorhandenen Rohdaten neu aufbauen, wenn sich die
+# Pipeline geändert hat. Kein Download (Rohdaten bleiben in einfo.hydro_*_raw). Ein Fehler
+# bricht das Deployment NICHT ab – die alten Tabellen bleiben dann bis zum nächsten Versuch.
+rebuild_hydro() {
+    local pipe="$PROJECT_DIR/feldkirchen-adressen/postgis_pipeline"
+    local sql="feldkirchen-adressen/postgis_pipeline/10_build_hydro_catchments.sql"
+    local conf="$PROJECT_DIR/server/data/conf/postgis.json"
+
+    [[ "$HYDRO_MODE" == skip ]] && { log_info "Einzugsgebiete: übersprungen (--skip-hydro)"; return 0; }
+    if [[ "$HYDRO_MODE" == auto ]]; then
+        [[ -n "$OLD_HEAD" && -n "$NEW_HEAD" && "$OLD_HEAD" != "$NEW_HEAD" ]] || return 0
+        git -C "$PROJECT_DIR" diff --quiet "$OLD_HEAD" "$NEW_HEAD" -- "$sql" 2>/dev/null && return 0
+        log_info "Hydro-Pipeline geändert – Einzugsgebiete werden neu aufgebaut..."
+    else
+        log_info "Einzugsgebiete werden neu aufgebaut (--hydro)..."
+    fi
+
+    if ! command -v psql >/dev/null || ! command -v jq >/dev/null; then
+        log_warn "Einzugsgebiete: psql/jq fehlen – manuell: sudo apt-get install postgresql-client jq"
+        return 0
+    fi
+    if [[ ! -r "$conf" ]]; then
+        log_warn "Einzugsgebiete: $conf nicht lesbar – übersprungen"
+        return 0
+    fi
+
+    # Zugang wie der Server (server/data/conf/postgis.json); Passwort nur über die Umgebung
+    local host port db user
+    host="$(jq -r '.host // "127.0.0.1"' "$conf")"; port="$(jq -r '.port // 5432' "$conf")"
+    db="$(jq -r '.database // ""' "$conf")";       user="$(jq -r '.user // ""' "$conf")"
+    local -a PSQL=(psql -h "$host" -p "$port" -U "$user" -d "$db" -X -q)
+    export PGPASSWORD; PGPASSWORD="$(jq -r '.password // ""' "$conf")"
+
+    local raw
+    raw="$("${PSQL[@]}" -Atc "SELECT to_regclass('einfo.hydro_basins_raw') IS NOT NULL AND to_regclass('einfo.hydro_flowlines_raw') IS NOT NULL" 2>/dev/null || true)"
+    if [[ "$raw" != "t" ]]; then
+        log_warn "Einzugsgebiete: keine Rohdaten in der Datenbank – erstmalig laden mit: sudo bash script/fullinstall.sh --nur-hydro"
+        unset PGPASSWORD
+        return 0
+    fi
+
+    if (cd "$pipe" && "${PSQL[@]}" -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
+            -f 10_build_hydro_catchments.sql) >"$HYDRO_LOG" 2>&1; then
+        local n
+        n="$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_basins" 2>/dev/null || echo "?")/$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_waters" 2>/dev/null || echo "?")"
+        log_success "Einzugsgebiete neu aufgebaut (Teilgebiete/Gewässer: $n). Prüfen: psql ... -f $pipe/11_check_hydro.sql"
+    else
+        log_warn "Einzugsgebiete: Neuaufbau fehlgeschlagen – alte Tabellen bleiben. Log: $HYDRO_LOG"
+        tail -n 5 "$HYDRO_LOG" || true
+    fi
+    unset PGPASSWORD
 }
 
 install_dependencies() {
@@ -606,6 +668,8 @@ while [[ $# -gt 0 ]]; do
         -s|--skip-git)  SKIP_GIT=true; shift ;;
         -n|--skip-build) SKIP_BUILD=true; shift ;;
         -c|--chatbot)   RESTART_CHATBOT=true; shift ;;
+        --hydro)        HYDRO_MODE=force; shift ;;
+        --skip-hydro)   HYDRO_MODE=skip; shift ;;
         -x|--setup-nginx) SETUP_NGINX=true; shift ;;
         -d|--dry-run)   DRY_RUN=true; shift ;;
         *)
@@ -640,6 +704,10 @@ if [[ "$DRY_RUN" == true ]]; then
     echo "  3. Backup der Daten"
     echo "  4. npm ci --workspaces"
     [[ "$SKIP_BUILD" != true ]]  && echo "  5. Client bauen"
+    case "$HYDRO_MODE" in
+        force) echo "  5b. Einzugsgebiete neu aufbauen (--hydro)" ;;
+        auto)  echo "  5b. Einzugsgebiete neu aufbauen, falls 10_build_hydro_catchments.sql geändert" ;;
+    esac
     echo "  6. $SERVICE_NAME Service neu starten"
     [[ "$RESTART_CHATBOT" == true ]] && echo "  7. Chatbot Service neu starten"
     [[ "$SETUP_NGINX" == true ]]     && echo "  8. Nginx prüfen/konfigurieren ($NGINX_CONF_PATH)"
@@ -655,6 +723,7 @@ backup_data
 install_dependencies
 build_client
 fix_permissions
+rebuild_hydro
 restart_service
 restart_chatbot
 ensure_nginx_upload_limit

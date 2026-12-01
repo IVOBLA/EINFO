@@ -529,6 +529,11 @@ cd ~/kanban && bash script/deploy.sh
 
 * **Kein `-c`:** Diese Option startet den Chatbot über `start_ubuntu.sh` als eigenen Prozess. Der kollidiert mit dem
   Chatbot, den der Server startet (Port 3100). Den Chatbot nach dem Update im **Admin-Panel** neu starten.
+* Einzugsgebiete: Hat sich beim Update `feldkirchen-adressen/postgis_pipeline/10_build_hydro_catchments.sql`
+  geändert, baut `deploy.sh` die Tabellen `einfo.hydro_*` vor dem Neustart automatisch aus den vorhandenen Rohdaten
+  neu auf (kein Download, Sekunden bis wenige Minuten; Log `/tmp/einfo-hydro-rebuild.log`). Ein Fehler bricht das
+  Update nicht ab. Erzwingen: `bash script/deploy.sh --hydro`, abschalten: `--skip-hydro`. Fehlen die Rohdaten
+  (noch nie geladen), meldet `deploy.sh` das und verweist auf `sudo bash script/fullinstall.sh --nur-hydro`.
 * `deploy.sh` startet `kanban-server` und `kanban-wms` neu. Mit der polkit-Regel (legt `fullinstall.sh` an; auf
   bestehenden Systemen einmalig `sudo bash ~/kanban/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
   startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
