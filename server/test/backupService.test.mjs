@@ -6,6 +6,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
 
+import { readStabStatus, setStabStatus } from "../utils/stabStatus.mjs";
+
 const quiet = { log() {}, warn() {}, error() {} };
 async function setup() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
@@ -309,7 +311,7 @@ test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht ge
   const oldPath = process.env.PATH; process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => { process.env.PATH = oldPath; });
   await svc.saveConfig({ keep: 1, external: { enabled: true, host: "h.example", user: "u", keyFile: key, remoteDir: "/srv/x" } });
-  const p1 = svc.createBackup({ kind: "auto" });             // lädt ~8 s (4 ssh/scp-Aufrufe)
+  const p1 = svc.createBackup({ kind: "auto", external: true }); // lädt ~8 s (4 ssh/scp-Aufrufe)
   await sleep(2500);                                          // erste Sicherung existiert, Upload läuft
   const first = (await svc.listBackups())[0].name;
   await sleep(1100);
@@ -369,4 +371,112 @@ test("Upload-Paar report.json + report.json.bak bleibt bei der Rücksicherung vo
   await fs.rm(path.join(dir, "uploads", "report.json.bak"));
   await svc.restoreBackup(b.name);
   assert.equal(await fs.readFile(path.join(dir, "uploads", "report.json.bak"), "utf8"), "anhang-bak");
+});
+
+test("Drei Intervalle, Migration und Begrenzung des aktiven Intervalls", () => {
+  const d = sanitizeConfig({ intervalMinutes: 45, keep: 7, external: { enabled: true } });
+  assert.equal(d.intervalMinutes, 45);
+  assert.equal(d.activeStabIntervalMinutes, 5);
+  assert.equal(d.external.intervalMinutes, 60);
+  assert.equal(d.keep, 7);
+  const c = sanitizeConfig({ intervalMinutes: 30, activeStabIntervalMinutes: 100, external: { intervalMinutes: 120 } });
+  assert.equal(c.activeStabIntervalMinutes, 30);
+  assert.equal(c.external.intervalMinutes, 120);
+});
+
+test("Stab-Status über Neustart und Rücksicherung: echtes Start/Ende statt Simulation", async (t) => {
+  const { dir, svc } = await setup();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await svc.saveConfig({ intervalMinutes: 60, activeStabIntervalMinutes: 2, external: { intervalMinutes: 120 } });
+  assert.equal((await svc.getState()).effectiveIntervalMinutes, 60);
+  const old = await svc.createBackup({ kind: "auto" });
+  await fs.writeFile(path.join(dir, "scenario_config.json"), JSON.stringify({ scenarioId: "old" }));
+  assert.equal((await readStabStatus(dir)).active, null, "Altdaten sind kein Aktiv-Nachweis");
+  assert.equal((await svc.getState()).effectiveIntervalMinutes, 2, "im Zweifel kurzes Intervall");
+  await sleep(20);
+  await setStabStatus(dir, true);
+  let state = await svc.getState();
+  assert.equal(state.stabStatus.active, true);
+  assert.ok(Date.parse(state.nextRunAt) <= Date.now() + 1000, "Start löst zeitnahe Sicherung aus");
+  const restarted = createBackupService({ dataDir: dir, logger: quiet });
+  assert.equal((await restarted.getState()).effectiveIntervalMinutes, 2);
+  const b = await restarted.createBackup({ kind: "auto" });
+  assert.doesNotMatch(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /stab_status\.json/);
+  await restarted.restoreBackup(old.name);
+  assert.equal((await restarted.getState()).stabStatus.active, true);
+  await setStabStatus(dir, false);
+  state = await restarted.getState();
+  assert.equal(state.stabStatus.active, false);
+  assert.equal(state.effectiveIntervalMinutes, 60);
+  assert.equal(state.config.external.intervalMinutes, 120);
+});
+
+test("Externer Ausfall pausiert nur extern; neuer Versuch gelingt ohne Nachholwarteschlange", async (t) => {
+  const { dir, svc } = await setup();
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "esas-ext-"));
+  const oldPath = process.env.PATH;
+  process.env.PATH = bin + ":" + oldPath;
+  t.after(async () => { svc.stop(); process.env.PATH = oldPath; await fs.rm(bin,{recursive:true,force:true}); await fs.rm(dir,{recursive:true,force:true}); });
+  const key = path.join(bin,"key");
+  await fs.writeFile(key,"x");
+  await fs.writeFile(path.join(bin,"ssh"), "#!/bin/sh\nexit 255\n",{mode:0o755});
+  await fs.writeFile(path.join(bin,"scp"), "#!/bin/sh\nexit 0\n",{mode:0o755});
+  await svc.saveConfig({ intervalMinutes: 60, external: { enabled: true, intervalMinutes: 120, host:"nas.local", user:"backup", keyFile:key, remoteDir:"/srv/backup" } });
+  await svc.createBackup({kind:"auto"});
+  await assert.rejects(svc.runExternalNow(), /ssh fehlgeschlagen/);
+  let state=await svc.getState();
+  assert.equal(state.externalPaused,true);
+  assert.equal(state.config.external.enabled,true);
+  assert.equal(state.lastRun.ok,true);
+  assert.ok(Date.parse(state.nextExternalAt)-Date.now()>119*60_000);
+  const local=await svc.createBackup({kind:"manual"});
+  assert.equal((await svc.getState()).lastRun.ok,true);
+  await fs.writeFile(path.join(bin,"ssh"), "#!/bin/sh\nexit 0\n",{mode:0o755});
+  await svc.runExternalNow();
+  state=await svc.getState();
+  assert.equal(state.externalPaused,false);
+  assert.equal(state.lastExternalSuccess.name,local.name);
+  assert.ok(Date.parse(state.nextExternalAt)-Date.now()>119*60_000);
+});
+
+test("Langsamer Upload blockiert weder lokale Sicherungen noch schützt er den falschen Stand", async (t) => {
+  const { dir, svc } = await setup();
+  const bin=await fs.mkdtemp(path.join(os.tmpdir(),"esas-slow-"));
+  const oldPath=process.env.PATH;
+  process.env.PATH=bin+":"+oldPath;
+  t.after(async()=>{svc.stop();process.env.PATH=oldPath;await fs.rm(bin,{recursive:true,force:true});await fs.rm(dir,{recursive:true,force:true});});
+  const key=path.join(bin,"key");
+  await fs.writeFile(key,"x");
+  await fs.writeFile(path.join(bin,"ssh"),"#!/bin/sh\nexit 0\n",{mode:0o755});
+  await fs.writeFile(path.join(bin,"scp"),"#!/bin/sh\nsleep 3\nexit 0\n",{mode:0o755});
+  await svc.saveConfig({keep:1,external:{enabled:true,host:"nas.local",user:"backup",keyFile:key,remoteDir:"/srv/backup"}});
+  const first=await svc.createBackup({kind:"manual"});
+  const pending=svc.runExternalNow();
+  await sleep(300);
+  try {
+    assert.equal((await svc.getState()).externalBusy,true);
+    await assert.rejects(svc.runExternalNow(),/läuft bereits/);
+    await assert.rejects(svc.deleteBackup(first.name),/extern übertragen/);
+    const second=await svc.createBackup({kind:"auto"});
+    assert.notEqual(second.name,first.name);
+    await fs.access(path.join(dir,"backups",first.name));
+  } finally { await pending; }
+  assert.equal((await svc.getState()).lastExternalSuccess.name,first.name);
+});
+
+test("Externer Termin ohne frisches Archiv erzeugt eigenen Stand, ohne lokale Automatik vorauszusetzen", async (t) => {
+  const { dir, svc } = await setup();
+  const bin=await fs.mkdtemp(path.join(os.tmpdir(),"esas-exonly-"));
+  const oldPath=process.env.PATH;
+  process.env.PATH=bin+":"+oldPath;
+  t.after(async()=>{svc.stop();process.env.PATH=oldPath;await fs.rm(bin,{recursive:true,force:true});await fs.rm(dir,{recursive:true,force:true});});
+  const key=path.join(bin,"key");
+  await fs.writeFile(key,"x");
+  for (const cmd of ["ssh","scp"]) await fs.writeFile(path.join(bin,cmd),"#!/bin/sh\nexit 0\n",{mode:0o755});
+  await svc.saveConfig({enabled:false,external:{enabled:true,host:"nas.local",user:"backup",keyFile:key,remoteDir:"/srv/backup"}});
+  const result=await svc.runExternalNow();
+  const state=await svc.getState();
+  assert.equal(state.nextRunAt,null);
+  assert.equal(state.backups.find(b=>b.name===result.name).kind,"external");
+  assert.equal(state.lastExternalSuccess.name,result.name);
 });
