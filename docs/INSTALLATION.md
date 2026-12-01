@@ -599,13 +599,14 @@ Zusätzlich zu `backup.sh` sichert der Server die **Betriebsdaten** (`server/dat
 Rollen, Konfiguration, Uploads) selbst, ohne root und ohne Dienste anzuhalten. Einstellungen und Rücksicherung:
 Adminpanel -> **Sicherung**.
 
-- Intervall (5 Min. bis 7 Tage) und Anzahl der behaltenen Sicherungen (Standard 60 Min. / 5) sind einstellbar.
-  Die Archive liegen in `server/data/backups/` (`esas-backup-<Zeit>-auto|manual|pre-restore.tar.gz`).
+- Die interne Automatik hat ein Normalintervall (5 Min. bis 7 Tage, Standard 60) und ein kürzeres Stabsintervall (ab 1 Min., Standard 5; kleiner als Normalintervall). Aufbewahrung standardmäßig 5.
+- Die vorhandenen Aktionen „Stab hochfahren“ und „Einsatz beenden“ speichern den Betriebsstatus serverseitig in `conf/stab_status.json`. Der Status bleibt bei Neustart erhalten; Initialsetup aus dem Adminpanel setzt ihn zurück. Bei fehlendem Status mit vorhandener Szenario-Datei oder beschädigtem Status gilt vorsorglich das kürzere Intervall. Der Backup-Dienst prüft den Status alle 5 Sekunden.
+  Die Archive liegen in `server/data/backups/` (`esas-backup-<Zeit>-auto|manual|external|pre-restore.tar.gz`).
 - **Rücksicherung:** Vor jeder Rücksicherung wird automatisch der aktuelle Stand gesichert (Typ `pre-restore`, es
   bleiben die letzten 3). Dann werden die Dateien einzeln atomar ersetzt (Protokoll unter Sperre). Dateien, die nicht
   im Archiv sind, bleiben unverändert. Danach die Seiten neu laden.
 - Nicht enthalten: Kontakte-Datenbank (weiter `backup.sh`), `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
-  die Sicherungseinstellungen selbst (`conf/backup.json`).
+  die Sicherungseinstellungen selbst (`conf/backup.json`) sowie der aktuelle Stabsstatus (`conf/stab_status.json`).
 - Notabschaltung der Automatik ohne Adminpanel: `BACKUP_AUTO=off` in der Umgebung des Dienstes.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
@@ -619,7 +620,7 @@ ssh-copy-id -i ~/.ssh/esas_backup.pub -p 22 BENUTZER@ZIELHOST
 Im Adminpanel Host, Port, Benutzer, Schlüsseldatei (`/home/bfkdo/.ssh/esas_backup`) und Zielverzeichnis eintragen,
 **Verbindung testen**, speichern. Der Host-Schlüssel wird beim ersten Kontakt in `server/data/conf/backup_known_hosts`
 gemerkt (`accept-new`). Hochgeladen wird als `.part` und erst nach Erfolg umbenannt; auf der Gegenseite bleiben die
-letzten N Sicherungen. Ein fehlgeschlagener Upload gefährdet die lokale Sicherung nie und wird im Adminpanel angezeigt.
+letzten N Sicherungen. Die externe Automatik hat einen eigenen Zeitplan (Standard 60 Minuten, 5 Min. bis 7 Tage), unabhängig von Stabsbetrieb und lokaler Automatik. Bei einem Fehler wird nur der externe Upload bis zum nächsten externen Termin ausgesetzt; keine Nachholwarteschlange, kein paralleler Upload. Bei Bedarf wird ein frisches Archiv vom Typ `external` erstellt; andernfalls wird das neueste geeignete Archiv verwendet. Lokal laufende Uploads sind vor Löschung geschützt. Manuelle Aktionen „Jetzt intern sichern“ und „Jetzt extern sichern“ sind getrennt. Nach einem Dienstneustart erfolgt der erste externe Versuch nach etwa einer Minute; Uploadstatus wird seit dem letzten Dienststart angezeigt.
 Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.json`), das Zielsystem sollte vertrauenswürdig sein.
 
 ---
