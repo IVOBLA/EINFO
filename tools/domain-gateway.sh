@@ -1,0 +1,677 @@
+#!/usr/bin/env bash
+# =============================================================================
+# domain-gateway.sh – SNI-Weiche + HTTPS-Domainverwaltung mit nginx/Let's Encrypt
+#
+#   sudo ./domain-gateway.sh init                                  Ersteinrichtung
+#   sudo ./domain-gateway.sh add-remote <domain> <ip[:port]> [http-ip[:port]]
+#   sudo ./domain-gateway.sh add-local  <domain> <app-port> [max-upload]
+#   sudo ./domain-gateway.sh remove     <domain> [--purge-cert]
+#   sudo ./domain-gateway.sh list
+#   sudo ./domain-gateway.sh paths
+#   sudo ./domain-gateway.sh verify     [--full]
+#   sudo ./domain-gateway.sh regenerate
+#
+#   remote = Zielserver hat eigenes Zertifikat, das Gateway leitet nur weiter
+#   local  = Dienst läuft auf diesem Rechner, Zertifikat wird hier geholt
+#
+#   Optional: LE_EMAIL=mail@domain.at sudo -E ./domain-gateway.sh ...
+#   Paketverwaltung: apt, dnf/yum, zypper, pacman, apk (Alpine: vorher apk add bash)
+#   Alle Pfade (nginx, Module, certbot, Dienst) werden automatisch ermittelt.
+# =============================================================================
+set -euo pipefail
+
+NAME=domain-gateway
+MARK="# $NAME"
+REG_DIR=/etc/$NAME
+REG=$REG_DIR/domains.conf
+WEBROOT=/var/lib/$NAME/acme
+LOCAL_TLS_PORT=8443
+LE_EMAIL="${LE_EMAIL:-}"
+PM=""
+
+# werden von detect_paths() gesetzt
+NGX_CONF="" NGX_DIR="" NGX_MODDIR="" NGX_SVC="" GW_DIR="" HTTP_DIR="" STREAM_DIR=""
+DISABLED_DIR="" SNI_CONF="" P80_CONF="" LOCAL_CONF="" LE_DIR="" HOOK=""
+
+die()  { echo "FEHLER: $*" >&2; exit 1; }
+info() { echo "==> $*"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+need_root() { [[ $EUID -eq 0 ]] || die "Bitte mit sudo ausführen."; }
+need_init() { [[ -f $REG ]] || die "Noch nicht eingerichtet – zuerst: $0 init"; }
+
+# ----------------------------------------------------------------------------
+# Paketverwaltung
+# ----------------------------------------------------------------------------
+detect_pm() {
+  local p
+  for p in apt-get dnf yum zypper pacman apk; do
+    have "$p" && { PM=$p; return 0; }
+  done
+  die "Keine bekannte Paketverwaltung gefunden (apt/dnf/yum/zypper/pacman/apk)."
+}
+
+pkg_refresh() {
+  case $PM in
+    apt-get) apt-get update -qq ;;
+    pacman)  pacman -Sy --noconfirm >/dev/null ;;
+    apk)     apk update -q ;;
+    zypper)  zypper --non-interactive refresh >/dev/null ;;
+    *) : ;;
+  esac
+}
+
+pkg_install() {
+  case $PM in
+    apt-get) DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
+    dnf|yum) "$PM" install -y -q "$@" ;;
+    zypper)  zypper --non-interactive install -y "$@" ;;
+    pacman)  pacman -S --noconfirm --needed "$@" ;;
+    apk)     apk add -q "$@" ;;
+  esac
+}
+
+pkg_try() {
+  local p
+  for p in "$@"; do
+    pkg_install "$p" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+ensure_cmd() {
+  local cmd=$1; shift
+  have "$cmd" && return 0
+  info "Installiere $cmd …"
+  pkg_try "$@" || die "Konnte $cmd nicht installieren (versucht: $*)."
+  have "$cmd" || die "$cmd nach Installation nicht gefunden."
+}
+
+install_deps() {
+  detect_pm
+  info "Paketverwaltung: $PM ($(uname -m))"
+  pkg_refresh
+
+  # Alpine/Busybox: GNU-Werkzeuge nachrüsten (sort -V, grep \b, find …)
+  [[ $PM == apk ]] && pkg_install grep sed findutils coreutils >/dev/null 2>&1 || true
+
+  # RHEL-Klone: certbot liegt in EPEL
+  if [[ $PM == dnf || $PM == yum ]] && [[ -f /etc/redhat-release ]] \
+     && ! grep -qi fedora /etc/redhat-release && ! have certbot; then
+    pkg_try epel-release || true
+  fi
+
+  ensure_cmd nginx   nginx
+  ensure_cmd certbot certbot python3-certbot
+  ensure_cmd openssl openssl
+  ensure_cmd curl    curl
+  ensure_cmd awk     gawk mawk
+  ensure_cmd ss      iproute2 iproute
+  ensure_cmd timeout coreutils
+}
+
+# ----------------------------------------------------------------------------
+# Pfade automatisch ermitteln
+# ----------------------------------------------------------------------------
+detect_paths() {
+  have nginx || die "nginx ist nicht installiert – zuerst: $0 init"
+  local v; v=$(nginx -V 2>&1)
+
+  # nginx.conf: aus Build-Optionen, sonst aus der Ausgabe von nginx -t
+  NGX_CONF=$(sed -n 's/.*--conf-path=\([^ ]*\).*/\1/p' <<<"$v")
+  if [[ -z $NGX_CONF || ! -f $NGX_CONF ]]; then
+    NGX_CONF=$(nginx -t 2>&1 | sed -n 's/.*configuration file \([^ ]*\) .*/\1/p' | head -n1 || true)
+  fi
+  [[ -n $NGX_CONF && -f $NGX_CONF ]] || die "nginx-Hauptkonfiguration nicht gefunden."
+  NGX_DIR=$(dirname "$NGX_CONF")
+
+  # Modulverzeichnis (für Stream-Modul)
+  NGX_MODDIR=$(sed -n 's/.*--modules-path=\([^ ]*\).*/\1/p' <<<"$v")
+
+  # Dienstname (systemd/OpenRC)
+  NGX_SVC=nginx
+  if is_systemd; then
+    NGX_SVC=$(systemctl list-unit-files --type=service --no-legend 2>/dev/null \
+              | awk '$1 ~ /^nginx[^ ]*\.service$/ {sub(/\.service$/,"",$1); print $1; exit}')
+    [[ -n $NGX_SVC ]] || NGX_SVC=nginx
+  fi
+
+  # Gateway-Verzeichnisse liegen neben der nginx.conf
+  GW_DIR=$NGX_DIR/$NAME
+  HTTP_DIR=$GW_DIR/http
+  STREAM_DIR=$GW_DIR/stream
+  DISABLED_DIR=$GW_DIR/disabled
+  SNI_CONF=$STREAM_DIR/$NAME-sni.conf
+  P80_CONF=$HTTP_DIR/$NAME-port80.conf
+  LOCAL_CONF=$HTTP_DIR/$NAME-local.conf
+
+  # certbot-Konfigurationsverzeichnis (Standard laut certbot selbst)
+  LE_DIR=""
+  if have certbot; then
+    LE_DIR=$(certbot --help paths 2>/dev/null | tr '\n' ' ' \
+             | sed -n 's/.*--config-dir CONFIG_DIR[^(]*(default: *\([^)]*\)).*/\1/p' || true)
+  fi
+  [[ -n $LE_DIR ]] || LE_DIR=/etc/letsencrypt
+  HOOK=$LE_DIR/renewal-hooks/deploy/$NAME-reload.sh
+}
+
+# Alle Dateien, die nginx tatsächlich lädt (aus nginx -T)
+nginx_files() {
+  nginx -T 2>/dev/null | sed -n 's/^# configuration file \(.*\):$/\1/p' | sort -u || true
+}
+
+cmd_paths() {
+  printf '%-26s %s\n' \
+    "nginx.conf"            "$NGX_CONF" \
+    "nginx-Module"          "${NGX_MODDIR:-(eingebaut/unbekannt)}" \
+    "nginx-Dienst"          "$NGX_SVC" \
+    "Gateway-Konfiguration" "$GW_DIR" \
+    "Domain-Liste"          "$REG" \
+    "ACME-Webroot"          "$WEBROOT" \
+    "certbot"               "$LE_DIR" \
+    "Reload-Hook"           "$HOOK"
+}
+
+# ----------------------------------------------------------------------------
+# Dienste
+# ----------------------------------------------------------------------------
+is_systemd() { have systemctl && [[ -d /run/systemd/system ]]; }
+is_openrc()  { have rc-service; }
+
+nginx_active() {
+  if is_systemd; then systemctl is-active --quiet "$NGX_SVC"
+  elif is_openrc; then rc-service "$NGX_SVC" status >/dev/null 2>&1
+  else pgrep -x nginx >/dev/null 2>&1
+  fi
+}
+
+nginx_enable_start() {
+  if is_systemd; then systemctl enable --now "$NGX_SVC" >/dev/null
+  elif is_openrc; then rc-update add "$NGX_SVC" default >/dev/null 2>&1 || true; rc-service "$NGX_SVC" start
+  else nginx
+  fi
+}
+
+nginx_reload() {
+  if ! nginx_active; then nginx_enable_start; return; fi
+  if is_systemd; then systemctl reload "$NGX_SVC"
+  elif is_openrc; then rc-service "$NGX_SVC" reload
+  else nginx -s reload
+  fi
+}
+
+# ----------------------------------------------------------------------------
+# nginx-Grundeinrichtung
+# ----------------------------------------------------------------------------
+version_ge()    { [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]; }
+nginx_version() { nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9.]*\).*|\1|p'; }
+
+setup_nginx_includes() {
+  mkdir -p "$HTTP_DIR" "$STREAM_DIR" "$DISABLED_DIR" "$WEBROOT/.well-known/acme-challenge"
+  chmod 755 "$WEBROOT" "$WEBROOT/.well-known" "$WEBROOT/.well-known/acme-challenge"
+
+  grep -qF "$MARK" "$NGX_CONF" && return 0
+  if grep -qE '^[[:space:]]*stream[[:space:]]*\{' "$NGX_CONF"; then
+    die "$NGX_CONF enthält bereits einen stream{}-Block. Dort 'include $STREAM_DIR/*.conf;' ergänzen, Zeile '$MARK' darüber setzen und init erneut starten."
+  fi
+
+  cp -a "$NGX_CONF" "$NGX_CONF.bak.$(date +%Y%m%d%H%M%S)"
+
+  local t; t=$(mktemp)
+  awk -v line="    include $HTTP_DIR/*.conf;  $MARK" '
+    !done && /^[[:space:]]*http[[:space:]]*\{/ { print; print line; done=1; next }
+    { print }' "$NGX_CONF" > "$t"
+  grep -qF "$HTTP_DIR" "$t" || { rm -f "$t"; die "http{}-Block in $NGX_CONF nicht gefunden."; }
+  cat "$t" > "$NGX_CONF"; rm -f "$t"
+
+  printf '\n%s\nstream {\n    include %s/*.conf;\n}\n' "$MARK" "$STREAM_DIR" >> "$NGX_CONF"
+  info "$NGX_CONF ergänzt (Sicherung angelegt)."
+}
+
+ensure_stream_module() {
+  local probe=$STREAM_DIR/00-probe.conf err attempt so
+  printf 'server { listen 127.0.0.1:65011; ssl_preread on; proxy_pass 127.0.0.1:9; }\n' > "$probe"
+
+  for attempt in 1 2 3; do
+    if err=$(nginx -t 2>&1); then
+      rm -f "$probe"; info "nginx stream/ssl_preread verfügbar."; return 0
+    fi
+    if grep -q 'unknown directive "stream"' <<<"$err"; then
+      if (( attempt == 1 )); then
+        info "Installiere nginx-Stream-Modul …"
+        pkg_try libnginx-mod-stream nginx-mod-stream || true
+      else
+        so=$(find ${NGX_MODDIR:+"$NGX_MODDIR"} "$NGX_DIR" /usr/lib /usr/lib64 /usr/share/nginx \
+               -name 'ngx_stream_module.so' 2>/dev/null | head -n1 || true)
+        [[ -n $so ]] || break
+        grep -qF "$so" "$NGX_CONF" || sed -i "1i load_module $so;  $MARK" "$NGX_CONF"
+        info "load_module $so ergänzt."
+      fi
+    elif grep -q 'unknown directive "ssl_preread"' <<<"$err"; then
+      rm -f "$probe"
+      die "Dieses nginx wurde ohne ssl_preread gebaut – bitte nginx aus dem offiziellen nginx.org-Repository installieren."
+    else
+      rm -f "$probe"; echo "$err" >&2; die "nginx -t fehlgeschlagen."
+    fi
+  done
+  rm -f "$probe"; echo "$err" >&2
+  die "Stream-Modul konnte nicht aktiviert werden."
+}
+
+# Fremde default_server auf Port 80 deaktivieren (Standardseiten der Distribution)
+disable_default_sites() {
+  local f
+  while IFS= read -r f; do
+    [[ -n $f && -e $f ]] || continue
+    [[ $f == "$GW_DIR"/* ]] && continue
+    grep -qE 'listen[^;]*[^0-9]80[^0-9][^;]*default_server' "$f" || continue
+    if [[ $f == "$NGX_CONF" ]]; then
+      sed -i -E 's/(listen[^;]*[^0-9]80[^0-9][^;]*)[[:space:]]+default_server/\1/' "$f"
+      info "default_server in $f entfernt."
+    elif [[ -L $f ]]; then
+      rm -f "$f"; info "Standardseite deaktiviert (Link entfernt): $f"
+    else
+      mv "$f" "$DISABLED_DIR/"; info "Standardseite nach $DISABLED_DIR verschoben: $f"
+    fi
+  done < <(nginx_files)
+}
+
+conflicting_443() {
+  local f
+  while IFS= read -r f; do
+    [[ -n $f && -e $f ]] || continue
+    [[ $f == "$GW_DIR"/* ]] && continue
+    grep -qE '^[[:space:]]*listen[[:space:]]+([0-9.]+:|\[::\]:)?443([^0-9]|$)' "$f" && echo "$f"
+  done < <(nginx_files)
+  return 0
+}
+
+setup_firewall() {
+  if have ufw && ufw status 2>/dev/null | grep "Status: active" >/dev/null; then
+    ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+    info "ufw: 80/443 freigegeben."
+  fi
+  if have firewall-cmd && firewall-cmd --state >/dev/null 2>&1; then
+    firewall-cmd --permanent --add-service=http --add-service=https >/dev/null
+    firewall-cmd --reload >/dev/null
+    info "firewalld: http/https freigegeben."
+  fi
+  if have getenforce && [[ $(getenforce) == Enforcing ]]; then
+    setsebool -P httpd_can_network_connect 1
+    have chcon && chcon -R -t httpd_sys_content_t "$WEBROOT" 2>/dev/null || true
+    info "SELinux: nginx darf weiterleiten und das ACME-Webroot lesen."
+  fi
+}
+
+setup_renewal() {
+  mkdir -p "$(dirname "$HOOK")"
+  printf '#!/bin/sh\nnginx -t >/dev/null 2>&1 && nginx -s reload\n' > "$HOOK"
+  chmod 755 "$HOOK"
+
+  if is_systemd; then
+    local tmr
+    for tmr in certbot.timer certbot-renew.timer snap.certbot.renew.timer; do
+      if systemctl list-unit-files --no-legend "$tmr" 2>/dev/null | grep "$tmr" >/dev/null; then
+        systemctl enable --now "$tmr" >/dev/null 2>&1 || true
+        info "Automatische Verlängerung über $tmr."; return 0
+      fi
+    done
+  fi
+  local cronfile
+  if [[ -d /etc/periodic/daily ]]; then
+    cronfile=/etc/periodic/daily/$NAME-certbot
+    printf '#!/bin/sh\ncertbot renew -q\n' > "$cronfile"; chmod 755 "$cronfile"
+    is_openrc && { rc-update add crond default >/dev/null 2>&1 || true; rc-service crond start >/dev/null 2>&1 || true; }
+  else
+    ensure_cmd crontab cron cronie
+    mkdir -p /etc/cron.d
+    printf 'SHELL=/bin/sh\n17 3,15 * * * root certbot renew -q\n' > "/etc/cron.d/$NAME-certbot"
+    is_systemd && { systemctl enable --now cron >/dev/null 2>&1 || systemctl enable --now crond >/dev/null 2>&1 || true; }
+  fi
+  info "Automatische Verlängerung per cron."
+}
+
+# ----------------------------------------------------------------------------
+# Domain-Liste
+# ----------------------------------------------------------------------------
+valid_domain() { [[ $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "Ungültige Domain: $1"; }
+valid_port()   { [[ $1 =~ ^[0-9]{1,5}$ ]] && (( $1 > 0 && $1 < 65536 )) || die "Ungültiger Port: $1"; }
+valid_size()   { [[ $1 =~ ^[0-9]+[kKmMgG]?$ ]] || die "Ungültige Upload-Größe: $1 (z. B. 100m)"; }
+hostport() {
+  local hp=$1 def=$2
+  [[ $hp == *:* ]] || hp="$hp:$def"
+  [[ $hp =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] || die "Ungültiges Ziel: $1 (erwartet IP oder IP:Port)"
+  echo "$hp"
+}
+reg_has()     { awk -F'|' -v d="$1" '$1==d{f=1} END{exit !f}' "$REG"; }
+reg_del()     { local t; t=$(mktemp); awk -F'|' -v d="$1" '$1!=d' "$REG" > "$t"; cat "$t" > "$REG"; rm -f "$t"; }
+reg_entries() { grep -Ev '^[[:space:]]*(#|$)' "$REG" || true; }
+
+# ----------------------------------------------------------------------------
+# Konfiguration erzeugen, prüfen, bei Fehler zurückrollen
+# ----------------------------------------------------------------------------
+generate() {
+  local tmp d t a b f listen_tls http2_line=""
+  local -a local_names=()
+  tmp=$(mktemp -d)
+
+  if version_ge "$(nginx_version)" "1.25.1"; then
+    listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl;"; http2_line="    http2 on;"
+  else
+    listen_tls="listen 127.0.0.1:$LOCAL_TLS_PORT ssl http2;"
+  fi
+
+  # --- 443: SNI-Weiche (wird innerhalb von stream { } geladen) ----------------
+  {
+    echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
+    echo 'map $ssl_preread_server_name $gw_backend {'
+    while IFS='|' read -r d t a b; do
+      if [[ $t == remote ]]; then printf '    %-40s %s;\n' "$d" "$a"
+      else printf '    %-40s 127.0.0.1:%s;\n' "$d" "$LOCAL_TLS_PORT"; fi
+    done < <(reg_entries)
+    printf '    %-40s 127.0.0.1:%s;\n' default "$LOCAL_TLS_PORT"
+    echo '}'
+    cat <<'EOF'
+
+server {
+    listen 443;
+    ssl_preread on;
+    proxy_pass $gw_backend;
+    proxy_connect_timeout 5s;
+    proxy_timeout 1h;
+}
+EOF
+  } > "$tmp/sni"
+
+  # --- 80: Redirect + Let's-Encrypt-Prüfung ------------------------------------
+  while IFS='|' read -r d t a b; do
+    [[ $t == local ]] && local_names+=("$d")
+  done < <(reg_entries)
+
+  {
+    echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
+    echo 'map $host $gw_acme_backend {'
+    while IFS='|' read -r d t a b; do
+      [[ $t == remote ]] && printf '    %-40s %s;\n' "$d" "$b"
+    done < <(reg_entries)
+    printf '    %-40s 127.0.0.1:9;\n' default
+    echo '}'
+    if (( ${#local_names[@]} > 0 )); then
+      cat <<EOF
+
+server {
+    listen 80;
+    server_name ${local_names[*]};
+    location /.well-known/acme-challenge/ { root $WEBROOT; }
+    location / { return 301 https://\$host\$request_uri; }
+}
+EOF
+    fi
+    cat <<'EOF'
+
+server {
+    listen 80 default_server;
+    server_name _;
+    location /.well-known/acme-challenge/ {
+        proxy_pass http://$gw_acme_backend;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 5s;
+    }
+    location / { return 301 https://$host$request_uri; }
+}
+EOF
+  } > "$tmp/p80"
+
+  # --- Lokale Dienste: HTTPS intern auf 127.0.0.1:8443 -------------------------
+  {
+    echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
+    echo 'map $http_upgrade $gw_conn_upgrade { default upgrade; "" close; }'
+    while IFS='|' read -r d t a b; do
+      [[ $t == local ]] || continue
+      if [[ ! -f $LE_DIR/live/$d/fullchain.pem ]]; then
+        echo "# $d: noch kein Zertifikat – Block ausgelassen"; continue
+      fi
+      cat <<EOF
+
+server {
+    $listen_tls
+$http2_line
+    server_name $d;
+    ssl_certificate     $LE_DIR/live/$d/fullchain.pem;
+    ssl_certificate_key $LE_DIR/live/$d/privkey.pem;
+    client_max_body_size $b;
+
+    location / {
+        proxy_pass http://127.0.0.1:$a;
+        proxy_http_version 1.1;
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade           \$http_upgrade;
+        proxy_set_header Connection        \$gw_conn_upgrade;
+        proxy_buffering    off;
+        proxy_read_timeout 300s;
+    }
+}
+EOF
+    done < <(reg_entries)
+  } > "$tmp/local"
+
+  # --- Sichern, übernehmen, prüfen, ggf. Rollback ------------------------------
+  for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
+    [[ -f $f ]] && cp -a "$f" "$tmp/bak.$(basename "$f")"
+  done
+  install -m 644 "$tmp/sni"   "$SNI_CONF"
+  install -m 644 "$tmp/p80"   "$P80_CONF"
+  install -m 644 "$tmp/local" "$LOCAL_CONF"
+
+  if nginx -t 2>"$tmp/err"; then
+    nginx_reload
+    info "nginx-Konfiguration übernommen."
+    rm -rf "$tmp"
+  else
+    cat "$tmp/err" >&2
+    for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
+      if [[ -f "$tmp/bak.$(basename "$f")" ]]; then cp -a "$tmp/bak.$(basename "$f")" "$f"
+      else rm -f "$f"; fi
+    done
+    rm -rf "$tmp"
+    die "nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt."
+  fi
+}
+
+# ----------------------------------------------------------------------------
+# Überprüfung
+# ----------------------------------------------------------------------------
+V_ERR=0; V_WARN=0
+v_ok()   { printf '  [OK]     %s\n' "$*"; }
+v_warn() { printf '  [WARN]   %s\n' "$*"; V_WARN=$((V_WARN+1)); }
+v_fail() { printf '  [FEHLER] %s\n' "$*"; V_ERR=$((V_ERR+1)); }
+
+resolve4() {
+  if have getent; then getent ahostsv4 "$1" 2>/dev/null | awk '{print $1}' | sort -u
+  elif have nslookup; then nslookup "$1" 2>/dev/null | awk '/^Address/ && !/#/ {print $NF}' | sort -u
+  fi
+}
+tcp_open() { local h=${1%:*} p=${1##*:}; timeout 3 bash -c "</dev/tcp/$h/$p" 2>/dev/null; }
+cert_via_gateway() {
+  echo | timeout 8 openssl s_client -connect 127.0.0.1:443 -servername "$1" 2>/dev/null \
+    | openssl x509 2>/dev/null || true
+}
+
+cmd_verify() {
+  local full=${1:-} d t a b c p pubip ips cert code tok c443
+  V_ERR=0; V_WARN=0
+  echo; echo "===== Überprüfung $(date '+%d.%m.%Y %H:%M') ====="
+
+  echo "System:"
+  for c in nginx certbot openssl curl ss; do
+    if have "$c"; then v_ok "$c vorhanden"; else v_fail "$c fehlt"; fi
+  done
+  if nginx -t >/dev/null 2>&1; then v_ok "nginx-Konfiguration gültig ($NGX_CONF)"; else v_fail "nginx -t schlägt fehl"; fi
+  if nginx_active; then v_ok "Dienst $NGX_SVC läuft"; else v_fail "Dienst $NGX_SVC läuft nicht"; fi
+  for p in 80 443; do
+    if ss -ltnp 2>/dev/null | grep -E "[:.]$p[[:space:]]" | grep nginx >/dev/null; then v_ok "nginx lauscht auf Port $p"
+    else v_fail "Port $p wird nicht von nginx belegt"; fi
+  done
+  c443=$(conflicting_443 | tr '\n' ' ')
+  if [[ -z $c443 ]]; then v_ok "keine fremde Konfiguration auf Port 443"; else v_fail "fremde 443-Konfiguration: $c443"; fi
+  if nginx -T 2>/dev/null | grep "ssl_preread on" >/dev/null; then v_ok "SNI-Weiche aktiv"; else v_fail "SNI-Weiche nicht geladen"; fi
+  if [[ -x $HOOK ]]; then v_ok "nginx-Reload nach Zertifikatsverlängerung eingerichtet"; else v_warn "Reload-Hook fehlt ($HOOK)"; fi
+  if is_systemd && systemctl list-timers --all 2>/dev/null | grep certbot >/dev/null; then v_ok "certbot-Timer aktiv"
+  elif [[ -f /etc/cron.d/$NAME-certbot || -f /etc/periodic/daily/$NAME-certbot ]]; then v_ok "certbot-Cronjob vorhanden"
+  else v_warn "keine automatische Zertifikatsverlängerung gefunden"; fi
+
+  pubip=$(curl -4 -s --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  if [[ -n $pubip ]]; then v_ok "öffentliche IP: $pubip"; else v_warn "öffentliche IP nicht ermittelbar (offline?)"; fi
+
+  while IFS='|' read -r d t a b; do
+    echo; echo "$d  ($t → $a)"
+
+    ips=$(resolve4 "$d" | tr '\n' ' ' || true)
+    if [[ -z ${ips// /} ]]; then v_warn "DNS: keine Auflösung"
+    elif [[ -n $pubip && " $ips " != *" $pubip "* ]]; then v_warn "DNS zeigt auf ${ips% }, öffentliche IP ist $pubip (bei LTE-Rückfall normal)"
+    else v_ok "DNS: ${ips% }"; fi
+
+    if [[ $t == remote ]]; then
+      if tcp_open "$a"; then v_ok "HTTPS-Ziel $a erreichbar"; else v_fail "HTTPS-Ziel $a NICHT erreichbar"; fi
+      if tcp_open "$b"; then v_ok "HTTP-Ziel $b erreichbar (Zertifikatsprüfung)"
+      else v_warn "HTTP-Ziel $b nicht erreichbar – Zertifikatsverlängerung am Zielserver schlägt fehl"; fi
+    else
+      if tcp_open "127.0.0.1:$a"; then v_ok "lokaler Dienst auf Port $a läuft"; else v_fail "lokaler Dienst auf Port $a läuft NICHT"; fi
+    fi
+
+    cert=$(cert_via_gateway "$d")
+    if [[ -z $cert ]]; then
+      v_fail "keine TLS-Antwort über die Weiche"
+    else
+      if openssl x509 -noout -text <<<"$cert" | grep -F "DNS:$d" >/dev/null; then v_ok "Zertifikat passt zur Domain"
+      else v_fail "Zertifikat gehört NICHT zu $d"; fi
+      if ! openssl x509 -noout -checkend 0 <<<"$cert" >/dev/null; then v_fail "Zertifikat abgelaufen"
+      elif ! openssl x509 -noout -checkend 1209600 <<<"$cert" >/dev/null; then v_warn "Zertifikat läuft in < 14 Tagen ab"
+      else v_ok "Zertifikat gültig bis $(openssl x509 -noout -enddate <<<"$cert" | cut -d= -f2)"; fi
+    fi
+
+    code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$d:443:127.0.0.1" "https://$d/" || true)
+    case $code in
+      000|502|503|504) v_fail "HTTPS-Aufruf liefert $code" ;;
+      *) v_ok "HTTPS-Aufruf liefert $code" ;;
+    esac
+
+    if [[ $t == local ]]; then
+      tok="$NAME-check-$$"
+      echo "$tok" > "$WEBROOT/.well-known/acme-challenge/$tok"
+      if [[ "$(curl -s --max-time 5 -H "Host: $d" "http://127.0.0.1/.well-known/acme-challenge/$tok" || true)" == "$tok" ]]; then
+        v_ok "Zertifikatsprüfung über Port 80 funktioniert"
+      else v_fail "Zertifikatsprüfung über Port 80 funktioniert NICHT"; fi
+      rm -f "$WEBROOT/.well-known/acme-challenge/$tok"
+    else
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H "Host: $d" "http://127.0.0.1/.well-known/acme-challenge/$NAME-check" || true)
+      case $code in
+        000|502|504) v_warn "Weitergabe der Zertifikatsprüfung an $b liefert $code" ;;
+        *) v_ok "Zertifikatsprüfung wird an $b weitergereicht ($code)" ;;
+      esac
+    fi
+  done < <(reg_entries)
+
+  if [[ $full == --full ]]; then
+    echo; echo "Testlauf Zertifikatsverlängerung (Let's-Encrypt-Staging):"
+    if certbot renew --dry-run -q >/dev/null 2>&1; then v_ok "certbot renew --dry-run erfolgreich"
+    else v_fail "certbot renew --dry-run fehlgeschlagen"; fi
+  fi
+
+  echo; echo "===== Ergebnis: $V_ERR Fehler, $V_WARN Warnungen ====="
+  (( V_ERR == 0 ))
+}
+
+# ----------------------------------------------------------------------------
+# Befehle
+# ----------------------------------------------------------------------------
+cmd_init() {
+  install_deps
+  detect_paths
+  mkdir -p "$REG_DIR"
+  [[ -f $REG ]] || echo "# domain|typ|ziel|zusatz  (verwaltet von $NAME.sh)" > "$REG"
+  setup_nginx_includes
+  ensure_stream_module
+  disable_default_sites
+  local c; c=$(conflicting_443 | tr '\n' ' ')
+  [[ -z $c ]] || die "Diese Konfiguration belegt bereits Port 443 und muss zuerst entfernt werden: $c"
+  setup_firewall
+  setup_renewal
+  generate
+  info "Einrichtung abgeschlossen. Ermittelte Pfade:"
+  cmd_paths
+  cmd_verify || true
+}
+
+cmd_add_remote() {
+  [[ $# -ge 2 ]] || die "Aufruf: $0 add-remote <domain> <ip[:port]> [http-ip[:port]]"
+  local d=$1 https http
+  valid_domain "$d"
+  https=$(hostport "$2" 443)
+  http=$(hostport "${3:-${2%%:*}}" 80)
+  reg_has "$d" && { info "$d existiert – wird ersetzt."; reg_del "$d"; }
+  echo "$d|remote|$https|$http" >> "$REG"
+  generate
+  info "$d → $https (Zertifikat liegt am Zielserver)"
+  cmd_verify
+}
+
+cmd_add_local() {
+  [[ $# -ge 2 ]] || die "Aufruf: $0 add-local <domain> <app-port> [max-upload]"
+  local d=$1 port=$2 size=${3:-100m}
+  valid_domain "$d"; valid_port "$port"; valid_size "$size"
+  reg_has "$d" && { info "$d existiert – wird ersetzt."; reg_del "$d"; }
+  echo "$d|local|$port|$size" >> "$REG"
+  generate      # Port 80 für die Prüfung bereitstellen
+
+  if [[ ! -f $LE_DIR/live/$d/fullchain.pem ]]; then
+    info "Zertifikat für $d holen …"
+    local -a mail=(--register-unsafely-without-email)
+    [[ -n $LE_EMAIL ]] && mail=(--email "$LE_EMAIL")
+    certbot certonly --webroot -w "$WEBROOT" -d "$d" \
+      --non-interactive --agree-tos "${mail[@]}" \
+      || die "certbot fehlgeschlagen – DNS von $d und Portfreigabe 80 am Router prüfen, dann erneut: $0 add-local $d $port $size"
+  fi
+  generate      # jetzt mit HTTPS-Block
+  info "$d → 127.0.0.1:$port (Upload max. $size)"
+  cmd_verify
+}
+
+cmd_remove() {
+  [[ $# -ge 1 ]] || die "Aufruf: $0 remove <domain> [--purge-cert]"
+  local d=$1
+  reg_has "$d" || die "$d ist nicht eingetragen."
+  reg_del "$d"
+  generate
+  if [[ ${2:-} == --purge-cert && -d $LE_DIR/live/$d ]]; then
+    certbot delete --cert-name "$d" --non-interactive
+  fi
+  info "$d entfernt."
+  cmd_verify
+}
+
+cmd_list() {
+  printf '%-35s %-7s %-22s %s\n' DOMAIN TYP ZIEL ZUSATZ
+  local d t a b
+  while IFS='|' read -r d t a b; do
+    printf '%-35s %-7s %-22s %s\n' "$d" "$t" "$a" "$b"
+  done < <(reg_entries)
+}
+
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+# ----------------------------------------------------------------------------
+need_root
+cmd=${1:-}; shift || true
+case $cmd in
+  init)        cmd_init ;;
+  add-remote)  need_init; detect_paths; cmd_add_remote "$@" ;;
+  add-local)   need_init; detect_paths; cmd_add_local "$@" ;;
+  remove)      need_init; detect_paths; cmd_remove "$@" ;;
+  list)        need_init; cmd_list ;;
+  paths)       detect_paths; cmd_paths ;;
+  verify)      need_init; detect_paths; cmd_verify "${1:-}" ;;
+  regenerate)  need_init; detect_paths; generate; cmd_verify ;;
+  *)           usage ;;
+esac
