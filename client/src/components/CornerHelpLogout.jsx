@@ -14,6 +14,8 @@ export default function CornerHelpLogout({
   addDisabled = false,
   className = "",
   logoffClassName = "",
+  // false = ohne Abmelde-Button (z. B. Statusseite am Wandmonitor)
+  showLogoff = true,
   children,
 }) {
   const showHelp = Boolean(helpHref);
@@ -118,9 +120,11 @@ export default function CornerHelpLogout({
           <span aria-hidden="true">{helpLabel}</span>
         </a>
       )}
-      <User_LogoffButton
-        className={`pointer-events-auto floating-action logoff-btn ${logoffClassName}`.trim()}
-      />
+      {showLogoff && (
+        <User_LogoffButton
+          className={`pointer-events-auto floating-action logoff-btn ${logoffClassName}`.trim()}
+        />
+      )}
     </div>
   );
 }

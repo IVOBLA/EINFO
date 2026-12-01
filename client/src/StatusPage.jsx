@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { fetchBoard, fetchVehicles } from "./api";
+import CornerHelpLogout from "./components/CornerHelpLogout.jsx";
 
 /* ---------- kompakte Skalierung (Layout-Feintuning, unabhängig von Schrift) ---------- */
 function useCompactScale() {
@@ -396,6 +397,9 @@ export default function StatusPage() {
 
   return (
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden">
+      {/* i-Button wie auf allen Seiten; ohne Abmelden/Navigation, damit der Wandmonitor ruhig bleibt.
+          Die Statusseite ist in der Hilfe der Einsatzstellen-Übersicht beschrieben (Kapitel „Statusseite“). */}
+      <CornerHelpLogout helpHref="/Hilfe.pdf" helpTitle="Hilfe – Statusseite" showLogoff={false} />
       <div className="h-full w-full flex flex-col gap-2">
         {/* Kopfzeile */}
         <header className="flex items-center justify-between">
