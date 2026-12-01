@@ -528,6 +528,36 @@ init_rollback() {
   if nginx -t >/dev/null 2>&1; then nginx_reload >/dev/null 2>&1 || true; fi
 }
 
+# Fremde Programme (nicht nginx) auf den öffentlichen Ports 80/443?
+# Ausgabe je Treffer: "<port> <programm> <pid>"
+foreign_listeners() {
+  local p
+  for p in 80 443; do
+    ss -ltnpH "sport = :$p" 2>/dev/null \
+      | grep -o 'users:(([^)]*))' \
+      | grep -o '"[^"]*",pid=[0-9]*' \
+      | sed 's/^"\([^"]*\)",pid=\([0-9]*\)$/\1 \2/' \
+      | awk -v p="$p" '$1 != "nginx" { print p, $1, $2 }'
+  done | sort -u
+}
+
+check_foreign_ports() {
+  local list; list=$(foreign_listeners)
+  [[ -z $list ]] && return 0
+  local hint="" port prog pid
+  while read -r port prog pid; do
+    hint+="   Port $port: $prog (PID $pid)"$'\n'
+  done <<<"$list"
+  die "Diese Programme (nicht nginx) belegen bereits Port 80/443 – das Gateway braucht beide Ports:
+$hint
+So geht es weiter (es wurde nichts geändert):
+  1. Den Dienst auf einen anderen Port legen, z. B. HTTPS auf 127.0.0.1:9443 und
+     (falls er sein Zertifikat selbst über Port 80 holt) HTTP auf 127.0.0.1:9080.
+  2. init erneut ausführen.
+  3. Den Dienst über das Gateway veröffentlichen (er behält sein Zertifikat):
+       sudo $0 add-remote <domain> 127.0.0.1:9443 127.0.0.1:9080"
+}
+
 # Interne Ports dürfen nur von nginx (diesem Gateway) belegt sein
 check_internal_ports() {
   local p users
@@ -813,6 +843,8 @@ cmd_verify() {
   done
   if ss -ltnpH "sport = :$RELAY_PORT" 2>/dev/null | grep nginx >/dev/null; then v_ok "Relay lauscht intern auf $RELAY_PORT"
   else v_fail "Relay auf Port $RELAY_PORT läuft nicht (Port belegt? GW_RELAY_PORT)"; fi
+  local fl; fl=$(foreign_listeners | awk '{printf "%s:%s(%s) ", $1, $2, $3}')
+  if [[ -z $fl ]]; then v_ok "keine fremden Programme auf Port 80/443"; else v_fail "fremde Programme auf Port 80/443: $fl"; fi
   c443=$(conflicting_443 | tr '\n' ' ')
   if [[ -z $c443 ]]; then v_ok "keine fremde Konfiguration auf Port 443"; else v_fail "fremde 443-Konfiguration: $c443"; fi
   if nginx -T 2>/dev/null | grep "ssl_preread on" >/dev/null; then v_ok "SNI-Weiche aktiv"; else v_fail "SNI-Weiche nicht geladen"; fi
@@ -895,6 +927,7 @@ cmd_verify() {
 cmd_init() {
   install_deps
   detect_paths
+  check_foreign_ports       # vor jeder Änderung: fremde Programme auf 80/443?
   mkdir -p "$REG_DIR"
   [[ -f $REG ]] || echo "# domain|typ|ziel|zusatz  (verwaltet von $NAME.sh)" > "$REG"
   valid_port "$LOCAL_TLS_PORT"; valid_port "$RELAY_PORT"
@@ -1005,14 +1038,14 @@ cmd_add_local() {
   maybe_verify
 }
 
-# Lauscht für <domain> ein server-Block auf 127.0.0.1:<LOCAL_TLS_PORT> mit proxy_protocol?
+# Lauscht für <domain> ein server-Block auf 127.0.0.1:<LOCAL_TLS_PORT> ssl proxy_protocol?
 # (server_name auch mehrzeilig)
 vhost_ready() {
   nginx -T 2>/dev/null | awk -v d="$1" -v p="127.0.0.1:$LOCAL_TLS_PORT" '
     function endblk() { if (l && n) f = 1; l = 0; n = 0; insn = 0 }
     {
       if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) endblk()
-      if ($0 ~ /^[[:space:]]*listen/ && index($0, p " ") && index($0, "proxy_protocol")) l = 1
+      if ($0 ~ /^[[:space:]]*listen[^;]*[[:space:]]ssl[[:space:];]/ && index($0, p " ") && index($0, "proxy_protocol")) l = 1
       if (insn || $1 == "server_name")
         for (i = (insn ? 1 : 2); i <= NF; i++) {
           if ($i ~ /^#/) break

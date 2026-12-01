@@ -79,7 +79,8 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
    - Die internen Ports und den Pfad des Scripts speichert `init` in `/etc/domain-gateway/gateway.env`. Alle weiteren Befehle und andere Installer (DJI `install.sh`) lesen sie von dort.
 4. **Stream-Modul prüfen.** Fehlt es, wird es installiert bzw. per `load_module` geladen.
 5. **Standardseiten deaktivieren,** die Port 80 als `default_server` belegen, z. B. die `default`-Seite unter Debian. Sie werden nach `…/domain-gateway/disabled/` verschoben bzw. der Link wird entfernt.
-6. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
+6. **Fremde Programme auf 80/443 prüfen.** Belegt ein anderes Programm als nginx Port 80 oder 443 (z. B. Apache, Caddy, eine Node-App mit eigenem HTTPS, ein Docker-Container), bricht `init` **vor jeder Änderung** ab. Die Meldung nennt Programm und PID und zeigt den Weg, wie man den Dienst verlegt und dann per `add-remote` auf `127.0.0.1:<Port>` veröffentlicht (siehe Abschnitt 4.1).
+7. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
    - In diesen Dateien wird nur die Zeile `listen 443 ssl` ersetzt. Sie bleibt als Kommentar `# domain-gateway-orig …` erhalten, darunter steht `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP). Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
    - Ein späteres `init` mit anderem `GW_LOCAL_PORT` stellt die übernommenen vHosts automatisch auf den neuen Port um.
    - Übernommen werden nur server-Blöcke mit **exakten** `server_name`, auch wenn sie über mehrere Zeilen gehen. Hat ein HTTPS-Block nur Wildcards (`*.example.at`), Regex (`~…`), `_` oder gar keinen Namen, bricht `init` **vor** jeder Änderung ab und nennt Datei und Zeile.
@@ -88,9 +89,9 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
    - Bricht `init` nach der Übernahme ab, z. B. bei der Zertifikatsverlängerung oder bei `generate`, werden die vHosts und die Domain-Liste automatisch wiederhergestellt. `gateway.env` wird erst geschrieben, wenn `init` vollständig durchgelaufen ist.
    - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
    - Sicherungen liegen unter `…/domain-gateway/backup/`. Ist das Ergebnis ungültig, stellt `init` die Dateien sofort wieder her.
-7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
-8. **Zertifikatsverlängerung einrichten:** vorhandener certbot-Timer, sonst ein Cronjob, dazu ein Hook, der nginx nach jeder Verlängerung neu lädt.
-9. **Konfiguration erzeugen,** nginx starten und `verify` ausführen.
+8. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
+9. **Zertifikatsverlängerung einrichten:** vorhandener certbot-Timer, sonst ein Cronjob, dazu ein Hook, der nginx nach jeder Verlängerung neu lädt.
+10. **Konfiguration erzeugen,** nginx starten und `verify` ausführen.
 
 `init` kann gefahrlos **mehrmals** ausgeführt werden. Schon erledigte Schritte werden übersprungen.
 
@@ -127,6 +128,10 @@ sudo ./domain-gateway.sh add-remote einsatz.bfkdo-fe.at 192.168.1.30
 
 # Zielserver mit HTTPS auf einem anderen Port
 sudo ./domain-gateway.sh add-remote app.bfkdo-fe.at 192.168.1.40:8443 192.168.1.40:80
+
+# Dienst auf DIESEM Rechner, der nicht über nginx läuft (eigenes HTTPS, z. B. Node/Apache/Docker):
+# auf einen anderen Port verlegen, dann wie einen entfernten Server eintragen
+sudo ./domain-gateway.sh add-remote app.bfkdo-fe.at 127.0.0.1:9443 127.0.0.1:9080
 ```
 
 ### 4.2 Lokale Domain (Dienst läuft auf dem Gateway)
@@ -357,6 +362,7 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 |---|---|
 | `nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt` | Die Fehlermeldung darüber lesen. Das Gateway läuft mit der alten Konfiguration weiter. |
 | `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
+| `Diese Programme (nicht nginx) belegen bereits Port 80/443` | Den genannten Dienst auf einen anderen Port legen (z. B. 127.0.0.1:9443 / 9080), `init` erneut ausführen und den Dienst mit `add-remote <domain> 127.0.0.1:9443 127.0.0.1:9080` veröffentlichen. |
 | `Abgebrochen. Ohne Rückfrage: … init --adopt` | Vorhandene vHosts belegen Port 443 und die Rückfrage wurde verneint (oder es gab kein Terminal). Mit `init --adopt` werden sie übernommen. |
 | `lassen sich nicht exakt per Domainname weiterleiten` | Der genannte HTTPS-Block hat keinen exakten `server_name`. Exakte Namen eintragen (Wildcards einzeln auflisten) und `init` erneut ausführen. |
 | `Übernahme nicht möglich` | Eine Datei enthält `listen 443` ohne `ssl` oder ist danach ungültig. Die Dateien wurden wiederhergestellt; die genannte Datei von Hand prüfen. |
