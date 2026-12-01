@@ -5,6 +5,7 @@
 #   sudo ./domain-gateway.sh init                                  Ersteinrichtung
 #   sudo ./domain-gateway.sh add-remote <domain> <ip[:port]> [http-ip[:port]]
 #   sudo ./domain-gateway.sh add-local  <domain> <app-port> [max-upload]
+#   sudo ./domain-gateway.sh add-vhost  <domain>
 #   sudo ./domain-gateway.sh remove     <domain> [--purge-cert]
 #   sudo ./domain-gateway.sh list
 #   sudo ./domain-gateway.sh paths
@@ -13,6 +14,8 @@
 #
 #   remote = Zielserver hat eigenes Zertifikat, das Gateway leitet nur weiter
 #   local  = Dienst läuft auf diesem Rechner, Zertifikat wird hier geholt
+#   vhost  = eigener nginx-vHost auf diesem Rechner (z. B. DJI install.sh), der
+#            selbst auf 127.0.0.1:<GW_LOCAL_PORT> ssl proxy_protocol lauscht
 #
 #   Optional: LE_EMAIL=mail@domain.at sudo -E ./domain-gateway.sh ...
 #   Paketverwaltung: apt, dnf/yum, zypper, pacman, apk (Alpine: vorher apk add bash)
@@ -28,6 +31,16 @@ REG=$REG_DIR/domains.conf
 WEBROOT=/var/lib/$NAME/acme
 # Interne Ports (nur 127.0.0.1). Bewusst ungewöhnlich gewählt: 8443 nutzt z. B.
 # die DJI-Anlage im Parallelbetrieb. Änderbar über GW_LOCAL_PORT / GW_RELAY_PORT.
+# Bei "init" gewählte Werte werden in $GW_ENV gespeichert und danach immer
+# von dort gelesen (andere Programme wie DJI install.sh lesen sie ebenfalls).
+GW_ENV=/etc/$NAME/gateway.env
+if [[ -f $GW_ENV && ${1:-} != init ]]; then
+  GW_LOCAL_PORT=$(sed -n 's/^GW_LOCAL_PORT=//p' "$GW_ENV")
+  GW_RELAY_PORT=$(sed -n 's/^GW_RELAY_PORT=//p' "$GW_ENV")
+elif [[ -f $GW_ENV ]]; then
+  GW_LOCAL_PORT=${GW_LOCAL_PORT:-$(sed -n 's/^GW_LOCAL_PORT=//p' "$GW_ENV")}
+  GW_RELAY_PORT=${GW_RELAY_PORT:-$(sed -n 's/^GW_RELAY_PORT=//p' "$GW_ENV")}
+fi
 LOCAL_TLS_PORT=${GW_LOCAL_PORT:-10443}   # HTTPS der lokalen Dienste
 RELAY_PORT=${GW_RELAY_PORT:-10442}       # Relay zu den entfernten Zielservern
 LE_EMAIL="${LE_EMAIL:-}"
@@ -229,11 +242,6 @@ setup_nginx_includes() {
   grep -qF "$STREAM_DIR/" "$NGX_CONF" || need_stream=1
   (( need_http || need_stream )) || return 0
 
-  # Eigener stream{}-Block vorhanden → nicht anfassen, Anleitung ausgeben
-  if (( need_stream )) && grep -qE '^[[:space:]]*stream[[:space:]]*\{' "$NGX_CONF"; then
-    die "$NGX_CONF enthält bereits einen stream{}-Block. Darin die Zeile 'include $STREAM_DIR/*.conf;' ergänzen und init erneut starten."
-  fi
-
   cp -a "$NGX_CONF" "$NGX_CONF.bak.$(date +%Y%m%d%H%M%S)"
 
   # include innerhalb von http { … } (unabhängig vom stream-Teil)
@@ -246,9 +254,19 @@ setup_nginx_includes() {
     cat "$t" > "$NGX_CONF"; rm -f "$t"
   fi
 
-  # stream { … } auf oberster Ebene
+  # stream { … }: vorhandenen Block (z. B. von DJI install.sh) mitnutzen,
+  # sonst einen neuen auf oberster Ebene anlegen
   if (( need_stream )); then
-    printf '\n%s\nstream {\n    include %s/*.conf;\n}\n' "$MARK" "$STREAM_DIR" >> "$NGX_CONF"
+    if grep -qE '^[[:space:]]*stream[[:space:]]*\{' "$NGX_CONF"; then
+      local t2; t2=$(mktemp)
+      awk -v line="    include $STREAM_DIR/*.conf;  $MARK" '
+        !done && /^[[:space:]]*stream[[:space:]]*\{/ { print; print line; done=1; next }
+        { print }' "$NGX_CONF" > "$t2"
+      cat "$t2" > "$NGX_CONF"; rm -f "$t2"
+      info "include im vorhandenen stream{}-Block ergänzt."
+    else
+      printf '\n%s\nstream {\n    include %s/*.conf;\n}\n' "$MARK" "$STREAM_DIR" >> "$NGX_CONF"
+    fi
   fi
   info "$NGX_CONF ergänzt (Sicherung angelegt)."
 }
@@ -610,8 +628,18 @@ cmd_verify() {
       if tcp_open "$a"; then v_ok "HTTPS-Ziel $a erreichbar"; else v_fail "HTTPS-Ziel $a NICHT erreichbar"; fi
       if tcp_open "$b"; then v_ok "HTTP-Ziel $b erreichbar (Zertifikatsprüfung)"
       else v_warn "HTTP-Ziel $b nicht erreichbar – Zertifikatsverlängerung am Zielserver schlägt fehl"; fi
-    else
+    elif [[ $t == local ]]; then
       if tcp_open "127.0.0.1:$a"; then v_ok "lokaler Dienst auf Port $a läuft"; else v_fail "lokaler Dienst auf Port $a läuft NICHT"; fi
+    else
+      if nginx -T 2>/dev/null | awk -v d="$d" -v p="127.0.0.1:$LOCAL_TLS_PORT" '
+           /^[[:space:]]*server[[:space:]]*\{/ {l=0; n=0}
+           index($0,"listen") && index($0,p) && index($0,"proxy_protocol") {l=1}
+           $1=="server_name" { for(i=2;i<=NF;i++){ x=$i; sub(/;$/,"",x); if(x==d) n=1 } }
+           l && n {f=1} END{exit !f}'; then
+        v_ok "eigener vHost lauscht auf 127.0.0.1:$LOCAL_TLS_PORT (proxy_protocol)"
+      else
+        v_fail "kein vHost für $d auf 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol (Anwendung im Gateway-Modus einrichten)"
+      fi
     fi
 
     cert=$(cert_via_gateway "$d")
@@ -641,8 +669,8 @@ cmd_verify() {
     else
       code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H "Host: $d" "http://127.0.0.1/.well-known/acme-challenge/$NAME-check" || true)
       case $code in
-        000|502|504) v_warn "Weitergabe der Zertifikatsprüfung an $b liefert $code" ;;
-        *) v_ok "Zertifikatsprüfung wird an $b weitergereicht ($code)" ;;
+        000|502|504) v_warn "Zertifikatsprüfung über Port 80 liefert $code${b:+ (Ziel $b)}" ;;
+        *) v_ok "Zertifikatsprüfung über Port 80 erreichbar ($code)" ;;
       esac
     fi
   done < <(reg_entries)
@@ -665,11 +693,17 @@ cmd_init() {
   detect_paths
   mkdir -p "$REG_DIR"
   [[ -f $REG ]] || echo "# domain|typ|ziel|zusatz  (verwaltet von $NAME.sh)" > "$REG"
+  valid_port "$LOCAL_TLS_PORT"; valid_port "$RELAY_PORT"
+  printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_SCRIPT=%s\n' \
+    "$LOCAL_TLS_PORT" "$RELAY_PORT" "$(readlink -f "$0")" > "$GW_ENV"
+  chmod 644 "$GW_ENV"
   setup_nginx_includes
   ensure_stream_module
   disable_default_sites
   local c; c=$(conflicting_443 | tr '\n' ' ')
-  [[ -z $c ]] || die "Diese Konfiguration belegt bereits Port 443 und muss zuerst entfernt werden: $c"
+  [[ -z $c ]] || die "Diese Konfiguration belegt bereits Port 443: $c
+Den Dienst auf den Gateway-Modus umstellen (lauscht dann auf 127.0.0.1:$LOCAL_TLS_PORT),
+z. B. DJI: sudo bash install.sh --fullsetup --gateway=on – danach init erneut ausführen."
   check_internal_ports
   setup_firewall
   setup_renewal
@@ -689,7 +723,7 @@ cmd_add_remote() {
   echo "$d|remote|$https|$http" >> "$REG"
   generate
   info "$d → $https (Zertifikat liegt am Zielserver)"
-  cmd_verify
+  maybe_verify
 }
 
 cmd_add_local() {
@@ -713,8 +747,25 @@ cmd_add_local() {
     || die "Zertifikat für $d nicht unter $LE_DIR/live/$d gefunden. Vorhandene Zertifikate: certbot certificates"
   generate      # jetzt mit HTTPS-Block
   info "$d → 127.0.0.1:$port (Upload max. $size)"
-  cmd_verify
+  maybe_verify
 }
+
+# Domain mit eigenem nginx-vHost auf diesem Rechner (z. B. von DJI install.sh).
+# Der vHost lauscht selbst auf 127.0.0.1:$LOCAL_TLS_PORT ssl proxy_protocol
+# und kümmert sich um Zertifikat und Port 80 (server_name-Block).
+cmd_add_vhost() {
+  [[ $# -ge 1 ]] || die "Aufruf: $0 add-vhost <domain>"
+  local d=$1
+  valid_domain "$d"
+  reg_has "$d" && reg_del "$d"
+  echo "$d|vhost|127.0.0.1:$LOCAL_TLS_PORT|-" >> "$REG"
+  generate
+  info "$d → eigener vHost auf 127.0.0.1:$LOCAL_TLS_PORT"
+  maybe_verify
+}
+
+# Nach Änderungen prüfen; GW_NO_VERIFY=1 überspringt das (z. B. Aufruf aus Installern)
+maybe_verify() { [[ ${GW_NO_VERIFY:-0} == 1 ]] && return 0; cmd_verify; }
 
 cmd_remove() {
   [[ $# -ge 1 ]] || die "Aufruf: $0 remove <domain> [--purge-cert]"
@@ -726,7 +777,7 @@ cmd_remove() {
     certbot delete --cert-name "$d" --non-interactive
   fi
   info "$d entfernt."
-  cmd_verify
+  maybe_verify
 }
 
 cmd_list() {
@@ -737,7 +788,7 @@ cmd_list() {
   done < <(reg_entries)
 }
 
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # ----------------------------------------------------------------------------
 need_root
@@ -746,6 +797,7 @@ case $cmd in
   init)        cmd_init ;;
   add-remote)  need_init; detect_paths; cmd_add_remote "$@" ;;
   add-local)   need_init; detect_paths; cmd_add_local "$@" ;;
+  add-vhost)   need_init; detect_paths; cmd_add_vhost "$@" ;;
   remove)      need_init; detect_paths; cmd_remove "$@" ;;
   list)        need_init; cmd_list ;;
   paths)       detect_paths; cmd_paths ;;

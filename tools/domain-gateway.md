@@ -22,7 +22,8 @@ Es gibt zwei Arten von Domains:
 | Art | Bedeutung | Zertifikat liegt | Typisches Beispiel |
 |---|---|---|---|
 | **remote** | Der Dienst läuft auf einem **anderen** Server | am **Zielserver** | `einsatz`, `testeinsatz` |
-| **local** | Der Dienst läuft **auf dem Gateway selbst** | am **Gateway** | `skyeye` |
+| **local** | Der Dienst läuft **auf dem Gateway selbst**, das Gateway erzeugt den vHost | am **Gateway** | einfache Web-App |
+| **vhost** | Der Dienst läuft auf dem Gateway mit **eigenem nginx-vHost** (z. B. von einem Installer) | am **Gateway** (vom Installer verwaltet) | `skyeye` (DJI `install.sh`) |
 
 **Wichtig bei remote-Domains:** Das Gateway **entschlüsselt nichts**. Es liest beim Verbindungsaufbau nur den Domainnamen, den der Browser unverschlüsselt mitschickt (SNI), und reicht die Verbindung unverändert weiter.
 
@@ -72,10 +73,11 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
 2. **Pfade ermitteln:** nginx.conf, Modulverzeichnis, Dienstname und certbot-Verzeichnis.
 3. **Die `nginx.conf` ergänzen.** Vorher wird eine Sicherung `nginx.conf.bak.<Datum>` angelegt. Hinzu kommen:
    - eine Zeile `include …/domain-gateway/http/*.conf;` im `http { }`-Block
-   - ein Block `stream { include …/domain-gateway/stream/*.conf; }`
+   - ein Block `stream { include …/domain-gateway/stream/*.conf; }`. Gibt es schon einen `stream { }`-Block, z. B. von DJI `install.sh` für Port 8884, wird nur die include-Zeile darin ergänzt.
+   - Die internen Ports und den Pfad des Scripts speichert `init` in `/etc/domain-gateway/gateway.env`. Alle weiteren Befehle und andere Installer (DJI `install.sh`) lesen sie von dort.
 4. **Stream-Modul prüfen.** Fehlt es, wird es installiert bzw. per `load_module` geladen.
 5. **Standardseiten deaktivieren,** die Port 80 als `default_server` belegen, z. B. die `default`-Seite unter Debian. Sie werden nach `…/domain-gateway/disabled/` verschoben bzw. der Link wird entfernt.
-6. **Port 443 prüfen.** Belegt bereits eine andere Konfiguration Port 443, bricht `init` mit dem Dateinamen ab.
+6. **Port 443 prüfen.** Belegt bereits eine andere Konfiguration Port 443, bricht `init` mit dem Dateinamen ab. Diesen Dienst stellst du dann auf den Gateway-Modus um (bei DJI: `install.sh --fullsetup --gateway=on`) und führst `init` erneut aus.
 7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
 8. **Zertifikatsverlängerung einrichten:** vorhandener certbot-Timer, sonst ein Cronjob, dazu ein Hook, der nginx nach jeder Verlängerung neu lädt.
 9. **Konfiguration erzeugen,** nginx starten und `verify` ausführen.
@@ -138,21 +140,37 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh add-local skyeye.bfkdo-fe.at
 
 Die Anwendung bekommt die **echte Client-IP** in `X-Real-IP` und `X-Forwarded-For`. Die Weiche reicht sie intern per PROXY-Protokoll durch. Bei Express gehört dazu in der App `app.set('trust proxy', 'loopback')`.
 
-### 4.3 Domain entfernen
+### 4.3 Domain mit eigenem vHost (z. B. DJI)
+
+```bash
+sudo ./domain-gateway.sh add-vhost <domain>
+```
+
+Für Anwendungen, die ihren nginx-vHost **selbst** verwalten, z. B. eigene `location`-Pfade, Logformate oder ein eigenes certbot-Verfahren. Das Gateway leitet die Domain nur auf den internen Port weiter. Der vHost der Anwendung muss dafür so lauschen:
+
+```nginx
+listen 127.0.0.1:10443 ssl proxy_protocol;   # Port aus /etc/domain-gateway/gateway.env
+set_real_ip_from 127.0.0.1;
+real_ip_header   proxy_protocol;
+```
+
+Zertifikat und Port 80 (server_name-Block für die Erneuerung) verwaltet die Anwendung selbst. **DJI `install.sh` erledigt das automatisch** (siehe Abschnitt 6), `add-vhost` musst du dafür nicht von Hand aufrufen.
+
+### 4.4 Domain entfernen
 
 ```bash
 sudo ./domain-gateway.sh remove <domain>               # nur aus dem Gateway entfernen
 sudo ./domain-gateway.sh remove <domain> --purge-cert  # zusätzlich das lokale Zertifikat löschen
 ```
 
-### 4.4 Übersicht und Pfade
+### 4.5 Übersicht und Pfade
 
 ```bash
 sudo ./domain-gateway.sh list    # alle Domains mit Typ und Ziel
 sudo ./domain-gateway.sh paths   # alle automatisch ermittelten Pfade
 ```
 
-### 4.5 Konfiguration neu erzeugen
+### 4.6 Konfiguration neu erzeugen
 
 ```bash
 sudo ./domain-gateway.sh regenerate
@@ -249,15 +267,29 @@ Router 1 (öffentliche IP)          LAN 192.168.1.0/24
 
 Dazu bekommt Router 2 einen lokalen DNS-Eintrag `einsatz.bfkdo-fe.at` → `192.168.2.10`. Damit erreichen die Stabsstellen den NUC auch ohne Internet.
 
-**Am Gateway (skyeye):**
+**Am Gateway (skyeye, mit DJI-Anlage):**
 
 ```bash
-sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
-sudo ./domain-gateway.sh add-remote testeinsatz.bfkdo-fe.at 192.168.1.20
-sudo ./domain-gateway.sh add-remote einsatz.bfkdo-fe.at     192.168.1.30
-sudo ./domain-gateway.sh add-local  skyeye.bfkdo-fe.at      <APP-PORT> 500m
-sudo ./domain-gateway.sh verify --full
+cd /pfad/zum/DJI-Checkout
+
+# 1. Gateway einrichten
+sudo LE_EMAIL=admin@bfkdo-fe.at ./tools/domain-gateway.sh init
+#    Läuft DJI schon eigenständig auf 443, bricht init hier mit Hinweis ab → Schritt 2, danach init erneut
+
+# 2. DJI im Gateway-Modus (stellt HTTPS auf 127.0.0.1:10443 um und trägt
+#    skyeye.bfkdo-fe.at + die MinIO-Domain automatisch beim Gateway ein)
+sudo bash install.sh --fullsetup --gateway=on
+sudo LE_EMAIL=admin@bfkdo-fe.at ./tools/domain-gateway.sh init   # nur falls Schritt 1 abgebrochen hat
+
+# 3. Die anderen Server
+sudo ./tools/domain-gateway.sh add-remote testeinsatz.bfkdo-fe.at 192.168.1.20
+sudo ./tools/domain-gateway.sh add-remote einsatz.bfkdo-fe.at     192.168.1.30
+
+# 4. Prüfen
+sudo ./tools/domain-gateway.sh verify --full
 ```
+
+**DJI ohne Gateway** (eigener Router, eigene öffentliche IP) funktioniert wie bisher: `sudo bash install.sh --fullsetup` erkennt, dass kein Gateway eingerichtet ist, und lauscht direkt auf 443. Mit `--gateway=off` lässt sich das auch bei vorhandenem Gateway erzwingen, und `--gateway=on` stellt wieder um. Beide Richtungen sind jederzeit möglich.
 
 **Reihenfolge der Umstellung (ohne Ausfall):**
 
@@ -279,6 +311,7 @@ Alle Pfade ermittelt das Script automatisch. `paths` zeigt die tatsächlichen We
 | Pfad | Inhalt |
 |---|---|
 | `/etc/domain-gateway/domains.conf` | Domain-Liste (`domain\|typ\|ziel\|zusatz`) |
+| `/etc/domain-gateway/gateway.env` | interne Ports und Script-Pfad (wird von DJI `install.sh` gelesen) |
 | `<nginx-Verzeichnis>/domain-gateway/stream/domain-gateway-sni.conf` | SNI-Weiche (erzeugt) |
 | `<nginx-Verzeichnis>/domain-gateway/http/domain-gateway-port80.conf` | Port 80 (erzeugt) |
 | `<nginx-Verzeichnis>/domain-gateway/http/domain-gateway-local.conf` | HTTPS der lokalen Domains (erzeugt) |
@@ -295,8 +328,9 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 | Variable | Wirkung |
 |---|---|
 | `LE_EMAIL=…` | E-Mail für Let's Encrypt (Ablaufwarnungen). Mit `sudo LE_EMAIL=… ./domain-gateway.sh …` übergeben. |
-| `GW_LOCAL_PORT=…` | interner HTTPS-Port der lokalen Domains (Standard `10443`). Muss bei **jedem** Aufruf gleich gesetzt sein. |
-| `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Muss bei **jedem** Aufruf gleich gesetzt sein. |
+| `GW_LOCAL_PORT=…` | interner HTTPS-Port der lokalen Domains (Standard `10443`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. |
+| `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. |
+| `GW_NO_VERIFY=1` | nach `add-…`/`remove` keine Überprüfung ausführen (für Installer). |
 | `GW_HTTP2=off` | HTTP/2 für lokale Domains immer abschalten. Standard: HTTP/2 nur bei nginx ≥ 1.30.7 (1.30.x) bzw. ≥ 1.31.9 wegen CVE-2026-123007, sonst aus. |
 
 ---
@@ -307,8 +341,8 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 |---|---|
 | `nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt` | Die Fehlermeldung darüber lesen. Das Gateway läuft mit der alten Konfiguration weiter. |
 | `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
-| `enthält bereits einen stream{}-Block` | Im vorhandenen `stream { }` die Zeile `include <pfad>/stream/*.conf;` ergänzen (Pfad siehe Meldung) und `init` erneut ausführen. |
-| `Diese Konfiguration belegt bereits Port 443` | Die genannte nginx-Datei deaktivieren, da ihre Aufgabe die Weiche übernimmt, dann `init` erneut ausführen. |
+| `Diese Konfiguration belegt bereits Port 443` | Den Dienst auf den Gateway-Modus umstellen (DJI: `install.sh --fullsetup --gateway=on`) oder die genannte nginx-Datei deaktivieren, dann `init` erneut ausführen. |
+| `kein vHost für <domain> auf 127.0.0.1:…` (bei `vhost`) | Die Anwendung läuft noch nicht im Gateway-Modus. Bei DJI: `sudo bash install.sh --fullsetup --gateway=on`. |
 | `Interner Port … ist bereits belegt` | Andere interne Ports wählen: `sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 ./domain-gateway.sh init` |
 | `ohne ssl_preread gebaut` | nginx aus dem offiziellen nginx.org-Repository installieren. |
 | Remote-Domain liefert ein falsches Zertifikat | Am Zielserver prüfen: `sudo nginx -T \| grep server_name`. Für die Domain muss es einen `listen 443 ssl`-Block geben. |
