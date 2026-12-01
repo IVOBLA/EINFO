@@ -331,6 +331,18 @@
     return "dat";
   }
 
+  // Rückmeldung im ESAS-Panel (vorher nur in der Browser-Konsole)
+  var exportCtrl = null;
+  function exportStatus(text, isError) {
+    if (!exportCtrl) return;
+    exportCtrl.textContent = text || "";
+    exportCtrl.style.color = isError ? "#ffb4a8" : "";
+  }
+  function hhmm() {
+    var d = new Date();
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+
   function sendToEsas(blob, name) {
     var ext = extFromName(name, blob && blob.type);
     return fetch(EXPORT_ENDPOINT + "?ext=" + encodeURIComponent(ext), {
@@ -339,9 +351,14 @@
       headers: { "Content-Type": "application/octet-stream" }, // nicht JSON -> globaler Parser fasst es nicht an
       body: blob
     }).then(function (r) {
+      if (r.status === 401) throw new Error("nicht in ESAS angemeldet");
       if (!r.ok) throw new Error("HTTP " + r.status);
       log("Export in ESAS gespeichert (" + ext + ")");
-    }).catch(function (e) { console.error("[ESAS] Export-Upload:", e.message); });
+      exportStatus("Gesichert " + hhmm() + " (" + ext + ")");
+    }).catch(function (e) {
+      console.error("[ESAS] Export-Upload:", e.message);
+      exportStatus("Sicherung fehlgeschlagen: " + e.message, true);
+    });
   }
 
   // Download-Abfang: Export erzeugt <a download> + Blob-URL
@@ -354,6 +371,7 @@
     // Sonst würden auch fremde Downloads (z.B. Meldungen-CSV) hochgeladen.
     if (!window.__esasCapture) return;
     window.__esasCapture = false;
+    clearTimeout(captureTimer);
     var name = a.getAttribute("download") || "";
     var suppress = window.__esasSuppressNext === true;
     window.__esasSuppressNext = false;
@@ -368,9 +386,15 @@
   // ---------------------------------------------------------------------------
   // 2b) Automatischer Export über den Export-Dialog (unsichtbar)
   // ---------------------------------------------------------------------------
+  var captureTimer = null;
   function runAutoExport() {
     var btn = document.querySelector("#btn-export-data");
-    if (!btn) { log("Auto-Export: Button nicht gefunden"); return; }
+    if (!btn) {
+      log("Auto-Export: Button nicht gefunden");
+      exportStatus("Sicherung fehlgeschlagen: Export-Funktion der Lagekarte nicht gefunden", true);
+      return;
+    }
+    exportStatus("Sicherung läuft …");
 
     // Dialog kurz unsichtbar schalten, damit kein Flackern entsteht
     var style = document.createElement("style");
@@ -404,10 +428,23 @@
         }
         window.__esasCapture = true;             // ab jetzt den folgenden Export-Download erfassen
         window.__esasSuppressNext = true;        // und den lokalen Download unterdrücken
-        setTimeout(function () { window.__esasCapture = false; }, 8000); // Sicherung, falls kein Download kommt
+        clearTimeout(captureTimer);
+        captureTimer = setTimeout(function () {           // Sicherung, falls kein Download kommt
+          if (!window.__esasCapture) return;
+          window.__esasCapture = false;
+          window.__esasSuppressNext = false;
+          exportStatus("Sicherung fehlgeschlagen: kein Export von der Lagekarte erhalten", true);
+        }, 8000);
         var ok = document.querySelector("#btn-custom");
-        if (ok) ok.click(); else { window.__esasSuppressNext = false; window.__esasCapture = false; }
-      } catch (e) { console.error("[ESAS] Auto-Export:", e); }
+        if (ok) ok.click();
+        else {
+          window.__esasSuppressNext = false; window.__esasCapture = false;
+          exportStatus("Sicherung fehlgeschlagen: Export-Dialog nicht gefunden", true);
+        }
+      } catch (e) {
+        console.error("[ESAS] Auto-Export:", e);
+        exportStatus("Sicherung fehlgeschlagen: " + e.message, true);
+      }
       setTimeout(cleanup, 500);
     }, 300);
   }
@@ -419,6 +456,29 @@
       autoTimer = setInterval(runAutoExport, AUTO_EXPORT_MS);
       log("Auto-Export aktiv (alle 5 min)");
     }
+  }
+
+  // Letzte Sicherung vom Server holen; nur bei Erfolg eine Datei speichern
+  function downloadLatestExport() {
+    fetch(EXPORT_ENDPOINT, { credentials: "include", cache: "no-store" }).then(function (r) {
+      if (r.status === 401) throw new Error("nicht in ESAS angemeldet");
+      if (r.status === 404) throw new Error("noch keine Sicherung vorhanden – zuerst „Jetzt sichern“");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var cd = r.headers.get("Content-Disposition") || "";
+      var m = /filename="?([^";]+)"?/i.exec(cd);
+      var name = m ? m[1] : "lagekarte_aktuell.geojson";
+      return r.blob().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();                          // __esasCapture ist hier false -> wird nicht erneut hochgeladen
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        exportStatus("Heruntergeladen: " + name);
+      });
+    }).catch(function (e) { exportStatus("Download nicht möglich: " + e.message, true); });
   }
 
   // Kleines Bedienfeld unten links: Auto-Export an/aus + manuell jetzt
@@ -439,7 +499,9 @@
       'style="margin-top:4px;width:100%;box-sizing:border-box;font:12px sans-serif">' +
       '<div data-esas-water-res style="max-height:160px;overflow:auto;max-width:190px"></div>' +
       '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
-      '<a href="/api/lagekarte/export" download style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
+      '<div data-esas-export-status style="font-size:11px;opacity:.85;max-width:190px;margin-top:3px"></div>' +
+      // kein <a download>: sonst speichert der Browser bei 404 die Fehlermeldung als Datei
+      '<a href="#" data-esas-export-dl style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
     var cb = box.querySelector("input");
     var hydroCb = box.querySelector("input[data-esas-hydro]");
     hydro.ctrl = box.querySelector("[data-esas-hydro-status]");
@@ -452,6 +514,11 @@
       setupAuto();
     });
     box.querySelector("button").addEventListener("click", runAutoExport);
+    exportCtrl = box.querySelector("[data-esas-export-status]");
+    box.querySelector("[data-esas-export-dl]").addEventListener("click", function (ev) {
+      ev.preventDefault();
+      downloadLatestExport();
+    });
     var wq = box.querySelector("input[data-esas-water-q]");
     var wres = box.querySelector("[data-esas-water-res]");
     wq.addEventListener("input", function () { searchWater(wq.value, wres); });

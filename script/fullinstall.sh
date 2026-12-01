@@ -16,8 +16,10 @@
 #     ffmpeg (Audiodateien -> Text, sobald Whisper installiert ist),
 #     systemd-Dienste kanban-server + kanban-wms (Lagekarte),
 #     PostgreSQL (Pflicht für das Modul "Kontakte"!)
-#   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) +
-#              Einzugsgebiete (INSPIRE) -> Geo-Abfragen + Lagekarte-Layer
+#   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) -> Geo-Abfragen
+#   Einzugsgebiete (INSPIRE, Standard: immer, auch OHNE KI/Geo): PostGIS + Gewässer/
+#              Einzugsgebiete -> Lagekarte-Layer + Gewässersuche. Abwählen: --ohne-hydro,
+#              nachrüsten/neu laden: --nur-hydro
 #   --mit-ki:  NVIDIA-Treiber, Ollama, Modelle, RAG-Index, KI-Chatbot
 #   --ohne-ki: setzt EINFO_AI_ENABLED=0 -> keine KI-Prozesse, KI-Funktionen ausgeblendet
 #   --mit-whisper (optional, unabhängig von der KI): whisper.cpp für die Spracheingabe (Diktat im
@@ -67,6 +69,7 @@ WITH_WHISPER=""                 # "1" | "0" | "" (fragen) – Spracheingabe (whi
 WHISPER_MODEL="small"
 WHISPER_ALL_MODELS=true         # Standard: alle mehrsprachigen Whisper-Modelle laden (~11 GB), im Adminpanel wählbar
 ONLY_WHISPER=false              # --nur-whisper: nur Whisper nachrüsten
+ONLY_HYDRO=false                # --nur-hydro: nur Einzugsgebiete nachrüsten / neu laden
 ASSUME_YES=false
 DB_NAME="einfo_osm"
 DB_USER="einfo"
@@ -83,8 +86,9 @@ usage() {
   cat <<EOF
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
-  --mit-geo | --ohne-geo   PostGIS + OSM + Einzugsgebiete (Standard: wie KI-Auswahl)
-  --ohne-hydro             Einzugsgebiete nicht laden
+  --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
+  --ohne-hydro             Einzugsgebiete nicht laden (Standard: laden, auch ohne KI/Geo)
+  --nur-hydro              Einzugsgebiete nachrüsten bzw. neu laden (bestehende Installation)
   --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, Kärnten wird ausgeschnitten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
@@ -126,6 +130,7 @@ while [[ $# -gt 0 ]]; do
     --ohne-whisper) WITH_WHISPER=0; shift ;;
     --whisper-model) WHISPER_MODEL="$2"; WHISPER_ALL_MODELS=false; shift 2 ;;
     --nur-whisper) ONLY_WHISPER=true; WITH_WHISPER=1; shift ;;
+    --nur-hydro)   ONLY_HYDRO=true; WITH_HYDRO=1; shift ;;
     -y|--yes)      ASSUME_YES=true; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             die "Unbekannte Option: $1 (siehe --help)" ;;
@@ -133,6 +138,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+# --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
+if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi
 if [[ -n "$TOKEN_FILE" ]]; then
   [[ -r "$TOKEN_FILE" ]] || die "Token-Datei nicht lesbar: $TOKEN_FILE"
   # erste Zeile, ohne Leerzeichen/CR (z. B. aus Windows-Editor kopiert)
@@ -488,6 +495,8 @@ setup_geo() {
       GEO_STATUS="FEHLER – OSM-Daten nicht verfügbar (Download/Ausschnitt, Log oben prüfen; Kernsystem läuft trotzdem)"
       warn "OSM-Daten konnten nicht geladen werden – Geo-Import übersprungen. Später: --pbf PFAD"
       chown -R "$APP_USER:$APP_USER" "$pipe"
+      # Einzugsgebiete hängen nicht von OSM ab -> trotzdem laden
+      [[ "$WITH_HYDRO" == 1 ]] && setup_hydro
       return 0
     fi
   fi
@@ -499,17 +508,52 @@ setup_geo() {
     GEO_STATUS="FEHLER – Pipeline abgebrochen (Log oben prüfen, Kernsystem läuft trotzdem)"
     warn "PostGIS-Pipeline mit Fehler beendet."
   fi
-  # Tatsächlichen Stand prüfen statt nur den Exit-Code zu melden
-  if [[ "$WITH_HYDRO" == 1 ]]; then
-    if PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
-         "SELECT count(*) > 0 FROM einfo.hydro_basins" 2>/dev/null | grep -q t; then
-      HYDRO_STATUS="geladen"
-    else
-      HYDRO_STATUS="FEHLT – Lagekarte-Layer/KI-Einzugsgebiete nicht verfügbar"
-      warn "Einzugsgebiete nicht geladen (Download/Spaltennamen prüfen, siehe docs/INSTALLATION.md)."
-    fi
+  [[ "$WITH_HYDRO" == 1 ]] && check_hydro_status
+  chown -R "$APP_USER:$APP_USER" "$pipe"
+}
+
+# ------------------------------- 5b. Einzugsgebiete ohne OSM-Import (INSPIRE) --
+# Läuft, wenn Geo abgewählt ist (sonst erledigt run_all.sh das mit WITH_HYDRO=1).
+# Braucht nur PostGIS + gdal-bin, keine KI, kein OSM. Download ca. 100 MB, 2–5 min.
+# Skripte laufen als $APP_USER, damit tmp/hydro nicht root gehört (sonst scheitert
+# ein späterer Neuimport an "Permission denied").
+setup_hydro() {
+  local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
+  local log="/tmp/einfo_hydro.log"
+  info "Einzugsgebiete (INSPIRE) laden ..."
+  apt-get install -y -q postgis postgresql-postgis >/dev/null \
+    || { HYDRO_STATUS="FEHLER – PostGIS-Paket nicht installierbar"; warn "$HYDRO_STATUS"; return 0; }
+  # Erweiterung postgis + Schema einfo (idempotent; nutzt sudo -u postgres)
+  if ! (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
+        bash ./02_init_db.sh) >"$log" 2>&1; then
+    HYDRO_STATUS="FEHLER – Datenbank nicht vorbereitet (Log: $log)"; warn "$HYDRO_STATUS"; return 0
   fi
   chown -R "$APP_USER:$APP_USER" "$pipe"
+  if runuser -u "$APP_USER" -- env EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
+       bash -c 'cd "$1" && bash ./09_load_hydro_static.sh \
+         && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+              -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" -f 10_build_hydro_catchments.sql \
+         && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+              -f 11_check_hydro.sql' _ "$pipe" >>"$log" 2>&1; then
+    :
+  else
+    warn "Einzugsgebiete: Import mit Fehler beendet (Log: $log)"
+  fi
+  check_hydro_status
+}
+
+# Tatsächlichen Stand prüfen statt nur den Exit-Code zu melden
+check_hydro_status() {
+  if PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
+       "SELECT count(*) > 0 FROM einfo.hydro_basins" 2>/dev/null | grep -q t; then
+    local n
+    n="$(PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
+       "SELECT count(*) FROM einfo.hydro_waters" 2>/dev/null || echo "?")"
+    HYDRO_STATUS="geladen ($n Gewässer)"
+  else
+    HYDRO_STATUS="FEHLT – Lagekarte-Layer/KI-Einzugsgebiete nicht verfügbar (nachholen: --nur-hydro)"
+    warn "Einzugsgebiete nicht geladen (Download/Spaltennamen prüfen, siehe docs/INSTALLATION.md)."
+  fi
 }
 
 # ------------------------------------------------------------- 6. KI --
@@ -794,6 +838,21 @@ if $ONLY_MODELS; then
   ok "KI-Modelle auf Profil $KI_PROFIL umgestellt. Chatbot im Admin-Panel neu starten."
   exit 0
 fi
+if $ONLY_HYDRO; then
+  [[ -d "$APP_DIR/.git" ]] || die "--nur-hydro braucht eine bestehende Installation in $APP_DIR"
+  apt-get install -y -q gdal-bin unzip jq curl postgresql-client >/dev/null
+  if [[ -s "$APP_HOME/.einfo_db_pass" ]]; then
+    setup_postgres                       # idempotent, liest das vorhandene Passwort
+  elif [[ -n "${EINFO_DB_PASS:-}" ]]; then
+    DB_PASS="$EINFO_DB_PASS"             # ältere Installation ohne Passwortdatei
+  else
+    die "Kein DB-Passwort: $APP_HOME/.einfo_db_pass fehlt – Aufruf mit EINFO_DB_PASS=... sudo -E bash $0 --nur-hydro"
+  fi
+  setup_hydro
+  systemctl restart kanban-server || true
+  ok "Einzugsgebiete: $HYDRO_STATUS"
+  exit 0
+fi
 if $ONLY_WHISPER; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-whisper braucht eine bestehende Installation in $APP_DIR"
   setup_whisper
@@ -807,6 +866,7 @@ setup_app
 setup_env
 setup_postgres
 [[ "$WITH_GEO" == 1 ]] && setup_geo
+[[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
