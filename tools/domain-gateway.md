@@ -82,6 +82,8 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
 6. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
    - In diesen Dateien wird nur die Zeile `listen 443 ssl` ersetzt. Sie bleibt als Kommentar `# domain-gateway-orig …` erhalten, darunter steht `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP). Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
    - Ein späteres `init` mit anderem `GW_LOCAL_PORT` stellt die übernommenen vHosts automatisch auf den neuen Port um.
+   - Übernommen werden nur server-Blöcke mit **exakten** `server_name`, auch wenn sie über mehrere Zeilen gehen. Hat ein HTTPS-Block nur Wildcards (`*.example.at`), Regex (`~…`), `_` oder gar keinen Namen, bricht `init` **vor** jeder Änderung ab und nennt Datei und Zeile.
+   - War eine Domain schon anders eingetragen (z. B. als `remote`), wird der Eintrag durch den übernommenen vHost ersetzt.
    - vHosts, die nur auf IPv6 (`listen [::]:443 ssl`) lauschen, werden genauso übernommen. Je server-Block gibt es genau eine interne listen-Zeile.
    - Bricht `init` nach der Übernahme ab, z. B. bei der Zertifikatsverlängerung oder bei `generate`, werden die vHosts und die Domain-Liste automatisch wiederhergestellt. `gateway.env` wird erst geschrieben, wenn `init` vollständig durchgelaufen ist.
    - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
@@ -341,7 +343,7 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 |---|---|
 | `LE_EMAIL=…` | E-Mail für Let's Encrypt (Ablaufwarnungen). Mit `sudo LE_EMAIL=… ./domain-gateway.sh …` übergeben. |
 | `GW_LOCAL_PORT=…` | interner HTTPS-Port der lokalen Domains (Standard `10443`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. |
-| `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. |
+| `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Nur bei `init` wirksam, danach gespeichert in `gateway.env`. Muss sich von `GW_LOCAL_PORT` unterscheiden. |
 | `GW_NO_VERIFY=1` | nach `add-…`/`remove` keine Überprüfung ausführen (für Installer). |
 | `GW_HTTP2=off` | HTTP/2 für lokale Domains immer abschalten. Standard: HTTP/2 nur bei nginx ≥ 1.30.7 (1.30.x) bzw. ≥ 1.31.9 wegen CVE-2026-123007, sonst aus. |
 
@@ -354,6 +356,7 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 | `nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt` | Die Fehlermeldung darüber lesen. Das Gateway läuft mit der alten Konfiguration weiter. |
 | `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
 | `Abgebrochen. Ohne Rückfrage: … init --adopt` | Vorhandene vHosts belegen Port 443 und die Rückfrage wurde verneint (oder es gab kein Terminal). Mit `init --adopt` werden sie übernommen. |
+| `lassen sich nicht exakt per Domainname weiterleiten` | Der genannte HTTPS-Block hat keinen exakten `server_name`. Exakte Namen eintragen (Wildcards einzeln auflisten) und `init` erneut ausführen. |
 | `Übernahme nicht möglich` | Eine Datei enthält `listen 443` ohne `ssl` oder ist danach ungültig. Die Dateien wurden wiederhergestellt; die genannte Datei von Hand prüfen. |
 | `kein vHost für <domain> auf 127.0.0.1:…` (bei `vhost`) | Die Anwendung läuft noch nicht im Gateway-Modus. Bei DJI: `sudo bash install.sh --fullsetup --gateway=on`. |
 | `Interner Port … ist bereits belegt` | Andere interne Ports wählen: `sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 ./domain-gateway.sh init` |
@@ -373,7 +376,7 @@ sudo ./domain-gateway.sh uninstall
 `uninstall` macht Folgendes:
 
 - Alle übernommenen vHosts lauschen danach **wieder auf 443**, mit ihrer **ursprünglichen** `listen`-Zeile (inkl. Optionen wie `http2`, `default_server` oder fester IP), z. B. DJI eigenständig.
-- Vorher werden alle betroffenen Dateien gesichert (`…/domain-gateway/backup/uninstall-<Datum>/`). Ist die Konfiguration danach ungültig, werden **alle** Dateien wiederhergestellt.
+- Vorher werden alle betroffenen Dateien gesichert (`…/domain-gateway/backup/uninstall-<Datum>/`). Schlägt die Prüfung **oder das Neuladen** von nginx fehl, werden **alle** Dateien wiederhergestellt, und das Gateway bleibt aktiv.
 - Die erzeugte Gateway-Konfiguration und die eigenen Zeilen in der `nginx.conf` werden entfernt (Sicherung `nginx.conf.bak.<Datum>`).
 - `gateway.env` und die Domain-Liste werden umbenannt (`….removed.<Datum>`). Spätere DJI-`install.sh`-Läufe arbeiten damit wieder eigenständig.
 

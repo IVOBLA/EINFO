@@ -384,25 +384,44 @@ release_file() {
   rm -f "$t"
 }
 
-# server_name-Einträge aller server-Blöcke, deren listen-Zeile umgestellt wurde
-adopted_names() {
+# Analysiert alle server-Blöcke, die auf 443 ssl lauschen oder schon übernommen
+# sind. Ausgabe: "NAME <domain>" je exaktem Namen, "BAD <Zeile> <Grund>" für Blöcke,
+# die sich nicht exakt per SNI weiterleiten lassen (kein Name, Wildcard, Regex).
+# server_name darf über mehrere Zeilen gehen.
+vhost_scan() {
   awk '
-    function flush() { if (m) for (n in names) print n; delete names; m = 0 }
-    {
-      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) { flush(); insrv = 1 }
-      if (insrv && $0 ~ /^[[:space:]]*listen[^#]*# domain-gateway$/) m = 1
-      if (insrv && $1 == "server_name")
-        for (i = 2; i <= NF; i++) {
-          x = $i; sub(/;.*$/, "", x)
-          if (x != "" && x != "_" && x != "localhost" && x !~ /[*~]/) names[x] = 1
-          if ($i ~ /;/) break
-        }
-      line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line)
-      depth += o - c
-      if (insrv && depth == 0 && c > 0) { flush(); insrv = 0 }
+    function endblk() {
+      if (rel) {
+        if (bad != "") print "BAD " start " " bad
+        else if (cnt == 0) print "BAD " start " kein exakter server_name"
+        else for (n in names) print "NAME " n
+      }
+      delete names; cnt = 0; rel = 0; bad = ""; insn = 0
     }
-    END { flush() }' "$1" | sort -u
+    function addname(x) {
+      sub(/;.*$/, "", x)
+      if (x == "" || x == "_" || x == "localhost") return
+      if (x ~ /[*~]/ || x ~ /^\./) { bad = "Wildcard/Regex-Name " x; return }
+      if (!(x in names)) { names[x] = 1; cnt++ }
+    }
+    {
+      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) { endblk(); insrv = 1; start = NR }
+      if (insrv && $0 ~ /^[[:space:]]*listen[^#]*# (dji|domain)-gateway$/) rel = 1
+      if (insrv && $0 ~ /^[[:space:]]*listen[[:space:]]+(\[::\]:|[0-9.]+:)?443[^0-9;][^;]*ssl/) rel = 1
+      if (insrv && (insn || $1 == "server_name")) {
+        for (i = (insn ? 1 : 2); i <= NF; i++) {
+          if ($i ~ /^#/) break
+          addname($i)
+          if ($i ~ /;/) { insn = 0; break }
+          insn = 1
+        }
+      }
+      line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line); depth += o - c
+      if (insrv && depth == 0 && c > 0) { endblk(); insrv = 0 }
+    }
+    END { endblk() }' "$1"
 }
+adopted_names() { vhost_scan "$1" | awk '$1 == "NAME" { print $2 }' | sort -u; }
 
 ADOPT_BAK=""
 ADOPT_FILES=()
@@ -412,17 +431,29 @@ adopt_vhosts() {
   local f real names n
   : "${ADOPT_BAK:=$GW_DIR/backup/adopt-$(date +%Y%m%d-%H%M%S)}"
   mkdir -p "$ADOPT_BAK"
+  # Vorab prüfen – erst wenn alle Dateien sauber weiterleitbar sind, wird etwas geändert
+  local bad=""
   for f in "$@"; do
     real=$(readlink -f "$f")
     [[ $real == "$NGX_CONF" ]] && die "$NGX_CONF selbst enthält 'listen 443' – bitte von Hand in eine eigene vHost-Datei auslagern."
+    bad+=$(vhost_scan "$real" | awk -v f="$real" '$1 == "BAD" { $1 = ""; print "   " f ": Zeile" $0 }')
+  done
+  [[ -z $bad ]] || die "Diese HTTPS-server-Blöcke lassen sich nicht exakt per Domainname weiterleiten
+(Gateway braucht exakte server_name; Wildcards, Regex oder fehlende Namen gehen nicht):
+$bad
+Bitte dort exakte Namen eintragen oder den Block selbst verlagern – es wurde nichts geändert."
+
+  for f in "$@"; do
+    real=$(readlink -f "$f")
     cp -p "$real" "$ADOPT_BAK/$(bakname "$real")"
     adopt_file "$real"
     ADOPT_FILES+=("$real")
     names=$(adopted_names "$real")
     for n in $names; do
-      if reg_has "$n"; then
-        info "$n ist bereits eingetragen – unverändert."
+      if reg_has "$n" && awk -F'|' -v d="$n" '$1==d && $2=="vhost"{f=1} END{exit !f}' "$REG"; then
+        info "$n ist bereits als vhost eingetragen – unverändert."
       else
+        if reg_has "$n"; then info "$n war anders eingetragen – wird durch den übernommenen vHost ersetzt."; reg_del "$n"; fi
         echo "$n|vhost|127.0.0.1:$LOCAL_TLS_PORT|-" >> "$REG"
         info "übernommen: $n ($(basename "$real")) → 127.0.0.1:$LOCAL_TLS_PORT"
       fi
@@ -817,6 +848,7 @@ cmd_init() {
   mkdir -p "$REG_DIR"
   [[ -f $REG ]] || echo "# domain|typ|ziel|zusatz  (verwaltet von $NAME.sh)" > "$REG"
   valid_port "$LOCAL_TLS_PORT"; valid_port "$RELAY_PORT"
+  [[ $LOCAL_TLS_PORT != "$RELAY_PORT" ]] || die "GW_LOCAL_PORT und GW_RELAY_PORT müssen verschieden sein (beide $LOCAL_TLS_PORT)."
   REG_BAK=$(mktemp); cp -p "$REG" "$REG_BAK"
   trap init_rollback EXIT
   setup_nginx_includes
@@ -960,17 +992,18 @@ cmd_uninstall() {
     { print }' "$NGX_CONF" > "$t"
   cat "$t" > "$NGX_CONF"; rm -f "$t"
 
-  if nginx -t 2>/dev/null; then
-    nginx_reload
+  if nginx -t 2>/dev/null && nginx_reload; then
+    :
   else
     nginx -t 2>&1 | tail -n 5 >&2 || true
-    # alles zurück: nginx.conf, erzeugte Dateien, vHosts
+    # alles zurück: nginx.conf, erzeugte Dateien, vHosts (auch wenn nur der Reload scheiterte)
     cp -p "$bak/nginx.conf" "$NGX_CONF"
     for f in "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"; do
       [[ -f $bak/$(basename "$f") ]] && cp -p "$bak/$(basename "$f")" "$f"
     done
     for f in "${changed[@]}"; do cp -p "$bak/$(printf '%s' "$f" | tr '/' '%')" "$f"; done
-    die "nginx-Konfiguration nach dem Entfernen ungültig – alle Dateien wiederhergestellt (Sicherung: $bak)."
+    nginx -t >/dev/null 2>&1 && { nginx_reload >/dev/null 2>&1 || true; }
+    die "Entfernen fehlgeschlagen (Prüfung oder Neuladen von nginx) – alle Dateien wiederhergestellt, Gateway bleibt aktiv (Sicherung: $bak)."
   fi
   mv -f "$GW_ENV" "$GW_ENV.removed.$stamp" 2>/dev/null || true
   mv -f "$REG" "$REG.removed.$stamp" 2>/dev/null || true
