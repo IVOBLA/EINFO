@@ -508,7 +508,10 @@ setup_geo() {
     GEO_STATUS="FEHLER – Pipeline abgebrochen (Log oben prüfen, Kernsystem läuft trotzdem)"
     warn "PostGIS-Pipeline mit Fehler beendet."
   fi
-  [[ "$WITH_HYDRO" == 1 ]] && check_hydro_status
+  if [[ "$WITH_HYDRO" == 1 ]]; then
+    check_hydro_status
+    [[ "$HYDRO_STATUS" == geladen* ]] && record_hydro_build_hash
+  fi
   chown -R "$APP_USER:$APP_USER" "$pipe"
 }
 
@@ -535,17 +538,24 @@ setup_hydro() {
               --single-transaction -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" -f 10_build_hydro_catchments.sql \
          && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
               -f 11_check_hydro.sql' _ "$pipe" >>"$log" 2>&1; then
-    # Angewendeten Stand merken, damit deploy.sh nicht gleich erneut aufbaut
-    local sha
-    sha="$(sha256sum "$pipe/10_build_hydro_catchments.sql" | cut -d' ' -f1)"
-    PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -q -v ON_ERROR_STOP=1 -c "
-      CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
-      INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
-      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >>"$log" 2>&1 || true
+    record_hydro_build_hash
   else
     warn "Einzugsgebiete: Import mit Fehler beendet (Log: $log)"
   fi
   check_hydro_status
+}
+
+# Angewendeten Stand der Pipeline merken (sha256 von 10_build…sql in einfo.hydro_meta),
+# damit deploy.sh nach der Installation nicht gleich erneut aufbaut. Für BEIDE Wege
+# (setup_hydro und setup_geo/run_all.sh). Fehler sind unkritisch: dann baut der
+# nächste Deploy einmal neu auf.
+record_hydro_build_hash() {
+  local sha
+  sha="$(sha256sum "$APP_DIR/feldkirchen-adressen/postgis_pipeline/10_build_hydro_catchments.sql" | cut -d' ' -f1)" || return 0
+  PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -q -v ON_ERROR_STOP=1 -c "
+    CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
+    INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >/dev/null 2>&1 || true
 }
 
 # Tatsächlichen Stand prüfen statt nur den Exit-Code zu melden

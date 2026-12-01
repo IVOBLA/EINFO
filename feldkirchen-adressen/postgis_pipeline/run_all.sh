@@ -126,6 +126,7 @@ if [ "${WITH_HYDRO:-0}" = "1" ]; then
   bash "${SCRIPT_DIR}/09_load_hydro_static.sh"
   psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
     -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
+    --single-transaction -v ON_ERROR_STOP=1 \
     -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
     -f "${SCRIPT_DIR}/10_build_hydro_catchments.sql"
   psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
