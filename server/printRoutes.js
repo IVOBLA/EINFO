@@ -497,7 +497,7 @@ async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_D
   await fs.mkdir(outputDir, { recursive: true });
 
   const browser = await puppeteer.launch({
-    headless: "new",
+    headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
     args: ["--no-sandbox", "--font-render-hinting=none"],
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
   });

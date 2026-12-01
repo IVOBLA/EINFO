@@ -3702,7 +3702,7 @@ async function renderAutoPrintPdf(entries, { since, until, scope }){
   const fileName = `auto-protokolle-${timestamp}.pdf`;
   const filePath = path.join(AUTO_PRINT_OUTPUT_DIR, fileName);
   const browser = await puppeteer.launch({
-    headless: "new",
+    headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
     args: ["--no-sandbox", "--font-render-hinting=none"],
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
   });
