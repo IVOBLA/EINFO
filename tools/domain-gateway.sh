@@ -2,7 +2,7 @@
 # =============================================================================
 # domain-gateway.sh – SNI-Weiche + HTTPS-Domainverwaltung mit nginx/Let's Encrypt
 #
-#   sudo ./domain-gateway.sh init                                  Ersteinrichtung
+#   sudo ./domain-gateway.sh init [--adopt]                        Ersteinrichtung
 #   sudo ./domain-gateway.sh add-remote <domain> <ip[:port]> [http-ip[:port]]
 #   sudo ./domain-gateway.sh add-local  <domain> <app-port> [max-upload]
 #   sudo ./domain-gateway.sh add-vhost  <domain>
@@ -11,11 +11,16 @@
 #   sudo ./domain-gateway.sh paths
 #   sudo ./domain-gateway.sh verify     [--full]
 #   sudo ./domain-gateway.sh regenerate
+#   sudo ./domain-gateway.sh uninstall                             Gateway entfernen
 #
 #   remote = Zielserver hat eigenes Zertifikat, das Gateway leitet nur weiter
 #   local  = Dienst läuft auf diesem Rechner, Zertifikat wird hier geholt
 #   vhost  = eigener nginx-vHost auf diesem Rechner (z. B. DJI install.sh), der
 #            selbst auf 127.0.0.1:<GW_LOCAL_PORT> ssl proxy_protocol lauscht
+#
+#   Nachträgliche Installation: Belegen vorhandene vHosts bereits Port 443, stellt
+#   "init" sie (nach Rückfrage bzw. mit --adopt) auf den internen Port um und
+#   trägt ihre Domains als "vhost" ein. "uninstall" stellt sie wieder auf 443.
 #
 #   Optional: LE_EMAIL=mail@domain.at sudo -E ./domain-gateway.sh ...
 #   Paketverwaltung: apt, dnf/yum, zypper, pacman, apk (Alpine: vorher apk add bash)
@@ -327,6 +332,84 @@ conflicting_443() {
     grep -qE '^[[:space:]]*listen[[:space:]]+([0-9.]+:|\[::\]:)?443([^0-9]|$)' "$f" && echo "$f"
   done < <(nginx_files)
   return 0
+}
+
+# ----------------------------------------------------------------------------
+# Vorhandene vHosts übernehmen (nachträgliche Installation) / zurückgeben
+# Gleiche Markierung wie DJI install.sh: "… # domain-gateway" bzw. "# domain-gateway-v6 …"
+# ----------------------------------------------------------------------------
+adopt_file() {
+  local f=$1 t; t=$(mktemp)
+  awk -v port="$LOCAL_TLS_PORT" '
+    function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
+    function gwl(s) { return ind(s) "listen 127.0.0.1:" port " ssl proxy_protocol; set_real_ip_from 127.0.0.1; real_ip_header proxy_protocol; # domain-gateway" }
+    /^[[:space:]]*listen[^#]*# domain-gateway$/ { print gwl($0); next }
+    /^[[:space:]]*listen[[:space:]]+\[::\]:443[^0-9;][^;]*ssl/ { print ind($0) "# domain-gateway-v6 " substr($0, length(ind($0)) + 1); next }
+    /^[[:space:]]*listen[[:space:]]+([0-9.]+:)?443[^0-9;][^;]*ssl/ { print gwl($0); next }
+    { print }' "$f" > "$t"
+  cat "$t" > "$f"; rm -f "$t"
+}
+
+release_file() {
+  local f=$1 t; t=$(mktemp)
+  awk '
+    function ind(s) { match(s, /^[[:space:]]*/); return substr(s, 1, RLENGTH) }
+    /^[[:space:]]*listen[^#]*# domain-gateway$/ { print ind($0) "listen 443 ssl;"; next }
+    /^[[:space:]]*# domain-gateway-v6 / { x = $0; sub(/# domain-gateway-v6 /, "", x); print x; next }
+    { print }' "$f" > "$t"
+  cmp -s "$f" "$t" || cat "$t" > "$f"
+  rm -f "$t"
+}
+
+# server_name-Einträge aller server-Blöcke, deren listen-Zeile umgestellt wurde
+adopted_names() {
+  awk '
+    function flush() { if (m) for (n in names) print n; delete names; m = 0 }
+    {
+      if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) { flush(); insrv = 1 }
+      if (insrv && $0 ~ /^[[:space:]]*listen[^#]*# domain-gateway$/) m = 1
+      if (insrv && $1 == "server_name")
+        for (i = 2; i <= NF; i++) {
+          x = $i; sub(/;.*$/, "", x)
+          if (x != "" && x != "_" && x != "localhost" && x !~ /[*~]/) names[x] = 1
+          if ($i ~ /;/) break
+        }
+      line = $0; o = gsub(/\{/, "", line); line = $0; c = gsub(/\}/, "", line)
+      depth += o - c
+      if (insrv && depth == 0 && c > 0) { flush(); insrv = 0 }
+    }
+    END { flush() }' "$1" | sort -u
+}
+
+adopt_vhosts() {
+  local f real names n bakdir=$GW_DIR/backup stamp
+  stamp=$(date +%Y%m%d-%H%M%S)
+  mkdir -p "$bakdir"
+  local -a done_files=()
+  for f in "$@"; do
+    real=$(readlink -f "$f")
+    [[ $real == "$NGX_CONF" ]] && die "$NGX_CONF selbst enthält 'listen 443' – bitte von Hand in eine eigene vHost-Datei auslagern."
+    cp -p "$real" "$bakdir/$(basename "$real").$stamp"
+    adopt_file "$real"
+    done_files+=("$real")
+    names=$(adopted_names "$real")
+    for n in $names; do
+      if reg_has "$n"; then
+        info "$n ist bereits eingetragen – unverändert."
+      else
+        echo "$n|vhost|127.0.0.1:$LOCAL_TLS_PORT|-" >> "$REG"
+        info "übernommen: $n ($(basename "$real")) → 127.0.0.1:$LOCAL_TLS_PORT"
+      fi
+    done
+  done
+  # Übrig gebliebene 443-Zeilen (ohne ssl) oder ungültige Konfiguration → zurückrollen
+  local rest; rest=$(conflicting_443 | tr '\n' ' ')
+  if [[ -n $rest ]] || ! nginx -t >/dev/null 2>&1; then
+    for f in "${done_files[@]}"; do cp -p "$bakdir/$(basename "$f").$stamp" "$f"; done
+    nginx -t 2>&1 | tail -n 5 >&2 || true
+    die "Übernahme nicht möglich (verbleibende 443-Konfiguration: ${rest:-–}). Dateien wiederhergestellt."
+  fi
+  info "Sicherungen der übernommenen vHosts: $bakdir"
 }
 
 # Interne Ports dürfen nur von nginx (diesem Gateway) belegt sein
@@ -700,11 +783,23 @@ cmd_init() {
   setup_nginx_includes
   ensure_stream_module
   disable_default_sites
-  local c; c=$(conflicting_443 | tr '\n' ' ')
-  [[ -z $c ]] || die "Diese Konfiguration belegt bereits Port 443: $c
-Den Dienst auf den Gateway-Modus umstellen (lauscht dann auf 127.0.0.1:$LOCAL_TLS_PORT),
-z. B. DJI: sudo bash install.sh --fullsetup --gateway=on – danach init erneut ausführen."
   check_internal_ports
+
+  # Nachträgliche Installation: vorhandene HTTPS-vHosts hinter das Gateway stellen
+  local -a c443=()
+  mapfile -t c443 < <(conflicting_443)
+  if (( ${#c443[@]} > 0 )); then
+    echo "Diese nginx-Konfiguration belegt bereits Port 443:"
+    printf '   %s\n' "${c443[@]}"
+    echo "Sie wird auf 127.0.0.1:$LOCAL_TLS_PORT umgestellt; ihre Domains werden über das Gateway erreichbar"
+    echo "(Zertifikate, Port-80-Blöcke und alle übrigen Einstellungen bleiben unverändert)."
+    if [[ $ADOPT != 1 && -t 0 ]]; then
+      local a; read -r -p "Jetzt umstellen? [J/n] " a
+      [[ -z $a || $a =~ ^[JjYy] ]] && ADOPT=1
+    fi
+    [[ $ADOPT == 1 ]] || die "Abgebrochen. Ohne Rückfrage: sudo $0 init --adopt"
+    adopt_vhosts "${c443[@]}"
+  fi
   setup_firewall
   setup_renewal
   generate
@@ -780,6 +875,38 @@ cmd_remove() {
   maybe_verify
 }
 
+# Gateway entfernen: übernommene vHosts wieder auf 443, eigene Konfiguration raus
+cmd_uninstall() {
+  local f t stamp; stamp=$(date +%Y%m%d-%H%M%S)
+  cp -a "$NGX_CONF" "$NGX_CONF.bak.$stamp"
+  while IFS= read -r f; do
+    [[ -n $f && -f $f ]] || continue
+    f=$(readlink -f "$f")
+    [[ $f == "$GW_DIR"/* ]] && continue
+    grep -qE '^[[:space:]]*(listen[^#]*# domain-gateway$|# domain-gateway-v6 )' "$f" || continue
+    release_file "$f"; info "zurück auf 443: $f"
+  done < <(nginx_files)
+  rm -f "$SNI_CONF" "$P80_CONF" "$LOCAL_CONF"
+  # nur eigene Zeilen aus nginx.conf entfernen (ein ggf. leerer stream{}-Block bleibt gültig)
+  t=$(mktemp)
+  awk -v m="$MARK" -v h="$HTTP_DIR/" -v s="$STREAM_DIR/" '
+    $0 == m { next }
+    index($0, "include") && (index($0, h) || index($0, s)) { next }
+    { print }' "$NGX_CONF" > "$t"
+  cat "$t" > "$NGX_CONF"; rm -f "$t"
+  if nginx -t 2>/dev/null; then
+    nginx_reload
+  else
+    cp -a "$NGX_CONF.bak.$stamp" "$NGX_CONF"
+    nginx -t 2>&1 | tail -n 5 >&2 || true
+    die "nginx-Konfiguration nach dem Entfernen ungültig – nginx.conf wiederhergestellt."
+  fi
+  mv -f "$GW_ENV" "$GW_ENV.removed.$stamp" 2>/dev/null || true
+  mv -f "$REG" "$REG.removed.$stamp" 2>/dev/null || true
+  info "Gateway entfernt. Deaktivierte Standardseiten liegen weiterhin in $DISABLED_DIR."
+  info "Portfreigaben 80/443 am Router auf den gewünschten Server umstellen."
+}
+
 cmd_list() {
   printf '%-35s %-7s %-22s %s\n' DOMAIN TYP ZIEL ZUSATZ
   local d t a b
@@ -788,11 +915,13 @@ cmd_list() {
   done < <(reg_entries)
 }
 
-usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # ----------------------------------------------------------------------------
 need_root
+ADOPT=${GW_ADOPT:-0}
 cmd=${1:-}; shift || true
+[[ ${1:-} == --adopt ]] && { ADOPT=1; shift; }
 case $cmd in
   init)        cmd_init ;;
   add-remote)  need_init; detect_paths; cmd_add_remote "$@" ;;
@@ -803,5 +932,6 @@ case $cmd in
   paths)       detect_paths; cmd_paths ;;
   verify)      need_init; detect_paths; cmd_verify "${1:-}" ;;
   regenerate)  need_init; detect_paths; generate; cmd_verify ;;
+  uninstall)   need_init; detect_paths; cmd_uninstall ;;
   *)           usage ;;
 esac

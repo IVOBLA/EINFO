@@ -77,12 +77,20 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh init
    - Die internen Ports und den Pfad des Scripts speichert `init` in `/etc/domain-gateway/gateway.env`. Alle weiteren Befehle und andere Installer (DJI `install.sh`) lesen sie von dort.
 4. **Stream-Modul prüfen.** Fehlt es, wird es installiert bzw. per `load_module` geladen.
 5. **Standardseiten deaktivieren,** die Port 80 als `default_server` belegen, z. B. die `default`-Seite unter Debian. Sie werden nach `…/domain-gateway/disabled/` verschoben bzw. der Link wird entfernt.
-6. **Port 443 prüfen.** Belegt bereits eine andere Konfiguration Port 443, bricht `init` mit dem Dateinamen ab. Diesen Dienst stellst du dann auf den Gateway-Modus um (bei DJI: `install.sh --fullsetup --gateway=on`) und führst `init` erneut aus.
+6. **Vorhandene HTTPS-Dienste übernehmen** (nachträgliche Installation). Belegen vorhandene nginx-vHosts schon Port 443, z. B. eine eigenständig installierte DJI-Anlage, zeigt `init` die Dateien an und fragt nach. Mit `--adopt` geschieht das ohne Rückfrage.
+   - In diesen Dateien wird nur die Zeile `listen 443 ssl` auf `listen 127.0.0.1:10443 ssl proxy_protocol` (inkl. echter Client-IP) umgestellt. Zertifikate, Port-80-Blöcke und alle anderen Einstellungen bleiben unverändert.
+   - Alle `server_name` dieser vHosts werden automatisch als Typ `vhost` eingetragen.
+   - Sicherungen liegen unter `…/domain-gateway/backup/`. Ist das Ergebnis ungültig, stellt `init` die Dateien sofort wieder her.
 7. **Firewall und SELinux:** Ist ufw oder firewalld aktiv, werden 80 und 443 freigegeben. Ist SELinux aktiv, bekommt nginx die Erlaubnis zum Weiterleiten.
 8. **Zertifikatsverlängerung einrichten:** vorhandener certbot-Timer, sonst ein Cronjob, dazu ein Hook, der nginx nach jeder Verlängerung neu lädt.
 9. **Konfiguration erzeugen,** nginx starten und `verify` ausführen.
 
 `init` kann gefahrlos **mehrmals** ausgeführt werden. Schon erledigte Schritte werden übersprungen.
+
+```bash
+# ohne Rückfrage (z. B. per SSH-Script)
+sudo ./domain-gateway.sh init --adopt
+```
 
 ---
 
@@ -267,27 +275,26 @@ Router 1 (öffentliche IP)          LAN 192.168.1.0/24
 
 Dazu bekommt Router 2 einen lokalen DNS-Eintrag `einsatz.bfkdo-fe.at` → `192.168.2.10`. Damit erreichen die Stabsstellen den NUC auch ohne Internet.
 
-**Am Gateway (skyeye, mit DJI-Anlage):**
+**Am Gateway (skyeye, DJI läuft dort schon eigenständig – nachträgliche Installation):**
 
 ```bash
 cd /pfad/zum/DJI-Checkout
 
-# 1. Gateway einrichten
+# 1. Gateway einrichten: erkennt die DJI-vHosts auf 443 und stellt sie nach
+#    Rückfrage auf 127.0.0.1:10443 um (skyeye.bfkdo-fe.at + MinIO-Domain werden eingetragen)
 sudo LE_EMAIL=admin@bfkdo-fe.at ./tools/domain-gateway.sh init
-#    Läuft DJI schon eigenständig auf 443, bricht init hier mit Hinweis ab → Schritt 2, danach init erneut
 
-# 2. DJI im Gateway-Modus (stellt HTTPS auf 127.0.0.1:10443 um und trägt
-#    skyeye.bfkdo-fe.at + die MinIO-Domain automatisch beim Gateway ein)
-sudo bash install.sh --fullsetup --gateway=on
-sudo LE_EMAIL=admin@bfkdo-fe.at ./tools/domain-gateway.sh init   # nur falls Schritt 1 abgebrochen hat
-
-# 3. Die anderen Server
+# 2. Die anderen Server
 sudo ./tools/domain-gateway.sh add-remote testeinsatz.bfkdo-fe.at 192.168.1.20
 sudo ./tools/domain-gateway.sh add-remote einsatz.bfkdo-fe.at     192.168.1.30
 
-# 4. Prüfen
+# 3. Prüfen
 sudo ./tools/domain-gateway.sh verify --full
 ```
+
+DJI muss dafür **nicht** neu installiert werden. Spätere `install.sh`-Läufe (Update oder `--fullsetup`) erkennen das Gateway automatisch (`--gateway=auto`) und lassen die Umstellung bestehen.
+
+**Neuer Rechner, Gateway zuerst:** `init`, danach `sudo bash install.sh --fullsetup`. DJI richtet sich dann direkt im Gateway-Betrieb ein und trägt seine Domains selbst ein.
 
 **DJI ohne Gateway** (eigener Router, eigene öffentliche IP) funktioniert wie bisher: `sudo bash install.sh --fullsetup` erkennt, dass kein Gateway eingerichtet ist, und lauscht direkt auf 443. Mit `--gateway=off` lässt sich das auch bei vorhandenem Gateway erzwingen, und `--gateway=on` stellt wieder um. Beide Richtungen sind jederzeit möglich.
 
@@ -341,7 +348,8 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 |---|---|
 | `nginx -t fehlgeschlagen – vorherige Konfiguration wiederhergestellt` | Die Fehlermeldung darüber lesen. Das Gateway läuft mit der alten Konfiguration weiter. |
 | `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
-| `Diese Konfiguration belegt bereits Port 443` | Den Dienst auf den Gateway-Modus umstellen (DJI: `install.sh --fullsetup --gateway=on`) oder die genannte nginx-Datei deaktivieren, dann `init` erneut ausführen. |
+| `Abgebrochen. Ohne Rückfrage: … init --adopt` | Vorhandene vHosts belegen Port 443 und die Rückfrage wurde verneint (oder es gab kein Terminal). Mit `init --adopt` werden sie übernommen. |
+| `Übernahme nicht möglich` | Eine Datei enthält `listen 443` ohne `ssl` oder ist danach ungültig. Die Dateien wurden wiederhergestellt; die genannte Datei von Hand prüfen. |
 | `kein vHost für <domain> auf 127.0.0.1:…` (bei `vhost`) | Die Anwendung läuft noch nicht im Gateway-Modus. Bei DJI: `sudo bash install.sh --fullsetup --gateway=on`. |
 | `Interner Port … ist bereits belegt` | Andere interne Ports wählen: `sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 ./domain-gateway.sh init` |
 | `ohne ssl_preread gebaut` | nginx aus dem offiziellen nginx.org-Repository installieren. |
@@ -354,9 +362,13 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 ## 10. Rückbau
 
 ```bash
-# alle Domains entfernen
-sudo ./domain-gateway.sh list
-sudo ./domain-gateway.sh remove <domain>        # für jede Domain
+sudo ./domain-gateway.sh uninstall
 ```
 
-Danach in der `nginx.conf` die Zeilen mit dem Kommentar `# domain-gateway` und den `stream { }`-Block entfernen. Alternativ spielst du die Sicherung `nginx.conf.bak.<Datum>` zurück. Zum Schluss den Ordner `<nginx-Verzeichnis>/domain-gateway` löschen und nginx neu laden.
+`uninstall` macht Folgendes:
+
+- Alle übernommenen vHosts (Markierung `# domain-gateway`) lauschen danach **wieder auf 443**, z. B. DJI eigenständig.
+- Die erzeugte Gateway-Konfiguration und die eigenen Zeilen in der `nginx.conf` werden entfernt (Sicherung `nginx.conf.bak.<Datum>`).
+- `gateway.env` und die Domain-Liste werden umbenannt (`….removed.<Datum>`). Spätere DJI-`install.sh`-Läufe arbeiten damit wieder eigenständig.
+
+Danach die Portfreigaben 80/443 am Router auf den gewünschten Server stellen. Deaktivierte Standardseiten bleiben in `…/domain-gateway/disabled/`.
