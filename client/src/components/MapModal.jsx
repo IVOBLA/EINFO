@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
+import maplibregl from "../utils/maplibre.js"; // MapLibre 6 inkl. Worker-Pfad
 import "maplibre-gl/dist/maplibre-gl.css";
 import { setVehiclePosition, updateCard } from "../api";
 
