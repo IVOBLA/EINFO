@@ -6,6 +6,12 @@
 //   node docs/build_handbuch.mjs --no-pdf        -> nur DOCX
 //   node docs/build_handbuch.mjs --out DIR       -> Ausgabe in DIR
 //
+// Dasselbe Skript erzeugt auch die Benutzer-Hilfen (i-Button rechts unten) aus Markdown:
+//   node docs/build_handbuch.mjs --src docs/hilfe/Hilfe_Postfach.md --name ESAS_Hilfe_Postfach \
+//        --kind Benutzerhandbuch --audience "Bedienungsanleitung für Stabspersonal" \
+//        --out docs --pdf-out client/public --pdf-name Hilfe_Postfach
+//   (alle Hilfen auf einmal: node docs/build_hilfe.mjs)
+//
 // Benötigt das npm-Paket "docx" (nicht Teil der Laufzeit-Abhängigkeiten):
 //   npm install --no-save docx      (im Repo) oder   npm install -g docx
 
@@ -40,9 +46,20 @@ const {
 const args = process.argv.slice(2);
 const noPdf = args.includes("--no-pdf");
 const outIdx = args.indexOf("--out");
+const opt = (name, fallback) => {
+  const idx = args.indexOf(name);
+  return idx >= 0 && args[idx + 1] ? args[idx + 1] : fallback;
+};
 const OUT_DIR = outIdx >= 0 ? path.resolve(args[outIdx + 1]) : REPO;
-const SRC = path.join(REPO, "docs", "INSTALLATION.md");
-const BASENAME = "Installationshandbuch_ESAS";
+const SRC = path.resolve(REPO, opt("--src", path.join("docs", "INSTALLATION.md")));
+const SRC_REL = path.relative(REPO, SRC).split(path.sep).join("/");
+const BASENAME = opt("--name", "Installationshandbuch_ESAS");
+// Art des Dokuments (Titelseite, Kopfzeile) und Zielgruppe (Titelseite)
+const KIND = opt("--kind", "Installationshandbuch");
+const AUDIENCE = opt("--audience", "Anleitung für Systemadministratoren und IT-Verantwortliche (S6)");
+// PDF zusätzlich/anders ablegen (z. B. client/public für den i-Button) und benennen
+const PDF_DIR = path.resolve(REPO, opt("--pdf-out", OUT_DIR));
+const PDF_NAME = opt("--pdf-name", BASENAME);
 
 // ---------------------------------------------------------------- Design (ESAS)
 const FONT = "Arial";
@@ -262,20 +279,20 @@ const titlePage = [
   new Paragraph({ spacing: { before: 2400, after: 0 }, children: [new TextRun({ text: "ESAS / EINFO", font: FONT, size: 28, bold: true, color: ORANGE })] }),
   new Paragraph({
     spacing: { before: 120, after: 120 },
-    children: [new TextRun({ text: "Installationshandbuch", font: FONT, size: 64, bold: true, color: BLUE })],
+    children: [new TextRun({ text: KIND, font: FONT, size: 64, bold: true, color: BLUE })],
   }),
   new Paragraph({
     border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: ORANGE, space: 8 } },
     spacing: { after: 360 },
     children: [new TextRun({ text: docTitle.replace(/^ESAS\/EINFO\s*[–-]\s*/, ""), font: FONT, size: 28, color: BLUE })],
   }),
-  new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: "Anleitung für Systemadministratoren und IT-Verantwortliche (S6)", font: FONT, size: 22 })] }),
+  new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: AUDIENCE, font: FONT, size: 22 })] }),
   new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: `Version ${version} · Stand ${stand}`, font: FONT, size: 22, color: "555555" })] }),
   new Paragraph({ spacing: { before: 2400, after: 40 }, children: [new TextRun({ text: "BFKDO Feldkirchen", font: FONT, size: 24, bold: true, color: BLUE })] }),
   new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: "Feuerwehr Kärnten", font: FONT, size: 22, color: BLUE })] }),
   new Paragraph({
     spacing: { before: 600 },
-    children: [new TextRun({ text: "Erzeugt aus docs/INSTALLATION.md – Änderungen bitte dort vornehmen.", font: FONT, size: 16, italics: true, color: "777777" })],
+    children: [new TextRun({ text: `Erzeugt aus ${SRC_REL} – Änderungen bitte dort vornehmen.`, font: FONT, size: 16, italics: true, color: "777777" })],
   }),
   new Paragraph({ children: [new PageBreak()] }),
 ];
@@ -312,8 +329,8 @@ const levelsFor = (fmt, texts) => texts.map((t, lvl) => ({
 
 const doc = new Document({
   creator: "BFKDO Feldkirchen",
-  title: "ESAS Installationshandbuch",
-  description: "Erzeugt aus docs/INSTALLATION.md",
+  title: `ESAS ${KIND} – ${docTitle.replace(/^ESAS\/EINFO\s*[–-]\s*/, "")}`,
+  description: `Erzeugt aus ${SRC_REL}`,
   styles: {
     default: { document: { run: { font: FONT, size: 20 } } },
     paragraphStyles: [
@@ -339,7 +356,7 @@ const doc = new Document({
           children: [new Paragraph({
             alignment: AlignmentType.RIGHT,
             border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ORANGE, space: 4 } },
-            children: [new TextRun({ text: `ESAS – Installationshandbuch · Version ${version}`, font: FONT, size: 16, color: BLUE })],
+            children: [new TextRun({ text: `ESAS – ${KIND}${args.includes("--src") ? ` ${docTitle.replace(/^ESAS\/EINFO\s*[–-]\s*/, "")}` : ""} · Version ${version}`, font: FONT, size: 16, color: BLUE })],
           })],
         }),
         first: new Header({ children: [new Paragraph({ children: [] })] }),
@@ -369,8 +386,12 @@ console.log(`DOCX: ${docxPath}`);
 
 if (!noPdf) {
   try {
-    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", OUT_DIR, docxPath], { stdio: "ignore" });
-    console.log(`PDF:  ${path.join(OUT_DIR, `${BASENAME}.pdf`)}`);
+    fs.mkdirSync(PDF_DIR, { recursive: true });
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", PDF_DIR, docxPath], { stdio: "ignore" });
+    const produced = path.join(PDF_DIR, `${BASENAME}.pdf`);
+    const target = path.join(PDF_DIR, `${PDF_NAME}.pdf`);
+    if (produced !== target) fs.renameSync(produced, target);
+    console.log(`PDF:  ${target}`);
   } catch {
     console.warn("PDF nicht erzeugt: LibreOffice (soffice) fehlt. Installieren: sudo apt-get install -y libreoffice-writer");
   }

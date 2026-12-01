@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Erzeugt alle Benutzer-Hilfen aus docs/hilfe/*.md (Quelle) mit docs/build_handbuch.mjs:
+//   - DOCX nach docs/ESAS_<Name>.docx (zum Weiterbearbeiten/Archiv, wie die übrigen ESAS_Hilfe_*.docx)
+//   - PDF  nach client/public/<Name>.pdf (wird vom i-Button rechts unten geöffnet)
+//
+//   node docs/build_hilfe.mjs              -> alle Hilfen
+//   node docs/build_hilfe.mjs Postfach     -> nur Hilfen, deren Dateiname "Postfach" enthält
+//
+// Benötigt wie build_handbuch.mjs das npm-Paket "docx" und für das PDF LibreOffice (soffice).
+
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(__dirname, "..");
+const SRC_DIR = path.join(__dirname, "hilfe");
+const filter = process.argv[2] || "";
+
+const sources = fs.readdirSync(SRC_DIR)
+  .filter((f) => /^Hilfe_.+\.md$/.test(f) && f.includes(filter))
+  .sort();
+
+if (!sources.length) {
+  console.error(`Keine Hilfe-Quelle gefunden in ${SRC_DIR}${filter ? ` (Filter "${filter}")` : ""}`);
+  process.exit(1);
+}
+
+for (const file of sources) {
+  const name = file.replace(/\.md$/, "");               // z. B. Hilfe_Postfach
+  console.log(`\n== ${name}`);
+  execFileSync(process.execPath, [
+    path.join(__dirname, "build_handbuch.mjs"),
+    "--src", path.join("docs", "hilfe", file),
+    "--name", `ESAS_${name}`,
+    "--kind", "Benutzerhandbuch",
+    "--audience", "Bedienungsanleitung für Stabspersonal",
+    "--out", path.join(REPO, "docs"),
+    "--pdf-out", path.join("client", "public"),
+    "--pdf-name", name,
+  ], { cwd: REPO, stdio: "inherit" });
+}

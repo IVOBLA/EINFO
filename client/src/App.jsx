@@ -2152,7 +2152,11 @@ if (route.startsWith("/protokoll/neu")) {
 if (route.startsWith("/postfach")) {
   return (
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
-      <CornerHelpLogout navButtons={getNavButtons("postfach")} />
+      <CornerHelpLogout
+        helpHref="/Hilfe_Postfach.pdf"
+        helpTitle="Hilfe – Postfach (E-Mail)"
+        navButtons={getNavButtons("postfach")}
+      />
       <div className="flex-1 min-h-0 overflow-hidden">
         <MailboxPage />
       </div>
@@ -2164,7 +2168,11 @@ if (route.startsWith("/postfach")) {
 if (route.startsWith("/dateien")) {
   return (
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
-      <CornerHelpLogout navButtons={getNavButtons("dateien")} />
+      <CornerHelpLogout
+        helpHref="/Hilfe_Dateiablage.pdf"
+        helpTitle="Hilfe – Dateiablage"
+        navButtons={getNavButtons("dateien")}
+      />
       <div className="flex-1 min-h-0 overflow-hidden">
         <FilesPage />
       </div>
@@ -2263,6 +2271,7 @@ if (route.startsWith("/protokoll")) {
 >
       <CornerHelpLogout
         helpHref="/Hilfe.pdf"
+        helpTitle="Hilfe – Einsatzstellen-Übersicht"
         onAdd={canEdit ? () => setShowAddModal(true) : undefined}
         addTitle="Einsatz anlegen"
         navButtons={getNavButtons("einsatz")}
