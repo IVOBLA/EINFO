@@ -85,7 +85,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
     intervalMinutes,
-    activeStabIntervalMinutes: Math.min(intervalMinutes, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
+    activeStabIntervalMinutes: Math.min(intervalMinutes - 1, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
     keep: int(src.keep ?? base.keep, 1, 30, base.keep),
     external: {
       enabled: typeof ext.enabled === "boolean" ? ext.enabled : !!bext.enabled,
@@ -186,6 +186,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   let externalBusy = false;
   let started = false;
   let firstDue = Date.now() + 60_000;
+  let lastAutoAt = 0; // unabhängiger Takt, auch wenn Rotation das letzte Auto-Archiv entfernt
   const status = { lastRun: null, lastExternal: null, lastExternalSuccess: null };
   const uploading = new Set(); // Archive, die gerade extern hochgeladen werden (von der Rotation ausgenommen)
   let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
@@ -429,6 +430,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       await run("tar", ["-tzf", part], {}); // lesbar/vollständig?
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);
+      if (kind === "auto") lastAutoAt = Math.max(lastAutoAt, st.mtimeMs);
       const dropped = await rotate(cfg, protect); // das für eine Rücksicherung gewählte Archiv bleibt bestehen
       const result = { name, kind, size: st.size, fileCount, durationMs: Date.now() - started, dropped };
       if (kind !== "external") {
@@ -606,7 +608,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     const stab = stabIn || await readStabStatus(DATA);
     const last = (await listBackups()).find((b) => b.kind === "auto");
     const intervalMs = effectiveInterval(cfg, stab) * 60_000;
-    const lastAt = last ? Date.parse(last.createdAt) : 0;
+    const lastAt = Math.max(lastAutoAt, last ? Date.parse(last.createdAt) : 0);
+    lastAutoAt = lastAt;
     let due = lastAt ? lastAt + intervalMs : firstDue;
     const activation = stab.active === true ? Date.parse(stab.startedAt) : NaN;
     if (Number.isFinite(activation) && activation > lastAt) due = Math.min(due, activation);
