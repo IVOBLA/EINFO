@@ -321,3 +321,12 @@ test("Codex-Review P1: viele Prozesse/Tasks übernehmen dieselbe veraltete Sperr
   const left = (await fsp.readdir(dir)).filter((n) => n.endsWith(".lock") || n.endsWith(".steal"));
   assert.deepEqual(left, [], "keine Lock-/Steal-Reste");
 });
+
+test("Initialsetup löscht manuell gesetzte Fahrzeugpositionen (vehicles-overrides.json)", async () => {
+  const dataDir = await tmpDir();
+  await fsp.mkdir(path.join(dataDir, "initial"), { recursive: true });
+  await fsp.writeFile(path.join(dataDir, "vehicles-overrides.json"),
+    JSON.stringify({ "TLFA-1": { lat: 46.7, lng: 14.1, source: "manual", ts: 1 } }));
+  await runInitialSetup({ dataDir });
+  await assert.rejects(() => fsp.access(path.join(dataDir, "vehicles-overrides.json")), "Overrides müssen weg sein");
+});
