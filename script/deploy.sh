@@ -136,7 +136,8 @@ Optionen:
     -c, --chatbot       Chatbot-Service auch neu starten
     --hydro             Einzugsgebiete auf jeden Fall neu aufbauen (aus den Rohdaten, ohne Download)
     --skip-hydro        Einzugsgebiete nicht neu aufbauen
-                        (Standard: automatisch, wenn sich 10_build_hydro_catchments.sql geändert hat)
+                        (Standard: automatisch, wenn 10_build_hydro_catchments.sql neuer ist als der
+                        zuletzt angewendete Stand in einfo.hydro_meta)
     -x, --setup-nginx   Nginx-Konfiguration für WebSocket prüfen/setzen
     -d, --dry-run       Nur anzeigen, was gemacht würde
 
@@ -257,13 +258,7 @@ rebuild_hydro() {
     local conf="$PROJECT_DIR/server/data/conf/postgis.json"
 
     [[ "$HYDRO_MODE" == skip ]] && { log_info "Einzugsgebiete: übersprungen (--skip-hydro)"; return 0; }
-    if [[ "$HYDRO_MODE" == auto ]]; then
-        [[ -n "$OLD_HEAD" && -n "$NEW_HEAD" && "$OLD_HEAD" != "$NEW_HEAD" ]] || return 0
-        git -C "$PROJECT_DIR" diff --quiet "$OLD_HEAD" "$NEW_HEAD" -- "$sql" 2>/dev/null && return 0
-        log_info "Hydro-Pipeline geändert – Einzugsgebiete werden neu aufgebaut..."
-    else
-        log_info "Einzugsgebiete werden neu aufgebaut (--hydro)..."
-    fi
+    [[ -r "$PROJECT_DIR/$sql" ]] || return 0
 
     if ! command -v psql >/dev/null || ! command -v jq >/dev/null; then
         log_warn "Einzugsgebiete: psql/jq fehlen – manuell: sudo apt-get install postgresql-client jq"
@@ -284,18 +279,41 @@ rebuild_hydro() {
     local raw
     raw="$("${PSQL[@]}" -Atc "SELECT to_regclass('einfo.hydro_basins_raw') IS NOT NULL AND to_regclass('einfo.hydro_flowlines_raw') IS NOT NULL" 2>/dev/null || true)"
     if [[ "$raw" != "t" ]]; then
-        log_warn "Einzugsgebiete: keine Rohdaten in der Datenbank – erstmalig laden mit: sudo bash script/fullinstall.sh --nur-hydro"
+        [[ "$HYDRO_MODE" == force ]] && \
+            log_warn "Einzugsgebiete: keine Rohdaten in der Datenbank – erstmalig laden mit: sudo bash script/fullinstall.sh --nur-hydro"
         unset PGPASSWORD
         return 0
     fi
 
-    if (cd "$pipe" && "${PSQL[@]}" -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
+    # Welcher Stand der Pipeline wurde zuletzt erfolgreich angewendet? (sha256 von 10_build…sql,
+    # gespeichert in einfo.hydro_meta). Vergleich mit dem DB-Stand statt mit dem git-Bereich
+    # dieses Pulls: so holt auch eine Installation nach, deren Tabellen älter sind als das
+    # Deployment-Skript (z. B. erster Lauf nach Einführung dieser Funktion).
+    local sha applied
+    sha="$(sha256sum "$PROJECT_DIR/$sql" | cut -d' ' -f1)"
+    applied="$("${PSQL[@]}" -Atc "SELECT value FROM einfo.hydro_meta WHERE key = 'build_sql_sha256'" 2>/dev/null || true)"
+    if [[ "$HYDRO_MODE" == auto ]]; then
+        [[ "$applied" == "$sha" ]] && { unset PGPASSWORD; return 0; }
+        log_info "Hydro-Pipeline neuer als die Tabellen – Einzugsgebiete werden neu aufgebaut..."
+    else
+        log_info "Einzugsgebiete werden neu aufgebaut (--hydro)..."
+    fi
+
+    # --single-transaction + ON_ERROR_STOP: bei einem Fehler wird das GANZE Skript
+    # zurückgerollt -> die bisherigen Tabellen bleiben vollständig erhalten.
+    if (cd "$pipe" && "${PSQL[@]}" --single-transaction -v ON_ERROR_STOP=1 \
+            -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
             -f 10_build_hydro_catchments.sql) >"$HYDRO_LOG" 2>&1; then
+        "${PSQL[@]}" -v ON_ERROR_STOP=1 -c "
+            CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
+            INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >>"$HYDRO_LOG" 2>&1 \
+            || log_warn "Einzugsgebiete: Stand konnte nicht gespeichert werden (nächstes Deployment baut erneut auf)"
         local n
         n="$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_basins" 2>/dev/null || echo "?")/$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_waters" 2>/dev/null || echo "?")"
         log_success "Einzugsgebiete neu aufgebaut (Teilgebiete/Gewässer: $n). Prüfen: psql ... -f $pipe/11_check_hydro.sql"
     else
-        log_warn "Einzugsgebiete: Neuaufbau fehlgeschlagen – alte Tabellen bleiben. Log: $HYDRO_LOG"
+        log_warn "Einzugsgebiete: Neuaufbau fehlgeschlagen – zurückgerollt, alte Tabellen bleiben. Log: $HYDRO_LOG"
         tail -n 5 "$HYDRO_LOG" || true
     fi
     unset PGPASSWORD
@@ -706,7 +724,7 @@ if [[ "$DRY_RUN" == true ]]; then
     [[ "$SKIP_BUILD" != true ]]  && echo "  5. Client bauen"
     case "$HYDRO_MODE" in
         force) echo "  5b. Einzugsgebiete neu aufbauen (--hydro)" ;;
-        auto)  echo "  5b. Einzugsgebiete neu aufbauen, falls 10_build_hydro_catchments.sql geändert" ;;
+        auto)  echo "  5b. Einzugsgebiete neu aufbauen, falls 10_build_hydro_catchments.sql neuer als der DB-Stand" ;;
     esac
     echo "  6. $SERVICE_NAME Service neu starten"
     [[ "$RESTART_CHATBOT" == true ]] && echo "  7. Chatbot Service neu starten"

@@ -532,10 +532,16 @@ setup_hydro() {
   if runuser -u "$APP_USER" -- env EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
        bash -c 'cd "$1" && bash ./09_load_hydro_static.sh \
          && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
-              -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" -f 10_build_hydro_catchments.sql \
+              --single-transaction -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" -f 10_build_hydro_catchments.sql \
          && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
               -f 11_check_hydro.sql' _ "$pipe" >>"$log" 2>&1; then
-    :
+    # Angewendeten Stand merken, damit deploy.sh nicht gleich erneut aufbaut
+    local sha
+    sha="$(sha256sum "$pipe/10_build_hydro_catchments.sql" | cut -d' ' -f1)"
+    PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -q -v ON_ERROR_STOP=1 -c "
+      CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
+      INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >>"$log" 2>&1 || true
   else
     warn "Einzugsgebiete: Import mit Fehler beendet (Log: $log)"
   fi

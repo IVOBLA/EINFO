@@ -72,6 +72,11 @@
       if (on && !wms.map.hasLayer(layer)) layer.addTo(wms.map);
       if (!on && wms.map.hasLayer(layer)) wms.map.removeLayer(layer);
     });
+    // Fahrzeuge immer über den Einsätzen (wie im WMS gezeichnet): ein erneut eingeblendeter
+    // Einsatz-Layer würde sonst im gemeinsamen overlayPane hinten angehängt und überdecken.
+    if (wms.vehicles && wms.map.hasLayer(wms.vehicles)) {
+      try { wms.vehicles.bringToFront(); } catch (e) {}
+    }
   }
 
   function addWmsOverlays(map) {
@@ -591,7 +596,7 @@
       box.style.width = min ? "auto" : "210px";
       minBtn.textContent = min ? "+" : "–";
       minBtn.title = min ? "Aufklappen" : "Minimieren";
-      clampPanel(box);
+      fitPanel(box);
     }
     minBtn.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -634,13 +639,33 @@
     restorePanelPos(box);
     makeDraggable(box, box.querySelector("[data-esas-head]"));
     applyMin();
-    window.addEventListener("resize", function () { clampPanel(box); });
+    window.addEventListener("resize", function () { fitPanel(box); });
+  }
+
+  // Inhalt nie höher als das Fenster (Kopfzeile + Rand bleiben sichtbar, Rest scrollt),
+  // danach Position in den sichtbaren Bereich ziehen – auch an der Standardposition unten links.
+  function fitPanel(box) {
+    var head = box.querySelector("[data-esas-head]");
+    var body = box.querySelector("[data-esas-body]");
+    if (body) {
+      var headH = head ? head.getBoundingClientRect().height : 30;
+      body.style.maxHeight = Math.max(60, window.innerHeight - headH - 24) + "px";
+      body.style.overflowY = "auto";
+    }
+    clampPanel(box);
   }
 
   // Panel in den sichtbaren Bereich zwingen (z. B. nach Fenster-Verkleinerung)
   function clampPanel(box) {
-    if (box.style.bottom !== "auto") return;           // noch an der Standardposition unten links
     var r = box.getBoundingClientRect();
+    if (box.style.bottom !== "auto") {                 // Standardposition unten links
+      if (r.top < 0) {                                 // höher als das Fenster -> oben anschlagen
+        box.style.bottom = "auto";
+        box.style.top = "0px";
+        box.style.left = Math.max(0, r.left) + "px";
+      }
+      return;
+    }
     var left = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth - r.width));
     var top = Math.min(Math.max(0, r.top), Math.max(0, window.innerHeight - r.height));
     box.style.left = left + "px";
@@ -654,7 +679,7 @@
     box.style.bottom = "auto";
     box.style.left = pos.left + "px";
     box.style.top = pos.top + "px";
-    clampPanel(box);
+    fitPanel(box);
   }
 
   // Verschieben über die Kopfzeile (Maus, Touch, Stift). Doppelklick = zurück nach unten links.
