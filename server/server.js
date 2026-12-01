@@ -2513,6 +2513,10 @@ app.post("/api/cards", async (req, res) => {
       isArea: isAreaBool,
       areaCardId: null,
       areaColor: null,
+      // Wer hat den Einsatz angelegt? Client spielt für eigene Einsätze keinen Hinweiston
+      // (auch nicht in einem zweiten Tab/Gerät). Import/Fetcher setzen kein createdBy.
+      // nur der angemeldete Benutzer (keine Header-Fallbacks -> kein Token im Board)
+      createdBy: req.user?.displayName || req.user?.username || null,
     };
 
     if (!card.isArea && areaIdStr) {

@@ -19,6 +19,7 @@ import SituationAnalysisPanel from "../components/SituationAnalysisPanel.jsx";
 import AnalysisStatusProvider from "../context/AnalysisStatusContext.jsx";
 import { initRolePolicy, canEditApp, getAllRoles, hasRole } from "../auth/roleUtils.js";
 import { playGong } from "../sound"; // gleicher Sound wie im Einsatz-Kanban
+import { userIdentifiers, isCreatedByUser, newForeignIds } from "../utils/soundRules.js";
 import { fetchBoard } from "../api.js";
 import { forbiddenError, notifyForbidden } from "../../forbidden.js";
 import { ensureValidDueOffset, getFallbackDueOffsetMinutes } from "../utils/defaultDueOffset.js";
@@ -293,6 +294,7 @@ export default function AufgApp() {
       updatedAt: src.updatedAt ?? null,
       meta: src.meta ?? {},
       originProtocolNr: src.originProtocolNr ?? null,
+      createdBy: src.createdBy ?? null,
       relatedIncidentId: incidentId,
       incidentTitle: src.incidentTitle ?? null,
       linkedProtocolNrs,
@@ -522,11 +524,15 @@ export default function AufgApp() {
 
       try {
         const ids = new Set(mapped.map((x) => String(x.id)));
-        const prev = prevIdsRef.current;
-        const added = [...ids].filter((id) => !prev.has(id));
-        const toPulse = initialLoadRef.current
-          ? []
-          : added.filter((id) => !myCreatedIdsRef.current.has(id));
+        // Ton/Markierung nur für neue Aufgaben, die nicht der angemeldete Benutzer angelegt hat
+        // (in diesem Tab: myCreatedIdsRef; in anderen Tabs/Geräten: createdBy). Erstes Laden: nie.
+        const myIds = userIdentifiers(user);
+        const toPulse = newForeignIds(
+          initialLoadRef.current ? null : prevIdsRef.current,
+          mapped,
+          (x) => x.id,
+          (x) => myCreatedIdsRef.current.has(String(x.id)) || isCreatedByUser(x.createdBy, myIds)
+        );
 
         if (toPulse.length) {
           setFreshIds(new Set(toPulse));
