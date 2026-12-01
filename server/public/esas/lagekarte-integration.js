@@ -36,6 +36,10 @@
   var AUTO_FORMAT = "GeoJSON";
   var HYDRO_API = "/api/hydro";
   var LS_HYDRO = "esas_hydro_layer";        // "1" = Layer Einzugsgebiete an
+  var LS_INC = "esas_layer_incidents";      // "0" = Einsätze (WMS) ausgeblendet, sonst sichtbar
+  var LS_VEH = "esas_layer_vehicles";       // "0" = Fahrzeuge (WMS) ausgeblendet, sonst sichtbar
+  var LS_PANEL_MIN = "esas_panel_min";      // "1" = ESAS-Panel minimiert
+  var LS_PANEL_POS = "esas_panel_pos";      // {"left":..,"top":..} = verschobene Position
   var HYDRO_MIN_ZOOM = 9;                   // darunter keine Teilgebiete laden (Datenmenge)
   var KEEPALIVE_MS = 5 * 60 * 1000;         // ESAS-Sitzung halten (Server-Leerlauf-Timeout 15 min)
 
@@ -50,6 +54,26 @@
   // ---------------------------------------------------------------------------
   // 1) WMS-Overlays fest einbinden
   // ---------------------------------------------------------------------------
+  // localStorage kann in manchen Kontexten werfen (privater Modus, gesperrte Cookies)
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var wms = { map: null, incidents: null, vehicles: null };
+  function wmsVisible(key) { return lsGet(key) !== "0"; }   // Standard: sichtbar
+
+  // Einsätze/Fahrzeuge ein- oder ausblenden (Layer entfernen statt transparent:
+  // ausgeblendete Ebenen laden dann auch keine Kacheln -> weniger Netzlast)
+  function applyWmsState() {
+    if (!wms.map) return;
+    [[wms.incidents, LS_INC], [wms.vehicles, LS_VEH]].forEach(function (pair) {
+      var layer = pair[0];
+      if (!layer) return;
+      var on = wmsVisible(pair[1]);
+      if (on && !wms.map.hasLayer(layer)) layer.addTo(wms.map);
+      if (!on && wms.map.hasLayer(layer)) wms.map.removeLayer(layer);
+    });
+  }
+
   function addWmsOverlays(map) {
     if (map.__esasWms) return;
     map.__esasWms = true;
@@ -63,14 +87,18 @@
     };
     var incidents = L.tileLayer.wms(WMS_URL, Object.assign({ layers: "lage:incidents" }, common));
     var vehicles  = L.tileLayer.wms(WMS_URL, Object.assign({ layers: "lage:vehicles" }, common));
-    incidents.addTo(map);
-    vehicles.addTo(map);
+    wms.map = map;
+    wms.incidents = incidents;
+    wms.vehicles = vehicles;
+    applyWmsState();
     log("WMS-Overlays Einsätze + Fahrzeuge eingebunden");
 
-    // Periodisch neu laden, damit neue Einsätze/Fahrzeuge erscheinen
+    // Periodisch neu laden, damit neue Einsätze/Fahrzeuge erscheinen (nur sichtbare Ebenen)
     setInterval(function () {
       var ts = Date.now();
-      try { incidents.setParams({ _ts: ts }); vehicles.setParams({ _ts: ts }); } catch (e) {}
+      [incidents, vehicles].forEach(function (l) {
+        try { if (map.hasLayer(l)) l.setParams({ _ts: ts }); } catch (e) {}
+      });
     }, WMS_REFRESH_MS);
   }
 
@@ -491,38 +519,75 @@
   }
 
   // Kleines Bedienfeld unten links: Auto-Export an/aus + manuell jetzt
+  // Bedienfeld: Kopfzeile zum Verschieben + Minimieren, darunter Ebenen, Gewässersuche, Sicherung.
+  // Zustand (minimiert, Position) bleibt je Browser erhalten.
   function buildPanel() {
     var box = document.createElement("div");
+    box.setAttribute("data-esas-panel", "1");
     box.style.cssText =
-      "position:fixed;z-index:2147483646;left:12px;bottom:12px;padding:8px 10px;" +
+      "position:fixed;z-index:2147483646;left:12px;bottom:12px;width:210px;" +
       "background:#1D3D6F;color:#fff;font:12px sans-serif;border-radius:6px;" +
-      "box-shadow:0 2px 6px rgba(0,0,0,.3);opacity:.92";
-    var auto = localStorage.getItem(LS_AUTO) === "1";
+      "box-shadow:0 2px 6px rgba(0,0,0,.3);opacity:.94;user-select:none";
+    var auto = lsGet(LS_AUTO) === "1";
+    var row = "cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:3px";
+    var sect = "font-size:10px;text-transform:uppercase;letter-spacing:.05em;opacity:.7;margin-top:8px";
     box.innerHTML =
-      '<label style="cursor:pointer;display:flex;gap:6px;align-items:center">' +
-      '<input type="checkbox" ' + (auto ? "checked" : "") + '> ESAS Auto-Export (5&nbsp;min)</label>' +
-      '<label style="cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:4px">' +
-      '<input type="checkbox" data-esas-hydro ' + (hydroEnabled() ? "checked" : "") + '> Einzugsgebiete</label>' +
-      '<div data-esas-hydro-status style="font-size:11px;opacity:.85;max-width:190px"></div>' +
+      '<div data-esas-head style="display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:move;' +
+      'border-bottom:1px solid rgba(255,255,255,.15)" title="Ziehen zum Verschieben">' +
+      '<span style="opacity:.6">⠿</span><b style="flex:1">ESAS</b>' +
+      '<button type="button" data-esas-min title="Minimieren" style="cursor:pointer;border:0;' +
+      'background:rgba(255,255,255,.15);color:#fff;border-radius:3px;width:22px;height:20px;line-height:18px;padding:0">–</button>' +
+      '</div>' +
+      '<div data-esas-body style="padding:4px 10px 8px">' +
+      '<div style="' + sect + ';margin-top:2px">Ebenen</div>' +
+      '<label style="' + row + '"><input type="checkbox" data-esas-inc ' + (wmsVisible(LS_INC) ? "checked" : "") + '> Einsätze</label>' +
+      '<label style="' + row + '"><input type="checkbox" data-esas-veh ' + (wmsVisible(LS_VEH) ? "checked" : "") + '> Fahrzeuge</label>' +
+      '<label style="' + row + '"><input type="checkbox" data-esas-hydro ' + (hydroEnabled() ? "checked" : "") + '> Einzugsgebiete</label>' +
+      '<div data-esas-hydro-status style="font-size:11px;opacity:.85"></div>' +
       '<input type="search" data-esas-water-q placeholder="Gewässer suchen (z. B. Tiebel)" ' +
-      'style="margin-top:4px;width:100%;box-sizing:border-box;font:12px sans-serif">' +
-      '<div data-esas-water-res style="max-height:160px;overflow:auto;max-width:190px"></div>' +
-      '<button type="button" style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
-      '<div data-esas-export-status style="font-size:11px;opacity:.85;max-width:190px;margin-top:3px"></div>' +
+      'style="margin-top:4px;width:100%;box-sizing:border-box;font:12px sans-serif;user-select:text">' +
+      '<div data-esas-water-res style="max-height:160px;overflow:auto"></div>' +
+      '<div style="' + sect + '">Sicherung</div>' +
+      '<label style="' + row + '"><input type="checkbox" data-esas-auto ' + (auto ? "checked" : "") + '> Auto-Export (5&nbsp;min)</label>' +
+      '<button type="button" data-esas-save style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
+      '<div data-esas-export-status style="font-size:11px;opacity:.85;margin-top:3px"></div>' +
       // kein <a download>: sonst speichert der Browser bei 404 die Fehlermeldung als Datei
-      '<a href="#" data-esas-export-dl style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>';
-    var cb = box.querySelector("input");
+      '<a href="#" data-esas-export-dl style="display:block;margin-top:6px;color:#fff;text-decoration:underline;text-align:center">Aktuelle Sicherung herunterladen</a>' +
+      '</div>';
+
+    var body = box.querySelector("[data-esas-body]");
+    var minBtn = box.querySelector("[data-esas-min]");
+    function applyMin() {
+      var min = lsGet(LS_PANEL_MIN) === "1";
+      body.style.display = min ? "none" : "";
+      box.style.width = min ? "auto" : "210px";
+      minBtn.textContent = min ? "+" : "–";
+      minBtn.title = min ? "Aufklappen" : "Minimieren";
+      clampPanel(box);
+    }
+    minBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      lsSet(LS_PANEL_MIN, lsGet(LS_PANEL_MIN) === "1" ? "0" : "1");
+      applyMin();
+    });
+
+    var incCb = box.querySelector("input[data-esas-inc]");
+    var vehCb = box.querySelector("input[data-esas-veh]");
+    incCb.addEventListener("change", function () { lsSet(LS_INC, incCb.checked ? "1" : "0"); applyWmsState(); });
+    vehCb.addEventListener("change", function () { lsSet(LS_VEH, vehCb.checked ? "1" : "0"); applyWmsState(); });
+
     var hydroCb = box.querySelector("input[data-esas-hydro]");
     hydro.ctrl = box.querySelector("[data-esas-hydro-status]");
     hydroCb.addEventListener("change", function () {
-      localStorage.setItem(LS_HYDRO, hydroCb.checked ? "1" : "0");
+      lsSet(LS_HYDRO, hydroCb.checked ? "1" : "0");
       applyHydroState();
     });
-    cb.addEventListener("change", function () {
-      localStorage.setItem(LS_AUTO, cb.checked ? "1" : "0");
+    var autoCb = box.querySelector("input[data-esas-auto]");
+    autoCb.addEventListener("change", function () {
+      lsSet(LS_AUTO, autoCb.checked ? "1" : "0");
       setupAuto();
     });
-    box.querySelector("button").addEventListener("click", runAutoExport);
+    box.querySelector("[data-esas-save]").addEventListener("click", runAutoExport);
     exportCtrl = box.querySelector("[data-esas-export-status]");
     box.querySelector("[data-esas-export-dl]").addEventListener("click", function (ev) {
       ev.preventDefault();
@@ -531,8 +596,75 @@
     var wq = box.querySelector("input[data-esas-water-q]");
     var wres = box.querySelector("[data-esas-water-res]");
     wq.addEventListener("input", function () { searchWater(wq.value, wres); });
+
+    // Klicks/Scrollen im Panel nicht an die Karte weitergeben (sonst zoomt/verschiebt sie mit)
+    ["mousedown", "dblclick", "wheel", "touchstart"].forEach(function (t) {
+      box.addEventListener(t, function (ev) { ev.stopPropagation(); }, { passive: true });
+    });
+
     document.body.appendChild(box);
+    restorePanelPos(box);
+    makeDraggable(box, box.querySelector("[data-esas-head]"));
+    applyMin();
+    window.addEventListener("resize", function () { clampPanel(box); });
   }
+
+  // Panel in den sichtbaren Bereich zwingen (z. B. nach Fenster-Verkleinerung)
+  function clampPanel(box) {
+    if (box.style.bottom !== "auto") return;           // noch an der Standardposition unten links
+    var r = box.getBoundingClientRect();
+    var left = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth - r.width));
+    var top = Math.min(Math.max(0, r.top), Math.max(0, window.innerHeight - r.height));
+    box.style.left = left + "px";
+    box.style.top = top + "px";
+  }
+
+  function restorePanelPos(box) {
+    var pos = null;
+    try { pos = JSON.parse(lsGet(LS_PANEL_POS) || "null"); } catch (e) { pos = null; }
+    if (!pos || !isFinite(pos.left) || !isFinite(pos.top)) return;
+    box.style.bottom = "auto";
+    box.style.left = pos.left + "px";
+    box.style.top = pos.top + "px";
+    clampPanel(box);
+  }
+
+  // Verschieben über die Kopfzeile (Maus, Touch, Stift). Doppelklick = zurück nach unten links.
+  function makeDraggable(box, handle) {
+    var start = null;
+    handle.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0 || (ev.target && ev.target.closest && ev.target.closest("button"))) return;
+      var r = box.getBoundingClientRect();
+      start = { x: ev.clientX, y: ev.clientY, left: r.left, top: r.top };
+      box.style.bottom = "auto";
+      box.style.left = r.left + "px";
+      box.style.top = r.top + "px";
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+      ev.preventDefault();
+    });
+    handle.addEventListener("pointermove", function (ev) {
+      if (!start) return;
+      box.style.left = (start.left + ev.clientX - start.x) + "px";
+      box.style.top = (start.top + ev.clientY - start.y) + "px";
+      clampPanel(box);
+    });
+    function end(ev) {
+      if (!start) return;
+      start = null;
+      try { handle.releasePointerCapture(ev.pointerId); } catch (e) {}
+      var r = box.getBoundingClientRect();
+      lsSet(LS_PANEL_POS, JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) }));
+    }
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    handle.addEventListener("dblclick", function () {
+      lsSet(LS_PANEL_POS, "");
+      box.style.top = "";
+      box.style.left = "12px";
+      box.style.bottom = "12px";
+    });
+  }
+
 
   // ---------------------------------------------------------------------------
   // Start
