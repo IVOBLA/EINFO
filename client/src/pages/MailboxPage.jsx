@@ -356,13 +356,18 @@ export default function MailboxPage() {
     } catch (e) { setErr(e.message); setBoxes([]); }
   }, []);
 
+  const listSeqRef = useRef(0);               // laufende Nummer der Listen-Anfragen
   const loadList = useCallback(async () => {
     if (!roleRef.current) return;
+    const seq = ++listSeqRef.current;
     try {
       const q = queryRef.current.trim();
       const d = await api(`/api/mailbox/${roleRef.current}/messages?folder=${folder}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      // Nur die Antwort der zuletzt gestarteten Anfrage übernehmen: eine ältere, langsamere
+      // Antwort (andere Suche, anderes Postfach/Ordner) darf das aktuelle Ergebnis nicht überschreiben.
+      if (seq !== listSeqRef.current) return;
       setList({ items: d.items, unread: d.unread });
-    } catch (e) { setErr(e.message); }
+    } catch (e) { if (seq === listSeqRef.current) setErr(e.message); }
   }, [folder]);
 
   useEffect(() => { loadBoxes(); }, [loadBoxes]);
