@@ -1787,6 +1787,9 @@ const mailboxService = createMailboxService({
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
+// Initialsetup / "Stab hochfahren": Einsatzboard wie "Board zurücksetzen" archivieren und leeren.
+// (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
+onInitialSetup(() => resetBoardWithArchive());
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
@@ -3195,7 +3198,9 @@ app.delete("/api/cards/erledigt", async (req, res) => {
   res.json({ ok: true, count: result.count });
 });
 
-app.post("/api/reset", async (_req,res)=>{
+// Board archivieren (data/archive/board_<ts>.json) und leeren, Einsatz-Log archivieren und neu beginnen.
+// Genutzt von "Board zurücksetzen" UND vom Initialsetup/"Stab hochfahren" (Hook unten).
+async function resetBoardWithArchive() {
   await fileMutex.withLock("board", async () => {
     const board=await ensureBoard();
     await ensureDir(ARCHIVE_DIR);
@@ -3209,6 +3214,10 @@ app.post("/api/reset", async (_req,res)=>{
     await saveBoard(fresh);
   });
   await archiveAndResetLog();
+}
+
+app.post("/api/reset", async (_req,res)=>{
+  await resetBoardWithArchive();
   res.json({ ok:true });
 });
 
