@@ -26,8 +26,10 @@ MARK="# $NAME"
 REG_DIR=/etc/$NAME
 REG=$REG_DIR/domains.conf
 WEBROOT=/var/lib/$NAME/acme
-LOCAL_TLS_PORT=8443     # intern: HTTPS der lokalen Dienste
-RELAY_PORT=8442         # intern: Relay zu den entfernten Zielservern
+# Interne Ports (nur 127.0.0.1). Bewusst ungewöhnlich gewählt: 8443 nutzt z. B.
+# die DJI-Anlage im Parallelbetrieb. Änderbar über GW_LOCAL_PORT / GW_RELAY_PORT.
+LOCAL_TLS_PORT=${GW_LOCAL_PORT:-10443}   # HTTPS der lokalen Dienste
+RELAY_PORT=${GW_RELAY_PORT:-10442}       # Relay zu den entfernten Zielservern
 LE_EMAIL="${LE_EMAIL:-}"
 PM=""
 
@@ -309,6 +311,19 @@ conflicting_443() {
   return 0
 }
 
+# Interne Ports dürfen nur von nginx (diesem Gateway) belegt sein
+check_internal_ports() {
+  local p users
+  for p in "$RELAY_PORT" "$LOCAL_TLS_PORT"; do
+    valid_port "$p"
+    users=$(ss -ltnpH "sport = :$p" 2>/dev/null || true)
+    if [[ -n $users ]] && ! grep nginx <<<"$users" >/dev/null; then
+      die "Interner Port $p ist bereits belegt: $users
+Anderen Port wählen, z. B.: sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 $0 init"
+    fi
+  done
+}
+
 setup_firewall() {
   if have ufw && ufw status 2>/dev/null | grep "Status: active" >/dev/null; then
     ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
@@ -322,7 +337,13 @@ setup_firewall() {
   if have getenforce && [[ $(getenforce) == Enforcing ]]; then
     setsebool -P httpd_can_network_connect 1
     have chcon && chcon -R -t httpd_sys_content_t "$WEBROOT" 2>/dev/null || true
-    info "SELinux: nginx darf weiterleiten und das ACME-Webroot lesen."
+    ensure_cmd semanage policycoreutils-python-utils policycoreutils-python
+    local sp
+    for sp in "$LOCAL_TLS_PORT" "$RELAY_PORT"; do
+      semanage port -a -t http_port_t -p tcp "$sp" 2>/dev/null \
+        || semanage port -m -t http_port_t -p tcp "$sp" 2>/dev/null || true
+    done
+    info "SELinux: nginx darf weiterleiten, das ACME-Webroot lesen und auf $RELAY_PORT/$LOCAL_TLS_PORT lauschen."
   fi
 }
 
@@ -387,9 +408,9 @@ generate() {
 
   # --- 443: SNI-Weiche (wird innerhalb von stream { } geladen) ----------------
   # Stufe 1 (Port 443): schickt per PROXY-Protokoll die echte Client-IP mit.
-  #   lokale Domains → 127.0.0.1:8443 (nginx http, wertet PROXY-Protokoll aus)
-  #   entfernte      → 127.0.0.1:8442 (Relay, entfernt PROXY-Protokoll wieder)
-  # Stufe 2 (Relay 8442): leitet unverändert an den Zielserver weiter. Die
+  #   lokale Domains → 127.0.0.1:LOCAL_TLS_PORT (nginx http, wertet PROXY-Protokoll aus)
+  #   entfernte      → 127.0.0.1:RELAY_PORT (Relay, entfernt PROXY-Protokoll wieder)
+  # Stufe 2 (Relay): leitet unverändert an den Zielserver weiter. Die
   #   Zielserver brauchen dadurch keine Änderung (auch alleine lauffähig).
   {
     echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
@@ -467,7 +488,7 @@ server {
 EOF
   } > "$tmp/p80"
 
-  # --- Lokale Dienste: HTTPS intern auf 127.0.0.1:8443 -------------------------
+  # --- Lokale Dienste: HTTPS intern auf 127.0.0.1:LOCAL_TLS_PORT----------------------
   {
     echo "# AUTOMATISCH ERZEUGT von $NAME.sh – nicht von Hand ändern"
     echo 'map $http_upgrade $gw_conn_upgrade { default upgrade; "" close; }'
@@ -564,6 +585,8 @@ cmd_verify() {
     if ss -ltnp 2>/dev/null | grep -E "[:.]$p[[:space:]]" | grep nginx >/dev/null; then v_ok "nginx lauscht auf Port $p"
     else v_fail "Port $p wird nicht von nginx belegt"; fi
   done
+  if ss -ltnpH "sport = :$RELAY_PORT" 2>/dev/null | grep nginx >/dev/null; then v_ok "Relay lauscht intern auf $RELAY_PORT"
+  else v_fail "Relay auf Port $RELAY_PORT läuft nicht (Port belegt? GW_RELAY_PORT)"; fi
   c443=$(conflicting_443 | tr '\n' ' ')
   if [[ -z $c443 ]]; then v_ok "keine fremde Konfiguration auf Port 443"; else v_fail "fremde 443-Konfiguration: $c443"; fi
   if nginx -T 2>/dev/null | grep "ssl_preread on" >/dev/null; then v_ok "SNI-Weiche aktiv"; else v_fail "SNI-Weiche nicht geladen"; fi
@@ -647,6 +670,7 @@ cmd_init() {
   disable_default_sites
   local c; c=$(conflicting_443 | tr '\n' ' ')
   [[ -z $c ]] || die "Diese Konfiguration belegt bereits Port 443 und muss zuerst entfernt werden: $c"
+  check_internal_ports
   setup_firewall
   setup_renewal
   generate

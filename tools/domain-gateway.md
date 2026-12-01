@@ -42,7 +42,7 @@ Daraus folgt:
 - Die Hardware ist egal (x86_64, ARM …).
 - Root-Rechte (`sudo`).
 - Auf **Alpine** zuerst `apk add bash` ausführen.
-- Die Ports **80, 443, 8442 und 8443** dürfen nicht von anderen Programmen belegt sein. 8442 und 8443 werden nur intern auf 127.0.0.1 genutzt.
+- Die Ports **80 und 443** sowie intern **10442 und 10443** (nur 127.0.0.1) dürfen nicht von anderen Programmen belegt sein. Die internen Ports sind über `GW_RELAY_PORT` / `GW_LOCAL_PORT` änderbar; `init` prüft, ob sie frei sind.
 
 **Im Netzwerk**
 
@@ -134,7 +134,7 @@ sudo LE_EMAIL=admin@bfkdo-fe.at ./domain-gateway.sh add-local skyeye.bfkdo-fe.at
 
 1. Port 80 für die Domain bereitstellen.
 2. Das Zertifikat bei Let's Encrypt holen, per Webroot-Verfahren unter `live/<domain>`. Dafür müssen **DNS und Portfreigabe 80 schon stimmen**.
-3. Einen HTTPS-Block anlegen. Er nimmt die Anfragen intern auf 127.0.0.1:8443 an und leitet sie an `127.0.0.1:<app-port>` weiter, mit WebSocket-Unterstützung und langen Timeouts.
+3. Einen HTTPS-Block anlegen. Er nimmt die Anfragen intern auf 127.0.0.1:10443 an und leitet sie an `127.0.0.1:<app-port>` weiter, mit WebSocket-Unterstützung und langen Timeouts.
 
 Die Anwendung bekommt die **echte Client-IP** in `X-Real-IP` und `X-Forwarded-For`. Die Weiche reicht sie intern per PROXY-Protokoll durch. Bei Express gehört dazu in der App `app.set('trust proxy', 'loopback')`.
 
@@ -295,6 +295,8 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 | Variable | Wirkung |
 |---|---|
 | `LE_EMAIL=…` | E-Mail für Let's Encrypt (Ablaufwarnungen). Mit `sudo LE_EMAIL=… ./domain-gateway.sh …` übergeben. |
+| `GW_LOCAL_PORT=…` | interner HTTPS-Port der lokalen Domains (Standard `10443`). Muss bei **jedem** Aufruf gleich gesetzt sein. |
+| `GW_RELAY_PORT=…` | interner Relay-Port zu den Zielservern (Standard `10442`). Muss bei **jedem** Aufruf gleich gesetzt sein. |
 | `GW_HTTP2=off` | HTTP/2 für lokale Domains immer abschalten. Standard: HTTP/2 nur bei nginx ≥ 1.30.7 (1.30.x) bzw. ≥ 1.31.9 wegen CVE-2026-123007, sonst aus. |
 
 ---
@@ -307,6 +309,7 @@ Die **erzeugten Dateien nicht von Hand ändern**, sie werden bei jedem Befehl ü
 | `certbot fehlgeschlagen` | DNS der Domain prüfen (`nslookup <domain>`) und ob Port 80 am Router auf das Gateway zeigt. Danach den Befehl wiederholen. |
 | `enthält bereits einen stream{}-Block` | Im vorhandenen `stream { }` die Zeile `include <pfad>/stream/*.conf;` ergänzen (Pfad siehe Meldung) und `init` erneut ausführen. |
 | `Diese Konfiguration belegt bereits Port 443` | Die genannte nginx-Datei deaktivieren, da ihre Aufgabe die Weiche übernimmt, dann `init` erneut ausführen. |
+| `Interner Port … ist bereits belegt` | Andere interne Ports wählen: `sudo GW_LOCAL_PORT=11443 GW_RELAY_PORT=11442 ./domain-gateway.sh init` |
 | `ohne ssl_preread gebaut` | nginx aus dem offiziellen nginx.org-Repository installieren. |
 | Remote-Domain liefert ein falsches Zertifikat | Am Zielserver prüfen: `sudo nginx -T \| grep server_name`. Für die Domain muss es einen `listen 443 ssl`-Block geben. |
 | Zertifikat am Zielserver verlängert sich nicht | `sudo ./domain-gateway.sh verify` am Gateway. Meldet die Zeile „Zertifikatsprüfung …“ 502/504, ist Port 80 am Zielserver nicht erreichbar. |
