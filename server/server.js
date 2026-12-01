@@ -4118,6 +4118,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
   return await fileMutex.withLock("board", async () => {
     const board=await ensureBoard();
     let created=0, updated=0, skipped=0;
+    const createdIds = [];   // IDs der in DIESEM Lauf angelegten Einsätze (Client: kein Ton beim Sofort-Import)
     const alertedGroups = new Set();
     let lastCreatedCard = null;
 
@@ -4183,6 +4184,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
           await saveBoard(board);
           await handleWeatherIncidentAndSvgForNewCard(card, { source: "fetcher" });
           created++;
+          createdIds.push(card.id);
           lastCreatedCard = card;
           await appendAutoImportCsvLog({
             action: "Einsatz erstellt (Auto-Import)",
@@ -4197,7 +4199,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
       await saveBoard(board);
       importLastLoadedAt = Date.now();
       importLastFile     = filename;
-      return { ok:true, created, updated, skipped, file:filename };
+      return { ok:true, created, createdIds, updated, skipped, file:filename };
     }catch(e){
       await appendError("importFromFileOnce/loop", e);
       throw e;

@@ -46,6 +46,14 @@ elif [[ -f $GW_ENV ]]; then
   GW_LOCAL_PORT=${GW_LOCAL_PORT:-$(sed -n 's/^GW_LOCAL_PORT=//p' "$GW_ENV")}
   GW_RELAY_PORT=${GW_RELAY_PORT:-$(sed -n 's/^GW_RELAY_PORT=//p' "$GW_ENV")}
 fi
+# IPv6 (auto|off): bei init gewählt und gespeichert, sonst gilt der gespeicherte Wert,
+# solange GW_IPV6 nicht ausdrücklich gesetzt wird (sonst würde ein späteres add-*/remove/
+# regenerate ein abgeschaltetes IPv6 stillschweigend wieder einschalten).
+if [[ -z ${GW_IPV6:-} && -f $GW_ENV ]]; then
+  GW_IPV6=$(sed -n 's/^GW_IPV6=//p' "$GW_ENV")
+fi
+GW_IPV6=${GW_IPV6:-auto}
+case $GW_IPV6 in auto|off) ;; *) echo "GW_IPV6 muss 'auto' oder 'off' sein (ist: $GW_IPV6)" >&2; exit 1 ;; esac
 LOCAL_TLS_PORT=${GW_LOCAL_PORT:-10443}   # HTTPS der lokalen Dienste
 RELAY_PORT=${GW_RELAY_PORT:-10442}       # Relay zu den entfernten Zielservern
 LE_EMAIL="${LE_EMAIL:-}"
@@ -992,8 +1000,8 @@ Deren listen-Zeile zuerst selbst auf 127.0.0.1:$LOCAL_TLS_PORT umstellen oder be
   setup_renewal
   generate
   # Erst jetzt gilt das Gateway als eingerichtet (andere Installer lesen gateway.env)
-  printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_SCRIPT=%s\n' \
-    "$LOCAL_TLS_PORT" "$RELAY_PORT" "$(readlink -f "$0")" > "$GW_ENV.tmp"
+  printf 'GW_LOCAL_PORT=%s\nGW_RELAY_PORT=%s\nGW_IPV6=%s\nGW_SCRIPT=%s\n' \
+    "$LOCAL_TLS_PORT" "$RELAY_PORT" "$GW_IPV6" "$(readlink -f "$0")" > "$GW_ENV.tmp"
   chmod 644 "$GW_ENV.tmp"; mv -f "$GW_ENV.tmp" "$GW_ENV"
   INIT_DONE=1; trap - EXIT; rm -rf "$REG_BAK" "$INIT_BAK"
   info "Einrichtung abgeschlossen. Ermittelte Pfade:"

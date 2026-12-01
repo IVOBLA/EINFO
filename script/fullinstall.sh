@@ -263,7 +263,14 @@ if [[ -z "$WITH_GEO" ]]; then
   if [[ "$WITH_AI" == 1 ]]; then WITH_GEO=1
   elif $ASSUME_YES; then WITH_GEO=0
   elif ask_yes_no "PostGIS + OSM-Adressen + Einzugsgebiete (Lagekarte-Layer) installieren?"; then WITH_GEO=1
-  else WITH_GEO=0; fi
+  else
+    WITH_GEO=0
+    # "Nein" gilt auch für die Einzugsgebiete – außer sie werden hier ausdrücklich gewählt
+    # (Einzugsgebiete brauchen nur PostGIS + Gewässerdaten, keine OSM-Adressen).
+    if [[ "$WITH_HYDRO" == 1 ]] && ! ask_yes_no "Nur Einzugsgebiete (PostGIS + Gewässerdaten, ohne OSM-Adressen) installieren?"; then
+      WITH_HYDRO=0
+    fi
+  fi
 fi
 [[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
 if [[ -z "$WITH_WHISPER" ]]; then

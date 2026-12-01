@@ -1165,11 +1165,15 @@ try {
     throw new Error(`Import fehlgeschlagen (HTTP ${res.status}) ${txt}`);
   }
 
+  const result = await res.json().catch(() => ({}));
   const newBoard = await fetchBoard();
   setBoard(newBoard);
-  // Sofort-Import hat der angemeldete Benutzer selbst ausgelöst: neue Einsätze markieren,
-  // aber keinen Ton – und sie gelten ab jetzt als bekannt (auch für ein laufendes Polling).
-  rememberBoardSnapshot(newBoard);
+  // Sofort-Import hat der angemeldete Benutzer selbst ausgelöst: NUR die von diesem Import
+  // angelegten Einsätze gelten als bekannt (kein Ton, auch nicht für ein laufendes Polling).
+  // Einsätze, die ein anderer Benutzer währenddessen angelegt hat, lösen weiterhin den Ton aus.
+  for (const id of (Array.isArray(result?.createdIds) ? result.createdIds : [])) {
+    knownCardIdsRef.current.add(String(id));
+  }
   updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs: 8000 });
   setSec(0); // (6) Countdown reset
 } catch (e) {
