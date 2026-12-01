@@ -22,17 +22,23 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 --    Spaltennamen mit  \d einfo.hydro_basins_raw  /  \d einfo.hydro_flowlines_raw
 --    prüfen und NUR HIER anpassen (ogr2ogr schreibt Spaltennamen klein).
 -- ============================================================
-CREATE OR REPLACE VIEW einfo.v_hydro_basins_src AS
+-- DROP statt OR REPLACE: neue Spalten liegen vor geom, das kann OR REPLACE nicht
+DROP VIEW IF EXISTS einfo.v_hydro_basins_src;
+CREATE VIEW einfo.v_hydro_basins_src AS
 SELECT COALESCE(NULLIF(hydroid::text, ''), 'generated_basin_' || ogc_fid::text) AS basin_id,
+       NULLIF(btrim(geographicalname::text), '')         AS basin_name,  -- z. B. "Tiebel - vom Tiffner Bach bis zur Mündung ..."
+       NULLIF(btrim(basinord_hydroord_order::text), '')  AS hzb_code,    -- HZB-Code (Gewässerordnung)
        geom
 FROM einfo.hydro_basins_raw;
 
-CREATE OR REPLACE VIEW einfo.v_hydro_flowlines_src AS
+DROP VIEW IF EXISTS einfo.v_hydro_flowlines_src;
+CREATE VIEW einfo.v_hydro_flowlines_src AS
 SELECT COALESCE(NULLIF(hydroid::text, ''), 'generated_fl_' || ogc_fid::text) AS flowline_id,
        lower(COALESCE(flowdirection::text, ''))  AS flowdirection,
        NULLIF(startnode_href::text, '')          AS start_node,
        NULLIF(endnode_href::text, '')            AS end_node,
        lower(COALESCE(innetwork::text, ''))      AS in_network,
+       NULLIF(btrim(geographicalname::text), '') AS water_name,          -- z. B. "Tiebel"
        geom
 FROM einfo.hydro_flowlines_raw;
 
@@ -41,16 +47,26 @@ FROM einfo.hydro_flowlines_raw;
 -- ============================================================
 DROP TABLE IF EXISTS einfo.hydro_basins CASCADE;
 CREATE TABLE einfo.hydro_basins (
-  basin_id text PRIMARY KEY,
-  geom     geometry(MultiPolygon, 4326) NOT NULL,
-  area_km2 double precision NOT NULL
+  basin_id          text PRIMARY KEY,
+  geom              geometry(MultiPolygon, 4326) NOT NULL,
+  area_km2          double precision NOT NULL,
+  basin_name        text,   -- amtliche Bezeichnung des Teilgebiets (INSPIRE geographicalName)
+  water_name        text,   -- zugeordnetes Gewässer (siehe Abschnitt 2b)
+  water_name_source text,   -- 'basin' = aus basin_name, 'flowline' = längste benannte Gewässerlinie
+  hzb_code          text
 );
 
-INSERT INTO einfo.hydro_basins (basin_id, geom, area_km2)
+-- Gewässer = Teil der Bezeichnung vor " - " ("Tiebel - vom Tiffner Bach ..." -> "Tiebel").
+-- Bindestriche ohne Leerzeichen (z. B. "Groß-Bach") bleiben erhalten.
+INSERT INTO einfo.hydro_basins (basin_id, geom, area_km2, basin_name, water_name, water_name_source, hzb_code)
 SELECT DISTINCT ON (basin_id)
-       basin_id, g, ST_Area(ST_Transform(g, 3416)) / 1e6
+       basin_id, g, ST_Area(ST_Transform(g, 3416)) / 1e6,
+       basin_name,
+       NULLIF(btrim(split_part(basin_name, ' - ', 1)), ''),
+       CASE WHEN NULLIF(btrim(split_part(basin_name, ' - ', 1)), '') IS NOT NULL THEN 'basin' END,
+       hzb_code
 FROM (
-  SELECT basin_id,
+  SELECT basin_id, basin_name, hzb_code,
          ST_Multi(ST_CollectionExtract(ST_MakeValid(geom), 3)) AS g
   FROM einfo.v_hydro_basins_src
   WHERE geom IS NOT NULL
@@ -79,6 +95,7 @@ SELECT flowline_id,
        start_node,
        end_node,
        in_network NOT IN ('0','false','f','no','n','nein') AS in_network_ok,
+       water_name,
        ST_LineMerge(ST_Force2D(geom)) AS line
 FROM einfo.v_hydro_flowlines_src
 WHERE geom IS NOT NULL;
@@ -86,6 +103,26 @@ WHERE geom IS NOT NULL;
 ALTER TABLE einfo.hydro_flowlines ADD COLUMN directed boolean
   GENERATED ALWAYS AS (direction <> 'unknown' AND in_network_ok) STORED;
 CREATE INDEX hydro_flowlines_line_gix ON einfo.hydro_flowlines USING GIST (line);
+
+-- ============================================================
+-- 2b) Gewässer-Zuordnung für Teilgebiete ohne eigene Bezeichnung:
+--     das benannte Gewässer mit der größten Lauflänge im Teilgebiet.
+-- ============================================================
+UPDATE einfo.hydro_basins b
+   SET water_name = w.water_name,
+       water_name_source = 'flowline'
+  FROM (
+    SELECT DISTINCT ON (b2.basin_id) b2.basin_id, f.water_name
+      FROM einfo.hydro_basins b2
+      JOIN einfo.hydro_flowlines f
+        ON f.water_name IS NOT NULL AND f.line && b2.geom AND ST_Intersects(f.line, b2.geom)
+     WHERE b2.water_name IS NULL
+     GROUP BY b2.basin_id, f.water_name
+     ORDER BY b2.basin_id, sum(ST_Length(ST_Intersection(f.line, b2.geom)::geography)) DESC
+  ) w
+ WHERE b.basin_id = w.basin_id;
+
+CREATE INDEX hydro_basins_water_name_ix ON einfo.hydro_basins (lower(water_name));
 
 -- Je gerichteter, zusammenhängender Linie: Ober- und Unterlauf-Punkt (2 % / 98 %)
 -- und das (kleinste) Teileinzugsgebiet, in dem diese Punkte liegen.

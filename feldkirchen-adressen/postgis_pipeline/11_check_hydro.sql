@@ -38,6 +38,11 @@ WHERE EXISTS (
     AND b.basin_id IN (SELECT upstream_basin_id FROM einfo.hydro_upstream_ids(e.from_basin_id))
 );
 
+-- 6b) Gewässer-Zuordnung (Erwartung: ohne_gewaesser klein; Feldkirchen -> Tiebel)
+SELECT COALESCE(water_name_source, 'ohne_gewaesser') AS quelle, count(*) FROM einfo.hydro_basins GROUP BY 1 ORDER BY 1;
+SELECT basin_id, water_name, basin_name FROM einfo.hydro_basins
+ WHERE basin_id = einfo.hydro_basin_at(14.0958, 46.7237);
+
 -- 7) Inhaltliche Plausibilität (manuell, einmalig):
 --    Für 2-3 bekannte Pegel die ermittelte Einzugsgebietsfläche mit der amtlichen
 --    Pegel-Einzugsgebietsgröße (eHYD / Hydrographisches Jahrbuch) vergleichen.

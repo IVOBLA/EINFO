@@ -4,14 +4,23 @@
 import express from "express";
 import {
   initHydro, parseBbox, parseLonLat, hydroAvailable,
-  basinsInBbox, catchmentAtPoint, upstreamOfBasin, hydroStatus,
+  basinsInBbox, catchmentAtPoint, upstreamOfBasin, hydroStatus, hydroDiagnose,
+  searchWaters, basinsOfWater,
 } from "../services/hydroCatchments.js";
 
 export default function createHydroRoutes({ dataDir } = {}) {
   initHydro(dataDir);
   const router = express.Router();
 
-  // Alle Routen: 503, wenn Hydro-Tabellen fehlen oder PostGIS nicht erreichbar ist
+  // GET /api/hydro/status – VOR dem 503-Filter, damit die Diagnose auch ohne Daten erreichbar ist
+  router.get("/status", async (_req, res) => {
+    const diag = await hydroDiagnose();
+    if (!diag.table) return res.json({ ok: false, diag });
+    try { return res.json({ ok: true, diag, data: await hydroStatus() }); }
+    catch { return res.json({ ok: false, diag, error: "hydro_status_failed" }); }
+  });
+
+  // Alle weiteren Routen: 503, wenn Hydro-Tabellen fehlen oder PostGIS nicht erreichbar ist
   router.use(async (_req, res, next) => {
     try {
       if (!(await hydroAvailable())) return res.status(503).json({ ok: false, error: "hydro_data_missing" });
@@ -21,10 +30,25 @@ export default function createHydroRoutes({ dataDir } = {}) {
     }
   });
 
-  // GET /api/hydro/status
-  router.get("/status", async (_req, res) => {
-    try { res.json({ ok: true, data: await hydroStatus() }); }
-    catch { res.status(500).json({ ok: false, error: "hydro_status_failed" }); }
+  // GET /api/hydro/waters?q=Tie[&limit=20] -> [{ water_name, basin_count, area_km2, bbox }]
+  router.get("/waters", async (req, res) => {
+    const q = String(req.query.q || "").trim();
+    if (q.length < 2 || q.length > 100) return res.status(400).json({ ok: false, error: "q_invalid" });
+    try { res.json({ ok: true, data: await searchWaters(q, { limit: req.query.limit }) }); }
+    catch { res.status(500).json({ ok: false, error: "hydro_waters_failed" }); }
+  });
+
+  // GET /api/hydro/waters/basins?name=Tiebel -> FeatureCollection der zugeordneten Teilgebiete
+  router.get("/waters/basins", async (req, res) => {
+    const name = String(req.query.name || "").trim();
+    if (!name || name.length > 200) return res.status(400).json({ ok: false, error: "name_invalid" });
+    try {
+      const fc = await basinsOfWater(name);
+      if (!fc) return res.status(404).json({ ok: false, error: "water_unknown" });
+      return res.json(fc);
+    } catch {
+      return res.status(500).json({ ok: false, error: "hydro_water_basins_failed" });
+    }
   });
 
   // GET /api/hydro/basins?bbox=west,south,east,north[&limit=500] -> FeatureCollection

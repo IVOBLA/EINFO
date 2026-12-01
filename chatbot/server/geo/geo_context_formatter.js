@@ -163,6 +163,7 @@ export function formatCatchmentContext(result, meta = {}) {
     `### EINZUGSGEBIET (PostGIS) ###`,
     ...(meta.pointLabel ? [`Bezugspunkt: ${meta.pointLabel}`] : []),
     `Teileinzugsgebiet am Punkt: ${result.basinId} (Fläche ${result.ownAreaKm2} km²)`,
+    ...(result.waterName ? [`Zugeordnetes Gewässer (INSPIRE): ${result.waterName}${result.basinName ? ` – Teilgebiet „${result.basinName}“` : ""}`] : []),
   ];
   if (result.topologyAvailable) {
     lines.push(

@@ -46,7 +46,9 @@ fetch_and_unzip() {   # $1=url $2=name
     echo "FEHLER: $zip ist kein gültiges ZIP (Download erneut versuchen)" >&2
     rm -f "$zip"; exit 1
   fi
-  rm -rf "$dir"; mkdir -p "$dir"; unzip -q "$zip" -d "$dir"
+  # exit nötig: set -e greift in $( … ) nicht -> sonst still alter Stand
+  rm -rf "$dir" || { echo "FEHLER: $dir nicht löschbar (Besitzer prüfen: sudo chown -R \$USER $WORK)" >&2; exit 1; }
+  mkdir -p "$dir"; unzip -oq "$zip" -d "$dir"
   local ds
   ds="$(find "$dir" -maxdepth 3 -name '*.gdb' -type d | head -n1)"
   [ -z "$ds" ] && ds="$(find "$dir" -maxdepth 3 \( -name '*.gpkg' -o -name '*.gml' \) | head -n1)"
@@ -73,7 +75,7 @@ load_layer() {        # $1=dataset $2=layer $3=zieltabelle (im Schema einfo)
   # Tabellenname OHNE Schema-Präfix + SCHEMA-Option (sonst entsteht ggf. "einfo"."einfo.xyz")
   # shellcheck disable=SC2086
   ogr2ogr -f PostgreSQL "$PG_CONN" "$1" "$2" \
-    -nln "$3" -lco SCHEMA=einfo -lco GEOMETRY_NAME=geom \
+    -nln "$3" -lco SCHEMA=einfo -lco GEOMETRY_NAME=geom -lco FID=ogc_fid \
     -nlt PROMOTE_TO_MULTI -dim XY \
     -t_srs EPSG:4326 -spat_srs EPSG:4326 -spat $BBOX \
     -skipfailures
