@@ -515,7 +515,7 @@ Abzeichen am Symbol ✎ = Lesen & Schreiben, 👁 = nur Lesen; Schloss im Symbol
 Aufbau wie der Windows-Explorer: Adressleiste (Zurück, Vor, Eine Ebene höher, Aktualisieren, Pfad),
 Befehlsleiste (Neu ▸ Ordner/Dateien hochladen, Öffnen, Herunterladen, Umbenennen, Freigabe, Löschen, Sortieren),
 links die Auswahl „Meine“ (Standard) / „Alle Ordner & Dateien“ / „Angelegt von Stabsstelle …“, rechts die Detailliste
-(Klick = auswählen, Doppelklick = öffnen, Spaltenkopf = sortieren). Hinweise zu Rechten und Symbolen über ⓘ in der Adressleiste.
+(Ordner: Klick/Fingertipp = öffnen, Checkbox = auswählen für Umbenennen/Freigabe/Löschen; Dateien: Klick = auswählen, Doppelklick = öffnen; Spaltenkopf = sortieren). Hinweise zu Rechten und Symbolen über ⓘ in der Adressleiste.
 
 ---
 
