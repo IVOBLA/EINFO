@@ -24,6 +24,7 @@ import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
 import createContactsRouter from "./routes/contacts.js";
 import createHydroRoutes from "./routes/hydroRoutes.js";
+import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow } from "./auditLog.mjs";
@@ -4630,6 +4631,12 @@ app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), a
     const buf = req.body;
     if (!buf || !buf.length) return res.status(400).json({ ok: false, error: "Leerer Export-Inhalt" });
     const ext = String(req.query.ext || "dat").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "dat";
+    // Nur echte Kartendaten dürfen die (einzige) Sicherung überschreiben
+    const check = validateLagekarteExport(buf, ext);
+    if (!check.ok) {
+      console.warn(`[Lagekarte] Export abgelehnt: ${check.error}`);
+      return res.status(422).json({ ok: false, error: check.error });
+    }
     const dir = path.join(DATA_DIR, "lage_export");
     await fs.mkdir(dir, { recursive: true });
     const fileName = `lagekarte_aktuell.${ext}`;

@@ -352,6 +352,11 @@
       body: blob
     }).then(function (r) {
       if (r.status === 401) throw new Error("nicht in ESAS angemeldet");
+      if (r.status === 422) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          throw new Error((j && j.error) || "Inhalt ungültig");
+        });
+      }
       if (!r.ok) throw new Error("HTTP " + r.status);
       log("Export in ESAS gespeichert (" + ext + ")");
       exportStatus("Gesichert " + hhmm() + " (" + ext + ")");
@@ -367,6 +372,9 @@
     if (!a) return;
     var href = a.getAttribute("href") || a.href || "";
     if (!href) return;
+    // Nur von der Lagekarte erzeugte Dateien (data:/blob:) – nie Server-Links oder den
+    // eigenen Sicherungs-Download, sonst würde z. B. eine 404-Meldung als Sicherung landen.
+    if (!/^(data|blob):/i.test(href) || a.hasAttribute("data-esas-own")) return;
     // Nur Exporte erfassen, die ESAS selbst ausgelöst hat (Jetzt sichern / Auto).
     // Sonst würden auch fremde Downloads (z.B. Meldungen-CSV) hochgeladen.
     if (!window.__esasCapture) return;
@@ -472,6 +480,7 @@
         var a = document.createElement("a");
         a.href = url;
         a.download = name;
+        a.setAttribute("data-esas-own", "1");   // nicht als neue Sicherung hochladen
         document.body.appendChild(a);
         a.click();                          // __esasCapture ist hier false -> wird nicht erneut hochgeladen
         a.remove();
