@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs/promises";
 import { writeFileAtomic, withProtocolLock } from "./atomicFile.mjs";
 import { runInitialSetupHooks } from "./initialSetupHooks.mjs";
+import { setStabStatus } from "./stabStatus.mjs";
 
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
 const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
@@ -62,7 +63,7 @@ async function deleteCsvFiles(root, skipDirs = SKIP_DIRS) {
  * @param {{ dataDir: string }} options
  * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number, deletedImagesCount: number }>}
  */
-export async function runInitialSetup({ dataDir }) {
+export async function runInitialSetup({ dataDir, preserveStabStatus = false }) {
   const baseDir = path.resolve(dataDir);
   const initialDir = path.join(baseDir, "initial");
   const einsatzDir = path.join(baseDir, "Einsatz");
@@ -144,6 +145,7 @@ export async function runInitialSetup({ dataDir }) {
 
   // Angemeldete Dienste (z. B. E-Mail-Postfächer: Protokoll-Verknüpfungen lösen)
   await runInitialSetupHooks({ dataDir: baseDir });
+  if (!preserveStabStatus) await setStabStatus(baseDir, false);
 
   return { deletedCount, copiedCount: files.length, overwrittenCount, newCount, deletedImagesCount };
 }
