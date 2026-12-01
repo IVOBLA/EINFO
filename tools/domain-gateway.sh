@@ -1005,14 +1005,14 @@ cmd_add_local() {
   maybe_verify
 }
 
-# Lauscht für <domain> ein server-Block auf 127.0.0.1:<LOCAL_TLS_PORT> mit proxy_protocol?
+# Lauscht für <domain> ein server-Block auf 127.0.0.1:<LOCAL_TLS_PORT> ssl proxy_protocol?
 # (server_name auch mehrzeilig)
 vhost_ready() {
   nginx -T 2>/dev/null | awk -v d="$1" -v p="127.0.0.1:$LOCAL_TLS_PORT" '
     function endblk() { if (l && n) f = 1; l = 0; n = 0; insn = 0 }
     {
       if (depth == 0 && $0 ~ /^[[:space:]]*server[[:space:]]*\{/) endblk()
-      if ($0 ~ /^[[:space:]]*listen/ && index($0, p " ") && index($0, "proxy_protocol")) l = 1
+      if ($0 ~ /^[[:space:]]*listen[^;]*[[:space:]]ssl[[:space:];]/ && index($0, p " ") && index($0, "proxy_protocol")) l = 1
       if (insn || $1 == "server_name")
         for (i = (insn ? 1 : 2); i <= NF; i++) {
           if ($i ~ /^#/) break
