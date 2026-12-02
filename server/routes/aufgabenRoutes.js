@@ -7,7 +7,8 @@ import {
   USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
 } from "../User_auth.mjs";
 import { markResponsibleDone } from "./protocolMarkDone.mjs";
-import { ensureTaskForRole } from "../utils/tasksService.mjs";
+import { ensureTaskForRole, boardPath, loadBoard as loadAufgBoard, saveBoard as saveAufgBoard } from "../utils/tasksService.mjs";
+import { readVersionedJson } from "../utils/versionedJson.mjs";
 import { withJsonFileLock } from "../utils/atomicFile.mjs";
 import { getDefaultDueOffsetMinutes } from "../utils/defaultDueOffset.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
@@ -361,12 +362,6 @@ function logPath(roleId) {
   return path.join(DATA_DIR, `${AUFG_PREFIX}_log_${r}.csv`);
 }
 
-function boardPath(roleId) {
-  const r = String(roleId || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-  if (!r) throw new Error("roleId missing");
-  return path.join(DATA_DIR, `${AUFG_PREFIX}_board_${r}.json`);
-}
-
 // --- Logheader sicherstellen ---
 async function ensureAufgLogHeader(file) {
   await ensureDir();
@@ -375,33 +370,6 @@ async function ensureAufgLogHeader(file) {
 
 // --- Sicherstellen des Verzeichnisses ---
 async function ensureDir() { await fsp.mkdir(DATA_DIR, { recursive: true }); }
-
-// --- Board laden ---
-async function loadAufgBoard(roleId) {
-  await ensureDir();
-  const file = boardPath(roleId);
-  try {
-    const buf = await fsp.readFile(file, "utf8");
-    const json = JSON.parse(buf);
-    return { items: Array.isArray(json?.items) ? json.items : [] };
-  } catch {
-    return { items: [] };
-  }
-}
-
-// --- Board speichern ---
-async function saveAufgBoard(roleId, board) {
-  await ensureDir();
-  const file = boardPath(roleId);
-  const tmp = file + ".tmp-" + Date.now();
-  await fsp.writeFile(tmp, JSON.stringify(board, null, 2), "utf8");
-  try {
-    await fsp.rename(tmp, file);
-  } catch (e) {
-    await fsp.writeFile(file, await fsp.readFile(tmp, "utf8"), "utf8");
-    try { await fsp.unlink(tmp); } catch {}
-  }
-}
 
 // --- Rollen-Ermittlung (keine eigenen Routen pro Rolle) ---
 const BAD = new Set(["", "NULL", "UNDEFINED", "NONE", "N/A"]);
@@ -459,8 +427,8 @@ function targetRoleOrSend(req, res) {
   const qRole = normRole(req.query.role ?? req.body?.role);
   const target = qRole || userRole;     // <= wenn Query „null/leer“, nimm userRole
 
-  if (!userRole) return res.status(401).json({ error: "unauthorized (no role)" });
-  if (!target) return res.status(400).json({ error: "role missing" });
+  if (!userRole) { res.status(401).json({ error: "unauthorized (no role)" }); return null; }
+  if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
     const ltStbOnline = User_isAnyRoleOnline(
       ["LTSTB", "LTSTBSTV"],
@@ -468,15 +436,15 @@ function targetRoleOrSend(req, res) {
     );
     const s3FallbackActive = userRole === "S3" && !ltStbOnline;
     const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET" && !!qRole;
-    if (!canOverride) return res.status(403).json({ error: "forbidden (role mismatch)" });
+    if (!canOverride) { res.status(403).json({ error: "forbidden (role mismatch)" }); return null; }
   }
 
   return target;
 }
 
 // ========== Rechteprüfung (aufgabenboard: edit) ==========
-async function requireAufgabenEdit(req, res) {
-  const roleId = userRoleFromReq(req)?.toUpperCase();
+export async function requireAufgabenEdit(req, res, selectedRole = userRoleFromReq(req)) {
+  const roleId = selectedRole?.toUpperCase();
   if (!roleId) { res.status(401).json({ error: "unauthorized (no role)" }); return false; }
   try {
     const roles = (await loadRolesVAny()).map(toRoleObj).filter(Boolean);
@@ -495,7 +463,7 @@ async function requireAufgabenEdit(req, res) {
 
 async function loadRolesVAny() {
   try {
-    const raw = JSON.parse(await fsp.readFile(ROLES_FILE, "utf8"));
+    const raw = await readVersionedJson(ROLES_FILE);
     return Array.isArray(raw) ? raw : (Array.isArray(raw?.roles) ? raw.roles : []);
   } catch { return []; }
 }

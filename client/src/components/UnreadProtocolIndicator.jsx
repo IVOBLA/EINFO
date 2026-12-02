@@ -6,6 +6,7 @@ import {
   resolveSeenStorageKey,
 } from "../utils/protokollSeen.js";
 import { playGong } from "../sound";
+import { loadProtocolSnapshot } from "../utils/protocolSnapshot.js";
 
 /**
  * Unread protocol badge for the Aufgabenboard header.
@@ -55,19 +56,13 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
   // Fetch protocol data
   const fetchProtocol = useCallback(async (signal) => {
     try {
-      const res = await fetch("/api/protocol", {
-        credentials: "include",
-        signal,
-      });
-      if (!res.ok) return;
-      const payload = await res.json();
-      const items = Array.isArray(payload?.items) ? payload.items : [];
+      const items = await loadProtocolSnapshot(seenStorageKey, signal);
       setProtocolData(items);
       setProtocolLoaded(true);
     } catch (err) {
       if (err?.name === "AbortError") return;
     }
-  }, []);
+  }, [seenStorageKey]);
 
   // Initial load + periodic refresh
   useEffect(() => {
@@ -84,6 +79,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
   useEffect(() => {
     let socket = null;
     let destroyed = false;
+    const controller = new AbortController();
 
     async function connectSocket() {
       try {
@@ -96,7 +92,6 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
         });
         socketRef.current = socket;
         socket.on("protocol:changed", () => {
-          const controller = new AbortController();
           fetchProtocol(controller.signal);
         });
       } catch {
@@ -108,6 +103,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
 
     return () => {
       destroyed = true;
+      controller.abort();
       if (socket) {
         socket.disconnect();
         socketRef.current = null;

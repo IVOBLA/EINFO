@@ -5,6 +5,8 @@ import path from "node:path";
 import multer from "multer";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { withJsonFileLock } from "../utils/atomicFile.mjs";
+import { boardPath, loadBoard as loadAufgBoard, saveBoard as saveAufgBoard } from "../utils/tasksService.mjs";
+import { requireAufgabenEdit } from "./aufgabenRoutes.js";
 import { appendCsvRow, resolveUserName } from "../auditLog.mjs";
 import {
   AUFG_HEADERS,
@@ -102,10 +104,10 @@ function userRoleFromReq(req) {
     u?.role?.id,
     ...(Array.isArray(u.roles) ? u.roles : []),
   ]);
-  const requested = normRole(req.query?.role ?? req.body?.role);
+  const requested = normRole(req.params?.roleId);
   if (requested && userRoles.includes(requested)) return requested;
   if (userRoles.length) return userRoles[0];
-  return requested || normRole(req.get("X-Role-Id") || req.get("X-User-Role") || req.get("X-Auth-Role"));
+  return "";
 }
 
 /**
@@ -126,7 +128,7 @@ function targetRoleFromParams(req, res) {
       { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
     );
     const s3FallbackActive = userRole === "S3" && !ltStbOnline;
-    const canOverride = BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive;
+    const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET";
     if (!canOverride) {
       res.status(403).json({ error: "forbidden (role mismatch)" });
       return null;
@@ -164,34 +166,6 @@ async function appendAufgLog(roleId, { action, taskId, details }, req) {
 }
 
 // ========== Board load helper ==========
-function boardPath(roleId) {
-  const r = String(roleId || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-  if (!r) throw new Error("roleId missing");
-  return path.join(DATA_DIR, `${AUFG_PREFIX}_board_${r}.json`);
-}
-
-async function loadAufgBoard(roleId) {
-  try {
-    const buf = await fsp.readFile(boardPath(roleId), "utf8");
-    const json = JSON.parse(buf);
-    return { items: Array.isArray(json?.items) ? json.items : [] };
-  } catch {
-    return { items: [] };
-  }
-}
-
-async function saveAufgBoard(roleId, board) {
-  const file = boardPath(roleId);
-  const tmp = file + ".tmp-" + Date.now();
-  await fsp.writeFile(tmp, JSON.stringify(board, null, 2), "utf8");
-  try {
-    await fsp.rename(tmp, file);
-  } catch {
-    await fsp.writeFile(file, await fsp.readFile(tmp, "utf8"), "utf8");
-    try { await fsp.unlink(tmp); } catch { /* ignore */ }
-  }
-}
-
 // ========== Multer setup ==========
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
@@ -265,9 +239,10 @@ router.get("/:roleId/:taskId/files", validateParams, async (req, res) => {
 });
 
 // UPLOAD files (multipart)
-router.post("/:roleId/:taskId/files", validateParams, (req, res, next) => {
+router.post("/:roleId/:taskId/files", validateParams, async (req, res, next) => {
   const role = targetRoleFromParams(req, res);
   if (!role) return;
+  if (!(await requireAufgabenEdit(req, res, role))) return;
   req._resolvedRole = role;
   next();
 }, upload.array("files", MAX_FILES_PER_REQUEST), async (req, res) => {
@@ -317,6 +292,7 @@ router.get("/:roleId/:taskId/files/:fileName", validateParams, async (req, res) 
 router.delete("/:roleId/:taskId/files/:fileName", validateParams, async (req, res) => {
   const role = targetRoleFromParams(req, res);
   if (!role) return;
+  if (!(await requireAufgabenEdit(req, res, role))) return;
   const rawName = req.params.fileName;
   const safeName = sanitizeFileName(rawName);
   if (!safeName || safeName !== rawName) {
@@ -342,6 +318,7 @@ router.delete("/:roleId/:taskId/files/:fileName", validateParams, async (req, re
 router.delete("/:roleId/:taskId", validateParams, async (req, res) => {
   const role = targetRoleFromParams(req, res);
   if (!role) return;
+  if (!(await requireAufgabenEdit(req, res, role))) return;
   const taskId = req._fileTaskId;
   try {
     // Prüfen + Entfernen unter der Board-Sperre (gemeinsam mit allen Schreibern von Aufg_board_*.json)

@@ -7,6 +7,7 @@ import { AUFG_HEADERS, buildAufgabenLog, ensureAufgabenLogFile } from "./aufgabe
 import { DATA_ROOT } from "./pdfPaths.mjs";
 import { withJsonFileLock, writeFileAtomic } from "./atomicFile.mjs";
 import { normalizeTaskBoard } from "./taskBoardFormat.mjs";
+import { readVersionedJson, invalidateVersionedJson } from "./versionedJson.mjs";
 import { parseCsvRecords } from "./protocolCsv.mjs";
 
 
@@ -41,7 +42,7 @@ export function withAufgBoardLock(roleId, fn){
   return withJsonFileLock(boardPath(roleId), fn);
 }
 
-function boardPath(roleId){
+export function boardPath(roleId){
   return path.join(DATA_DIR, `${AUFG_PREFIX}_board_${normalizeBoardId(roleId)}.json`);
 }
 function logPath(roleId){
@@ -51,7 +52,7 @@ async function ensureDir(){ await fsp.mkdir(DATA_DIR,{recursive:true}); }
 export async function loadBoard(roleId){
   await ensureDir();
   try {
-    return normalizeTaskBoard(JSON.parse(await fsp.readFile(boardPath(roleId), "utf8")));
+    return normalizeTaskBoard(await readVersionedJson(boardPath(roleId)));
   } catch (e) {
     if (e?.code === "ENOENT") return { items: [] };
     throw e;
@@ -60,7 +61,8 @@ export async function loadBoard(roleId){
 export async function saveBoard(roleId, board){
   await ensureDir();
   const file = boardPath(roleId);
-  await writeFileAtomic(file, JSON.stringify(board, null, 2), "utf8");
+  await writeFileAtomic(file, JSON.stringify(normalizeTaskBoard(board), null, 2), "utf8");
+  invalidateVersionedJson(file);
 }
 
 function normalizeDueAt(v){

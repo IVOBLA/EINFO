@@ -929,8 +929,7 @@ async function writeGroupAlerted(next){ await writeJson(GROUP_ALERTED_FILE, next
 
 // GPS > manuell > leer
 async function getAllVehiclesMerged(){
-  const base = await getAllVehicles();
-  const ov   = await readOverrides();
+  const [base, ov] = await Promise.all([getAllVehicles(), readOverrides()]);
   return base.map(v=>{
     const hasGps = Number.isFinite(v?.latitude) && Number.isFinite(v?.longitude);
     if (hasGps) return { ...v, source:"gps" };
@@ -2224,8 +2223,9 @@ async function ensureBoard(){
 }
 async function getAllVehicles(){
   const { base, extra } = await getVehiclesData();
-  const availability = await readVehicleAvailability().catch(() => ({}));
-  const groupAvailability = await readGroupAvailability().catch(() => ({}));
+  const [availability, groupAvailability] = await Promise.all([
+    readVehicleAvailability().catch(() => ({})), readGroupAvailability().catch(() => ({})),
+  ]);
   const list = [...base, ...extra];
   return list.map((veh) => {
     if (!veh) return veh;

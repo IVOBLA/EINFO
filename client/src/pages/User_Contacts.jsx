@@ -39,6 +39,15 @@ export default function User_Contacts() {
   const { user } = useUserAuth();
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const requestRef = useRef(null);
+  const pageSize = 100;
+  useEffect(() => {
+    const timer = setTimeout(() => { setPage(0); setDebouncedSearch(search); }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const [activeOnly, setActiveOnly] = useState(true);
   const [filterFunction, setFilterFunction] = useState("");
   const [filterOrganization, setFilterOrganization] = useState("");
@@ -104,17 +113,24 @@ export default function User_Contacts() {
   };
 
   const load = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setLoading(true);
     setError("");
     try {
-      const data = await contactsList({ q: search, activeOnly, filterFunction, filterOrganization });
-      setItems(Array.isArray(data?.items) ? data.items : []);
+      const data = await contactsList({ q: debouncedSearch, activeOnly, filterFunction, filterOrganization, limit: pageSize, offset: page * pageSize, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const next = Array.isArray(data?.items) ? data.items : [];
+      if (next.length === 0 && page > 0) { setPage(p => Math.max(0, p - 1)); return; }
+      setItems(next);
+      setHasMore(data?.hasMore === true);
     } catch (err) {
-      setError(err?.message || "Kontakte konnten nicht geladen werden.");
+      if (!controller.signal.aborted) setError(err?.message || "Kontakte konnten nicht geladen werden.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [search, activeOnly, filterFunction, filterOrganization]);
+  }, [debouncedSearch, activeOnly, filterFunction, filterOrganization, page]);
 
   const loadFieldOptions = useCallback(async () => {
     try {
@@ -131,6 +147,7 @@ export default function User_Contacts() {
 
   useEffect(() => {
     load().catch(() => {});
+    return () => requestRef.current?.abort();
   }, [load]);
 
   useEffect(() => {
@@ -182,7 +199,7 @@ export default function User_Contacts() {
             placeholder="Suche..."
             className="px-3 py-2 rounded border"
           />
-          <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Nur aktiv</label>
+          <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={activeOnly} onChange={(e) => { setPage(0); setActiveOnly(e.target.checked); }} /> Nur aktiv</label>
           <button type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
           <a href={contactsExportUrl("csv")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als CSV (Excel) herunterladen">Export CSV</a>
           <a href={contactsExportUrl("json")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als JSON (vollständige Sicherung) herunterladen">Export JSON</a>
@@ -212,7 +229,7 @@ export default function User_Contacts() {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <select
           value={filterFunction}
-          onChange={(e) => setFilterFunction(e.target.value)}
+          onChange={(e) => { setPage(0); setFilterFunction(e.target.value); }}
           className="px-3 py-2 rounded border bg-white text-sm"
         >
           <option value="">Alle Funktionen</option>
@@ -222,7 +239,7 @@ export default function User_Contacts() {
         </select>
         <select
           value={filterOrganization}
-          onChange={(e) => setFilterOrganization(e.target.value)}
+          onChange={(e) => { setPage(0); setFilterOrganization(e.target.value); }}
           className="px-3 py-2 rounded border bg-white text-sm"
         >
           <option value="">Alle Organisationen</option>
@@ -231,7 +248,7 @@ export default function User_Contacts() {
           ))}
         </select>
         {(filterFunction || filterOrganization) && (
-          <button type="button" onClick={() => { setFilterFunction(""); setFilterOrganization(""); }} className="px-3 py-2 rounded border bg-white text-sm text-gray-600">Filter zurücksetzen</button>
+          <button type="button" onClick={() => { setPage(0); setFilterFunction(""); setFilterOrganization(""); }} className="px-3 py-2 rounded border bg-white text-sm text-gray-600">Filter zurücksetzen</button>
         )}
       </div>
 
@@ -309,6 +326,11 @@ export default function User_Contacts() {
         )}
       </div>
 
+      <div className="flex items-center justify-center gap-3 p-2 text-sm">
+        <button type="button" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)} className="border rounded px-2 py-1 disabled:opacity-50">Zurück</button>
+        <span>Seite {page + 1}</span>
+        <button type="button" disabled={loading || !hasMore} onClick={() => setPage(p => p + 1)} className="border rounded px-2 py-1 disabled:opacity-50">Weiter</button>
+      </div>
       {viewItem && <ContactViewModal contact={viewItem} onClose={() => setViewItem(null)} />}
       {createOpen && canCreate && (
         <ContactEditorModal

@@ -588,7 +588,7 @@ useEffect(() => {
   }
   const t = setInterval(() => setSec((s) => s + 1), 1000);
   return () => clearInterval(t);
-}, [unlocked, autoEnabled]);
+}, [unlocked, autoEnabled, canEdit]);
 
 const remaining = autoEnabled
   ? Math.max(0, autoInterval - (sec % Math.max(1, autoInterval)))

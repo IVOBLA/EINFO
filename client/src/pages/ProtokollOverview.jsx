@@ -10,6 +10,7 @@ import {
 import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
 import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
 import { filterProtocols } from "../utils/protokollFilter.js";
+import { loadProtocolSnapshot } from "../utils/protocolSnapshot.js";
 
 const TOKEN_SEPARATOR = "||";
 const DONE_TOKEN_PREFIX = "done:";
@@ -615,15 +616,9 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       controller = currentController;
 
       try {
-        const response = await fetch("/api/protocol", {
-          credentials: "include",
-          signal: currentController.signal,
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload = await response.json();
+        const items = await loadProtocolSnapshot(seenStorageKey, currentController.signal);
         if (cancelled || controller !== currentController) return;
-        if (!payload?.ok || !Array.isArray(payload?.items)) throw new Error("Ungültige Antwort");
-        setData(payload.items);
+        setData(items);
         setLoadedOnce(true);
         setFetchError(false);
       } catch (error) {
@@ -647,7 +642,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
     };
 
     fetchData();
-    intervalId = window.setInterval(fetchData, 5000);
+    intervalId = window.setInterval(() => { if (document.visibilityState === "visible") fetchData(); }, 5000);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
@@ -656,7 +651,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       if (intervalId) window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [reloadTrigger]);
+  }, [reloadTrigger, seenStorageKey]);
 
   const searchNeedle = useMemo(() => normalizeNameValue(searchTerm), [searchTerm]);
   const hasSearch = searchNeedle.length > 0;
