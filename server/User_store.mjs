@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { writeFileAtomic } from "./utils/atomicFile.mjs";
 import {
   User_deriveKey, User_encryptJSON, User_decryptJSON,
   User_hmacVerifyBlob, User_hashPassword, User_verifyPassword
@@ -90,7 +91,7 @@ async function _loadVault(){
 async function _saveVault(v){
   if(!_master) throw new Error("MASTER_LOCKED");
   const enc = User_encryptJSON(v, _master.key);
-  await fs.writeFile(_paths.users, JSON.stringify(enc, null, 2));
+  await writeFileAtomic(_paths.users, JSON.stringify(enc, null, 2), "utf8", { mode: 0o600 });
 }
 async function _loadAuthIndex(){
   try{
@@ -103,7 +104,7 @@ async function _loadAuthIndex(){
   catch{ return { v:1, users:[] }; }
 }
 async function _saveAuthIndex(idx){
-  await fs.writeFile(_paths.authIdx, JSON.stringify(idx, null, 2));
+  await writeFileAtomic(_paths.authIdx, JSON.stringify(idx, null, 2), "utf8", { mode: 0o600 });
 }
 async function _rebuildAuthIndexFromVaultIfEmpty(){
   try{
@@ -130,7 +131,7 @@ export async function User_setupMaster(password){
 
   // leerer Vault
   const empty = { v:1, users:[], nextId:1, globalFetcherCreds:{ username:"", password:"" } };
-  await fs.writeFile(_paths.users, JSON.stringify(User_encryptJSON(empty, key), null, 2));
+  await writeFileAtomic(_paths.users, JSON.stringify(User_encryptJSON(empty, key), null, 2), "utf8", { mode: 0o600 });
 
   // Standard-Rollen (Objektformat)
   const roles = [
@@ -146,7 +147,7 @@ export async function User_setupMaster(password){
     { id: "Mitarbeiter8", label: "Mitarbeiter8", capabilities: ["einsatz:read"] },
     { id: "Mitarbeiter9", label: "Mitarbeiter9", capabilities: ["einsatz:read"] }
   ];
-  await fs.writeFile(_paths.roles, JSON.stringify({v:1, roles}, null, 2));
+  await writeFileAtomic(_paths.roles, JSON.stringify({v:1, roles}, null, 2), "utf8", { mode: 0o600 });
 
   // leeren Auth-Index anlegen – der erste Admin wird beim User_create hinzugefügt
   await _saveAuthIndex({ v:1, users:[] });
@@ -177,7 +178,7 @@ export async function User_getRoles(){
 }
 export async function User_setRoles(roles){
   const norm = _normalizeRolesIn(roles);
-  await fs.writeFile(_paths.roles, JSON.stringify({ v:1, roles: norm }, null, 2));
+  await writeFileAtomic(_paths.roles, JSON.stringify({ v:1, roles: norm }, null, 2), "utf8", { mode: 0o600 });
   return norm;
 }
 
@@ -288,7 +289,7 @@ export async function User_setGlobalFetcher({ username, password }){
   if(!username || !password) throw new Error("MISSING");
   const obj = { v:1, updatedAt:new Date().toISOString(), creds:{ username, password } };
   const enc = User_encryptJSON(obj, _master.key);
-  await fs.writeFile(_paths.fetcher, JSON.stringify(enc, null, 2));
+  await writeFileAtomic(_paths.fetcher, JSON.stringify(enc, null, 2), "utf8", { mode: 0o600 });
   return { updatedAt: obj.updatedAt };
 }
 export async function User_getGlobalFetcher(){

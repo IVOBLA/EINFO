@@ -124,33 +124,33 @@ test("withFileLock: übernimmt veraltete Sperre", async () => {
   assert.equal(ran, true);
 });
 
-test("withFileLock: FAIL-OPEN – hängende Sperre blockiert den Betrieb nicht", async () => {
+test("withFileLock: Timeout verhindert ungeschützten Schreibzugriff", async () => {
   const dir = await tmpDir();
   const lock = path.join(dir, "x.lock");
   await fsp.writeFile(lock, "aktiv");
   let ran = false;
   const t0 = Date.now();
-  await withFileLock(lock, async () => { ran = true; }, { timeoutMs: 150, staleMs: 60_000, pollMs: 10 });
-  assert.equal(ran, true, "fn muss trotz Sperre laufen");
+  await assert.rejects(withFileLock(lock, async () => { ran = true; }, { timeoutMs: 150, staleMs: 60_000, pollMs: 10 }), { code: "LOCK_TIMEOUT" });
+  assert.equal(ran, false);
   assert.ok(Date.now() - t0 < 2000);
   // fremde Sperre darf dabei nicht gelöscht werden
   assert.equal((await fsp.readFile(lock, "utf8")), "aktiv");
 });
 
-test("withFileLock: FAIL-OPEN – Sperre nicht anlegbar (Verzeichnis fehlt)", async () => {
+test("withFileLock: Sperre nicht anlegbar (Verzeichnis fehlt)", async () => {
   const dir = await tmpDir();
   let ran = false;
-  await withFileLock(path.join(dir, "gibt-es-nicht", "x.lock"), async () => { ran = true; });
-  assert.equal(ran, true);
+  await assert.rejects(withFileLock(path.join(dir, "gibt-es-nicht", "x.lock"), async () => { ran = true; }), { code: "LOCK_UNAVAILABLE" });
+  assert.equal(ran, false);
 });
 
-test("withFileLock: Notschalter PROTOCOL_FILE_LOCK=off", async () => {
+test("withFileLock: alter Notschalter kann Sperre nicht mehr umgehen", async () => {
   const dir = await tmpDir();
   const lock = path.join(dir, "x.lock");
   process.env.PROTOCOL_FILE_LOCK = "off";
   try {
     await withFileLock(lock, async () => {
-      await assert.rejects(() => fsp.access(lock), "keine Lock-Datei bei deaktivierter Sperre");
+      await fsp.access(lock);
     });
   } finally {
     delete process.env.PROTOCOL_FILE_LOCK;

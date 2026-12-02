@@ -570,50 +570,21 @@ cd ~/kanban && bash script/deploy.sh
 
 ## 10. Datensicherung und Wiederherstellung
 
-`server/data/` allein reicht **nicht**: Die Kontakte liegen in PostgreSQL. Das Skript `script/backup.sh` sichert beides:
+Das Skript `script/backup.sh` sichert ausschließlich Anwendungsdateien (einschließlich Uploads und Konfiguration). PostgreSQL und das Einsatzarchiv `server/data/archive/` sind ausgeschlossen; vorhandene DB-Dumps werden weder erstellt noch rotiert. Sicherungsverzeichnisse werden nicht rekursiv mitgesichert.
 
 ```bash
 sudo bash /home/bfkdo/kanban/script/backup.sh /backup
 ```
 
-| Datei | Inhalt |
-|---|---|
-| `esas-data-<Zeit>.tar.gz` | `server/data` (inkl. Uploads), `server/.env`, `chatbot/knowledge` (hochgeladenes und gelerntes Wissen), `task-config.local.json`, `deploy.conf`, DB-Passwort |
-| `esas-db-<Zeit>.dump` | Kontakte (Schema `public`) und Web-Adressen (`einfo_local`), ohne OSM-Rohdaten |
-
-Die Dienste laufen während der Sicherung weiter. Das Skript kopiert die Dateien zuerst in einen Zwischenordner
-und vergleicht danach jede Kopie mit dem Original (Größe, Änderungszeit). Hat sich eine Datei während der Kopie
-geändert, wird ein Upload gerade noch geschrieben (Änderung in den letzten 3 s) oder ist eine JSON-Datei
-unvollständig, kopiert es diese Datei erneut, bis zu 20-mal (ca. 40 s). Ändert sich eine Datei laufend, bricht es ab.
-Scheitert ein Teil (z. B. Datenbank nicht erreichbar), bricht es mit einem Fehlercode ab und hinterlässt keine
-Dateien. Beide Dateien entstehen also nur gemeinsam. Damit eignet sich das Skript für eine automatische Sicherung:
+Die Dateikopie wird auf Größe, Änderungszeit und gültiges JSON geprüft; bei laufenden Änderungen bricht die Sicherung ab. Das Skript kann per Cron ausgeführt werden:
 
 ```bash
-echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' \
-  | sudo tee /etc/cron.d/esas-backup
+echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' | sudo tee /etc/cron.d/esas-backup
 ```
 
-Hinweise zum Datenbank-Teil: Bei `pg_dump` heben Angaben mit `-t` die Angaben mit `-n` auf. Deshalb nutzt das
-Skript `-T` (ausschließen). Die Tabelle `spatial_ref_sys` gehört zu PostGIS und wird bei der Installation angelegt.
-OSM-Daten und Einzugsgebiete werden nicht gesichert, sie lassen sich jederzeit neu laden (Abschnitt 8.2 bzw.
-`run_all.sh --reimport`).
+PostgreSQL soll ausschließlich manuell vollständig über das Adminpanel gesichert und zurückgesichert werden. Diese separate Funktion ist noch nicht implementiert; bis zur Abnahme der Funktion darf keine automatische DB-Sicherung als Ersatz eingerichtet werden.
 
-Wiederherstellen auf einem neu installierten System:
-
-```bash
-sudo systemctl stop kanban-server kanban-wms
-sudo tar -xzf /backup/esas-data-JJJJMMTT-HHMMSS.tar.gz -C /
-# Das Backup bringt das alte DB-Passwort mit (.einfo_db_pass, postgis.json) -> Datenbankrolle angleichen
-sudo -u postgres psql -c "ALTER ROLE einfo PASSWORD '$(sudo cat /home/bfkdo/.einfo_db_pass)';"
-# Schema "public" aus der Wiederherstellungsliste nehmen: sonst versucht --clean "DROP SCHEMA public"
-# (dort liegen auch PostGIS und die OSM-Daten)
-pg_restore -l /backup/esas-db-JJJJMMTT-HHMMSS.dump | grep -vE "SCHEMA - public |SCHEMA public " > /tmp/esas-restore.list
-PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass) pg_restore -h 127.0.0.1 -U einfo -d einfo_osm \
-  --clean --if-exists -L /tmp/esas-restore.list /backup/esas-db-JJJJMMTT-HHMMSS.dump
-sudo systemctl start kanban-server kanban-wms
-```
-
-Backups regelmäßig auf ein **anderes** Gerät kopieren.
+Dateiwiederherstellung: Dienste anhalten, nur vertrauenswürdige Dateisicherung entpacken und Dienste wieder starten. Bei älteren Sicherungen mit Archivinhalt oder DB-Konfiguration die Inhalte vorab prüfen und das Einsatzarchiv nicht überschreiben.
 
 ### 10.1 Automatische Sicherung im Adminpanel
 
@@ -627,7 +598,7 @@ Adminpanel -> **Sicherung**.
 - **Rücksicherung:** Vor jeder Rücksicherung wird automatisch der aktuelle Stand gesichert (Typ `pre-restore`, es
   bleiben die letzten 3). Dann werden die Dateien einzeln atomar ersetzt (Protokoll unter Sperre). Dateien, die nicht
   im Archiv sind, bleiben unverändert. Danach die Seiten neu laden.
-- Nicht enthalten: Kontakte-Datenbank (weiter `backup.sh`), `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
+- Nicht enthalten: PostgreSQL-Datenbank, `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
   die Sicherungseinstellungen selbst (`conf/backup.json`) sowie der aktuelle Stabsstatus (`conf/stab_status.json`).
 - Notabschaltung der Automatik ohne Adminpanel: `BACKUP_AUTO=off` in der Umgebung des Dienstes.
 
@@ -807,7 +778,7 @@ ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Ra
 |---|---|
 | `script/fullinstall.sh` | Neuinstallation, KI nachrüsten, KI-Profil wechseln (`--nur-modelle`); Abschnitte 3 und 7 |
 | `script/deploy.sh` | Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
-| `script/backup.sh` | Datensicherung von Dateien und Datenbank; Abschnitt 10 |
+| `script/backup.sh` | Dateisicherung ohne Datenbank und Einsatzarchiv; Abschnitt 10 |
 | `script/run_tests.sh` | Tests (`--server`, `--chatbot`, `--coverage`) |
 | `script/feldkirchen-map-example.sh` | lädt die SVG-Übersichtskarte vom Server (Test) |
 | `chatbot/setup_kanban_models.sh` | baut `einfo-balanced`/`einfo-analysis` (von `fullinstall.sh` aufgerufen) |
