@@ -388,3 +388,10 @@ export function User_isAnyRoleOnline(roleIds = [], options = {}) {
 
 export const USER_ONLINE_ROLE_ACTIVE_LIMIT_MS = ONLINE_ROLE_ACTIVE_LIMIT_MS;
 export const User_hasRole = userHasRole;
+
+/** Nach Rücksicherung des Benutzerbestands: keine Sitzung des alten Stands weiterverwenden. */
+export function User_invalidateAllSessions() {
+  const sessions = [..._sessions.values()];
+  _sessions.clear();
+  for (const session of sessions) notifySessionDestroyed(session);
+}

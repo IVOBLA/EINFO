@@ -873,3 +873,5 @@ location = /api/admin/backup/restore-upload {
 ```
 
 Danach `sudo nginx -t && sudo systemctl reload nginx`. Speicherplatz für Upload, Entpacken, Sicherheitssicherung und Rücksicherung vorhalten. Bei anderer Servergrenze den Proxy-Wert entsprechend anpassen. Die Funktion ersetzt nur die im Archiv enthaltenen Dateien; sie ist keine PostgreSQL-Datenbanksicherung.
+
+Bei Rücksicherung des Benutzerbestands werden bisherige Sitzungen ungültig und der Master-Key gesperrt. Anschließend mit den Zugangsdaten der zurückgespielten Sicherung anmelden und den Master bei Bedarf entsperren. Nur vertrauenswürdige Sicherungsdateien verwenden (das bestehende Manifest ist keine kryptographische Signatur). Die Rücksicherung wird abgebrochen, wenn laufende HTTP-Schreibzugriffe nicht innerhalb von 15 Sekunden beendet werden.

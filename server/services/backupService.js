@@ -151,6 +151,21 @@ function run(cmd, args, { timeoutMs = 600_000, niceLevel = null, maxOut = 200_00
   });
 }
 
+// Vor dem Schreiben alle bestehenden Pfadkomponenten prüfen. Eine hochgeladene
+// Sicherung darf nicht über vorhandene Symlinks außerhalb des Datenverzeichnisses schreiben.
+async function assertRestoreDestination(root, rel) {
+  const parts = rel.split("/");
+  let current = root;
+  for (let i = 0; i < parts.length; i++) {
+    current = path.join(current, parts[i]);
+    let st;
+    try { st = await fs.lstat(current); }
+    catch (e) { if (e?.code === "ENOENT") return; throw e; }
+    if (st.isSymbolicLink() || (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()))
+      throw new Error(`Unzulässiges Rücksicherungsziel: ${rel}`);
+  }
+}
+
 async function walkFiles(root, { exclude = true } = {}) {
   const result = [];
   async function walk(dir, rel) {
@@ -572,9 +587,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
-          if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase())) {
+          if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
+              rel.split("/")[0].startsWith(".restore-") || rel.split("/")[0].startsWith(".stage-")) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
+          await assertRestoreDestination(DATA, rel);
           if (isAppJson(rel)) {
             try { JSON.parse((await fs.readFile(path.join(staging, rel), "utf8")).replace(/^﻿/, "")); }
             catch { throw new Error(`Beschädigte JSON-Datei im Archiv: ${rel}`); }
@@ -616,10 +633,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
               restored++;
             }
           } catch (e) {
+            const rollbackErrors = [];
             for (const d of done.reverse()) {
               try {
                 if (d.hadOld) await fs.rename(d.old, d.dst); else await fs.rm(d.dst, { force: true });
-              } catch (re) { logger.error?.("[backup] Zurückrollen fehlgeschlagen für", d.dst, re.message); }
+              } catch (re) {
+                rollbackErrors.push(d.dst);
+                logger.error?.("[backup] Zurückrollen fehlgeschlagen für", d.dst, re.message);
+              }
+            }
+            if (rollbackErrors.length) {
+              // Nicht die letzte Kopie der fehlgeschlagenen Rückroll-Dateien löschen.
+              throw new Error(`Rücksicherung und Zurückrollen fehlgeschlagen; Arbeitskopien in ${oldDir} und ${workDir} erhalten. Sicherheitssicherung: ${safety.name}`);
             }
             await cleanup();
             throw new Error(`Rücksicherung abgebrochen, alter Stand wiederhergestellt: ${e.message}`);
@@ -629,11 +654,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           // (erst NACH dem Ersetzen aller Dateien)
           for (const { dst, rel } of plan) if (rel.endsWith(".json") && isAppStatePath(rel)) await fs.rm(`${dst}.bak`, { force: true }).catch(() => {});
         }).catch(async (e) => {
-          if (touched && typeof onRestored === "function") { try { await onRestored(); } catch { /* egal */ } }
+          if (touched && typeof onRestored === "function") { try { await onRestored({ files, rollback: true }); } catch { /* egal */ } }
           throw e;
         });
         if (typeof onRestored === "function") {
-          try { await onRestored(); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
+          try { await onRestored({ files, rollback: false }); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
         }
         logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien (Sicherheitssicherung ${safety.name})`);
         return { ok: true, restored, safetyBackup: safety.name };

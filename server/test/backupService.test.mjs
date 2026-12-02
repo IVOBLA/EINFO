@@ -519,3 +519,22 @@ test("PC-Upload: ungültiges oder abgeschnittenes Archiv ändert keine Betriebsd
     assert.deepEqual(await fs.readdir(path.join(dir, "backups")), []);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("PC-Upload: Zielpfad über vorhandenen Symlink wird nicht überschrieben", { skip: process.platform === "win32" }, async () => {
+  const source = await setup();
+  const target = await setup();
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "esas-outside-"));
+  try {
+    const b = await source.svc.createBackup({ kind: "manual", external: false });
+    const data = await fs.readFile(path.join(source.dir, "backups", b.name));
+    await fs.rm(path.join(target.dir, "uploads"), { recursive: true });
+    await fs.writeFile(path.join(outside, "a.txt"), "unverändert");
+    await fs.symlink(outside, path.join(target.dir, "uploads"));
+    await assert.rejects(target.svc.restoreUpload(Readable.from([data]), { contentLength: data.length }), /Unzulässiges Rücksicherungsziel/);
+    assert.equal(await fs.readFile(path.join(outside, "a.txt"), "utf8"), "unverändert");
+  } finally {
+    await fs.rm(source.dir, { recursive: true, force: true });
+    await fs.rm(target.dir, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+});

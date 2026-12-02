@@ -4768,6 +4768,8 @@ app.use(
 
 // Automatische Sicherung + Rücksicherung (Admin) – siehe services/backupService.js
 import { createBackupService } from "./services/backupService.js";
+import { User_invalidateAllSessions } from "./User_auth.mjs";
+import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -4776,13 +4778,28 @@ const backupService = createBackupService({
     enter: async () => {
       restoreGate.active = true;
       if (restoreGate.inflight > 0) {
-        // laufende Schreibzugriffe höchstens 15 s abwarten
-        await new Promise((resolve) => { const t = setTimeout(resolve, 15000); restoreGate.waiters.push(() => { clearTimeout(t); resolve(); }); });
+        // Nie mit aktiven Schreibern zurücksichern: Timeout bricht die Rücksicherung ab.
+        try {
+          await new Promise((resolve, reject) => {
+            const done = () => { clearTimeout(timer); resolve(); };
+            const timer = setTimeout(() => {
+              const index = restoreGate.waiters.indexOf(done);
+              if (index >= 0) restoreGate.waiters.splice(index, 1);
+              reject(Object.assign(new Error("Rücksicherung abgebrochen: Schreibvorgänge noch aktiv"), { status: 409 }));
+            }, 15000);
+            restoreGate.waiters.push(done);
+          });
+        } catch (e) { restoreGate.active = false; throw e; }
       }
     },
     leave: () => { restoreGate.active = false; },
   },
-  onRestored: async () => {
+  onRestored: async ({ files = [] } = {}) => {
+    // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
+    if (files.some(rel => rel.startsWith("user/"))) {
+      User_lockMaster();
+      User_invalidateAllSessions();
+    }
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();

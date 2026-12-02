@@ -155,7 +155,7 @@ export default function BackupPanel({ locked = false }) {
 
         <section className="grid gap-2">
           <div className="font-medium">Rücksicherung von diesem PC</div>
-          <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Der aktuelle Stand wird vor dem Zurückspielen gesichert.</div>
+          <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Der aktuelle Stand wird vor dem Zurückspielen gesichert. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
           <input ref={uploadInput} type="file" accept=".tar.gz,.tgz,application/gzip"
             aria-label="Lokale ESAS-Sicherungsdatei" disabled={disabled}
             onChange={(e) => setUploadFile(e.target.files?.[0] || null)} />
