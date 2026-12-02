@@ -161,6 +161,10 @@ test("WFS: Fehlertext aus ServiceExceptionReport, GML 3.2 (urn-Achsen, Lambert) 
   assert.equal(fc2.features[0].properties.HZBNR, "7");
   const norm = normalizeGauges(cfg, fc);
   assert.equal(norm[0].level, 123.5);
+  // fest eingestelltes Quell-KBS: GML-Punkte (schon WGS84) nicht ein zweites Mal umrechnen
+  const fixed = normalizeGauges(normalizePegelConfig({ wfs: { sourceCrs: "EPSG:31287" } }, defaults), fc);
+  assert.deepEqual([fixed[0].lon, fixed[0].lat], [14.03, 46.75]);
+  assert.ok(fixed[1].lon > 13.9 && fixed[1].lon < 14.3);
   assert.equal(norm[0].name, "Himmelberg");
 });
 

@@ -70,7 +70,8 @@ export function parseGml(xml, sourceCrs = "auto") {
       if (/^gml:/i.test(m[1])) continue;
       props[m[2]] = unxml(m[3]).trim();
     }
-    if (Object.keys(props).length || coords) features.push({ type: "Feature", geometry: coords ? { type: "Point", coordinates: coords } : null, properties: props });
+    // wgs84: Koordinaten sind bereits umgerechnet – normalizeGauges darf sie nicht noch einmal projizieren
+    if (Object.keys(props).length || coords) features.push({ type: "Feature", geometry: coords ? { type: "Point", coordinates: coords, wgs84: true } : null, properties: props });
   }
   return { type: "FeatureCollection", features };
 }
@@ -239,7 +240,7 @@ export function normalizeGauges(cfg, fc, fields = resolveFields(cfg, fc.features
   const out = [];
   for (const f of fc.features) {
     const p = f?.properties || {};
-    const ll = toLonLat(f?.geometry?.coordinates, cfg.wfs.sourceCrs);
+    const ll = toLonLat(f?.geometry?.coordinates, f?.geometry?.wgs84 ? "EPSG:4326" : cfg.wfs.sourceCrs);
     if (!ll) continue;
     const id = String(p[fields.id] ?? f.id ?? "").trim();
     if (!id) continue;

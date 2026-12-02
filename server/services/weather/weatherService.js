@@ -222,8 +222,11 @@ async function datasetMetadataCached(cfg, ds, key) {
     metaCache.set(id, { meta, at: Date.now() });
     return { meta, note: null };
   } catch (err) {
-    console.warn(`[weather] ${ds.resource}: Metadaten ${err.message} – ${hit ? "letzter Stand" : "ohne Parameterprüfung"} weiter`);
-    return { meta: hit?.meta || null, note: `Metadaten ${err.message}` };
+    // gemessen: abgelaufenes Datenende NICHT weiterverwenden – sonst würde immer wieder dasselbe alte Fenster
+    // abgefragt und als aktuell ausgegeben; ohne Metadaten endet das Fenster „jetzt“
+    const reuse = key === "measured" ? null : hit?.meta || null;
+    console.warn(`[weather] ${ds.resource}: Metadaten ${err.message} – ${reuse ? "letzter Stand" : "ohne Metadaten"} weiter`);
+    return { meta: reuse, note: `Metadaten ${err.message}` };
   }
 }
 

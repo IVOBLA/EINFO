@@ -300,6 +300,13 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   fail.data = true;
   const stD = await svc.refreshWeatherNow();
   assert.match(stD.sources.nowcast.error, /HTTP 500|Zeitüberschreitung/);
+  // gemessen: bei fehlenden Metadaten endet das Fenster „jetzt“ (kein abgelaufenes end_time weiterverwenden)
+  fail.data = false;
+  svc.clearWeatherMetaCache();
+  const before = calls.length;
+  await svc.refreshWeatherNow();
+  const incaCall = calls.slice(before).find((c) => c.includes("inca-v1-1h-1km") && !c.endsWith("/metadata"));
+  assert.ok(incaCall, "INCA wird trotz fehlender Metadaten abgefragt");
   fail.meta = false; fail.data = false;
 
   // Abschalten: Karte und KI bekommen nichts Altes mehr
