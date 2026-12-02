@@ -87,6 +87,19 @@ bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrag
 wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dann `splits` > 0 und im Log
 `[weather] …: n× Zeitüberschreitung, Paket geteilt` – dann `maxPointsPerRequest` für diesen Datensatz verkleinern.
 
+## Wetter an der Einsatzstelle
+
+Aktive Einsätze aus `board.json` (Spalten `incidents.columns`, Standard „neu“ und „in-bearbeitung“, nur mit Koordinaten,
+höchstens `incidents.maxIncidents`) bekommen die Werte des nächsten Rasterpunkts und die Warnungen ihrer Gemeinde
+(Zuordnung über die Gemeindefläche, ohne Grenzen über den nächsten Abfragepunkt).
+
+- **Einsatz-Dialog** (Board → Einsatz-Info): aufklappbarer Abschnitt „Wetter an der Einsatzstelle“ mit Warnungen,
+  aktuellen Werten, nächsten 3 h und 48 h (`GET /api/weather/at?lat=&lon=`, liefert jetzt auch Bezeichnungen, Stand und Quelle).
+- **KI:** Abschnitt „Wetter an den Einsatzstellen“ in `weather_ai.json` (steht oben, bleibt beim Kürzen erhalten);
+  Einsätze mit Warnung oder überschrittenem Schwellwert erscheinen zusätzlich bei den Hinweisen (auch in der Lageanalyse).
+  Fragt man nach einer Einsatznummer (z. B. „Wetter bei E12?“), wird dieser Einsatz hervorgehoben.
+- Board-Änderungen werden im Minutentakt übernommen (kein zusätzlicher Abruf bei GeoSphere).
+
 ## Gebiet im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):

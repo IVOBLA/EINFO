@@ -2,6 +2,7 @@
  * Zusammenfassung der Wetterlage für KI und Stab (reine Funktion → testbar).
  * Ergebnis wird als server/data/weather/weather_ai.json abgelegt und vom Chatbot gelesen.
  */
+import { incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
 import { statsOver, nearestIndex, round } from "./weatherGrid.js";
 
 export const VALUE_META = {
@@ -129,6 +130,19 @@ export function buildSummary(state, cfg, now = new Date()) {
     };
   }
 
+  // Wetter an den Einsatzstellen (aktive Einsätze mit Koordinaten)
+  const incidents = incidentWeather(state.incidents || [], { grid: state.grid, values, places, now });
+  const t0 = cfg.thresholds;
+  for (const inc of incidents) {
+    const w = inc.warnings.find((x) => x.active);
+    const x = inc.values;
+    const over = (x.precip3h ?? 0) >= t0.precip3hMm || (x.precip48h ?? 0) >= t0.precip48hMm || Math.max(x.gust3h ?? 0, x.gust48h ?? 0) >= t0.gustKmh;
+    if (w || over) {
+      hints.push(`Einsatzstelle ${inc.humanId || inc.title}${inc.ort ? ` (${inc.ort})` : ""}: ` +
+        [w ? `Warnung ${w.typeName} ${w.levelName}` : "", over ? "Schwellwert überschritten (Niederschlag/Böen)" : ""].filter(Boolean).join(", "));
+    }
+  }
+
   const summary = {
     generatedAt: new Date(now).toISOString(),
     attribution: cfg.attribution,
@@ -143,6 +157,7 @@ export function buildSummary(state, cfg, now = new Date()) {
     blocks: state.forecast?.blocks || [],
     gemeinden,
     waters,
+    incidents,
     hints,
   };
   summary.text = summaryText(summary);
@@ -169,6 +184,17 @@ export function summaryText(s) {
     }
   } else {
     lines.push(`Wetterwarnungen: keine aktiven oder kommenden Warnungen im Gebiet ${s.areaName || "(Bezirk)"}.`);
+  }
+
+  if (s.incidents?.length) {
+    // Wetter: steht weit oben, damit es beim Kürzen für die KI erhalten bleibt
+    lines.push("Wetter an den Einsatzstellen (aktive Einsätze; Temperatur / Wind; Niederschlag 24 h gemessen / 3 h Nowcast / 48 h Prognose; Böen 3 h / 48 h):");
+    for (const i of s.incidents) {
+      const x = i.values;
+      const warn = i.warnings.length ? i.warnings.map((w) => `${w.active ? "AKTIV" : "kommend"} ${w.typeName} ${w.levelName}`).join(", ") : "keine Warnung";
+      lines.push(`- ${[i.humanId, i.title].filter(Boolean).join(" ")}${i.ort ? ` (${i.ort})` : ""}${i.gemeinde ? `, Gemeinde ${i.gemeinde}` : ""}: ${warn}; ` +
+        (i.inside ? `${v(x.temp, "°C")} / ${v(x.wind, "km/h")}; ${v(x.precip24h, "mm")} / ${v(x.precip3h, "mm")} / ${v(x.precip48h, "mm")}; Böen ${v(x.gust3h, "km/h")} / ${v(x.gust48h, "km/h")}` : "außerhalb des Wetter-Rasters"));
+    }
   }
 
   const a = s.area;

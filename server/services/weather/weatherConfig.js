@@ -135,6 +135,13 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.waters.maxCatchmentKm2 = num(c.waters.maxCatchmentKm2, d.waters.maxCatchmentKm2, 1, 1000000);
   c.waters.maxWaters = num(c.waters.maxWaters, d.waters.maxWaters, 0, 2000);
 
+  // Wetter an den Einsatzstellen
+  c.incidents.enabled = c.incidents.enabled !== false;
+  c.incidents.columns = Array.isArray(c.incidents.columns)
+    ? c.incidents.columns.map((x) => String(x).trim()).filter((x) => /^[\w-]{1,40}$/.test(x)) : d.incidents.columns;
+  if (!c.incidents.columns.length) c.incidents.columns = d.incidents.columns;
+  c.incidents.maxIncidents = num(c.incidents.maxIncidents, d.incidents.maxIncidents, 0, 200);
+
   for (const k of Object.keys(d.thresholds)) c.thresholds[k] = num(c.thresholds[k], d.thresholds[k], 0, 10000);
   c.ai.enabled = c.ai.enabled !== false;
   c.ai.includeInSituation = c.ai.includeInSituation !== false;
