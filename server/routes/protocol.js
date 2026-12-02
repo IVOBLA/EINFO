@@ -19,7 +19,7 @@ import { User_initStore } from "../User_store.mjs";
 import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../utils/tasksService.mjs";
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
-import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "../utils/atomicFile.mjs";
+import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, readJsonArrayStrict, withProtocolLock } from "../utils/atomicFile.mjs";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import { setStabStatus } from "../utils/stabStatus.mjs";
@@ -532,17 +532,20 @@ function warnDuplicateNrs(arr) {
  * - locked: true nur innerhalb von withProtocolLock – nur dort wird eine
  *   Migration auch zurückgeschrieben (sonst Lost-Update gegenüber dem Worker).
  */
-async function readAllJson({ allowStale = false, locked = false, readOnly = false } = {}) {
+async function readAllJson({ allowStale = false, locked = false, readOnly = false, snapshotOnly = false } = {}) {
   await ensureFiles();
   // All readers share the writer lock; never publish an in-progress mutable array.
   if(!locked)return withProtocolLock(JSON_FILE,()=>readAllJson({allowStale,locked:true,readOnly:true}));
   const version = await protocolVersion();
   if (!cachedJson || version===null || version !== lastVersion) {
-    let arr;
+    let arr, fallback=false;
     try {
       // bei defekter Hauptdatei automatisch auf die Backup-Kopie ausweichen (kein Ausfall);
       // wiederhergestellt wird nur unter Sperre
-      arr = await readJsonArrayWithBackup(JSON_FILE, { restore: !readOnly });
+      if(readOnly){
+        try{arr=await readJsonArrayStrict(JSON_FILE,{allowMissing:false});}
+        catch{fallback=true;arr=await readJsonArrayWithBackup(JSON_FILE,{restore:false});}
+      }else arr=await readJsonArrayWithBackup(JSON_FILE,{restore:true,requireRestore:true});
     } catch (err) {
       console.error("[protocol] protocol.json nicht lesbar:", err?.message || err);
       if (allowStale && cachedJson) return structuredClone(cachedJson); // letzter guter Stand
@@ -553,9 +556,9 @@ async function readAllJson({ allowStale = false, locked = false, readOnly = fals
     if (migrated && !readOnly) await persistJson(arr);
     if (!csvStructureEnsured) { await ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
     // A read-only migration must not suppress the next writer\u0027s migration.
-    cacheProtocol(arr,migrated&&readOnly?null:await protocolVersion());
+    cacheProtocol(arr,readOnly&&(migrated||fallback)?null:await protocolVersion());
   }
-  return structuredClone(cachedJson);
+  return snapshotOnly && readOnly ? cachedJson : structuredClone(cachedJson);
 }
 
 async function writeAllJson(arr) {
@@ -643,8 +646,9 @@ function sumPrintHistory(history) {
 // GET / – Liste aller Protokolleinträge (für UnreadProtocolIndicator)
 router.get("/", async (_req, res) => {
   try {
+    await ensureFiles();
     const body = await withProtocolLock(JSON_FILE,async()=>{
-      const all=await readAllJson({allowStale:true,locked:true,readOnly:true});
+      const all=await readAllJson({allowStale:true,locked:true,readOnly:true,snapshotOnly:true});
       if(serializedSnapshot===null)serializedSnapshot=JSON.stringify({ok:true,items:all});
       return serializedSnapshot;
     });

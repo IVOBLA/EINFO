@@ -103,7 +103,7 @@ export async function writeJsonWithBackup(file, text) {
  * Nur wenn weder Hauptdatei noch Backup existieren, gilt das Protokoll als leer (Neuinstallation).
  * restore=true (nur unter Sperre verwenden): stellt die Hauptdatei aus dem Backup wieder her.
  */
-export async function readJsonArrayWithBackup(file, { restore = false, ...opts } = {}) {
+export async function readJsonArrayWithBackup(file, { restore = false, requireRestore = false, ...opts } = {}) {
   let primaryErr;
   try {
     // fehlende Hauptdatei NICHT sofort als [] werten: es kann ein Backup geben
@@ -138,6 +138,7 @@ export async function readJsonArrayWithBackup(file, { restore = false, ...opts }
       await writeFileAtomic(file, JSON.stringify(fromBak, null, 2), "utf8");
     } catch (e) {
       console.error("[atomicFile] Wiederherstellung fehlgeschlagen:", e?.message || e);
+      if(requireRestore)throw e;
     }
   }
   return fromBak;

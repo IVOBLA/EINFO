@@ -40,3 +40,5 @@ Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreib
 - PERF-12: Copy-on-write-Option für Datei-Snapshot, volle Prüfungen bleiben. Messung und Storage-Unterstützung offen.
 - Restore: abgebrochene API-Antworten sperren Datei-Restore bis zu kontrolliertem Neustart; verhindert fälschliche Freigabe, solange nicht beweisbar ist, dass ein Handler beendet ist. Externe Dienste weiterhin tatsächlich stoppen.
 - Abnahme: CI, Codex, isolierte Lastmatrix und fachliche Rollen-/Gong-/Archiv-/Restore-Prüfungen. Kein vollständiger SQL-Rechtefilter, keine vollständige Transaktion weiterer Einsatzdateien, kein automatisches PostgreSQL- oder Archiv-Backup.
+
+Zusätzlich: kanonische Rollen-Arrays werden bereits in SQL vorgefiltert, nichtkanonische Altdaten weiterhin exakt nach JS-Regel. Shell-Backup kopiert Board/Log gemeinsam und bricht bei ausstehendem Journal ab. Lastmatrix wird auch bei Pull Requests gestartet. Vollständige Lastmessung, globale Transaktion weiterer Einsatzdateien, beweisbare Stilllegung externer Schreiber, fachliche Abnahmen sowie Kontaktvollerhebung bleiben offen; keine Behauptung vollständiger Normkonformität.
