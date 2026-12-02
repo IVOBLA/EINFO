@@ -118,6 +118,8 @@ export default function FilesPage() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [drag, setDrag] = useState(false);
+  const [moveTarget, setMoveTarget] = useState(null);
+  const draggedFile = useRef(null);
   const [roles, setRoles] = useState([]);
   const [newFolder, setNewFolder] = useState(null);   // { name, access }
   const [editAccess, setEditAccess] = useState(null); // { name, access }
@@ -285,6 +287,29 @@ export default function FilesPage() {
     else window.location.href = hrefOf(name);
   };
 
+  const moveTo = async (source, targetFolder) => {
+    if (!source || busy) return;
+    if (!window.confirm("Datei verschieben? Sie übernimmt die Zugriffsrechte des Zielordners.")) return;
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      await postJson("/api/files/move",{path:source,targetFolder,confirm:true});
+      setSelected(null); await load(); setMsg("Datei verschoben.");
+    } catch(e) { setErr(e.message); } finally {setBusy(false);}
+  };
+  const folderDrop = (f) => ({
+    onDragOver:e=> {
+      if (!draggedFile.current || f.level !== "write" || busy) return;
+      e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect="move"; setMoveTarget(f.name);
+    },
+    onDragLeave:e=>{if(!e.currentTarget.contains(e.relatedTarget))setMoveTarget(null);},
+    onDrop:e=>{
+      if(!draggedFile.current)return;
+      e.preventDefault(); e.stopPropagation();
+      const source=draggedFile.current; draggedFile.current=null; setMoveTarget(null);
+      if(f.level === "write")void moveTo(source,join(dir,f.name));
+    }
+  });
+
   const dropProps = canWriteHere ? {
     onDragOver: (e) => { if (Array.from(e.dataTransfer?.types || []).includes("Files")) { e.preventDefault(); setDrag(true); } },
     onDragLeave: (e) => { if (e.currentTarget === e.target) setDrag(false); },
@@ -376,6 +401,7 @@ export default function FilesPage() {
         <span className="mx-1 h-5 w-px bg-gray-200" />
         <CmdBtn title="Öffnen" onClick={() => sel && openEntry(selected.kind, sel.name)} disabled={!sel}>📂</CmdBtn>
         <CmdBtn title="Herunterladen" onClick={() => { if (selFile) window.location.href = hrefOf(selFile.name); }} disabled={!selFile}>⤓</CmdBtn>
+        <CmdBtn title="Als E-Mail-Anhang versenden" onClick={() => { if(selFile) window.location.hash = "/postfach?attach=" + encodeURIComponent(join(dir,selFile.name)); }} disabled={!selFile}>✉</CmdBtn>
         <CmdBtn title="Umbenennen" onClick={() => sel && rename(sel.name)} disabled={!canRename}>✎</CmdBtn>
         <CmdBtn title="Freigabe" onClick={() => selFolder && setEditAccess({ name: selFolder.name, access: selFolder.access || null })} disabled={!selFolder?.canManage}>🔒</CmdBtn>
         <CmdBtn title="Löschen" onClick={() => sel && remove(sel.name, !!selFolder)} disabled={!canRename}>🗑</CmdBtn>
@@ -428,14 +454,14 @@ export default function FilesPage() {
               {folders.map((f) => {
                 const isSel = selected?.kind === "d" && selected.name === f.name;
                 return (
-                  <tr key={`d-${f.name}`} tabIndex={0} aria-selected={isSel}
+                  <tr key={`d-${f.name}`} tabIndex={0} aria-selected={isSel} {...folderDrop(f)}
                     onClick={() => openEntry("d", f.name)}
                     onKeyDown={(e) => {
                       if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter") { e.preventDefault(); openEntry("d", f.name); }
                       if (e.key === " ") { e.preventDefault(); setSelected(isSel ? null : { kind: "d", name: f.name }); }
                     }}
-                    className={`cursor-pointer outline-none ${isSel ? "bg-blue-100" : "hover:bg-blue-50"} focus-visible:ring-1 focus-visible:ring-blue-400`}>
+                    className={`cursor-pointer outline-none ${moveTarget === f.name ? "bg-green-100 ring-2 ring-green-500" : isSel ? "bg-blue-100" : "hover:bg-blue-50"} focus-visible:ring-1 focus-visible:ring-blue-400`}>
                     <td className="py-1 pl-4 pr-2">
                       <span className={`inline-flex items-center gap-2 ${f.mine ? "font-medium text-blue-900" : "text-gray-900"}`}>
                         <label className="inline-flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center"
@@ -459,6 +485,9 @@ export default function FilesPage() {
                 const isSel = selected?.kind === "f" && selected.name === f.name;
                 return (
                   <tr key={`f-${f.name}`} tabIndex={0} aria-selected={isSel}
+                    draggable={!!f.canManage && canWriteHere && !busy}
+                    onDragStart={e=>{ if(!f.canManage || !canWriteHere || busy){e.preventDefault();return;} draggedFile.current=join(dir,f.name); e.dataTransfer.effectAllowed="move"; e.dataTransfer.setData("application/x-einfo-file",draggedFile.current); }}
+                    onDragEnd={()=>{draggedFile.current=null;setMoveTarget(null);}}
                     onClick={() => setSelected({ kind: "f", name: f.name })} onDoubleClick={() => openEntry("f", f.name)}
                     onKeyDown={(e) => { if (e.key === "Enter") openEntry("f", f.name); }}
                     className={`cursor-default outline-none ${isSel ? "bg-blue-100" : "hover:bg-blue-50"} focus-visible:ring-1 focus-visible:ring-blue-400`}>

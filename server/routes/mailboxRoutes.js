@@ -13,8 +13,12 @@
 // Sichtbarkeit: eigene Rolle; LtStb und LtStbStv sehen alle Postfächer.
 
 import express from "express";
+import multer from "multer";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { User_hasRole, User_requireAdmin } from "../User_auth.mjs";
-import { publicMailboxConfig } from "../services/mailboxService.js";
+import { publicMailboxConfig, MAX_SEND_ATTACHMENTS, MAX_SEND_ATTACHMENT_BYTES } from "../services/mailboxService.js";
 
 const OVERVIEW_ROLES = ["LtStb", "LtStbStv"];
 
@@ -108,15 +112,36 @@ export function createMailboxRoutes({ service, files = null }) {
     catch (e) { sendError(res, e, "Löschen fehlgeschlagen"); }
   });
 
+  // JSON bleibt für alte Clients; multipart für lokale PC-Dateien.
+  const upload = multer({storage:multer.diskStorage({destination:(req,_file,cb)=>cb(null,req.mailTemp)}),
+    limits:{files:MAX_SEND_ATTACHMENTS,fileSize:MAX_SEND_ATTACHMENT_BYTES,fields:1,fieldSize:5*1024*1024,parts:MAX_SEND_ATTACHMENTS+1}}).array("attachments",MAX_SEND_ATTACHMENTS);
   router.post("/:role/send", async (req, res) => {
+    let temp;
     try {
-      const { to, cc, subject, text, html, replyTo, protocol } = req.body || {};
+      let body = req.body || {};
+      if (req.is("multipart/form-data")) {
+        temp = await fsp.mkdtemp(path.join(os.tmpdir(),"einfo-mail-"));
+        req.mailTemp = temp;
+        await new Promise((resolve,reject)=>upload(req,res,err=>err ? reject(Object.assign(err,{status:err.code === "LIMIT_FILE_SIZE" ? 413 : 400})) : resolve()));
+        try { body = JSON.parse(req.body?.message || "{}"); } catch { throw Object.assign(new Error("Ungültige Maildaten"),{status:400}); }
+      }
+      const { to, cc, subject, text, html, replyTo, protocol, filePaths = [] } = body || {};
+      if (!Array.isArray(filePaths) || filePaths.some(x=>typeof x !== "string") || new Set(filePaths).size !== filePaths.length)
+        throw Object.assign(new Error("Ungültige Dateiauswahl"),{status:400});
+      const local = temp ? req.files || [] : [];
+      const localBytes = local.reduce((n,f)=>n+f.size,0);
+      if (filePaths.length + local.length > MAX_SEND_ATTACHMENTS || localBytes > MAX_SEND_ATTACHMENT_BYTES)
+        throw Object.assign(new Error("Maximal 10 Anhänge mit insgesamt 15 MB"),{status:413});
+      if (filePaths.length && !files) throw Object.assign(new Error("Dateiablage nicht verfügbar"),{status:503});
+      const attachments = filePaths.length ? await files.readMailAttachments(filePaths,req.user,MAX_SEND_ATTACHMENT_BYTES-localBytes) : [];
+      for (const f of local) attachments.push({filename:Buffer.from(f.originalname,"latin1").toString("utf8"),content:await fsp.readFile(f.path)});
       const r = await service.send(req.params.role, {
-        to, cc, subject, text, html, replyTo,
+        to, cc, subject, text, html, replyTo, attachments,
         protocol: protocol ? { infoTyp: protocol.infoTyp } : null,
       }, { cookie: req.headers.cookie, user: req.user });
       res.json({ ok: true, ...r });
     } catch (e) { sendError(res, e, "Senden fehlgeschlagen"); }
+    finally { if(temp) await fsp.rm(temp,{recursive:true,force:true}).catch(()=>{}); }
   });
 
   router.post("/:role/messages/:id/protocol", async (req, res) => {

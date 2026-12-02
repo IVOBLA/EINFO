@@ -18,7 +18,7 @@ async function api(url, opts = {}) {
     credentials: "include",
     cache: "no-store",
     ...opts,
-    headers: opts.body ? { "Content-Type": "application/json", ...(opts.headers || {}) } : opts.headers,
+    headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json", ...(opts.headers || {}) } : opts.headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data?.ok === false) throw Object.assign(new Error(data?.error || `Fehler ${res.status}`), { status: res.status, data });
@@ -243,6 +243,17 @@ function Compose({ box, draft, onClose, onSent }) {
   const [cc, setCc] = useState(draft.cc || "");
   const [subject, setSubject] = useState(draft.subject || "");
   const [html, setHtml] = useState(draft.html || "");
+  const [localFiles,setLocalFiles]=useState([]);
+  const [filePaths,setFilePaths]=useState(draft.filePaths || []);
+  const [picker,setPicker]=useState(null);
+  const [pickerData,setPickerData]=useState(null);
+  const [pickerError,setPickerError]=useState("");
+  useEffect(()=>{
+    if(picker===null)return;
+    let alive=true;setPickerData(null);setPickerError("");
+    api("/api/files?path="+encodeURIComponent(picker)).then(d=>{if(alive)setPickerData(d);}).catch(e=>{if(alive)setPickerError(e.message);});
+    return ()=>{alive=false;};
+  },[picker]);
   const mustLog = !!box.confirmBeforeSend;
   const [logIt, setLogIt] = useState(mustLog || !!draft.logIt);
   const [infoTyp, setInfoTyp] = useState(draft.infoTyp || "Information");
@@ -280,10 +291,14 @@ function Compose({ box, draft, onClose, onSent }) {
   const send = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await api(`/api/mailbox/${box.role}/send`, {
-        method: "POST",
-        body: JSON.stringify({ to, cc, subject, html, replyTo: draft.replyTo || null, protocol: logIt ? { infoTyp } : null }),
-      });
+      const message = { to, cc, subject, html, replyTo:draft.replyTo || null, protocol:logIt ? {infoTyp} : null,filePaths };
+      if(localFiles.length+filePaths.length>10 || localFiles.reduce((n,f)=>n+f.size,0)>15*1024*1024)throw new Error("Maximal 10 Anhänge, insgesamt 15 MB");
+      let body=JSON.stringify(message);
+      if(localFiles.length){
+        body=new FormData();body.append("message",JSON.stringify(message));
+        localFiles.forEach(f=>body.append("attachments",f,f.name));
+      }
+      const r=await api(`/api/mailbox/${box.role}/send`,{method:"POST",body});
       onSent?.(r);
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
@@ -302,6 +317,25 @@ function Compose({ box, draft, onClose, onSent }) {
       <AddressField label="Cc" value={cc} onChange={setCc} contacts={mailContacts} />
       <label className="grid gap-1">Betreff <input className="rounded border px-2 py-1" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
       <RichTextEditor value={html} onChange={setHtml} placeholder="Text der E-Mail" />
+      <div className="grid gap-1 rounded border p-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong>📎 Anhänge</strong>
+          <label className="cursor-pointer rounded border px-2 py-1">Vom PC
+            <input type="file" multiple hidden disabled={busy} onChange={e=>{setLocalFiles(cur=>[...cur,...Array.from(e.target.files || [])]);e.target.value="";}} />
+          </label>
+          <button type="button" disabled={busy} className="rounded border px-2 py-1" onClick={()=>setPicker(p=>p===null?"":null)}>Aus Dateiablage</button>
+          <span className="text-xs text-gray-500">Max. 10 Dateien, insgesamt 15 MB</span>
+        </div>
+        {picker!==null && <div className="grid gap-1 rounded bg-gray-50 p-2 max-h-52 overflow-auto">
+          <div className="flex gap-2"><button type="button" disabled={!picker} onClick={()=>setPicker(p=>p.split("/").slice(0,-1).join("/"))}>↑</button><span>{picker || "Dateiablage"}</span><button type="button" className="ml-auto" onClick={()=>setPicker(null)}>✕</button></div>
+          {pickerError && <span className="text-red-700">{pickerError}</span>}
+          {!pickerData && !pickerError && <span>Lade …</span>}
+          {pickerData?.folders?.map(f=><button type="button" key={f.name} className="text-left" onClick={()=>setPicker(p=>p?p+"/"+f.name:f.name)}>📁 {f.name}</button>)}
+          {pickerData?.files?.map(f=>{const rel=picker?picker+"/"+f.name:f.name;return <button type="button" key={f.name} disabled={busy||filePaths.includes(rel)} className="text-left disabled:opacity-50" onClick={()=>setFilePaths(cur=>[...cur,rel])}>＋ {f.name}</button>;})}
+        </div>}
+        {filePaths.map(rel=><div key={rel} className="flex gap-2"><span className="break-all">{rel}</span><button type="button" disabled={busy} onClick={()=>setFilePaths(cur=>cur.filter(p=>p!==rel))}>✕</button></div>)}
+        {localFiles.map((f,i)=><div key={i} className="flex gap-2"><span>{f.name} ({Math.ceil(f.size/1024)} KB)</span><button type="button" disabled={busy} onClick={()=>setLocalFiles(cur=>cur.filter((_,n)=>n!==i))}>✕</button></div>)}
+      </div>
       <div className="flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-2 py-1.5">
         <label className="inline-flex items-center gap-2 font-medium">
           <input type="checkbox" checked={logIt} disabled={mustLog} onChange={(e) => setLogIt(e.target.checked)} />
@@ -330,6 +364,7 @@ export default function MailboxPage() {
   const [list, setList] = useState({ items: [], unread: 0 });
   const [sel, setSel] = useState(null);       // ausgewählte Nachricht (voll)
   const [compose, setCompose] = useState(null);
+  const pendingAttachment=useRef(new URLSearchParams(window.location.hash.split("?")[1] || "").get("attach"));
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
@@ -380,6 +415,14 @@ export default function MailboxPage() {
     try { if (role) localStorage.setItem("einfo.mailbox.role", role); } catch { /* privat */ }
     setSel(null); setCompose(null); loadList();
   }, [role, folder, loadList]);
+
+  useEffect(()=>{
+    if(!pendingAttachment.current || !boxes?.length)return;
+    if(!box?.canSend){const next=boxes.find(b=>b.own && b.canSend)||boxes.find(b=>b.canSend);if(next && next.role!==role)setRole(next.role);return;}
+    const rel=pendingAttachment.current;pendingAttachment.current=null;
+    setSel(null);setCompose({filePaths:[rel]});
+    window.history.replaceState(null,"",window.location.hash.split("?")[0]);
+  },[boxes,box,role]);
 
   // neue Mails sofort anzeigen (Server meldet über Socket.IO), sonst alle 60 s
   useEffect(() => {

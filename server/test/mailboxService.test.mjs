@@ -341,3 +341,20 @@ test("Codex #843: Suche über alle aufbewahrten Nachrichten inkl. Cc", async () 
   assert.deepEqual(hit.items.map((m) => m.subject), ["Alt"]);
   assert.equal((await svc.list("S2", { folder: "sent", q: "neu 3" })).items.length, 1); // mehrere Wörter = alle müssen passen
 });
+
+test("Ausgehende Anhänge: persistenter Snapshot und Versand erst nach Bestätigung",async()=>{
+ const {dataDir,svc,sent}=setup();
+ try{
+  await svc.saveConfig({mailboxes:{MS:{...S2,address:"ms@stab.at",confirmBeforeSend:true}}});
+  const result=await svc.send("MS",{to:"a@b.at",subject:"Lage",text:"Anbei",protocol:{infoTyp:"Information"},attachments:[{filename:"Lage.txt",content:Buffer.from("original")}]},{cookie:"c"});
+  assert.equal(sent.length,0);
+  const a=await svc.attachment("MS",result.message.id,0);
+  assert.ok(a.file.startsWith(path.join(dataDir,"mailbox")));
+  assert.equal(fs.readFileSync(a.file,"utf8"),"original");
+  fs.writeFileSync(path.join(dataDir,"protocol.json"),JSON.stringify([{nr:result.protocol.nr,otherRecipientConfirmation:{confirmed:true,by:"Chef"}}]));
+  await svc.deliverConfirmed();
+  assert.equal(sent.length,1);assert.equal(sent[0].attachments[0].content.toString(),"original");
+  await svc.deliverConfirmed();assert.equal(sent.length,1);
+  await svc.remove("MS",result.message.id);assert.equal(fs.existsSync(a.file),false);
+ }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
