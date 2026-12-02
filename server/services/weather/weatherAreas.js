@@ -72,6 +72,44 @@ export async function municipalitiesInBbox(bbox) {
   }
 }
 
+/** Wetter-Admin: alle Gemeindenamen (für die Gebietsauswahl). null = PostGIS/Tabelle nicht verfügbar. */
+export async function listMunicipalityNames() {
+  try {
+    const p = await getPool();
+    if (!(await tableExists(p, "einfo.municipalities"))) return null;
+    const r = await p.query("SELECT DISTINCT name FROM einfo.municipalities WHERE name IS NOT NULL ORDER BY name");
+    return r.rows.map((x) => x.name);
+  } catch (err) {
+    console.warn("[weather] Gemeindeliste nicht verfügbar:", err.message);
+    return null;
+  }
+}
+
+/**
+ * Wetter-Admin: Umgebendes Rechteck der gewählten Gemeinden, erweitert um marginKm.
+ * Rückgabe: { bbox: [W,S,O,N], found: [Name] } oder null (PostGIS nicht verfügbar).
+ */
+export async function municipalitiesExtent(names, marginKm = 0) {
+  const p = await getPool();
+  if (!(await tableExists(p, "einfo.municipalities"))) return null;
+  const r = await p.query(
+    `SELECT ST_XMin(e) AS w, ST_YMin(e) AS s, ST_XMax(e) AS e, ST_YMax(e) AS n, found
+       FROM (SELECT ST_Extent(geom) AS e, array_agg(DISTINCT name ORDER BY name) AS found
+               FROM einfo.municipalities WHERE lower(name) = ANY($1::text[])) x`,
+    [names.map((n) => String(n).toLowerCase())]
+  );
+  const row = r.rows[0];
+  if (!row || row.w === null) return { bbox: null, found: [] };
+  const midLat = (Number(row.s) + Number(row.n)) / 2;
+  const dLat = marginKm / 111.32;
+  const dLon = marginKm / (111.32 * Math.cos((midLat * Math.PI) / 180));
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  return {
+    bbox: [r4(Number(row.w) - dLon), r4(Number(row.s) - dLat), r4(Number(row.e) + dLon), r4(Number(row.n) + dLat)],
+    found: row.found || [],
+  };
+}
+
 /**
  * Rasterpunkte je Gewässer-Einzugsgebiet (Einzugsgebiet an der Mündung, HZB-Gewässerordnung).
  * Rückgabe: [{ key, name, areaKm2, indices: [Rasterpunkt-Index] }]

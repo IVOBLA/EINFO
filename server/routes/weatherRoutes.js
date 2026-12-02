@@ -6,6 +6,7 @@ import {
   startWeather, getWeatherStatus, getWarningsGeoJSON, getWeatherGrid,
   getWeatherAt, getWeatherSummary, refreshWeatherNow,
 } from "../services/weather/weatherService.js";
+import { getAreaAdmin, saveAreaAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Gebiet im Admin-Panel
 
 export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
   startWeather({ dataDir }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
@@ -45,6 +46,21 @@ export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
   router.post("/refresh", admin, async (_req, res) => {
     try { res.json({ ok: true, ...(await refreshWeatherNow()) }); }
     catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+
+  // Wetter-Gebiet (Admin-Panel → Karte & Geodaten): GET Stand + Gemeindeliste, PUT speichern
+  router.get("/admin/area", admin, async (_req, res) => {
+    try { res.json({ ok: true, ...(await getAreaAdmin()) }); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+  router.put("/admin/area", admin, express.json({ limit: "256kb" }), async (req, res) => {
+    try {
+      const area = await saveAreaAdmin(req.body || {});
+      refreshWeatherNow().catch((err) => console.warn("[weather] Abruf nach Gebietsänderung:", err.message));
+      res.json({ ok: true, area });
+    } catch (err) {
+      res.status(err.status || 500).json({ ok: false, error: err.message });
+    }
   });
 
   return router;

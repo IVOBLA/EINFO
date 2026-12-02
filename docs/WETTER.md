@@ -81,6 +81,27 @@ Weitere Schlüssel: `enabled` (alles aus), `area.warningPoints` (`"auto"` oder e
 `ai.enabled` / `includeInSituation` / `includeInSimulation`, `http.timeoutMs`. Die Bedeutung steht in
 `weather.defaults.json` bei den `_info`-Einträgen.
 
+**Zeitlimit und Paketgröße je Datensatz:** `datasets.<…>.timeoutMs` und `datasets.<…>.maxPointsPerRequest`
+(0 oder fehlend = allgemeiner Wert `http.timeoutMs` bzw. `datasets.maxPointsPerRequest`). Der Nowcast-Dienst antwortet
+bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrage trotzdem in die Zeitüberschreitung,
+wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dann `splits` > 0 und im Log
+`[weather] …: n× Zeitüberschreitung, Paket geteilt` – dann `maxPointsPerRequest` für diesen Datensatz verkleinern.
+
+## Gebiet im Admin-Panel
+
+**Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):
+
+| Feld | Bedeutung |
+|---|---|
+| Bezeichnung | `area.name`, z. B. „Bezirk Feldkirchen“ (steht im Text für die KI) |
+| Über Gemeinden | Gemeinden aus PostGIS (`einfo.municipalities`) wählen. Rechteck = Gemeinden + Rand (`area.marginKm`), Warnungen nur für diese Gemeinden (`area.gemeindenFilter`) |
+| Rechteck | `area.bbox` = [West, Süd, Ost, Nord] direkt (auch ohne PostGIS); Warnungen für alle Gemeinden, die überwiegend im Rechteck liegen |
+| Rasterweite | `area.gridSpacingKm` (1–20 km, höchstens 3000 Rasterpunkte) |
+
+Gespeichert wird nur der Abschnitt `area` in `server/data/conf/weather.json`, andere eigene Werte bleiben erhalten.
+Danach ruft der Dienst sofort für das neue Gebiet ab (Gemeinden und Einzugsgebiete werden neu zugeordnet).
+„Auf Standard zurücksetzen“ entfernt die Gebietsschlüssel wieder aus `weather.json`.
+
 **Wenn GeoSphere einen Datensatz ersetzt:** Beim Abruf werden die Metadaten des Datensatzes geprüft. Fehlt ein
 Parameter, steht im Status z. B. „Parameter tp gibt es im Datensatz … nicht (vorhanden: …)“. Dann `resource` und
 `params` in `weather.json` anpassen.

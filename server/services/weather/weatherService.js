@@ -339,7 +339,7 @@ export function getWeatherStatus() {
     configError: weatherConfigError(),
     attribution: cfg.attribution,
     endpoints: { warnings: cfg.warnings.baseUrl, datasets: cfg.datasets.baseUrl },
-    area: { bbox: cfg.area.bbox, gridPoints: state.grid?.points.length || 0, spacingKm: cfg.area.gridSpacingKm, gemeinden: Object.keys(state.warnings.byGemeinde).length, waters: state.waters.length },
+    area: { name: cfg.area.name, bbox: cfg.area.bbox, gemeindenFilter: cfg.area.gemeindenFilter.length, /* Wetter: Gebiet aus Admin-Panel */ gridPoints: state.grid?.points.length || 0, spacingKm: cfg.area.gridSpacingKm, gemeinden: Object.keys(state.warnings.byGemeinde).length, waters: state.waters.length },
     sources: { warnings: src(state.warnings), measured: src(state.measured), nowcast: src(state.nowcast), forecast: src(state.forecast) },
     busy: !!busy,
   };

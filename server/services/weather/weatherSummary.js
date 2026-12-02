@@ -132,6 +132,7 @@ export function buildSummary(state, cfg, now = new Date()) {
   const summary = {
     generatedAt: new Date(now).toISOString(),
     attribution: cfg.attribution,
+    areaName: cfg.area.name || "", // Wetter: Gebietsbezeichnung aus dem Admin-Panel
     bbox: cfg.area.bbox,
     sources,
     warnings: warnings.map((w) => ({
@@ -167,12 +168,12 @@ export function summaryText(s) {
       lines.push(`- ${w.active ? "AKTIV" : "kommend"}: ${w.typeName}, Stufe ${w.levelName}, ${fmtTime(w.start)}–${fmtTime(w.end)}, Gemeinden: ${w.gemeinden.join(", ")}${w.text ? ` – ${w.text}` : ""}`);
     }
   } else {
-    lines.push("Wetterwarnungen: keine aktiven oder kommenden Warnungen im Bezirk.");
+    lines.push(`Wetterwarnungen: keine aktiven oder kommenden Warnungen im Gebiet ${s.areaName || "(Bezirk)"}.`);
   }
 
   const a = s.area;
   const pair = (k, unit) => (a[k] ? `Mittel ${v(a[k].mean, unit)}, max ${v(a[k].max, unit)}${a[k].maxNear ? ` (bei ${a[k].maxNear})` : ""}` : "–");
-  lines.push("Gebiet (Raster über den Bezirk):");
+  lines.push(`Gebiet ${s.areaName || "(Bezirk)"} (Raster über das Gebiet samt Rand):`);
   lines.push(`- Niederschlag letzte 24 h (gemessen): ${pair("precip24h", "mm")}`);
   lines.push(`- Niederschlag nächste 3 h (Nowcast): ${pair("precip3h", "mm")}`);
   lines.push(`- Niederschlag nächste 48 h (Prognose): ${pair("precip48h", "mm")}`);
