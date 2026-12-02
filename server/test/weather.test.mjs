@@ -1,0 +1,200 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { deepMerge, normalizeWeatherConfig } from "../services/weather/weatherConfig.js";
+import { normalizeWarning, matchFeatures } from "../services/weather/geosphereClient.js";
+import {
+  makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, statsOver, nearestIndex, stepsBetween,
+} from "../services/weather/weatherGrid.js";
+import { buildSummary, collectWarnings } from "../services/weather/weatherSummary.js";
+import { isDue } from "../services/weather/weatherService.js";
+
+const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
+const cfg = normalizeWeatherConfig({}, defaults);
+
+test("Konfiguration: eigene Werte überschreiben nur ihre Schlüssel", () => {
+  const c = normalizeWeatherConfig({
+    warnings: { baseUrl: "https://example.org/warn/" },
+    datasets: { forecast: { resource: "nwp-v3-1h-1km", params: { precip: "tp" } } },
+  }, defaults);
+  assert.equal(c.warnings.baseUrl, "https://example.org/warn");     // ohne Schrägstrich am Ende
+  assert.equal(c.warnings.coordsPath, "/getWarningsForCoords");      // Standard bleibt
+  assert.equal(c.datasets.forecast.resource, "nwp-v3-1h-1km");
+  assert.deepEqual(c.datasets.forecast.params, { precip: "tp", snow: "sf", temp: "2t", gust: "10fg", snowLimit: "snowlmt", cape: "cape" });
+  assert.equal(c.datasets.nowcast.resource, "nowcast-v1-15min-1km");
+});
+
+test("Konfiguration: ungültige Werte fallen auf Standard zurück", () => {
+  const c = normalizeWeatherConfig({
+    http: null, area: { bbox: [14, 46, 13, 47], gridSpacingKm: 0.1 },
+    warnings: { baseUrl: "ftp://x" }, datasets: { measured: { resource: "../etc" } },
+  }, defaults);
+  assert.equal(c.http.timeoutMs, defaults.http.timeoutMs);
+  assert.deepEqual(c.area.bbox, defaults.area.bbox);
+  assert.equal(c.area.gridSpacingKm, 1);
+  assert.equal(c.warnings.baseUrl, defaults.warnings.baseUrl);
+  assert.equal(c.datasets.measured.resource, "inca-v1-1h-1km");
+  assert.equal(c.ai.includeInSimulation, false);
+});
+
+test("deepMerge ignoriert Kommentarschlüssel und ersetzt Arrays", () => {
+  assert.deepEqual(deepMerge({ a: [1, 2], b: { c: 1 } }, { _x: 1, a: [3], b: { d: 2 } }), { a: [3], b: { c: 1, d: 2 } });
+});
+
+test("Raster: Abstand und Lage", () => {
+  const g = makeGrid([13.8, 46.6, 14.3, 46.92], 2);
+  assert.ok(g.points.length > 300 && g.points.length < 400, `Anzahl ${g.points.length}`);
+  assert.ok(g.points.every((p) => p.lon > 13.8 && p.lon < 14.3 && p.lat > 46.6 && p.lat < 46.92));
+  const i = nearestIndex(g, 46.72, 14.09);
+  assert.ok(i >= 0);
+  assert.equal(nearestIndex(g, 48, 16), -1);
+});
+
+test("Warnung normalisieren (Epoch bevorzugt, Ortszeit als Ersatz)", () => {
+  const w = normalizeWarning({
+    warnid: 7, warntypid: 2, warnstufeid: 2, rawinfo: { start: "1700000000" }, end: "15.11.2023 08:00", text: " Regen ",
+  });
+  assert.equal(w.typeName, "Regen");
+  assert.equal(w.levelName, "orange");
+  assert.equal(w.start, new Date(1700000000 * 1000).toISOString());
+  assert.equal(w.end, "2023-11-15T07:00:00.000Z"); // Winterzeit: UTC+1
+  assert.equal(w.text, "Regen");
+});
+
+test("Antwort-Features werden den Punkten zugeordnet", () => {
+  const pts = [{ lat: 46.7, lon: 14.0 }, { lat: 46.8, lon: 14.1 }];
+  const feats = [{ geometry: { coordinates: [14.1001, 46.8001] }, id: "b" }];
+  const m = matchFeatures(pts, feats);
+  assert.equal(m[0], null);
+  assert.equal(m[1].id, "b");
+});
+
+const T = (h) => new Date(Date.UTC(2026, 11, 2, h)).toISOString();
+
+test("Auswertung gemessen/Nowcast/Prognose", () => {
+  const measured = evalMeasured(
+    { timestamps: [T(0), T(1), T(2)], series: [{ RR: [1, 2, null], T2M: [3, 4, 5], UU: [3, 3, 3], VV: [4, 4, 4] }] },
+    cfg.datasets.measured
+  );
+  assert.deepEqual(measured[0], { precip1h: 2, precip24h: 3, temp: 5, wind: 18 });
+
+  const now = new Date(T(10));
+  const nc = evalNowcast({ timestamps: [T(9), T(10), T(11)], series: [{ rr: [9, 1, 2], fx: [30, 10, 20], t2m: [], pt: [0, 1, 1] }] }, cfg.datasets.nowcast, now);
+  assert.deepEqual(nc[0], { precip3h: 3, gust3h: 72, precipType: 1 }); // 09:00 liegt vor "jetzt"
+
+  const fc = evalForecast({
+    timestamps: [T(10), T(11), T(12)],
+    series: [{ tp: [1, 2, 3], sf: [0, 0, 1], "2t": [1, -2, 0], "10fg": [5, 10, 7], snowlmt: [900, 700, 800], cape: [0, 5, 1] }],
+  }, { ...cfg.datasets.forecast, hours: 2 }, now);
+  assert.deepEqual(fc[0], { precip48h: 3, snow48h: 0, gust48h: 36, tempMin48h: -2, tempMax48h: 1, snowLimitMin48h: 700, capeMax48h: 5 });
+});
+
+test("Zeitschritte und Gebietsblöcke", () => {
+  assert.deepEqual(stepsBetween([T(1), T(2), T(3)], T(2), T(3)), [1]);
+  const blocks = areaBlocks(
+    { timestamps: [T(0), T(1), T(2), T(3)], series: [{ tp: [1, 1, 4, 0], "10fg": [1, 2, 3, 4] }, { tp: [0, 0, 0, 0], "10fg": [1, 1, 1, 1] }] },
+    cfg.datasets.forecast, { now: new Date(T(0)), hours: 4, blockHours: 2 }
+  );
+  assert.equal(blocks.length, 2);
+  assert.deepEqual([blocks[0].precipMean, blocks[0].precipMax, blocks[1].precipMax, blocks[1].gustMax], [1, 2, 4, 14]);
+  assert.deepEqual(statsOver([{ a: 1 }, { a: 5 }, {}], "a", [0, 1, 2]), { mean: 3, max: 5, maxIndex: 1, n: 2 });
+});
+
+test("Fälligkeit: nach Fehler früher erneut, sonst nach Intervall", () => {
+  const now = Date.now();
+  assert.equal(isDue({ updatedAt: new Date(now - 20 * 60e3).toISOString() }, 30, now), false);
+  assert.equal(isDue({ updatedAt: new Date(now - 31 * 60e3).toISOString() }, 30, now), true);
+  assert.equal(isDue({ error: "x", attemptAt: new Date(now - 11 * 60e3).toISOString() }, 180, now), true);
+  assert.equal(isDue({ error: "x", attemptAt: new Date(now - 5 * 60e3).toISOString() }, 180, now), false);
+});
+
+test("Zusammenfassung: Warnungen gruppiert, Hinweise und Text für die KI", () => {
+  const grid = makeGrid([14.0, 46.7, 14.1, 46.8], 5);
+  const n = grid.points.length;
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  const later = new Date(Date.now() + 7200e3).toISOString();
+  const warn = { id: "1", type: 2, typeName: "Regen", level: 2, levelName: "orange", start: future, end: later, text: "Starkregen" };
+  const state = {
+    grid,
+    waters: [{ name: "Tiebel", key: "t", areaKm2: 50, indices: [0, 1] }],
+    warnings: { updatedAt: new Date().toISOString(), byGemeinde: {
+      a: { id: "a", name: "Himmelberg", lat: 46.75, lon: 14.03, warnings: [warn] },
+      b: { id: "b", name: "Gnesau", lat: 46.77, lon: 14.07, warnings: [warn] },
+    } },
+    measured: { updatedAt: new Date().toISOString(), values: Array.from({ length: n }, () => ({ precip24h: 50, temp: 2 })) },
+    nowcast: { updatedAt: new Date().toISOString(), values: [] },
+    forecast: { updatedAt: new Date().toISOString(), values: Array.from({ length: n }, (_, i) => ({ precip48h: i, gust48h: 90 })), blocks: [] },
+  };
+  const s = buildSummary(state, cfg);
+  assert.equal(s.warnings.length, 1);
+  assert.deepEqual(s.warnings[0].gemeinden.sort(), ["Gnesau", "Himmelberg"]);
+  assert.equal(s.waters[0].precip24h, 50);
+  assert.ok(s.hints.some((h) => h.includes("Starker Niederschlag")));
+  assert.ok(s.hints.some((h) => h.includes("Sturmböen")));
+  assert.ok(s.text.includes("WETTERLAGE"));
+  assert.ok(s.text.includes("KEINE Pegel"));
+  assert.equal(collectWarnings({ x: { name: "X", warnings: [{ ...warn, end: "2000-01-01T00:00:00Z" }] } }).length, 0);
+});
+
+test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "weather-"));
+  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
+  await fs.writeFile(path.join(dir, "conf", "weather.json"), JSON.stringify({
+    area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5, warningSampleKm: 5 },
+    warnings: { baseUrl: "https://warn.test/api" },
+    datasets: { baseUrl: "https://data.test/v1" },
+  }));
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = new URL(url);
+    calls.push(`${opts.method || "GET"} ${u.host}${u.pathname}`);
+    if (u.pathname.endsWith("/getWarnstatus")) return new Response(null, { status: 200, headers: { "last-modified": "x" } });
+    if (u.pathname.endsWith("/getWarningsForCoords")) {
+      const lon = Number(u.searchParams.get("lon"));
+      const id = lon < 14.05 ? "20401" : "20402";
+      return json({ properties: { location: { properties: { gemeindenr: id, name: id === "20401" ? "West" : "Ost" } },
+        warnings: [{ properties: { warnid: 5, warntypid: 1, warnstufeid: 1, rawinfo: { start: String(Math.floor(Date.now() / 1000)), end: String(Math.floor(Date.now() / 1000) + 3600) } } }] } });
+    }
+    if (u.pathname.endsWith("/getGewitterAuto")) return json({ features: [] });
+    if (u.pathname.endsWith("/metadata")) {
+      const names = u.pathname.includes("inca") ? ["RR", "T2M", "UU", "VV"] : u.pathname.includes("nowcast") ? ["rr", "t2m", "fx", "pt"] : ["tp", "sf", "2t", "10fg", "snowlmt", "cape"];
+      return json({ parameters: names.map((name) => ({ name })), end_time: new Date().toISOString() });
+    }
+    const pts = u.searchParams.getAll("lat_lon");
+    const names = u.searchParams.getAll("parameters");
+    const steps = [0, 1, 2].map((h) => new Date(Date.now() + (u.pathname.includes("historical") ? -h : h + 0.1) * 3600e3).toISOString());
+    return json({
+      reference_time: new Date().toISOString(), timestamps: steps,
+      features: pts.map((p) => ({ geometry: { coordinates: p.split(",").reverse().map(Number) },
+        properties: { parameters: Object.fromEntries(names.map((n) => [n, { data: [1, 2, 3] }])) } })),
+    });
+  };
+  t.after(async () => { globalThis.fetch = realFetch; await fs.rm(dir, { recursive: true, force: true }); });
+
+  const svc = await import("../services/weather/weatherService.js");
+  await svc.startWeather({ dataDir: dir });
+  const status = await svc.refreshWeatherNow();
+  svc.stopWeather();
+
+  assert.equal(status.sources.measured.error, null);
+  assert.equal(status.sources.forecast.error, null);
+  assert.equal(status.area.gemeinden, 2);
+  assert.ok(calls.some((c) => c.startsWith("GET data.test/v1/timeseries/historical/inca-v1-1h-1km")));
+  assert.ok(calls.every((c) => !c.includes("geosphere.at") && !c.includes("zamg")), "nur konfigurierte URLs");
+
+  const grid = svc.getWeatherGrid();
+  assert.equal(grid.values.precip24h[0], 6);
+  const fc = svc.getWarningsGeoJSON();
+  assert.equal(fc.features.length, 2);
+  assert.equal(fc.features[0].properties.maxLevel, 1);
+
+  const ai = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
+  assert.ok(ai.text.includes("Sturm"));
+  assert.equal(ai.ai.enabled, true);
+  assert.ok(await fs.stat(path.join(dir, "weather", "weather_cache.json")));
+});

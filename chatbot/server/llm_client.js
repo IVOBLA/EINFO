@@ -21,6 +21,7 @@ import { storeLlmExchange } from "./audit_trail.js";
 // Imports für Disaster Context und Learned Responses
 import { getFilteredDisasterContextSummary } from "./disaster_context.js";
 import { getLearnedResponsesContext } from "./llm_feedback.js";
+import { getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 
 // ============================================================
 // Retry-Konfiguration
@@ -170,11 +171,15 @@ export async function callLLMForOps({
 
     // Disaster Context abrufen (mit Filterregeln + Admin-Status Update + Debug-Infos)
     const {
-      summary: disasterContext,
+      summary: disasterContextBase,
       filterDebug,
       appliedRules,
       tokensUsed: disasterTokens
     } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
+    // Wetter (GeoSphere) in der Simulation nur, wenn in weather.json ai.includeInSimulation = true
+    // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
+    const weatherSim = await getWeatherBrief({ purpose: "simulation" }).catch(() => "");
+    const disasterContext = weatherSim ? `${disasterContextBase || ""}\n\n${weatherSim}` : disasterContextBase;
     const r5Active = appliedRules?.R5_STABS_FOKUS?.active === true;
     const effectiveCompressedBoard = r5Active ? null : compressedBoard;
     const compressedBoardForContext = typeof effectiveCompressedBoard === "string" ? effectiveCompressedBoard : "";

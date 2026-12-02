@@ -24,6 +24,7 @@ import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
 import createContactsRouter from "./routes/contacts.js";
 import createHydroRoutes from "./routes/hydroRoutes.js";
+import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
@@ -76,7 +77,7 @@ import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_hasRole } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole } from "./User_auth.mjs";
 import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -4859,3 +4860,5 @@ if (speechService.getConfig().whisper.enabled) {
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
+// Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
+app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin }));

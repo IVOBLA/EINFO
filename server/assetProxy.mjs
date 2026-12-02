@@ -182,12 +182,18 @@ function rewriteBody(body, contentType, targetOrigin, basePath) {
   return result;
 }
 
-// ESAS-Integrationsskript (WMS-Overlays + Auto-Export) in die Lagekarte-HTML einhängen.
+// ESAS-Integrationsskripte in die Lagekarte-HTML einhängen (Reihenfolge = Ladereihenfolge).
+//  - lagekarte-integration.js: WMS-Overlays, Einzugsgebiete, Auto-Export, Panel
+//  - weather-layer.js:         Wetter-Layer (eigene Datei, hängt sich an das Panel)
 // Als letzter Schritt eingefügt, damit der /esas/-Pfad nicht umgeschrieben wird.
+const ESAS_SCRIPTS = ["/esas/lagekarte-integration.js", "/esas/weather-layer.js"];
 function injectEsasScript(html) {
-  if (html.includes("/esas/lagekarte-integration.js")) return html;
-  const tag = '<script defer src="/esas/lagekarte-integration.js"></script>';
-  return html.includes("</body>") ? html.replace("</body>", tag + "</body>") : html + tag;
+  const tags = ESAS_SCRIPTS
+    .filter((src) => !html.includes(src))
+    .map((src) => `<script defer src="${src}"></script>`)
+    .join("");
+  if (!tags) return html;
+  return html.includes("</body>") ? html.replace("</body>", tags + "</body>") : html + tags;
 }
 
 export function createAssetProxyRouter() {

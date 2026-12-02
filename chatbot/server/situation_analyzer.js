@@ -24,6 +24,7 @@ import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
 import { getWebContext } from "./web/web_search.js";
+import { getWeatherContext, getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 import { rememberWebResults, getPendingWebResults, commitWebKnowledge, discardWebResults } from "./web/web_knowledge.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -551,6 +552,10 @@ ${ragResult.context}`;
     // Damit das LLM weiß, was es NICHT vorschlagen soll
     const excludeContext = await getExcludeContextForPrompt(roles);
 
+    // Wetter (GeoSphere): Warnungen + überschrittene Schwellwerte an die Lagezusammenfassung anhängen
+    const weatherBrief = await getWeatherBrief({ purpose: "situation" }).catch(() => "");
+    if (weatherBrief) disasterSummary = `${disasterSummary || ""}\n\n${weatherBrief}`;
+
     // LLM-Prompts aus Templates generieren
     const systemPrompt = fillTemplate(situationAnalysisSystemTemplate, {
       rolesDescription
@@ -1010,6 +1015,15 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     } catch (geoErr) {
       logError("answerQuestion: PostGIS Geo-Kontext Fehler", { error: String(geoErr) });
       // Weiter ohne Geo-Kontext
+    }
+  }
+
+  // Wetter (GeoSphere) bei Wetterfragen – sofern nicht bereits über den Geo-Kontext enthalten
+  if (!ragContextSection.includes("WETTERLAGE")) {
+    const weatherContext = await getWeatherContext({ query: question, purpose: "chat" }).catch(() => "");
+    if (weatherContext) {
+      ragContextSection = weatherContext + "\n\n" + ragContextSection;
+      allSources.push({ type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" });
     }
   }
 

@@ -1,0 +1,199 @@
+/**
+ * Zusammenfassung der Wetterlage für KI und Stab (reine Funktion → testbar).
+ * Ergebnis wird als server/data/weather/weather_ai.json abgelegt und vom Chatbot gelesen.
+ */
+import { statsOver, nearestIndex, round } from "./weatherGrid.js";
+
+export const VALUE_META = {
+  precip1h: { label: "Niederschlag letzte Stunde (gemessen)", unit: "mm", source: "measured" },
+  precip24h: { label: "Niederschlag letzte 24 h (gemessen)", unit: "mm", source: "measured" },
+  temp: { label: "Temperatur aktuell", unit: "°C", source: "measured" },
+  wind: { label: "Wind aktuell", unit: "km/h", source: "measured" },
+  precip3h: { label: "Niederschlag nächste 3 h (Nowcast)", unit: "mm", source: "nowcast" },
+  gust3h: { label: "Böen max. nächste 3 h (Nowcast)", unit: "km/h", source: "nowcast" },
+  precip48h: { label: "Niederschlag nächste 48 h (Prognose)", unit: "mm", source: "forecast" },
+  snow48h: { label: "Schneefall nächste 48 h (Prognose, Wasserwert)", unit: "mm", source: "forecast" },
+  gust48h: { label: "Böen max. nächste 48 h (Prognose)", unit: "km/h", source: "forecast" },
+  tempMin48h: { label: "Tiefsttemperatur nächste 48 h", unit: "°C", source: "forecast" },
+  tempMax48h: { label: "Höchsttemperatur nächste 48 h", unit: "°C", source: "forecast" },
+  snowLimitMin48h: { label: "Schneefallgrenze min. nächste 48 h", unit: "m", source: "forecast" },
+};
+
+const fmtTime = (iso) => {
+  if (!iso) return "?";
+  try {
+    return new Date(iso).toLocaleString("de-AT", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  } catch { return iso; }
+};
+
+/** Alter eines Zeitstempels in Minuten (null = unbekannt). */
+export function ageMinutes(iso, now = new Date()) {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? Math.round((new Date(now).getTime() - t) / 60000) : null;
+}
+
+/** Werte aller Quellen je Rasterpunkt zusammenführen. */
+export function mergedValues(state) {
+  const n = state.grid?.points?.length || 0;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    out[i] = Object.assign({},
+      state.measured?.values?.[i] || {},
+      state.nowcast?.values?.[i] || {},
+      state.forecast?.values?.[i] || {});
+  }
+  return out;
+}
+
+/** Aktive und kommende Warnungen, gleiche Warnung über mehrere Gemeinden zusammengefasst. */
+export function collectWarnings(byGemeinde = {}, now = new Date()) {
+  const map = new Map();
+  for (const g of Object.values(byGemeinde)) {
+    for (const w of g.warnings || []) {
+      if (w.end && new Date(w.end) < new Date(now)) continue;
+      const k = w.id || `${w.type}|${w.level}|${w.start}|${w.end}`;
+      if (!map.has(k)) map.set(k, { ...w, gemeinden: [], active: !w.start || new Date(w.start) <= new Date(now) });
+      map.get(k).gemeinden.push(g.name);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.level - a.level || String(a.start).localeCompare(String(b.start)));
+}
+
+export function buildSummary(state, cfg, now = new Date()) {
+  const values = mergedValues(state);
+  const all = values.map((_, i) => i);
+  const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat));
+  const placeOf = (idx) => {
+    if (idx === null || idx === undefined || !state.grid) return null;
+    const p = state.grid.points[idx];
+    let best = null, bd = Infinity;
+    for (const g of places) {
+      const d = (g.lat - p.lat) ** 2 + (g.lon - p.lon) ** 2;
+      if (d < bd) { bd = d; best = g.name; }
+    }
+    return best;
+  };
+
+  const area = {};
+  for (const key of Object.keys(VALUE_META)) {
+    const st = statsOver(values, key, all);
+    if (st) area[key] = { mean: st.mean, max: st.max, maxNear: placeOf(st.maxIndex) };
+  }
+
+  const cellKm2 = (state.grid?.spacingKm || 1) ** 2;
+  const waters = (state.waters || []).map((w) => {
+    const o = { name: w.name, key: w.key, areaKm2: w.areaKm2, coverage: round(Math.min(1, (w.indices.length * cellKm2) / (w.areaKm2 || 1)), 2) };
+    for (const key of ["precip1h", "precip24h", "precip3h", "precip48h", "snow48h"]) {
+      const st = statsOver(values, key, w.indices);
+      if (st) o[key] = st.mean;
+    }
+    return o;
+  });
+
+  const gemeinden = places.map((g) => {
+    const i = state.grid ? nearestIndex(state.grid, g.lat, g.lon) : -1;
+    const v = i >= 0 ? values[i] : {};
+    return {
+      name: g.name,
+      precip24h: v.precip24h ?? null, precip3h: v.precip3h ?? null, precip48h: v.precip48h ?? null,
+      temp: v.temp ?? null, gust48h: v.gust48h ?? null, snow48h: v.snow48h ?? null,
+      thunderstorm: g.thunderstorm ?? null,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, "de"));
+
+  const warnings = collectWarnings(state.warnings?.byGemeinde, now);
+  const t = cfg.thresholds;
+  const hints = [];
+  for (const w of warnings) hints.push(`${w.active ? "Aktive" : "Kommende"} Warnung ${w.typeName} (${w.levelName}) für ${w.gemeinden.join(", ")} ${fmtTime(w.start)}–${fmtTime(w.end)}`);
+  if (area.precip24h?.max >= t.precip24hMm) hints.push(`Starker Niederschlag letzte 24 h: bis ${area.precip24h.max} mm (bei ${area.precip24h.maxNear || "?"})`);
+  if (area.precip3h?.max >= t.precip3hMm) hints.push(`Starkregen in den nächsten 3 h erwartet: bis ${area.precip3h.max} mm (bei ${area.precip3h.maxNear || "?"})`);
+  if (area.precip48h?.max >= t.precip48hMm) hints.push(`Ergiebiger Niederschlag in den nächsten 48 h: bis ${area.precip48h.max} mm (bei ${area.precip48h.maxNear || "?"})`);
+  const gustMax = Math.max(area.gust3h?.max ?? 0, area.gust48h?.max ?? 0);
+  if (gustMax >= t.gustKmh) hints.push(`Sturmböen bis ${gustMax} km/h erwartet`);
+  for (const w of waters) {
+    if ((w.precip24h ?? 0) >= t.precip24hMm || (w.precip48h ?? 0) >= t.precip48hMm) {
+      hints.push(`Einzugsgebiet ${w.name}: ${w.precip24h ?? "?"} mm gemessen (24 h), ${w.precip48h ?? "?"} mm erwartet (48 h)`);
+    }
+  }
+
+  const sources = {};
+  for (const k of ["warnings", "measured", "nowcast", "forecast"]) {
+    const s = state[k] || {};
+    sources[k] = {
+      updatedAt: s.updatedAt || null,
+      ageMinutes: ageMinutes(s.updatedAt, now),
+      referenceTime: s.referenceTime || null,
+      until: s.until || null,
+      error: s.error || null,
+    };
+  }
+
+  const summary = {
+    generatedAt: new Date(now).toISOString(),
+    attribution: cfg.attribution,
+    bbox: cfg.area.bbox,
+    sources,
+    warnings: warnings.map((w) => ({
+      typeName: w.typeName, levelName: w.levelName, level: w.level, active: w.active,
+      start: w.start, end: w.end, gemeinden: w.gemeinden, text: w.text, impacts: w.impacts, recommendations: w.recommendations,
+    })),
+    area,
+    blocks: state.forecast?.blocks || [],
+    gemeinden,
+    waters,
+    hints,
+  };
+  summary.text = summaryText(summary);
+  return summary;
+}
+
+const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
+
+/** Fließtext für das Sprachmodell (kompakt, mit Stand und Quelle). */
+export function summaryText(s) {
+  const lines = [];
+  const src = s.sources;
+  lines.push(`WETTERLAGE (${s.attribution}; erstellt ${fmtTime(s.generatedAt)})`);
+  lines.push(`Stand: Warnungen ${fmtTime(src.warnings.updatedAt)}, gemessen ${fmtTime(src.measured.until || src.measured.updatedAt)}, Nowcast ${fmtTime(src.nowcast.referenceTime)}, Prognose ${fmtTime(src.forecast.referenceTime)}`);
+  const stale = Object.entries(src).filter(([, x]) => x.ageMinutes === null || x.ageMinutes > 180).map(([k]) => k);
+  if (stale.length) lines.push(`ACHTUNG: veraltete oder fehlende Daten: ${stale.join(", ")} – Werte nur eingeschränkt aktuell.`);
+
+  if (s.warnings.length) {
+    lines.push("Wetterwarnungen:");
+    for (const w of s.warnings) {
+      lines.push(`- ${w.active ? "AKTIV" : "kommend"}: ${w.typeName}, Stufe ${w.levelName}, ${fmtTime(w.start)}–${fmtTime(w.end)}, Gemeinden: ${w.gemeinden.join(", ")}${w.text ? ` – ${w.text}` : ""}`);
+    }
+  } else {
+    lines.push("Wetterwarnungen: keine aktiven oder kommenden Warnungen im Bezirk.");
+  }
+
+  const a = s.area;
+  const pair = (k, unit) => (a[k] ? `Mittel ${v(a[k].mean, unit)}, max ${v(a[k].max, unit)}${a[k].maxNear ? ` (bei ${a[k].maxNear})` : ""}` : "–");
+  lines.push("Gebiet (Raster über den Bezirk):");
+  lines.push(`- Niederschlag letzte 24 h (gemessen): ${pair("precip24h", "mm")}`);
+  lines.push(`- Niederschlag nächste 3 h (Nowcast): ${pair("precip3h", "mm")}`);
+  lines.push(`- Niederschlag nächste 48 h (Prognose): ${pair("precip48h", "mm")}`);
+  lines.push(`- Schneefall nächste 48 h (Wasserwert): ${pair("snow48h", "mm")}; Schneefallgrenze min.: ${a.snowLimitMin48h ? v(a.snowLimitMin48h.mean, "m") : "–"}`);
+  lines.push(`- Temperatur aktuell: ${pair("temp", "°C")}; nächste 48 h: ${a.tempMin48h ? v(a.tempMin48h.mean, "°C") : "–"} bis ${a.tempMax48h ? v(a.tempMax48h.mean, "°C") : "–"}`);
+  lines.push(`- Böen: nächste 3 h max ${a.gust3h ? v(a.gust3h.max, "km/h") : "–"}, nächste 48 h max ${a.gust48h ? v(a.gust48h.max, "km/h") : "–"}`);
+
+  if (s.blocks.length) {
+    lines.push("Prognose-Verlauf (Gebietsmittel / Maximum Niederschlag, Böen max):");
+    for (const b of s.blocks) lines.push(`- ${fmtTime(b.from)}–${fmtTime(b.to)}: ${v(b.precipMean, "mm")} / ${v(b.precipMax, "mm")}, Böen ${v(b.gustMax, "km/h")}`);
+  }
+  if (s.gemeinden.length) {
+    lines.push("Je Gemeinde (Niederschlag 24 h gemessen / 3 h Nowcast / 48 h Prognose; Temperatur; Böen 48 h):");
+    for (const g of s.gemeinden) lines.push(`- ${g.name}: ${v(g.precip24h, "mm")} / ${v(g.precip3h, "mm")} / ${v(g.precip48h, "mm")}; ${v(g.temp, "°C")}; ${v(g.gust48h, "km/h")}${g.thunderstorm ? `; Gewitter-Intensität ${g.thunderstorm}` : ""}`);
+  }
+  if (s.waters.length) {
+    lines.push("Gebietsniederschlag je Gewässer-Einzugsgebiet (Mittel; 24 h gemessen / 3 h Nowcast / 48 h Prognose; Abdeckung durch das Raster):");
+    for (const w of s.waters.slice(0, 40)) lines.push(`- ${w.name} (${w.areaKm2} km², Abdeckung ${Math.round((w.coverage || 0) * 100)} %): ${v(w.precip24h, "mm")} / ${v(w.precip3h, "mm")} / ${v(w.precip48h, "mm")}`);
+  }
+  if (s.hints.length) {
+    lines.push("Hinweise:");
+    for (const h of s.hints) lines.push(`- ${h}`);
+  }
+  lines.push("Hinweis: Gebietsniederschlag ist KEINE Pegel- oder Abflussprognose. Offizielle Hochwasserprognosen kommen vom Hydrographischen Dienst Kärnten.");
+  return lines.join("\n");
+}

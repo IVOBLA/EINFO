@@ -14,6 +14,7 @@ import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./
 import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
+import { getWeatherContext } from "../weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 
 /**
  * Intent-Typen
@@ -1527,6 +1528,12 @@ export async function getEnhancedContext(query, options = {}) {
   const routed = await routeQuery(query, { ...options });
 
   let context = "";
+
+  // Wetter (GeoSphere) bei Wetterfragen – zuerst, damit es beim Kürzen erhalten bleibt
+  const weatherContext = await getWeatherContext({
+    query, purpose: "chat", maxChars: Math.min(2500, Math.floor(effectiveMaxChars * 0.6)),
+  }).catch(() => "");
+  if (weatherContext) context += weatherContext + "\n\n";
 
   // Spezifischer Context vom Router
   if (routed.context) {

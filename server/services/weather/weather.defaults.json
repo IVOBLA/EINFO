@@ -1,0 +1,98 @@
+{
+  "_info": "Standardwerte Wetter (GeoSphere Austria). NICHT hier ändern: eigene Werte in server/data/conf/weather.json eintragen (nur die abweichenden Schlüssel). Siehe docs/WETTER.md.",
+  "enabled": true,
+  "attribution": "Datenquelle: GeoSphere Austria (CC BY 4.0)",
+  "http": {
+    "timeoutMs": 15000,
+    "userAgent": "ESAS-EINFO/1.0 (Bezirksfeuerwehrkommando Feldkirchen)"
+  },
+  "area": {
+    "_info": "Bereich für Raster und Warnungen: [West, Süd, Ost, Nord] in Grad (WGS84). Standard: Bezirk Feldkirchen mit Rand.",
+    "bbox": [13.80, 46.60, 14.30, 46.92],
+    "gridSpacingKm": 2,
+    "warningPoints": "auto",
+    "_warningPointsInfo": "\"auto\" = Gemeindegrenzen aus PostGIS (einfo.municipalities) im Bereich; ohne PostGIS wird der Bereich im Abstand warningSampleKm abgetastet und je Gemeinde ein Punkt gemerkt. Alternativ Liste [{\"name\":\"…\",\"lat\":…,\"lon\":…}].",
+    "warningSampleKm": 5,
+    "gemeindenFilter": [],
+    "_gemeindenFilterInfo": "Leer = alle Gemeinden im Bereich. Sonst nur diese Namen (z. B. [\"Feldkirchen in Kärnten\",\"Himmelberg\"])."
+  },
+  "warnings": {
+    "enabled": true,
+    "baseUrl": "https://warnungen.zamg.at/wsapp/api",
+    "statusPath": "/getWarnstatus",
+    "coordsPath": "/getWarningsForCoords",
+    "thunderstormPath": "/getGewitterAuto",
+    "language": "de",
+    "checkMinutes": 5,
+    "forceRefreshMinutes": 60
+  },
+  "datasets": {
+    "baseUrl": "https://dataset.api.hub.geosphere.at/v1",
+    "maxPointsPerRequest": 50,
+    "measured": {
+      "_info": "Gemessene/analysierte Werte (INCA). Dauer = zurückliegende Stunden.",
+      "enabled": true,
+      "type": "timeseries",
+      "mode": "historical",
+      "resource": "inca-v1-1h-1km",
+      "hours": 24,
+      "refreshMinutes": 30,
+      "params": {
+        "precip": "RR",
+        "temp": "T2M",
+        "windU": "UU",
+        "windV": "VV"
+      }
+    },
+    "nowcast": {
+      "_info": "Kurzfristvorhersage (ca. 3 h, 15-min-Schritte).",
+      "enabled": true,
+      "type": "timeseries",
+      "mode": "forecast",
+      "resource": "nowcast-v1-15min-1km",
+      "refreshMinutes": 15,
+      "params": {
+        "precip": "rr",
+        "temp": "t2m",
+        "gust": "fx",
+        "precipType": "pt"
+      }
+    },
+    "forecast": {
+      "_info": "Modellvorhersage (ca. 60 h). Beim Wechsel des Datensatzes durch GeoSphere hier resource/params anpassen.",
+      "enabled": true,
+      "type": "timeseries",
+      "mode": "forecast",
+      "resource": "nwp-v2-1h-1km",
+      "hours": 48,
+      "refreshMinutes": 180,
+      "params": {
+        "precip": "tp",
+        "snow": "sf",
+        "temp": "2t",
+        "gust": "10fg",
+        "snowLimit": "snowlmt",
+        "cape": "cape"
+      }
+    }
+  },
+  "waters": {
+    "_info": "Gebietsniederschlag je Gewässer-Einzugsgebiet (braucht die Hydro-Tabellen in PostGIS).",
+    "enabled": true,
+    "minCatchmentKm2": 5,
+    "maxCatchmentKm2": 1500,
+    "maxWaters": 150
+  },
+  "thresholds": {
+    "_info": "Schwellwerte für Hinweise an Stab und KI (mm bzw. km/h).",
+    "precip24hMm": 40,
+    "precip3hMm": 20,
+    "precip48hMm": 60,
+    "gustKmh": 80
+  },
+  "ai": {
+    "enabled": true,
+    "includeInSituation": true,
+    "includeInSimulation": false
+  }
+}
