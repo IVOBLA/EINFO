@@ -12,8 +12,21 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AI_FILE = process.env.WEATHER_AI_FILE
-  || path.resolve(__dirname, "..", CONFIG.dataDir, "weather", "weather_ai.json");
+const SERVER_ROOT = path.resolve(__dirname, "..", "..", "..", "server");
+
+/**
+ * Datenwurzel wie der Hauptserver (server/utils/pdfPaths.mjs): DATA_DIR, sonst KANBAN_DATA_DIR
+ * (relativ zu server/), sonst EINFO_DATA_DIR (Chatbot), sonst CONFIG.dataDir.
+ */
+export function resolveDataRoot(env = process.env) {
+  for (const k of ["DATA_DIR", "KANBAN_DATA_DIR"]) {
+    const v = typeof env[k] === "string" ? env[k].trim() : "";
+    if (v) return path.isAbsolute(v) ? v : path.resolve(SERVER_ROOT, v);
+  }
+  if (env.EINFO_DATA_DIR) return path.resolve(env.EINFO_DATA_DIR);
+  return path.resolve(__dirname, "..", CONFIG.dataDir);
+}
+const AI_FILE = process.env.WEATHER_AI_FILE || path.join(resolveDataRoot(), "weather", "weather_ai.json");
 const STALE_HOURS = 6;
 
 let cache = { mtimeMs: 0, data: null };
@@ -70,9 +83,15 @@ function focusLines(summary, query) {
     }
   }
   // Wetter: Messstation (TAWES) namentlich gefragt, z. B. „Wie kalt ist es in Feldkirchen laut Station?“
+  const stAge = summary.sources?.stations?.ageMinutes;
   for (const st of summary.stations || []) {
     const n = String(st.name || "").toLowerCase();
     if (n.length < 4 || !new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "iu").test(q)) continue;
+    // alter Stand der Stationen (Abruf fehlgeschlagen): nicht als aktuelle Messung ausgeben
+    if (summary.sources?.stations && (stAge === null || stAge === undefined || stAge > 60)) {
+      lines.push(`- Messstation ${st.name}: keine aktuellen Messwerte (letzter erfolgreicher Abruf vor ${stAge ?? "?"} min)`);
+      continue;
+    }
     const x = st.values || {};
     lines.push(`- Messstation ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, Messung: Temperatur ${v(x.temp, "°C")}, ` +
       `Wind ${v(x.wind, "km/h")}, Windspitze ${v(x.gust, "km/h")}, Niederschlag letzte Stunde ${v(st.precip1h, "mm")}, ` +

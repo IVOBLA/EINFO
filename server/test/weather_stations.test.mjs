@@ -77,12 +77,21 @@ test("Hilfsfunktionen und Text für die KI", () => {
   assert.deepEqual(lastValues({ properties: { parameters: { TL: { data: [1, null] } } } }, ["a", "b"]), { TL: { value: 1, time: "a" } });
   assert.equal(sumSince({ properties: { parameters: { RR: { data: [null] } } } }, ["2026-01-01T00:00Z"], "RR", 0), null);
   const s = buildSummary({
-    stations: { items: [{ name: "FELDKIRCHEN", altitude: 546, time: "2026-12-02T08:50+00:00", values: { temp: -3, wind: 7.2, gust: 21.6, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }] },
+    stations: { updatedAt: new Date().toISOString(), items: [{ name: "FELDKIRCHEN", altitude: 546, time: "2026-12-02T08:50+00:00", values: { temp: -3, wind: 7.2, gust: 21.6, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }] },
     warnings: { byGemeinde: {} }, waters: [],
   }, cfg);
   assert.equal(s.stations.length, 1);
   assert.match(s.text, /Messstationen \(TAWES, gemessen; .* 1 h \/ 24 h; Schneehöhe\):/);
   assert.match(s.text, /- FELDKIRCHEN \(546 m\), .*: -3 °C; 7\.2 km\/h \/ 21\.6 km\/h; 1\.5 mm \/ 3\.5 mm; 4 cm/);
+  // Abruf fehlgeschlagen, alter Stand: Stationen als Quelle mit Fehler, keine Werte als Messung
+  const stale = buildSummary({
+    stations: { updatedAt: new Date(Date.now() - 4 * 3600e3).toISOString(), error: "tawes: nicht erreichbar", items: [{ name: "FELDKIRCHEN", values: { temp: -3 } }] },
+    warnings: { byGemeinde: {} }, waters: [],
+  }, cfg);
+  assert.equal(stale.sources.stations.error, "tawes: nicht erreichbar");
+  assert.match(stale.text, /letzter Abruf fehlgeschlagen: .*stations \(tawes: nicht erreichbar\)/);
+  assert.match(stale.text, /Messstationen \(TAWES\): keine aktuellen Messwerte/);
+  assert.doesNotMatch(stale.text, /- FELDKIRCHEN/);
   const off = buildSummary({ stations: { items: [{ name: "X", values: {} }] }, warnings: { byGemeinde: {} }, waters: [] },
     normalizeWeatherConfig({ stations: { enabled: false } }, defaults));
   assert.equal(off.stations.length, 0);

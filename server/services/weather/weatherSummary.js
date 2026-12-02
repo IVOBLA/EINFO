@@ -118,7 +118,9 @@ export function buildSummary(state, cfg, now = new Date()) {
   }
 
   const sources = {};
-  for (const k of ["warnings", "measured", "nowcast", "forecast"]) {
+  // Wetter: Messstationen nur, wenn eingeschaltet – damit Alter/Fehler der Stationen geprüft werden
+  const srcKeys = ["warnings", "measured", "nowcast", "forecast", ...(cfg.stations?.enabled === false || !state.stations ? [] : ["stations"])];
+  for (const k of srcKeys) {
     const s = state[k] || {};
     sources[k] = {
       updatedAt: s.updatedAt || null,
@@ -186,13 +188,17 @@ export function summaryText(s) {
   lines.push(`- Temperatur aktuell: ${pair("temp", "°C")}; nächste 48 h: ${a.tempMin48h ? v(a.tempMin48h.mean, "°C") : "–"} bis ${a.tempMax48h ? v(a.tempMax48h.mean, "°C") : "–"}`);
   lines.push(`- Böen: nächste 3 h max ${a.gust3h ? v(a.gust3h.max, "km/h") : "–"}, nächste 48 h max ${a.gust48h ? v(a.gust48h.max, "km/h") : "–"}`);
 
-  if (s.stations?.length) {
+  const stStale = !src.stations || src.stations.ageMinutes === null || src.stations.ageMinutes > 60;
+  if (s.stations?.length && !stStale) {
     lines.push(`Messstationen (TAWES, gemessen; Temperatur; Wind / Spitze; Niederschlag 1 h / ${s.stationsHistoryHours || "?"} h; Schneehöhe):`);
     for (const st of s.stations) {
       const x = st.values || {};
       lines.push(`- ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, ${fmtTime(st.time)}: ${v(x.temp, "°C")}; ${v(x.wind, "km/h")} / ${v(x.gust, "km/h")}; ` +
         `${v(st.precip1h, "mm")} / ${v(st.precipHistory, "mm")}; ${v(x.snowDepth, "cm")}`);
     }
+  } else if (s.stations?.length) {
+    // alter Stand (Abruf fehlgeschlagen o. Ä.): keine Werte als aktuelle Messung ausgeben
+    lines.push(`Messstationen (TAWES): keine aktuellen Messwerte (letzter Abruf ${fmtTime(src.stations?.updatedAt)}).`);
   }
   if (s.blocks.length) {
     lines.push("Prognose-Verlauf (Gebietsmittel / Maximum Niederschlag, Böen max):");
