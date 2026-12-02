@@ -118,7 +118,7 @@ export function normalizeStations(cfg, src, data, bbox, now = new Date()) {
   return out.sort((a, b) => a.name.localeCompare(b.name, "de"));
 }
 
-export async function loadStations(cfg, src, bbox) {
+async function fetchData(cfg, src) {
   let res;
   try {
     res = await fetch(src.url, {
@@ -131,7 +131,17 @@ export async function loadStations(cfg, src, bbox) {
   }
   const text = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 160).replace(/\s+/g, " ")}`);
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("ungültiges JSON"); }
-  return normalizeStations(cfg, src, data, bbox);
+  try { return JSON.parse(text); } catch { throw new Error("ungültiges JSON"); }
+}
+
+export async function loadStations(cfg, src, bbox) {
+  return normalizeStations(cfg, src, await fetchData(cfg, src), bbox);
+}
+
+/** Rohdaten zur Kontrolle der Feldzuordnung (Admin): erste Stationen, Verläufe gekürzt. */
+export async function rawStations(cfg, src) {
+  const data = await fetchData(cfg, src);
+  const list = featuresOf(data, src.fields);
+  const shorten = (o) => JSON.parse(JSON.stringify(o, (_k, v) => (Array.isArray(v) && v.length > 2 && typeof v[0] === "object" ? [...v.slice(0, 2), `… (${v.length} Werte)`] : v)));
+  return { url: src.url, fields: src.fields, series: src.series, count: list.length, sample: list.slice(0, 2).map((x) => shorten({ coords: x.c, properties: x.p })) };
 }

@@ -55,4 +55,13 @@ export async function loadStationSource(cfg, name, bbox, cache) {
   return type.loadStations(cfg, { ...src, name }, bbox, cache);
 }
 
+/** Rohdaten einer Stationsquelle (Admin, Kontrolle der Feldzuordnung). */
+export async function rawStationSource(cfg, name) {
+  const src = cfg.stationSources?.[name];
+  if (!src) throw new Error(`Stationsquelle „${name}“ ist nicht definiert`);
+  const type = STATION_TYPES[src.type];
+  if (!type?.rawStations) throw new Error(`Stationsquelle „${name}“: keine Rohdaten für Typ „${src.type}“`);
+  return { source: name, ...(await type.rawStations(cfg, { ...src, name })) };
+}
+
 export { clearMetaCache } from "./geosphere.js";

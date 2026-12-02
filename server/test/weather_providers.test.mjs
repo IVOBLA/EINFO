@@ -8,7 +8,7 @@ import path from "node:path";
 import { normalizeWeatherConfig } from "../services/weather/weatherConfig.js";
 import { buildUrl, toSeries, fetchDataset } from "../services/weather/providers/openmeteo.js";
 import { stepSeries, sumWindow, normalizeStations } from "../services/weather/providers/stationsGeojson.js";
-import { providerOptions } from "../services/weather/providers/index.js";
+import { providerOptions, rawStationSource } from "../services/weather/providers/index.js";
 import { evalForecast } from "../services/weather/weatherGrid.js";
 
 const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
@@ -158,4 +158,9 @@ test("Dienst: Prognose auf Open-Meteo umschalten, Warnungen abwählen, Stationen
   assert.match(sum.text, /Anbieter: gemessen aus|Anbieter: .*Prognose Open-Meteo/);
   assert.match(sum.text, /Stationen Land Kärnten/);
   assert.match(sum.attribution, /Open-Meteo/);
+  // Rohdaten zur Kontrolle der Feldzuordnung (Admin)
+  const raw = await rawStationSource((await import("../services/weather/weatherConfig.js")).getWeatherConfig(), "ktn-niederschlag");
+  assert.equal(raw.count, 1);
+  assert.equal(raw.sample[0].properties.name, "Station K");
+  await assert.rejects(rawStationSource(cfg, "gibtsnicht"), /nicht definiert/);
 });
