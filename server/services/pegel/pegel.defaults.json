@@ -21,7 +21,9 @@
     },
     "sourceCrs": "auto",
     "_sourceCrsInfo": "\"auto\" = an den Koordinaten erkennen (Grad oder Meter EPSG:31287); sonst z. B. \"EPSG:31287\" oder \"EPSG:4326\".",
-    "refreshMinutes": 15
+    "refreshMinutes": 15,
+    "autoFallback": true,
+    "_autoFallbackInfo": "true = liefert der Dienst mit den Parametern oben kein Ergebnis, werden übliche Alternativen probiert (andere JSON-Formatnamen, WFS 1.1.0, Layername ohne Präfix, GML). Die funktionierende Variante steht im Status (wfsVariant) und wird gemerkt."
   },
   "fields": {
     "_info": "Attributnamen im WFS. Leer = automatisch erkennen (erste passende aus den Kandidaten). Rohdaten zur Kontrolle: GET /api/pegel/raw (Admin).",

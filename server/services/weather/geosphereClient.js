@@ -129,7 +129,8 @@ export function datasetUrl(cfg, ds) {
 
 /** Metadaten eines Datensatzes (zur Prüfung von Parametern und Verfügbarkeit). */
 export async function datasetMetadata(cfg, ds) {
-  return getJson(datasetUrl(cfg, ds) + "/metadata", cfg);
+  // Wetter: gleiches Zeitlimit wie die Daten des Datensatzes (Nowcast antwortet langsam)
+  return getJson(datasetUrl(cfg, ds) + "/metadata", cfg, { timeoutMs: ds.timeoutMs || cfg.http.timeoutMs });
 }
 
 function isoMinute(d) { return new Date(d).toISOString().slice(0, 16); }

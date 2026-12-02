@@ -204,13 +204,41 @@ function metaEnd(meta) {
   return d && Number.isFinite(d.getTime()) ? d : null;
 }
 
+// Wetter: Metadaten je Datensatz zwischenspeichern (ändern sich selten; der Nowcast-Metadatenabruf ist langsam
+// und ließ vorher den ganzen Abruf scheitern). Fällt der Abruf aus, gilt der letzte Stand bzw. es geht ohne Prüfung weiter.
+const META_TTL_MS = 6 * 3600 * 1000;
+const metaCache = new Map();
+/** Für Tests bzw. nach Änderung der Adressen: Metadaten neu laden. */
+export function clearWeatherMetaCache() { metaCache.clear(); }
+
+async function datasetMetadataCached(cfg, ds, key) {
+  const id = JSON.stringify([cfg.datasets.baseUrl, ds.type, ds.mode, ds.resource]);
+  const hit = metaCache.get(id);
+  // gemessen: Ende der Daten aus den Metadaten -> höchstens 30 min alt verwenden
+  const ttl = key === "measured" ? Math.min(META_TTL_MS, 30 * 60e3) : META_TTL_MS;
+  if (hit && Date.now() - hit.at < ttl) return { meta: hit.meta, note: null };
+  try {
+    const meta = await gs.datasetMetadata(cfg, ds);
+    metaCache.set(id, { meta, at: Date.now() });
+    return { meta, note: null };
+  } catch (err) {
+    // gemessen: abgelaufenes Datenende NICHT weiterverwenden – sonst würde immer wieder dasselbe alte Fenster
+    // abgefragt und als aktuell ausgegeben; ohne Metadaten endet das Fenster „jetzt“
+    const reuse = key === "measured" ? null : hit?.meta || null;
+    console.warn(`[weather] ${ds.resource}: Metadaten ${err.message} – ${reuse ? "letzter Stand" : "ohne Metadaten"} weiter`);
+    return { meta: reuse, note: `Metadaten ${err.message}` };
+  }
+}
+
 async function refreshDataset(cfg, key) {
   const ds = cfg.datasets[key];
   const src = state[key];
   src.attemptAt = nowIso();
   src.resource = ds.resource;
+  let metaNote = null;
   try {
-    const meta = await gs.datasetMetadata(cfg, ds);
+    const { meta, note } = await datasetMetadataCached(cfg, ds, key);
+    metaNote = note;
     const available = metaParamNames(meta);
     if (available) {
       const missing = Object.values(ds.params).filter((n) => n && !available.includes(n));
@@ -244,7 +272,7 @@ async function refreshDataset(cfg, key) {
     });
     return true;
   } catch (err) {
-    src.error = `${ds.resource}: ${err.message}`;
+    src.error = `${ds.resource}: ${err.message}${metaNote ? ` (${metaNote})` : ""}`;
     console.warn("[weather]", src.error);
     return true; // Fehler ist eine Zustandsänderung (Status/KI-Datei aktualisieren)
   }

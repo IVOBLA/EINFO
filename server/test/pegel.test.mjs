@@ -126,3 +126,78 @@ test("Dienst: Abruf über WFS (ohne PostGIS), Ablage für die KI, Fehler bei unb
   assert.match(st2.error, /Attribut\(e\) level nicht erkannt .*vorhanden: foo/);
   assert.equal(svc.getPegelGeoJSON().features.length, 1); // letzter guter Stand bleibt
 });
+
+// ---------------------------------------------------------------------------
+// WFS: Fehlermeldung, GML, Ausweichvarianten
+// ---------------------------------------------------------------------------
+import { exceptionText, parseGml, wfsVariants, fetchWfs, resetWfsVariant } from "../services/pegel/pegelClient.js";
+
+const EXC = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE ServiceExceptionReport SYSTEM "http://schemas.opengis.net/wms/1.1.1/exception_1_1_1.dtd">
+<ServiceExceptionReport version="1.1.1"><ServiceException code="InvalidFormat">
+msWFSGetFeature(): WFS server error. Unsupported GetFeature outputFormat (application/json). Supported: GML2, GML3
+</ServiceException></ServiceExceptionReport>`;
+
+const GML32 = `<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:inspire="x" numberReturned="2">
+<wfs:member><inspire:pegelaktuell gml:id="p.1"><inspire:msGeometry><gml:Point gml:id="g1" srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>46.75 14.03</gml:pos></gml:Point></inspire:msGeometry>
+<inspire:HZBNR>212464</inspire:HZBNR><inspire:MESSSTELLE>Himmelberg</inspire:MESSSTELLE><inspire:GEWAESSER>Tiebel</inspire:GEWAESSER>
+<inspire:WERT>123,5</inspire:WERT><inspire:ZEITPUNKT>02.12.2026 09:30</inspire:ZEITPUNKT><inspire:KLASSE>HQ1 &amp; mehr</inspire:KLASSE></inspire:pegelaktuell></wfs:member>
+<wfs:member><inspire:pegelaktuell gml:id="p.2"><inspire:msGeometry><gml:Point srsName="urn:ogc:def:crs:EPSG::31287"><gml:pos>316000 455000</gml:pos></gml:Point></inspire:msGeometry><inspire:HZBNR>2</inspire:HZBNR></inspire:pegelaktuell></wfs:member>
+</wfs:FeatureCollection>`;
+
+const GML2 = `<wfs:FeatureCollection xmlns:gml="http://www.opengis.net/gml"><gml:featureMember><ms:pegelaktuell><ms:msGeometry><gml:Point srsName="EPSG:4326"><gml:coordinates>14.03,46.75</gml:coordinates></gml:Point></ms:msGeometry><ms:HZBNR>7</ms:HZBNR></ms:pegelaktuell></gml:featureMember></wfs:FeatureCollection>`;
+
+test("WFS: Fehlertext aus ServiceExceptionReport, GML 3.2 (urn-Achsen, Lambert) und GML 2", () => {
+  assert.match(exceptionText(EXC), /^msWFSGetFeature\(\): WFS server error\. Unsupported GetFeature outputFormat \(application\/json\)/);
+  assert.equal(exceptionText("<a/>"), null);
+  const fc = parseGml(GML32);
+  assert.equal(fc.features.length, 2);
+  assert.deepEqual(fc.features[0].geometry.coordinates, [14.03, 46.75]);
+  assert.deepEqual(fc.features[0].properties, { HZBNR: "212464", MESSSTELLE: "Himmelberg", GEWAESSER: "Tiebel", WERT: "123,5", ZEITPUNKT: "02.12.2026 09:30", KLASSE: "HQ1 & mehr" });
+  const [lon, lat] = fc.features[1].geometry.coordinates;  // Nord/Ost (EPSG-Reihenfolge) richtig gedreht
+  assert.ok(lon > 13.9 && lon < 14.3 && lat > 46.6 && lat < 46.9, `${lon},${lat}`);
+  const fc2 = parseGml(GML2);
+  assert.deepEqual(fc2.features[0].geometry.coordinates, [14.03, 46.75]);
+  assert.equal(fc2.features[0].properties.HZBNR, "7");
+  const norm = normalizeGauges(cfg, fc);
+  assert.equal(norm[0].level, 123.5);
+  // fest eingestelltes Quell-KBS: GML-Punkte (schon WGS84) nicht ein zweites Mal umrechnen
+  const fixed = normalizeGauges(normalizePegelConfig({ wfs: { sourceCrs: "EPSG:31287" } }, defaults), fc);
+  assert.deepEqual([fixed[0].lon, fixed[0].lat], [14.03, 46.75]);
+  assert.ok(fixed[1].lon > 13.9 && fixed[1].lon < 14.3);
+  assert.equal(norm[0].name, "Himmelberg");
+});
+
+test("WFS: Varianten, Ausweichen auf GML, gemerkte Variante, Netzfehler", async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; resetWfsVariant(); });
+  resetWfsVariant();
+  const labels = wfsVariants(cfg).map((v) => v.label);
+  assert.equal(labels[0], "konfiguriert");
+  assert.ok(labels.includes("2.0.0 inspire:pegelaktuell GML"));
+  assert.ok(labels.includes("1.1.0 pegelaktuell GML"));            // auch ohne Präfix
+  assert.equal(wfsVariants(normalizePegelConfig({ wfs: { autoFallback: false } }, defaults)).length, 1);
+
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    calls.push(u);
+    const fmt = u.searchParams.get("OUTPUTFORMAT");
+    const body = fmt ? EXC : GML32;                                  // nur ohne OUTPUTFORMAT (GML) klappt es
+    return new Response(body, { status: 200, headers: { "content-type": "text/xml" } });
+  };
+  const fc = await fetchWfs(cfg);
+  assert.equal(fc.features.length, 2);
+  assert.equal(fc.variant, "2.0.0 inspire:pegelaktuell GML");
+  const n = calls.length;
+  await fetchWfs(cfg);
+  assert.equal(calls.length, n + 1, "funktionierende Variante wird zuerst versucht");
+
+  resetWfsVariant();
+  globalThis.fetch = async () => new Response(EXC, { status: 200 });
+  await assert.rejects(fetchWfs(cfg), /keine Abfragevariante erfolgreich – \[konfiguriert\] Dienst meldet: msWFSGetFeature/);
+  let netCalls = 0;
+  globalThis.fetch = async () => { netCalls++; throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }); };
+  await assert.rejects(fetchWfs(cfg), /WFS nicht erreichbar \(ENOTFOUND\)/);
+  assert.equal(netCalls, 1, "Netzfehler: keine weiteren Varianten");
+});

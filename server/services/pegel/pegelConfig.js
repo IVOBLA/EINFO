@@ -53,6 +53,7 @@ export function normalizePegelConfig(raw, defaults) {
   }
   c.wfs.sourceCrs = /^(auto|EPSG:\d{4,5})$/i.test(str(c.wfs.sourceCrs)) ? str(c.wfs.sourceCrs) : "auto";
   c.wfs.refreshMinutes = num(c.wfs.refreshMinutes, d.wfs.refreshMinutes, 5, 1440);
+  c.wfs.autoFallback = c.wfs.autoFallback !== false;
 
   for (const k of ["id", "name", "water", "time", "level", "flow", "class"]) c.fields[k] = str(c.fields[k]);
   if (!isObj(c.fields.candidates)) c.fields.candidates = d.fields.candidates;

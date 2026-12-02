@@ -25,7 +25,7 @@ let busy = null;
 let started = false;
 
 const emptyState = () => ({
-  updatedAt: null, attemptAt: null, error: null, fields: null, totalFeatures: 0,
+  updatedAt: null, attemptAt: null, error: null, fields: null, totalFeatures: 0, wfsVariant: null,
   gauges: [], history: {}, catchments: {}, catchKey: "", catchAt: 0, disabled: false,
 });
 let state = emptyState();
@@ -184,6 +184,7 @@ async function refresh(cfg) {
     state.gauges = gauges;
     state.fields = fields;
     state.totalFeatures = fc.features.length;
+    state.wfsVariant = fc.variant || null; // welche Abfragevariante funktioniert hat (JSON/GML, WFS-Version)
     state.history = addHistory(state.history, gauges, { historyHours: cfg.trend.historyHours });
     state.updatedAt = nowIso();
     state.error = null;
@@ -263,7 +264,7 @@ export function getPegelStatus() {
     enabled: cfg.enabled, configFile: pegelConfigFile(), configError: pegelConfigError(),
     attribution: cfg.attribution, wfs: cfg.wfs.url, typeNames: cfg.wfs.params.TYPENAMES || null,
     updatedAt: state.updatedAt, attemptAt: state.attemptAt, error: state.error,
-    fields: state.fields, totalFeatures: state.totalFeatures, gauges: state.gauges.length,
+    fields: state.fields, totalFeatures: state.totalFeatures, gauges: state.gauges.length, wfsVariant: state.wfsVariant,
     withCatchment: Object.keys(state.catchments || {}).length,
     bbox: pegelBbox(cfg, getWeatherConfig().area.bbox), busy: !!busy,
   };
@@ -291,7 +292,7 @@ export function getPegelGeoJSON() {
 export async function getPegelRaw() {
   const cfg = getPegelConfig();
   const fc = await fetchWfs(cfg);
-  return { url: cfg.wfs.url, fields: resolveFields(cfg, fc.features), count: fc.features.length, sample: fc.features.slice(0, 2) };
+  return { url: cfg.wfs.url, variant: fc.variant || null, fields: resolveFields(cfg, fc.features), count: fc.features.length, sample: fc.features.slice(0, 2) };
 }
 
 export function getPegelSummary() { return summary || buildPegelSummary(state, getPegelConfig(), safeGrid()); }

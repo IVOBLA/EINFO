@@ -3,7 +3,8 @@
 // Farbe nach höchster Stufe; bei neuer oder höherer Warnung blinkt es und es kommt einmal ein Ton.
 // Gesehen = Liste geöffnet; gemerkt je Browser in localStorage (Warnungs-ID -> gesehene Stufe).
 // Einstellungen (an/aus, Ton, ab welcher Stufe, auch kommende) kommen vom Server (weather.json → notify).
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { initSound, getSoundContext } from "../sound";
 
 const API = "/api/weather/alerts";
@@ -68,6 +69,8 @@ export default function WeatherAlertIndicator({ className = "" }) {
   const [open, setOpen] = useState(false);
   const [unlockTick, setUnlockTick] = useState(0);
   const boxRef = useRef(null);
+  const popRef = useRef(null); // Liste liegt per Portal in <body> (über Spaltenköpfen u. Ä.)
+  const [pos, setPos] = useState(null);
 
   useEffect(() => { initSound(); }, []); // Freischaltung an die erste Benutzergeste hängen (auch im Aufgabenboard)
 
@@ -98,7 +101,10 @@ export default function WeatherAlertIndicator({ className = "" }) {
   // Liste schließen bei Klick außerhalb
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    const onDown = (e) => {
+      if (boxRef.current?.contains(e.target) || popRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
@@ -151,6 +157,19 @@ export default function WeatherAlertIndicator({ className = "" }) {
     if (Object.keys(keep).length !== Object.keys(sounded).length) saveSounded(keep);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Position der Liste am Knopf ausrichten (fest, unabhängig von Scroll-/Stapel-Kontexten der Boards)
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const r = boxRef.current?.getBoundingClientRect();
+      if (r) setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]);
+
   if (!data?.enabled || !warnings.length) return null;
 
   const markSeen = () => {
@@ -178,8 +197,9 @@ export default function WeatherAlertIndicator({ className = "" }) {
         <span>Wetter</span>
         <span className="rounded-full px-1.5 text-xs font-bold text-white" style={{ backgroundColor: COLORS[maxLevel] }}>{warnings.length}</span>
       </button>
-      {open && (
-        <div className="absolute right-0 top-full z-[120] mt-1 w-[min(92vw,420px)] rounded-lg border bg-white p-2 text-left text-sm text-gray-900 shadow-xl">
+      {open && pos && createPortal(
+        <div ref={popRef} style={{ position: "fixed", top: pos.top, right: pos.right, zIndex: 10000 }}
+          className="w-[min(92vw,420px)] rounded-lg border bg-white p-2 text-left text-sm text-gray-900 shadow-xl">
           <div className="mb-1 flex items-center justify-between">
             <strong>Wetterwarnungen</strong>
             <button type="button" className="text-xs text-gray-500 underline" onClick={() => setOpen(false)}>schließen</button>
@@ -200,7 +220,8 @@ export default function WeatherAlertIndicator({ className = "" }) {
           <div className="mt-1 text-[11px] text-gray-400">
             Stand {fmt(data.updatedAt)}{data.error ? ` · ${data.error}` : ""} · {data.attribution || "Datenquelle: GeoSphere Austria (CC BY 4.0)"}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
