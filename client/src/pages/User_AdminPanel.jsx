@@ -11,6 +11,7 @@ import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
+import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 
@@ -28,7 +29,7 @@ const ADMIN_AREAS = [
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"]] },
-  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["weatherarea", "Wetter-Gebiet"] /* Wetter */, ["dji", "DJI Live"]] },
+  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
@@ -3637,6 +3638,7 @@ export default function User_AdminPanel() {
               </AdminSection>
               {/* Wetter: Gebiet für GeoSphere-Daten (eigene Komponente) */}
               <div id={sectionDomId("weatherarea")} className="scroll-mt-20"><WeatherAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
               <AdminSection id={sectionDomId("dji")} title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">

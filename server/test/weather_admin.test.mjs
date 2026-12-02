@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { initWeatherConfig, getWeatherConfig } from "../services/weather/weatherConfig.js";
-import { getAreaAdmin, saveAreaAdmin, MAX_GRID_POINTS } from "../services/weather/weatherAdmin.js";
+import { getAreaAdmin, saveAreaAdmin, MAX_GRID_POINTS, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wx-admin-"));
 const file = path.join(dir, "conf", "weather.json");
@@ -82,4 +82,30 @@ test("Fehlerhafte weather.json wird nicht überschrieben", async () => {
   await fs.writeFile(file, "{ kaputt");
   await assert.rejects(saveAreaAdmin({ mode: "bbox", name: "x", bbox: [14.0, 46.7, 14.2, 46.8], gridSpacingKm: 2 }), /fehlerhaft/);
   assert.equal(await fs.readFile(file, "utf8"), "{ kaputt");
+});
+
+test("Einstellungen: Änderungen speichern, null = Standard, Gebiet/geschützte Werte abgelehnt", async () => {
+  await fs.writeFile(file, JSON.stringify({ area: { name: "Bleibt" }, thresholds: { gustKmh: 70 } }));
+  const r = saveSettingsAdmin({ "thresholds.precip3hMm": 25, "ai.includeInSimulation": true, "thresholds.gustKmh": null,
+    "datasets.forecast.params.precip": "tp2", "datasets.nowcast.timeoutMs": 60000 });
+  assert.equal(r.effective.thresholds.precip3hMm, 25);
+  assert.equal(r.effective.thresholds.gustKmh, 80);           // wieder Standard
+  assert.equal(r.effective.ai.includeInSimulation, true);
+  assert.equal(r.effective.datasets.forecast.params.precip, "tp2");
+  const u = await readUser();
+  assert.equal(u.area.name, "Bleibt");                         // anderes bleibt erhalten
+  assert.equal(u.thresholds.gustKmh, undefined);
+  assert.equal(u.datasets.nowcast.timeoutMs, 60000);
+  assert.ok(getSettingsAdmin().custom.thresholds);
+
+  const bad = [
+    { "area.bbox": [1, 2, 3, 4] },                             // eigenes Panel
+    { "http.userAgent": "x" },                                 // fest
+    { "thresholds.gustKmh": "viel" },                          // falscher Typ
+    { "datasets.baseUrl": "ftp://x" },                         // keine http(s)-Adresse
+    { "thresholds.__proto__": 1 },
+    { "gibtEsNicht": 1 },
+  ];
+  for (const b of bad) assert.throws(() => saveSettingsAdmin(b), (e) => e.status === 400, JSON.stringify(b));
+  assert.throws(() => saveSettingsAdmin({}), /Keine Änderungen/);
 });
