@@ -81,4 +81,13 @@ describe("Wetter-Kontext für die KI", () => {
     await writeSummary(summary({ ai: { enabled: false } }));
     expect(await mod.getWeatherContext({ query: "Regen?" })).toBe("");
   });
+  it("hebt eine gefragte Messstation hervor (auch bei „wie kalt“)", async () => {
+    await writeSummary(summary({
+      stations: [{ name: "FELDKIRCHEN", altitude: 546, values: { temp: -3, wind: 7, gust: 22, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }],
+      stationsHistoryHours: 24,
+    }));
+    const ctx = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
+    expect(ctx).toContain("Messstation FELDKIRCHEN (546 m), Messung: Temperatur -3 °C");
+    expect(ctx).toContain("letzte 24 h 3.5 mm");
+  });
 });

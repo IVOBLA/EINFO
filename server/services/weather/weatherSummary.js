@@ -143,6 +143,11 @@ export function buildSummary(state, cfg, now = new Date()) {
     blocks: state.forecast?.blocks || [],
     gemeinden,
     waters,
+    // Wetter: Messstationen (TAWES), echte Messwerte
+    stations: cfg.stations?.enabled === false ? [] : (state.stations?.items || []).map((x) => ({
+      name: x.name, altitude: x.altitude, time: x.time, values: x.values, precip1h: x.precip1h, precipHistory: x.precipHistory,
+    })),
+    stationsHistoryHours: cfg.stations?.historyHours ?? null,
     hints,
   };
   summary.text = summaryText(summary);
@@ -181,6 +186,14 @@ export function summaryText(s) {
   lines.push(`- Temperatur aktuell: ${pair("temp", "°C")}; nächste 48 h: ${a.tempMin48h ? v(a.tempMin48h.mean, "°C") : "–"} bis ${a.tempMax48h ? v(a.tempMax48h.mean, "°C") : "–"}`);
   lines.push(`- Böen: nächste 3 h max ${a.gust3h ? v(a.gust3h.max, "km/h") : "–"}, nächste 48 h max ${a.gust48h ? v(a.gust48h.max, "km/h") : "–"}`);
 
+  if (s.stations?.length) {
+    lines.push(`Messstationen (TAWES, gemessen; Temperatur; Wind / Spitze; Niederschlag 1 h / ${s.stationsHistoryHours || "?"} h; Schneehöhe):`);
+    for (const st of s.stations) {
+      const x = st.values || {};
+      lines.push(`- ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, ${fmtTime(st.time)}: ${v(x.temp, "°C")}; ${v(x.wind, "km/h")} / ${v(x.gust, "km/h")}; ` +
+        `${v(st.precip1h, "mm")} / ${v(st.precipHistory, "mm")}; ${v(x.snowDepth, "cm")}`);
+    }
+  }
   if (s.blocks.length) {
     lines.push("Prognose-Verlauf (Gebietsmittel / Maximum Niederschlag, Böen max):");
     for (const b of s.blocks) lines.push(`- ${fmtTime(b.from)}–${fmtTime(b.to)}: ${v(b.precipMean, "mm")} / ${v(b.precipMax, "mm")}, Böen ${v(b.gustMax, "km/h")}`);

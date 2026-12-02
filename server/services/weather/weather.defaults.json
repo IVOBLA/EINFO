@@ -83,6 +83,27 @@
       }
     }
   },
+  "stations": {
+    "_info": "Messstationen TAWES (aktuelle 10-Minuten-Werte). URL = {datasets.baseUrl}/station/{mode}/{resource}; Verlauf (Niederschlagssumme) über historyMode. stationIds leer = alle aktiven Stationen im Gebiet (area.bbox).",
+    "enabled": true,
+    "mode": "current",
+    "historyMode": "historical",
+    "resource": "tawes-v1-10min",
+    "refreshMinutes": 10,
+    "historyHours": 24,
+    "timeoutMs": 0,
+    "stationIds": [],
+    "params": {
+      "temp": "TL",
+      "precip10m": "RR",
+      "wind": "FF",
+      "gust": "FFX",
+      "windDir": "DD",
+      "humidity": "RF",
+      "snowDepth": "SCHNEE",
+      "pressure": "P"
+    }
+  },
   "waters": {
     "_info": "Gebietsniederschlag je Gewässer-Einzugsgebiet (braucht die Hydro-Tabellen in PostGIS).",
     "enabled": true,

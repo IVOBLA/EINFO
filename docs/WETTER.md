@@ -87,6 +87,21 @@ bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrag
 wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dann `splits` > 0 und im Log
 `[weather] …: n× Zeitüberschreitung, Paket geteilt` – dann `maxPointsPerRequest` für diesen Datensatz verkleinern.
 
+## Messstationen (TAWES)
+
+Aktuelle 10-Minuten-Messwerte der GeoSphere-Stationen im Gebiet (z. B. Feldkirchen, Villach, Kanzelhöhe, Weitensfeld,
+Pörtschach): Temperatur, Wind und Windspitze (km/h), Niederschlag 10 min / letzte Stunde / letzte `stations.historyHours` h,
+Schneehöhe, Feuchte, Luftdruck.
+
+- **Lagekarte:** Schalter „Messstationen (TAWES)“ im ESAS-Bedienfeld (eigene Datei `server/public/esas/weather-stations-layer.js`),
+  Marker mit Temperatur, Popup mit allen Werten.
+- **KI:** Abschnitt „Messstationen“ in `weather_ai.json`; eine namentlich gefragte Station wird hervorgehoben.
+- **Schnittstelle:** `GET /api/weather/stations` (GeoJSON); Status unter `/api/weather/status` → `sources.stations`.
+- **Konfiguration** `stations.*`: `enabled`, `mode` (`current`), `historyMode` (`historical`), `resource` (`tawes-v1-10min`),
+  `refreshMinutes` (10), `historyHours` (24, 0 = kein Verlauf), `timeoutMs` (0 = allgemein), `stationIds` (leer = alle aktiven
+  im Gebiet), `params` (Rolle → Parametername, z. B. `temp: "TL"`). URL = `{datasets.baseUrl}/station/{mode}/{resource}`.
+- Gleicher Host wie die übrigen Datensätze (`dataset.api.hub.geosphere.at`), keine zusätzliche Netzfreigabe nötig.
+
 ## Gebiet im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):

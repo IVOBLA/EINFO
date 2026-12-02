@@ -19,7 +19,7 @@ const STALE_HOURS = 6;
 let cache = { mtimeMs: 0, data: null };
 
 /** Fragt die Anfrage nach dem Wetter? (Wetter-Kontext wird dann zusätzlich mitgegeben) */
-const WEATHER_RE = /\b(wetter\w*|unwetter\w*|regen\w*|starkregen\w*|niederschl\w*|gewitter\w*|sturm\w*|orkan\w*|b(?:ö|oe)e\w*|wind\w*|schnee\w*|schneefall\w*|glatteis\w*|frost\w*|temperatur\w*|hitze\w*|k(?:ä|ae)lte\w*|hagel\w*|nowcast|geosphere|zamg|wetterwarnung\w*)\b/i;
+const WEATHER_RE = /\b(wetter\w*|unwetter\w*|regen\w*|starkregen\w*|niederschl\w*|gewitter\w*|sturm\w*|orkan\w*|b(?:ö|oe)e\w*|wind\w*|schnee\w*|schneefall\w*|glatteis\w*|frost\w*|temperatur\w*|hitze\w*|k(?:ä|ae)lte\w*|hagel\w*|nowcast|geosphere|zamg|wetterwarnung\w*|kalt\w*|warm\w*|messstation\w*|wetterstation\w*|tawes)\b/i;
 
 export function isWeatherQuestion(text) {
   return typeof text === "string" && WEATHER_RE.test(text);
@@ -45,7 +45,7 @@ function hoursSince(iso) {
 
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 
-/** Gewässer und Gemeinden, die in der Frage vorkommen, gesondert hervorheben. */
+/** Gewässer, Gemeinden und Messstationen, die in der Frage vorkommen, gesondert hervorheben. */
 function focusLines(summary, query) {
   const q = String(query || "").toLowerCase();
   if (!q) return [];
@@ -68,6 +68,15 @@ function focusLines(summary, query) {
         `Temperatur ${v(g.temp, "°C")}; Böen bis ${v(g.gust48h, "km/h")} (48 h); ` +
         (warns.length ? `Warnungen: ${warns.map((w) => `${w.typeName} ${w.levelName}${w.active ? " (aktiv)" : " (kommend)"}`).join(", ")}` : "keine Warnung"));
     }
+  }
+  // Wetter: Messstation (TAWES) namentlich gefragt, z. B. „Wie kalt ist es in Feldkirchen laut Station?“
+  for (const st of summary.stations || []) {
+    const n = String(st.name || "").toLowerCase();
+    if (n.length < 4 || !new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "iu").test(q)) continue;
+    const x = st.values || {};
+    lines.push(`- Messstation ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, Messung: Temperatur ${v(x.temp, "°C")}, ` +
+      `Wind ${v(x.wind, "km/h")}, Windspitze ${v(x.gust, "km/h")}, Niederschlag letzte Stunde ${v(st.precip1h, "mm")}, ` +
+      `letzte ${summary.stationsHistoryHours || "?"} h ${v(st.precipHistory, "mm")}, Schneehöhe ${v(x.snowDepth, "cm")}`);
   }
   return lines;
 }
@@ -119,6 +128,7 @@ export async function getWeatherContext({ query = "", purpose = "chat", maxChars
   // Bei Platzmangel zuerst die langen Listen kürzen (gefragte Einträge stehen bereits oben)
   if (text.length > budget()) text = dropSection(text, "Gebietsniederschlag je Gewässer");
   if (text.length > budget()) text = dropSection(text, "Je Gemeinde");
+  if (text.length > budget()) text = dropSection(text, "Messstationen"); // Wetter: TAWES
   if (text.length > budget()) text = dropSection(text, "Prognose-Verlauf");
   if (text.length > budget()) text = text.slice(0, Math.max(0, budget())) + "\n… (gekürzt)";
   parts.push(text);

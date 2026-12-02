@@ -14,6 +14,7 @@ import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestI
 import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
 import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes } from "./weatherSummary.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
+import { stationsInArea, stationValues } from "./weatherStations.js"; // Wetter: Messstationen (TAWES)
 
 const TICK_MS = 60 * 1000;
 const AREA_REFRESH_MS = 24 * 3600 * 1000;    // Gemeinden/Einzugsgebiete einmal täglich neu zuordnen
@@ -38,6 +39,7 @@ const state = {
   measured: emptySource(),
   nowcast: emptySource(),
   forecast: emptySource(),
+  stations: { updatedAt: null, attemptAt: null, error: null, items: [], list: [], listKey: "", listAt: 0 }, // Wetter: TAWES
   summary: null,
 };
 
@@ -56,7 +58,7 @@ async function loadCache() {
   try {
     const raw = JSON.parse(await fs.readFile(path.join(cacheDir, "weather_cache.json"), "utf8"));
     if (!raw || typeof raw !== "object") return;
-    for (const k of ["geoKey", "areaAt", "grid", "candidates", "places", "placesAt", "waters", "warnings", "measured", "nowcast", "forecast", "disabled"]) {
+    for (const k of ["geoKey", "areaAt", "grid", "candidates", "places", "placesAt", "waters", "warnings", "measured", "nowcast", "forecast", "stations", "disabled"]) {
       if (raw[k] !== undefined) state[k] = raw[k];
     }
   } catch { /* noch kein Cache */ }
@@ -244,6 +246,29 @@ async function refreshDataset(cfg, key) {
 }
 
 // ---------------------------------------------------------------------------
+// Messstationen (TAWES)
+// ---------------------------------------------------------------------------
+async function refreshStations(cfg) {
+  const st = state.stations;
+  st.attemptAt = nowIso();
+  try {
+    const key = JSON.stringify([cfg.area.bbox, cfg.stations.stationIds, cfg.stations.resource, cfg.stations.mode, cfg.datasets.baseUrl]);
+    if (key !== st.listKey || !st.list?.length || Date.now() - (st.listAt || 0) > AREA_REFRESH_MS) {
+      if (key !== st.listKey) st.items = []; // anderes Gebiet: alte Stationen nicht weiter zeigen
+      st.list = await stationsInArea(cfg, cfg.area.bbox);
+      st.listKey = key;
+      st.listAt = Date.now();
+    }
+    const items = await stationValues(cfg, st.list);
+    Object.assign(st, { items: [...items], updatedAt: nowIso(), error: items.historyError || null, resource: cfg.stations.resource });
+  } catch (err) {
+    st.error = `${cfg.stations.resource}: ${err.message}`;
+    console.warn("[weather]", st.error);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Takt
 // ---------------------------------------------------------------------------
 const msOf = (iso) => (iso ? new Date(iso).getTime() || 0 : 0);
@@ -259,6 +284,7 @@ async function applyDisabled(cfg) {
   if (state.disabled) return;
   state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} };
   for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
+  state.stations = { updatedAt: null, attemptAt: null, error: null, items: [], list: [], listKey: "", listAt: 0 }; // Wetter: TAWES
   state.disabled = true;
   await saveCache(cfg);
 }
@@ -283,6 +309,13 @@ async function runCycle({ force = false } = {}) {
     const ds = cfg.datasets[key];
     if (!ds.enabled) continue;
     if (force || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
+  }
+  // Wetter: Messstationen (TAWES)
+  if (cfg.stations.enabled && (force || isDue(state.stations, cfg.stations.refreshMinutes))) {
+    changed = (await refreshStations(cfg)) || changed;
+  } else if (!cfg.stations.enabled && state.stations.items?.length) {
+    state.stations = { ...state.stations, items: [], updatedAt: null, error: null };
+    changed = true;
   }
   if (changed || !state.summary) await saveCache(cfg);
 }
@@ -340,7 +373,8 @@ export function getWeatherStatus() {
     attribution: cfg.attribution,
     endpoints: { warnings: cfg.warnings.baseUrl, datasets: cfg.datasets.baseUrl },
     area: { name: cfg.area.name, bbox: cfg.area.bbox, gemeindenFilter: cfg.area.gemeindenFilter.length, /* Wetter: Gebiet aus Admin-Panel */ gridPoints: state.grid?.points.length || 0, spacingKm: cfg.area.gridSpacingKm, gemeinden: Object.keys(state.warnings.byGemeinde).length, waters: state.waters.length },
-    sources: { warnings: src(state.warnings), measured: src(state.measured), nowcast: src(state.nowcast), forecast: src(state.forecast) },
+    sources: { warnings: src(state.warnings), measured: src(state.measured), nowcast: src(state.nowcast), forecast: src(state.forecast),
+      stations: { ...src(state.stations), count: state.stations.items?.length || 0 } }, // Wetter: TAWES
     busy: !!busy,
   };
 }
@@ -398,6 +432,21 @@ export function getWeatherAt(lat, lon) {
   return {
     inside: true, point: state.grid.points[i], values,
     gemeinde: gemeinde ? { name: gemeinde.name, warnings: collectWarnings({ x: gemeinde }) } : null,
+  };
+}
+
+/** Wetter: Messstationen (TAWES) als GeoJSON für die Lagekarte. */
+export function getStationsGeoJSON() {
+  const cfg = getWeatherConfig();
+  const st = state.stations;
+  return {
+    type: "FeatureCollection",
+    updatedAt: st.updatedAt || null, error: st.error || null, attribution: cfg.attribution, enabled: cfg.enabled && cfg.stations.enabled,
+    features: (st.items || []).map((x) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [x.lon, x.lat] },
+      properties: { id: x.id, name: x.name, altitude: x.altitude, time: x.time, values: x.values, precip1h: x.precip1h, precipHistory: x.precipHistory, historyHours: cfg.stations.historyHours },
+    })),
   };
 }
 
