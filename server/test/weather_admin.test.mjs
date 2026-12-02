@@ -87,7 +87,8 @@ test("Fehlerhafte weather.json wird nicht überschrieben", async () => {
 test("Einstellungen: Änderungen speichern, null = Standard, Gebiet/geschützte Werte abgelehnt", async () => {
   await fs.writeFile(file, JSON.stringify({ area: { name: "Bleibt" }, thresholds: { gustKmh: 70 } }));
   const r = saveSettingsAdmin({ "thresholds.precip3hMm": 25, "ai.includeInSimulation": true, "thresholds.gustKmh": null,
-    "datasets.forecast.params.precip": "tp2", "datasets.nowcast.timeoutMs": 60000 });
+    "datasets.forecast.params.precip": "tp2", "datasets.nowcast.timeoutMs": 60000, "stations.historyHours": 12 });
+  assert.equal(r.effective.stations.historyHours, 12);       // Messstationen ebenfalls einstellbar
   assert.equal(r.effective.thresholds.precip3hMm, 25);
   assert.equal(r.effective.thresholds.gustKmh, 80);           // wieder Standard
   assert.equal(r.effective.ai.includeInSimulation, true);

@@ -121,7 +121,7 @@ Hinweis: Browser spielen Töne erst nach einer ersten Bedienung der Seite (Klick
 
 **Admin-Panel → Karte & Geodaten → Wetter-Einstellungen** (`GET`/`PUT /api/weather/admin/settings`, nur Admin):
 Status aller Quellen mit „Jetzt abrufen“, darunter alle übrigen Werte aus `weather.json` – Warnungen (Abrufe, Adressen),
-Datensätze (Adresse, Datensatz, Parameter, Zeitlimit, Paketgröße), Gewässer, Schwellwerte, KI, Einsatzstellen und Hinweis
+Datensätze (Adresse, Datensatz, Parameter, Zeitlimit, Paketgröße), Messstationen, Gewässer, Schwellwerte, KI, Einsatzstellen und Hinweis
 im Stab. Gespeichert werden nur abweichende Werte; „Standard“ entfernt den eigenen Wert wieder. Typ und Adressen werden
 geprüft, Grenzen setzt die normale Prüfung der Konfiguration (angezeigt wird danach der gültige Wert). Das Gebiet hat
 ein eigenes Panel (unten); `attribution` und `http.userAgent` bleiben fest.

@@ -138,7 +138,7 @@ export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent }
  * Abschnitte, die im Panel geändert werden dürfen. "area" hat ein eigenes Panel (oben),
  * attribution und http.userAgent bleiben fest.
  */
-export const SETTINGS_SECTIONS = ["enabled", "http", "warnings", "datasets", "waters", "thresholds", "ai", "incidents", "notify"];
+export const SETTINGS_SECTIONS = ["enabled", "http", "warnings", "datasets", "stations", "waters", "thresholds", "ai", "incidents", "notify"];
 const SETTINGS_BLOCKED = new Set(["http.userAgent"]);
 
 const getPath = (obj, p) => p.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);

@@ -27,6 +27,14 @@ const LABELS = {
   "warnings.language": "Sprache",
   "datasets.baseUrl": "Dataset-API Adresse",
   "datasets.maxPointsPerRequest": "Punkte je Anfrage (allgemein)",
+  "stations.enabled": "Messstationen abrufen",
+  "stations.resource": "Datensatz",
+  "stations.mode": "Modus aktuell",
+  "stations.historyMode": "Modus Verlauf",
+  "stations.refreshMinutes": "Abruf alle (min)",
+  "stations.historyHours": "Niederschlag-Verlauf (h, 0 = aus)",
+  "stations.timeoutMs": "Zeitlimit (ms, 0 = allgemein)",
+  "stations.stationIds": "Stations-IDs (mit Komma, leer = alle im Gebiet)",
   "waters.enabled": "Gebietsniederschlag je Gewässer",
   "waters.minCatchmentKm2": "Einzugsgebiet mindestens (km²)",
   "waters.maxCatchmentKm2": "Einzugsgebiet höchstens (km²)",
@@ -58,7 +66,11 @@ const dsLabel = (p) => {
     timeoutMs: "Zeitlimit (ms, 0 = allgemein)", maxPointsPerRequest: "Punkte je Anfrage (0 = allgemein)" })[k] || k;
 };
 
-const labelOf = (p) => (p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p) : (LABELS[p] || p));
+const STATION_PARAM = { temp: "Temperatur", precip10m: "Niederschlag 10 min", wind: "Wind", gust: "Windspitze",
+  windDir: "Windrichtung", humidity: "rel. Feuchte", snowDepth: "Schneehöhe", pressure: "Luftdruck" };
+const labelOf = (p) => (p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p)
+  : p.startsWith("stations.params.") ? `Parameter ${STATION_PARAM[p.slice(16)] || p.slice(16)}`
+  : (LABELS[p] || p));
 const getPath = (o, p) => p.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
 const typeOf = (v) => (Array.isArray(v) ? "array" : typeof v);
 const toDraft = (v) => (Array.isArray(v) ? v.join(", ") : v);
@@ -88,6 +100,7 @@ function buildGroups(info) {
       "warnings.statusPath", "warnings.coordsPath", "warnings.thunderstormPath", "warnings.language"]],
     ["Datensätze", ["datasets.baseUrl", "datasets.maxPointsPerRequest"]],
     ...ds,
+    ["Messstationen (TAWES)", [...keysOf("stations"), ...Object.keys(eff.stations?.params || {}).map((p) => `stations.params.${p}`)]],
     ["Gewässer (Gebietsniederschlag)", keysOf("waters")],
     ["Schwellwerte für Hinweise", keysOf("thresholds")],
     ["KI", keysOf("ai")],
@@ -227,9 +240,9 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
           </div>
           {status ? (
             <div className="grid gap-0.5">
-              {["warnings", "measured", "nowcast", "forecast"].map((k) => (
+              {["warnings", "measured", "nowcast", "forecast", "stations"].filter((k) => src[k]).map((k) => (
                 <div key={k} className={src[k]?.error ? "text-red-700" : "text-gray-700"}>
-                  {k === "warnings" ? "Warnungen" : DS_LABEL[k]}: {src[k]?.updatedAt ? `Stand ${fmt(src[k].updatedAt)}` : "kein Stand"}
+                  {k === "warnings" ? "Warnungen" : k === "stations" ? `Messstationen (${src[k].count ?? 0})` : DS_LABEL[k]}: {src[k]?.updatedAt ? `Stand ${fmt(src[k].updatedAt)}` : "kein Stand"}
                   {src[k]?.referenceTime ? ` · Modelllauf ${fmt(src[k].referenceTime)}` : ""}
                   {src[k]?.splits ? ` · ${src[k].splits}× Paket geteilt` : ""}
                   {src[k]?.error ? ` · Fehler: ${src[k].error}` : ""}
