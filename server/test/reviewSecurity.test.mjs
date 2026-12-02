@@ -4,6 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose, User_create, User_update, User_getByIdLoose, User_unlockMaster } from "../User_store.mjs";
+import express from "express";
+import { User_createRouter } from "../User_auth.mjs";
 import { hasBoardEditPermission } from "../utils/boardPermissions.mjs";
 
 test("Master-Setup ist einmalig, auch bei parallelen Anfragen", async () => {
@@ -91,4 +93,32 @@ test("Journal bleibt nach Index-Schreibfehler maßgeblich und wird bei Unlock na
     User_lockMaster();
     assert.equal((await User_authenticateLoose("new","pass")).id,u.id);
   } finally { t.mock.restoreAll(); User_lockMaster(); await fs.rm(dir,{recursive:true,force:true}); }
+});
+
+test("Master-Unlock: HTTP 401 nur bei falschem Passwort, Speicherfehler HTTP 503", async t => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-unlock-"));
+  await fs.mkdir(path.join(dir,"user"));
+  const app=express();
+  app.use("/api/user",User_createRouter({dataDir:dir}));
+  const server=await new Promise(resolve=>{const srv=app.listen(0,"127.0.0.1",()=>resolve(srv));});
+  try {
+    await User_setupMaster("master",{username:"admin",password:"pass"});
+    User_lockMaster();
+    const unlock=password=>fetch("http://127.0.0.1:"+server.address().port+"/api/user/master/unlock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
+    assert.equal((await unlock("wrong")).status,401);
+    const rename=fs.rename.bind(fs);
+    t.mock.method(fs,"rename",async(src,dst)=>{
+      if(dst===path.join(dir,"user","User_authIndex.json"))throw Object.assign(new Error("test"),{code:"ENOSPC"});
+      return rename(src,dst);
+    });
+    const unavailable=await unlock("master");
+    assert.equal(unavailable.status,503);
+    assert.deepEqual(await unavailable.json(),{error:"MASTER_STORAGE_UNAVAILABLE"});
+    t.mock.restoreAll();
+    assert.equal((await unlock("master")).status,200);
+  } finally {
+    t.mock.restoreAll(); User_lockMaster();
+    await new Promise(resolve=>server.close(resolve));
+    await fs.rm(dir,{recursive:true,force:true});
+  }
 });
