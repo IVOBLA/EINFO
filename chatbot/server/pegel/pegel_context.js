@@ -75,10 +75,13 @@ function focusLines(s, query) {
     if (!names.some((n) => new RegExp(`(?<!\\p{L})${esc(String(n))}(?!\\p{L})`, "iu").test(q))) continue;
     const t = g.trend;
     const see = g.kind === "See";
-    lines.push(`- ${see ? "Seepegel" : "Pegel"} ${g.name}${g.water ? ` (${g.water})` : ""}: Wasserstand ${v(g.level, "cm")}` +
-      (t ? `, ${t.direction} (${t.deltaCm > 0 ? "+" : ""}${t.deltaCm} cm in ${t.minutes} min)` : "") +
-      (see && g.flow == null ? "" : `, Abfluss ${v(g.flow, "m³/s")}`) +
-      (g.mean ? ` (${g.mean.label} ${g.mean.value})` : "") +
+    const ft = g.flowTrend;
+    const lv = `Wasserstand ${v(g.level, "cm")}` + (t ? `, ${t.direction} (${t.deltaCm > 0 ? "+" : ""}${t.deltaCm} cm in ${t.minutes} min)` : "");
+    // Flusspegel: Abfluss (m³/s) zuerst – darauf bezieht sich die HQ-Stufe
+    const qv = g.flow == null ? "" : `Abfluss ${v(g.flow, "m³/s")}` + (g.mean && !see ? ` (${g.mean.label} ${g.mean.value})` : "") +
+      (ft ? `, ${ft.direction} (${ft.deltaFlow > 0 ? "+" : ""}${ft.deltaFlow} m³/s${ft.deltaPct != null ? `, ${ft.deltaPct > 0 ? "+" : ""}${ft.deltaPct} %` : ""} in ${ft.minutes} min)` : "");
+    lines.push(`- ${see ? "Seepegel" : "Pegel"} ${g.name}${g.water ? ` (${g.water})` : ""}: ` +
+      (qv ? `${qv}; ${lv}` : `${lv}${g.mean ? ` (${g.mean.label} ${g.mean.value})` : ""}`) +
       `, Wasserführung ${g.cls?.label || "–"}${g.next ? ` (${g.next.label} bei ${g.next.value} ${g.next.unit})` : ""}, gemessen ${g.time || "?"}` +
       (g.catchmentKm2 ? `; Einzugsgebiet oberhalb ${g.catchmentKm2} km²` : "") +
       (g.precip ? `; Gebietsniederschlag oberhalb: 24 h ${v(g.precip.precip24h, "mm")}, nächste 3 h ${v(g.precip.precip3h, "mm")}, nächste 48 h ${v(g.precip.precip48h, "mm")}` : "") +

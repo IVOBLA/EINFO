@@ -78,7 +78,16 @@ export function addHistory(history, gauges, { historyHours, now = Date.now() }) 
  * Wert, wenn er mindestens das halbe Fenster zurückliegt.
  */
 export function trendOf(list, { windowMinutes, steadyCm }) {
-  const pts = (list || []).filter((x) => x[1] !== null && x[1] !== undefined);
+  const d = stepDelta(list, 1, windowMinutes);
+  if (!d) return null;
+  const deltaCm = r1(d.last - d.ref);
+  const direction = Math.abs(deltaCm) < steadyCm ? "gleichbleibend" : deltaCm > 0 ? "steigend" : "fallend";
+  return { deltaCm, minutes: d.minutes, direction };
+}
+
+/** Wert am Ende und zu Fensterbeginn (Treppe) einer Spalte des Verlaufs: { last, ref, minutes } oder null. */
+function stepDelta(list, col, windowMinutes) {
+  const pts = (list || []).filter((x) => x[col] !== null && x[col] !== undefined);
   if (pts.length < 2) return null;
   const last = pts.at(-1);
   const tLast = Date.parse(last[0]);
@@ -91,10 +100,26 @@ export function trendOf(list, { windowMinutes, steadyCm }) {
     refTime = Date.parse(ref[0]);
     if (tLast - refTime < (windowMinutes / 2) * 60e3) return null;
   }
-  const deltaCm = r1(last[1] - ref[1]);
-  const minutes = Math.round((tLast - refTime) / 60e3);
-  const direction = Math.abs(deltaCm) < steadyCm ? "gleichbleibend" : deltaCm > 0 ? "steigend" : "fallend";
-  return { deltaCm, minutes, direction };
+  return { last: last[col], ref: ref[col], minutes: Math.round((tLast - refTime) / 60e3) };
+}
+
+/**
+ * Trend des Abflusses über windowMinutes (gleiche Treppen-Logik wie trendOf, Spalte Abfluss):
+ * { deltaFlow (m³/s), deltaPct, minutes, direction } oder null. Gleichbleibend unter steadyFlowPct % des Ausgangswerts.
+ */
+export function flowTrendOf(list, { windowMinutes, steadyFlowPct = 5 }) {
+  const d = stepDelta(list, 2, windowMinutes);
+  if (!d) return null;
+  const deltaFlow = Math.round((d.last - d.ref) * 1000) / 1000;
+  const deltaPct = d.ref > 0 ? Math.round((deltaFlow / d.ref) * 1000) / 10 : null;
+  const steady = deltaPct === null ? Math.abs(deltaFlow) < 0.001 : Math.abs(deltaPct) < steadyFlowPct;
+  return { deltaFlow, deltaPct, minutes: d.minutes, direction: steady ? "gleichbleibend" : deltaFlow > 0 ? "steigend" : "fallend" };
+}
+
+/** Abfluss lesbar runden: unter 1 m³/s zwei, unter 10 eine Nachkommastelle, sonst ganze Zahl. */
+export function fmtFlow(q) {
+  if (q === null || q === undefined || !Number.isFinite(q)) return null;
+  return Math.abs(q) < 1 ? Math.round(q * 100) / 100 : Math.abs(q) < 10 ? Math.round(q * 10) / 10 : Math.round(q);
 }
 
 /** Nächster Hochwasser-Kennwert über dem aktuellen Wert: { label: "HQ1", value, unit } oder null. */
@@ -132,6 +157,8 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
     return {
       ...g,
       trend: trendOf(st.history[g.id], cfg.trend),
+      flowTrend: flowTrendOf(st.history[g.id], cfg.trend), // Trend des Abflusses (m³/s)
+      display: cfg.display.value === "flow" && g.flow !== null && g.flow !== undefined ? "flow" : "level", // Kartenbeschriftung
       next: nextThreshold(g),
       catchmentKm2: c?.catchmentKm2 ?? null,
       basinWater: c?.basinWater ?? null,
@@ -144,7 +171,10 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
   for (const g of gauges) {
     const w = where(g);
     if (g.cls.level >= 1) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Wasserführung ${g.cls.label}${g.trend ? `, ${g.trend.direction}` : ""}`);
-    else if (g.trend?.direction === "steigend" && g.trend.deltaCm >= 10) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: steigt um ${g.trend.deltaCm} cm in ${g.trend.minutes} min`);
+    // Anstieg: Abfluss (m³/s, relativ) bzw. Wasserstand (cm)
+    else if (g.flowTrend?.direction === "steigend" && g.flowTrend.deltaPct !== null && g.flowTrend.deltaPct >= cfg.trend.risingFlowPct) {
+      hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Abfluss steigt um ${fmtFlow(g.flowTrend.deltaFlow)} m³/s (+${Math.round(g.flowTrend.deltaPct)} %) in ${g.flowTrend.minutes} min auf ${fmtFlow(g.flow)} m³/s`);
+    } else if (g.trend?.direction === "steigend" && g.trend.deltaCm >= 10) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: steigt um ${g.trend.deltaCm} cm in ${g.trend.minutes} min`);
   }
 
   const active = cfg.source.map((n) => cfg.sources[n]).filter(Boolean);
@@ -154,16 +184,22 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
   if (!gauges.length) lines.push("Keine Pegel im Gebiet (oder noch keine Daten).");
   if (hints.length) { lines.push("Hinweise:"); for (const h of hints) lines.push(`- ${h}`); }
   if (gauges.length) {
-    lines.push("Pegel im Gebiet (Wasserstand; Trend; Abfluss mit Mittelwert; Wasserführung, nächster Kennwert; Messzeit; Einzugsgebiet oberhalb; Gebietsniederschlag oberhalb 24 h gemessen / 3 h / 48 h):");
+    lines.push("Pegel im Gebiet (Abfluss mit Mittelwert und Trend; Wasserstand mit Trend; Wasserführung, nächster Kennwert; Messzeit; Einzugsgebiet oberhalb; Gebietsniederschlag oberhalb 24 h gemessen / 3 h / 48 h):");
+    const sign = (x) => (x > 0 ? "+" : "");
     for (const g of gauges) {
-      const tr = g.trend ? `${g.trend.direction} (${g.trend.deltaCm > 0 ? "+" : ""}${g.trend.deltaCm} cm in ${g.trend.minutes} min)` : "Trend –";
+      const lt = g.trend ? `${g.trend.direction} (${sign(g.trend.deltaCm)}${g.trend.deltaCm} cm in ${g.trend.minutes} min)` : "Trend –";
+      const ft = g.flowTrend ? `${g.flowTrend.direction} (${sign(g.flowTrend.deltaFlow)}${fmtFlow(g.flowTrend.deltaFlow)} m³/s${g.flowTrend.deltaPct !== null ? `, ${sign(g.flowTrend.deltaPct)}${g.flowTrend.deltaPct} %` : ""} in ${g.flowTrend.minutes} min)` : "Trend –";
       const pr = g.precip ? `${v(g.precip.precip24h, "mm")} / ${v(g.precip.precip3h, "mm")} / ${v(g.precip.precip48h, "mm")}` : "–";
       const old = g.ageMinutes === null || g.ageMinutes > 180 ? ` – ACHTUNG Messung ${g.ageMinutes === null ? "ohne Zeit" : `vor ${Math.round(g.ageMinutes / 60)} h`}, nicht aktuell` : "";
       const mean = g.mean ? ` (${g.mean.label} ${g.mean.value} ${g.thresholds?.basis === "level" ? "cm" : "m³/s"})` : "";
-      const flow = g.kind === "See" && g.flow === null ? "–" : `${v(g.flow, "m³/s")}`;
       const nx = g.next ? `, ${g.next.label} bei ${g.next.value} ${g.next.unit}` : "";
       const w = where(g);
-      lines.push(`- ${g.name}${w ? ` (${w})` : ""}: ${v(g.level, "cm")}; ${tr}; ${flow}${mean}; ${g.cls.label || "–"}${nx}; ${fmtTime(g.time)}` +
+      const hasFlow = g.flow !== null && g.flow !== undefined;
+      // Flusspegel: Abfluss zuerst (Bezug der HQ-Stufe); Seepegel: nur Wasserstand
+      const vals = hasFlow
+        ? `Abfluss ${v(fmtFlow(g.flow), "m³/s")}${g.thresholds?.basis === "level" ? "" : mean}, ${ft}; Wasserstand ${v(g.level, "cm")}, ${lt}`
+        : `Wasserstand ${v(g.level, "cm")}${g.thresholds?.basis === "level" ? mean : ""}, ${lt}`;
+      lines.push(`- ${g.name}${w ? ` (${w})` : ""}: ${vals}; ${g.cls.label || "–"}${nx}; ${fmtTime(g.time)}` +
         `; ${g.catchmentKm2 ? `${g.catchmentKm2} km²` : "–"}; ${pr}${old}`);
     }
   }
@@ -346,7 +382,7 @@ export function getPegelGeoJSON() {
         // Quellenangabe je Pegel (bei mehreren aktiven Quellen eigener Link je Quelle)
         attribution: cfg.sources[g.source]?.attribution || s.attribution, attributionUrl: cfg.sources[g.source]?.attributionUrl || "",
         time: g.time, level: g.level, flow: g.flow, temp: g.temp ?? null,
-        cls: g.cls, mean: g.mean ?? null, next: g.next, trend: g.trend,
+        cls: g.cls, mean: g.mean ?? null, next: g.next, trend: g.trend, flowTrend: g.flowTrend, display: g.display,
         catchmentKm2: g.catchmentKm2, precip: g.precip, ageMinutes: g.ageMinutes,
         history: (state.history[g.id] || []).slice(-120),
       },

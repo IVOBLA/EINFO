@@ -133,10 +133,17 @@
     "bbox": null
   },
   "trend": {
-    "_info": "Trend aus dem Verlauf (von der Quelle mitgeliefert und aus den eigenen Abrufen; im Cache gehalten). steadyCm = Änderung, ab der steigend/fallend gilt.",
+    "_info": "Trend aus dem Verlauf (von der Quelle mitgeliefert und aus den eigenen Abrufen; im Cache gehalten). steadyCm = Änderung des Wasserstands, ab der steigend/fallend gilt.",
     "historyHours": 24,
     "windowMinutes": 60,
-    "steadyCm": 2
+    "steadyCm": 2,
+    "_flowInfo": "Abfluss: steadyFlowPct = Änderung in % des Ausgangswerts, ab der steigend/fallend gilt; risingFlowPct = Anstieg in %, ab dem ein Hinweis an Stab und KI geht.",
+    "steadyFlowPct": 5,
+    "risingFlowPct": 30
+  },
+  "display": {
+    "_info": "Beschriftung der Pegel in der Lagekarte: \"flow\" = Abfluss in m³/s (Seen ohne Abfluss: Wasserstand in cm), \"level\" = Wasserstand in cm.",
+    "value": "flow"
   },
   "catchment": {
     "_info": "Einzugsgebiet oberhalb des Pegels (PostGIS einfo.hydro_*) und Gebietsniederschlag daraus (Wetter-Raster).",

@@ -54,7 +54,7 @@ describe("Pegel-Kontext für die KI", () => {
     await write(summary());
     const ctx = await mod.getPegelContext({ query: "Wie ist der Wasserstand an der Tiebel?" });
     expect(ctx).toContain("GEFRAGTE PEGEL/GEWÄSSER");
-    expect(ctx).toContain("Pegel Himmelberg (Tiebel): Wasserstand 180 cm, steigend (+12 cm in 60 min)");
+    expect(ctx).toContain("Pegel Himmelberg (Tiebel): Abfluss 12 m³/s; Wasserstand 180 cm, steigend (+12 cm in 60 min)");
     expect(ctx).toContain("Gebietsniederschlag oberhalb: 24 h 35 mm");
     expect(ctx).toContain("KEINE Abflussprognose");
     expect(await mod.getPegelContext({ query: "Wie spät ist es?" })).toBe("");
