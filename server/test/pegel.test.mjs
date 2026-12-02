@@ -104,10 +104,23 @@ test("Quelle Kärnten (GeoJSON): Stationen, Kennwerte, mitgelieferter Verlauf", 
   // Filter und JSON-Liste mit lat/lon (z. B. station/<id>.json)
   const filtered = normalizeGeojson({ ...ktn, filter: { gewaesser: "Drau" } }, list, cfg.classes);
   assert.deepEqual(filtered.map((x) => x.name), ["Oberdrauburg-Ort"]);
+  // Pfade auch beim WFS (z. B. verschachtelte Kennung)
+  const nested = normalizeWfs({ ...wfs, fields: { id: "st.meta.id", level: "w" } }, { features: [{ geometry: { coordinates: [14, 46.7] }, properties: { st: { meta: { id: 7 } }, w: 5 } }] }, cfg.classes);
+  assert.deepEqual(nested.map((x) => [x.stationId, x.level]), [["7", 5]]);
   const single = featuresOf({ id: 1, name: "X", lat: 46.7, lon: 14.1, letzter_wert_w: 12 }, {});
   assert.deepEqual(single[0].coords, [14.1, 46.7]);
   // Wasserstand in m -> cm
   assert.deepEqual(seriesOf({ w: [{ t: "2026-12-02T08:00:00Z", v: 1.23 }] }, { level: "w", time: "t", value: "v" }, 100), [["2026-12-02T08:00:00.000Z", 123, null]]);
+});
+
+test("Quelle GeoJSON: Filter ohne Treffer = gültiges leeres Ergebnis, unlesbare Stationen = Fehler", async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async () => new Response(KTN, { status: 200 });
+  const ctx = { http: cfg.http, classes: cfg.classes };
+  const none = await loadSource("ktn-abfluss", { ...ktn, filter: { gewaesser: "Mur" } }, ctx);
+  assert.deepEqual([none.gauges.length, none.total], [0, 3]);
+  await assert.rejects(loadSource("ktn-abfluss", { ...ktn, fields: { ...ktn.fields, id: "gibtsnicht" } }, ctx), /keine Station lesbar/);
 });
 
 test("Quelle Kärnten Seen: Einstufung nach Wasserstand (HW)", () => {
@@ -215,6 +228,7 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   const gj = svc.getPegelGeoJSON();
   assert.equal(gj.features.length, 2);
   assert.equal(gj.features[0].properties.source, "ktn-abfluss");
+  assert.equal(gj.features[0].properties.attributionUrl, "https://hydrographie.ktn.gv.at/");
   assert.ok(gj.features[0].properties.history.length >= 6);
 
   // Internet weg: letzter Stand bleibt, Fehler mit Quellenname
@@ -234,7 +248,9 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.equal(saved.source, "ehyd-wfs");
   assert.ok(saved.area, "übrige eigene Werte bleiben erhalten");
   await svc.setPegelSource({ source: ["ktn-abfluss", "ehyd-wfs"] });
-  assert.equal(svc.getPegelGeoJSON().features.length, 3);
+  const both = svc.getPegelGeoJSON().features;
+  assert.equal(both.length, 3);
+  assert.equal(both.find((f) => f.properties.source === "ehyd-wfs").properties.attributionUrl, "https://ehyd.gv.at", "Link je Quelle");
   await svc.setPegelSource({ reset: true });
   assert.deepEqual(svc.getPegelSourceAdmin().source, ["ktn-abfluss", "ktn-see"]);
 });

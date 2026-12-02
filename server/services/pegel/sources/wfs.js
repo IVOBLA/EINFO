@@ -7,7 +7,7 @@
  *   { type: "wfs", url, params: {SERVICE, VERSION, REQUEST, TYPENAMES, OUTPUTFORMAT, SRSNAME, …},
  *     sourceCrs, autoFallback, fields: { id, name, water, time, level, flow, class, candidates } }
  */
-import { httpText, resolveFields, toLonLat, toIso, toNumber, classify } from "../pegelClient.js";
+import { httpText, resolveFields, toLonLat, toIso, toNumber, classify, getPath } from "../pegelClient.js";
 
 export function wfsUrl(src, params = src.params) {
   const u = new URL(src.url);
@@ -149,17 +149,18 @@ export function normalizeWfs(src, fc, classes, fields = resolveFields(src.fields
     const p = f?.properties || {};
     const ll = toLonLat(f?.geometry?.coordinates, f?.geometry?.wgs84 ? "EPSG:4326" : src.sourceCrs);
     if (!ll) continue;
-    const id = String(p[fields.id] ?? f.id ?? "").trim();
+    const at = (k) => (fields[k] ? getPath(p, fields[k]) : undefined); // auch Pfade wie "station.meta.id"
+    const id = String(at("id") ?? f.id ?? "").trim();
     if (!id) continue;
-    const clsRaw = fields.class ? p[fields.class] : null;
+    const clsRaw = fields.class ? at("class") : null;
     out.push({
       stationId: id,
-      name: String(p[fields.name] ?? id).trim(),
-      water: fields.water ? String(p[fields.water] ?? "").trim() || null : null,
+      name: String(at("name") ?? id).trim(),
+      water: fields.water ? String(at("water") ?? "").trim() || null : null,
       lon: ll[0], lat: ll[1],
-      time: fields.time ? toIso(p[fields.time]) : null,
-      level: fields.level ? toNumber(p[fields.level]) : null,
-      flow: fields.flow ? toNumber(p[fields.flow]) : null,
+      time: fields.time ? toIso(at("time")) : null,
+      level: fields.level ? toNumber(at("level")) : null,
+      flow: fields.flow ? toNumber(at("flow")) : null,
       cls: { raw: clsRaw ?? null, basis: "text", ...classify(classes, clsRaw) },
     });
   }

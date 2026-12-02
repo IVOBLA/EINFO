@@ -68,7 +68,11 @@
       (pr ? "<tr><td>Niederschlag oberhalb</td><td>24 h " + val(pr.precip24h, "mm") + "<br>nächste 3 h " + val(pr.precip3h, "mm") +
         "<br>nächste 48 h " + val(pr.precip48h, "mm") + (pr.coverage !== null && pr.coverage < 0.8 ? "<br><i>nur " + Math.round(pr.coverage * 100) + " % im Wetter-Raster</i>" : "") + "</td></tr>" : "") +
       "</table>" + spark(p.history) +
-      "<small>Gemessene Rohdaten, keine Prognose. " + (d.attributionUrl ? '<a href="' + esc(d.attributionUrl) + '" target="_blank" rel="noopener">' + esc(d.attribution || "Quelle") + "</a>" : esc(d.attribution || "")) +
+      "<small>Gemessene Rohdaten, keine Prognose. " + (function () {
+        // Quellenangabe des Pegels selbst (mehrere Quellen aktiv), sonst die gemeinsame
+        var a = p.attribution || d.attribution || "", u = p.attribution ? p.attributionUrl : d.attributionUrl;
+        return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(a || "Quelle") + "</a>" : esc(a);
+      })() +
       "</small></div>";
   }
 

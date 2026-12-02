@@ -343,6 +343,8 @@ export function getPegelGeoJSON() {
       geometry: { type: "Point", coordinates: [g.lon, g.lat] },
       properties: {
         id: g.id, stationId: g.stationId, source: g.source, name: g.name, water: g.water, kind: g.kind,
+        // Quellenangabe je Pegel (bei mehreren aktiven Quellen eigener Link je Quelle)
+        attribution: cfg.sources[g.source]?.attribution || s.attribution, attributionUrl: cfg.sources[g.source]?.attributionUrl || "",
         time: g.time, level: g.level, flow: g.flow, temp: g.temp ?? null,
         cls: g.cls, mean: g.mean ?? null, next: g.next, trend: g.trend,
         catchmentKm2: g.catchmentKm2, precip: g.precip, ageMinutes: g.ageMinutes,

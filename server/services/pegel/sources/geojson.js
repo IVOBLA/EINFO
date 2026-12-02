@@ -130,7 +130,10 @@ export async function load(src, { http, classes, name }) {
   const data = await fetchJson(src, http);
   const list = featuresOf(data, src.fields);
   const gauges = normalizeGeojson(src, list, classes);
-  if (list.length && !gauges.length) {
+  // Fehler nur, wenn Stationen den Filter passieren, aber keine lesbar ist; schließt der Filter alles aus,
+  // ist das ein gültiges leeres Ergebnis (sonst blieben alte Pegel stehen)
+  const passing = list.filter((it) => matchesFilter(it.properties, src.filter)).length;
+  if (passing && !gauges.length) {
     const sample = Object.keys(list[0].properties || {}).slice(0, 20).join(", ");
     throw new Error(`keine Station lesbar – Feldzuordnung in pegel.json unter sources.${name}.fields prüfen (vorhanden: ${sample || "keine"})`);
   }
