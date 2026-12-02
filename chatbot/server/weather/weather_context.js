@@ -104,6 +104,11 @@ function focusLines(summary, query) {
       lines.push(`- Messstation ${st.name}: keine aktuellen Messwerte (letzter erfolgreicher Abruf vor ${stAge ?? "?"} min)`);
       continue;
     }
+    const mAge = st.time ? (Date.now() - Date.parse(st.time)) / 60e3 : Infinity;
+    if (!(mAge <= 60)) { // einzelne Station meldet nicht mehr
+      lines.push(`- Messstation ${st.name}: keine aktuelle Messung (letzte ${st.time || "unbekannt"})`);
+      continue;
+    }
     const x = st.values || {};
     lines.push(`- Messstation ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, Messung: Temperatur ${v(x.temp, "°C")}, ` +
       `Wind ${v(x.wind, "km/h")}, Windspitze ${v(x.gust, "km/h")}, Niederschlag letzte Stunde ${v(st.precip1h, "mm")}, ` +

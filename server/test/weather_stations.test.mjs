@@ -76,11 +76,22 @@ test("Werte: letzter Wert je Parameter, m/s -> km/h, Niederschlag 1 h und 24 h",
 test("Hilfsfunktionen und Text für die KI", () => {
   assert.deepEqual(lastValues({ properties: { parameters: { TL: { data: [1, null] } } } }, ["a", "b"]), { TL: { value: 1, time: "a" } });
   assert.equal(sumSince({ properties: { parameters: { RR: { data: [null] } } } }, ["2026-01-01T00:00Z"], "RR", 0), null);
+  const recent = new Date(Date.now() - 10 * 60e3).toISOString();
   const s = buildSummary({
-    stations: { updatedAt: new Date().toISOString(), items: [{ name: "FELDKIRCHEN", altitude: 546, time: "2026-12-02T08:50+00:00", values: { temp: -3, wind: 7.2, gust: 21.6, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }] },
+    stations: { updatedAt: new Date().toISOString(), measuredAt: recent, items: [
+      { name: "FELDKIRCHEN", altitude: 546, time: recent, values: { temp: -3, wind: 7.2, gust: 21.6, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 },
+      { name: "VILLACH", time: new Date(Date.now() - 5 * 3600e3).toISOString(), values: { temp: 9 } }, // meldet nicht mehr
+    ] },
     warnings: { byGemeinde: {} }, waters: [],
   }, cfg);
-  assert.equal(s.stations.length, 1);
+  assert.equal(s.stations.length, 2);
+  assert.match(s.text, /- VILLACH: keine aktuelle Messung/);
+  assert.doesNotMatch(s.text, /9 °C/);
+  // erfolgreicher Abruf, aber nur alte Messwerte -> Quelle gilt als veraltet
+  const oldOnly = buildSummary({ stations: { updatedAt: new Date().toISOString(), measuredAt: new Date(Date.now() - 4 * 3600e3).toISOString(),
+    items: [{ name: "X", values: { temp: 1 } }] }, warnings: { byGemeinde: {} }, waters: [] }, cfg);
+  assert.ok(oldOnly.sources.stations.ageMinutes >= 239);
+  assert.match(oldOnly.text, /ACHTUNG: veraltete oder fehlende Daten: .*stations/);
   assert.match(s.text, /Messstationen \(TAWES, gemessen; .* 1 h \/ 24 h; Schneehöhe\):/);
   assert.match(s.text, /- FELDKIRCHEN \(546 m\), .*: -3 °C; 7\.2 km\/h \/ 21\.6 km\/h; 1\.5 mm \/ 3\.5 mm; 4 cm/);
   // Abruf fehlgeschlagen, alter Stand: Stationen als Quelle mit Fehler, keine Werte als Messung

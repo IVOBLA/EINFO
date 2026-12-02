@@ -265,7 +265,10 @@ async function refreshStations(cfg) {
       st.listAt = Date.now();
     }
     const items = await stationValues(cfg, st.list);
-    Object.assign(st, { items: [...items], updatedAt: nowIso(), error: items.historyError || null, resource: cfg.stations.resource });
+    // Aktualität nach der neuesten MESSUNG, nicht nach dem Abruf (ein erfolgreicher Abruf kann alte Werte liefern)
+    const times = items.map((x) => Date.parse(x.time || "")).filter(Number.isFinite);
+    const measuredAt = times.length ? new Date(Math.max(...times)).toISOString() : null;
+    Object.assign(st, { items: [...items], updatedAt: nowIso(), measuredAt, error: items.historyError || null, resource: cfg.stations.resource });
   } catch (err) {
     st.error = `${cfg.stations.resource}: ${err.message}`;
     console.warn("[weather]", st.error);

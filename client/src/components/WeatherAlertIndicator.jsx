@@ -4,6 +4,7 @@
 // Gesehen = Liste geöffnet; gemerkt je Browser in localStorage (Warnungs-ID -> gesehene Stufe).
 // Einstellungen (an/aus, Ton, ab welcher Stufe, auch kommende) kommen vom Server (weather.json → notify).
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { initSound, getSoundContext } from "../sound";
 
 const API = "/api/weather/alerts";
 const LS_SEEN = "esas_wx_alert_seen";
@@ -33,12 +34,17 @@ const fmt = (iso) => {
   catch { return iso; }
 };
 
-// Eigener, vom Protokoll-Gong unterscheidbarer Warnton (zwei Doppeltöne); höhere Stufe = höher
+// Eigener, vom Protokoll-Gong unterscheidbarer Warnton (zwei Doppeltöne); höhere Stufe = höher.
+// Verwendet den AudioContext aus sound.js, der bei der ersten Benutzergeste freigeschaltet wird – ein neuer
+// Kontext außerhalb einer Geste (z. B. nach einem Abruf) bliebe wegen der Autoplay-Regeln stumm.
+// Noch nicht freigeschaltet: "sound:needsUnlock" -> SoundGate zeigt „Ton aktivieren“. Rückgabe: true = gespielt.
 function warnTone(level = 1) {
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
+    const ctx = getSoundContext();
+    if (!ctx || ctx.state !== "running") {
+      window.dispatchEvent(new CustomEvent("sound:needsUnlock"));
+      return false;
+    }
     const base = level >= 3 ? 988 : level === 2 ? 880 : 784;
     [0, 0.22, 0.6, 0.82].forEach((t, i) => {
       const o = ctx.createOscillator();
@@ -52,15 +58,18 @@ function warnTone(level = 1) {
       g.gain.exponentialRampToValueAtTime(0.0001, s + 0.18);
       o.start(s); o.stop(s + 0.2);
     });
-    setTimeout(() => ctx.close?.(), 1500);
-  } catch { /* Ton ist Zusatz */ }
+    return true;
+  } catch { return false; /* Ton ist Zusatz */ }
 }
 
 export default function WeatherAlertIndicator({ className = "" }) {
   const [data, setData] = useState(null);
   const [seen, setSeen] = useState(loadSeen);
   const [open, setOpen] = useState(false);
+  const [unlockTick, setUnlockTick] = useState(0);
   const boxRef = useRef(null);
+
+  useEffect(() => { initSound(); }, []); // Freischaltung an die erste Benutzergeste hängen (auch im Aufgabenboard)
 
   const load = useCallback(async () => {
     try {
@@ -105,10 +114,31 @@ export default function WeatherAlertIndicator({ className = "" }) {
     const sounded = loadSounded();
     const fresh = unseen.filter((w) => (sounded[w.key] || 0) < (w.level || 1));
     if (!fresh.length) return;
+    // erst als „getönt“ merken, wenn der Ton wirklich gespielt wurde (sonst nach der Freischaltung nachholen)
+    if (data.sound && !warnTone(Math.max(...fresh.map((w) => w.level || 1)))) return;
     for (const w of fresh) sounded[w.key] = w.level || 1;
     saveSounded(sounded);
-    if (data.sound) warnTone(Math.max(...fresh.map((w) => w.level || 1)));
-  }, [data, unseen]);
+  }, [data, unseen, unlockTick]);
+
+  // AudioContext bei der nächsten Bedienung freischalten (resume) und einen ausstehenden Ton nachholen.
+  // Nötig, weil sound.js "freigeschaltet" aus localStorage übernimmt, der Kontext je Seitenaufruf aber erst
+  // nach einer Geste läuft.
+  useEffect(() => {
+    const kick = () => setUnlockTick((n) => n + 1);
+    const resume = async () => {
+      const c = getSoundContext();
+      if (c && c.state !== "running") { try { await c.resume(); } catch { /* weiter blockiert */ } }
+      if (c?.state === "running") kick();
+    };
+    window.addEventListener("pointerdown", resume);
+    window.addEventListener("keydown", resume);
+    window.addEventListener("sound:unlocked", kick);
+    return () => {
+      window.removeEventListener("pointerdown", resume);
+      window.removeEventListener("keydown", resume);
+      window.removeEventListener("sound:unlocked", kick);
+    };
+  }, []);
 
   // Abgelaufene Warnungen aus dem Gesehen-Stand entfernen
   useEffect(() => {

@@ -190,7 +190,11 @@ async function refresh(cfg) {
 
     // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
     const grid = safeGrid();
-    const key = JSON.stringify([gauges.map((g) => g.id).sort(), grid?.points?.length || 0, grid?.spacingKm || 0, cfg.catchment.enabled]);
+    // Schlüssel mit Pegel-Koordinaten und Rasterlage: verschiebt sich das Wetter-Gebiet (gleiche Punktzahl),
+    // zeigen die gespeicherten Rasterindizes sonst auf falsche Orte
+    const pts0 = grid?.points || [];
+    const key = JSON.stringify([gauges.map((g) => [g.id, g.lon, g.lat]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      pts0.length, grid?.spacingKm || 0, pts0[0] || null, pts0.at(-1) || null, cfg.catchment.enabled]);
     if (cfg.catchment.enabled && (key !== state.catchKey || Date.now() - state.catchAt > CATCHMENT_REFRESH_MS)) {
       const pts = (grid?.points || []).map(([lon, lat]) => ({ lon, lat }));
       state.catchments = Object.fromEntries(await gaugeCatchments(gauges, pts));

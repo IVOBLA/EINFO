@@ -125,7 +125,9 @@ export function buildSummary(state, cfg, now = new Date()) {
     const s = state[k] || {};
     sources[k] = {
       updatedAt: s.updatedAt || null,
-      ageMinutes: ageMinutes(s.updatedAt, now),
+      // Messstationen: Alter der neuesten Messung (nicht des Abrufs); ohne Messzeit = unbekannt
+      ageMinutes: k === "stations" ? ageMinutes(s.measuredAt || null, now) : ageMinutes(s.updatedAt, now),
+      ...(k === "stations" ? { measuredAt: s.measuredAt || null } : {}),
       referenceTime: s.referenceTime || null,
       until: s.until || null,
       error: s.error || null,
@@ -222,6 +224,11 @@ export function summaryText(s) {
     lines.push(`Messstationen (TAWES, gemessen; Temperatur; Wind / Spitze; Niederschlag 1 h / ${s.stationsHistoryHours || "?"} h; Schneehöhe):`);
     for (const st of s.stations) {
       const x = st.values || {};
+      const age = ageMinutes(st.time, s.generatedAt);
+      if (age === null || age > 60) { // Station meldet nicht mehr: alten Wert nicht als aktuell ausgeben
+        lines.push(`- ${st.name}: keine aktuelle Messung (letzte ${fmtTime(st.time)})`);
+        continue;
+      }
       lines.push(`- ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, ${fmtTime(st.time)}: ${v(x.temp, "°C")}; ${v(x.wind, "km/h")} / ${v(x.gust, "km/h")}; ` +
         `${v(st.precip1h, "mm")} / ${v(st.precipHistory, "mm")}; ${v(x.snowDepth, "cm")}`);
     }

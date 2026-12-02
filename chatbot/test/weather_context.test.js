@@ -97,7 +97,8 @@ describe("Wetter-Kontext für die KI", () => {
 
   it("hebt eine gefragte Messstation hervor (auch bei „wie kalt“)", async () => {
     await writeSummary(summary({
-      stations: [{ name: "FELDKIRCHEN", altitude: 546, values: { temp: -3, wind: 7, gust: 22, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }],
+      stations: [{ name: "FELDKIRCHEN", altitude: 546, time: new Date(Date.now() - 10 * 60e3).toISOString(), values: { temp: -3, wind: 7, gust: 22, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }],
+      sources: { stations: { ageMinutes: 10 } },
       stationsHistoryHours: 24,
     }));
     const ctx = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
@@ -111,6 +112,14 @@ describe("Wetter-Kontext für die KI", () => {
     const old = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
     expect(old).toContain("Messstation FELDKIRCHEN: keine aktuellen Messwerte");
     expect(old).not.toContain("Temperatur -3 °C");
+    // Abruf frisch, aber diese Station meldet seit Stunden nicht mehr
+    await writeSummary(summary({
+      stations: [{ name: "FELDKIRCHEN", time: new Date(Date.now() - 5 * 3600e3).toISOString(), values: { temp: -3 } }],
+      sources: { stations: { ageMinutes: 10 } },
+    }));
+    const silent = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
+    expect(silent).toContain("Messstation FELDKIRCHEN: keine aktuelle Messung");
+    expect(silent).not.toContain("Temperatur -3 °C");
   });
 
   it("nimmt das Datenverzeichnis wie der Server (DATA_DIR, KANBAN_DATA_DIR, EINFO_DATA_DIR)", () => {
