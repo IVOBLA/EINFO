@@ -630,6 +630,7 @@ async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
       updateIncidentSites: appliedUpdate
     }
   };
+  });
 }
 
 function resolveTaskBoardRoleId(task) {
@@ -640,7 +641,6 @@ function resolveTaskBoardRoleId(task) {
       task?.originRole ||
       task?.fromRole
   );
-  });
 }
 
 async function loadAufgabenBoardsForRoles(roles) {
