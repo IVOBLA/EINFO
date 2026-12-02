@@ -1,0 +1,166 @@
+/**
+ * Wetter-Konfiguration.
+ *  - Standardwerte: weather.defaults.json (wird mit dem Code ausgeliefert/aktualisiert)
+ *  - Eigene Werte:  server/data/conf/weather.json (nicht in git, bleibt bei Updates erhalten)
+ *                   oder Pfad aus WEATHER_CONFIG_FILE
+ * Eigene Werte überschreiben nur die angegebenen Schlüssel (tiefes Zusammenführen).
+ * Änderungen an der Datei werden ohne Neustart beim nächsten Abruf übernommen.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULTS_FILE = path.join(__dirname, "weather.defaults.json");
+
+let userFile = process.env.WEATHER_CONFIG_FILE || "";
+let cached = null;
+let cachedStamp = "";
+let lastError = null;
+
+export function initWeatherConfig(dataDir) {
+  if (!process.env.WEATHER_CONFIG_FILE && dataDir) {
+    userFile = path.join(dataDir, "conf", "weather.json");
+  }
+  cached = null;
+}
+
+export function weatherConfigFile() { return userFile; }
+export function weatherConfigError() { return lastError; }
+
+function isPlainObject(v) { return v && typeof v === "object" && !Array.isArray(v); }
+
+/** Tiefes Zusammenführen: Arrays und Werte aus `over` ersetzen, Objekte werden gemischt. */
+export function deepMerge(base, over) {
+  if (!isPlainObject(over)) return over === undefined ? base : over;
+  const out = isPlainObject(base) ? { ...base } : {};
+  for (const [k, v] of Object.entries(over)) {
+    if (k.startsWith("_")) continue; // Kommentarschlüssel
+    out[k] = isPlainObject(v) && isPlainObject(out[k]) ? deepMerge(out[k], v) : v;
+  }
+  return out;
+}
+
+function stripComments(obj) {
+  if (!isPlainObject(obj)) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.startsWith("_")) continue;
+    out[k] = isPlainObject(v) ? stripComments(v) : v;
+  }
+  return out;
+}
+
+function num(v, def, min, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(Math.max(n, min), max);
+}
+
+function cleanUrl(v, def) {
+  const s = String(v || "").trim().replace(/\/+$/, "");
+  return /^https?:\/\//i.test(s) ? s : def;
+}
+
+function cleanPath(v, def) {
+  const s = String(v || "").trim();
+  if (!s) return def;
+  return s.startsWith("/") ? s : "/" + s;
+}
+
+/** Prüft und begrenzt die Werte, damit Tippfehler den Server nicht lahmlegen. */
+export function normalizeWeatherConfig(raw, defaults) {
+  const d = stripComments(defaults);
+  const c = deepMerge(d, isPlainObject(raw) ? raw : {});
+  // Abschnitte, die in der eigenen Datei versehentlich kein Objekt sind, auf Standard zurücksetzen
+  for (const [k, v] of Object.entries(d)) {
+    if (isPlainObject(v) && !isPlainObject(c[k])) c[k] = structuredClone(v);
+  }
+  for (const [k, v] of Object.entries(d.datasets)) {
+    if (isPlainObject(v) && !isPlainObject(c.datasets[k])) c.datasets[k] = structuredClone(v);
+  }
+
+  const bbox = Array.isArray(c.area?.bbox) && c.area.bbox.length === 4 && c.area.bbox.every((n) => Number.isFinite(Number(n)))
+    ? c.area.bbox.map(Number) : d.area.bbox;
+  const [w, s, e, n] = bbox;
+  const validBbox = w < e && s < n && w >= -180 && e <= 180 && s >= -90 && n <= 90 ? bbox : d.area.bbox;
+
+  c.enabled = c.enabled !== false;
+  c.http.timeoutMs = num(c.http.timeoutMs, d.http.timeoutMs, 1000, 120000);
+  c.area.bbox = validBbox;
+  c.area.gridSpacingKm = num(c.area.gridSpacingKm, d.area.gridSpacingKm, 1, 20);
+  if (Array.isArray(c.area.warningPoints)) {
+    c.area.warningPoints = c.area.warningPoints
+      .filter((p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)))
+      .map((p) => ({ name: String(p.name || ""), lat: Number(p.lat), lon: Number(p.lon) }));
+    if (!c.area.warningPoints.length) c.area.warningPoints = "auto";
+  } else {
+    c.area.warningPoints = "auto";
+  }
+  c.area.warningSampleKm = num(c.area.warningSampleKm, d.area.warningSampleKm, 1, 50);
+  c.area.gemeindenFilter = Array.isArray(c.area.gemeindenFilter)
+    ? c.area.gemeindenFilter.map((x) => String(x).trim()).filter(Boolean) : [];
+
+  c.warnings.enabled = c.warnings.enabled !== false;
+  c.warnings.baseUrl = cleanUrl(c.warnings.baseUrl, d.warnings.baseUrl);
+  c.warnings.statusPath = cleanPath(c.warnings.statusPath, d.warnings.statusPath);
+  c.warnings.coordsPath = cleanPath(c.warnings.coordsPath, d.warnings.coordsPath);
+  c.warnings.thunderstormPath = c.warnings.thunderstormPath ? cleanPath(c.warnings.thunderstormPath, "") : "";
+  c.warnings.checkMinutes = num(c.warnings.checkMinutes, d.warnings.checkMinutes, 1, 120);
+  c.warnings.forceRefreshMinutes = num(c.warnings.forceRefreshMinutes, d.warnings.forceRefreshMinutes, 5, 1440);
+
+  c.datasets.baseUrl = cleanUrl(c.datasets.baseUrl, d.datasets.baseUrl);
+  c.datasets.maxPointsPerRequest = num(c.datasets.maxPointsPerRequest, d.datasets.maxPointsPerRequest, 1, 1000);
+  for (const key of ["measured", "nowcast", "forecast"]) {
+    const ds = c.datasets[key] || {};
+    const dd = d.datasets[key];
+    ds.enabled = ds.enabled !== false;
+    ds.type = ["timeseries"].includes(ds.type) ? ds.type : dd.type;
+    ds.mode = ["historical", "forecast", "current"].includes(ds.mode) ? ds.mode : dd.mode;
+    ds.resource = /^[\w.\-]+$/.test(String(ds.resource || "")) ? String(ds.resource) : dd.resource;
+    ds.refreshMinutes = num(ds.refreshMinutes, dd.refreshMinutes, 5, 1440);
+    if (dd.hours !== undefined) ds.hours = num(ds.hours, dd.hours, 1, 120);
+    ds.params = isPlainObject(ds.params) ? ds.params : dd.params;
+    c.datasets[key] = ds;
+  }
+
+  c.waters.enabled = c.waters.enabled !== false;
+  c.waters.minCatchmentKm2 = num(c.waters.minCatchmentKm2, d.waters.minCatchmentKm2, 0, 100000);
+  c.waters.maxCatchmentKm2 = num(c.waters.maxCatchmentKm2, d.waters.maxCatchmentKm2, 1, 1000000);
+  c.waters.maxWaters = num(c.waters.maxWaters, d.waters.maxWaters, 0, 2000);
+
+  for (const k of Object.keys(d.thresholds)) c.thresholds[k] = num(c.thresholds[k], d.thresholds[k], 0, 10000);
+  c.ai.enabled = c.ai.enabled !== false;
+  c.ai.includeInSituation = c.ai.includeInSituation !== false;
+  c.ai.includeInSimulation = c.ai.includeInSimulation === true;
+  return c;
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+/** Aktuelle Konfiguration (neu geladen, wenn sich eine der Dateien geändert hat). */
+export function getWeatherConfig() {
+  const stamp = [DEFAULTS_FILE, userFile].map((f) => {
+    try { const st = fs.statSync(f); return `${st.mtimeMs}:${st.size}`; } catch { return "-"; }
+  }).join("|");
+  if (cached && stamp === cachedStamp) return cached;
+
+  const defaults = readJson(DEFAULTS_FILE);
+  let user = {};
+  lastError = null;
+  if (userFile) {
+    try { user = readJson(userFile); }
+    catch (err) {
+      if (err?.code !== "ENOENT") {
+        lastError = `weather.json fehlerhaft: ${err.message}`;
+        console.warn("[weather]", lastError, "– Standardwerte werden verwendet");
+      }
+      user = {};
+    }
+  }
+  cached = normalizeWeatherConfig(user, defaults);
+  cachedStamp = stamp;
+  return cached;
+}

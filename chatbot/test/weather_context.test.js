@@ -1,0 +1,84 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
+
+let dir;
+let mod;
+
+const summary = (over = {}) => ({
+  generatedAt: new Date().toISOString(),
+  attribution: "Datenquelle: GeoSphere Austria (CC BY 4.0)",
+  ai: { enabled: true, includeInSituation: true, includeInSimulation: false },
+  warnings: [{ typeName: "Regen", levelName: "orange", level: 2, active: true, gemeinden: ["Himmelberg"] }],
+  area: { precip24h: { mean: 20, max: 45 }, precip48h: { max: 60 }, gust48h: { max: 70 }, temp: { mean: 3 } },
+  gemeinden: [{ name: "Himmelberg", precip24h: 30, precip3h: 4, precip48h: 50, temp: 2, gust48h: 60 }],
+  waters: [{ name: "Tiebel", areaKm2: 86.5, coverage: 1, precip1h: 2, precip24h: 41, precip3h: 5, precip48h: 55 }],
+  hints: ["Aktive Warnung Regen (orange) für Himmelberg"],
+  text: "WETTERLAGE (GeoSphere)\nGebietsniederschlag je Gewässer-Einzugsgebiet:\n- Tiebel: 41 mm\n- Gurk: 10 mm\nHinweise:\n- Aktive Warnung Regen",
+  ...over,
+});
+
+async function writeSummary(s) {
+  // neue mtime erzwingen (Cache im Modul hängt an mtime)
+  const f = path.join(dir, "weather_ai.json");
+  await fs.writeFile(f, JSON.stringify(s));
+  const t = new Date(Date.now() + Math.random() * 100000);
+  await fs.utimes(f, t, t);
+}
+
+beforeAll(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "wx-ai-"));
+  process.env.WEATHER_AI_FILE = path.join(dir, "weather_ai.json");
+  mod = await import("../server/weather/weather_context.js");
+});
+afterAll(async () => {
+  delete process.env.WEATHER_AI_FILE;
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+describe("Wetter-Kontext für die KI", () => {
+  it("erkennt Wetterfragen", () => {
+    expect(mod.isWeatherQuestion("Wie viel Regen ist im Einzugsgebiet der Tiebel gefallen?")).toBe(true);
+    expect(mod.isWeatherQuestion("Gibt es eine Unwetterwarnung für Himmelberg?")).toBe(true);
+    expect(mod.isWeatherQuestion("Mit Böen ist zu rechnen?")).toBe(true);
+    expect(mod.isWeatherQuestion("Wie groß ist das Einzugsgebiet der Tiebel?")).toBe(false);
+    expect(mod.isWeatherQuestion("Welche Fahrzeuge sind im Einsatz?")).toBe(false);
+  });
+
+  it("ohne Datei: Hinweis bei Wetterfragen, sonst nichts", async () => {
+    expect(await mod.getWeatherContext({ query: "Wie wird das Wetter?" })).toMatch(/Keine aktuellen Wetterdaten/);
+    expect(await mod.getWeatherContext({ query: "Welche Fahrzeuge?" })).toBe("");
+    expect(await mod.getWeatherBrief()).toBe("");
+  });
+
+  it("hebt gefragtes Gewässer und Gemeinde hervor", async () => {
+    await writeSummary(summary());
+    const ctx = await mod.getWeatherContext({ query: "Wie viel Regen fiel an der Tiebel und in Himmelberg?" });
+    expect(ctx).toMatch(/GEFRAGTE ORTE/);
+    expect(ctx).toMatch(/Einzugsgebiet Tiebel .*letzte 24 h 41 mm/);
+    expect(ctx).toMatch(/Gemeinde Himmelberg: .*Warnungen: Regen orange \(aktiv\)/);
+    expect(ctx).toMatch(/WETTERLAGE/);
+  });
+
+  it("kürzt zuerst die Gewässerliste", async () => {
+    await writeSummary(summary());
+    const ctx = await mod.getWeatherContext({ query: "Wetter?", maxChars: 70 });
+    expect(ctx).not.toMatch(/Gurk/);
+    expect(ctx).toMatch(/Hinweise/);
+  });
+
+  it("beachtet Konfiguration und markiert alte Daten", async () => {
+    await writeSummary(summary({ generatedAt: new Date(Date.now() - 10 * 3600e3).toISOString() }));
+    expect(await mod.getWeatherContext({ query: "Regen?" })).toMatch(/ACHTUNG: Wetterdaten zuletzt aktualisiert vor 10 h/);
+    expect(await mod.getWeatherBrief({ purpose: "simulation" })).toBe("");
+    expect(await mod.getWeatherBrief({ purpose: "situation" })).toMatch(/Aktive Warnung Regen/);
+
+    await writeSummary(summary({ ai: { enabled: true, includeInSituation: false, includeInSimulation: true } }));
+    expect(await mod.getWeatherBrief({ purpose: "situation" })).toBe("");
+    expect(await mod.getWeatherBrief({ purpose: "simulation" })).toMatch(/WETTER/);
+
+    await writeSummary(summary({ ai: { enabled: false } }));
+    expect(await mod.getWeatherContext({ query: "Regen?" })).toBe("");
+  });
+});

@@ -121,6 +121,9 @@
           if (id === "map") {                    // nur Hauptkarte, nicht Modal/Übersicht
             addWmsOverlays(map);
             setupHydroLayer(map);
+            // Einhängepunkt für Zusatz-Layer in eigenen Dateien (z. B. weather-layer.js)
+            window.__esasMap = map;
+            try { window.dispatchEvent(new CustomEvent("esas:map", { detail: { map: map } })); } catch (e) {}
           }
         } catch (e) { console.error("[ESAS] WMS-Hook:", e); }
       });
@@ -626,6 +629,8 @@
       '<input type="search" data-esas-water-q placeholder="Gewässer suchen (z. B. Tiebel)" ' +
       'style="margin-top:4px;width:100%;box-sizing:border-box;font:12px sans-serif;user-select:text">' +
       '<div data-esas-water-res style="max-height:160px;overflow:auto"></div>' +
+      // Einhängepunkt für Zusatz-Abschnitte aus eigenen Dateien (z. B. weather-layer.js)
+      '<div data-esas-ext></div>' +
       '<div style="' + sect + '">Sicherung</div>' +
       '<label style="' + row + '"><input type="checkbox" data-esas-auto ' + (auto ? "checked" : "") + '> Auto-Export (5&nbsp;min)</label>' +
       '<button type="button" data-esas-save style="margin-top:6px;width:100%;cursor:pointer">Jetzt sichern</button>' +
@@ -682,6 +687,9 @@
     });
 
     document.body.appendChild(box);
+    try {
+      window.dispatchEvent(new CustomEvent("esas:panel", { detail: { box: box, ext: box.querySelector("[data-esas-ext]") } }));
+    } catch (e) {}
     restorePanelPos(box);
     makeDraggable(box, box.querySelector("[data-esas-head]"));
     applyMin();

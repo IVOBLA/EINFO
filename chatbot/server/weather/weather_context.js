@@ -1,0 +1,144 @@
+/**
+ * Wetterdaten für die KI (Chat, Lagefragen, Lageanalyse, optional Simulation).
+ *
+ * Quelle: server/data/weather/weather_ai.json – wird vom Hauptserver
+ * (server/services/weather/) nach jedem Abruf bei GeoSphere Austria geschrieben.
+ * Dieses Modul liest nur; kein eigener Netzzugriff. Eigenständige Datei, damit sie
+ * bei Updates leicht ausgetauscht werden kann.
+ */
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
+import { CONFIG } from "../config.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const AI_FILE = process.env.WEATHER_AI_FILE
+  || path.resolve(__dirname, "..", CONFIG.dataDir, "weather", "weather_ai.json");
+const STALE_HOURS = 6;
+
+let cache = { mtimeMs: 0, data: null };
+
+/** Fragt die Anfrage nach dem Wetter? (Wetter-Kontext wird dann zusätzlich mitgegeben) */
+const WEATHER_RE = /\b(wetter\w*|unwetter\w*|regen\w*|starkregen\w*|niederschl\w*|gewitter\w*|sturm\w*|orkan\w*|b(?:ö|oe)e\w*|wind\w*|schnee\w*|schneefall\w*|glatteis\w*|frost\w*|temperatur\w*|hitze\w*|k(?:ä|ae)lte\w*|hagel\w*|nowcast|geosphere|zamg|wetterwarnung\w*)\b/i;
+
+export function isWeatherQuestion(text) {
+  return typeof text === "string" && WEATHER_RE.test(text);
+}
+
+/** Zusammenfassung lesen (bei unveränderter Datei aus dem Speicher). null = nicht vorhanden. */
+export async function loadWeatherSummary(file = AI_FILE) {
+  try {
+    const st = await fs.stat(file);
+    if (cache.data && st.mtimeMs === cache.mtimeMs && cache.file === file) return cache.data;
+    const data = JSON.parse(await fs.readFile(file, "utf8"));
+    cache = { mtimeMs: st.mtimeMs, data, file };
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function hoursSince(iso) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  return Number.isFinite(t) ? (Date.now() - t) / 3600e3 : Infinity;
+}
+
+const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
+
+/** Gewässer und Gemeinden, die in der Frage vorkommen, gesondert hervorheben. */
+function focusLines(summary, query) {
+  const q = String(query || "").toLowerCase();
+  if (!q) return [];
+  const lines = [];
+  for (const w of summary.waters || []) {
+    const n = String(w.name || "").toLowerCase();
+    // Wortgrenzen auch für Umlaute (\b kennt nur ASCII)
+    if (n.length >= 3 && new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "iu").test(q)) {
+      lines.push(`- Einzugsgebiet ${w.name} (${w.areaKm2} km², davon ca. ${Math.round((w.coverage || 0) * 100)} % im Wetter-Raster): ` +
+        `Gebietsniederschlag letzte Stunde ${v(w.precip1h, "mm")}, letzte 24 h ${v(w.precip24h, "mm")} (gemessen), ` +
+        `nächste 3 h ${v(w.precip3h, "mm")} (Nowcast), nächste 48 h ${v(w.precip48h, "mm")} (Prognose), Schnee 48 h ${v(w.snow48h, "mm")} Wasserwert`);
+    }
+  }
+  for (const g of summary.gemeinden || []) {
+    const n = String(g.name || "").toLowerCase();
+    const short = n.replace(/\s+(in|am|an|im|bei)\s+.*$/, "");
+    if (short.length >= 4 && q.includes(short)) {
+      const warns = (summary.warnings || []).filter((w) => (w.gemeinden || []).includes(g.name));
+      lines.push(`- Gemeinde ${g.name}: Niederschlag 24 h ${v(g.precip24h, "mm")}, nächste 3 h ${v(g.precip3h, "mm")}, nächste 48 h ${v(g.precip48h, "mm")}; ` +
+        `Temperatur ${v(g.temp, "°C")}; Böen bis ${v(g.gust48h, "km/h")} (48 h); ` +
+        (warns.length ? `Warnungen: ${warns.map((w) => `${w.typeName} ${w.levelName}${w.active ? " (aktiv)" : " (kommend)"}`).join(", ")}` : "keine Warnung"));
+    }
+  }
+  return lines;
+}
+
+/** Abschnitt (Überschrift bis zur nächsten Überschrift) aus dem Text entfernen. */
+function dropSection(text, header) {
+  const lines = text.split("\n");
+  const out = [];
+  let skip = false;
+  for (const l of lines) {
+    if (l.startsWith(header)) { skip = true; continue; }
+    if (skip && !l.startsWith("- ")) skip = false;
+    if (!skip) out.push(l);
+  }
+  return out.join("\n");
+}
+
+/**
+ * Wetter-Kontext als Text für das Sprachmodell.
+ * @param {object} opts
+ *   query    – Frage (für Hervorhebung von Gewässern/Gemeinden)
+ *   purpose  – "chat" | "situation" | "simulation" (Konfiguration ai.* in weather.json)
+ *   maxChars – Obergrenze
+ *   force    – auch liefern, wenn die Frage nicht nach dem Wetter fragt
+ */
+export async function getWeatherContext({ query = "", purpose = "chat", maxChars = 2500, force = false } = {}) {
+  if (!force && purpose === "chat" && !isWeatherQuestion(query)) return "";
+  const s = await loadWeatherSummary();
+  if (!s) {
+    return purpose === "chat"
+      ? "WETTER: Keine aktuellen Wetterdaten verfügbar (Wetterdienst nicht eingerichtet oder nicht erreichbar). Keine Wetterwerte erfinden; auf GeoSphere Austria (warnungen.zamg.at) verweisen."
+      : "";
+  }
+  const ai = s.ai || {};
+  if (ai.enabled === false) return "";
+  if (purpose === "situation" && ai.includeInSituation === false) return "";
+  if (purpose === "simulation" && ai.includeInSimulation !== true) return "";
+
+  const parts = [];
+  const age = hoursSince(s.generatedAt);
+  if (age > STALE_HOURS) {
+    parts.push(`ACHTUNG: Wetterdaten zuletzt aktualisiert vor ${Number.isFinite(age) ? Math.round(age) : "?"} h – nicht als aktuelle Lage darstellen.`);
+  }
+  const focus = focusLines(s, query);
+  if (focus.length) parts.push("GEFRAGTE ORTE/GEWÄSSER:\n" + focus.join("\n"));
+
+  let text = String(s.text || "");
+  const budget = () => maxChars - parts.join("\n\n").length - 4;
+  // Bei Platzmangel zuerst die langen Listen kürzen (gefragte Einträge stehen bereits oben)
+  if (text.length > budget()) text = dropSection(text, "Gebietsniederschlag je Gewässer");
+  if (text.length > budget()) text = dropSection(text, "Je Gemeinde");
+  if (text.length > budget()) text = dropSection(text, "Prognose-Verlauf");
+  if (text.length > budget()) text = text.slice(0, Math.max(0, budget())) + "\n… (gekürzt)";
+  parts.push(text);
+  return parts.join("\n\n");
+}
+
+/** Kurzfassung für die Lageanalyse: nur Warnungen und Hinweise (Schwellwerte überschritten). */
+export async function getWeatherBrief({ purpose = "situation", maxChars = 900 } = {}) {
+  const s = await loadWeatherSummary();
+  if (!s) return "";
+  const ai = s.ai || {};
+  if (ai.enabled === false) return "";
+  if (purpose === "situation" && ai.includeInSituation === false) return "";
+  if (purpose === "simulation" && ai.includeInSimulation !== true) return "";
+  const age = hoursSince(s.generatedAt);
+  const lines = [`WETTER (${s.attribution || "GeoSphere Austria"}${age > STALE_HOURS ? `, ACHTUNG Stand vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
+  if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
+  else lines.push("- keine Warnungen, keine Schwellwerte überschritten");
+  const a = s.area || {};
+  lines.push(`- Gebiet: Niederschlag 24 h max ${v(a.precip24h?.max, "mm")}, nächste 48 h max ${v(a.precip48h?.max, "mm")}, Böen 48 h max ${v(a.gust48h?.max, "km/h")}, Temperatur ${v(a.temp?.mean, "°C")}`);
+  const out = lines.join("\n");
+  return out.length > maxChars ? out.slice(0, maxChars) + "…" : out;
+}

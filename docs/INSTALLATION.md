@@ -60,7 +60,8 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
   (dort ist `sudo-rs` Standard; mit `--token-file` ist die Token-Übergabe davon unabhängig), ist aber weniger getestet. Während der Ubuntu-Installation
   einen Administrator-Benutzer mit sudo anlegen und **OpenSSH** aktivieren.
 * **Internetzugang** während der Installation (Pakete, Node.js, npm, Ollama-Modelle, OSM- und INSPIRE-Daten).
-  Im Betrieb ist der Server danach vollständig offline lauffähig.
+  Im Betrieb ist der Server danach vollständig offline lauffähig. Ausnahme: die **Wetterdaten** (GeoSphere Austria)
+  brauchen ausgehend HTTPS zu `warnungen.zamg.at` und `dataset.api.hub.geosphere.at` (siehe [WETTER.md](WETTER.md)).
 * Für HTTPS: ein **DNS-Eintrag** (z. B. `einsatz.bfkdo-fe.at`), der auf den Server zeigt, und die Ports **80/443**
   von außen erreichbar (Let's-Encrypt-Prüfung). Ohne Domain läuft das System per HTTP im LAN.
 * **Secure Boot:** Ist Secure Boot im BIOS aktiv, verlangt die NVIDIA-Treiberinstallation einen MOK-Schlüssel
@@ -517,6 +518,12 @@ Befehlsleiste (Neu ▸ Ordner/Dateien hochladen, Öffnen, Herunterladen, Umbenen
 links die Auswahl „Meine“ (Standard) / „Alle Ordner & Dateien“ / „Angelegt von Stabsstelle …“, rechts die Detailliste
 (Ordner: Klick/Fingertipp = öffnen, Checkbox = auswählen für Umbenennen/Freigabe/Löschen; Dateien: Klick = auswählen, Doppelklick = öffnen; Spaltenkopf = sortieren). Hinweise zu Rechten und Symbolen über ⓘ in der Adressleiste.
 
+### 8.8 Wetter (GeoSphere Austria)
+
+Wetterwarnungen, gemessener Niederschlag, Nowcast und Prognose als einblendbare Layer in der Lagekarte und als
+Wissen für die KI. Läuft ohne Zusatzinstallation; braucht ausgehenden Internetzugang. Alle Adressen und Datensätze
+sind in `server/data/conf/weather.json` konfigurierbar. Details: [WETTER.md](WETTER.md).
+
 ---
 
 ## 9. Updates
@@ -640,6 +647,7 @@ Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.j
 | Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
+| Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `server/data/conf/weather.json` prüfen ([WETTER.md](WETTER.md)) |
 | `deploy.sh` bricht bei sudo ab | `bfkdo` braucht ein Passwort (`sudo passwd bfkdo`) und die Gruppe `sudo` |
 
 ### Logs
@@ -774,7 +782,7 @@ Jeder Benutzer meldet sich mit einer Rolle an. In der Simulation übernimmt die 
 Stabsstellen, die gerade nicht angemeldet sind. Die Meldestelle wird nicht simuliert.
 
 **Lagekarte:** Einsätze und Fahrzeuge kommen vom WMS (`kanban-wms`). Der Layer „Einzugsgebiete“ ist im
-ESAS-Bedienfeld schaltbar (braucht `--mit-geo`).
+ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Raster) ebenfalls, siehe [WETTER.md](WETTER.md).
 
 ---
 
