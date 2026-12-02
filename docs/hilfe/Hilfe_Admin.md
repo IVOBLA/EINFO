@@ -70,8 +70,22 @@ nur, wenn LtStb/LtStbStv nicht angemeldet sind (siehe Hilfe Meldestelle).
 * **Bearbeiten** – Anzeigename, Rollen oder Passwort ändern; das Passwort nur, wenn ein neues eingegeben wird.
 * **Löschen** – mit Sicherheitsabfrage; nicht umkehrbar.
 
-**Admin-Zugang verloren:** `User_master.json` und `User_users.enc.json` unter `server/data/user/` sichern und
-entfernen, Server neu starten und unter `/user-firststart` neu einrichten. Die Rollen (`User_roles.json`) bleiben.
+**Admin-Zugang verloren:** Keine einzelnen Benutzerdateien löschen. Ein fehlender Master-Marker bei vorhandenem
+Vault, Auth-Index oder Fetcher-Zugangsdaten blockiert den Erststart (HTTP 409). Falls ein anderer Administrator und
+der Master-Key verfügbar sind, das Passwort über die Benutzerverwaltung ändern.
+
+Andernfalls einen berechtigten Systemadministrator hinzuziehen: Im Wartungsfenster den öffentlichen Zugriff sperren,
+EINFO und alle schreibenden Hilfsprozesse stoppen und den vollständigen Benutzerordner `server/data/user/`
+zugriffsgeschützt erhalten. Den vollständigen konsistenten Benutzerordner aus einer passenden vorhandenen Dateisicherung
+wiederherstellen (einschließlich Master, Vault, Auth-Index, Rollen, gegebenenfalls Fetcher-Datei und Journal).
+Keine Dateien verschiedener Sicherungsstände mischen. Dateirechte und Eigentümer prüfen, EINFO starten, Anmeldung und
+Master-Unlock prüfen, erst danach den öffentlichen Zugriff freigeben. Eine Sicherung mit unbekanntem Master-Key
+kann diesen nicht ersetzen. Wenn kein brauchbarer Stand vorhanden ist, die Daten erhalten und das weitere Vorgehen
+mit dem Systemadministrator klären. Ein nachweislich leerer Alt-Vault kann nur mit bestehendem Master-Key über die
+explizit freigegebene Wartungsfunktion wiederhergestellt werden (siehe `docs/INSTALLATION.md`).
+
+Ein neuer Erststart ist keine Wiederherstellung bestehender Konten. Keine automatische Löschung, keine automatische
+PostgreSQL-Sicherung und keine Sicherung des Einsatzarchivs.
 
 ## Einsatzdaten & Import
 

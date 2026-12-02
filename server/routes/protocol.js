@@ -1,3 +1,4 @@
+import { appendProtocolCache } from "../utils/protocolAppendCache.mjs";
 import { fileVersion } from "../utils/versionedJson.mjs";
 import { protectAsyncHandlers } from "../utils/asyncRoute.mjs";
 // server/routes/protocol.js
@@ -495,12 +496,13 @@ function migrateMeta(arr) {
 let cachedJson = null;
 let lastVersion = null;
 let serializedSnapshot = null;
+let compactProtocolText = null;
 async function protocolVersion(){
   try { return fileVersion(await fsp.stat(JSON_FILE,{bigint:true})); }
   catch(e){if(e.code==="ENOENT")return null;throw e;}
 }
 function cacheProtocol(arr,version){
-  cachedJson=structuredClone(arr);lastVersion=version;serializedSnapshot=null;
+  cachedJson=structuredClone(arr);lastVersion=version;serializedSnapshot=null;compactProtocolText=null;
 }
 let csvStructureEnsured = false;
 
@@ -532,7 +534,8 @@ function warnDuplicateNrs(arr) {
  * - locked: true nur innerhalb von withProtocolLock – nur dort wird eine
  *   Migration auch zurückgeschrieben (sonst Lost-Update gegenüber dem Worker).
  */
-async function readAllJson({ allowStale = false, locked = false, readOnly = false, snapshotOnly = false } = {}) {
+async function readAllJson({ allowStale = false, locked = false, readOnly = false, snapshotOnly = false, appendOnly = false } = {}) {
+  if(appendOnly&&(!locked||readOnly||allowStale))throw new Error("Append requires exclusive writer lock");
   await ensureFiles();
   // All readers share the writer lock; never publish an in-progress mutable array.
   if(!locked)return withProtocolLock(JSON_FILE,()=>readAllJson({allowStale,locked:true,readOnly:true}));
@@ -558,6 +561,8 @@ async function readAllJson({ allowStale = false, locked = false, readOnly = fals
     // A read-only migration must not suppress the next writer\u0027s migration.
     cacheProtocol(arr,readOnly&&(migrated||fallback)?null:await protocolVersion());
   }
+  // The create route may inspect existing entries but never mutate them.
+  if(appendOnly)return cachedJson.slice();
   return snapshotOnly && readOnly ? cachedJson : structuredClone(cachedJson);
 }
 
@@ -569,6 +574,15 @@ async function writeAllJson(arr) {
     throw err;
   }
   cacheProtocol(arr,await protocolVersion());
+}
+// Specialized append: reuse the serialized immutable prefix, keep the full atomic JSON and independent .bak.
+async function writeAppendedJson(arr){
+  try{
+    const next=appendProtocolCache(cachedJson,compactProtocolText,arr);
+    await writeJsonWithBackup(JSON_FILE,next.text);
+    const version=await protocolVersion();
+    cachedJson=next.items;compactProtocolText=next.text;lastVersion=version;serializedSnapshot=null;
+  }catch(e){cachedJson=null;compactProtocolText=null;serializedSnapshot=null;lastVersion=null;throw e;}
 }
 // Einheitliche Vergabe (siehe utils/protocolNr.mjs) – nur unter withProtocolLock aufrufen
 function nextNr(arr) {
@@ -953,7 +967,7 @@ router.post("/", express.json(), async (req, res) => {
 
     // Serialize read-modify-write on protocol.json
     const { nr, payload, latestEntry, existing, duplicateSuspect } = await withProtocolLock(JSON_FILE, async () => {
-      const all = await readAllJson({ locked: true });
+      const all = await readAllJson({ locked: true, appendOnly:true });
 
       // 1) Gleiche Anfrage nochmals (Doppelklick, erneutes Senden nach Fehler/Timeout):
       //    bereits angelegten Eintrag zurückgeben, nichts neu anlegen.
@@ -974,13 +988,13 @@ router.post("/", express.json(), async (req, res) => {
         // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
         // aber nie doppelt (Prüfung über die Eintrags-ID)
         await ensureCreateRowInCsv(sameRequest, CSV_FILE);
-        return { existing: sameRequest };
+        return { existing: structuredClone(sameRequest) };
       }
 
       // 2) Inhaltlich gleiche Meldung kurz zuvor erfasst: Rückfrage beim Benutzer
       if (!confirmDuplicate) {
         const dup = findContentDuplicate(all, bodyData);
-        if (dup) return { duplicateSuspect: dup };
+        if (dup) return { duplicateSuspect: structuredClone(dup) };
       }
 
       const nr  = nextNr(all);
@@ -1091,7 +1105,7 @@ router.post("/", express.json(), async (req, res) => {
       all.push(payload);
 
       const latestEntry = payload.history?.[payload.history.length - 1];
-      await writeAllJson(all);
+      await writeAppendedJson(all);
       if (latestEntry) await appendHistoryEntriesToCsv(payload, [latestEntry], CSV_FILE);
       return { nr, payload, latestEntry };
     });
@@ -1650,4 +1664,4 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
 });
 
 export default router;
-export function invalidateProtocolCache() { cachedJson = null; lastVersion=null; serializedSnapshot=null; csvStructureEnsured=false; ensureFilesPromise=null; }
+export function invalidateProtocolCache() { cachedJson = null; lastVersion=null; serializedSnapshot=null; compactProtocolText=null; csvStructureEnsured=false; ensureFilesPromise=null; }

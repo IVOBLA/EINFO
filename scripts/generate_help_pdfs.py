@@ -2059,11 +2059,15 @@ def generate_admin_help():
 
     pdf.section_title("Bei verlorenem Admin-Zugang")
     pdf.body(
-        "Sichern Sie die Dateien User_master.json und User_users.enc.json. "
-        "Entfernen Sie diese Dateien und starten Sie den Server neu. "
-        "Navigieren Sie zu /user-firststart, um einen neuen Master-Key und "
-        "Admin-Benutzer anzulegen. Die Rollendefinitionen (User_roles.json) "
-        "bleiben dabei erhalten."
+        "Keine einzelnen Benutzerdateien löschen. Fehlender Master bei vorhandenem Vault, "
+        "Auth-Index oder Fetcher-Zugangsdaten blockiert den Erststart (HTTP 409). "
+        "Ein anderer Administrator kann mit dem Master-Key das Passwort ändern. Andernfalls "
+        "im geschützten Wartungsfenster EINFO und alle Schreiber stoppen, den vollständigen "
+        "Benutzerordner zugriffsgeschützt erhalten und einen vollständigen konsistenten Stand "
+        "aus einer vorhandenen Dateisicherung wiederherstellen. Keine unterschiedlichen "
+        "Sicherungsstände mischen. Eigentümer, Rechte, Login und Master-Unlock prüfen. "
+        "Ohne passenden Stand oder Master-Key den Systemadministrator hinzuziehen; "
+        "keine Dateien löschen. Details und leere Alt-Vault-Recovery: docs/INSTALLATION.md."
     )
 
     pdf.section_title("Wartung")

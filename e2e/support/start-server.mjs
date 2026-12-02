@@ -59,6 +59,19 @@ for (const f of fs.readdirSync(initial)) {
 }
 fs.mkdirSync(path.join(data, "user"), { recursive: true }); // Benutzer-/Master-Dateien (frisch, ohne Altbestand)
 fs.writeFileSync(path.join(data, "protocol.json"), "[]");
+if(process.env.E2E_PERF_FIXTURE==="1"){
+  // Direct fixture preparation ONLY in a new, private temporary test server. No endpoint or production flag.
+  if(process.env.E2E_DATA_DIR || process.env.E2E_REUSE==="1" || process.env.E2E_NO_SERVER==="1" || process.env.E2E_BASE_URL)
+    throw new Error("Performance fixture requires a fresh isolated local test server");
+  const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
+  await seedPerformanceFixture(data,Number(process.env.E2E_PERF_N||300));
+  // Exclude external network traffic from the reproducible local benchmark.
+  for(const name of ["weather","pegel"]){
+    const file=path.join(data,"conf",name+".json");
+    const cfg=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):{};
+    fs.writeFileSync(file,JSON.stringify({...cfg,enabled:false}));
+  }
+}
 console.log(`[e2e] Datenordner: ${data}`);
 
 const env = {
