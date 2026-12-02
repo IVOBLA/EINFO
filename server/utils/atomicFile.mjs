@@ -12,6 +12,7 @@
  * Schreibvorgänge dürfen bei fehlender Sperre nicht ungeschützt weiterlaufen.
  */
 import fsp from "fs/promises";
+import { constants } from "node:fs";
 import path from "path";
 import { fileMutex } from "./fileMutex.mjs";
 
@@ -83,7 +84,14 @@ const backupPath = (file) => `${file}.bak`;
 export async function writeJsonWithBackup(file, text) {
   await writeFileAtomic(file, text, "utf8");
   try {
-    await writeFileAtomic(backupPath(file), text, "utf8");
+    const dest=backupPath(file);
+    const tmp=`${dest}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+    try {
+      await fsp.copyFile(file,tmp,constants.COPYFILE_EXCL|constants.COPYFILE_FICLONE);
+      const handle=await fsp.open(tmp,"r+");
+      try{await handle.sync();}finally{await handle.close();}
+      await fsp.rename(tmp,dest);
+    } catch(e) { await fsp.unlink(tmp).catch(()=>{}); throw e; }
   } catch (err) {
     console.warn("[atomicFile] Backup-Kopie nicht geschrieben:", err?.message || err);
   }
@@ -210,7 +218,8 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
   // Heartbeat: eine laufende (lange) Operation gilt nie als "veraltet"
   const heartbeat = setInterval(() => {
     const now = new Date();
-    fsp.utimes(lockPath, now, now).catch(() => {});
+    // Touch the opened inode, not a possibly replaced lock pathname.
+    handle.utimes(now, now).catch(() => {});
   }, Math.max(50, Math.floor(staleMs / 3)));
   heartbeat.unref?.();
 

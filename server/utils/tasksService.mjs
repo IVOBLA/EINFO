@@ -5,9 +5,8 @@ import { appendCsvRow } from "../auditLog.mjs";
 import { getDefaultDueOffsetMinutes } from "./defaultDueOffset.mjs";
 import { AUFG_HEADERS, buildAufgabenLog, ensureAufgabenLogFile } from "./aufgabenLog.mjs";
 import { DATA_ROOT } from "./pdfPaths.mjs";
-import { withJsonFileLock, writeFileAtomic } from "./atomicFile.mjs";
-import { normalizeTaskBoard } from "./taskBoardFormat.mjs";
-import { readVersionedJson, invalidateVersionedJson } from "./versionedJson.mjs";
+import { withJsonFileLock } from "./atomicFile.mjs";
+import { readTaskBoard, writeTaskBoard } from "./taskBoardFile.mjs";
 import { parseCsvRecords } from "./protocolCsv.mjs";
 
 
@@ -51,18 +50,12 @@ function logPath(roleId){
 async function ensureDir(){ await fsp.mkdir(DATA_DIR,{recursive:true}); }
 export async function loadBoard(roleId){
   await ensureDir();
-  try {
-    return normalizeTaskBoard(await readVersionedJson(boardPath(roleId)));
-  } catch (e) {
-    if (e?.code === "ENOENT") return { items: [] };
-    throw e;
-  }
+  return readTaskBoard(boardPath(roleId));
 }
 export async function saveBoard(roleId, board){
   await ensureDir();
   const file = boardPath(roleId);
-  await writeFileAtomic(file, JSON.stringify(normalizeTaskBoard(board), null, 2), "utf8");
-  invalidateVersionedJson(file);
+  await writeTaskBoard(file,board);
 }
 
 function normalizeDueAt(v){

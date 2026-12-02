@@ -1,3 +1,5 @@
+import { acquireLiveSocket } from "../utils/liveSocket.js";
+import { useUserAuth } from "../components/User_AuthProvider.jsx";
 // client/src/pages/MailboxPage.jsx
 //
 // E-Mail-Postfach je Stabsstelle (Route #/postfach). Eigene Rolle; LtStb/LtStbStv sehen alle Postfächer.
@@ -358,6 +360,7 @@ function Compose({ box, draft, onClose, onSent }) {
 }
 
 export default function MailboxPage() {
+  const {user,authEpoch}=useUserAuth()||{};
   const [boxes, setBoxes] = useState(null);
   const [role, setRole] = useState(() => { try { return localStorage.getItem("einfo.mailbox.role") || ""; } catch { return ""; } });
   const [folder, setFolder] = useState("inbox");
@@ -429,15 +432,17 @@ export default function MailboxPage() {
     let socket = null, destroyed = false;
     (async () => {
       try {
-        const { io } = await import("socket.io-client");
-        if (destroyed) return;
-        socket = io({ path: "/socket.io", transports: ["websocket", "polling"], withCredentials: true });
+        if(!user)return;
+        socket=await acquireLiveSocket();
+        if(destroyed){socket.disconnect();return;}
         socket.on("mailbox:changed", (d) => { if (!d?.role || d.role === roleRef.current) loadList(); });
+        socket.on("connect",()=>loadList());
+        socket.connect();
       } catch { /* ohne Socket: Intervall */ }
     })();
     const t = setInterval(loadList, 60_000);
     return () => { destroyed = true; clearInterval(t); socket?.disconnect(); };
-  }, [loadList]);
+  }, [loadList,user,authEpoch]);
 
   const open = async (m) => {
     setCompose(null); setErr("");

@@ -1,3 +1,4 @@
+import { fileVersion } from "../utils/versionedJson.mjs";
 import { protectAsyncHandlers } from "../utils/asyncRoute.mjs";
 // server/routes/protocol.js
 import fs from "fs";
@@ -396,17 +397,19 @@ function ensureFiles() {
         await fsp.mkdir(DATA_DIR, { recursive: true });
         try {
           await fsp.access(JSON_FILE, fs.constants.F_OK);
-        } catch {
+        } catch (e) {
+          if(e.code!=="ENOENT")throw e;
           // Fehlt protocol.json, aber es gibt noch protocol.json.bak, darf KEIN leeres "[]" angelegt
           // werden – readAllJson() stellt dann aus dem Backup wieder her.
-          const hasBackup = await fsp.access(`${JSON_FILE}.bak`, fs.constants.F_OK).then(() => true, () => false);
-          if (!hasBackup) await writeFileAtomic(JSON_FILE, "[]", "utf8");
+          const hasBackup = await fsp.access(`${JSON_FILE}.bak`, fs.constants.F_OK).then(() => true, err => {if(err.code==="ENOENT")return false;throw err;});
+          if (!hasBackup) {try{await fsp.writeFile(JSON_FILE,"[]",{encoding:"utf8",flag:"wx"});}catch(err){if(err.code!=="EEXIST")throw err;}}
         }
         try {
           await fsp.access(CSV_FILE, fs.constants.F_OK);
-        } catch {
+        } catch (e) {
+          if(e.code!=="ENOENT")throw e;
           // CRLF-Zeilenende für maximale Excel-Kompatibilität
-          await fsp.writeFile(CSV_FILE, CSV_HEADER.join(";") + "\r\n", "utf8");
+          try{await fsp.writeFile(CSV_FILE,CSV_HEADER.join(";")+"\r\n",{encoding:"utf8",flag:"wx"});}catch(err){if(err.code!=="EEXIST")throw err;}
         }
       } catch (err) {
         ensureFilesPromise = null;
@@ -490,7 +493,15 @@ function migrateMeta(arr) {
 }
 
 let cachedJson = null;
-let lastMtime = 0;
+let lastVersion = null;
+let serializedSnapshot = null;
+async function protocolVersion(){
+  try { return fileVersion(await fsp.stat(JSON_FILE,{bigint:true})); }
+  catch(e){if(e.code==="ENOENT")return null;throw e;}
+}
+function cacheProtocol(arr,version){
+  cachedJson=structuredClone(arr);lastVersion=version;serializedSnapshot=null;
+}
 let csvStructureEnsured = false;
 
 async function persistJson(arr) {
@@ -521,27 +532,30 @@ function warnDuplicateNrs(arr) {
  * - locked: true nur innerhalb von withProtocolLock – nur dort wird eine
  *   Migration auch zurückgeschrieben (sonst Lost-Update gegenüber dem Worker).
  */
-async function readAllJson({ allowStale = false, locked = false } = {}) {
+async function readAllJson({ allowStale = false, locked = false, readOnly = false } = {}) {
   await ensureFiles();
-  const stat = await fsp.stat(JSON_FILE).catch(() => ({ mtimeMs: 0 }));
-  if (!cachedJson || stat.mtimeMs !== lastMtime) {
+  // All readers share the writer lock; never publish an in-progress mutable array.
+  if(!locked)return withProtocolLock(JSON_FILE,()=>readAllJson({allowStale,locked:true,readOnly:true}));
+  const version = await protocolVersion();
+  if (!cachedJson || version===null || version !== lastVersion) {
     let arr;
     try {
       // bei defekter Hauptdatei automatisch auf die Backup-Kopie ausweichen (kein Ausfall);
       // wiederhergestellt wird nur unter Sperre
-      arr = await readJsonArrayWithBackup(JSON_FILE, { restore: locked });
+      arr = await readJsonArrayWithBackup(JSON_FILE, { restore: !readOnly });
     } catch (err) {
       console.error("[protocol] protocol.json nicht lesbar:", err?.message || err);
-      if (allowStale && cachedJson) return cachedJson; // letzter guter Stand
+      if (allowStale && cachedJson) return structuredClone(cachedJson); // letzter guter Stand
       throw err;
     }
     warnDuplicateNrs(arr);
-    if (migrateMeta(arr) && locked) await persistJson(arr);
+    const migrated=migrateMeta(arr);
+    if (migrated && !readOnly) await persistJson(arr);
     if (!csvStructureEnsured) { await ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
-    cachedJson = arr;
-    lastMtime = stat.mtimeMs;
+    // A read-only migration must not suppress the next writer\u0027s migration.
+    cacheProtocol(arr,migrated&&readOnly?null:await protocolVersion());
   }
-  return cachedJson;
+  return structuredClone(cachedJson);
 }
 
 async function writeAllJson(arr) {
@@ -551,7 +565,7 @@ async function writeAllJson(arr) {
     cachedJson = null; // im Cache evtl. schon mutierte, aber nicht gespeicherte Daten verwerfen
     throw err;
   }
-  cachedJson = arr;
+  cacheProtocol(arr,await protocolVersion());
 }
 // Einheitliche Vergabe (siehe utils/protocolNr.mjs) – nur unter withProtocolLock aufrufen
 function nextNr(arr) {
@@ -629,9 +643,13 @@ function sumPrintHistory(history) {
 // GET / – Liste aller Protokolleinträge (für UnreadProtocolIndicator)
 router.get("/", async (_req, res) => {
   try {
-    const all = await readAllJson({ allowStale: true });
+    const body = await withProtocolLock(JSON_FILE,async()=>{
+      const all=await readAllJson({allowStale:true,locked:true,readOnly:true});
+      if(serializedSnapshot===null)serializedSnapshot=JSON.stringify({ok:true,items:all});
+      return serializedSnapshot;
+    });
     res.set("Cache-Control", "private, no-cache");
-    res.json({ ok: true, items: Array.isArray(all) ? all : [] });
+    res.type("application/json").send(body);
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
@@ -1559,7 +1577,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     // 1) Initialsetup
     await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true });
     // Invalidate cached protocol JSON after initialsetup
-    cachedJson = null;
+    invalidateProtocolCache();
 
     // 2) Update scenario_config.json
     const newScenarioId = `scenario_${Date.now()}`;
@@ -1628,4 +1646,4 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
 });
 
 export default router;
-export function invalidateProtocolCache() { cachedJson = null; /* lastMtime optional */ }
+export function invalidateProtocolCache() { cachedJson = null; lastVersion=null; serializedSnapshot=null; csvStructureEnsured=false; ensureFilesPromise=null; }

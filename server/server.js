@@ -1817,7 +1817,12 @@ app.use((req, res, next) => {
   if (!finish) {
     return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
   }
-  res.on("finish", finish); res.on("close", finish);
+  res.on("finish", finish);
+  res.on("close", () => {
+    // A disconnected client does not prove that its async handler has stopped writing.
+    if(!res.writableFinished)restoreGate.markInterrupted();
+    finish();
+  });
   next();
 });
 

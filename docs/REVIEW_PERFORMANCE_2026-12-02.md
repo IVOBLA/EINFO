@@ -30,3 +30,13 @@ Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreib
 
 ## Gemeinsamer Live-Protokollbestand
 - PERF-02: Übersicht und Ungelesen-Indikatoren eines Browser-Tabs teilen einen sitzungsgebundenen Store, einen Socket und eine HTTP-Abfrage zur Zeit. Sichtbare Übersicht: 5 s; Badge: 30 s; verborgene Übersicht ohne Badge: kein Polling. Socket-Ereignisse und Wiederverbindung veranlassen Nachladen; Ereignisse während laufender Abfrage werden einmal nachgeholt. ETag bleibt erhalten. Bei Abmeldung/Anmeldewechsel wird der alte Bestand verworfen, laufende Abfragen werden abgebrochen. Gong-Logik bleibt im Indikator. Weitere Board-/Aufgaben-/Fahrzeug-Sockets und tabübergreifendes Sharing bleiben separat. Messung unter Last erforderlich.
+
+## Konsolidierte Restpunkte (nach #904)
+- PERF-02: Protokoll, Dateiablage und Postfach teilen einen Socket je Browser-Tab; Auth-Wechsel trennt alle Leases. Board-/Fahrzeug-Polling bleibt wegen vorhandener Gong-/Drag-Drop-Semantik unverändert.
+- PERF-01/04: serialisierter Protokoll-Snapshot, versionierter Cache, private Writer-Kopien; unabhängige .bak-Kopie per Copy-on-write soweit unterstützt. JSON-Rewrite bei Änderungen bleibt bestehen.
+- PERF-05: privater versionierter JSON-Cache für verschlüsselten Vault, Rollen, Index und Fetcher-Credentials, kein dauerhaft entschlüsselter Vault-Cache.
+- PERF-10: überflüssigen 1-Hz-Timer im gesamten App-Baum entfernen (Timeranzeige war abgeschaltet).
+- PERF-11: gemeinsamer Aufgabenboard-Dateidienst und versionierte Lesezugriffe in Server und Worker, bisherige Migrationsregeln bleiben bestehen.
+- PERF-12: Copy-on-write-Option für Datei-Snapshot, volle Prüfungen bleiben. Messung und Storage-Unterstützung offen.
+- Restore: abgebrochene API-Antworten sperren Datei-Restore bis zu kontrolliertem Neustart; verhindert fälschliche Freigabe, solange nicht beweisbar ist, dass ein Handler beendet ist. Externe Dienste weiterhin tatsächlich stoppen.
+- Abnahme: CI, Codex, isolierte Lastmatrix und fachliche Rollen-/Gong-/Archiv-/Restore-Prüfungen. Kein vollständiger SQL-Rechtefilter, keine vollständige Transaktion weiterer Einsatzdateien, kein automatisches PostgreSQL- oder Archiv-Backup.

@@ -536,7 +536,6 @@ const primaryRoleId = useMemo(() => {
 
 
 
-const [sec, setSec] = useState(0);
 useEffect(() => {
   document.title = "Einsatzstellen-Übersicht-Feuerwehr";
   initSound();       // einmalig Tonfreischaltung aktivieren
@@ -578,22 +577,6 @@ useEffect(() => {
  }, [areaFilter, filterPulseActive]);
   // --- Logout ---
 
-// (6) Countdown für Auto-Import / Sync-Chip – läuft nur, wenn Auto-Import aktiv ist
-
-useEffect(() => {
-  if (!unlocked || !canEdit) return;        // kein Timer, wenn gesperrt oder read-only
-  if (!autoEnabled) {           // kein Auto-Import -> Timer stoppen + zurücksetzen
-    setSec(0);
-    return;
-  }
-  const t = setInterval(() => setSec((s) => s + 1), 1000);
-  return () => clearInterval(t);
-}, [unlocked, autoEnabled, canEdit]);
-
-const remaining = autoEnabled
-  ? Math.max(0, autoInterval - (sec % Math.max(1, autoInterval)))
-  : 0;
-
   // Places-Autocomplete (AT)
   useEffect(() => { document.title = "Einsatzstellen-Übersicht-Feuerwehr"; }, []);
 
@@ -619,7 +602,6 @@ const remaining = autoEnabled
         setAutoInterval(Number(cfg.intervalSec) || 30);
         setDemoMode(!!cfg.demoMode);
       } catch {}
-      setSec(0); // (6) Countdown reset nach frischem Fetch
     })();
   }, [unlocked]);
 
@@ -1176,7 +1158,6 @@ try {
     knownCardIdsRef.current.add(String(id));
   }
   updatePulseForNewBoard({ oldIds, oldBoard, newBoard, pulseMs: 8000 });
-  setSec(0); // (6) Countdown reset
 } catch (e) {
   alert(e.message || "Import fehlgeschlagen.");
 } finally { setImportBusy(false); }
@@ -2393,7 +2374,6 @@ if (route.startsWith("/protokoll")) {
           {/* Feuerwehr-Fetcher Control */}
           <FFFetchControl
             autoEnabled={autoEnabled}
-            remaining={remaining}
             disabled={readOnly}
             showTimer={false}
             showLastLoaded={false}

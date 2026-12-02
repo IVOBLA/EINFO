@@ -1,3 +1,5 @@
+import { acquireLiveSocket } from "../utils/liveSocket.js";
+import { useUserAuth } from "../components/User_AuthProvider.jsx";
 // client/src/pages/FilesPage.jsx
 //
 // Zentrale Dateiablage (Route #/dateien).
@@ -112,6 +114,7 @@ function AccessEditor({ roles, value, onChange, myRoles, parentAccess, roleLabel
 }
 
 export default function FilesPage() {
+  const {user,authEpoch}=useUserAuth()||{};
   const [dir, setDirState] = useState(() => decodeURIComponent((window.location.hash.split("?path=")[1] || "")));
   const [data, setData] = useState({ folders: [], files: [], level: "read", loadedDir: null });
   const [busy, setBusy] = useState(false);
@@ -182,14 +185,16 @@ export default function FilesPage() {
     let socket = null, destroyed = false;
     (async () => {
       try {
-        const { io } = await import("socket.io-client");
-        if (destroyed) return;
-        socket = io({ path: "/socket.io", transports: ["websocket", "polling"], withCredentials: true });
+        if(!user)return;
+        socket=await acquireLiveSocket();
+        if(destroyed){socket.disconnect();return;}
         socket.on("files:changed", (d) => { if (d?.refresh || (d?.path || "") === dirRef.current) load(); });
+        socket.on("connect",()=>load());
+        socket.connect();
       } catch { /* ohne Socket */ }
     })();
     return () => { destroyed = true; socket?.disconnect(); };
-  }, [load]);
+  }, [load,user,authEpoch]);
 
   const loadedHere = data.loadedDir === dir;
   const canWriteHere = loadedHere && (data.level || "write") === "write";

@@ -2,6 +2,7 @@
 export function createRestoreGate() {
   let active = false;
   let inflight = 0;
+  let interrupted = false;
   const waiters = new Set();
   function begin() {
     if (active) return null;
@@ -22,6 +23,7 @@ export function createRestoreGate() {
   }
   async function enter(timeoutMs = 15000) {
     if (active) throw Object.assign(new Error("Rücksicherung läuft bereits"), {status:409});
+    if(interrupted)throw Object.assign(new Error("Abgebrochene API-Anfrage: vor Rücksicherung Dienst kontrolliert neu starten"),{status:409});
     active = true;
     if (!inflight) return;
     try {
@@ -33,8 +35,9 @@ export function createRestoreGate() {
         },timeoutMs);
         waiters.add(done);
       });
+      if(interrupted)throw Object.assign(new Error("Abgebrochene API-Anfrage: vor Rücksicherung Dienst kontrolliert neu starten"),{status:409});
     } catch (e) { active=false; throw e; }
   }
   function leave() { active=false; }
-  return {begin,run,enter,leave,get active(){return active;},get inflight(){return inflight;}};
+  return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return inflight;}};
 }
