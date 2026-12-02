@@ -14,6 +14,8 @@ test("Einstellung prüfen", () => {
   assert.equal(normalizeStart({ maxZoom: 30 }).maxZoom, 19);
   assert.deepEqual(validBbox(["13.8", 46.6, 14.3, 46.92]), [13.8, 46.6, 14.3, 46.92]);
   assert.equal(validBbox([14.3, 46.6, 13.8, 46.92]), null);
+  assert.equal(validBbox(["", 46.6, 14.3, 46.92]), null, "leeres Feld ist nicht 0");
+  assert.equal(validBbox([null, 46.6, 14.3, 46.92]), null);
 });
 
 test("Startansicht: Wetter-Gebiet, Einsatzstellen, Rechteck, aus; Datei bleibt erhalten", async (t) => {
@@ -48,6 +50,8 @@ test("Startansicht: Wetter-Gebiet, Einsatzstellen, Rechteck, aus; Datei bleibt e
 
   assert.throws(() => saveStartConfig({ mode: "bbox", bbox: [1, 2] }), /Rechteck/);
   assert.throws(() => saveStartConfig({ mode: "irgendwo" }), /Modus/);
+  assert.throws(() => saveStartConfig({ mode: "bbox", bbox: ["", 46.6, 14.3, 46.92] }), /Rechteck/);
+  assert.throws(() => saveStartConfig({ mode: "area", maxZoom: null }), /Zoomstufe/);
   saveStartConfig({ mode: "off" });
   assert.deepEqual(await getStartView(), { enabled: false, mode: "off" });
 

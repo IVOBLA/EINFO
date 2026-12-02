@@ -40,8 +40,15 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
     enabled: !!draft,
     save: async () => {
       setErr(""); setMsg("");
-      const start = { mode: draft.mode, maxZoom: Number(draft.maxZoom) };
-      if (draft.mode === "bbox") start.bbox = draft.bbox.map((x) => Number(String(x).replace(",", ".")));
+      // leere Felder sind ungültig (Number("") wäre 0 und ergäbe still ein falsches Rechteck bzw. Zoom 5)
+      const toNum = (x) => { const t = String(x ?? "").trim().replace(",", "."); return t === "" ? NaN : Number(t); };
+      const start = { mode: draft.mode, maxZoom: toNum(draft.maxZoom) };
+      if (draft.mode !== "off" && !Number.isFinite(start.maxZoom)) { const e = new Error("Zoomstufe angeben (5–19)"); setErr(e.message); throw e; }
+      if (draft.mode === "bbox") {
+        start.bbox = draft.bbox.map(toNum);
+        if (!start.bbox.every(Number.isFinite)) { const e = new Error("Rechteck: alle vier Werte (West, Süd, Ost, Nord) angeben"); setErr(e.message); throw e; }
+      }
+      if (draft.mode === "off") delete start.maxZoom;
       try { apply(await call("PUT", { start })); setMsg("Gespeichert – gilt beim nächsten Öffnen der Lagekarte."); }
       catch (e) { setErr(e.message); throw e; }
     },

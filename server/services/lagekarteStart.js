@@ -34,6 +34,7 @@ const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 export function validBbox(b) {
   if (!Array.isArray(b) || b.length !== 4) return null;
+  if (b.some((x) => x === null || x === undefined || (typeof x === "string" && !x.trim()))) return null; // leer ≠ 0
   const n = b.map(Number);
   const [w, s, e, nn] = n;
   return n.every(Number.isFinite) && w < e && s < nn && w >= -180 && e <= 180 && s >= -90 && nn <= 90 ? n : null;
@@ -69,6 +70,9 @@ export function saveStartConfig(start) {
   const s = isObj(start) ? start : {};
   if (s.mode !== undefined && !MODES.includes(s.mode)) { const e = new Error(`Modus muss einer von ${MODES.join(", ")} sein`); e.status = 400; throw e; }
   if (s.mode === "bbox" && !validBbox(s.bbox)) { const e = new Error("Rechteck: vier Zahlen West < Ost, Süd < Nord angeben"); e.status = 400; throw e; }
+  if (s.maxZoom !== undefined && (s.maxZoom === null || s.maxZoom === "" || !Number.isFinite(Number(s.maxZoom)))) {
+    const e = new Error("Zoomstufe: Zahl zwischen 5 und 19 angeben"); e.status = 400; throw e;
+  }
   let file;
   try { file = readFileConf(); } catch (err) { const e = new Error(`lagekarte.json ist fehlerhaft und wird nicht überschrieben: ${err.message}`); e.status = 400; throw e; }
   const next = { ...(isObj(file) ? file : {}), start: normalizeStart(s) };
