@@ -179,9 +179,12 @@ async function ensureCsv(file, headers, delim) {
       const outHeader = (hadBom ? "\uFEFF" : "") + want.join(delim);
       await fs.writeFile(file, [outHeader, ...rest].join("\n"), "utf8");
     }
-  } catch {
+  } catch (err) {
+    // I/O- oder Zugriffsfehler sind kein fehlendes Log. Niemals vorhandene Daten überschreiben.
+    if (err?.code !== "ENOENT") throw err;
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, headers.join(delim) + "\n", "utf8");
+    try { await fs.writeFile(file, headers.join(delim) + "\n", {encoding:"utf8", flag:"wx"}); }
+    catch(e) { if(e?.code !== "EEXIST") throw e; else throw new Error("CSV wurde parallel angelegt; Schreibvorgang erneut versuchen", {cause:e}); }
   }
 }
 
