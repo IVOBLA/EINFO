@@ -1769,14 +1769,13 @@ app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
-// außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
+// API-Aufrufe werden gezählt, auch GET wegen möglicher Cache-Migrationen und Metadaten.
 const RESTORE_GATE_EXEMPT = new Set([
   "/api/user/logout", "/api/user/me", "/api/user/master/state",
 ]);
 const RESTORE_GATE_STREAMS = new Set([
   "/api/events",
 ]);
-const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger", "/api/internal/feldkirchen-map"]);
 app.use((req, res, next) => {
   const p = req.path;
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();

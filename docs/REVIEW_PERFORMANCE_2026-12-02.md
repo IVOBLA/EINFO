@@ -15,3 +15,10 @@ Basis c3b866ae6c9b338f5bc22cdcc0230d2fe4b07150. Kein DB-Schemawechsel, keine Ent
 
 ## Abnahme
 Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreibvorgänge, Upload/Restore, Socket und Gong; Playwright mit E2E_PERF_N=3000 und E2E_PERF_CLIENTS=20, anschließend 10000/50. Messwerte vor/nach erfassen. Nicht auf produktiven Daten ausführen.
+
+## Ergänzung – Sammel-PR Restpunkte
+- PERF-03: Protokoll-CSV asynchron, begrenzte Headerprüfung, atomare Header-Reparatur; gemeinsame prozessinterne CSV-Sperre. Duplikat-Reparatur und vollständige Rewrites benötigen weiterhin Vollscan.
+- PERF-06/07: SQL LIMIT/OFFSET für Admin-Sicht, Sortierindex (display_name,id). Einschränkungsfilter für Nicht-Admins bleibt in JS, damit Altformate und Rechte nicht verändert werden.
+- PERF-08: Board-Cache-Lese-/Schreibsperre und wiederverwendeter serialisierter öffentlicher Snapshot. Keine nachgewiesene Latenzverbesserung ohne Benchmark.
+- PERF-01/02/04/05/10/11/12: vollständiger zentraler Socket-Store, Protokoll-Write-Amplification, versionierter User-Cache, UI-Profiling, Worker-Vereinheitlichung sowie Backup-Lasttest bleiben Abnahme-/Folgepunkte. Keine Konsistenzprüfung zugunsten von Performance deaktiviert.
+- CI: reproduzierbare Workspace-Installation, isolierter PostGIS-Test (eigene CI-Datenbank), manuell auslösbare Playwright-Lasttestmatrix 3000/20 und 10000/50, Reports als Artefakte. Keine Tests gegen produktive Daten.

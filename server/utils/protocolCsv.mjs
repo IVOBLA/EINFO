@@ -1,5 +1,8 @@
 import fs from "node:fs/promises";
 import { writeFileAtomic } from "./atomicFile.mjs";
+import path from "node:path";
+import { fileMutex } from "./fileMutex.mjs";
+const withCsvLock = (file,fn) => fileMutex.withLock(`protocol-csv:${path.resolve(file)}`,fn);
 import { directCommunicationText } from "./directCommunication.mjs";
 
 const CSV_BOM = "\uFEFF";
@@ -141,7 +144,7 @@ function entryToRecord(item, entry) {
   };
 }
 
-export async function appendHistoryEntriesToCsv(item, entries, csvFile) {
+async function appendHistoryEntriesUnlocked(item, entries, csvFile) {
   if (!csvFile || !item) return;
   const list = Array.isArray(entries) ? entries : [];
   const records = list
@@ -202,7 +205,7 @@ const ID_COL = CSV_HEADER.indexOf("ID");
  * UND ID gemeinsam – spätere Zeilen derselben Meldung (update, print, ms_done)
  * zählen nicht als Anlage. Nie doppelt. Liefert true, wenn nachgetragen wurde.
  */
-export async function ensureCreateRowInCsv(item, csvFile) {
+async function ensureCreateRowUnlocked(item, csvFile) {
   if (!csvFile || !item?.id) return false;
   const createEntry = (Array.isArray(item.history) ? item.history : []).find((h) => h?.action === "create");
   if (!createEntry) return false;
@@ -220,11 +223,11 @@ export async function ensureCreateRowInCsv(item, csvFile) {
     );
     if (hasCreate) return false;
   }
-  await appendHistoryEntriesToCsv(item, [createEntry], csvFile);
+  await appendHistoryEntriesUnlocked(item, [createEntry], csvFile);
   return true;
 }
 
-export async function rewriteCsvFromJson(arr, csvFile) {
+async function rewriteCsvUnlocked(arr, csvFile) {
   const list = Array.isArray(arr) ? arr : [];
   const records = [];
 
@@ -294,7 +297,7 @@ export async function rewriteCsvFromJson(arr, csvFile) {
   await writeFileAtomic(csvFile, content, "utf8");
 }
 
-export async function ensureCsvStructure(arr, csvFile) {
+async function ensureCsvStructureUnlocked(arr, csvFile) {
   const expected=CSV_BOM+CSV_HEADER.join(";");
   let handle;
   let prefix="";
@@ -307,5 +310,20 @@ export async function ensureCsvStructure(arr, csvFile) {
   finally { if(handle)await handle.close(); }
   if(prefix.startsWith(expected+"\r\n")||prefix.startsWith(expected+"\n"))return;
   // Atomic rewrite; I/O failures must not empty an existing log.
-  await rewriteCsvFromJson(arr,csvFile);
+  await rewriteCsvUnlocked(arr,csvFile);
+}
+
+export async function appendHistoryEntriesToCsv(item,entries,file) {
+  if(!file||!item)return;
+  return withCsvLock(file,()=>appendHistoryEntriesUnlocked(item,entries,file));
+}
+export async function ensureCreateRowInCsv(item,file) {
+  if(!file||!item?.id)return false;
+  return withCsvLock(file,()=>ensureCreateRowUnlocked(item,file));
+}
+export async function rewriteCsvFromJson(arr,file) {
+  return withCsvLock(file,()=>rewriteCsvUnlocked(arr,file));
+}
+export async function ensureCsvStructure(arr,file) {
+  return withCsvLock(file,()=>ensureCsvStructureUnlocked(arr,file));
 }

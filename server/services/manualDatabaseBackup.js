@@ -10,6 +10,11 @@ import pg from "pg";
 import { loadConfig } from "./postgisConfigStore.js";
 
 let busy = false;
+function databaseEnv(cfg) {
+  // Prevent inherited PG* variables (service, options, hostaddr etc.) from silently altering the connection.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PG")));
+  return {...env,PGPASSWORD:cfg.password||"",PGSSLMODE:cfg.sslMode==="disabled"?"disable":cfg.sslMode,PGCONNECT_TIMEOUT:"10"};
+}
 function run(command, args, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { env, shell: false, stdio: ["ignore", "ignore", "pipe"] });
@@ -36,7 +41,7 @@ export async function createDatabaseDump() {
     const cfg = await loadConfig();
     if (!cfg.database || !cfg.user || !cfg.host || !/^[a-zA-Z0-9_.-]+$/.test(cfg.database))
       throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
-    const env = { ...process.env, PGPASSWORD: cfg.password || "", PGSSLMODE: cfg.sslMode === "disabled" ? "disable" : cfg.sslMode, PGCONNECT_TIMEOUT: "10" };
+    const env = databaseEnv(cfg);
     // Keine Filter für Tabellen oder Schemas. Kein Shell-Parsing.
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-db-manual-"));
     await fs.chmod(dir, 0o700);
@@ -96,7 +101,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, target } = 
     const current = await loadConfig();
     if (JSON.stringify([current.host,current.port,current.database,current.user,current.password,current.sslMode]) !== JSON.stringify([cfg.host,cfg.port,cfg.database,cfg.user,cfg.password,cfg.sslMode]))
       throw Object.assign(new Error("Datenbank-Konfiguration wurde geändert; erneut starten"), {status:409});
-    const env = {...process.env, PGPASSWORD:cfg.password||"", PGSSLMODE:cfg.sslMode==="disabled"?"disable":cfg.sslMode, PGCONNECT_TIMEOUT:"10"};
+    const env = databaseEnv(cfg);
     await run("pg_restore",["--list",file],env);
     client = new pg.Client({host:cfg.host,port:Number(cfg.port),database:db,user:cfg.user,password:cfg.password,
       ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:cfg.sslMode==="verify-full"},connectionTimeoutMillis:10000});
