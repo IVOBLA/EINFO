@@ -25,6 +25,9 @@ SERVICE_USER="${SERVICE_USER:-bfkdo}"
 NGINX_CONF_PATH="${NGINX_CONF_PATH:-/etc/nginx/sites-enabled/einsatz.conf}"
 NGINX_DOMAIN="${NGINX_DOMAIN:-einsatz.bfkdo-fe.at}"
 WMS_SERVICE_NAME="${WMS_SERVICE_NAME:-kanban-wms}"
+# Versions-Tags für die Anzeige (Login-Seite): Muster in Reihenfolge, der nächstgelegene Tag gewinnt.
+# Neue Versionen heißen ESASV1.x, ältere ELIS_V1.x. Überschreibbar in deploy.conf.
+VERSION_TAG_PATTERNS="${VERSION_TAG_PATTERNS:-ESASV* ELIS_*}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -244,6 +247,9 @@ git_pull() {
     git update-ref "refs/remotes/origin/$GIT_BRANCH" FETCH_HEAD
     git checkout "$GIT_BRANCH"
     git_with_creds pull "$fetch_url" "$GIT_BRANCH"
+    # Versions-Tags holen (ein fetch per URL folgt Tags nicht zuverlässig) – sonst zeigt die
+    # Login-Seite eine alte Version. Fehler hier sind nicht fatal.
+    git_with_creds fetch --tags --force "$fetch_url" || log_warn "Tags konnten nicht geholt werden – Versionsanzeige evtl. veraltet"
 
     NEW_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
     log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
@@ -338,9 +344,19 @@ build_client() {
     local version sha build_time
     if command -v git &> /dev/null && [[ -d "$PROJECT_DIR/.git" ]]; then
         sha="$(git rev-parse --short HEAD 2>/dev/null || true)"
-        version="$(git tag --points-at HEAD 2>/dev/null | grep -E '^ELIS_' | sort -V | tail -n1 || true)"
+        # Muster aus VERSION_TAG_PATTERNS (z. B. "ESASV* ELIS_*") für git describe bzw. als Regex für grep
+        local -a match_args=()
+        local pat regex=""
+        local -a pats=()
+        read -r -a pats <<< "$VERSION_TAG_PATTERNS"   # ohne Dateinamen-Erweiterung von „ESASV*“
+        for pat in "${pats[@]}"; do
+            match_args+=(--match "$pat")
+            regex+="${regex:+|}^$(printf '%s' "$pat" | sed -e 's/[.[\^$+?(){}|]/\\&/g' -e 's/\*/.*/g')\$"
+        done
+        # Tag direkt auf HEAD (höchste Version), sonst nächstgelegener passender Tag davor
+        version="$(git tag --points-at HEAD 2>/dev/null | grep -E "${regex:-^ELIS_}" | sort -V | tail -n1 || true)"
         if [[ -z "$version" ]]; then
-            version="$(git describe --tags --always --match 'ELIS_*' 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
+            version="$(git describe --tags --always "${match_args[@]}" 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
         fi
         if [[ -z "$version" ]]; then
             version="$(git describe --tags --always --dirty 2>/dev/null | sed -E 's/-[0-9]+-g[0-9a-f]+(-dirty)?$//' || true)"
