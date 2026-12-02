@@ -2908,7 +2908,7 @@ async function bootstrap() {
   });
 
   const PORT = process.env.CHATBOT_PORT || 3100;
-  const HOST = process.env.CHATBOT_HOST || "0.0.0.0";
+  const HOST = process.env.CHATBOT_HOST || "127.0.0.1";
   app.listen(PORT, HOST, () => {
     logInfo(`Chatbot läuft auf http://${HOST}:${PORT} (GUI: /gui)`, null);
     logInfo("Verfügbare Endpoints:", {

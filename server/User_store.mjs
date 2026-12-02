@@ -120,10 +120,12 @@ async function _rebuildAuthIndexFromVaultIfEmpty(){
 
 // ---------- Master / Setup ----------
 export async function User_setupMaster(password){
-  try { await fs.access(_paths.master); throw new Error("MASTER_EXISTS"); } catch {}
+  if (await User_hasMaster()) throw new Error("MASTER_EXISTS");
   const {key, salt, params} = await User_deriveKey(password);
   const verify = User_hmacVerifyBlob(key);
-  await fs.writeFile(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2));
+  // Exklusive Erzeugung verhindert auch parallele Neuinitialisierung.
+  try { await fs.writeFile(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2), { flag: "wx", mode: 0o600 }); }
+  catch (e) { if (e?.code === "EEXIST") throw new Error("MASTER_EXISTS"); throw e; }
   _master = { key, saltB64:salt, params };
 
   // leerer Vault
@@ -305,5 +307,5 @@ export async function User_hasGlobalFetcher(){
 export async function User_hasMaster(){
   if(!_paths) throw new Error("NOT_INIT");
   try{ await fs.access(_paths.master); return true; }
-  catch{ return false; }
+  catch(e){ if (e?.code === "ENOENT") return false; throw e; }
 }

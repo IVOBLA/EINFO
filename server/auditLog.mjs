@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fileMutex } from "./utils/fileMutex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -192,6 +193,7 @@ async function ensureCsv(file, headers, delim) {
  * - opts: { delim, autoTimestampField, autoUserField }
  */
 export async function appendCsvRow(file, headers, payload, req, opts = {}) {
+  return fileMutex.withLock(`csv:${path.resolve(file)}`, async () => {
   const {
     delim = ";",
     autoTimestampField = (headers.includes("timestamp") ? "timestamp" :
@@ -219,4 +221,5 @@ export async function appendCsvRow(file, headers, payload, req, opts = {}) {
   }
 
   await fs.appendFile(file, toCsvLine(headers, row, delim), "utf8");
+  });
 }

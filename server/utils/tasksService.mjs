@@ -5,7 +5,7 @@ import { appendCsvRow } from "../auditLog.mjs";
 import { getDefaultDueOffsetMinutes } from "./defaultDueOffset.mjs";
 import { AUFG_HEADERS, buildAufgabenLog, ensureAufgabenLogFile } from "./aufgabenLog.mjs";
 import { DATA_ROOT } from "./pdfPaths.mjs";
-import { withJsonFileLock } from "./atomicFile.mjs";
+import { withJsonFileLock, writeFileAtomic } from "./atomicFile.mjs";
 import { parseCsvRecords } from "./protocolCsv.mjs";
 
 
@@ -49,15 +49,19 @@ function logPath(roleId){
 async function ensureDir(){ await fsp.mkdir(DATA_DIR,{recursive:true}); }
 export async function loadBoard(roleId){
   await ensureDir();
-  try{ return JSON.parse(await fsp.readFile(boardPath(roleId),"utf8")); }catch{ return {items:[]}; }
+  try {
+    const board = JSON.parse(await fsp.readFile(boardPath(roleId), "utf8"));
+    if (!board || !Array.isArray(board.items)) throw new Error("Ungültiges Aufgabenboard");
+    return board;
+  } catch (e) {
+    if (e?.code === "ENOENT") return { items: [] };
+    throw e;
+  }
 }
 export async function saveBoard(roleId, board){
   await ensureDir();
   const file = boardPath(roleId);
-  const tmp  = `${file}.tmp-${Date.now()}`;
-  const json = JSON.stringify(board,null,2);
-  await fsp.writeFile(tmp,json,"utf8");
-  try{ await fsp.rename(tmp,file); }catch{ await fsp.writeFile(file,json,"utf8"); try{ await fsp.unlink(tmp);}catch{} }
+  await writeFileAtomic(file, JSON.stringify(board, null, 2), "utf8");
 }
 
 function normalizeDueAt(v){
