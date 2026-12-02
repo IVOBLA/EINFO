@@ -305,7 +305,7 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
   const normalizedRoles = normalizeRoleList(roleIds);
   // SQL page for admins; restricted users are paged in bounded DB batches with the exact legacy JS visibility policy.
   const sqlPage = limit != null && normalizedRoles.includes("ADMIN");
-  const params = [query, activeOnly === true, funcFilter || null, orgFilter || null];
+  const params = [query, activeOnly === true, funcFilter || null, orgFilter || null, normalizedRoles];
   const sql = `SELECT id, display_name, role_function, organization, notes, is_active,
             visible_roles, created_at, updated_at
      FROM contacts
@@ -319,6 +319,12 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
        )
        AND ($3::text IS NULL OR LOWER(COALESCE(role_function, '')) = $3)
        AND ($4::text IS NULL OR LOWER(COALESCE(organization, '')) = $4)
+       AND (\'ADMIN\' = ANY($5::text[]) OR CASE
+         WHEN jsonb_typeof(visible_roles) <> \'array\' THEN true
+         WHEN visible_roles = \'[]\'::jsonb THEN true
+         WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(visible_roles) AS v(role)
+                      WHERE jsonb_typeof(role) <> \'string\' OR (role #>> \'{}\') !~ \'^[A-Z0-9_-]+$\') THEN true
+         ELSE visible_roles ?| $5::text[] END)
      ORDER BY display_name ASC, id ASC`;
   const isVisible = row => resolveVisibilityForRoles(mapContactRow(row), roleIds) !== "none";
   let page;
@@ -326,12 +332,12 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
     const client = await targetPool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      page = await selectVisiblePage(async (size,start) => (await client.query(sql + " LIMIT $5 OFFSET $6",[...params,size,start])).rows,isVisible,{limit,offset});
+      page = await selectVisiblePage(async (size,start) => (await client.query(sql + " LIMIT $6 OFFSET $7",[...params,size,start])).rows,isVisible,{limit,offset});
       await client.query("COMMIT");
     } catch(e) { await client.query("ROLLBACK").catch(()=>{}); throw e; }
     finally { client.release(); }
   } else {
-    const rows = (await targetPool.query(sql + (sqlPage ? " LIMIT $5 OFFSET $6" : ""),sqlPage?[...params,limit,offset]:params)).rows;
+    const rows = (await targetPool.query(sql + (sqlPage ? " LIMIT $6 OFFSET $7" : ""),sqlPage?[...params,limit,offset]:params)).rows;
     page = rows.filter(isVisible);
   }
   const contactIds = page.map(row => row.id);

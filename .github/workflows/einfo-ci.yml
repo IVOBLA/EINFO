@@ -26,7 +26,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs && npm run build; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs && npm run build; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04
@@ -68,7 +68,7 @@ jobs:
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
       - run: node --test server/test/manualDatabaseIntegration.test.mjs
   isolated-load:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:

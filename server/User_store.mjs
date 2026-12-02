@@ -2,6 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { writeFileAtomic, withJsonFileLock } from "./utils/atomicFile.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
+import { createVersionedReader } from "./utils/versionedJson.mjs";
 import {
   User_deriveKey, User_encryptJSON, User_decryptJSON,
   User_hmacVerifyBlob, User_hashPassword, User_verifyPassword
@@ -9,6 +10,8 @@ import {
 
 let _master = null;
 let _paths  = null;
+// Private cache for encrypted data and password hashes; never share objects with callers.
+const readUserJson = createVersionedReader({maxEntries:4});
 
 export const User_isUnlocked = ()=> !!_master;
 
@@ -69,6 +72,7 @@ function _normalizeRolesIn(objArray){
 
 // Pfade inkl. Auth-Index -> jetzt im Unterordner "user"
 export function User_initStore(dataDir){
+  readUserJson.clear();
   const userDir = path.join(dataDir, "user");
   _paths = {
     master:  path.join(userDir, "User_master.json"),
@@ -85,7 +89,7 @@ async function _loadVault(){
   if(!_master) throw new Error("MASTER_LOCKED");
   const key = _master.key;
   const pending = await _readJournal();
-  const enc = pending ? pending.vault : JSON.parse(await fs.readFile(_paths.users,"utf8"));
+  const enc = pending ? pending.vault : await readUserJson(_paths.users);
   const v = User_decryptJSON(enc, key);
   if (!Array.isArray(v.users)) throw new Error("USER_VAULT_INVALID");
   v.users.forEach((u)=>_ensureUserRoles(u));
@@ -110,7 +114,7 @@ async function _saveAuthIndex(idx){
 }
 async function _loadAuthIndex(){
   const pending = await _readJournal();
-  const idx = pending ? pending.index : JSON.parse(await fs.readFile(_paths.authIdx, "utf8"));
+  const idx = pending ? pending.index : await readUserJson(_paths.authIdx);
   if(!Array.isArray(idx?.users)) throw new Error("USER_AUTH_INDEX_INVALID");
   idx.users.forEach(u => _ensureUserRoles(u));
   return idx;
@@ -234,12 +238,12 @@ export async function User_recoverEmptyMaster(password, admin) {
     return true;
   });
 }
-export function User_lockMaster(){ _master = null; }
+export function User_lockMaster(){ _master = null; readUserJson.clear(); }
 
 // ---------- Rollen ----------
 export async function User_getRoles(){
   try{
-    const j = JSON.parse(await fs.readFile(_paths.roles, "utf8"));
+    const j = await readUserJson(_paths.roles);
     const arr = Array.isArray(j.roles) ? j.roles : [];
     return _normalizeRolesIn(arr);
   }catch{
@@ -357,7 +361,7 @@ export async function User_setGlobalFetcher({ username, password }){
 export async function User_getGlobalFetcher(){
   if(!_master) throw new Error("MASTER_LOCKED");
   try{
-    const enc = JSON.parse(await fs.readFile(_paths.fetcher, "utf8"));
+    const enc = await readUserJson(_paths.fetcher);
     return User_decryptJSON(enc, _master.key);
   }catch{ return null; }
 }

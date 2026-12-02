@@ -1,7 +1,8 @@
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 // Gemeinsame Sperre/atomares Schreiben mit dem Kanban-Server (gleiche Lock-Datei <board>.lock)
-import { withJsonFileLock, writeFileAtomic } from "../../server/utils/atomicFile.mjs";
+import { withJsonFileLock } from "../../server/utils/atomicFile.mjs";
+import { readTaskBoardRaw, writeTaskBoard } from "../../server/utils/taskBoardFile.mjs";
 
 /**
  * Sperre für Read-Modify-Write auf ein Aufgaben-Board. Prozessübergreifend dieselbe
@@ -51,8 +52,8 @@ export async function readAufgBoardFile(
   let fileExists = true;
 
   try {
-    rawText = await fsPromises.readFile(filePath, "utf8");
-    parsed = JSON.parse(rawText);
+    parsed = await readTaskBoardRaw(filePath);
+    rawText = true;
   } catch (err) {
     if (err?.code === "ENOENT") {
       fileExists = false;
@@ -85,8 +86,8 @@ export async function readAufgBoardFile(
     let currentText = null;
     let current;
     try {
-      currentText = await fsPromises.readFile(filePath, "utf8");
-      current = JSON.parse(currentText);
+      current = await readTaskBoardRaw(filePath);
+      currentText = true;
     } catch (err) {
       if (err?.code !== "ENOENT") throw err; // niemals leeres Ersatzboard liefern
     }
@@ -104,7 +105,7 @@ export async function readAufgBoardFile(
         throw err;
       }
     }
-    await writeFileAtomic(filePath, JSON.stringify(next, null, 2), "utf8");
+    await writeTaskBoard(filePath,next);
     return next;
   };
   return locked ? persist() : withAufgBoardFileLock(filePath, persist);
@@ -114,6 +115,6 @@ export async function readAufgBoardFile(
 // Für Read-Modify-Write muss der Aufrufer withAufgBoardFileLock halten.
 export async function writeAufgBoardFile(filePath, board) {
   const normalized = normalizeAufgBoard(board);
-  await writeFileAtomic(filePath, JSON.stringify(normalized, null, 2), "utf8");
+  await writeTaskBoard(filePath,normalized);
   return normalized;
 }

@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { resetLiveSockets } from "../utils/liveSocket.js";
 import { resetProtocolLiveStore } from "../utils/protocolSnapshot.js";
 import { User_me, User_login, User_logout } from "../utils/User_auth";
 import { fetchUiTheme, applyUiTheme, resetUiThemeToDefaults } from "../utils/uiTheme";
@@ -71,6 +72,7 @@ export default function User_AuthProvider({ children }) {
   const applyAuthPayload = useCallback((payload) => {
     authVersionRef.current += 1;
     resetProtocolLiveStore();
+    resetLiveSockets();
     setAuthEpoch(authVersionRef.current);
     if (payload && typeof payload === "object") {
       const { session, ...userData } = payload;

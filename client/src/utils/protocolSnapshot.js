@@ -1,8 +1,9 @@
+import { acquireLiveSocket } from "./liveSocket.js";
 // Browser-tab-local protocol store, shared by every mounted overview and badge.
 export const EMPTY_PROTOCOL = Object.freeze({items:Object.freeze([]),loaded:false,loading:true,error:false});
 export function createProtocolLiveStore({
   fetchImpl = (...args) => fetch(...args),
-  connect = async () => { const {io}=await import("socket.io-client"); return io({path:"/socket.io",transports:["websocket","polling"],withCredentials:true,autoConnect:false}); },
+  connect = acquireLiveSocket,
   doc = typeof document === "undefined" ? null : document,
   clock = globalThis,
 } = {}) {

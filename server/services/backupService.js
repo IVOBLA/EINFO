@@ -14,7 +14,7 @@
 //    (Scheduler). Kill-Switch: Umgebungsvariable BACKUP_AUTO=off schaltet nur die Automatik ab.
 
 import fs from "fs/promises";
-import { createReadStream } from "fs";
+import { createReadStream, constants } from "fs";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
@@ -306,7 +306,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
       // Metadaten der Quelle VOR dem Kopieren: ändert die Datei sich währenddessen, trägt die Kopie
       // den alten mtime und weicht in unstable() vom (neuen) Original ab -> erneute Kopie.
       const before = await fs.stat(src);
-      await fs.copyFile(src, dst);
+      await fs.copyFile(src, dst, constants.COPYFILE_FICLONE);
       await fs.utimes(dst, before.atime, before.mtime).catch(() => {});
     };
     const unstable = async (rel) => {
