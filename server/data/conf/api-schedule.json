@@ -2,7 +2,7 @@
   {
     "id": "73d6b945-6586-4495-8c50-1ef33d03cd95",
     "label": "Karte 24H",
-    "url": "http://localhost:4000/api/internal/feldkirchen-map?show=all&hours=24",
+    "url": "/api/internal/feldkirchen-map?show=all&hours=24",
     "method": "GET",
     "body": "",
     "mode": "time",
@@ -14,7 +14,7 @@
   {
     "id": "979bd6ee-064c-4958-9cf6-1a848de2cc21",
     "label": "Karte 12H",
-    "url": "http://localhost:4040/api/internal/feldkirchen-map?show=all&hours=12",
+    "url": "/api/internal/feldkirchen-map?show=all&hours=12",
     "method": "GET",
     "body": "",
     "mode": "interval",
@@ -26,7 +26,7 @@
   {
     "id": "ea67a3ea-66d2-471f-a0c4-f6b6473bde10",
     "label": "Delete KArte 24H",
-    "url": "http://localhost:4040/api/internal/feldkirchen-map?show=all&hours=24",
+    "url": "/api/internal/feldkirchen-map?show=all&hours=24",
     "method": "DELETE",
     "body": "",
     "mode": "time",
@@ -38,7 +38,7 @@
   {
     "id": "cb72f7d3-6d64-4aa6-abef-390a519d844c",
     "label": "Tauernwetter löschen",
-    "url": "http://localhost:4000/api/internal/feldkirchen-map?show=weather&hours=24",
+    "url": "/api/internal/feldkirchen-map?show=weather&hours=24",
     "method": "DELETE",
     "body": "",
     "mode": "time",
