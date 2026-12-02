@@ -327,21 +327,20 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
          ELSE visible_roles ?| $5::text[] END)
      ORDER BY display_name ASC, id ASC`;
   const isVisible = row => resolveVisibilityForRoles(mapContactRow(row), roleIds) !== "none";
-  let page;
-  if (limit != null && !sqlPage) {
-    const client = await targetPool.connect();
-    try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      page = await selectVisiblePage(async (size,start) => (await client.query(sql + " LIMIT $6 OFFSET $7",[...params,size,start])).rows,isVisible,{limit,offset});
-      await client.query("COMMIT");
-    } catch(e) { await client.query("ROLLBACK").catch(()=>{}); throw e; }
-    finally { client.release(); }
-  } else {
-    const rows = (await targetPool.query(sql + (sqlPage ? " LIMIT $6 OFFSET $7" : ""),sqlPage?[...params,limit,offset]:params)).rows;
-    page = rows.filter(isVisible);
-  }
-  const contactIds = page.map(row => row.id);
-  const channelsByContactId = await fetchChannelsByContactIds(targetPool, contactIds);
+  let page,channelsByContactId;
+  const client=await targetPool.connect();
+  try{
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    if(limit!=null&&!sqlPage){
+      page=await selectVisiblePage(async(size,start)=>(await client.query(sql+" LIMIT $6 OFFSET $7",[...params,size,start])).rows,isVisible,{limit,offset});
+    }else{
+      const rows=(await client.query(sql+(sqlPage?" LIMIT $6 OFFSET $7":""),sqlPage?[...params,limit,offset]:params)).rows;
+      page=rows.filter(isVisible);
+    }
+    channelsByContactId=await fetchChannelsByContactIds(client,page.map(row=>row.id));
+    await client.query("COMMIT");
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}
+  finally{client.release();}
   const visibleContacts = [];
   for (const row of page) {
     const mapped = mapContactRow(row);
@@ -356,18 +355,25 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
 export async function getContactById(id, { roleIds = [] } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
-  const { rows } = await targetPool.query(
-    `SELECT id, display_name, role_function, organization, notes, is_active,
-            visible_roles, created_at, updated_at
-     FROM contacts
-     WHERE id = $1`,
-    [id]
-  );
-  if (!rows.length) return null;
-  const mapped = mapContactRow(rows[0]);
-  const channelsByContactId = await fetchChannelsByContactIds(targetPool, [mapped.id]);
-  mapped.channels = channelsByContactId.get(mapped.id) || [];
-  return applyVisibility(mapped, roleIds);
+  const client=await targetPool.connect();
+  try{
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const { rows } = await client.query(
+      `SELECT id, display_name, role_function, organization, notes, is_active,
+              visible_roles, created_at, updated_at
+       FROM contacts
+       WHERE id = $1`,
+      [id]
+    );
+    if (!rows.length) {await client.query("COMMIT");return null;}
+    const mapped = mapContactRow(rows[0]);
+    if(resolveVisibilityForRoles(mapped,roleIds)==="none"){await client.query("COMMIT");return null;}
+    const channelsByContactId = await fetchChannelsByContactIds(client, [mapped.id]);
+    mapped.channels = channelsByContactId.get(mapped.id) || [];
+    await client.query("COMMIT");
+    return applyVisibility(mapped, roleIds);
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}
+  finally{client.release();}
 }
 
 /**
