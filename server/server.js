@@ -1744,7 +1744,7 @@ app.post("/api/situation/question/feedback", proxyChatbotRequest);
 // außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
 const restoreGate = { active: false, inflight: 0, waiters: [] };
 const RESTORE_GATE_EXEMPT = new Set([
-  "/api/user/login", "/api/user/logout", "/api/user/me", "/api/user/master/state", "/api/user/master/lock",
+  "/api/user/logout", "/api/user/me", "/api/user/master/state",
 ]);
 const RESTORE_GATE_STREAMS = new Set([
   "/api/events", "/api/situation/question/stream", "/api/situation/question/detect-mode",

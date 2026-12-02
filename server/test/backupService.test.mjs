@@ -251,7 +251,7 @@ test(".bak wird nicht gesichert und aus Archiven nie zurückgespielt (kein älte
   await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
 });
 
-test("Rücksicherung scheitert mittendrin: alter Stand wird vollständig wiederhergestellt", async () => {
+test("Rücksicherung lehnt Zielpfadkonflikt vor Änderung der Betriebsdaten ab", async () => {
   const { dir, svc } = await setup();
   await fs.writeFile(path.join(dir, "a.json"), JSON.stringify({ v: "alt" }));
   await fs.writeFile(path.join(dir, "protocol.json"), JSON.stringify([{ nr: 1 }]));
@@ -261,7 +261,7 @@ test("Rücksicherung scheitert mittendrin: alter Stand wird vollständig wiederh
   // Hindernis: "uploads/a.txt" ist im Archiv eine Datei, im Ziel aber ein Verzeichnis -> rename schlägt fehl
   await fs.rm(path.join(dir, "uploads", "a.txt"));
   await fs.mkdir(path.join(dir, "uploads", "a.txt"));
-  await assert.rejects(svc.restoreBackup(b.name), /Rücksicherung abgebrochen|EISDIR|ENOTDIR|EEXIST|EPERM/);
+  await assert.rejects(svc.restoreBackup(b.name), /Unzulässiges Rücksicherungsziel|Rücksicherung abgebrochen|EISDIR|ENOTDIR|EEXIST|EPERM/);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "a.json"), "utf8")), { v: "neu" });
   assert.equal(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")).length, 2);
   const left = (await walk(dir)).filter((f) => /\.restore-(tmp|old|work|old-)/.test(f));
@@ -537,4 +537,41 @@ test("PC-Upload: Zielpfad über vorhandenen Symlink wird nicht überschrieben", 
     await fs.rm(target.dir, { recursive: true, force: true });
     await fs.rm(outside, { recursive: true, force: true });
   }
+});
+
+test("Rücksicherung: erzwungener Rename-Fehler rollt bereits ersetzte Dateien zurück", async (t) => {
+  const { dir, svc } = await setup();
+  try {
+    await fs.writeFile(path.join(dir, "a.json"), '{"v":"alt"}');
+    await fs.writeFile(path.join(dir, "z.json"), '{"v":"alt"}');
+    const b = await svc.createBackup({ kind: "manual", external: false });
+    await fs.writeFile(path.join(dir, "a.json"), '{"v":"neu"}');
+    await fs.writeFile(path.join(dir, "z.json"), '{"v":"neu"}');
+    const rename = fs.rename.bind(fs);
+    t.mock.method(fs, "rename", async (src, dst) => {
+      if (String(src).includes(".restore-work-") && String(dst) === path.join(dir, "z.json")) {
+        throw new Error("test-rename-failed");
+      }
+      return rename(src, dst);
+    });
+    await assert.rejects(svc.restoreBackup(b.name), /alter Stand wiederhergestellt/);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "a.json"), "utf8")), { v: "neu" });
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "z.json"), "utf8")), { v: "neu" });
+  } finally { t.mock.restoreAll(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfade an Hook", async () => {
+  const { dir } = await setup();
+  const calls = [];
+  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async (info) => { calls.push(info); } });
+  try {
+    await fs.mkdir(path.join(dir, "user"));
+    await fs.writeFile(path.join(dir, "user", "User_roles.json"), '{"roles":[]}');
+    const b = await svc.createBackup({ kind: "manual", external: false });
+    const data = await fs.readFile(path.join(dir, "backups", b.name));
+    const result = await svc.restoreUpload(Readable.from([data]), { contentLength: data.length });
+    assert.equal(result.reauthRequired, true);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].files.includes("user/User_roles.json"));
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

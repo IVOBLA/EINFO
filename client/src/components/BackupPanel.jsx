@@ -47,7 +47,7 @@ export default function BackupPanel({ locked = false }) {
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
     setErr(""); setMsg(""); setActionBusy(true);
-    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); await load(); }
+    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
     finally { setActionBusy(false); }
   };
@@ -176,7 +176,7 @@ export default function BackupPanel({ locked = false }) {
                 setUploadFile(null);
                 if (uploadInput.current) uploadInput.current.value = "";
                 return data;
-              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. Bitte Seiten neu laden.`);
+              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
             }}>Datei hochladen und wiederherstellen</button>
         </section>
 
@@ -205,7 +205,7 @@ export default function BackupPanel({ locked = false }) {
                     "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;
                   act(() => call("POST", "/restore", { name: b.name, confirm: true }),
-                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. Bitte Seiten neu laden.`);
+                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
             </div>
           ))}

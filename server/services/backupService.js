@@ -661,7 +661,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           try { await onRestored({ files, rollback: false }); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
         }
         logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien (Sicherheitssicherung ${safety.name})`);
-        return { ok: true, restored, safetyBackup: safety.name };
+        return { ok: true, restored, safetyBackup: safety.name, reauthRequired: files.some(rel => rel.startsWith("user/")) };
       } finally {
         if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
