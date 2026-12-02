@@ -1,6 +1,6 @@
 // client/src/components/WeatherSettingsAdminPanel.jsx
 // Adminpanel (Karte & Geodaten): übrige Wetter-Einstellungen aus server/data/conf/weather.json
-// (Abrufe, Adressen/Datensätze, Gewässer, Schwellwerte, KI, Einsatzstellen, Hinweis im Stab) + Status.
+// (Anbieter je Aufgabe, Abrufe, Adressen/Datensätze, Gewässer, Schwellwerte, KI, Einsatzstellen, Hinweis im Stab) + Status.
 // Das Gebiet hat ein eigenes Panel (WeatherAdminPanel.jsx). Felder, die es in der gültigen
 // Konfiguration nicht gibt, werden nicht angezeigt (Panel passt damit auch zu älteren/neueren Ständen).
 import React, { useEffect, useMemo, useState } from "react";
@@ -16,6 +16,20 @@ const PARAM_LABEL = {
 };
 const LABELS = {
   enabled: "Wetter eingeschaltet",
+  // Wetter: Anbieter je Aufgabe
+  "providers.warnings": "Warnungen",
+  "providers.measured": "Gemessen (letzte Stunden)",
+  "providers.nowcast": "Nowcast (nächste 3 h)",
+  "providers.forecast": "Prognose (48 h)",
+  "providers.stations": "Messstationen",
+  "openmeteo.label": "Bezeichnung",
+  "openmeteo.attribution": "Quellenangabe",
+  "openmeteo.baseUrl": "Adresse",
+  "openmeteo.apiKey": "API-Schlüssel (nur kommerziell)",
+  "openmeteo.models": "Modelle (leer = automatisch)",
+  "openmeteo.maxPointsPerRequest": "Punkte je Anfrage",
+  "openmeteo.timeoutMs": "Zeitlimit (ms, 0 = allgemein)",
+  "ai.floodHint": "Hinweis Hochwasserprognosen (Text für die KI)",
   "http.timeoutMs": "Zeitlimit je Anfrage (ms)",
   "warnings.enabled": "Warnungen abrufen",
   "warnings.checkMinutes": "Prüfung auf Änderungen alle (min)",
@@ -68,7 +82,13 @@ const dsLabel = (p) => {
 
 const STATION_PARAM = { temp: "Temperatur", precip10m: "Niederschlag 10 min", wind: "Wind", gust: "Windspitze",
   windDir: "Windrichtung", humidity: "rel. Feuchte", snowDepth: "Schneehöhe", pressure: "Luftdruck" };
-const labelOf = (p) => (p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p)
+const SRC_LABEL = { label: "Bezeichnung", url: "Adresse", attribution: "Quellenangabe", sourceCrs: "Koordinatensystem (auto / EPSG:…)",
+  stepMinutes: "Messintervall Niederschlag (min)", timeoutMs: "Zeitlimit (ms, 0 = allgemein)" };
+const labelOf = (p) => (p.startsWith("stationSources.") ? (() => {
+    const k = p.split(".").slice(2).join(".");
+    return k.startsWith("fields.") ? `Feld ${k.slice(7)}` : k.startsWith("series.") ? `Verlauf ${k.slice(7)}` : (SRC_LABEL[k] || k);
+  })()
+  : p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p)
   : p.startsWith("stations.params.") ? `Parameter ${STATION_PARAM[p.slice(16)] || p.slice(16)}`
   : (LABELS[p] || p));
 const getPath = (o, p) => p.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
@@ -94,13 +114,23 @@ function buildGroups(info) {
     `Datensatz ${DS_LABEL[k]}`,
     [...dsFields(k), ...Object.keys(eff.datasets[k].params || {}).map((p) => `datasets.${k}.params.${p}`)],
   ]);
+  // Wetter: je Stationsquelle (GeoJSON) Adresse, Bezeichnung und Feldzuordnung
+  const stSrc = Object.entries(eff.stationSources || {}).map(([n, x]) => [
+    `Stationsquelle ${x.label || n}`,
+    [...["label", "url", "attribution", "sourceCrs", "stepMinutes", "timeoutMs"].map((k) => `stationSources.${n}.${k}`),
+      ...Object.keys(x.fields || {}).map((k) => `stationSources.${n}.fields.${k}`),
+      ...(x.series ? ["precip", "time", "value", "compressed"].map((k) => `stationSources.${n}.series.${k}`) : [])],
+  ]);
   return [
     ["Allgemein", ["enabled", "http.timeoutMs"]],
-    ["Warnungen", ["warnings.enabled", "warnings.checkMinutes", "warnings.forceRefreshMinutes", "warnings.baseUrl",
+    ["Anbieter", ["providers.warnings", "providers.measured", "providers.nowcast", "providers.forecast", "providers.stations"]],
+    ["Open-Meteo", keysOf("openmeteo")],
+    ...stSrc,
+    ["Warnungen (GeoSphere)", ["warnings.enabled", "warnings.checkMinutes", "warnings.forceRefreshMinutes", "warnings.baseUrl",
       "warnings.statusPath", "warnings.coordsPath", "warnings.thunderstormPath", "warnings.language"]],
-    ["Datensätze", ["datasets.baseUrl", "datasets.maxPointsPerRequest"]],
+    ["Datensätze (GeoSphere)", ["datasets.baseUrl", "datasets.maxPointsPerRequest"]],
     ...ds,
-    ["Messstationen (TAWES)", [...keysOf("stations"), ...Object.keys(eff.stations?.params || {}).map((p) => `stations.params.${p}`)]],
+    ["Messstationen (TAWES = GeoSphere; Abruf/Verlauf gilt für alle Quellen)", [...keysOf("stations"), ...Object.keys(eff.stations?.params || {}).map((p) => `stations.params.${p}`)]],
     ["Gewässer (Gebietsniederschlag)", keysOf("waters")],
     ["Schwellwerte für Hinweise", keysOf("thresholds")],
     ["KI", keysOf("ai")],
@@ -186,7 +216,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
   };
 
   if (!info || !draft) {
-    return <AdminSection title="Wetter-Einstellungen (GeoSphere Austria)"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="Wetter-Einstellungen"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const set = (p, v) => setDraft((d) => ({ ...d, [p]: v }));
@@ -198,10 +228,30 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
     const def = getPath(info.defaults, p);
     const label = labelOf(p);
     const val = reset ? toDraft(def ?? cur) : draft[p];
+    // Wetter: Anbieter als Auswahl (Stationen: mehrere möglich)
+    const opts = p.startsWith("providers.") ? info.providerOptions?.[p.slice(10)] : null;
+    const optLabel = (o) => info.providerLabels?.[o] || o;
     return (
       <div key={p} className="flex flex-wrap items-center gap-2 py-0.5">
         <span className="w-64 text-gray-700">{label}</span>
-        {type === "boolean" ? (
+        {opts && type === "array" ? (
+          <span className="flex flex-wrap gap-3">
+            {opts.map((o) => {
+              const list = String(val ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+              return (
+                <label key={o} className="flex items-center gap-1">
+                  <input type="checkbox" disabled={locked || reset} checked={list.includes(o)}
+                    onChange={(e) => set(p, (e.target.checked ? [...list, o] : list.filter((x) => x !== o)).join(", "))} />
+                  {optLabel(o)}
+                </label>
+              );
+            })}
+          </span>
+        ) : opts ? (
+          <select className="rounded border px-2 py-0.5" value={val ?? ""} disabled={locked || reset} onChange={(e) => set(p, e.target.value)}>
+            {opts.map((o) => <option key={o} value={o}>{optLabel(o)}</option>)}
+          </select>
+        ) : type === "boolean" ? (
           <input type="checkbox" checked={!!val} disabled={locked || reset} onChange={(e) => set(p, e.target.checked)} />
         ) : (
           <input
@@ -226,7 +276,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
 
   const src = status?.sources || {};
   return (
-    <AdminSection title="Wetter-Einstellungen (GeoSphere Austria)">
+    <AdminSection title="Wetter-Einstellungen">
       <div className="grid gap-3 text-sm">
         <div className="rounded border bg-gray-50 p-2 text-xs">
           <div className="mb-1 flex items-center justify-between">
@@ -242,7 +292,8 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
             <div className="grid gap-0.5">
               {["warnings", "measured", "nowcast", "forecast", "stations"].filter((k) => src[k]).map((k) => (
                 <div key={k} className={src[k]?.error ? "text-red-700" : "text-gray-700"}>
-                  {k === "warnings" ? "Warnungen" : k === "stations" ? `Messstationen (${src[k].count ?? 0})` : DS_LABEL[k]}: {src[k]?.updatedAt ? `Stand ${fmt(src[k].updatedAt)}` : "kein Stand"}
+                  {k === "warnings" ? "Warnungen" : k === "stations" ? `Messstationen (${src[k].count ?? 0})` : DS_LABEL[k]}
+                  {src[k]?.provider ? ` [${info.providerLabels?.[src[k].provider] || src[k].provider}]` : ""}: {src[k]?.updatedAt ? `Stand ${fmt(src[k].updatedAt)}` : "kein Stand"}
                   {src[k]?.referenceTime ? ` · Modelllauf ${fmt(src[k].referenceTime)}` : ""}
                   {src[k]?.splits ? ` · ${src[k].splits}× Paket geteilt` : ""}
                   {src[k]?.error ? ` · Fehler: ${src[k].error}` : ""}
@@ -265,7 +316,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
 
         <div className="text-xs text-gray-500">
           Gespeichert in {info.configFile} (nur abweichende Werte). Grenzen werden beim Speichern geprüft – angezeigt wird danach der gültige Wert.
-          Adressen und Datensätze nur ändern, wenn GeoSphere Austria sie umstellt.
+          Anbieter umschalten wirkt beim nächsten Abruf (oder „Jetzt abrufen“). Adressen und Datensätze nur ändern, wenn der Anbieter sie umstellt.
         </div>
         {info.configError && <div className="text-red-700">{info.configError}</div>}
         {msg && <div className="text-emerald-700">{msg}</div>}

@@ -16,6 +16,7 @@ import {
 } from "./weatherConfig.js";
 import { listMunicipalityNames, municipalitiesExtent } from "./weatherAreas.js";
 import { makeGrid } from "./weatherGrid.js";
+import { providerOptions } from "./providers/index.js"; // Wetter: Anbieter je Aufgabe
 
 /** Abdeckung der GeoSphere-Rasterdatensätze (INCA/Nowcast/NWP, laut Metadaten) mit kleinem Spielraum. */
 export const COVERAGE = { west: 8.1, south: 45.5, east: 17.75, north: 49.5 };
@@ -138,8 +139,9 @@ export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent }
  * Abschnitte, die im Panel geändert werden dürfen. "area" hat ein eigenes Panel (oben),
  * attribution und http.userAgent bleiben fest.
  */
-export const SETTINGS_SECTIONS = ["enabled", "http", "warnings", "datasets", "stations", "waters", "thresholds", "ai", "incidents", "notify"];
+export const SETTINGS_SECTIONS = ["enabled", "http", "providers", "openmeteo", "stationSources", "warnings", "datasets", "stations", "waters", "thresholds", "ai", "incidents", "notify"];
 const SETTINGS_BLOCKED = new Set(["http.userAgent"]);
+const isBlocked = (p) => SETTINGS_BLOCKED.has(p) || /^stationSources\.[^.]+\.(type|error)$/.test(p); // Wetter: Typ/Fehler der Stationsquellen nicht im Panel
 
 const getPath = (obj, p) => p.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);
 function setPath(obj, p, val) {
@@ -164,7 +166,7 @@ const typeOf = (v) => (Array.isArray(v) ? "array" : v === null ? "null" : typeof
 
 /** Pfad darf geändert werden, wenn er im Abschnitt liegt und es den Wert in der gültigen Konfiguration gibt. */
 function allowedPath(cfg, p) {
-  if (typeof p !== "string" || !/^[\w.-]+$/.test(p) || SETTINGS_BLOCKED.has(p)) return false;
+  if (typeof p !== "string" || !/^[\w.-]+$/.test(p) || isBlocked(p)) return false;
   if (p.split(".").some((k) => k.startsWith("_") || k === "__proto__" || k === "constructor" || k === "prototype")) return false;
   if (!SETTINGS_SECTIONS.includes(p.split(".")[0])) return false;
   const cur = getPath(cfg, p);
@@ -181,7 +183,11 @@ export function getSettingsAdmin() {
   for (const s of SETTINGS_SECTIONS) if (cfg[s] !== undefined) effective[s] = cfg[s];
   const custom = {};
   for (const s of SETTINGS_SECTIONS) if (user?.[s] !== undefined) custom[s] = user[s];
-  return { effective, custom, defaults: weatherDefaults(), configFile: weatherConfigFile(), configError: userError };
+  // Wetter: Auswahl je Aufgabe für das Panel (Stationsquellen mit Anzeigenamen)
+  const options = providerOptions(cfg);
+  const labels = { geosphere: cfg.geosphere?.label || "GeoSphere Austria", openmeteo: cfg.openmeteo?.label || "Open-Meteo", none: "aus" };
+  for (const [n, x] of Object.entries(cfg.stationSources || {})) labels[n] = x.label || n;
+  return { effective, custom, defaults: weatherDefaults(), configFile: weatherConfigFile(), configError: userError || (cfg.providerErrors?.join("; ") || null), providerOptions: options, providerLabels: labels };
 }
 
 /**
@@ -205,7 +211,13 @@ export function saveSettingsAdmin(changes = {}) {
     if (want === "number" && !Number.isFinite(val)) fail(`Einstellung „${p}“: gültige Zahl angeben`);
     if (want === "string" && val.length > 300) fail(`Einstellung „${p}“: Text zu lang`);
     if (want === "array" && !val.every((x) => typeof x === "string" && x.length <= 80)) fail(`Einstellung „${p}“: Liste aus Texten erwartet`);
-    if (/baseUrl$/.test(p) && !/^https?:\/\/\S+$/i.test(val.trim())) fail(`Einstellung „${p}“: Adresse muss mit http:// oder https:// beginnen`);
+    if (/(baseUrl|\.url)$/.test(p) && !/^https?:\/\/\S+$/i.test(val.trim())) fail(`Einstellung „${p}“: Adresse muss mit http:// oder https:// beginnen`);
+    // Wetter: Anbieter nur aus der Auswahl
+    if (p.startsWith("providers.")) {
+      const opts = providerOptions(cfg)[p.slice(10)] || [];
+      const bad = (Array.isArray(val) ? val : [val]).filter((x) => !opts.includes(x));
+      if (bad.length) fail(`Anbieter „${bad.join(", ")}“ ist für ${p.slice(10)} nicht möglich (möglich: ${opts.join(", ")})`);
+    }
     setPath(next, p, typeof val === "string" ? val.trim() : val);
   }
   writeUserWeatherConfig(next);

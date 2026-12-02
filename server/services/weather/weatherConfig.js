@@ -68,6 +68,70 @@ function cleanPath(v, def) {
   return s.startsWith("/") ? s : "/" + s;
 }
 
+// ---------------------------------------------------------------------------
+// Wetter: Anbieter (siehe providers/index.js)
+// ---------------------------------------------------------------------------
+const GRID_ROLES = ["measured", "nowcast", "forecast"];
+const GRID_NAMES = ["geosphere", "openmeteo", "none"];
+const WARN_NAMES = ["geosphere", "none"];
+const STATION_SOURCE_TYPES = ["geojson"];
+
+function normalizeProviders(c, d, raw) {
+  const p = isPlainObject(c.providers) ? c.providers : {};
+  const dp = d.providers;
+  const pick = (v, allowed, def) => (allowed.includes(String(v ?? "").trim()) ? String(v).trim() : def);
+  c.providers = { warnings: pick(p.warnings, WARN_NAMES, dp.warnings) };
+  for (const k of GRID_ROLES) c.providers[k] = pick(p[k], GRID_NAMES, dp[k]);
+
+  c.geosphere.label = String(c.geosphere.label || d.geosphere.label).trim();
+  c.geosphere.attribution = String(c.geosphere.attribution || d.geosphere.attribution).trim();
+
+  const om = c.openmeteo;
+  om.label = String(om.label || d.openmeteo.label).trim();
+  om.attribution = String(om.attribution || d.openmeteo.attribution).trim();
+  om.baseUrl = cleanUrl(om.baseUrl, d.openmeteo.baseUrl);
+  om.apiKey = String(om.apiKey || "").trim();
+  om.models = /^[\w,.-]*$/.test(String(om.models || "")) ? String(om.models || "") : "";
+  om.maxPointsPerRequest = num(om.maxPointsPerRequest, d.openmeteo.maxPointsPerRequest, 1, 1000);
+  om.timeoutMs = Number(om.timeoutMs) > 0 ? num(om.timeoutMs, 0, 1000, 120000) : 0;
+
+  // weitere Stationsquellen (GeoJSON); ungültige bekommen error und werden nicht abgerufen
+  const srcs = {};
+  for (const [name, s] of Object.entries(isPlainObject(c.stationSources) ? c.stationSources : {})) {
+    if (!isPlainObject(s) || !/^[\w.-]{1,40}$/.test(name) || name === "geosphere") continue;
+    const x = structuredClone(s);
+    x.type = String(x.type || "geojson").trim().toLowerCase();
+    x.label = String(x.label || name).trim();
+    x.attribution = String(x.attribution || `Messwerte: ${name}`).trim();
+    x.url = /^https?:\/\/\S+$/i.test(String(x.url || "").trim()) ? String(x.url).trim() : "";
+    x.sourceCrs = /^(auto|EPSG:\d{4,5})$/i.test(String(x.sourceCrs || "")) ? String(x.sourceCrs) : "auto";
+    x.fields = isPlainObject(x.fields) ? Object.fromEntries(Object.entries(x.fields).map(([k, v]) => [k, String(v ?? "").trim()])) : {};
+    x.stepMinutes = num(x.stepMinutes, 15, 1, 1440);
+    x.series = isPlainObject(x.series) && String(x.series.precip || "").trim()
+      ? { precip: String(x.series.precip).trim(), time: String(x.series.time || "date"), value: String(x.series.value || "value"), compressed: x.series.compressed === true }
+      : null;
+    x.extra = (Array.isArray(x.extra) ? x.extra : [])
+      .filter((e) => isPlainObject(e) && String(e.path || "").trim())
+      .map((e) => ({ label: String(e.label || e.path).trim(), path: String(e.path).trim(), unit: String(e.unit || "").trim() }));
+    x.timeoutMs = Number(x.timeoutMs) > 0 ? num(x.timeoutMs, 0, 1000, 120000) : 0;
+    x.error = !STATION_SOURCE_TYPES.includes(x.type) ? `unbekannter Typ „${x.type}“ (möglich: ${STATION_SOURCE_TYPES.join(", ")})`
+      : !x.url ? "keine gültige Adresse (url)" : null;
+    srcs[name] = x;
+  }
+  c.stationSources = srcs;
+  const want = (Array.isArray(p.stations) ? p.stations : [p.stations]).map((x) => String(x ?? "").trim()).filter(Boolean);
+  c.providers.stations = [...new Set(want.filter((n) => n === "geosphere" || srcs[n]))];
+  c.providerErrors = want.filter((n) => n !== "geosphere" && !srcs[n]).map((n) => `Stationsquelle „${n}“ ist nicht definiert`);
+
+  // Quellenangabe aus den aktiven Anbietern (eigener Wert in weather.json hat Vorrang)
+  if (!(isPlainObject(raw) && typeof raw.attribution === "string" && raw.attribution.trim())) {
+    const names = [c.warnings.enabled ? c.providers.warnings : null, ...GRID_ROLES.filter((k) => c.datasets[k].enabled).map((k) => c.providers[k]),
+      ...(c.stations.enabled ? c.providers.stations : [])].filter((n) => n && n !== "none");
+    const attr = [...new Set(names.map((n) => (n === "geosphere" ? c.geosphere.attribution : n === "openmeteo" ? om.attribution : srcs[n]?.attribution)).filter(Boolean))];
+    c.attribution = attr.join("; ") || d.attribution;
+  }
+}
+
 /** Prüft und begrenzt die Werte, damit Tippfehler den Server nicht lahmlegen. */
 export function normalizeWeatherConfig(raw, defaults) {
   const d = stripComments(defaults);
@@ -147,6 +211,8 @@ export function normalizeWeatherConfig(raw, defaults) {
     if (v !== "" && !/^[\w.\-]{1,40}$/.test(String(v))) c.stations.params[k] = d.stations.params[k] ?? "";
   }
 
+  normalizeProviders(c, d, raw); // Wetter: Anbieter je Aufgabe (providers/), Open-Meteo, weitere Stationsquellen
+
   c.waters.enabled = c.waters.enabled !== false;
   c.waters.minCatchmentKm2 = num(c.waters.minCatchmentKm2, d.waters.minCatchmentKm2, 0, 100000);
   c.waters.maxCatchmentKm2 = num(c.waters.maxCatchmentKm2, d.waters.maxCatchmentKm2, 1, 1000000);
@@ -163,6 +229,7 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.ai.enabled = c.ai.enabled !== false;
   c.ai.includeInSituation = c.ai.includeInSituation !== false;
   c.ai.includeInSimulation = c.ai.includeInSimulation === true;
+  c.ai.floodHint = String(c.ai.floodHint ?? d.ai.floodHint).trim().slice(0, 300); // Wetter: Hinweis auf Hochwasserprognosen (Text für die KI)
   // Wetter: Hinweis/Ton im Stab
   c.notify.enabled = c.notify.enabled !== false;
   c.notify.sound = c.notify.sound !== false;

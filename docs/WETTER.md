@@ -24,6 +24,39 @@ Raster: 2 km über den Bereich `area.bbox` (Standard: Bezirk Feldkirchen mit Ran
 Sind die Einzugsgebiete in PostGIS geladen, wird zusätzlich der **Gebietsniederschlag je Gewässer**
 berechnet (Mittel der Rasterpunkte im Einzugsgebiet an der Mündung, z. B. Tiebel).
 
+## Anbieter (umschaltbar)
+
+Jede Aufgabe hat einen eigenen Anbieter. Umschalten geht im Admin-Panel unter *Wetter-Einstellungen → Anbieter* oder in
+`weather.json` unter `providers`. Die Änderung wirkt beim nächsten Abruf, ohne Neustart. Alte Werte eines umgeschalteten
+Anbieters werden verworfen.
+
+| Aufgabe | Schlüssel | Möglich | Standard |
+|---|---|---|---|
+| Warnungen je Gemeinde | `providers.warnings` | `geosphere`, `none` | `geosphere` |
+| letzte Stunden im Raster | `providers.measured` | `geosphere` (INCA, gemessen), `openmeteo` (Modellwert, **nicht gemessen**), `none` | `geosphere` |
+| nächste 3 h | `providers.nowcast` | `geosphere`, `openmeteo` (15 min), `none` | `geosphere` |
+| Prognose 48 h | `providers.forecast` | `geosphere` (NWP), `openmeteo`, `none` | `geosphere` |
+| Messstationen | `providers.stations` (Liste) | `geosphere` (TAWES) und jede Quelle aus `stationSources` | `geosphere`, `ktn-niederschlag` |
+
+- **Open-Meteo** (`openmeteo.*`): weltweit, ohne Schlüssel.
+  - Kostenlos nur für nicht-kommerzielle Nutzung; das Kontingent zählt je Rasterpunkt.
+  - Für kommerzielle Nutzung `apiKey` und `baseUrl` des Kundenservers eintragen.
+  - Keine Schneefallgrenze und keine Niederschlagsart.
+  - Schneefall wird in Wasserwert umgerechnet (cm × 10/7).
+  - Ausgehend HTTPS zu `api.open-meteo.com` nötig.
+- **Stationsquellen** (`stationSources.<name>`, Typ `geojson`): Feldnamen werden als Pfade zugeordnet.
+  - Standard `ktn-niederschlag`: Niederschlagsstationen des Hydrographischen Dienstes Kärnten
+    (`https://info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_niederschlag.json`, CC BY 4.0).
+  - Werte: Niederschlag 15 min, 1 h und 24 h aus dem Verlauf, 3 Tage, Lufttemperatur.
+  - Der Verlauf ist komprimiert (nur Änderungen) und wird vor dem Summieren als Treppe auf 15 min aufgefüllt (`series.compressed`).
+- **Neues Land oder neuer Dienst:** Eine weitere Stationsquelle braucht nur Konfiguration. Ein neuer Rasteranbieter oder
+  Warndienst (z. B. DWD) ist eine neue Datei in `server/services/weather/providers/` mit denselben Funktionen
+  (`fetchDataset` bzw. `warnings.lastModified/forPoint`) und ein Eintrag in `providers/index.js`. Karte, Einsatzstellen,
+  Hinweise und KI bleiben unverändert.
+- Die Quellenangabe (`attribution`) wird aus den aktiven Anbietern zusammengesetzt. Die KI erhält zusätzlich die Zeile
+  „Anbieter: …“. Bei Open-Meteo als „gemessen“ steht ausdrücklich „Modellwert, NICHT gemessen“.
+- `ai.floodHint`: Hinweis, wer Hochwasserprognosen herausgibt (Text für die KI).
+
 ## Lagekarte
 
 Im ESAS-Bedienfeld, Abschnitt **Wetter**:

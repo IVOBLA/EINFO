@@ -83,6 +83,13 @@ export function collectWarnings(byGemeinde = {}, now = new Date()) {
   return [...map.values()].sort((a, b) => b.level - a.level || String(a.start).localeCompare(String(b.start)));
 }
 
+/** Wetter: lesbarer Name eines Anbieters bzw. einer Stationsquelle. */
+function providerLabel(cfg, n) {
+  if (n === "geosphere") return cfg.geosphere?.label || "GeoSphere Austria";
+  if (n === "openmeteo") return cfg.openmeteo?.label || "Open-Meteo";
+  return cfg.stationSources?.[n]?.label || n;
+}
+
 export function buildSummary(state, cfg, now = new Date()) {
   const values = mergedValues(state, now);
   const ncFallback = nowcastFallback(state, now); // „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
@@ -154,6 +161,9 @@ export function buildSummary(state, cfg, now = new Date()) {
       referenceTime: s.referenceTime || null,
       until: s.until || null,
       error: s.error || null,
+      // Wetter: Anbieter je Aufgabe (providers/); modelOnly = „gemessen“ ist Modellwert (z. B. Open-Meteo)
+      provider: k === "stations" ? (cfg.providers?.stations || []).map((n) => providerLabel(cfg, n)).join(", ") : (cfg.providers?.[k] ? providerLabel(cfg, cfg.providers[k]) : null),
+      ...(s.modelOnly ? { modelOnly: true } : {}),
     };
   }
 
@@ -194,7 +204,9 @@ export function buildSummary(state, cfg, now = new Date()) {
     // Wetter: Messstationen (TAWES), echte Messwerte
     stations: cfg.stations?.enabled === false ? [] : (state.stations?.items || []).map((x) => ({
       name: x.name, altitude: x.altitude, time: x.time, values: x.values, precip1h: x.precip1h, precipHistory: x.precipHistory,
+      source: x.source || null, extra: x.extra || [], // Wetter: Quelle (TAWES, Land Kärnten …) und Zusatzwerte
     })),
+    floodHint: cfg.ai?.floodHint || "",
     stationsHistoryHours: cfg.stations?.historyHours ?? null,
     hints,
   };
@@ -210,6 +222,9 @@ export function summaryText(s) {
   const src = s.sources;
   lines.push(`WETTERLAGE (${s.attribution}; erstellt ${fmtTime(s.generatedAt)})`);
   lines.push(`Stand: Warnungen ${fmtTime(src.warnings.updatedAt)}, gemessen ${fmtTime(src.measured.until || src.measured.updatedAt)}, Nowcast ${fmtTime(src.nowcast.referenceTime)}, Prognose ${fmtTime(src.forecast.referenceTime)}`);
+  // Wetter: Anbieter je Aufgabe, damit die KI Herkunft und Art der Werte kennt
+  const prov = ["warnings", "measured", "nowcast", "forecast", "stations"].filter((k) => src[k]?.provider).map((k) => `${{ warnings: "Warnungen", measured: "gemessen", nowcast: "Nowcast", forecast: "Prognose", stations: "Stationen" }[k]} ${src[k].provider}`);
+  if (prov.length) lines.push(`Anbieter: ${prov.join(", ")}`);
   const stale = Object.entries(src).filter(([, x]) => x.ageMinutes === null || x.ageMinutes > 180).map(([k]) => k);
   if (stale.length) lines.push(`ACHTUNG: veraltete oder fehlende Daten: ${stale.join(", ")} – Werte nur eingeschränkt aktuell.`);
   const failed = Object.entries(src).filter(([, x]) => x.error).map(([k, x]) => `${k} (${x.error})`);
@@ -238,7 +253,7 @@ export function summaryText(s) {
   const a = s.area;
   const pair = (k, unit) => (a[k] ? `Mittel ${v(a[k].mean, unit)}, max ${v(a[k].max, unit)}${a[k].maxNear ? ` (bei ${a[k].maxNear})` : ""}` : "–");
   lines.push(`Gebiet ${s.areaName || "(Bezirk)"} (Raster über das Gebiet samt Rand):`);
-  lines.push(`- Niederschlag letzte 24 h (gemessen): ${pair("precip24h", "mm")}`);
+  lines.push(`- Niederschlag letzte 24 h (${src.measured?.modelOnly ? "Modellwert, NICHT gemessen" : "gemessen"}): ${pair("precip24h", "mm")}`);
   lines.push(`- Niederschlag nächste 3 h (${s.nowcastFallback ? "ERSATZ aus Prognose NWP – Nowcast derzeit nicht verfügbar, gröber" : "Nowcast"}): ${pair("precip3h", "mm")}`);
   lines.push(`- Niederschlag nächste 48 h (Prognose): ${pair("precip48h", "mm")}`);
   lines.push(`- Schneefall nächste 48 h (Wasserwert): ${pair("snow48h", "mm")}; Schneefallgrenze min.: ${a.snowLimitMin48h ? v(a.snowLimitMin48h.mean, "m") : "–"}`);
@@ -247,7 +262,7 @@ export function summaryText(s) {
 
   const stStale = !src.stations || src.stations.ageMinutes === null || src.stations.ageMinutes > 60;
   if (s.stations?.length && !stStale) {
-    lines.push(`Messstationen (TAWES, gemessen; Temperatur; Wind / Spitze; Niederschlag 1 h / ${s.stationsHistoryHours || "?"} h; Schneehöhe):`);
+    lines.push(`Messstationen (gemessen, Quelle ${src.stations?.provider || "?"}; Temperatur; Wind / Spitze; Niederschlag 1 h / ${s.stationsHistoryHours || "?"} h; Schneehöhe; weitere):`);
     for (const st of s.stations) {
       const x = st.values || {};
       const age = ageMinutes(st.time, s.generatedAt);
@@ -256,11 +271,12 @@ export function summaryText(s) {
         continue;
       }
       lines.push(`- ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, ${fmtTime(st.time)}: ${v(x.temp, "°C")}; ${v(x.wind, "km/h")} / ${v(x.gust, "km/h")}; ` +
-        `${v(st.precip1h, "mm")} / ${v(st.precipHistory, "mm")}; ${v(x.snowDepth, "cm")}`);
+        `${v(st.precip1h, "mm")} / ${v(st.precipHistory, "mm")}; ${v(x.snowDepth, "cm")}` +
+        (st.extra?.length ? `; ${st.extra.map((e) => `${e.label} ${v(e.value, e.unit)}`).join(", ")}` : ""));
     }
   } else if (s.stations?.length) {
     // alter Stand (Abruf fehlgeschlagen o. Ä.): keine Werte als aktuelle Messung ausgeben
-    lines.push(`Messstationen (TAWES): keine aktuellen Messwerte (letzter Abruf ${fmtTime(src.stations?.updatedAt)}).`);
+    lines.push(`Messstationen: keine aktuellen Messwerte (letzter Abruf ${fmtTime(src.stations?.updatedAt)}).`);
   }
   if (s.blocks.length) {
     lines.push("Prognose-Verlauf (Gebietsmittel / Maximum Niederschlag, Böen max):");
@@ -278,6 +294,6 @@ export function summaryText(s) {
     lines.push("Hinweise:");
     for (const h of s.hints) lines.push(`- ${h}`);
   }
-  lines.push("Hinweis: Gebietsniederschlag ist KEINE Pegel- oder Abflussprognose. Offizielle Hochwasserprognosen kommen vom Hydrographischen Dienst Kärnten.");
+  lines.push(`Hinweis: Gebietsniederschlag ist KEINE Pegel- oder Abflussprognose.${s.floodHint ? ` ${s.floodHint}` : ""}`);
   return lines.join("\n");
 }
