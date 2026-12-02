@@ -3,7 +3,7 @@
  * Ergebnis wird als server/data/weather/weather_ai.json abgelegt und vom Chatbot gelesen.
  */
 import { incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
-import { statsOver, nearestIndex, round } from "./weatherGrid.js";
+import { statsOver, nearestIndex, round, nextHoursFromShort } from "./weatherGrid.js";
 
 export const VALUE_META = {
   precip1h: { label: "Niederschlag letzte Stunde (gemessen)", unit: "mm", source: "measured" },
@@ -35,13 +35,30 @@ export function ageMinutes(iso, now = new Date()) {
 }
 
 /** Werte aller Quellen je Rasterpunkt zusammenführen. */
-export function mergedValues(state) {
+/** Nowcast gilt als veraltet, wenn der letzte erfolgreiche Abruf bzw. sein Modelllauf älter als diese Grenzen ist. */
+const NOWCAST_MAX_AGE_MIN = 60;
+const NOWCAST_MAX_RUN_AGE_MIN = 90;
+
+/**
+ * Wetter: Nowcast fällt aus (Abruf alt oder Modelllauf alt) und die Prognose hat einen Kurzverlauf ->
+ * „nächste 3 h“ (Niederschlag, Böen) kommt ersatzweise aus der Prognose (NWP). Rückgabe: true/false.
+ */
+export function nowcastFallback(state, now = new Date()) {
+  const nc = state.nowcast || {};
+  const age = (iso) => (iso ? (new Date(now) - new Date(iso)) / 60e3 : Infinity);
+  const stale = nc.outage === true || !nc.values?.length || age(nc.updatedAt) > NOWCAST_MAX_AGE_MIN || age(nc.referenceTime) > NOWCAST_MAX_RUN_AGE_MIN;
+  return stale && !!state.forecast?.short?.timestamps?.length;
+}
+
+export function mergedValues(state, now = new Date()) {
   const n = state.grid?.points?.length || 0;
   const out = new Array(n);
+  const fb = nowcastFallback(state, now) ? nextHoursFromShort(state.forecast.short, now, 3) : null;
   for (let i = 0; i < n; i++) {
     out[i] = Object.assign({},
       state.measured?.values?.[i] || {},
-      state.nowcast?.values?.[i] || {},
+      // veralteter Nowcast: Werte nicht als „nächste 3 h“ ausgeben, sondern Ersatz aus der Prognose
+      fb ? { precip3h: fb[i]?.precip3h ?? null, gust3h: fb[i]?.gust3h ?? null, precipType: null } : (state.nowcast?.values?.[i] || {}),
       state.forecast?.values?.[i] || {});
   }
   return out;
@@ -62,7 +79,8 @@ export function collectWarnings(byGemeinde = {}, now = new Date()) {
 }
 
 export function buildSummary(state, cfg, now = new Date()) {
-  const values = mergedValues(state);
+  const values = mergedValues(state, now);
+  const ncFallback = nowcastFallback(state, now); // „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
   const all = values.map((_, i) => i);
   const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat));
   const placeOf = (idx) => {
@@ -134,6 +152,8 @@ export function buildSummary(state, cfg, now = new Date()) {
     };
   }
 
+  if (ncFallback && sources.nowcast) sources.nowcast.fallback = "Prognose (NWP)";
+
   // Wetter an den Einsatzstellen (aktive Einsätze mit Koordinaten)
   const incidents = incidentWeather(state.incidents || [], { grid: state.grid, values, places, now });
   const t0 = cfg.thresholds;
@@ -155,6 +175,7 @@ export function buildSummary(state, cfg, now = new Date()) {
     areaName: cfg.area.name || "", // Wetter: Gebietsbezeichnung aus dem Admin-Panel
     bbox: cfg.area.bbox,
     sources,
+    nowcastFallback: ncFallback, // true = „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
     warnings: warnings.map((w) => ({
       typeName: w.typeName, levelName: w.levelName, level: w.level, active: w.active,
       start: w.start, end: w.end, gemeinden: w.gemeinden, text: w.text, impacts: w.impacts, recommendations: w.recommendations,
@@ -213,7 +234,7 @@ export function summaryText(s) {
   const pair = (k, unit) => (a[k] ? `Mittel ${v(a[k].mean, unit)}, max ${v(a[k].max, unit)}${a[k].maxNear ? ` (bei ${a[k].maxNear})` : ""}` : "–");
   lines.push(`Gebiet ${s.areaName || "(Bezirk)"} (Raster über das Gebiet samt Rand):`);
   lines.push(`- Niederschlag letzte 24 h (gemessen): ${pair("precip24h", "mm")}`);
-  lines.push(`- Niederschlag nächste 3 h (Nowcast): ${pair("precip3h", "mm")}`);
+  lines.push(`- Niederschlag nächste 3 h (${s.nowcastFallback ? "ERSATZ aus Prognose NWP – Nowcast derzeit nicht verfügbar, gröber" : "Nowcast"}): ${pair("precip3h", "mm")}`);
   lines.push(`- Niederschlag nächste 48 h (Prognose): ${pair("precip48h", "mm")}`);
   lines.push(`- Schneefall nächste 48 h (Wasserwert): ${pair("snow48h", "mm")}; Schneefallgrenze min.: ${a.snowLimitMin48h ? v(a.snowLimitMin48h.mean, "m") : "–"}`);
   lines.push(`- Temperatur aktuell: ${pair("temp", "°C")}; nächste 48 h: ${a.tempMin48h ? v(a.tempMin48h.mean, "°C") : "–"} bis ${a.tempMax48h ? v(a.tempMax48h.mean, "°C") : "–"}`);

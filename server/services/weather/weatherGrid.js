@@ -118,6 +118,40 @@ export function evalForecast(ts, ds, now = new Date()) {
 }
 
 /**
+ * Wetter: kurzer Prognoseverlauf (Niederschlag, Böen) je Punkt für die ersten `hours` Stunden ab `now`.
+ * Dient als Ersatz für den Nowcast, wenn dieser ausfällt – „nächste 3 h“ wird dann zur Anzeigezeit daraus
+ * berechnet (die Prognose selbst wird nur alle paar Stunden abgerufen).
+ * Rückgabe: { timestamps: [ISO], precip: [[mm je Schritt] je Punkt], gust: [[km/h] je Punkt] }
+ */
+export function shortSeries(ts, ds, now = new Date(), hours = 12) {
+  const p = ds.params;
+  const from = new Date(new Date(now).getTime() - 3600e3); // eine Stunde Puffer zurück
+  const idx = stepsBetween(ts.timestamps, from, new Date(new Date(now).getTime() + hours * 3600e3));
+  return {
+    timestamps: idx.map((i) => ts.timestamps[i]),
+    precip: ts.series.map((s) => (s ? sel(pick(s, p.precip), idx).map((v) => round(v, 2)) : null)),
+    gust: ts.series.map((s) => (s ? sel(pick(s, p.gust), idx).map((v) => round(kmh(v), 0)) : null)),
+  };
+}
+
+/** Niederschlag und Böen der nächsten `hours` Stunden je Punkt aus shortSeries (Zeitschritte nach `now`). */
+export function nextHoursFromShort(short, now = new Date(), hours = 3) {
+  if (!short?.timestamps?.length) return null;
+  const t0 = new Date(now).getTime();
+  // Prognose-Zeitstempel = Ende des Stundenintervalls -> Schritte mit Ende in (now, now + hours]
+  const idx = short.timestamps.map((t, i) => [Date.parse(t), i])
+    .filter(([t]) => t > t0 && t <= t0 + hours * 3600e3).map(([, i]) => i);
+  if (!idx.length) return null;
+  return short.precip.map((row, k) => {
+    if (!row) return null;
+    return {
+      precip3h: round(sum(idx.map((i) => row[i] ?? null))),
+      gust3h: round(max(idx.map((i) => short.gust[k]?.[i] ?? null)), 0),
+    };
+  });
+}
+
+/**
  * Gebietsmittel/-maximum je Zeitblock (z. B. 6 h) – für die KI ("wann kommt der Regen?").
  * Rückgabe: [{ from, to, precipMean, precipMax, gustMax }]
  */

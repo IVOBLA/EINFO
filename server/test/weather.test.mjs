@@ -135,6 +135,34 @@ test("Zeitreihen: Fehlermeldung nennt Zeitlimit und Paketgröße", async (t) => 
 
 const T = (h) => new Date(Date.UTC(2026, 11, 2, h)).toISOString();
 
+test("Ersatz für den Nowcast: Kurzverlauf der Prognose, nächste 3 h zur Anzeigezeit", async () => {
+  const { shortSeries, nextHoursFromShort } = await import("../services/weather/weatherGrid.js");
+  const { nowcastFallback, mergedValues } = await import("../services/weather/weatherSummary.js");
+  const now = new Date("2026-12-02T12:00:00Z");
+  const ts = {
+    timestamps: ["2026-12-02T10:00+00:00", "2026-12-02T11:00+00:00", "2026-12-02T12:00+00:00", "2026-12-02T13:00+00:00",
+      "2026-12-02T14:00+00:00", "2026-12-02T15:00+00:00", "2026-12-02T16:00+00:00"],
+    series: [{ tp: [9, 1, 2, 3, 4, 5, 6], "10fg": [1, 1, 1, 10, 20, 5, 30] }],
+  };
+  const ds = { params: { precip: "tp", gust: "10fg" } };
+  const short = shortSeries(ts, ds, now, 12);
+  assert.equal(short.timestamps[0], "2026-12-02T11:00+00:00");    // 1 h Puffer zurück
+  const next = nextHoursFromShort(short, now, 3);
+  assert.deepEqual(next[0], { precip3h: 12, gust3h: 72 });         // 13–15 Uhr: 3+4+5 mm, max 20 m/s
+  // eine Stunde später verschiebt sich das Fenster (Prognose nur alle 3 h abgerufen)
+  assert.deepEqual(nextHoursFromShort(short, new Date("2026-12-02T13:00:00Z"), 3)[0], { precip3h: 15, gust3h: 108 });
+  const state = {
+    grid: { points: [{ lat: 46.7, lon: 14 }] },
+    nowcast: { updatedAt: "2026-12-02T07:56:00Z", referenceTime: "2026-12-02T07:30+00:00", values: [{ precip3h: 99, gust3h: 99 }] },
+    forecast: { short, values: [{ precip48h: 20 }] },
+  };
+  assert.equal(nowcastFallback(state, now), true);
+  assert.deepEqual(mergedValues(state, now)[0], { precip3h: 12, gust3h: 72, precipType: null, precip48h: 20 });
+  const fresh = { ...state, nowcast: { updatedAt: "2026-12-02T11:50:00Z", referenceTime: "2026-12-02T11:30+00:00", values: [{ precip3h: 1, gust3h: 2 }] } };
+  assert.equal(nowcastFallback(fresh, now), false);
+  assert.equal(mergedValues(fresh, now)[0].precip3h, 1);
+});
+
 test("Auswertung gemessen/Nowcast/Prognose", () => {
   const measured = evalMeasured(
     { timestamps: [T(0), T(1), T(2)], series: [{ RR: [1, 2, null], T2M: [3, 4, 5], UU: [3, 3, 3], VV: [4, 4, 4] }] },
@@ -211,7 +239,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const calls = [];
   const realFetch = globalThis.fetch;
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-  const fail = { ost: false, data: false, meta: false };
+  const fail = { ost: false, data: false, meta: false, oldRun: false };
   globalThis.fetch = async (url, opts = {}) => {
     const u = new URL(url);
     calls.push(`${opts.method || "GET"} ${u.host}${u.pathname}`);
@@ -230,7 +258,8 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
     if (u.pathname.endsWith("/getGewitterAuto")) return json({ features: [] });
     if (u.pathname.endsWith("/metadata")) {
       const names = u.pathname.includes("inca") ? ["RR", "T2M", "UU", "VV"] : u.pathname.includes("nowcast") ? ["rr", "t2m", "fx", "pt"] : ["tp", "sf", "2t", "10fg", "snowlmt", "cape"];
-      return json({ parameters: names.map((name) => ({ name })), end_time: new Date().toISOString() });
+      const lastRun = fail.oldRun && u.pathname.includes("nowcast") ? { last_forecast_reftime: new Date(Date.now() - 5 * 3600e3).toISOString() } : {};
+      return json({ parameters: names.map((name) => ({ name })), end_time: new Date().toISOString(), ...lastRun });
     }
     const pts = u.searchParams.getAll("lat_lon");
     const names = u.searchParams.getAll("parameters");
@@ -300,6 +329,30 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   fail.data = true;
   const stD = await svc.refreshWeatherNow();
   assert.match(stD.sources.nowcast.error, /HTTP 500|Zeitüberschreitung/);
+  // Nowcast-Ausfall beim Anbieter (alter Modelllauf): keine Datenabfrage, klare Meldung, Ersatz aus der Prognose
+  fail.data = false;
+  fail.meta = false;
+  svc.clearWeatherMetaCache();
+  await svc.refreshWeatherNow();                     // Prognose mit Kurzverlauf laden
+  svc.clearWeatherMetaCache();                       // Nowcast-Metadaten neu holen (jetzt mit altem Lauf)
+  fail.oldRun = true;
+  const beforeRun = calls.length;
+  const stO = await svc.refreshWeatherNow();
+  assert.match(stO.sources.nowcast.error, /keinen neuen Modelllauf \(Ausfall beim Anbieter\) – nächste 3 h aus der Prognose/);
+  assert.ok(!calls.slice(beforeRun).some((c) => c.includes("nowcast") && !c.endsWith("/metadata")), "keine Nowcast-Datenabfrage");
+  const gO = svc.getWeatherGrid();
+  assert.match(gO.meta.precip3h.label, /Ersatz: Prognose/);
+  assert.match(gO.meta.precip3h.fallback, /Nowcast ausgefallen/);
+  assert.equal(gO.values.precip3h[0], 6);           // Prognose-Schritte in den nächsten 3 h: 1 + 2 + 3
+  const aiO = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
+  assert.equal(aiO.nowcastFallback, true);
+  assert.match(aiO.text, /Niederschlag nächste 3 h \(ERSATZ aus Prognose NWP/);
+  fail.oldRun = false;
+  svc.clearWeatherMetaCache();
+  const stBack = await svc.refreshWeatherNow();     // Nowcast wieder da -> kein Ersatz mehr
+  assert.equal(stBack.sources.nowcast.error, null);
+  assert.equal(svc.getWeatherGrid().meta.precip3h.fallback, undefined);
+
   // gemessen: bei fehlenden Metadaten endet das Fenster „jetzt“ (kein abgelaufenes end_time weiterverwenden)
   fail.data = false;
   svc.clearWeatherMetaCache();

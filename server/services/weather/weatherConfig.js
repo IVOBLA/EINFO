@@ -127,6 +127,8 @@ export function normalizeWeatherConfig(raw, defaults) {
     // Wetter: je Datensatz eigenes Zeitlimit/Paketgröße; 0 oder fehlend = allgemeiner Wert
     ds.timeoutMs = Number(ds.timeoutMs) > 0 ? num(ds.timeoutMs, 0, 1000, 120000) : 0;
     ds.maxPointsPerRequest = Number(ds.maxPointsPerRequest) > 0 ? num(ds.maxPointsPerRequest, 0, 1, 1000) : 0;
+    // Wetter: Modelllauf älter als maxRunAgeMinutes -> Ausfall beim Anbieter melden statt abzufragen (0 = keine Prüfung)
+    ds.maxRunAgeMinutes = Number(ds.maxRunAgeMinutes) > 0 ? num(ds.maxRunAgeMinutes, 0, 15, 10080) : 0;
     c.datasets[key] = ds;
   }
 

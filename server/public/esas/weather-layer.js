@@ -193,6 +193,8 @@
     html += "</div>";
     var stand = meta.error ? '<span style="color:#ffb4b4">' + esc(meta.error) + "</span>"
       : "Stand " + esc(hhmm(meta.referenceTime || meta.updatedAt)) + " (" + esc(ageText(meta.updatedAt)) + ")";
+    // Wetter: Nowcast ausgefallen -> Werte stammen ersatzweise aus der Prognose
+    if (meta.fallback) stand += '<br><span style="color:#ffe0a3">' + esc(meta.fallback) + "</span>";
     wx.ui.legend.innerHTML = html + '<div style="font-size:10px;opacity:.85">' + esc(meta.unit || "") + " · " + stand + "</div>";
   }
 

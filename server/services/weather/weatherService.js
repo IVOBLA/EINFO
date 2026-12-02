@@ -10,9 +10,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { initWeatherConfig, getWeatherConfig, weatherConfigFile, weatherConfigError } from "./weatherConfig.js";
 import * as gs from "./geosphereClient.js";
-import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex } from "./weatherGrid.js";
+import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex, shortSeries } from "./weatherGrid.js";
 import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
-import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes } from "./weatherSummary.js";
+import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes, nowcastFallback } from "./weatherSummary.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
 import { readActiveIncidents, incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
 
@@ -214,8 +214,10 @@ export function clearWeatherMetaCache() { metaCache.clear(); }
 async function datasetMetadataCached(cfg, ds, key) {
   const id = JSON.stringify([cfg.datasets.baseUrl, ds.type, ds.mode, ds.resource]);
   const hit = metaCache.get(id);
-  // gemessen: Ende der Daten aus den Metadaten -> höchstens 30 min alt verwenden
-  const ttl = key === "measured" ? Math.min(META_TTL_MS, 30 * 60e3) : META_TTL_MS;
+  // gemessen: Ende der Daten aus den Metadaten -> höchstens 30 min alt verwenden;
+  // Nowcast: letzter Modelllauf wird geprüft -> so oft wie abgerufen wird (erkennt Ausfall und Wiederkehr)
+  const ttl = key === "measured" ? Math.min(META_TTL_MS, 30 * 60e3)
+    : key === "nowcast" ? Math.min(META_TTL_MS, (ds.refreshMinutes || 15) * 60e3) : META_TTL_MS;
   if (hit && Date.now() - hit.at < ttl) return { meta: hit.meta, note: null };
   try {
     const meta = await gs.datasetMetadata(cfg, ds);
@@ -244,6 +246,15 @@ async function refreshDataset(cfg, key) {
       const missing = Object.values(ds.params).filter((n) => n && !available.includes(n));
       if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${ds.resource} nicht (weather.json prüfen; vorhanden: ${available.join(", ")})`);
     }
+    // Wetter: liefert GeoSphere keinen neuen Modelllauf (Ausfall beim Anbieter), hängen die Datenabfragen –
+    // dann nicht 14 Pakete in die Zeitüberschreitung laufen lassen, sondern klar melden (Ersatz: Prognose)
+    const lastRun = meta?.last_forecast_reftime ? new Date(meta.last_forecast_reftime) : null;
+    if (ds.maxRunAgeMinutes > 0 && lastRun && Number.isFinite(lastRun.getTime())
+      && Date.now() - lastRun.getTime() > ds.maxRunAgeMinutes * 60e3) {
+      const t = lastRun.toLocaleString("de-AT", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      src.outage = true; // Ersatz (Prognose) sofort verwenden, nicht erst nach Ablauf der Altersgrenze
+      throw new Error(`GeoSphere liefert seit ${t} keinen neuen Modelllauf (Ausfall beim Anbieter)${key === "nowcast" ? " – nächste 3 h aus der Prognose" : ""}`);
+    }
     const points = state.grid.points;
     const now = new Date();
     let ts, values, until = null, blocks;
@@ -261,11 +272,12 @@ async function refreshDataset(cfg, key) {
       ts = await gs.timeseries(cfg, ds, points);
       values = evalForecast(ts, ds, now);
       blocks = areaBlocks(ts, ds, { now, hours: ds.hours });
+      src.short = shortSeries(ts, ds, now, 12); // Wetter: Ersatz für den Nowcast (nächste 3 h zur Anzeigezeit)
     }
     // Wetter: Pakete mussten wegen Zeitüberschreitung geteilt werden -> Hinweis für Status/Log
     if (ts.splits) console.warn(`[weather] ${ds.resource}: ${ts.splits}× Zeitüberschreitung, Paket geteilt (maxPointsPerRequest/timeoutMs prüfen)`);
     Object.assign(src, {
-      updatedAt: nowIso(), error: null, values, until, splits: ts.splits || 0,
+      updatedAt: nowIso(), error: null, outage: false, values, until, splits: ts.splits || 0,
       referenceTime: ts.referenceTime || null,
       firstStep: ts.timestamps[0] || null, lastStep: ts.timestamps.at(-1) || null,
       blocks: blocks || src.blocks,
@@ -451,9 +463,14 @@ export function getWeatherGrid() {
   const out = {};
   for (const key of Object.keys(VALUE_META)) out[key] = values.map((v) => v[key] ?? null);
   const meta = {};
+  const fb = nowcastFallback(state); // Wetter: Nowcast ausgefallen -> „nächste 3 h“ aus der Prognose
   for (const [key, m] of Object.entries(VALUE_META)) {
-    const s = state[m.source];
-    meta[key] = { ...m, updatedAt: s.updatedAt || null, referenceTime: s.referenceTime || null, error: s.error || null };
+    const fromFc = fb && m.source === "nowcast";
+    const s = state[fromFc ? "forecast" : m.source];
+    meta[key] = {
+      ...m, updatedAt: s.updatedAt || null, referenceTime: s.referenceTime || null, error: s.error || null,
+      ...(fromFc ? { label: m.label.replace("(Nowcast)", "(Ersatz: Prognose)"), fallback: `Nowcast ausgefallen (${state.nowcast?.error || "veraltet"}) – Ersatz aus Prognose NWP, gröber` } : {}),
+    };
   }
   return {
     dLat: state.grid.dLat, dLon: state.grid.dLon, spacingKm: state.grid.spacingKm,
