@@ -56,7 +56,7 @@ async function loadCache() {
   try {
     const raw = JSON.parse(await fs.readFile(path.join(cacheDir, "weather_cache.json"), "utf8"));
     if (!raw || typeof raw !== "object") return;
-    for (const k of ["geoKey", "areaAt", "grid", "candidates", "places", "placesAt", "waters", "warnings", "measured", "nowcast", "forecast"]) {
+    for (const k of ["geoKey", "areaAt", "grid", "candidates", "places", "placesAt", "waters", "warnings", "measured", "nowcast", "forecast", "disabled"]) {
       if (raw[k] !== undefined) state[k] = raw[k];
     }
   } catch { /* noch kein Cache */ }
@@ -68,7 +68,9 @@ async function saveCache(cfg) {
     const { summary, ...rest } = state;
     await writeFileAtomic(path.join(cacheDir, "weather_cache.json"), JSON.stringify(rest));
     state.summary = buildSummary(state, cfg);
-    await writeFileAtomic(path.join(cacheDir, "weather_ai.json"), JSON.stringify({ ...state.summary, ai: cfg.ai }, null, 1));
+    // Globaler Schalter "enabled" gilt auch für die KI
+    const ai = { ...cfg.ai, enabled: cfg.enabled && cfg.ai.enabled };
+    await writeFileAtomic(path.join(cacheDir, "weather_ai.json"), JSON.stringify({ ...state.summary, disabled: !cfg.enabled, ai }, null, 1));
   } catch (err) {
     console.warn("[weather] Ablage fehlgeschlagen:", err.message);
   }
@@ -132,7 +134,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   const targets = resolve ? state.candidates : Object.values(state.places);
   const byGemeinde = {};
   const places = resolve ? {} : state.places;
-  let ok = 0, lastErr = null;
+  let ok = 0, failed = 0, lastErr = null;
   for (const p of targets) {
     try {
       const r = await gs.warningsForCoords(cfg, p.lat, p.lon);
@@ -144,15 +146,28 @@ async function refreshWarnings(cfg, { force = false } = {}) {
       places[r.gemeindeId] = place;
       byGemeinde[r.gemeindeId] = { ...place, warnings: r.warnings };
     } catch (err) {
+      failed++;
       lastErr = err;
     }
     await sleep(WARN_REQUEST_GAP_MS);
   }
   if (!ok) {
     w.error = `Warnungen nicht abrufbar: ${lastErr?.message || "unbekannt"}`;
-    return false;
+    return true; // Fehler ist eine Zustandsänderung (Status/KI-Datei aktualisieren)
   }
-  if (resolve) { state.places = places; state.placesAt = Date.now(); }
+  // Teilweise fehlgeschlagen: Gemeinden ohne neue Antwort behalten ihren letzten Stand
+  // (sonst verschwände eine aktive Warnung bis zum nächsten erfolgreichen Abruf)
+  if (failed) {
+    for (const [id, old] of Object.entries(w.byGemeinde || {})) {
+      if (!byGemeinde[id]) byGemeinde[id] = { ...old, stale: true };
+      if (!places[id] && state.places[id]) places[id] = state.places[id];
+    }
+  }
+  if (resolve) {
+    state.places = places;
+    // Unvollständige Zuordnung bald wiederholen, nicht erst in 24 h
+    state.placesAt = failed ? Date.now() - AREA_REFRESH_MS + RETRY_AFTER_ERROR_MS : Date.now();
+  }
 
   try {
     const storms = await gs.thunderstorms(cfg);
@@ -162,7 +177,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   w.byGemeinde = byGemeinde;
   w.updatedAt = nowIso();
   w.lastModified = lastModified;
-  w.error = lastErr ? `teilweise fehlgeschlagen: ${lastErr.message}` : null;
+  w.error = failed ? `${failed} Abfrage(n) fehlgeschlagen (${lastErr.message}) – dort letzter Stand` : null;
   return true;
 }
 
@@ -222,7 +237,7 @@ async function refreshDataset(cfg, key) {
   } catch (err) {
     src.error = `${ds.resource}: ${err.message}`;
     console.warn("[weather]", src.error);
-    return false;
+    return true; // Fehler ist eine Zustandsänderung (Status/KI-Datei aktualisieren)
   }
 }
 
@@ -237,9 +252,19 @@ export function isDue(src, minutes, now = Date.now()) {
   return now - msOf(src.updatedAt) >= minutes * 60e3;
 }
 
+/** Wetter abgeschaltet: gespeicherte Werte leeren, damit Karte und KI nichts Altes mehr zeigen. */
+async function applyDisabled(cfg) {
+  if (state.disabled) return;
+  state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} };
+  for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
+  state.disabled = true;
+  await saveCache(cfg);
+}
+
 async function runCycle({ force = false } = {}) {
   const cfg = getWeatherConfig();
-  if (!cfg.enabled) return;
+  if (!cfg.enabled) { await applyDisabled(cfg); return; }
+  state.disabled = false;
   let changed = false;
   if (!state.grid || geoKeyOf(cfg) !== state.geoKey || Date.now() - state.areaAt > AREA_REFRESH_MS) {
     await prepareArea(cfg);

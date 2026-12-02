@@ -158,6 +158,8 @@ export function summaryText(s) {
   lines.push(`Stand: Warnungen ${fmtTime(src.warnings.updatedAt)}, gemessen ${fmtTime(src.measured.until || src.measured.updatedAt)}, Nowcast ${fmtTime(src.nowcast.referenceTime)}, Prognose ${fmtTime(src.forecast.referenceTime)}`);
   const stale = Object.entries(src).filter(([, x]) => x.ageMinutes === null || x.ageMinutes > 180).map(([k]) => k);
   if (stale.length) lines.push(`ACHTUNG: veraltete oder fehlende Daten: ${stale.join(", ")} – Werte nur eingeschränkt aktuell.`);
+  const failed = Object.entries(src).filter(([, x]) => x.error).map(([k, x]) => `${k} (${x.error})`);
+  if (failed.length) lines.push(`ACHTUNG: letzter Abruf fehlgeschlagen: ${failed.join("; ")} – angezeigt wird der letzte erfolgreiche Stand.`);
 
   if (s.warnings.length) {
     lines.push("Wetterwarnungen:");

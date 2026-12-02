@@ -150,9 +150,14 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const calls = [];
   const realFetch = globalThis.fetch;
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  const fail = { ost: false, data: false };
   globalThis.fetch = async (url, opts = {}) => {
     const u = new URL(url);
     calls.push(`${opts.method || "GET"} ${u.host}${u.pathname}`);
+    if (fail.data && u.host === "data.test") return new Response("boom", { status: 500 });
+    if (fail.ost && u.pathname.endsWith("/getWarningsForCoords") && Number(u.searchParams.get("lon")) >= 14.05) {
+      throw new TypeError("fetch failed");
+    }
     if (u.pathname.endsWith("/getWarnstatus")) return new Response(null, { status: 200, headers: { "last-modified": "x" } });
     if (u.pathname.endsWith("/getWarningsForCoords")) {
       const lon = Number(u.searchParams.get("lon"));
@@ -179,7 +184,6 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const svc = await import("../services/weather/weatherService.js");
   await svc.startWeather({ dataDir: dir });
   const status = await svc.refreshWeatherNow();
-  svc.stopWeather();
 
   assert.equal(status.sources.measured.error, null);
   assert.equal(status.sources.forecast.error, null);
@@ -197,4 +201,33 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.ok(ai.text.includes("Sturm"));
   assert.equal(ai.ai.enabled, true);
   assert.ok(await fs.stat(path.join(dir, "weather", "weather_cache.json")));
+
+  // Teilausfall der Warn-API: Gemeinde ohne Antwort behält ihre Warnung
+  fail.ost = true;
+  const st2 = await svc.refreshWeatherNow();
+  const fc2 = svc.getWarningsGeoJSON();
+  assert.equal(fc2.features.length, 2);
+  assert.ok(fc2.features.every((f) => f.properties.maxLevel === 1));
+  assert.match(st2.sources.warnings.error, /fehlgeschlagen/);
+  fail.ost = false;
+
+  // Datensätze nicht erreichbar: Fehler landet in der KI-Datei, alte Werte bleiben
+  fail.data = true;
+  await svc.refreshWeatherNow();
+  const ai2 = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
+  assert.match(ai2.text, /letzter Abruf fehlgeschlagen/);
+  assert.match(ai2.sources.measured.error, /HTTP 500/);
+  assert.equal(svc.getWeatherGrid().values.precip24h[0], 6);
+  fail.data = false;
+
+  // Abschalten: Karte und KI bekommen nichts Altes mehr
+  await fs.writeFile(path.join(dir, "conf", "weather.json"), JSON.stringify({ enabled: false, area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5 } }));
+  const st3 = await svc.refreshWeatherNow();
+  svc.stopWeather();
+  assert.equal(st3.enabled, false);
+  assert.equal(svc.getWarningsGeoJSON().features.length, 0);
+  assert.equal(svc.getWeatherGrid().values.precip24h[0], null);
+  const ai3 = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
+  assert.equal(ai3.ai.enabled, false);
+  assert.equal(ai3.disabled, true);
 });
