@@ -185,7 +185,7 @@ export default function FilesPage() {
         const { io } = await import("socket.io-client");
         if (destroyed) return;
         socket = io({ path: "/socket.io", transports: ["websocket", "polling"], withCredentials: true });
-        socket.on("files:changed", (d) => { if ((d?.path || "") === dirRef.current) load(); });
+        socket.on("files:changed", (d) => { if (d?.refresh || (d?.path || "") === dirRef.current) load(); });
       } catch { /* ohne Socket */ }
     })();
     return () => { destroyed = true; socket?.disconnect(); };

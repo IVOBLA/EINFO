@@ -516,10 +516,15 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
       if (clean) meta[e.rel].access = clean; else delete meta[e.rel].access;
       await saveMeta();
-      emit("files:changed", { path: e.parent });
+      emit("files:changed", { path: e.parent, aclChanged: true });
       return { path: e.rel, access: clean, inherited: !clean && !!effectiveAccess(e.rel) };
     });
   }
 
-  return { list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, root: ROOT };
+  // Eventpfade unterliegen denselben Rechten wie die HTTP-Liste; unbekannter Cache = kein Versand.
+  const canNotify = (user, rel) => {
+    if (!user || !meta || typeof rel !== "string") return false;
+    try { return canSee(user, resolveDir(rel).rel); } catch { return false; }
+  };
+  return { list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, canNotify, root: ROOT };
 }

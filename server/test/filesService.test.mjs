@@ -282,3 +282,17 @@ test("Datei verschieben: Rechte, Metadaten, kein Überschreiben, Mail-Leserechte
   assert.equal((await svc.readMailAttachments(["Ziel/Log.txt"],S2,100))[0].content.toString(),"original");
  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
+
+test("Socket-Pfade nur für leseberechtigte Nutzer", async () => {
+  const { dataDir, svc } = setup();
+  try {
+    assert.equal(svc.canNotify(S2,""),false);
+    await svc.list("",S2);
+    await svc.mkdir("","Vertraulich",S2,["S2"]);
+    assert.equal(svc.canNotify(S2,"Vertraulich"),true);
+    assert.equal(svc.canNotify(S3,"Vertraulich"),false);
+    assert.equal(svc.canNotify(LTSTB,"Vertraulich"),true);
+    assert.equal(svc.canNotify(null,""),false);
+    assert.equal(svc.canNotify(S2,"../../x"),false);
+  } finally { fs.rmSync(dataDir,{recursive:true,force:true}); }
+});
