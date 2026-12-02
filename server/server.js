@@ -80,6 +80,7 @@ import { fileMutex } from "./utils/fileMutex.mjs";
 import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
 import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute } from "./utils/asyncRoute.mjs";
+import { createRestoreGate } from "./utils/restoreGate.mjs";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
@@ -98,6 +99,7 @@ const __dirname = path.dirname(__filename);
 // Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
 process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
 const app  = express();
+const restoreGate = createRestoreGate();
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
 // Request-Timeout umfasst auch den Empfang großer Backup-Dateien.
@@ -660,8 +662,9 @@ function startMailInboxPolling() {
   console.log(
     `[mail-poll] Zyklisches Lesen aktiviert (${MAIL_INBOX_POLL_INTERVAL_SEC}s Intervall, Limit ${MAIL_INBOX_POLL_LIMIT})`,
   );
-  pollMailInboxOnce();
-  mailInboxPollTimer = setInterval(pollMailInboxOnce, intervalMs);
+  const runner = () => restoreGate.run(pollMailInboxOnce).catch(err => console.warn("[mail-poll]", err?.message));
+  void runner();
+  mailInboxPollTimer = setInterval(runner, intervalMs);
 }
 
 startMailInboxPolling();
@@ -728,7 +731,7 @@ const AUTO_STOP_MIN = (() => {
 // Bei ungültigen Werten greifen wir auf 60 Minuten zurück, um bestehendes Verhalten zu erhalten.
 const AUTO_STOP_ENABLED = AUTO_STOP_MIN !== null;
 let autoStopTimer = null;
-autoStopTimer = setInterval(async () => {
+autoStopTimer = setInterval(() => restoreGate.run(async () => {
   try{
     if (!AUTO_STOP_ENABLED) return;
     const idleMin = (Date.now() - lastActivityMs) / 60000;
@@ -754,7 +757,7 @@ autoStopTimer = setInterval(async () => {
   }catch(e){
     await appendError("auto-stop", e);
   }
-}, FF_ACTIVITY_SWEEP_INTERVAL_MS);
+}).catch(err => console.warn("[auto-stop]", err?.message)), FF_ACTIVITY_SWEEP_INTERVAL_MS);
 
 async function writeFileAtomic(file, data, enc="utf8"){
   await ensureDir(path.dirname(file));
@@ -1761,7 +1764,6 @@ app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
 // außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
-const restoreGate = { active: false, inflight: 0, waiters: [] };
 const RESTORE_GATE_EXEMPT = new Set([
   "/api/user/logout", "/api/user/me", "/api/user/master/state",
 ]);
@@ -1775,16 +1777,10 @@ app.use((req, res, next) => {
   if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
   const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method) && !RESTORE_GATE_GET_WRITERS.has(p);
   if (readOnly) return next();
-  if (restoreGate.active) {
+  const finish = restoreGate.begin();
+  if (!finish) {
     return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
   }
-  restoreGate.inflight++;
-  let done = false;
-  const finish = () => {
-    if (done) return; done = true;
-    restoreGate.inflight--;
-    if (restoreGate.inflight <= 0) { restoreGate.waiters.splice(0).forEach((w) => w()); }
-  };
   res.on("finish", finish); res.on("close", finish);
   next();
 });
@@ -1813,6 +1809,7 @@ import { simpleParser } from "mailparser";
 import { createMailboxService } from "./services/mailboxService.js";
 import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from "./routes/mailboxRoutes.js";
 const mailboxService = createMailboxService({
+  runBackground: restoreGate.run,
   dataDir: DATA_DIR,
   sendMail,
   parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
@@ -1829,8 +1826,9 @@ onInitialSetup(() => mailboxService.clearProtocolLinks());
 onInitialSetup(async ({ dataDir, managedFiles }) => {
   if (path.resolve(dataDir) !== path.resolve(DATA_DIR)) throw new Error("Initialsetup: falsches Datenverzeichnis");
   await resetBoardWithArchive();
-  managedFiles.add("board.json");
-  managedFiles.add("log.csv");
+  for (const file of [BOARD_FILE, LOG_FILE]) {
+    managedFiles.add(path.relative(dataDir, file).split(path.sep).join("/").toLowerCase());
+  }
 }, { critical: true, phase: "before" }); // vor jedem generischen Löschen/Kopieren
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
@@ -2017,6 +2015,7 @@ const API_SCHEDULE_OPTIONS = {
 };
 
 const mailSchedule = createMailScheduleRunner({
+  runBackground: restoreGate.run,
   dataDir: DATA_DIR,
   scheduleFile: MAIL_SCHEDULE_FILE,
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
@@ -2032,6 +2031,7 @@ const mailSchedule = createMailScheduleRunner({
 const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, writeMailSchedule } = mailSchedule;
 
 const apiSchedule = createApiScheduleRunner({
+  runBackground: restoreGate.run,
   scheduleFile: API_SCHEDULE_FILE,
   defaultIntervalMinutes: API_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: API_SCHEDULE_OPTIONS.minIntervalMinutes,
@@ -3870,7 +3870,7 @@ async function startAutoPrintTimer({ immediate = false } = {}){
     const intervalMs = intervalMinutes * 60_000;
     const runner = async () => {
       try {
-        await runAutoPrintCycle();
+        await restoreGate.run(runAutoPrintCycle);
       } catch (err) {
         await appendError("auto-print/run", err);
       }
@@ -3920,7 +3920,7 @@ async function startLinePrintTimer(){
     if (!cfg.lineEnabled || !cfg.linePrinter) return;
     const runner = async () => {
       try {
-        await runLinePrintCycle();
+        await restoreGate.run(runLinePrintCycle);
       } catch (err) {
         await appendError("auto-print/line", err, { printer: cfg.linePrinter });
       }
@@ -4275,7 +4275,7 @@ async function startAutoTimer(){
   const cfg=await readAutoCfg();
   if(!cfg.enabled) return;
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
-  autoTimer=setInterval(async ()=>{
+  autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
       const r=await importFromFileOnce(cfg.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
@@ -4287,7 +4287,7 @@ async function startAutoTimer(){
       console.warn("[auto-import] Exception:", e?.message||e);
       await appendError("auto-import/exception", e);
     }
-  }, resolveAutoIntervalMs(cfg.intervalSec));
+  }).catch(err => console.warn("[auto-import]", err?.message)), resolveAutoIntervalMs(cfg.intervalSec));
 }
 
 app.get("/api/import/auto-config",  async (_req,res)=>{ res.json(await readAutoCfg()); });
@@ -4825,26 +4825,7 @@ import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
-  quiesce: {
-    enter: async () => {
-      restoreGate.active = true;
-      if (restoreGate.inflight > 0) {
-        // Nie mit aktiven Schreibern zurücksichern: Timeout bricht die Rücksicherung ab.
-        try {
-          await new Promise((resolve, reject) => {
-            const done = () => { clearTimeout(timer); resolve(); };
-            const timer = setTimeout(() => {
-              const index = restoreGate.waiters.indexOf(done);
-              if (index >= 0) restoreGate.waiters.splice(index, 1);
-              reject(Object.assign(new Error("Rücksicherung abgebrochen: Schreibvorgänge noch aktiv"), { status: 409 }));
-            }, 15000);
-            restoreGate.waiters.push(done);
-          });
-        } catch (e) { restoreGate.active = false; throw e; }
-      }
-    },
-    leave: () => { restoreGate.active = false; },
-  },
+  quiesce: { enter: () => restoreGate.enter(15000), leave: restoreGate.leave },
   onRestored: async ({ files = [] } = {}) => {
     // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
     if (files.some(rel => rel.startsWith("user/"))) {

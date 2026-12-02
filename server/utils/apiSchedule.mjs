@@ -180,6 +180,7 @@ async function callScheduledApi(entry, { fetchImpl, baseUrl, timeoutMs = 10_000 
 }
 
 export function createApiScheduleRunner({
+  runBackground = fn => fn(),
   scheduleFile,
   defaultIntervalMinutes,
   minIntervalMinutes,
@@ -263,7 +264,7 @@ export function createApiScheduleRunner({
     clearApiScheduleTimer();
     const runner = async () => {
       try {
-        await runApiScheduleSweep();
+        await runBackground(runApiScheduleSweep);
       } catch (err) {
         await appendError("api-schedule/run", err);
       }
