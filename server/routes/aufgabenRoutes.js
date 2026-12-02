@@ -442,7 +442,7 @@ function userRoleFromReq(req) {
   const requested = requestedRoleFromReq(req);
   if (requested && userRoles.includes(requested)) return requested;
   if (userRoles.length) return userRoles[0];
-  return requested || headerRole(req);   // <= Header-Fallback
+  return ""; // Rollen ausschließlich aus der authentifizierten Sitzung
 }
 
 function headerRole(req) {

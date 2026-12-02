@@ -77,9 +77,10 @@ import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "
 import { allocateNextNr } from "./utils/protocolNr.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
+import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed } from "./User_auth.mjs";
 import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -92,13 +93,32 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app  = express();
-const httpServer = http.createServer(app);
+const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
+const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
+// Request-Timeout umfasst auch den Empfang großer Backup-Dateien.
+// Begrenzt lassen (keine unendlichen Uploads); bei langsamen Netzen konfigurierbar.
+const uploadTimeoutMs = Number(process.env.EINFO_HTTP_REQUEST_TIMEOUT_MS ?? 3600000);
+const httpServer = http.createServer({
+  requestTimeout: Number.isSafeInteger(uploadTimeoutMs) && uploadTimeoutMs >= 300000
+    ? uploadTimeoutMs : 3600000,
+  headersTimeout: 60000,
+}, app);
 const io = new SocketIOServer(httpServer, {
   path: "/socket.io",
-  cors: { origin: true, credentials: true },
+  cors: { origin: corsOrigin, credentials: true },
 });
 app.set("io", io);
-io.on("connection", () => {});
+io.use((socket, next) => {
+  Promise.resolve(User_authMiddleware()(socket.request, null, () => {
+    if (!socket.request.user) return next(new Error("UNAUTHORIZED"));
+    next();
+  })).catch(next);
+});
+User_onSessionDestroyed((session) => {
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.request.session === session) socket.disconnect(true);
+  }
+});
 const PORT = process.env.PORT || 4040;
 const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
@@ -1497,7 +1517,7 @@ app.use(compression({
      return compression.filter(req, res);
    }
  }));
-app.use(cors({ origin:true, credentials:true }));
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit:"10mb" }));
 
 // ============================================================
@@ -1726,28 +1746,17 @@ app.get("/api/chatbot/available", async (_req, res) => {
   res.json({ ok: true, ready: chatbotAvailCache.ready, aiEnabled: true });
 });
 
-// Proxy für /api/llm/* Anfragen an Chatbot Server
-app.use("/api/llm", proxyChatbotRequest);
-app.use("/api/sim", proxyChatbotRequest);
+app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 
-// Proxy für spezifische /api/situation/* Anfragen an Chatbot Server (KI-Situationsanalyse)
-// Hinweis: /api/situation/analysis-config wird lokal im Main-Server verarbeitet (Zeile ~3811)
-app.get("/api/situation/status", proxyChatbotRequest);
-app.post("/api/situation/analysis-loop/sync", proxyChatbotRequest);
-app.get("/api/situation/analysis/status/stream", proxyChatbotRequest); // SSE Status-Stream
-app.get("/api/situation/analysis", proxyChatbotRequest);
-app.post("/api/situation/question", proxyChatbotRequest);
-app.post("/api/situation/suggestion/feedback", proxyChatbotRequest);
-app.post("/api/situation/question/feedback", proxyChatbotRequest);
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
 // außer GET/HEAD/OPTIONS – sowie GET-Endpunkte mit Schreibwirkung (Import-Trigger) – werden gezählt bzw. abgewiesen.
 const restoreGate = { active: false, inflight: 0, waiters: [] };
 const RESTORE_GATE_EXEMPT = new Set([
-  "/api/user/login", "/api/user/logout", "/api/user/me", "/api/user/master/state", "/api/user/master/lock",
+  "/api/user/logout", "/api/user/me", "/api/user/master/state",
 ]);
 const RESTORE_GATE_STREAMS = new Set([
-  "/api/events", "/api/situation/question/stream", "/api/situation/question/detect-mode",
+  "/api/events",
 ]);
 const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger"]);
 app.use((req, res, next) => {
@@ -1770,9 +1779,22 @@ app.use((req, res, next) => {
   next();
 });
 
-app.post("/api/situation/question/stream", proxyChatbotRequest);
-app.post("/api/situation/question/detect-mode", proxyChatbotRequest); // Geo-Mode Erkennung
-app.get("/api/events", proxyChatbotRequest); // SSE EventSource für Live-Updates
+// Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
+// angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
+const requireChatbotWriteAdmin = (req, res, next) =>
+  ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
+app.use("/api/llm", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
+app.use("/api/sim", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
+app.get("/api/situation/status", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/analysis-loop/sync", User_requireAdmin, proxyChatbotRequest);
+app.get("/api/situation/analysis/status/stream", User_requireAuth, proxyChatbotRequest);
+app.get("/api/situation/analysis", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/question", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/suggestion/feedback", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/question/feedback", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/question/stream", User_requireAuth, proxyChatbotRequest);
+app.post("/api/situation/question/detect-mode", User_requireAuth, proxyChatbotRequest);
+app.get("/api/events", User_requireAuth, proxyChatbotRequest);
 
 // E-Mail-Postfächer je Stabsstelle (IMAP/SMTP je Postfach, im Adminpanel). Automatische Protokolleinträge für
 // Antworten laufen über die normale Protokoll-API mit einem internen Benutzer (nur 127.0.0.1 + Schlüssel im Speicher).
@@ -1810,8 +1832,6 @@ app.use("/api/protocol", protocolRouter);
 
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 
-app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
-
 app.use("/api/user", User_createRouter({
   dataDir: DATA_DIR,
   secureCookies: SECURE_COOKIES
@@ -1842,7 +1862,7 @@ function isInternalAutoPrintRequest(req) {
 // ===================================================================
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
-app.get("/api/log.csv", async (_req, res) => {
+app.get("/api/log.csv", User_requireAuth, async (_req, res) => {
   await ensureLogFile();
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');
@@ -2327,6 +2347,20 @@ function findCardByCoordinates(board, lat, lng, columnKeys = ["neu", "in-bearbei
 }
 
 // --- API: Basics ---
+// S1 darf wie in der UI freie Einheiten verwalten, aber keine Karten ändern.
+const boardPermission = (allowS1 = false) => async (req, res, next) => {
+  if (!req.user) return User_requireAuth(req, res, next);
+  try {
+    if (User_hasRole(req.user, "Admin") || (allowS1 && User_hasRole(req.user, "S1")) ||
+        await hasBoardEditPermission(req.user, path.join(DATA_DIR, "user", "User_roles.json"))) return next();
+    return res.status(403).json({ ok: false, error: "FORBIDDEN" });
+  } catch (e) {
+    console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);
+    return res.status(503).json({ ok: false, error: "Rollenrichtlinie nicht verfügbar" });
+  }
+};
+const requireBoardEdit = boardPermission();
+const requireFreeUnitsEdit = boardPermission(true);
 app.get("/api/board",    async (_req,res)=>res.json(stripArchivedFromBoard(await ensureBoard())));
 app.get("/api/vehicles", async (_req,res)=>res.json(await getAllVehiclesMerged()));
 app.get("/api/groups/availability", async (_req,res)=>{
@@ -2348,7 +2382,7 @@ app.get("/api/types", async (_req,res)=>{ try{ res.json(await readJson(TYPES_FIL
 // Note: /api/llm/action-history is handled by the chatbot server via proxy
 // See server.js:1479-1515 for proxy implementation
 
-app.post("/api/vehicles", async (req,res)=>{
+app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
   const { ort, label, mannschaft=0, cloneOf="" } = req.body||{};
   if(!ort||!label) return res.status(400).json({ error:"ort und label sind erforderlich" });
 
@@ -2395,7 +2429,7 @@ app.post("/api/vehicles", async (req,res)=>{
   res.json({ ok:true, vehicle:result.vehicle });
 });
 
-app.patch("/api/vehicles/:id/availability", async (req,res)=>{
+app.patch("/api/vehicles/:id/availability", requireFreeUnitsEdit, async (req,res)=>{
   const id = String(req.params?.id || "").trim();
   if(!id) return res.status(400).json({ ok:false, error:"vehicle id erforderlich" });
   const all = await getAllVehicles();
@@ -2421,7 +2455,7 @@ app.patch("/api/vehicles/:id/availability", async (req,res)=>{
   res.json({ ok:true, id, available, until: untilIso });
 });
 
-app.patch("/api/groups/:name/availability", async (req,res)=>{
+app.patch("/api/groups/:name/availability", requireFreeUnitsEdit, async (req,res)=>{
   const name = String(req.params?.name || "").trim();
   if(!name) return res.status(400).json({ ok:false, error:"group name erforderlich" });
   const available = req.body?.available !== false;
@@ -2461,7 +2495,7 @@ app.patch("/api/groups/:name/availability", async (req,res)=>{
 });
 
 // ---- Karten anlegen (mit Koordinaten) ----
-app.post("/api/cards", async (req, res) => {
+app.post("/api/cards", requireBoardEdit, async (req, res) => {
   let {
     title,
     columnId = "neu",
@@ -2560,7 +2594,7 @@ app.post("/api/cards", async (req, res) => {
   res.json({ ok: true, card, column: key });
 });
 
-app.post("/api/cards/:id/move", async (req,res)=>{
+app.post("/api/cards/:id/move", requireBoardEdit, async (req,res)=>{
   const { id }=req.params;
   const { from, to, toIndex=0 }=req.body||{};
 
@@ -2679,7 +2713,7 @@ app.post("/api/cards/:id/move", async (req,res)=>{
   res.json({ ok:true, card, from, to });
 });
 
-app.post("/api/cards/:id/assign", async (req,res)=>{
+app.post("/api/cards/:id/assign", requireBoardEdit, async (req,res)=>{
   const { id }=req.params; const { vehicleId }=req.body||{};
   if(!vehicleId) return res.status(400).json({ error:"vehicleId fehlt" });
 
@@ -2690,6 +2724,7 @@ app.post("/api/cards/:id/assign", async (req,res)=>{
 
     const vmap=vehiclesByIdMap(await getAllVehicles());
     const veh=vmap.get(vehicleId);
+    if (!veh) return { vehicleNotFound: true };
 
     if(!ref.card.assignedVehicles.includes(vehicleId)) ref.card.assignedVehicles.push(vehicleId);
     ref.card.everVehicles=Array.from(new Set([...(ref.card.everVehicles||[]), vehicleId]));
@@ -2729,6 +2764,7 @@ app.post("/api/cards/:id/assign", async (req,res)=>{
     return { card: ref.card, snapshotOrt, vehicleId };
   });
   if (result.notFound) return res.status(404).json({ error:"card not found" });
+  if (result.vehicleNotFound) return res.status(404).json({ error: "vehicle not found" });
   const { card: assignedCard, snapshotOrt } = result;
   if (snapshotOrt) {
     await markGroupAlertedResolved(snapshotOrt);
@@ -2746,7 +2782,7 @@ app.post("/api/cards/:id/assign", async (req,res)=>{
   } catch {}
 });
 
-app.post("/api/cards/:id/unassign", async (req,res)=>{
+app.post("/api/cards/:id/unassign", requireBoardEdit, async (req,res)=>{
   const { id }=req.params; const { vehicleId }=req.body||{};
 
   const result = await fileMutex.withLock("board", async () => {
@@ -2789,7 +2825,7 @@ app.post("/api/cards/:id/unassign", async (req,res)=>{
   } catch {}
 });
 
-app.patch("/api/cards/:id/personnel", async (req,res)=>{
+app.patch("/api/cards/:id/personnel", requireBoardEdit, async (req,res)=>{
   const { id }=req.params; const { manualPersonnel }=req.body||{};
 
   if(manualPersonnel!==null&&manualPersonnel!==""&&manualPersonnel!==undefined){
@@ -2833,7 +2869,7 @@ app.patch("/api/cards/:id/personnel", async (req,res)=>{
   res.json({ ok:true, card:updatedCard });
 });
 
-app.patch("/api/cards/:id", async (req, res) => {
+app.patch("/api/cards/:id", requireBoardEdit, async (req, res) => {
   const { id } = req.params;
   const updates = req.body || {};
 
@@ -3145,25 +3181,10 @@ app.patch("/api/cards/:id", async (req, res) => {
 });
 
 
-async function archiveAndResetLog() {
-  try {
-    await ensureDir(ARCHIVE_DIR);
-    await ensureLogFile();
-    const ARCH_NAME = path.join(ARCHIVE_DIR, `log_${tsFile()}.csv`);
-    try { await fs.rename(LOG_FILE, ARCH_NAME); } catch {}
-  } finally {
-    await fs.writeFile(
-      LOG_FILE,
-       "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n",
-      "utf8"
-    );
-  }
-}
-
 // ---- Erledigt-Spalte leeren -----------------------------------
 // Löscht alle Karten aus der "erledigt"-Spalte.
 // Archiviert den Board-Stand davor (wie beim normalen Reset).
-app.delete("/api/cards/erledigt", async (req, res) => {
+app.delete("/api/cards/erledigt", requireBoardEdit, async (req, res) => {
   const result = await fileMutex.withLock("board", async () => {
     const board = await ensureBoard();
     const erledigtItems = board.columns["erledigt"]?.items || [];
@@ -3219,7 +3240,12 @@ async function resetBoardWithArchive() {
   await fileMutex.withLock("board", async () => {
     const board=await ensureBoard();
     await ensureDir(ARCHIVE_DIR);
-    await writeFileAtomic(path.join(ARCHIVE_DIR,`board_${tsFile()}.json`), JSON.stringify(board,null,2), "utf8");
+    // Beide Archive müssen vor dem Reset vollständig existieren.
+    await fileMutex.withLock(`csv:${path.resolve(LOG_FILE)}`, async () => {
+    await ensureLogFile();
+    const suffix = `${tsFile()}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await writeFileAtomic(path.join(ARCHIVE_DIR, `board_${suffix}.json`), JSON.stringify(board,null,2), "utf8");
+    await fs.copyFile(LOG_FILE, path.join(ARCHIVE_DIR, `log_${suffix}.csv`), fs.constants.COPYFILE_EXCL);
 
     const fresh={ columns:{
       "neu":{name:"Neu",items:[]},
@@ -3227,13 +3253,19 @@ async function resetBoardWithArchive() {
       "erledigt":{name:"Erledigt",items:[]}
     }};
     await saveBoard(fresh);
+    try {
+      await writeFileAtomic(LOG_FILE, "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n", "utf8");
+    } catch (e) {
+      await saveBoard(board);
+      throw e;
+    }
+    });
   });
-  await archiveAndResetLog();
 }
 
-app.post("/api/reset", async (_req,res)=>{
-  await resetBoardWithArchive();
-  res.json({ ok:true });
+app.post("/api/reset", User_requireAdmin, async (_req,res,next)=>{
+  try { await resetBoardWithArchive(); res.json({ ok:true }); }
+  catch (e) { next(e); }
 });
 
 // ===================================================================
@@ -3364,7 +3396,7 @@ app.get("/api/nearby", async (req, res) => {
 });
 
 // Speichert manuell gesetzte Fahrzeug-Koordinaten in data/vehicles-overrides.json
-app.patch("/api/vehicles/:id/position", async (req,res)=>{
+app.patch("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
   const { id } = req.params;
   const { lat, lng, incidentId=null, source="manual" } = req.body||{};
   if (!Number.isFinite(+lat) || !Number.isFinite(+lng)) {
@@ -3377,7 +3409,7 @@ app.patch("/api/vehicles/:id/position", async (req,res)=>{
   res.json({ ok:true });
 });
 
-app.delete("/api/vehicles/:id/position", async (req,res)=>{
+app.delete("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
   const { id } = req.params;
   const ov = await readOverrides();
   if (ov[id]) { delete ov[id]; await writeOverrides(ov); }
@@ -4715,10 +4747,7 @@ app.get("*", (req, res, next) => {
 // ===================================================================
 // =                      ZENTRALE FEHLER-MIDDLEWARE                  =
 // ===================================================================
-app.use(async (err, req, res, _next) => {
-  try{ await appendError(`${req.method} ${req.url}`, err, { code: err?.code || "" }); }catch{}
-  res.status(500).json({ ok:false, error:String(err?.message || err || "Unbekannter Fehler") });
-});
+
 
 // ===================================================================
 // =                             STARTUP                              =
@@ -4755,6 +4784,7 @@ app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
 import createAdminMaintenanceRoutes from "./routes/userAdminMaintenanceRoutes.js";
 app.use(
   "/api/user/admin",
+  User_requireAdmin,
   createAdminMaintenanceRoutes({
     baseDir: DATA_DIR,
     onSetupComplete: async () => {
@@ -4768,6 +4798,8 @@ app.use(
 
 // Automatische Sicherung + Rücksicherung (Admin) – siehe services/backupService.js
 import { createBackupService } from "./services/backupService.js";
+import { User_invalidateAllSessions } from "./User_auth.mjs";
+import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -4776,13 +4808,28 @@ const backupService = createBackupService({
     enter: async () => {
       restoreGate.active = true;
       if (restoreGate.inflight > 0) {
-        // laufende Schreibzugriffe höchstens 15 s abwarten
-        await new Promise((resolve) => { const t = setTimeout(resolve, 15000); restoreGate.waiters.push(() => { clearTimeout(t); resolve(); }); });
+        // Nie mit aktiven Schreibern zurücksichern: Timeout bricht die Rücksicherung ab.
+        try {
+          await new Promise((resolve, reject) => {
+            const done = () => { clearTimeout(timer); resolve(); };
+            const timer = setTimeout(() => {
+              const index = restoreGate.waiters.indexOf(done);
+              if (index >= 0) restoreGate.waiters.splice(index, 1);
+              reject(Object.assign(new Error("Rücksicherung abgebrochen: Schreibvorgänge noch aktiv"), { status: 409 }));
+            }, 15000);
+            restoreGate.waiters.push(done);
+          });
+        } catch (e) { restoreGate.active = false; throw e; }
       }
     },
     leave: () => { restoreGate.active = false; },
   },
-  onRestored: async () => {
+  onRestored: async ({ files = [] } = {}) => {
+    // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
+    if (files.some(rel => rel.startsWith("user/"))) {
+      User_lockMaster();
+      User_invalidateAllSessions();
+    }
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();
@@ -4874,3 +4921,11 @@ app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR })
 app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin }));
 app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Pegel
 app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht
+
+// Fehler-Middleware zuletzt, auch für die später eingebundenen Router.
+app.use(async (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  try { await appendError(`${req.method} ${req.url}`, err, { code: err?.code || "" }); } catch {}
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : 500;
+  res.status(status).json({ ok: false, error: status === 500 ? "Interner Serverfehler" : String(err.message || "Fehler") });
+});

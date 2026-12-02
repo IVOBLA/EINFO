@@ -2403,7 +2403,7 @@ if (route.startsWith("/protokoll")) {
           {demoMode && (
             <button
               onClick={onReset}
-              disabled={readOnly || loadingReset}
+              disabled={!policyReady || !hasRole("Admin") || loadingReset}
               className="header-btn"
               style={loadingReset ? { opacity: 0.5 } : {}}
             >

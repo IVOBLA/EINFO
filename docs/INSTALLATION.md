@@ -853,3 +853,29 @@ Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest de
 * **Updates:** Ubuntu-Sicherheitsupdates einspielen (`sudo apt-get update && sudo apt-get -y upgrade`), ESAS mit
   `deploy.sh`.
 * **Backups** regelmäßig auf ein anderes Gerät kopieren (Abschnitt 10).
+
+### Rücksicherung einer PC-Datei
+
+Im Adminbereich **Sicherung → Rücksicherung von diesem PC** eine zuvor heruntergeladene ESAS-Datei (`.tar.gz`, Manifestformat 1) auswählen und bestätigen. Der Upload wird gestreamt, nicht als JSON/Base64 im Arbeitsspeicher gehalten. Vor der Rücksicherung wird wie bei serverseitigen Sicherungen eine Sicherheitssicherung erstellt; temporäre Upload-Dateien werden entfernt.
+
+Die Servergrenze ist standardmäßig 2 GiB und über `BACKUP_UPLOAD_MAX_BYTES` (Bytes) einstellbar. Bei nginx kann die bestehende allgemeine Upload-Grenze (210 MB) früher greifen. Für größere Sicherungen eine eigene exakte Location im HTTPS-Serverblock ergänzen (Upstream-Port der Installation übernehmen):
+
+```nginx
+location = /api/admin/backup/restore-upload {
+    client_max_body_size 2048m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:4040;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_body_timeout 120s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 3600s;
+}
+```
+
+Danach `sudo nginx -t && sudo systemctl reload nginx`. Speicherplatz für Upload, Entpacken, Sicherheitssicherung und Rücksicherung vorhalten. Bei anderer Servergrenze den Proxy-Wert entsprechend anpassen. Die Funktion ersetzt nur die im Archiv enthaltenen Dateien; sie ist keine PostgreSQL-Datenbanksicherung.
+
+Bei Rücksicherung des Benutzerbestands werden bisherige Sitzungen ungültig und der Master-Key gesperrt. Anschließend mit den Zugangsdaten der zurückgespielten Sicherung anmelden und den Master bei Bedarf entsperren. Nur vertrauenswürdige Sicherungsdateien verwenden (das bestehende Manifest ist keine kryptographische Signatur). Die Rücksicherung wird abgebrochen, wenn laufende HTTP-Schreibzugriffe nicht innerhalb von 15 Sekunden beendet werden.
+
+Der HTTP-Server erlaubt standardmäßig 60 Minuten für den vollständigen Empfang einer Anfrage (`EINFO_HTTP_REQUEST_TIMEOUT_MS=3600000`, Millisekunden, mindestens 300000). Die Einstellung wirkt serverweit; der Header-Timeout bleibt 60 Sekunden. nginx-Timeouts für Client-Body und Proxy-Send gelten jeweils zwischen zwei Datenübertragungen, nicht für den gesamten Upload. Bei abweichendem PORT den Upstream anpassen. Für langsamere Verbindungen die Größen- und Zeitgrenzen gemeinsam passend wählen.

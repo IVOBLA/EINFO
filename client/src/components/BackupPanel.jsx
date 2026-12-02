@@ -1,7 +1,7 @@
 // client/src/components/BackupPanel.jsx
 // Adminpanel: automatische Sicherung (Intervall, Aufbewahrung), Liste der Sicherungen mit Rücksicherung,
 // Download und externe Sicherung per SFTP/SSH.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/backup";
@@ -31,6 +31,8 @@ export default function BackupPanel({ locked = false }) {
   const [externalActionBusy, setExternalActionBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [uploadFile, setUploadFile] = useState(null);
+  const uploadInput = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,7 @@ export default function BackupPanel({ locked = false }) {
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
     setErr(""); setMsg(""); setActionBusy(true);
-    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); await load(); }
+    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
     finally { setActionBusy(false); }
   };
@@ -151,6 +153,33 @@ export default function BackupPanel({ locked = false }) {
           </button>
         </div>
 
+        <section className="grid gap-2">
+          <div className="font-medium">Rücksicherung von diesem PC</div>
+          <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Der aktuelle Stand wird vor dem Zurückspielen gesichert. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
+          <input ref={uploadInput} type="file" accept=".tar.gz,.tgz,application/gzip"
+            aria-label="Lokale ESAS-Sicherungsdatei" disabled={disabled}
+            onChange={(e) => setUploadFile(e.target.files?.[0] || null)} />
+          {uploadFile && <div>{uploadFile.name} · {fmtSize(uploadFile.size)}</div>}
+          <button type="button" className="border rounded px-3 py-1 text-red-700"
+            disabled={disabled || !uploadFile || !uploadFile.size}
+            onClick={() => {
+              if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Vorher wird eine Sicherheitssicherung angelegt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;
+              act(async () => {
+                const r = await fetch(`${API}/restore-upload?confirm=true`, {
+                  method: "POST", credentials: "include",
+                  headers: { "Content-Type": "application/octet-stream" },
+                  body: uploadFile,
+                });
+                let data;
+                try { data = await r.json(); } catch { throw new Error(`Upload/Rücksicherung fehlgeschlagen (HTTP ${r.status})`); }
+                if (!r.ok || data?.ok !== true) throw new Error(data?.error || "Rücksicherung fehlgeschlagen");
+                setUploadFile(null);
+                if (uploadInput.current) uploadInput.current.value = "";
+                return data;
+              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
+            }}>Datei hochladen und wiederherstellen</button>
+        </section>
+
         {/* Liste */}
         <section className="grid gap-2">
           <div className="font-medium">Vorhandene Sicherungen</div>
@@ -176,7 +205,7 @@ export default function BackupPanel({ locked = false }) {
                     "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;
                   act(() => call("POST", "/restore", { name: b.name, confirm: true }),
-                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. Bitte Seiten neu laden.`);
+                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
             </div>
           ))}

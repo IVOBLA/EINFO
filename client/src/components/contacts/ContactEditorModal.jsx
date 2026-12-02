@@ -120,6 +120,9 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
         value: channel.value || "",
         label: channel.label || "",
         is_primary: channel.is_primary === true,
+        availability: channel.availability || "unknown",
+        verified_at: channel.verified_at || "",
+        verification_source: channel.verification_source || "",
       }))
       : [{ type: "phone", value: "", label: "", is_primary: true }],
   }));
@@ -136,7 +139,7 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
   const updateChannel = (index, patch) => {
     setForm((prev) => ({
       ...prev,
-      channels: prev.channels.map((channel, idx) => (idx === index ? { ...channel, ...patch } : channel)),
+      channels: prev.channels.map((channel, idx) => (idx === index ? { ...channel, ...(("value" in patch || "type" in patch || "availability" in patch) ? { verified_at: "", verification_source: "" } : {}), ...patch } : channel)),
     }));
   };
 
@@ -223,7 +226,7 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
         <div className="space-y-2">
           <div className="font-medium">Kanäle</div>
           {form.channels.map((channel, index) => (
-            <div key={`ch-${index}`} className="grid grid-cols-1 md:grid-cols-[120px_1fr_1fr_auto] gap-2 items-center">
+            <div key={`ch-${index}`} className="border rounded p-2 grid grid-cols-1 md:grid-cols-[120px_1fr_1fr_auto] gap-2 items-center">
               <select className="border rounded px-2 py-2" value={channel.type} onChange={(e) => updateChannel(index, { type: e.target.value })}>
                 <option value="phone">Telefon</option>
                 <option value="email">E-Mail</option>
@@ -231,6 +234,11 @@ export default function ContactEditorModal({ mode, initialValue, onClose, onSubm
               <input className="border rounded px-3 py-2" placeholder="Wert" value={channel.value} onChange={(e) => updateChannel(index, { value: e.target.value })} />
               <input className="border rounded px-3 py-2" placeholder="Label" value={channel.label} onChange={(e) => updateChannel(index, { label: e.target.value })} />
               <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={channel.is_primary} onChange={(e) => updateChannel(index, { is_primary: e.target.checked })} /> Primär</label>
+              <label className="text-xs">Erreichbarkeit<select className="border rounded p-1 block w-full" value={channel.availability || "unknown"} onChange={e => updateChannel(index, { availability: e.target.value })}>
+                <option value="unknown">Nicht klassifiziert</option><option value="office">Büro</option><option value="on_call">Bereitschaft</option><option value="emergency">Notruf</option>
+              </select></label>
+              <label className="text-xs">Bestätigt am<input type="date" className="border rounded p-1 block w-full" value={channel.verified_at || ""} onChange={e => updateChannel(index, { verified_at: e.target.value })} /></label>
+              <label className="text-xs md:col-span-2">Prüfquelle (für Bestätigung erforderlich)<input className="border rounded p-1 block w-full" value={channel.verification_source || ""} onChange={e => updateChannel(index, { verification_source: e.target.value })} placeholder="Offizielle Quelle / Auskunft" /></label>
             </div>
           ))}
           <button type="button" className="px-3 py-1 rounded border bg-white" onClick={() => setForm((p) => ({ ...p, channels: [...p.channels, { type: "phone", value: "", label: "", is_primary: false }] }))}>+ Kanal</button>
