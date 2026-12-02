@@ -853,3 +853,23 @@ Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest de
 * **Updates:** Ubuntu-Sicherheitsupdates einspielen (`sudo apt-get update && sudo apt-get -y upgrade`), ESAS mit
   `deploy.sh`.
 * **Backups** regelmäßig auf ein anderes Gerät kopieren (Abschnitt 10).
+
+### Rücksicherung einer PC-Datei
+
+Im Adminbereich **Sicherung → Rücksicherung von diesem PC** eine zuvor heruntergeladene ESAS-Datei (`.tar.gz`, Manifestformat 1) auswählen und bestätigen. Der Upload wird gestreamt, nicht als JSON/Base64 im Arbeitsspeicher gehalten. Vor der Rücksicherung wird wie bei serverseitigen Sicherungen eine Sicherheitssicherung erstellt; temporäre Upload-Dateien werden entfernt.
+
+Die Servergrenze ist standardmäßig 2 GiB und über `BACKUP_UPLOAD_MAX_BYTES` (Bytes) einstellbar. Bei nginx kann die bestehende allgemeine Upload-Grenze (210 MB) früher greifen. Für größere Sicherungen eine eigene exakte Location im HTTPS-Serverblock ergänzen (Upstream-Port der Installation übernehmen):
+
+```nginx
+location = /api/admin/backup/restore-upload {
+    client_max_body_size 2048m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:4000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1800s;
+}
+```
+
+Danach `sudo nginx -t && sudo systemctl reload nginx`. Speicherplatz für Upload, Entpacken, Sicherheitssicherung und Rücksicherung vorhalten. Bei anderer Servergrenze den Proxy-Wert entsprechend anpassen. Die Funktion ersetzt nur die im Archiv enthaltenen Dateien; sie ist keine PostgreSQL-Datenbanksicherung.

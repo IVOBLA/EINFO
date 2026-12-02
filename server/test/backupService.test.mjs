@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { Readable } from "node:stream";
 import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
 
 import { readStabStatus, setStabStatus } from "../utils/stabStatus.mjs";
@@ -486,4 +487,35 @@ test("Externer Termin ohne frisches Archiv erzeugt eigenen Stand, ohne lokale Au
   assert.equal(state.nextRunAt,null);
   assert.equal(state.backups.find(b=>b.name===result.name).kind,"external");
   assert.equal(state.lastExternalSuccess.name,result.name);
+});
+
+test("PC-Upload: Sicherung eines anderen Systems wiederherstellen, Sicherheitssicherung und Temp-Cleanup", async () => {
+  const source = await setup();
+  const target = await setup();
+  try {
+    const b = await source.svc.createBackup({ kind: "manual", external: false });
+    const data = await fs.readFile(path.join(source.dir, "backups", b.name));
+    await fs.writeFile(path.join(target.dir, "protocol.json"), '[{"nr":99}]');
+    const r = await target.svc.restoreUpload(Readable.from([data]), { contentLength: data.length });
+    assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(target.dir, "protocol.json"), "utf8")), [{ nr: 1 }]);
+    assert.ok((await target.svc.listBackups()).some(x => x.name === r.safetyBackup));
+    assert.equal(target.restored(), 1);
+    assert.ok(!(await fs.readdir(path.join(target.dir, "backups"))).some(n => n.startsWith(".restore-upload-")));
+  } finally {
+    await fs.rm(source.dir, { recursive: true, force: true });
+    await fs.rm(target.dir, { recursive: true, force: true });
+  }
+});
+
+test("PC-Upload: ungültiges oder abgeschnittenes Archiv ändert keine Betriebsdaten", async () => {
+  const { dir, svc } = await setup();
+  try {
+    const data = Buffer.from("kein Archiv");
+    await assert.rejects(svc.restoreUpload(Readable.from([data]), { contentLength: data.length }), /Ungültige Backup-Datei/);
+    await assert.rejects(svc.restoreUpload(Readable.from([data]), { contentLength: data.length + 1 }), /unvollständig/);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 1 }]);
+    assert.deepEqual(await svc.listBackups(), []);
+    assert.deepEqual(await fs.readdir(path.join(dir, "backups")), []);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

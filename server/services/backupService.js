@@ -15,6 +15,9 @@
 
 import fs from "fs/promises";
 import { createReadStream } from "fs";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createWriteStream } from "node:fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
@@ -25,6 +28,14 @@ export const BACKUP_PREFIX = "esas-backup-";
 export const BACKUP_SUFFIX = ".tar.gz";
 const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|external|pre-restore)\.tar\.gz$/;
 const MANIFEST = ".esas-backup.json";
+const DEFAULT_UPLOAD_MAX_BYTES = 2 * 1024 ** 3;
+function uploadLimit() {
+  const n = Number(process.env.BACKUP_UPLOAD_MAX_BYTES);
+  return Number.isSafeInteger(n) && n > 0 ? n : DEFAULT_UPLOAD_MAX_BYTES;
+}
+function uploadError(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
@@ -472,12 +483,16 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     let totalBytes = 0;
     for (const line of lines) {
       const sz = /^\S+\s+\S+\s+(\d+)\s/.exec(line);
-      if (line[0] === "-" && sz) totalBytes += Number(sz[1]);
+      if (line[0] === "-") {
+        if (!sz || !Number.isSafeInteger(Number(sz[1])) || !Number.isSafeInteger(totalBytes + Number(sz[1])))
+          throw new Error("Archivgröße nicht sicher ermittelbar");
+        totalBytes += Number(sz[1]);
+      }
       const type = line[0];
       if (type !== "-" && type !== "d") throw new Error("Archiv enthält unzulässige Eintragsarten (Links/Geräte)");
       const m = /\s(?:\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}(?::\d{2})?\s+(.*)$/.exec(line);
       const entry = (m ? m[1] : "").replace(/^\.\//, "");
-      if (!m || entry.startsWith("/") || entry.split("/").includes("..")) throw new Error("Archiv enthält unzulässige Pfade");
+      if (!m || entry.startsWith("/") || /^[A-Za-z]:/.test(entry) || entry.split(/[\\/]/).includes("..") || (process.platform === "win32" && entry.includes("\\"))) throw new Error("Archiv enthält unzulässige Pfade");
       if (entry === MANIFEST) hasManifest = true;
     }
     if (!hasManifest) throw new Error("Kein gültiges ESAS-Sicherungsarchiv (Manifest fehlt)");
@@ -490,16 +505,53 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     const archive = path.join(BACKUP_DIR, name);
     if (!(await fs.stat(archive).catch(() => null))?.isFile()) throw Object.assign(new Error("Sicherung nicht gefunden"), { status: 404 });
 
+    return exclusive(() => restoreArchive(archive, name));
+  }
+
+  // PC-Dateien bleiben außerhalb der rotierenden Backup-Liste; niemals Client-Dateinamen
+  // als Serverpfad übernehmen. Upload und Rücksicherung teilen dieselbe exklusive Sperre.
+  async function restoreUpload(stream, { contentLength = null } = {}) {
+    const limit = uploadLimit();
+    if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength <= 0))
+      throw uploadError("Ungültige Dateigröße");
+    if (contentLength != null && contentLength > limit)
+      throw uploadError("Backup-Datei überschreitet die Upload-Grenze", 413);
     return exclusive(async () => {
+      await fs.mkdir(BACKUP_DIR, { recursive: true });
+      if (contentLength != null) await checkDiskSpace(contentLength + 20e6);
+      const dir = await fs.mkdtemp(path.join(BACKUP_DIR, ".restore-upload-"));
+      const archive = path.join(dir, "upload.tar.gz");
+      let received = 0;
+      try {
+        const bounded = new Transform({
+          transform(chunk, _encoding, callback) {
+            received += chunk.length;
+            if (received > limit) return callback(uploadError("Backup-Datei überschreitet die Upload-Grenze", 413));
+            callback(null, chunk);
+          },
+        });
+        await pipeline(stream, bounded, createWriteStream(archive, { flags: "wx", mode: 0o600 }));
+        if (!received || (contentLength != null && received !== contentLength))
+          throw uploadError("Backup-Datei leer oder unvollständig");
+        return await restoreArchive(archive, "PC-Upload", { uploaded: true });
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  async function restoreArchive(archive, name, { uploaded = false } = {}) {
       const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
       let quiesced = false;
       try {
-        const { totalBytes: archiveBytes } = await assertSafeArchive(archive);
+        let archiveBytes;
+        try { ({ totalBytes: archiveBytes } = await assertSafeArchive(archive)); }
+        catch (e) { if (uploaded) throw uploadError(`Ungültige Backup-Datei: ${e.message}`); throw e; }
         // Schreibende Anfragen anhalten (503 "Rücksicherung läuft"), laufende kurz abwarten – damit weder die
         // Sicherheitssicherung noch das Zurückspielen mit parallelen Speichervorgängen kollidiert.
         if (quiesce) { await quiesce.enter(); quiesced = true; }
         // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
-        const safety = await createBackupInner({ kind: "pre-restore", protect: name });
+        const safety = await createBackupInner({ kind: "pre-restore", protect: uploaded ? null : name });
         // Gleichzeitig vorhanden: Sicherheitssicherung (schon geschrieben), entpackte Kopie (1x) und
         // bereitgestellte .restore-tmp-Dateien (1x) -> vor dem Entpacken prüfen
         await checkDiskSpace(archiveBytes * 2 + 20e6);
@@ -507,6 +559,15 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         await fs.rm(staging, { recursive: true, force: true });
         await fs.mkdir(staging, { recursive: true });
         await run("tar", ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"], { timeoutMs: 300_000 });
+        if (uploaded) {
+          let manifest;
+          try { manifest = JSON.parse(await fs.readFile(path.join(staging, MANIFEST), "utf8")); }
+          catch { throw uploadError("Ungültiges ESAS-Manifest"); }
+          if (manifest?.format !== 1 || !Number.isSafeInteger(manifest.fileCount) || manifest.fileCount < 1 ||
+              !Number.isSafeInteger(manifest.totalBytes) || manifest.totalBytes < 0 ||
+              !Number.isFinite(Date.parse(manifest.createdAt)))
+            throw uploadError("Nicht unterstütztes ESAS-Backup-Format");
+        }
         // .bak-Dateien aus (älteren) Archiven werden nie zurückgespielt: sie würden einen älteren Stand als Fallback einschleusen
         const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
@@ -580,7 +641,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
       }
-    });
   }
 
   async function deleteBackup(name) {
@@ -693,7 +753,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   }
 
   return {
-    loadConfig, saveConfig, listBackups, createBackup, restoreBackup, deleteBackup,
+    loadConfig, saveConfig, listBackups, createBackup, restoreBackup, restoreUpload, deleteBackup,
     openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop,
   };
 }
