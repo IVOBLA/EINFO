@@ -100,6 +100,9 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.area.warningSampleKm = num(c.area.warningSampleKm, d.area.warningSampleKm, 1, 50);
   c.area.gemeindenFilter = Array.isArray(c.area.gemeindenFilter)
     ? c.area.gemeindenFilter.map((x) => String(x).trim()).filter(Boolean) : [];
+  // Wetter: Bezeichnung des Gebiets (Text für Karte/KI) und Rand um die gewählten Gemeinden (Admin-Panel)
+  c.area.name = String(c.area.name ?? d.area.name).trim().slice(0, 80) || d.area.name;
+  c.area.marginKm = num(c.area.marginKm, d.area.marginKm, 0, 30);
 
   c.warnings.enabled = c.warnings.enabled !== false;
   c.warnings.baseUrl = cleanUrl(c.warnings.baseUrl, d.warnings.baseUrl);
@@ -121,6 +124,9 @@ export function normalizeWeatherConfig(raw, defaults) {
     ds.refreshMinutes = num(ds.refreshMinutes, dd.refreshMinutes, 5, 1440);
     if (dd.hours !== undefined) ds.hours = num(ds.hours, dd.hours, 1, 120);
     ds.params = isPlainObject(ds.params) ? ds.params : dd.params;
+    // Wetter: je Datensatz eigenes Zeitlimit/Paketgröße; 0 oder fehlend = allgemeiner Wert
+    ds.timeoutMs = Number(ds.timeoutMs) > 0 ? num(ds.timeoutMs, 0, 1000, 120000) : 0;
+    ds.maxPointsPerRequest = Number(ds.maxPointsPerRequest) > 0 ? num(ds.maxPointsPerRequest, 0, 1, 1000) : 0;
     c.datasets[key] = ds;
   }
 
@@ -138,6 +144,28 @@ export function normalizeWeatherConfig(raw, defaults) {
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+/** Wetter-Admin: eigene Werte (Inhalt von weather.json) lesen; fehlt die Datei: {}. Fehlerhaft: Exception. */
+export function readUserWeatherConfig() {
+  if (!userFile) return {};
+  try { return readJson(userFile); }
+  catch (err) { if (err?.code === "ENOENT") return {}; throw err; }
+}
+
+/** Wetter-Admin: weather.json atomar schreiben (tmp + rename). Der Dienst übernimmt sie beim nächsten Abruf. */
+export function writeUserWeatherConfig(obj) {
+  if (!userFile) throw new Error("Pfad der Wetter-Konfiguration unbekannt");
+  fs.mkdirSync(path.dirname(userFile), { recursive: true });
+  const tmp = `${userFile}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", "utf8");
+  fs.renameSync(tmp, userFile);
+  cached = null;
+}
+
+/** Wetter: Standardwerte (ohne Kommentarschlüssel), z. B. für „auf Standard zurücksetzen“. */
+export function weatherDefaults() {
+  return stripComments(readJson(DEFAULTS_FILE));
 }
 
 /** Aktuelle Konfiguration (neu geladen, wenn sich eine der Dateien geändert hat). */

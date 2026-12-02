@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { deepMerge, normalizeWeatherConfig } from "../services/weather/weatherConfig.js";
-import { normalizeWarning, matchFeatures } from "../services/weather/geosphereClient.js";
+import { normalizeWarning, matchFeatures, timeseries } from "../services/weather/geosphereClient.js";
 import {
   makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, statsOver, nearestIndex, stepsBetween,
 } from "../services/weather/weatherGrid.js";
@@ -70,6 +70,58 @@ test("Antwort-Features werden den Punkten zugeordnet", () => {
   const m = matchFeatures(pts, feats);
   assert.equal(m[0], null);
   assert.equal(m[1].id, "b");
+});
+
+test("Konfiguration: Zeitlimit und Paketgröße je Datensatz (0 = allgemein)", () => {
+  const c = normalizeWeatherConfig({ datasets: { nowcast: { timeoutMs: 999999, maxPointsPerRequest: "x" }, measured: { timeoutMs: 20000 } } }, defaults);
+  assert.equal(c.datasets.nowcast.timeoutMs, 120000);       // begrenzt
+  assert.equal(c.datasets.nowcast.maxPointsPerRequest, 0);  // ungültig -> allgemeiner Wert
+  assert.equal(c.datasets.measured.timeoutMs, 20000);
+  assert.equal(c.datasets.forecast.timeoutMs, 0);
+  assert.equal(cfg.datasets.nowcast.timeoutMs, 45000);      // Standard für den Nowcast
+  assert.equal(cfg.datasets.nowcast.maxPointsPerRequest, 25);
+});
+
+test("Zeitreihen: Zeitüberschreitung teilt das Paket, Werte landen beim richtigen Punkt", async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const sizes = [];
+  const tsA = ["2026-12-02T08:00+00:00", "2026-12-02T08:15+00:00", "2026-12-02T08:30+00:00"];
+  const tsB = ["2026-12-02T08:15+00:00", "2026-12-02T08:30+00:00", "2026-12-02T08:45+00:00"]; // neuer Lauf
+  globalThis.fetch = async (url, opts) => {
+    const u = new URL(url);
+    const pts = u.searchParams.getAll("lat_lon");
+    sizes.push({ n: pts.length, timeout: opts.signal });
+    if (pts.length > 6) { const e = new Error("t"); e.name = "TimeoutError"; throw e; }
+    const later = Number(pts[0].split(",")[0]) >= 46.775;
+    return new Response(JSON.stringify({
+      reference_time: "x", timestamps: later ? tsB : tsA,
+      features: pts.map((p) => {
+        const lat = Number(p.split(",")[0]);
+        return { geometry: { coordinates: [Number(p.split(",")[1]), lat] }, properties: { parameters: { rr: { data: [lat, lat, lat] } } } };
+      }),
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const points = Array.from({ length: 16 }, (_, i) => ({ lat: Number((46.70 + i * 0.01).toFixed(2)), lon: 14.0 }));
+  const ds = { type: "timeseries", mode: "forecast", resource: "nowcast-test", params: { precip: "rr" }, maxPointsPerRequest: 16, timeoutMs: 5000 };
+  const c = { ...cfg, datasets: { ...cfg.datasets, baseUrl: "https://data.test/v1" } };
+  const ts = await timeseries(c, ds, points);
+  assert.deepEqual(sizes.map((s) => s.n), [16, 8, 4, 4, 8, 4, 4]);
+  assert.equal(ts.splits, 3);
+  assert.deepEqual(ts.timestamps, tsA);
+  assert.deepEqual(ts.series[0].rr, [46.7, 46.7, 46.7]);
+  // Punkte aus dem späteren Lauf: nach Zeitstempel eingeordnet (08:00 fehlt dort -> null)
+  assert.deepEqual(ts.series[15].rr, [null, 46.85, 46.85]);
+  assert.ok(ts.series.every(Boolean), "jeder Punkt hat Werte");
+});
+
+test("Zeitreihen: Fehlermeldung nennt Zeitlimit und Paketgröße", async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  globalThis.fetch = async () => { const e = new Error("t"); e.name = "TimeoutError"; throw e; };
+  const points = Array.from({ length: 4 }, (_, i) => ({ lat: 46.7 + i * 0.01, lon: 14.0 }));
+  const ds = { type: "timeseries", mode: "forecast", resource: "x", params: { precip: "rr" }, maxPointsPerRequest: 4, timeoutMs: 45000 };
+  await assert.rejects(timeseries(cfg, ds, points), /Zeitüberschreitung nach 45 s bei 4 Punkten/);
 });
 
 const T = (h) => new Date(Date.UTC(2026, 11, 2, h)).toISOString();

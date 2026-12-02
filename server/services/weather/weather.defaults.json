@@ -8,8 +8,12 @@
   },
   "area": {
     "_info": "Bereich für Raster und Warnungen: [West, Süd, Ost, Nord] in Grad (WGS84). Standard: Bezirk Feldkirchen mit Rand.",
+    "name": "Bezirk Feldkirchen",
+    "_nameInfo": "Bezeichnung des Gebiets (Anzeige und Text für die KI). Im Admin-Panel (Karte & Geodaten → Wetter-Gebiet) einstellbar.",
     "bbox": [13.80, 46.60, 14.30, 46.92],
     "gridSpacingKm": 2,
+    "marginKm": 3,
+    "_marginKmInfo": "Rand in km um die gewählten Gemeinden, wenn das Gebiet im Admin-Panel über Gemeinden festgelegt wird (Raster und Einzugsgebiete reichen damit über die Grenze).",
     "warningPoints": "auto",
     "_warningPointsInfo": "\"auto\" = Gemeindegrenzen aus PostGIS (einfo.municipalities) im Bereich; ohne PostGIS wird der Bereich im Abstand warningSampleKm abgetastet und je Gemeinde ein Punkt gemerkt. Alternativ Liste [{\"name\":\"…\",\"lat\":…,\"lon\":…}].",
     "warningSampleKm": 5,
@@ -51,6 +55,9 @@
       "mode": "forecast",
       "resource": "nowcast-v1-15min-1km",
       "refreshMinutes": 15,
+      "_timeoutInfo": "Der Nowcast-Dienst antwortet bei vielen Punkten langsam: eigenes Zeitlimit und kleinere Pakete. Bei Zeitüberschreitung wird ein Paket automatisch halbiert. timeoutMs/maxPointsPerRequest gibt es bei jedem Datensatz (0 = allgemeiner Wert).",
+      "timeoutMs": 45000,
+      "maxPointsPerRequest": 25,
       "params": {
         "precip": "rr",
         "temp": "t2m",
