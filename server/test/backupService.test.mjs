@@ -622,3 +622,17 @@ test("Manifest V1: alte Sicherung mit während der Erstellung gelöschter Datei 
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
   } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("Restore älterer Benutzerdateien entfernt lokales neueres Transaktionsjournal",async()=>{
+  const {dir,svc}=await setup();
+  try{
+    await fs.mkdir(path.join(dir,"user"),{recursive:true});
+    const index=path.join(dir,"user","User_authIndex.json");
+    const journal=path.join(dir,"user","User_transaction.json");
+    await fs.writeFile(index,'{"v":1,"users":[]}');
+    const b=await svc.createBackup({kind:"manual",external:false});
+    await fs.writeFile(journal,'{"v":1,"vault":{},"index":{"users":[]}}');
+    await svc.restoreBackup(b.name);
+    await assert.rejects(fs.access(journal),{code:"ENOENT"});
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

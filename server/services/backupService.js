@@ -635,13 +635,20 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           const workDir = path.join(DATA, `.restore-work-${stamp()}-${process.pid}`);
           const oldDir = path.join(DATA, `.restore-old-${stamp()}-${process.pid}`);
           const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel), tmp: path.join(workDir, rel), old: path.join(oldDir, rel) }));
+          // Old user backups did not contain a transaction journal. Never replay a newer local journal over restored users.
+          const journal = "user/User_transaction.json";
+          if (files.some(rel => ["user/User_master.json","user/User_users.enc.json","user/User_authIndex.json"].includes(rel)) && !files.includes(journal)) {
+            await assertRestoreDestination(DATA,journal);
+            plan.push({rel:journal,dst:path.join(DATA,journal),old:path.join(oldDir,journal),remove:true});
+          }
           for (const { rel, dst } of plan) if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
           const cleanup = async () => {
             await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
             await fs.rm(oldDir, { recursive: true, force: true }).catch(() => {});
           };
           try {
-            for (const { rel, dst, tmp } of plan) {
+            for (const { rel, dst, tmp, remove } of plan) {
+              if(remove)continue;
               await fs.mkdir(path.dirname(dst), { recursive: true });
               await fs.mkdir(path.dirname(tmp), { recursive: true });
               await fs.copyFile(path.join(staging, rel), tmp);
@@ -649,15 +656,15 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           } catch (e) { await cleanup(); throw e; }
           const done = []; // { dst, old, hadOld }
           try {
-            for (const { dst, tmp, old } of plan) {
+            for (const { dst, tmp, old, remove } of plan) {
               let hadOld = false;
               await fs.mkdir(path.dirname(old), { recursive: true });
               try { await fs.link(dst, old); hadOld = true; }   // Hardlink = alter Stand bleibt erhalten
               catch (e) { if (e?.code !== "ENOENT") { await fs.copyFile(dst, old); hadOld = true; } }
               touched = true;
-              await fs.rename(tmp, dst);
+              if(remove) await fs.rm(dst,{force:true}); else await fs.rename(tmp, dst);
               done.push({ dst, old, hadOld });
-              restored++;
+              if(!remove)restored++;
             }
           } catch (e) {
             const rollbackErrors = [];

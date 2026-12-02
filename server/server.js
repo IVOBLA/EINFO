@@ -79,7 +79,9 @@ import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
 import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
 import { readBoardStrict } from "./utils/boardRead.mjs";
-import { asyncRoute } from "./utils/asyncRoute.mjs";
+import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
+import { createReentrantLock } from "./utils/reentrantLock.mjs";
+import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { createRestoreGate } from "./utils/restoreGate.mjs";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
@@ -89,7 +91,7 @@ import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getById
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
+import { syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -98,7 +100,8 @@ const __dirname = path.dirname(__filename);
 
 // Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
 process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
-const app  = express();
+const app  = protectAsyncHandlers(express());
+const withBoardLock = createReentrantLock(fn => fileMutex.withLock("board", fn));
 const restoreGate = createRestoreGate();
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
@@ -213,6 +216,7 @@ const API_SCHEDULE_MIN_INTERVAL_MINUTES = parseIntervalEnv("API_SCHEDULE_MIN_INT
 const API_SCHEDULE_SWEEP_INTERVAL_MS = parseIntervalEnv("API_SCHEDULE_SWEEP_INTERVAL_MS", 60_000, { min: 5_000 });
 
 let boardCacheValue = null;
+let boardPublicJson = null;
 let boardCacheExpiresAt = 0;
 let boardCachePromise = null;
 
@@ -231,11 +235,13 @@ const cloneBoard = (value) => {
 
 function updateBoardCache(nextBoard) {
   boardCacheValue = cloneBoard(nextBoard);
+  boardPublicJson = null;
   boardCacheExpiresAt = Date.now() + BOARD_CACHE_MAX_AGE_MS;
 }
 
 function invalidateBoardCache() {
   boardCacheValue = null;
+  boardPublicJson = null;
   boardCacheExpiresAt = 0;
   boardCachePromise = null;
 }
@@ -618,7 +624,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
   list.push(entry);
   await writeJsonWithBackup(PROTOCOL_JSON_FILE, JSON.stringify(list, null, 2));
 
-  appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
+  await appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
 
   if (isWeatherMail) {
     try {
@@ -1775,7 +1781,8 @@ app.use((req, res, next) => {
   const p = req.path;
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
   if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
-  const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method) && !RESTORE_GATE_GET_WRITERS.has(p);
+  // Auch GET kann Cache-Migrationen, Metadaten oder Druckdateien schreiben.
+  const readOnly = req.method === "OPTIONS";
   if (readOnly) return next();
   const finish = restoreGate.begin();
   if (!finish) {
@@ -2229,6 +2236,7 @@ app.use("/api/print/server", createServerPrintRoutes({ baseDir: DATA_DIR }));
 // =                         BOARD & VEHICLES                        =
 // ===================================================================
 async function ensureBoard(){
+  return withBoardLock(async () => {
   const now = Date.now();
   if (boardCacheValue && boardCacheExpiresAt > now) {
     return cloneBoard(boardCacheValue);
@@ -2247,6 +2255,7 @@ async function ensureBoard(){
 
   const board = await boardCachePromise;
   return cloneBoard(boardCacheValue ?? board);
+  });
 }
 async function getAllVehicles(){
   const { base, extra } = await getVehiclesData();
@@ -2388,7 +2397,14 @@ const boardPermission = (allowS1 = false) => async (req, res, next) => {
 };
 const requireBoardEdit = boardPermission();
 const requireFreeUnitsEdit = boardPermission(true);
-app.get("/api/board",    async (_req,res)=>res.json(stripArchivedFromBoard(await ensureBoard())));
+app.get("/api/board", async (_req,res) => {
+  const body = await withBoardLock(async () => {
+    if (!boardCacheValue || boardCacheExpiresAt <= Date.now()) await ensureBoard();
+    if (boardPublicJson === null) boardPublicJson = JSON.stringify(stripArchivedFromBoard(boardCacheValue));
+    return boardPublicJson;
+  });
+  res.type("application/json").send(body);
+});
 app.get("/api/vehicles", async (_req,res)=>res.json(await getAllVehiclesMerged()));
 app.get("/api/groups/availability", async (_req,res)=>{
   const availability = await readGroupAvailability().catch(() => ({}));
@@ -2545,7 +2561,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     return res.status(400).json({ error: "title erforderlich" });
   }
 
-  const { board, card, key } = await fileMutex.withLock("board", async () => {
+  const { board, card, key } = await withBoardLock(async () => {
     const board = await ensureBoard();
 
     const now = new Date().toISOString();
@@ -2624,7 +2640,7 @@ app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
   const { id }=req.params;
   const { from, to, toIndex=0 }=req.body||{};
 
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board=await ensureBoard();
     const src=board.columns[from]?.items||[];
     const idx=src.findIndex(c=>c.id===id);
@@ -2743,7 +2759,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
   const { id }=req.params; const { vehicleId }=req.body||{};
   if(!vehicleId) return res.status(400).json({ error:"vehicleId fehlt" });
 
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board=await ensureBoard();
     const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
@@ -2811,7 +2827,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
 app.post("/api/cards/:id/unassign", requireBoardEdit, asyncRoute(async (req,res)=>{
   const { id }=req.params; const { vehicleId }=req.body||{};
 
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board=await ensureBoard();
     const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
@@ -2859,7 +2875,7 @@ app.patch("/api/cards/:id/personnel", requireBoardEdit, asyncRoute(async (req,re
     if(!Number.isFinite(n)||n<0) return res.status(400).json({ error:"manualPersonnel ungültig" });
   }
 
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board=await ensureBoard(); const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
 
@@ -2872,7 +2888,7 @@ app.patch("/api/cards/:id/personnel", requireBoardEdit, asyncRoute(async (req,re
     }else{
       ref.card.manualPersonnel=Number(manualPersonnel);
     }
-    const next = computedPersonnel(ref.card, vmap);
+    const next = Number.isFinite(ref.card.manualPersonnel) ? ref.card.manualPersonnel : computedPersonnel(ref.card, vmap);
     await saveBoard(board);
     await appendCsvRow(
       LOG_FILE, EINSATZ_HEADERS,
@@ -2898,7 +2914,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
     if (!nextTitle) return res.status(400).json({ error: "Titel darf nicht leer sein" });
   }
 
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board = await ensureBoard();
     const ref = findCardRef(board, id);
     if (!ref) return { notFound: true };
@@ -3203,7 +3219,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
 // Löscht alle Karten aus der "erledigt"-Spalte.
 // Archiviert den Board-Stand davor (wie beim normalen Reset).
 app.delete("/api/cards/erledigt", requireBoardEdit, asyncRoute(async (req, res) => {
-  const result = await fileMutex.withLock("board", async () => {
+  const result = await withBoardLock(async () => {
     const board = await ensureBoard();
     const erledigtItems = board.columns["erledigt"]?.items || [];
     if (!erledigtItems.length) return { count: 0, board, deletedCards: [] };
@@ -3254,7 +3270,7 @@ app.delete("/api/cards/erledigt", requireBoardEdit, asyncRoute(async (req, res) 
 // Board archivieren (data/archive/board_<ts>.json) und leeren, Einsatz-Log archivieren und neu beginnen.
 // Genutzt von "Board zurücksetzen" UND vom Initialsetup/"Stab hochfahren" (Hook unten).
 async function resetBoardWithArchive() {
-  await fileMutex.withLock("board", async () => {
+  await withBoardLock(async () => {
     // Niemals einen leeren Cache-Fallback archivieren, wenn die Datei beschädigt ist.
     const board = (await readBoardStrict(BOARD_FILE)) ?? createEmptyBoard();
     await ensureDir(ARCHIVE_DIR);
@@ -4176,7 +4192,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
     return { ok:false, error:`Kann ${filename} nicht lesen: ${e.message}` };
   }
 
-  return await fileMutex.withLock("board", async () => {
+  return await withBoardLock(async () => {
     const board=await ensureBoard();
     let created=0, updated=0, skipped=0;
     const createdIds = [];   // IDs der in DIESEM Lauf angelegten Einsätze (Client: kein Ton beim Sofort-Import)
@@ -4825,7 +4841,16 @@ import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
-  quiesce: { enter: () => restoreGate.enter(15000), leave: restoreGate.leave },
+  quiesce: {
+    enter: async () => {
+      await restoreGate.enter(15000);
+      try {
+        assertRestoreProcessesStopped({ fetcher:ffStatus(), ...chatbotStatus() });
+        if (process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber müssen vor Rücksicherung gestoppt und EINFO_EXTERNAL_WRITERS für das Wartungsfenster deaktiviert werden"),{status:409});
+      } catch(e) { restoreGate.leave(); throw e; }
+    },
+    leave: restoreGate.leave,
+  },
   onRestored: async ({ files = [] } = {}) => {
     // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
     if (files.some(rel => rel.startsWith("user/"))) {

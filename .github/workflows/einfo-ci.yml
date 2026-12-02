@@ -1,6 +1,7 @@
 name: EINFO CI
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:
@@ -19,10 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Dependencies
-        working-directory: ${{ matrix.component }}
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          cache: npm
+      - name: Install locked workspace dependencies
+        run: npm ci --no-audit --no-fund
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |

@@ -1,4 +1,5 @@
-import fs from "fs";
+import fs from "node:fs/promises";
+import { writeFileAtomic } from "./atomicFile.mjs";
 import { directCommunicationText } from "./directCommunication.mjs";
 
 const CSV_BOM = "\uFEFF";
@@ -81,24 +82,24 @@ export function toCsvRow(item, meta = {}) {
   return joinCsvRow(cols);
 }
 
-function ensureCsvHeader(csvFile) {
+async function ensureCsvHeader(csvFile) {
   const header = CSV_BOM + CSV_HEADER.join(";");
   let fd;
   try {
-    fd = fs.openSync(csvFile, "r");
+    fd = await fs.open(csvFile, "r");
     const buf = Buffer.alloc(Buffer.byteLength(header + "\r\n"));
-    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    const {bytesRead:n} = await fd.read(buf, 0, buf.length, 0);
     const prefix = buf.subarray(0,n).toString("utf8");
     if (prefix.startsWith(header + "\r\n") || prefix.startsWith(header + "\n")) return;
   } catch (e) { if (e.code !== "ENOENT") throw e; }
-  finally { if (fd !== undefined) fs.closeSync(fd); }
+  finally { if (fd !== undefined) await fd.close(); }
   let content = "";
-  try { content = fs.readFileSync(csvFile,"utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  try { content = await fs.readFile(csvFile,"utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const end = content.indexOf("\n");
   const first = (end < 0 ? content : content.slice(0,end)).replace(/^\uFEFF/,"").trim();
   if (content && !first.startsWith("ZEITPUNKT;AKTION;")) throw new Error("Unbekannter CSV-Header");
   const rest = end < 0 ? "" : content.slice(end+1);
-  fs.writeFileSync(csvFile,header + "\r\n" + rest + (rest && !rest.endsWith("\n") ? "\r\n" : ""),"utf8");
+  await writeFileAtomic(csvFile,header + "\r\n" + rest + (rest && !rest.endsWith("\n") ? "\r\n" : ""),"utf8");
 }
 
 function entryToRecord(item, entry) {
@@ -140,7 +141,7 @@ function entryToRecord(item, entry) {
   };
 }
 
-export function appendHistoryEntriesToCsv(item, entries, csvFile) {
+export async function appendHistoryEntriesToCsv(item, entries, csvFile) {
   if (!csvFile || !item) return;
   const list = Array.isArray(entries) ? entries : [];
   const records = list
@@ -149,9 +150,9 @@ export function appendHistoryEntriesToCsv(item, entries, csvFile) {
 
   if (!records.length) return;
 
-  ensureCsvHeader(csvFile);
+  await ensureCsvHeader(csvFile);
   const lines = records.map(({ item: rowItem, meta }) => toCsvRow(rowItem, meta));
-  fs.appendFileSync(csvFile, lines.join("\r\n") + "\r\n", "utf8");
+  await fs.appendFile(csvFile, lines.join("\r\n") + "\r\n", "utf8");
 }
 
 /**
@@ -201,13 +202,13 @@ const ID_COL = CSV_HEADER.indexOf("ID");
  * UND ID gemeinsam – spätere Zeilen derselben Meldung (update, print, ms_done)
  * zählen nicht als Anlage. Nie doppelt. Liefert true, wenn nachgetragen wurde.
  */
-export function ensureCreateRowInCsv(item, csvFile) {
+export async function ensureCreateRowInCsv(item, csvFile) {
   if (!csvFile || !item?.id) return false;
   const createEntry = (Array.isArray(item.history) ? item.history : []).find((h) => h?.action === "create");
   if (!createEntry) return false;
   let content = "";
   try {
-    content = fs.readFileSync(csvFile, "utf8");
+    content = await fs.readFile(csvFile, "utf8");
   } catch (err) {
     if (err?.code !== "ENOENT") throw err;
   }
@@ -219,11 +220,11 @@ export function ensureCreateRowInCsv(item, csvFile) {
     );
     if (hasCreate) return false;
   }
-  appendHistoryEntriesToCsv(item, [createEntry], csvFile);
+  await appendHistoryEntriesToCsv(item, [createEntry], csvFile);
   return true;
 }
 
-export function rewriteCsvFromJson(arr, csvFile) {
+export async function rewriteCsvFromJson(arr, csvFile) {
   const list = Array.isArray(arr) ? arr : [];
   const records = [];
 
@@ -290,21 +291,21 @@ export function rewriteCsvFromJson(arr, csvFile) {
 
   let content = CSV_BOM + lines.join("\r\n");
   if (!content.endsWith("\r\n")) content += "\r\n";
-  fs.writeFileSync(csvFile, content, "utf8");
+  await writeFileAtomic(csvFile, content, "utf8");
 }
 
-export function ensureCsvStructure(arr, csvFile) {
+export async function ensureCsvStructure(arr, csvFile) {
+  const expected=CSV_BOM+CSV_HEADER.join(";");
+  let handle;
+  let prefix="";
   try {
-    const content = fs.readFileSync(csvFile, "utf8");
-    const firstLine = content.split(/\r?\n/, 1)[0] ?? "";
-    const normalizedFirst = firstLine.replace(/^\uFEFF/, "").trim();
-    const hasBom = firstLine.startsWith(CSV_BOM);
-    if (normalizedFirst !== CSV_HEADER.join(";") || !hasBom) {
-      rewriteCsvFromJson(arr, csvFile);
-    }
-  } catch {
-    const headerLine = CSV_HEADER.join(";") + "\r\n";
-    fs.writeFileSync(csvFile, CSV_BOM + headerLine, "utf8");
-    if (Array.isArray(arr) && arr.length) rewriteCsvFromJson(arr, csvFile);
-  }
+    handle=await fs.open(csvFile,"r");
+    const buf=Buffer.alloc(Buffer.byteLength(expected+"\r\n"));
+    const {bytesRead}=await handle.read(buf,0,buf.length,0);
+    prefix=buf.subarray(0,bytesRead).toString("utf8");
+  } catch(e) { if(e.code!=="ENOENT")throw e; }
+  finally { if(handle)await handle.close(); }
+  if(prefix.startsWith(expected+"\r\n")||prefix.startsWith(expected+"\n"))return;
+  // Atomic rewrite; I/O failures must not empty an existing log.
+  await rewriteCsvFromJson(arr,csvFile);
 }

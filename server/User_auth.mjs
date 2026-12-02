@@ -1,10 +1,11 @@
 import express from "express";
 import { randomBytes, timingSafeEqual } from "crypto";
+import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import {
   User_initStore, User_setupMaster, User_unlockMaster, User_lockMaster, User_isUnlocked,
   User_getRoles, User_setRoles, User_list, User_create, User_update, User_remove,
   User_setGlobalFetcher, User_getGlobalFetcher, User_hasMaster,
-  User_authenticateLoose, User_getByIdLoose
+  User_authenticateLoose, User_getByIdLoose, User_recoverEmptyMaster
 } from "./User_store.mjs";
 
 function readCookie(req, name){
@@ -214,7 +215,7 @@ export function User_requireAdmin(req,res,next){
 
 export function User_createRouter({ dataDir, secureCookies=false }){
   User_initStore(dataDir);
-  const r = express.Router();
+  const r = protectAsyncHandlers(express.Router());
   r.use(express.json({ limit:"1mb" }));
 
   // --- Master-Zustand (für UI) ---
@@ -231,6 +232,18 @@ export function User_createRouter({ dataDir, secureCookies=false }){
       await User_setupMaster(password, { username: adminUser, password: adminPass });
       res.json({ ok:true });
     }catch(e){ res.status(e.message==="MASTER_EXISTS"?409:500).json({error:e.message}); }
+  });
+  r.post("/master/recover-empty", async (req,res)=>{
+    if(process.env.EINFO_ALLOW_EMPTY_MASTER_RECOVERY!=="1") return res.status(403).json({error:"RECOVERY_DISABLED"});
+    if(req.body?.confirm!==true) return res.status(400).json({error:"CONFIRM_REQUIRED"});
+    try {
+      await User_recoverEmptyMaster(req.body.password,{username:req.body.adminUser,password:req.body.adminPass});
+      User_invalidateAllSessions();
+      res.json({ok:true});
+    } catch(e){
+      const status=[400,401,409].includes(e.status)?e.status:503;
+      res.status(status).json({error:status===503?"MASTER_STORAGE_UNAVAILABLE":e.message});
+    }
   });
   r.post("/master/unlock", async (req,res)=>{
     try{ await User_unlockMaster(req.body?.password); res.json({ok:true}); }

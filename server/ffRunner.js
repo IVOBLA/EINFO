@@ -12,6 +12,7 @@ let child = null;
 let starting = false;
 let stopping = false;
 let lastStart = null;
+let onceRunning = false;
 
 const LOCK_CANDIDATES = [
   path.resolve(__dirname, "data/.ffetch.lock"),
@@ -35,6 +36,7 @@ export function ffStatus() {
     running: childIsAlive(),
     starting,
     stopping,
+    onceRunning,
     pid: child?.pid || null,
     lastStart,
   };
@@ -73,7 +75,7 @@ function prepareChildEnv({ pollIntervalMs, runOnce = false } = {}) {
 }
 
 export async function ffStart(opts = {}) {
-  if (starting) throw new Error("Start läuft bereits…");
+  if (starting || onceRunning) throw new Error("Start läuft bereits…");
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
 
@@ -162,19 +164,21 @@ export async function ffStop() {
 }
 
 export async function ffRunOnce(opts = {}) {
-  if (starting) throw new Error("Start läuft bereits…");
+  if (starting || onceRunning) throw new Error("Start läuft bereits…");
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
 
   const { username, password, pollIntervalMs } = opts || {};
   if (!username || !password) throw new Error("Zugangsdaten fehlen – Start abgebrochen.");
 
+  onceRunning = true;
+  try {
   await cleanupStaleLocks();
 
   const script = path.resolve(__dirname, "index.mjs");
   const childEnv = prepareChildEnv({ pollIntervalMs, runOnce: true });
 
-  return new Promise((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     let done = false;
     const finish = (err, result) => {
       if (done) return;
@@ -209,4 +213,5 @@ export async function ffRunOnce(opts = {}) {
       }
     });
   });
+  } finally { onceRunning = false; }
 }

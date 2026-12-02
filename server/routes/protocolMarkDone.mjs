@@ -77,7 +77,7 @@ export async function markResponsibleDone(nr, roleId, actorName = "Automatisch")
       arr[i] = it;
       await writeJsonWithBackup(JSON_FILE, JSON.stringify(arr, null, 2));
 
-      appendHistoryEntriesToCsv(it, [entry], CSV_FILE);
+      await appendHistoryEntriesToCsv(it, [entry], CSV_FILE);
     });
   } catch (err) {
     console.warn("[markResponsibleDone]", err);
