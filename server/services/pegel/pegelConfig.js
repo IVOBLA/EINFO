@@ -165,6 +165,9 @@ export function normalizePegelConfig(raw, defaults) {
   c.trend.historyHours = num(c.trend.historyHours, d.trend.historyHours, 1, 72);
   c.trend.windowMinutes = num(c.trend.windowMinutes, d.trend.windowMinutes, 15, 720);
   c.trend.steadyCm = num(c.trend.steadyCm, d.trend.steadyCm, 0, 100);
+  c.trend.steadyFlowPct = num(c.trend.steadyFlowPct, d.trend.steadyFlowPct, 0, 100);
+  c.trend.risingFlowPct = num(c.trend.risingFlowPct, d.trend.risingFlowPct, 1, 1000);
+  c.display.value = c.display.value === "level" ? "level" : "flow"; // Kartenbeschriftung: Abfluss (m³/s) oder Wasserstand (cm)
   c.catchment.enabled = c.catchment.enabled !== false;
   c.ai.enabled = c.ai.enabled !== false;
   c.ai.includeInSituation = c.ai.includeInSituation !== false;

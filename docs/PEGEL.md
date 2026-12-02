@@ -82,6 +82,7 @@ Danach erscheint die Quelle im Admin-Panel. Die Rohdaten zur Kontrolle der Feldn
 |---|---|
 | Gebiet | Pegel im Wetter-Gebiet (`area.bbox` aus `weather.json`) + `area.marginKm` (15 km), oder eigenes `area.bbox` |
 | Wasserführung | mit Kennwerten der Station **aus dem Messwert gerechnet** (Abfluss gegen HQ1/5/10/30/100, bei Seen Wasserstand gegen HW1–HW100), z. B. „HQ5–HQ10“, dazu der nächste Kennwert („HQ1 bei 6,2 m³/s“); ohne Kennwerte aus einem Text-Attribut (`classes.rules`, sonst erste HQ-Zahl). Stufe 0–4 → Farbe `classes.colors` |
+| Trend Abfluss | wie unten, aber für den Abfluss: Änderung in m³/s und %; unter `trend.steadyFlowPct` (5 %) = gleichbleibend; Anstieg ab `trend.risingFlowPct` (30 %) im Fenster = Hinweis an Stab und KI |
 | Trend | aus dem Verlauf: von der Quelle mitgeliefert (Kärnten: sofort nach dem Start) plus eigene Abrufe, bis `trend.historyHours`. Vergleich mit dem Wert vor `trend.windowMinutes`; der Verlauf wird als Treppe gelesen, weil Kärnten nur Änderungen speichert (Anfang/Ende gleichbleibender Strecken) |
 | Einzugsgebiet | Teilgebiet am Pegel und Fläche oberhalb (PostGIS `einfo.hydro_basin_at`, `hydro_catchment_stats`) |
 | Niederschlag oberhalb | Mittel der Wetter-Rasterpunkte im Einzugsgebiet oberhalb (24 h gemessen, 3 h Nowcast, 48 h Prognose; Abdeckung angegeben) |
@@ -91,8 +92,8 @@ Ohne PostGIS/Hydro-Tabellen fehlen nur Einzugsgebiet und Niederschlag oberhalb.
 
 ## Anzeige und KI
 
-- **Lagekarte:** Schalter „Pegel (aktuell)“ im ESAS-Bedienfeld (`server/public/esas/pegel-layer.js`). Marker mit Wasserstand
-  und Trendpfeil, Farbe nach Wasserführung; Popup mit Abfluss und Mittelwert, Wasserführung und nächstem Kennwert,
+- **Lagekarte:** Schalter „Pegel (aktuell)“ im ESAS-Bedienfeld (`server/public/esas/pegel-layer.js`). Marker mit **Abfluss in m³/s**
+  und dessen Trendpfeil (Seen ohne Abfluss: Wasserstand in cm; mit `display.value: "level"` überall Wasserstand), Farbe nach Wasserführung; Popup mit Abfluss und Mittelwert, Wasserführung und nächstem Kennwert,
   Wassertemperatur, Messzeit, Einzugsgebiet, Niederschlag oberhalb und Verlauf. Ältere Messungen (> 3 h) werden blass dargestellt.
 - **KI** (`chatbot/server/pegel/pegel_context.js`, liest nur `server/data/pegel/pegel_ai.json`):
   - Chat: bei Pegel-/Hochwasserfragen; gefragte Pegel/Gewässer/Seen werden mit Kennwerten hervorgehoben.
@@ -110,6 +111,7 @@ Standard: `server/services/pegel/pegel.defaults.json` (nicht ändern). Eigene We
 | `source` | aktive Quelle(n): Name oder Liste, z. B. `"ktn-abfluss"` oder `["ktn-abfluss", "ktn-see"]` |
 | `sources.<name>` | verfügbare Quellen (siehe oben) |
 | `refreshMinutes` | Abruf (Standard 15) |
+| `display.value` | Beschriftung in der Lagekarte: `flow` (Abfluss m³/s, Standard) oder `level` (Wasserstand cm) |
 | `disclaimer` | Hinweistext für die KI (Rohdaten, keine Prognose) |
 | `classes.rules`, `classes.colors` | Einstufung aus Text und Farben je Stufe 0–4 |
 | `area.*`, `trend.*`, `catchment.enabled`, `ai.*` | siehe oben |

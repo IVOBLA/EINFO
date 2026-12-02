@@ -11,7 +11,7 @@ import { resolveFields, toLonLat, toIso, toNumber, classify, classifyByThreshold
 import { featuresOf, normalizeGeojson, seriesOf } from "../services/pegel/sources/geojson.js";
 import { wfsUrl, normalizeWfs, exceptionText, parseGml, wfsVariants, fetchWfs, resetWfsVariant } from "../services/pegel/sources/wfs.js";
 import { loadSource } from "../services/pegel/sources/index.js";
-import { addHistory, trendOf, buildPegelSummary, pegelBbox, nextThreshold } from "../services/pegel/pegelService.js";
+import { addHistory, trendOf, flowTrendOf, fmtFlow, buildPegelSummary, pegelBbox, nextThreshold } from "../services/pegel/pegelService.js";
 
 const defaults = JSON.parse(await fs.readFile(new URL("../services/pegel/pegel.defaults.json", import.meta.url), "utf8"));
 const KTN = await fs.readFile(new URL("./fixtures/pegel_ktn_abfluss.json", import.meta.url), "utf8");
@@ -158,6 +158,12 @@ test("Verlauf und Trend", () => {
   assert.deepEqual(trendOf(ktnSteps, { windowMinutes: 60, steadyCm: 2 }), { deltaCm: -1, minutes: 60, direction: "gleichbleibend" });
   const gnesau = [[t(-30), 28], [t(0), 28], [t(15), 25], [t(30), 20], [t(45), 19], [t(60), 21]].map(([a, b]) => [a, b, null]);
   assert.deepEqual(trendOf(gnesau, { windowMinutes: 60, steadyCm: 2 }), { deltaCm: -7, minutes: 60, direction: "fallend" });
+  // Abfluss-Trend: relativ (%), ohne Rundung auf 0,1 (kleine Bäche)
+  const q = [[t(-30), 50, 0.8], [t(0), 50, 0.8], [t(30), 52, 0.9], [t(60), 55, 1.2]];
+  assert.deepEqual(flowTrendOf(q, { windowMinutes: 60, steadyFlowPct: 5 }), { deltaFlow: 0.4, deltaPct: 50, minutes: 60, direction: "steigend" });
+  assert.equal(flowTrendOf(q.map(([a, b, c]) => [a, b, c ? 10 + c / 100 : c]), { windowMinutes: 60, steadyFlowPct: 5 }).direction, "gleichbleibend");
+  assert.equal(flowTrendOf([[t(0), 1, null], [t(60), 2, null]], { windowMinutes: 60 }), null, "ohne Abfluss kein Trend");
+  assert.deepEqual([fmtFlow(0.934), fmtFlow(6.24), fmtFlow(61.43), fmtFlow(null)], [0.93, 6.2, 61, null]);
   // mitgelieferter Verlauf: sofort Trend, fehlender Abfluss wird ergänzt
   const s = addHistory({ 2: [[t(0), 50, null]] }, [{ id: "2", time: t(60), level: 60, flow: 3, series: [[t(0), 50, 2], [t(30), 55, 2.5]] }], { historyHours: 24, now: Date.parse(t(60)) });
   assert.deepEqual(s["2"], [[t(0), 50, 2], [t(30), 55, 2.5], [t(60), 60, 3]]);
@@ -182,8 +188,14 @@ test("Zusammenfassung: Hinweise, Kennwerte, Gebietsniederschlag, Quellenhinweis"
   assert.ok(s.hints.some((h) => /Himmelberg \(Tiebel\): Wasserführung HQ5–HQ10/.test(h)));
   assert.ok(s.hints.some((h) => /Feldkirchen \(Tiebel\): steigt um 20 cm in 60 min/.test(h)));
   assert.match(s.text, /^PEGEL \(CC-BY-4\.0: Land Kärnten/);
-  assert.match(s.text, /- Himmelberg \(Tiebel\): 180 cm; Trend –; 12 m³\/s \(MQ 1\.11 m³\/s\); HQ5–HQ10, HQ10 bei 13\.5 m³\/s; .*; 40 km²; 35 mm \/ 2 mm \/ 60 mm/);
-  assert.match(s.text, /- Steindorf \(Ossiacher See, See\): 140 cm; Trend –; –; unter HW1;/);
+  assert.match(s.text, /- Himmelberg \(Tiebel\): Abfluss 12 m³\/s \(MQ 1\.11 m³\/s\), Trend –; Wasserstand 180 cm, Trend –; HQ5–HQ10, HQ10 bei 13\.5 m³\/s; .*; 40 km²; 35 mm \/ 2 mm \/ 60 mm/);
+  assert.match(s.text, /- Steindorf \(Ossiacher See, See\): Wasserstand 140 cm, Trend –; unter HW1;/);
+  assert.equal(s.gauges.find((g) => g.name === "Himmelberg").display, "flow", "Karte: Abfluss");
+  assert.equal(s.gauges.find((g) => g.name === "Steindorf").display, "level", "See ohne Abfluss: Wasserstand");
+  assert.equal(buildPegelSummary(st, { ...cfg, display: { value: "level" } }, grid).gauges[0].display, "level");
+  // Hinweis bei starkem Abfluss-Anstieg (≥ risingFlowPct), vor dem cm-Hinweis
+  const rising = buildPegelSummary({ ...st, history: { "ktn-abfluss:2": [["2026-12-02T07:45:00Z", 90, 4], ["2026-12-02T08:45:00Z", 90, 8]] } }, cfg, null, new Date("2026-12-02T09:00:00Z"));
+  assert.ok(rising.hints.some((h) => h === "Pegel Feldkirchen (Tiebel): Abfluss steigt um 4 m³/s (+100 %) in 60 min auf 8 m³/s"), rising.hints.join(" | "));
   assert.match(s.text, /KEINE Abflussprognose/);
   assert.match(s.text, /Hydrographischer Dienst Kärnten \(hydrographie\.ktn\.gv\.at\)/);
   const bb = pegelBbox(cfg, [14, 46.7, 14.1, 46.8]);
@@ -223,7 +235,7 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.equal(st.gauges, 2, "Oberdrauburg liegt außerhalb des Gebiets");
   assert.equal(st.sources["ktn-abfluss"].total, 3);
   const ai = JSON.parse(await fs.readFile(path.join(dir, "pegel", "pegel_ai.json"), "utf8"));
-  assert.match(ai.text, /Feldkirchen \(Tiebel\): \d+ cm; (steigend|fallend|gleichbleibend) \(/, "Trend sofort aus dem mitgelieferten Verlauf");
+  assert.match(ai.text, /Feldkirchen \(Tiebel\): Abfluss 0\.93 m³\/s \(MQ 1\.45 m³\/s\), (steigend|fallend|gleichbleibend) \(.* m³\/s.* in \d+ min\); Wasserstand \d+ cm, (steigend|fallend|gleichbleibend) \(/, "Trend sofort aus dem mitgelieferten Verlauf");
   assert.match(ai.text, /unter HQ1, HQ1 bei 6\.2 m³\/s/);
   const gj = svc.getPegelGeoJSON();
   assert.equal(gj.features.length, 2);
