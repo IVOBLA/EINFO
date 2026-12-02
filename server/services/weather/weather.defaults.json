@@ -107,5 +107,13 @@
     "enabled": true,
     "includeInSituation": true,
     "includeInSimulation": false
+  },
+  "notify": {
+    "_info": "Wetterwarnungen als Hinweis im Stab (Board/Aufgabenboard): Anzeige oben, bei neuer oder höherer Warnung einmal Ton. minLevel 1 = ab gelb, 2 = ab orange, 3 = nur rot. includeUpcoming = auch noch nicht begonnene Warnungen.",
+    "enabled": true,
+    "sound": true,
+    "minLevel": 1,
+    "includeUpcoming": true,
+    "pollSeconds": 60
   }
 }

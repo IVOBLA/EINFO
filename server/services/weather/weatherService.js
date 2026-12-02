@@ -415,6 +415,25 @@ export function getWeatherAt(lat, lon) {
   };
 }
 
+/**
+ * Wetter: Warnungen für den Hinweis im Stab (klein, für häufiges Abfragen).
+ * key = Warnungs-ID (bleibt bei Aktualisierungen gleich) -> der Client merkt sich die gesehene Stufe.
+ */
+export function getWeatherAlerts(now = new Date()) {
+  const cfg = getWeatherConfig();
+  const n = cfg.notify;
+  const base = { enabled: cfg.enabled && n.enabled, sound: n.sound, minLevel: n.minLevel, pollSeconds: n.pollSeconds, attribution: cfg.attribution };
+  if (!base.enabled) return { ...base, warnings: [], updatedAt: null, error: null };
+  const warnings = collectWarnings(state.warnings.byGemeinde, now)
+    .filter((w) => (w.level || 0) >= n.minLevel && (w.active || n.includeUpcoming))
+    .map((w) => ({
+      key: w.id || `${w.type}|${w.start}|${w.end}`,
+      typeName: w.typeName, level: w.level, levelName: w.levelName, active: w.active,
+      start: w.start, end: w.end, gemeinden: w.gemeinden, text: w.text, recommendations: w.recommendations,
+    }));
+  return { ...base, warnings, updatedAt: state.warnings.updatedAt || null, error: state.warnings.error || null };
+}
+
 export function getWeatherSummary() {
   return state.summary || buildSummary(state, getWeatherConfig());
 }

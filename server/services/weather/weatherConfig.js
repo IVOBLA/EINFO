@@ -146,6 +146,12 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.ai.enabled = c.ai.enabled !== false;
   c.ai.includeInSituation = c.ai.includeInSituation !== false;
   c.ai.includeInSimulation = c.ai.includeInSimulation === true;
+  // Wetter: Hinweis/Ton im Stab
+  c.notify.enabled = c.notify.enabled !== false;
+  c.notify.sound = c.notify.sound !== false;
+  c.notify.minLevel = Math.round(num(c.notify.minLevel, d.notify.minLevel, 1, 3));
+  c.notify.includeUpcoming = c.notify.includeUpcoming !== false;
+  c.notify.pollSeconds = num(c.notify.pollSeconds, d.notify.pollSeconds, 15, 600);
   return c;
 }
 

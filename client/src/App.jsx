@@ -38,6 +38,7 @@ import StatusPage from "./StatusPage.jsx";
 import CornerHelpLogout from "./components/CornerHelpLogout.jsx";
 import SimulationActiveIcon from "./components/SimulationActiveIcon.jsx";
 import UnreadProtocolIndicator from "./components/UnreadProtocolIndicator.jsx";
+import WeatherAlertIndicator from "./components/WeatherAlertIndicator.jsx"; // Wetter: Warnhinweis
 
 import {
   fetchBoard,
@@ -2360,6 +2361,8 @@ if (route.startsWith("/protokoll")) {
           {primaryRoleId ? (
             <UnreadProtocolIndicator roleId={primaryRoleId} className="mr-1" />
           ) : null}
+          {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
+          <WeatherAlertIndicator className="mr-1" />
           <button onClick={onPdf} className="header-btn">PDF</button>
 
           <button

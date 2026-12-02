@@ -100,6 +100,23 @@ höchstens `incidents.maxIncidents`) bekommen die Werte des nächsten Rasterpunk
   Fragt man nach einer Einsatznummer (z. B. „Wetter bei E12?“), wird dieser Einsatz hervorgehoben.
 - Board-Änderungen werden im Minutentakt übernommen (kein zusätzlicher Abruf bei GeoSphere).
 
+## Wetterwarnungen als Hinweis im Stab
+
+In der Kopfzeile von Einsatzboard und Aufgabenboard erscheint bei Warnungen ein Symbol „⚠ Wetter n“ (Farbe nach
+höchster Stufe). Bei einer neuen oder höher gestuften Warnung blinkt es und es kommt **einmal** ein eigener Warnton
+(vom Protokoll-Gong unterscheidbar). Klick öffnet die Liste (Zeitraum, Gemeinden, Text, Empfehlung) und gilt als gesehen
+(je Browser gemerkt). Daten: `GET /api/weather/alerts`.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `notify.enabled` | `true` | Hinweis anzeigen |
+| `notify.sound` | `true` | Ton bei neuer/höherer Warnung |
+| `notify.minLevel` | `1` | ab Stufe 1 gelb, 2 orange, 3 rot |
+| `notify.includeUpcoming` | `true` | auch noch nicht begonnene Warnungen |
+| `notify.pollSeconds` | `60` | Abfrage im Browser (15–600 s; nur der Server fragt bei GeoSphere) |
+
+Hinweis: Browser spielen Töne erst nach einer ersten Bedienung der Seite (Klick/Taste) ab.
+
 ## Gebiet im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):

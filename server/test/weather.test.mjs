@@ -40,6 +40,15 @@ test("Konfiguration: ungültige Werte fallen auf Standard zurück", () => {
   assert.equal(c.ai.includeInSimulation, false);
 });
 
+test("Konfiguration: Wetter-Hinweis im Stab (notify) wird begrenzt", () => {
+  const c = normalizeWeatherConfig({ notify: { minLevel: 7, pollSeconds: 1, sound: false } }, defaults);
+  assert.equal(c.notify.minLevel, 3);
+  assert.equal(c.notify.pollSeconds, 15);
+  assert.equal(c.notify.sound, false);
+  assert.equal(c.notify.enabled, true);
+  assert.equal(c.notify.includeUpcoming, true);
+});
+
 test("deepMerge ignoriert Kommentarschlüssel und ersetzt Arrays", () => {
   assert.deepEqual(deepMerge({ a: [1, 2], b: { c: 1 } }, { _x: 1, a: [3], b: { d: 2 } }), { a: [3], b: { c: 1, d: 2 } });
 });
@@ -248,6 +257,13 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const fc = svc.getWarningsGeoJSON();
   assert.equal(fc.features.length, 2);
   assert.equal(fc.features[0].properties.maxLevel, 1);
+
+  // Wetter-Hinweis im Stab: gleiche Warnung über 2 Gemeinden = 1 Eintrag; minLevel filtert
+  const al = svc.getWeatherAlerts();
+  assert.equal(al.enabled, true);
+  assert.equal(al.warnings.length, 1);
+  assert.equal(al.warnings[0].key, "5");
+  assert.deepEqual(al.warnings[0].gemeinden.sort(), ["Ost", "West"]);
 
   const ai = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
   assert.ok(ai.text.includes("Sturm"));
