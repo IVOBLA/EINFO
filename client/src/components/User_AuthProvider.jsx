@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { resetProtocolLiveStore } from "../utils/protocolSnapshot.js";
 import { User_me, User_login, User_logout } from "../utils/User_auth";
 import { fetchUiTheme, applyUiTheme, resetUiThemeToDefaults } from "../utils/uiTheme";
 
@@ -57,6 +58,7 @@ function normalizeSessionInfo(raw) {
 
 export default function User_AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [authEpoch, setAuthEpoch] = useState(0);
   const [sessionInfo, setSessionInfo] = useState(null);
   const [ready, setReady] = useState(false);
   const lastActivityRef = useRef(Date.now());
@@ -68,6 +70,8 @@ export default function User_AuthProvider({ children }) {
 
   const applyAuthPayload = useCallback((payload) => {
     authVersionRef.current += 1;
+    resetProtocolLiveStore();
+    setAuthEpoch(authVersionRef.current);
     if (payload && typeof payload === "object") {
       const { session, ...userData } = payload;
       setUser(userData);
@@ -281,7 +285,7 @@ export default function User_AuthProvider({ children }) {
   }, [user, sessionInfo, markActivity, logout]);
 
   return (
-    <Ctx.Provider value={{ user, ready, login, logout, session: sessionInfo }}>
+    <Ctx.Provider value={{ user, ready, login, logout, session: sessionInfo, authEpoch }}>
       {children}
     </Ctx.Provider>
   );

@@ -27,3 +27,6 @@ Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreib
 - Kontaktseiten aller Rollen: begrenzte SQL-Batches in einer Repeatable-Read-Transaktion für eingeschränkte Rollen; Filter unverändert, tiefe Seiten können weiterhin einen Scan vieler Datensätze erfordern. Kein vollständiger SQL-Rechtefilter.
 - Backup: vollständige erneute Stabilitätsprüfung nach jeder Reparatur, neue Dateien einbeziehen und I/O-Fehler nicht als Löschung interpretieren. Konsistenz vor Performance. Lastmessung bleibt erforderlich.
 - PostgreSQL-CI: Client 16 passend zu Server 16; Versionsprüfung auch im manuellen Admin-Dienst.
+
+## Gemeinsamer Live-Protokollbestand
+- PERF-02: Übersicht und Ungelesen-Indikatoren eines Browser-Tabs teilen einen sitzungsgebundenen Store, einen Socket und eine HTTP-Abfrage zur Zeit. Sichtbare Übersicht: 5 s; Badge: 30 s; verborgene Übersicht ohne Badge: kein Polling. Socket-Ereignisse und Wiederverbindung veranlassen Nachladen; Ereignisse während laufender Abfrage werden einmal nachgeholt. ETag bleibt erhalten. Bei Abmeldung/Anmeldewechsel wird der alte Bestand verworfen, laufende Abfragen werden abgebrochen. Gong-Logik bleibt im Indikator. Weitere Board-/Aufgaben-/Fahrzeug-Sockets und tabübergreifendes Sharing bleiben separat. Messung unter Last erforderlich.

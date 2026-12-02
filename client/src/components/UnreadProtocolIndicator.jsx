@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "./User_AuthProvider.jsx";
 import {
   getLastChangeInfo,
@@ -6,7 +6,7 @@ import {
   resolveSeenStorageKey,
 } from "../utils/protokollSeen.js";
 import { playGong } from "../sound";
-import { loadProtocolSnapshot } from "../utils/protocolSnapshot.js";
+import { useProtocolLive } from "../utils/useProtocolLive.js";
 
 /**
  * Unread protocol badge for the Aufgabenboard header.
@@ -19,18 +19,18 @@ import { loadProtocolSnapshot } from "../utils/protocolSnapshot.js";
  *  - className: optional extra CSS classes
  */
 export default function UnreadProtocolIndicator({ roleId, className, openInNewTab = true, scope = "role" }) {
-  const { user } = useUserAuth() || {};
+  const { user, authEpoch } = useUserAuth() || {};
   const seenStorageKey = useMemo(() => resolveSeenStorageKey(user), [user]);
   const [seenEntries, setSeenEntries] = useState({});
-  const [protocolData, setProtocolData] = useState([]);
+  const liveScope = seenStorageKey ? `${seenStorageKey}:${authEpoch}` : null;
+  const { items:protocolData, loaded:protocolLoaded } = useProtocolLive(liveScope, "badge");
   // Erst nach dem ersten erfolgreichen Laden wird der Ausgangsstand gemerkt. Vorher lief der
   // Ton-Effekt mit der leeren Startliste -> beim Laden galten ALLE Einträge als neu (Ton bei jedem Neuladen).
-  const [protocolLoaded, setProtocolLoaded] = useState(false);
   const prevUnreadRef = useRef(0);
   const initialLoadRef = useRef(true);
   const prevKnownNrsRef = useRef(new Set());
   const savedTitleRef = useRef(null);
-  const socketRef = useRef(null);
+  const gongScopeRef = useRef(null);
 
   // Load seen entries from localStorage
   useEffect(() => {
@@ -52,64 +52,6 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, [seenStorageKey]);
-
-  // Fetch protocol data
-  const fetchProtocol = useCallback(async (signal) => {
-    try {
-      const items = await loadProtocolSnapshot(seenStorageKey, signal);
-      setProtocolData(items);
-      setProtocolLoaded(true);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-    }
-  }, [seenStorageKey]);
-
-  // Initial load + periodic refresh
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchProtocol(controller.signal);
-    const timer = setInterval(() => fetchProtocol(controller.signal), 30_000);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [fetchProtocol]);
-
-  // Socket.IO live updates
-  useEffect(() => {
-    let socket = null;
-    let destroyed = false;
-    const controller = new AbortController();
-
-    async function connectSocket() {
-      try {
-        const { io } = await import("socket.io-client");
-        if (destroyed) return;
-        socket = io({
-          path: "/socket.io",
-          transports: ["websocket", "polling"],
-          withCredentials: true,
-        });
-        socketRef.current = socket;
-        socket.on("protocol:changed", () => {
-          fetchProtocol(controller.signal);
-        });
-      } catch {
-        // socket.io-client not available – degrade gracefully
-      }
-    }
-
-    connectSocket();
-
-    return () => {
-      destroyed = true;
-      controller.abort();
-      if (socket) {
-        socket.disconnect();
-        socketRef.current = null;
-      }
-    };
-  }, [fetchProtocol]);
 
   // Compute unread count (excluding messages created by the current role)
   const unreadCount = useMemo(() => {
@@ -144,6 +86,11 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
 
   // Sound: nur bei genuinely NEUEN Protokolleinträgen (neue NR, nicht nur Token-Änderung)
   useEffect(() => {
+    if (gongScopeRef.current !== liveScope || !protocolLoaded) {
+      gongScopeRef.current = liveScope;
+      initialLoadRef.current = true;
+      prevKnownNrsRef.current = new Set();
+    }
     if (!protocolLoaded) return;                 // Startliste (leer) ist kein Ausgangsstand
     const isInitial = initialLoadRef.current;
     const roleUpper = roleId ? roleId.toUpperCase() : "";
@@ -183,7 +130,7 @@ export default function UnreadProtocolIndicator({ roleId, className, openInNewTa
     prevKnownNrsRef.current = currentNrs;
     prevUnreadRef.current = unreadCount;
     initialLoadRef.current = false;
-  }, [protocolData, protocolLoaded, roleId, user, unreadCount]);
+  }, [protocolData, protocolLoaded, roleId, user, unreadCount, liveScope]);
 
   // Update browser tab title
   useEffect(() => {
