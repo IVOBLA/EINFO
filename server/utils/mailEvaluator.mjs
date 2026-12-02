@@ -673,6 +673,17 @@ export function evaluateMail(mail, rules = []) {
 }
 
 
+// Ruhige Läufe (keine neue, verworfene oder fehlerhafte Mail) nur noch als eine Zeile höchstens alle
+// MAIL_LOG_QUIET_MINUTES (Standard 60) protokollieren. Vorher: alle 10 s Start/Anmeldung/gelesen/je Mail
+// "übersprungen"/abgeschlossen – rund 30 MB Mail-Log am Tag ohne Informationsgehalt. 0 = alles wie bisher.
+const DEFAULT_QUIET_LOG_MINUTES = (() => {
+  const n = Number(process.env.MAIL_LOG_QUIET_MINUTES);
+  return Number.isFinite(n) && n >= 0 ? n : 60;
+})();
+let lastQuietLogAt = 0;
+/** Für Tests: Zeitpunkt der letzten Ruhe-Meldung zurücksetzen. */
+export function resetQuietMailLog() { lastQuietLogAt = 0; }
+
 export async function readAndEvaluateInbox({
   mailDir = DEFAULT_INBOX_DIR,
   limit = 50,
@@ -685,8 +696,20 @@ export async function readAndEvaluateInbox({
   pop3Config = DEFAULT_POP3_CONFIG,
   processedStateFile = null,
   processedStateLimit = DEFAULT_PROCESSED_STATE_LIMIT,
+  quietLogMinutes = DEFAULT_QUIET_LOG_MINUTES,
+  now = Date.now,
 } = {}) {
   const allowedFromNormalized = normalizeAllowedFrom(allowedFrom);
+  // Log-Einträge dieses Laufs sammeln; geschrieben wird am Ende (oder bei einem Fehler) – ruhige Läufe kompakt
+  const quietMode = Number(quietLogMinutes) > 0;
+  const buffered = [];
+  const log = async (message, context) => {
+    if (quietMode) buffered.push([message, context]);
+    else await logMailEvent(message, context);
+  };
+  const flush = async () => {
+    for (const [m, c] of buffered.splice(0)) await logMailEvent(m, c);
+  };
   const imapEnabled = useImap ?? hasImapConfig(imapConfig);
   const pop3Enabled = usePop3 ?? (!imapEnabled && hasPop3Config(pop3Config));
   const mode = imapEnabled ? "imap" : pop3Enabled ? "pop3" : "filesystem";
@@ -697,7 +720,7 @@ export async function readAndEvaluateInbox({
   });
 
   try {
-    await logMailEvent("Starte Inbox-Auswertung", {
+    await log("Starte Inbox-Auswertung", {
       mailDir,
       limit,
       deleteAfterRead,
@@ -713,12 +736,12 @@ export async function readAndEvaluateInbox({
     if (imapEnabled) {
       const { mails, total } = await fetchImapMessages({ imapConfig, limit, deleteAfterRead });
 
-      await logMailEvent("Anmeldung am Mailserver erfolgreich", {
+      await log("Anmeldung am Mailserver erfolgreich", {
         mailbox: imapConfig.mailbox || "INBOX",
         imapHost: imapConfig.host,
       });
 
-      await logMailEvent("Inbox gelesen", {
+      await log("Inbox gelesen", {
         mailbox: imapConfig.mailbox || "INBOX",
         imapHost: imapConfig.host,
         total,
@@ -734,11 +757,11 @@ export async function readAndEvaluateInbox({
     } else if (pop3Enabled) {
       const { mails, total } = await fetchPop3Messages({ pop3Config, limit, deleteAfterRead });
 
-      await logMailEvent("Anmeldung am Mailserver erfolgreich", {
+      await log("Anmeldung am Mailserver erfolgreich", {
         pop3Host: pop3Config.host,
       });
 
-      await logMailEvent("Inbox gelesen", {
+      await log("Inbox gelesen", {
         pop3Host: pop3Config.host,
         total,
         limited: mails.length,
@@ -757,7 +780,7 @@ export async function readAndEvaluateInbox({
         throw error;
       });
 
-      await logMailEvent("Anmeldung am Mailserver erfolgreich", { mailDir });
+      await log("Anmeldung am Mailserver erfolgreich", { mailDir });
 
       const sortedFiles = files
         .map((file) => ({ file, name: path.basename(file) }))
@@ -765,7 +788,7 @@ export async function readAndEvaluateInbox({
         .reverse()
         .slice(0, Math.max(1, Number(limit) || 1));
 
-      await logMailEvent("Inbox gelesen", {
+      await log("Inbox gelesen", {
         mailDir,
         total: files.length,
         limited: sortedFiles.length,
@@ -789,7 +812,7 @@ export async function readAndEvaluateInbox({
 
       if (identifier && processedTracker.has(identifier)) {
         skippedMails.push({ id: identifier, file: entry.file, reason: "already_processed" });
-        await logMailEvent("Mail übersprungen", {
+        if (!quietMode) await log("Mail übersprungen", {
           file: entry.file,
           id: identifier,
           reason: "Bereits verarbeitet",
@@ -818,7 +841,7 @@ export async function readAndEvaluateInbox({
             }
           }
 
-          await logMailEvent("Mail verworfen", {
+          await log("Mail verworfen", {
             file: filteredEntry.file,
             id: filteredEntry.id,
             from: mail.from,
@@ -878,7 +901,7 @@ export async function readAndEvaluateInbox({
         }
       }
 
-      await logMailEvent("Mail verarbeitet", {
+      await log("Mail verarbeitet", {
         file: mailEntry.file,
         id: mailEntry.id,
         score: mailEntry.evaluation?.score ?? 0,
@@ -895,6 +918,26 @@ export async function readAndEvaluateInbox({
       }
     }
 
+    const quietRun = quietMode && mails.length === 0 && failedMails.length === 0
+      && skippedMails.every((x) => x.reason === "already_processed");
+    if (quietRun) {
+      const t = now();
+      if (t - lastQuietLogAt >= Number(quietLogMinutes) * 60e3) {
+        lastQuietLogAt = t;
+        await logMailEvent("Inbox geprüft – keine neuen Mails", {
+          mode,
+          mailbox: imapEnabled ? imapConfig.mailbox || "INBOX" : undefined,
+          imapHost: imapEnabled ? imapConfig.host : undefined,
+          pop3Host: pop3Enabled ? pop3Config.host : undefined,
+          gelesen: entries.length,
+          bereitsVerarbeitet: skippedMails.length,
+          naechsteMeldungSpaetestensInMinuten: Number(quietLogMinutes),
+        });
+      }
+      buffered.length = 0;
+      return { mails, rules: activeRules };
+    }
+    await flush();
     await logMailEvent("Inbox-Auswertung abgeschlossen", {
       mailDir,
       processed: mails.length,
@@ -912,6 +955,7 @@ export async function readAndEvaluateInbox({
 
     return { mails, rules: activeRules };
   } catch (err) {
+    await flush(); // bei Fehlern den ganzen Lauf protokollieren
     await logMailEvent("Inbox-Auswertung fehlgeschlagen", {
       mailDir,
       error: err?.message || String(err),
