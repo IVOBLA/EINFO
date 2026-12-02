@@ -87,6 +87,15 @@ bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrag
 wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dann `splits` > 0 und im Log
 `[weather] …: n× Zeitüberschreitung, Paket geteilt` – dann `maxPointsPerRequest` für diesen Datensatz verkleinern.
 
+## Einstellungen im Admin-Panel
+
+**Admin-Panel → Karte & Geodaten → Wetter-Einstellungen** (`GET`/`PUT /api/weather/admin/settings`, nur Admin):
+Status aller Quellen mit „Jetzt abrufen“, darunter alle übrigen Werte aus `weather.json` – Warnungen (Abrufe, Adressen),
+Datensätze (Adresse, Datensatz, Parameter, Zeitlimit, Paketgröße), Gewässer, Schwellwerte, KI, Einsatzstellen und Hinweis
+im Stab. Gespeichert werden nur abweichende Werte; „Standard“ entfernt den eigenen Wert wieder. Typ und Adressen werden
+geprüft, Grenzen setzt die normale Prüfung der Konfiguration (angezeigt wird danach der gültige Wert). Das Gebiet hat
+ein eigenes Panel (unten); `attribution` und `http.userAgent` bleiben fest.
+
 ## Gebiet im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):
