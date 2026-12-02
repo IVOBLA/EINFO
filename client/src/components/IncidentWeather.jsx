@@ -33,6 +33,7 @@ export default function IncidentWeather({ lat, lng }) {
     if (!hasCoords) return undefined;
     let cancelled = false;
     setErr("");
+    setData(null); // neuer Ort: alte Werte/Warnungen nicht weiter anzeigen
     fetch(`/api/weather/at?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`, { credentials: "include", cache: "no-store" })
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));

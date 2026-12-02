@@ -68,10 +68,12 @@ export function incidentWeather(incidents, { grid, values, places = [], now = ne
     const v = i >= 0 ? values?.[i] || {} : {};
     const vals = {};
     for (const k of INCIDENT_KEYS) vals[k] = v[k] ?? null;
-    // Gemeinde: zuerst über die Fläche (falls Grenzen bekannt), sonst nächster Abfragepunkt
-    let gem = places.find((p) => pointInGeometry(p?.geometry, inc.lon, inc.lat)) || null;
+    // Gemeinde: zuerst über die Fläche (falls Grenzen bekannt), sonst nächster Abfragepunkt.
+    // Außerhalb des Rasters keine Zuordnung – sonst bekäme die Einsatzstelle Warnungen einer fernen Gemeinde.
+    const candidates = i >= 0 ? places : [];
+    let gem = candidates.find((p) => pointInGeometry(p?.geometry, inc.lon, inc.lat)) || null;
     let best = gem ? -1 : Infinity;
-    for (const p of gem ? [] : places) {
+    for (const p of gem ? [] : candidates) {
       if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon)) continue;
       const d = (p.lat - inc.lat) ** 2 + (p.lon - inc.lon) ** 2;
       if (d < best) { best = d; gem = p; }

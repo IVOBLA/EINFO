@@ -134,12 +134,14 @@ export function buildSummary(state, cfg, now = new Date()) {
   const incidents = incidentWeather(state.incidents || [], { grid: state.grid, values, places, now });
   const t0 = cfg.thresholds;
   for (const inc of incidents) {
-    const w = inc.warnings.find((x) => x.active);
+    // aktive Warnung zuerst, sonst die nächste kommende (Lageanalyse nutzt nur die Hinweise)
+    const w = inc.warnings.find((x) => x.active) || inc.warnings.find((x) => !x.active);
     const x = inc.values;
     const over = (x.precip3h ?? 0) >= t0.precip3hMm || (x.precip48h ?? 0) >= t0.precip48hMm || Math.max(x.gust3h ?? 0, x.gust48h ?? 0) >= t0.gustKmh;
     if (w || over) {
+      const wt = w ? (w.active ? `Warnung ${w.typeName} ${w.levelName}` : `kommende Warnung ${w.typeName} ${w.levelName} ab ${fmtTime(w.start)}`) : "";
       hints.push(`Einsatzstelle ${inc.humanId || inc.title}${inc.ort ? ` (${inc.ort})` : ""}: ` +
-        [w ? `Warnung ${w.typeName} ${w.levelName}` : "", over ? "Schwellwert überschritten (Niederschlag/Böen)" : ""].filter(Boolean).join(", "));
+        [wt, over ? "Schwellwert überschritten (Niederschlag/Böen)" : ""].filter(Boolean).join(", "));
     }
   }
 

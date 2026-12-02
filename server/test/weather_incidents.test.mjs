@@ -50,6 +50,8 @@ test("Gemeinde über die Fläche, Warnungen und Werte am nächsten Rasterpunkt",
   assert.equal(r.values.temp, 2);
   const [out] = incidentWeather([{ lat: 48, lon: 16 }], { grid, values, places, now });
   assert.equal(out.inside, false);
+  assert.equal(out.gemeinde, null);          // außerhalb des Rasters keine Gemeinde/Warnung
+  assert.deepEqual(out.warnings, []);
   assert.ok(pointInGeometry({ type: "MultiPolygon", coordinates: [square(0, 0, 1, 1).coordinates] }, 0.5, 0.5));
   assert.ok(!pointInGeometry(null, 0, 0));
 });
@@ -73,6 +75,11 @@ test("Zusammenfassung: Einsatzstellen im KI-Text und als Hinweis bei Warnung/Sch
   assert.match(s.text, /Wetter an den Einsatzstellen/);
   assert.match(s.text, /E7 Keller unter Wasser \(Himmelberg\), Gemeinde Himmelberg: AKTIV Regen orange/);
   assert.ok(s.hints.some((h) => /Einsatzstelle E7 .*Warnung Regen orange.*Schwellwert/.test(h)));
+  // nur kommende Warnung, kein Schwellwert: trotzdem Hinweis mit Beginn
+  const later = { ...state, nowcast: { values: grid.points.map(() => ({ precip3h: 1 })) },
+    warnings: { byGemeinde: { 1: { ...state.warnings.byGemeinde[1], warnings: [{ typeName: "Sturm", levelName: "gelb", level: 1,
+      start: new Date(+now + 7200e3).toISOString(), end: new Date(+now + 9000e3).toISOString() }] } } } };
+  assert.ok(buildSummary(later, cfg, now).hints.some((h) => /Einsatzstelle E7 .*kommende Warnung Sturm gelb ab/.test(h)));
   // Einsatzstellen-Abschnitt steht vor den langen Listen (bleibt beim Kürzen erhalten)
   assert.ok(s.text.indexOf("Wetter an den Einsatzstellen") < s.text.indexOf("Gebiet "));
 });
