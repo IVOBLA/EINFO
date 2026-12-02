@@ -78,9 +78,10 @@ import { allocateNextNr } from "./utils/protocolNr.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
 import { fileMutex } from "./utils/fileMutex.mjs";
 import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
+import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, USER_ONLINE_ROLE_ACTIVE_LIMIT_MS } from "./User_auth.mjs";
 import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -108,6 +109,7 @@ const httpServer = http.createServer({
 const io = new SocketIOServer(httpServer, {
   path: "/socket.io",
   cors: { origin: corsOrigin, credentials: true },
+  allowRequest: (req, callback) => callback(null, socketOriginAllowed(req.headers, corsOrigins)),
 });
 app.set("io", io);
 io.use((socket, next) => {
@@ -116,6 +118,12 @@ io.use((socket, next) => {
     next();
   })).catch(next);
 });
+// Rechte unmittelbar vor Versand aus dem aktuellen Benutzerbestand lesen; kein Verlängern der Sitzung.
+const emitPrivateSocket = (event, data, allowed) => {
+  void emitAuthorized(io.sockets.sockets.values(), event, data, {
+    getUser: User_getByIdLoose, allowed, idleMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
+  }).catch(err => console.warn("[socket] Versand fehlgeschlagen:", err?.message));
+};
 User_onSessionDestroyed((session) => {
   for (const socket of io.sockets.sockets.values()) {
     if (socket.request.session === session) socket.disconnect(true);
@@ -1759,7 +1767,7 @@ const RESTORE_GATE_EXEMPT = new Set([
 const RESTORE_GATE_STREAMS = new Set([
   "/api/events",
 ]);
-const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger"]);
+const RESTORE_GATE_GET_WRITERS = new Set(["/api/import/trigger", "/api/internal/feldkirchen-map"]);
 app.use((req, res, next) => {
   const p = req.path;
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
@@ -1802,14 +1810,16 @@ app.get("/api/events", User_requireAuth, proxyChatbotRequest);
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { createMailboxService } from "./services/mailboxService.js";
-import { createMailboxRoutes, createAdminMailboxRoutes } from "./routes/mailboxRoutes.js";
+import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from "./routes/mailboxRoutes.js";
 const mailboxService = createMailboxService({
   dataDir: DATA_DIR,
   sendMail,
   parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
   imapFactory: (options) => new ImapFlow(options),
   protocolBaseUrl: `http://127.0.0.1:${PORT}`,
-  emit: (event, data) => io.emit(event, data),
+  emit: (event, data) => emitPrivateSocket(event, data, user => data?.role
+    ? canAccessMailbox(user, data.role)
+    : mailboxService.mailboxIds().some(role => canAccessMailbox(user, role))),
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
@@ -1841,6 +1851,7 @@ app.use("/api/user", User_createRouter({
 const INTERNAL_AUTO_PRINT_HEADER = "x-internal-auto-print";
 const INTERNAL_AUTO_PRINT_TOKEN = crypto.randomBytes(32).toString("hex");
 const FELDKIRCHEN_MAP_PATH = "/api/internal/feldkirchen-map";
+const MAP_SERVICE_TOKEN = process.env.EINFO_MAP_SERVICE_TOKEN || crypto.randomBytes(32).toString("hex");
 
 function isLoopbackAddress(address) {
   if (!address) return false;
@@ -1902,7 +1913,7 @@ app.use((req,res,next)=>{
   if (req.path.startsWith("/api/assetproxy/")) return next();
   if (req.path === "/api/wms") return next(); // ESAS-WMS wie Tile-Proxy ohne Login
   if (req.path.startsWith("/api/print/server") && isInternalAutoPrintRequest(req)) return next();
-  if (req.path === FELDKIRCHEN_MAP_PATH && isLoopbackAddress(req?.socket?.remoteAddress)) return next();
+  if (req.path === FELDKIRCHEN_MAP_PATH && isInternalMapRequest(req, MAP_SERVICE_TOKEN)) return next();
   if (!req.user) return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
   next();
 });
@@ -1946,7 +1957,10 @@ app.get(FELDKIRCHEN_MAP_PATH, async (req, res) => {
   }
 });
 
-app.delete(FELDKIRCHEN_MAP_PATH, async (req, res) => {
+app.delete(FELDKIRCHEN_MAP_PATH, (req,res,next) => {
+  if (isInternalMapRequest(req, MAP_SERVICE_TOKEN)) return next();
+  return User_requireAdmin(req,res,next);
+}, async (req, res) => {
   const show = normalizeFeldkirchenShowParam(req.query?.show);
   if (!show) {
     return res.status(400).json({
@@ -2019,6 +2033,7 @@ const apiSchedule = createApiScheduleRunner({
   appendError,
   readJson,
   writeJson,
+  fetchImpl: mapScheduleFetch(globalThis.fetch, `http://127.0.0.1:${PORT}`, MAP_SERVICE_TOKEN),
   baseUrl: `http://127.0.0.1:${PORT}`, // relative URLs ("/api/…") gehen an diesen Server
 });
 
@@ -4886,7 +4901,11 @@ app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: pat
 import { createFilesService } from "./services/filesService.js";
 import { createFilesRoutes } from "./routes/filesRoutes.js";
 const filesService = createFilesService({
-  dataDir: DATA_DIR, emit: (event, data) => io.emit(event, data), hasRole: User_hasRole,
+  dataDir: DATA_DIR, emit: (event, data) => {
+    // Bei Freigabeänderung nur ein neutrales Signal: auch entzogene Rechte müssen UI-seitig aktualisiert werden.
+    if (data?.aclChanged) emitPrivateSocket(event, { refresh: true }, () => true);
+    else emitPrivateSocket(event, data, user => filesService.canNotify(user, data?.path));
+  }, hasRole: User_hasRole,
   // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
   // Codex #836: über den Auth-Index (geht auch, solange der Master noch gesperrt ist). Fehler (z. B. MASTER_LOCKED
   // beim Namens-Fallback) werden NICHT als "nicht gefunden" gewertet – dann wird später erneut gesucht.

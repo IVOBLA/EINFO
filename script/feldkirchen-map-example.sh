@@ -6,5 +6,6 @@ set -euo pipefail
 API_BASE="http://127.0.0.1:4040"
 TARGET="$API_BASE/api/internal/feldkirchen-map?show=all&hours=24"
 
-curl -fsSL "$TARGET" -o feldkirchen-map.svg
+: "${EINFO_MAP_SERVICE_TOKEN:?Dienst-Token muss gesetzt sein}"
+curl -fsS -H "x-einfo-map-token: $EINFO_MAP_SERVICE_TOKEN" "$TARGET" -o feldkirchen-map.svg
 echo "SVG wurde nach feldkirchen-map.svg geladen"

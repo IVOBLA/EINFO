@@ -163,8 +163,8 @@ Dieses Dokument fasst alle verfügbaren Umgebungsvariablen des Servers sowie die
 - `POST /api/ff/stop`: Fetcher stoppen.
 
 ### Karten & Statics
-- `GET /api/internal/feldkirchen-map`: Generiert SVG-Karte; Query `?show=weather|all&hours=24`.
-- `DELETE /api/internal/feldkirchen-map`: Löscht eine zuvor erzeugte SVG. Beispiel: `curl -X DELETE "http://localhost:4040/api/internal/feldkirchen-map?show=weather&hours=24"`.
+- `GET /api/internal/feldkirchen-map`: Generiert SVG-Karte; Query `?show=weather|all&hours=24`. Anmeldung oder Loopback mit gültigem `x-einfo-map-token` erforderlich.
+- `DELETE /api/internal/feldkirchen-map`: Löscht eine zuvor erzeugte SVG; Admin-Anmeldung oder Loopback mit gültigem `x-einfo-map-token` erforderlich. Der interne Scheduler verwendet das Token automatisch. Für externe lokale Skripte `EINFO_MAP_SERVICE_TOKEN` im Dienst und Skript identisch und geheim konfigurieren.
 - `GET /api/activity/status`: Öffentliche Statusinformationen (ohne Login).
 - `GET /api/log.csv`: Log-Datei als CSV.
 - `GET /Hilfe.pdf`: Statisches Hilfedokument, wenn vorhanden.
