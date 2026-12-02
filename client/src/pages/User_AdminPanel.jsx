@@ -1617,7 +1617,8 @@ export default function User_AdminPanel() {
     <AdminSaveProvider errorProbe={errorProbe}>
       <div className="flex h-screen flex-col bg-gray-100">
         <CornerHelpLogout
-          helpHref="/Hilfe.pdf"
+          helpHref="/Hilfe_Admin.pdf"
+          helpTitle="Hilfe – Adminpanel"
           onAdd={() => { window.location.href = "/"; }}
           addTitle="Zur Einsatzübersicht"
         />
