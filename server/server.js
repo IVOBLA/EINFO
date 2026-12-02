@@ -1227,12 +1227,11 @@ async function appendError(where, err, extra){
 async function ensureLogFile(){
   await ensureDir(path.dirname(LOG_FILE));
   try{ await fs.access(LOG_FILE); }
-  catch{
-    await fs.writeFile(
-      LOG_FILE,
-      "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n",
-      "utf8"
-    );
+  catch(err){
+    if (err?.code !== "ENOENT") throw err;
+    try {
+      await fs.writeFile(LOG_FILE, "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n", { encoding: "utf8", flag: "wx" });
+    } catch (e) { if(e?.code !== "EEXIST") throw e; }
   }
 }
 
@@ -1825,7 +1824,12 @@ import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
 // Initialsetup / "Stab hochfahren": Einsatzboard wie "Board zurücksetzen" archivieren und leeren.
 // (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
-onInitialSetup(() => resetBoardWithArchive(), { critical: true }); // Fehler -> Initialsetup meldet Fehler
+onInitialSetup(async ({ dataDir, managedFiles }) => {
+  if (path.resolve(dataDir) !== path.resolve(DATA_DIR)) throw new Error("Initialsetup: falsches Datenverzeichnis");
+  await resetBoardWithArchive();
+  managedFiles.add("board.json");
+  managedFiles.add("log.csv");
+}, { critical: true, phase: "before" }); // vor jedem generischen Löschen/Kopieren
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
@@ -2601,14 +2605,13 @@ app.post("/api/cards", requireBoardEdit, async (req, res) => {
 
     await ensureTypeKnown(card.typ);
     await saveBoard(board);
+    await appendCsvRow(
+      LOG_FILE, EINSATZ_HEADERS,
+      buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:card.ort || "", board }),
+      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
+    );
     return { board, card, key };
   });
-
-  await appendCsvRow(
-    LOG_FILE, EINSATZ_HEADERS,
-    buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:card.ort || "", board }),
-    req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-  );
 
   await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" });
   markActivity("card:create");
@@ -2699,6 +2702,11 @@ app.post("/api/cards/:id/move", requireBoardEdit, async (req,res)=>{
     }
     dst.splice(Math.max(0,Math.min(Number(toIndex)||0,dst.length)),0,card);
     await saveBoard(board);
+    await appendCsvRow(
+      LOG_FILE, EINSATZ_HEADERS,
+      buildEinsatzLog({ action:"Status gewechselt", card, from:fromName, to:toName, board }),
+      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
+    );
     return { board, card, fromName, toName, clonesToRemove, groupsToResolve, overridesToCleanup };
   });
   if (result.notFound) return res.status(404).json({ error:"card not found" });
@@ -2720,11 +2728,6 @@ app.post("/api/cards/:id/move", requireBoardEdit, async (req,res)=>{
     }
   }
 
-  await appendCsvRow(
-    LOG_FILE, EINSATZ_HEADERS,
-    buildEinsatzLog({ action:"Status gewechselt", card, from:fromName, to:toName, board }),
-    req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-  );
   if (groupsToResolve) {
     for (const name of groupsToResolve) {
       await markGroupAlertedResolved(name);
@@ -2813,20 +2816,20 @@ app.post("/api/cards/:id/unassign", requireBoardEdit, async (req,res)=>{
 
     ref.card.assignedVehicles=(ref.card.assignedVehicles||[]).filter(v=>v!==vehicleId);
     await saveBoard(board);
+    const vmap=vehiclesByIdMap(await getAllVehicles());
+    const veh = vmap.get(vehicleId);
+    const labelStore = ref.card.everVehicleLabels || {};
+    const einheitsLabel = formatVehicleDisplay(veh, labelStore[String(vehicleId)], vehicleId);
+    await appendCsvRow(
+      LOG_FILE, EINSATZ_HEADERS,
+      buildEinsatzLog({ action:"Einheit entfernt", card: ref.card, einheit: einheitsLabel, board }),
+      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
+    );
     return { board, card: ref.card };
   });
   if (result.notFound) return res.status(404).json({ error:"card not found" });
   const { board, card: unassignedCard } = result;
 
-  const vmap=vehiclesByIdMap(await getAllVehicles());
-  const veh = vmap.get(vehicleId);
-  const labelStore = unassignedCard.everVehicleLabels || {};
-  const einheitsLabel = formatVehicleDisplay(veh, labelStore[String(vehicleId)], vehicleId);
-  await appendCsvRow(
-    LOG_FILE, EINSATZ_HEADERS,
-    buildEinsatzLog({ action:"Einheit entfernt", card: unassignedCard, einheit: einheitsLabel, board }),
-    req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-  );
 
   try {
     await removeClonesByIds(new Set([vehicleId]), board);
@@ -3259,7 +3262,14 @@ app.delete("/api/cards/erledigt", requireBoardEdit, async (req, res) => {
 // Genutzt von "Board zurücksetzen" UND vom Initialsetup/"Stab hochfahren" (Hook unten).
 async function resetBoardWithArchive() {
   await fileMutex.withLock("board", async () => {
-    const board=await ensureBoard();
+    // Niemals einen leeren Cache-Fallback archivieren, wenn die Datei beschädigt ist.
+    let raw;
+    try { raw = JSON.parse(await fs.readFile(BOARD_FILE, "utf8")); }
+    catch (err) { if (err?.code !== "ENOENT") throw err; raw = createEmptyBoard(); }
+    if (!raw || typeof raw.columns !== "object" || !raw.columns || Array.isArray(raw.columns) ||
+        Object.values(raw.columns).some(col => !col || !Array.isArray(col.items)))
+      throw new Error("Einsatzboard beschädigt; Reset abgebrochen");
+    const board = raw;
     await ensureDir(ARCHIVE_DIR);
     // Beide Archive müssen vor dem Reset vollständig existieren.
     await fileMutex.withLock(`csv:${path.resolve(LOG_FILE)}`, async () => {

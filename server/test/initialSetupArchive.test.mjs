@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { runInitialSetup } from "../utils/initialsetup.mjs";
+import { onInitialSetup } from "../utils/initialSetupHooks.mjs";
+
+test("Initialsetup: Archivierungsfehler lässt bestehende Dateien und Bilder unangetastet", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),"einfo-initial-"));
+  const off = onInitialSetup(() => { throw new Error("Archiv nicht verfügbar"); }, {critical:true,phase:"before"});
+  try {
+    await fs.mkdir(path.join(root,"initial"));
+    await fs.mkdir(path.join(root,"Einsatz"));
+    await fs.writeFile(path.join(root,"log.csv"),"altes Log");
+    await fs.writeFile(path.join(root,"protocol.json"),"[]");
+    await fs.writeFile(path.join(root,"Einsatz","bild.jpg"),"bild");
+    await assert.rejects(runInitialSetup({dataDir:root}),/Archiv nicht verfügbar/);
+    assert.equal(await fs.readFile(path.join(root,"log.csv"),"utf8"),"altes Log");
+    assert.equal(await fs.readFile(path.join(root,"protocol.json"),"utf8"),"[]");
+    assert.equal(await fs.readFile(path.join(root,"Einsatz","bild.jpg"),"utf8"),"bild");
+  } finally { off(); await fs.rm(root,{recursive:true,force:true}); }
+});
+
+test("Initialsetup: Archivierung sieht altes Log, verwaltete Dateien bleiben danach erhalten", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),"einfo-initial-"));
+  const base = path.join(root,"server","data");
+  const off = onInitialSetup(async ({dataDir,managedFiles}) => {
+    assert.equal(await fs.readFile(path.join(dataDir,"log.csv"),"utf8"),"altes Log");
+    await fs.writeFile(path.join(dataDir,"log.csv"),"neuer Header");
+    await fs.writeFile(path.join(dataDir,"board.json"),'{"columns":{}}');
+    managedFiles.add("log.csv"); managedFiles.add("board.json");
+  }, {critical:true,phase:"before"});
+  try {
+    await fs.mkdir(path.join(base,"initial"),{recursive:true});
+    await fs.mkdir(path.join(base,"archive"));
+    await fs.mkdir(path.join(base,"backups"));
+    await fs.writeFile(path.join(base,"log.csv"),"altes Log");
+    await fs.writeFile(path.join(base,"initial","log.csv"),"falscher Header");
+    await fs.writeFile(path.join(base,"initial","board.json"),"falsches Board");
+    await fs.writeFile(path.join(base,"archive","alt.csv"),"Archiv");
+    await fs.writeFile(path.join(base,"backups","alt.csv"),"Sicherung");
+    t.mock.method(globalThis,"fetch",async()=>({ok:true}));
+    await runInitialSetup({dataDir:base,preserveStabStatus:true});
+    assert.equal(await fs.readFile(path.join(base,"log.csv"),"utf8"),"neuer Header");
+    assert.equal(await fs.readFile(path.join(base,"board.json"),"utf8"),'{"columns":{}}');
+    assert.equal(await fs.readFile(path.join(base,"archive","alt.csv"),"utf8"),"Archiv");
+    assert.equal(await fs.readFile(path.join(base,"backups","alt.csv"),"utf8"),"Sicherung");
+  } finally { t.mock.restoreAll(); off(); await fs.rm(root,{recursive:true,force:true}); }
+});

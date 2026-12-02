@@ -10,19 +10,24 @@
 
 const hooks = new Map(); // fn -> { critical }
 
-export function onInitialSetup(fn, { critical = false } = {}) {
-  hooks.set(fn, { critical: !!critical });
+export function onInitialSetup(fn, { critical = false, phase = "after" } = {}) {
+  if (!["before", "after"].includes(phase)) throw new Error("Ungültige Initialsetup-Phase");
+  hooks.set(fn, { critical: !!critical, phase });
   return () => hooks.delete(fn);
 }
 
-export async function runInitialSetupHooks(context = {}) {
+export async function runInitialSetupHooks(context = {}, phase = "after") {
   const criticalErrors = [];
   for (const [fn, opts] of hooks) {
+    if (opts.phase !== phase) continue;
     try {
       await fn(context);
     } catch (e) {
       console.warn("[initialsetup] Hook fehlgeschlagen:", e?.message || e);
-      if (opts.critical) criticalErrors.push(e);
+      if (opts.critical) {
+        criticalErrors.push(e);
+        if (phase === "before") break; // keine weiteren vorbereitenden Änderungen
+      }
     }
   }
   if (criticalErrors.length) {

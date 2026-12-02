@@ -16,3 +16,13 @@ test("kritischer Hook-Fehler bricht ab, alle Hooks laufen trotzdem", async () =>
     assert.equal(later, true);
   } finally { a(); b(); }
 });
+
+test("Archivierungsphase bricht vor späteren Hooks ab", async () => {
+  let later = false;
+  const a = onInitialSetup(() => { throw new Error("Archiv nicht schreibbar"); }, {critical:true,phase:"before"});
+  const b = onInitialSetup(() => { later = true; }, {phase:"before"});
+  try {
+    await assert.rejects(runInitialSetupHooks({}, "before"), /Archiv nicht schreibbar/);
+    assert.equal(later,false);
+  } finally { a(); b(); }
+});

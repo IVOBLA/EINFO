@@ -11,7 +11,7 @@ import { setStabStatus } from "./stabStatus.mjs";
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
 const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
 // files/mailbox/mailbox-files: Nutzerdokumente und Mails – hochgeladene CSV-Dateien dürfen hier nicht gelöscht werden
-const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf", "files", "mailbox", "mailbox-files"]);
+const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf", "files", "mailbox", "mailbox-files", "backups"]);
 
 async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
@@ -36,16 +36,17 @@ async function collectDataFiles(root, skipDirs) {
   return result;
 }
 
-async function deleteCsvFiles(root, skipDirs = SKIP_DIRS) {
+async function deleteCsvFiles(root, skipDirs = SKIP_DIRS, managedFiles = new Set()) {
   let deleted = 0;
   async function walk(current) {
     const entries = await fs.readdir(current, { withFileTypes: true }).catch(() => []);
     for (const e of entries) {
       const abs = path.join(current, e.name);
       if (e.isDirectory()) {
-        if (skipDirs.has(e.name.toLowerCase())) continue;
+        if (skipDirs.has(e.name.toLowerCase()) || /^\.(?:stage|restore)-/.test(e.name)) continue;
         await walk(abs);
       } else if (e.isFile()) {
+        if (managedFiles.has(path.relative(root, abs).split(path.sep).join("/").toLowerCase())) continue;
         if (e.name.toLowerCase().endsWith(".csv")) {
           try { await fs.unlink(abs); deleted++; } catch {}
         }
@@ -71,7 +72,10 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false }) {
   await ensureDir(baseDir);
   await ensureDir(initialDir);
 
-  const deletedCount = await deleteCsvFiles(baseDir);
+  // Kritische Archivierung vor Löschung von Log, Protokoll und Einsatzbildern.
+  const managedFiles = new Set();
+  await runInitialSetupHooks({ dataDir: baseDir, managedFiles }, "before");
+  const deletedCount = await deleteCsvFiles(baseDir, SKIP_DIRS, managedFiles);
 
   // Delete all incident upload images
   let deletedImagesCount = 0;
@@ -94,7 +98,10 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false }) {
   }
 
   // Copy ALL (csv+json) from initial/
-  const files = await collectDataFiles(initialDir, toLowerSet([]));
+  const files = (await collectDataFiles(initialDir, toLowerSet([]))).filter(f => {
+    const rel = f.rel.split(path.sep).join("/").toLowerCase();
+    return !managedFiles.has(rel) && !["archive", "backups"].includes(rel.split("/")[0]);
+  });
   let overwrittenCount = 0;
   let newCount = 0;
   for (const f of files) {
