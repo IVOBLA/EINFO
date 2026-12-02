@@ -51,6 +51,9 @@
       "mode": "forecast",
       "resource": "nowcast-v1-15min-1km",
       "refreshMinutes": 15,
+      "_timeoutInfo": "Der Nowcast-Dienst antwortet bei vielen Punkten langsam: eigenes Zeitlimit und kleinere Pakete. Bei Zeitüberschreitung wird ein Paket automatisch halbiert. timeoutMs/maxPointsPerRequest gibt es bei jedem Datensatz (0 = allgemeiner Wert).",
+      "timeoutMs": 45000,
+      "maxPointsPerRequest": 25,
       "params": {
         "precip": "rr",
         "temp": "t2m",

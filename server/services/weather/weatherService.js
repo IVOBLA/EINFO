@@ -227,8 +227,10 @@ async function refreshDataset(cfg, key) {
       values = evalForecast(ts, ds, now);
       blocks = areaBlocks(ts, ds, { now, hours: ds.hours });
     }
+    // Wetter: Pakete mussten wegen Zeitüberschreitung geteilt werden -> Hinweis für Status/Log
+    if (ts.splits) console.warn(`[weather] ${ds.resource}: ${ts.splits}× Zeitüberschreitung, Paket geteilt (maxPointsPerRequest/timeoutMs prüfen)`);
     Object.assign(src, {
-      updatedAt: nowIso(), error: null, values, until,
+      updatedAt: nowIso(), error: null, values, until, splits: ts.splits || 0,
       referenceTime: ts.referenceTime || null,
       firstStep: ts.timestamps[0] || null, lastStep: ts.timestamps.at(-1) || null,
       blocks: blocks || src.blocks,
@@ -329,6 +331,7 @@ export function getWeatherStatus() {
   const src = (s) => ({
     updatedAt: s.updatedAt || null, ageMinutes: ageMinutes(s.updatedAt), attemptAt: s.attemptAt || null,
     error: s.error || null, resource: s.resource || null, referenceTime: s.referenceTime || null,
+    splits: s.splits || 0, // Wetter: geteilte Pakete beim letzten Abruf (0 = Paketgröße passt)
   });
   return {
     enabled: cfg.enabled,

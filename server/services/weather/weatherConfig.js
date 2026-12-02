@@ -121,6 +121,9 @@ export function normalizeWeatherConfig(raw, defaults) {
     ds.refreshMinutes = num(ds.refreshMinutes, dd.refreshMinutes, 5, 1440);
     if (dd.hours !== undefined) ds.hours = num(ds.hours, dd.hours, 1, 120);
     ds.params = isPlainObject(ds.params) ? ds.params : dd.params;
+    // Wetter: je Datensatz eigenes Zeitlimit/Paketgröße; 0 oder fehlend = allgemeiner Wert
+    ds.timeoutMs = Number(ds.timeoutMs) > 0 ? num(ds.timeoutMs, 0, 1000, 120000) : 0;
+    ds.maxPointsPerRequest = Number(ds.maxPointsPerRequest) > 0 ? num(ds.maxPointsPerRequest, 0, 1, 1000) : 0;
     c.datasets[key] = ds;
   }
 
