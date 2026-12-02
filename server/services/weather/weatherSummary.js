@@ -46,14 +46,19 @@ const NOWCAST_MAX_RUN_AGE_MIN = 90;
 export function nowcastFallback(state, now = new Date()) {
   const nc = state.nowcast || {};
   const age = (iso) => (iso ? (new Date(now) - new Date(iso)) / 60e3 : Infinity);
-  const stale = nc.outage === true || !nc.values?.length || age(nc.updatedAt) > NOWCAST_MAX_AGE_MIN || age(nc.referenceTime) > NOWCAST_MAX_RUN_AGE_MIN;
+  // Grenze für den Modelllauf wie konfiguriert (datasets.nowcast.maxRunAgeMinutes; 0 = keine Prüfung)
+  const runMax = nc.maxRunAgeMinutes === undefined || nc.maxRunAgeMinutes === null ? NOWCAST_MAX_RUN_AGE_MIN : Number(nc.maxRunAgeMinutes);
+  const stale = nc.outage === true || !nc.values?.length || age(nc.updatedAt) > NOWCAST_MAX_AGE_MIN
+    || (runMax > 0 && age(nc.referenceTime) > runMax);
   return stale && !!state.forecast?.short?.timestamps?.length;
 }
 
 export function mergedValues(state, now = new Date()) {
   const n = state.grid?.points?.length || 0;
   const out = new Array(n);
-  const fb = nowcastFallback(state, now) ? nextHoursFromShort(state.forecast.short, now, 3) : null;
+  const useFb = nowcastFallback(state, now);
+  // Ersatz gewählt, aber der Kurzverlauf deckt die nächsten 3 h nicht mehr ab -> keine Werte (nicht den alten Nowcast)
+  const fb = useFb ? nextHoursFromShort(state.forecast.short, now, 3) || [] : null;
   for (let i = 0; i < n; i++) {
     out[i] = Object.assign({},
       state.measured?.values?.[i] || {},

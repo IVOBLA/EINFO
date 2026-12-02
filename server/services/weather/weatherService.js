@@ -211,14 +211,15 @@ const metaCache = new Map();
 /** Für Tests bzw. nach Änderung der Adressen: Metadaten neu laden. */
 export function clearWeatherMetaCache() { metaCache.clear(); }
 
-async function datasetMetadataCached(cfg, ds, key) {
+async function datasetMetadataCached(cfg, ds, key, { force = false } = {}) {
   const id = JSON.stringify([cfg.datasets.baseUrl, ds.type, ds.mode, ds.resource]);
   const hit = metaCache.get(id);
   // gemessen: Ende der Daten aus den Metadaten -> höchstens 30 min alt verwenden;
   // Nowcast: letzter Modelllauf wird geprüft -> so oft wie abgerufen wird (erkennt Ausfall und Wiederkehr)
+  // Mit Prüfung des Modelllaufs (maxRunAgeMinutes): im Abruftakt erneuern, damit Ausfall und Wiederkehr erkannt werden
   const ttl = key === "measured" ? Math.min(META_TTL_MS, 30 * 60e3)
-    : key === "nowcast" ? Math.min(META_TTL_MS, (ds.refreshMinutes || 15) * 60e3) : META_TTL_MS;
-  if (hit && Date.now() - hit.at < ttl) return { meta: hit.meta, note: null };
+    : key === "nowcast" || ds.maxRunAgeMinutes > 0 ? Math.min(META_TTL_MS, (ds.refreshMinutes || 15) * 60e3) : META_TTL_MS;
+  if (!force && hit && Date.now() - hit.at < ttl) return { meta: hit.meta, note: null };
   try {
     const meta = await gs.datasetMetadata(cfg, ds);
     metaCache.set(id, { meta, at: Date.now() });
@@ -239,7 +240,9 @@ async function refreshDataset(cfg, key) {
   src.resource = ds.resource;
   let metaNote = null;
   try {
-    const { meta, note } = await datasetMetadataCached(cfg, ds, key);
+    // nach einem erkannten Ausfall bei jedem (Wieder-)Versuch frische Metadaten -> Wiederkehr sofort erkennen
+    const { meta, note } = await datasetMetadataCached(cfg, ds, key, { force: src.outage === true });
+    src.maxRunAgeMinutes = ds.maxRunAgeMinutes; // für die Ersatz-Entscheidung (nowcastFallback)
     metaNote = note;
     const available = metaParamNames(meta);
     if (available) {

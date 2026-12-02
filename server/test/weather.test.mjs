@@ -161,6 +161,16 @@ test("Ersatz für den Nowcast: Kurzverlauf der Prognose, nächste 3 h zur Anzeig
   const fresh = { ...state, nowcast: { updatedAt: "2026-12-02T11:50:00Z", referenceTime: "2026-12-02T11:30+00:00", values: [{ precip3h: 1, gust3h: 2 }] } };
   assert.equal(nowcastFallback(fresh, now), false);
   assert.equal(mergedValues(fresh, now)[0].precip3h, 1);
+  // Ersatz gewählt, Kurzverlauf abgelaufen: keine Werte statt des alten Nowcasts
+  const late = new Date("2026-12-03T06:00:00Z");
+  assert.equal(nowcastFallback(state, late), true);
+  assert.equal(mergedValues(state, late)[0].precip3h, null);
+  assert.equal(mergedValues(state, late)[0].gust3h, null);
+  // konfigurierte Grenze für den Modelllauf gilt (0 = keine Prüfung, größerer Wert = toleranter)
+  const oldRun = { ...fresh, nowcast: { ...fresh.nowcast, referenceTime: "2026-12-02T09:00+00:00" } }; // 3 h alt
+  assert.equal(nowcastFallback(oldRun, now), true);
+  assert.equal(nowcastFallback({ ...oldRun, nowcast: { ...oldRun.nowcast, maxRunAgeMinutes: 0 } }, now), false);
+  assert.equal(nowcastFallback({ ...oldRun, nowcast: { ...oldRun.nowcast, maxRunAgeMinutes: 240 } }, now), false);
 });
 
 test("Auswertung gemessen/Nowcast/Prognose", () => {
@@ -348,8 +358,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.equal(aiO.nowcastFallback, true);
   assert.match(aiO.text, /Niederschlag nächste 3 h \(ERSATZ aus Prognose NWP/);
   fail.oldRun = false;
-  svc.clearWeatherMetaCache();
-  const stBack = await svc.refreshWeatherNow();     // Nowcast wieder da -> kein Ersatz mehr
+  const stBack = await svc.refreshWeatherNow();     // Nowcast wieder da (ohne Cache-Leeren erkannt) -> kein Ersatz mehr
   assert.equal(stBack.sources.nowcast.error, null);
   assert.equal(svc.getWeatherGrid().meta.precip3h.fallback, undefined);
 
