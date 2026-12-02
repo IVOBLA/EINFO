@@ -90,6 +90,12 @@
     "maxCatchmentKm2": 1500,
     "maxWaters": 150
   },
+  "incidents": {
+    "_info": "Wetter an den Einsatzstellen: aktive Einsätze aus board.json (nur mit Koordinaten) bekommen die Werte des nächsten Rasterpunkts und die Warnungen ihrer Gemeinde – im Einsatz-Dialog und für die KI.",
+    "enabled": true,
+    "columns": ["neu", "in-bearbeitung"],
+    "maxIncidents": 30
+  },
   "thresholds": {
     "_info": "Schwellwerte für Hinweise an Stab und KI (mm bzw. km/h).",
     "precip24hMm": 40,

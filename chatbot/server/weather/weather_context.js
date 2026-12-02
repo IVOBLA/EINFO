@@ -45,7 +45,7 @@ function hoursSince(iso) {
 
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 
-/** Gewässer und Gemeinden, die in der Frage vorkommen, gesondert hervorheben. */
+/** Gewässer, Gemeinden und Einsätze, die in der Frage vorkommen, gesondert hervorheben. */
 function focusLines(summary, query) {
   const q = String(query || "").toLowerCase();
   if (!q) return [];
@@ -68,6 +68,17 @@ function focusLines(summary, query) {
         `Temperatur ${v(g.temp, "°C")}; Böen bis ${v(g.gust48h, "km/h")} (48 h); ` +
         (warns.length ? `Warnungen: ${warns.map((w) => `${w.typeName} ${w.levelName}${w.active ? " (aktiv)" : " (kommend)"}`).join(", ")}` : "keine Warnung"));
     }
+  }
+  // Wetter an der Einsatzstelle: Einsatz über seine Nummer (z. B. „E12“) gefragt
+  for (const i of summary.incidents || []) {
+    const id = String(i.humanId || "").toLowerCase();
+    if (id.length < 2 || !new RegExp(`(?<![\\p{L}\\d])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "iu").test(q)) continue;
+    const x = i.values || {};
+    const warns = (i.warnings || []).map((w) => `${w.typeName} ${w.levelName}${w.active ? " (aktiv)" : " (kommend)"}`);
+    lines.push(`- Einsatzstelle ${i.humanId}${i.title ? ` ${i.title}` : ""}${i.ort ? ` (${i.ort})` : ""}${i.gemeinde ? `, Gemeinde ${i.gemeinde}` : ""}: ` +
+      `Temperatur ${v(x.temp, "°C")}, Wind ${v(x.wind, "km/h")}; Niederschlag letzte 24 h ${v(x.precip24h, "mm")}, nächste 3 h ${v(x.precip3h, "mm")}, ` +
+      `nächste 48 h ${v(x.precip48h, "mm")}; Böen bis ${v(x.gust3h, "km/h")} (3 h) / ${v(x.gust48h, "km/h")} (48 h); ` +
+      (warns.length ? `Warnungen: ${warns.join(", ")}` : "keine Warnung"));
   }
   return lines;
 }

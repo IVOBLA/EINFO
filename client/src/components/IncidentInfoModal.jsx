@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
+import IncidentWeather from "./IncidentWeather.jsx"; // Wetter an der Einsatzstelle
 const DEFAULT_AREA_COLOR = "#2563eb";
 function formatAreaLabel(card = {}) {
   const idPart = card?.humanId ? String(card.humanId) : "";
@@ -553,6 +554,8 @@ type="button"
                     : areaDisplayLabel
                 }
               />
+              {/* Wetter an der Einsatzstelle (eigene Komponente) */}
+              <IncidentWeather lat={info?.latitude ?? info?.lat} lng={info?.longitude ?? info?.lng} />
               <div className="py-2">
                 <div className="text-gray-600 mb-2">Uploads</div>
                 {uploadsLoading ? (

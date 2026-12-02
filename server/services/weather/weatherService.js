@@ -14,6 +14,7 @@ import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestI
 import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
 import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes } from "./weatherSummary.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
+import { readActiveIncidents, incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
 
 const TICK_MS = 60 * 1000;
 const AREA_REFRESH_MS = 24 * 3600 * 1000;    // Gemeinden/Einzugsgebiete einmal täglich neu zuordnen
@@ -21,6 +22,7 @@ const RETRY_AFTER_ERROR_MS = 10 * 60 * 1000; // nach Fehler frühestens in 10 mi
 const WARN_REQUEST_GAP_MS = 150;              // Abstand zwischen Einzelabfragen der Warn-API
 
 let cacheDir = "";
+let boardFile = ""; // Wetter: board.json für die Einsatzstellen
 let timer = null;
 let busy = null;
 let started = false;
@@ -38,6 +40,7 @@ const state = {
   measured: emptySource(),
   nowcast: emptySource(),
   forecast: emptySource(),
+  incidents: [],    // aktive Einsätze mit Koordinaten (aus board.json)
   summary: null,
 };
 
@@ -259,6 +262,7 @@ async function applyDisabled(cfg) {
   if (state.disabled) return;
   state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} };
   for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
+  state.incidents = []; // Wetter: auch die Einsatzstellen-Werte entfernen
   state.disabled = true;
   await saveCache(cfg);
 }
@@ -284,6 +288,10 @@ async function runCycle({ force = false } = {}) {
     if (!ds.enabled) continue;
     if (force || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
   }
+  // Wetter: aktive Einsätze (neu/geändert/erledigt) -> Zusammenfassung für Dialog und KI neu schreiben
+  const incidents = cfg.incidents.enabled && boardFile
+    ? await readActiveIncidents(boardFile, { columns: cfg.incidents.columns, max: cfg.incidents.maxIncidents }) : [];
+  if (JSON.stringify(incidents) !== JSON.stringify(state.incidents)) { state.incidents = incidents; changed = true; }
   if (changed || !state.summary) await saveCache(cfg);
 }
 
@@ -299,6 +307,7 @@ export async function startWeather({ dataDir }) {
   if (started) return;
   started = true;
   cacheDir = path.join(dataDir, "weather");
+  boardFile = path.join(dataDir, "board.json");
   initWeatherConfig(dataDir);
   initWeatherAreas(dataDir);
   await loadCache();
@@ -389,15 +398,20 @@ export function getWeatherAt(lat, lon) {
   if (!state.grid) return null;
   const i = nearestIndex(state.grid, lat, lon);
   if (i < 0) return { inside: false };
-  const values = mergedValues(state)[i];
-  let gemeinde = null, bd = Infinity;
-  for (const g of Object.values(state.warnings.byGemeinde)) {
-    const d = (g.lat - lat) ** 2 + (g.lon - lon) ** 2;
-    if (d < bd) { bd = d; gemeinde = g; }
-  }
+  const all = mergedValues(state);
+  const values = all[i];
+  // Wetter: Gemeinde über die Fläche (sonst nächster Punkt), wie bei den Einsatzstellen
+  const places = Object.values(state.warnings.byGemeinde).filter((g) => Number.isFinite(g.lat));
+  const [inc] = incidentWeather([{ lat, lon }], { grid: state.grid, values: all, places });
+  const gemeinde = inc?.gemeinde ? places.find((g) => g.name === inc.gemeinde) : null;
+  const cfg = getWeatherConfig();
+  const src = (k) => ({ updatedAt: state[k]?.updatedAt || null, referenceTime: state[k]?.referenceTime || null, error: state[k]?.error || null });
   return {
     inside: true, point: state.grid.points[i], values,
     gemeinde: gemeinde ? { name: gemeinde.name, warnings: collectWarnings({ x: gemeinde }) } : null,
+    meta: VALUE_META,
+    sources: { warnings: src("warnings"), measured: { ...src("measured"), until: state.measured?.until || null }, nowcast: src("nowcast"), forecast: src("forecast") },
+    attribution: cfg.attribution,
   };
 }
 

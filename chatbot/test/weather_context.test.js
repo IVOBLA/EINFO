@@ -81,4 +81,17 @@ describe("Wetter-Kontext für die KI", () => {
     await writeSummary(summary({ ai: { enabled: false } }));
     expect(await mod.getWeatherContext({ query: "Regen?" })).toBe("");
   });
+  it("hebt einen gefragten Einsatz (Nummer) mit seinem Wetter hervor", async () => {
+    await writeSummary(summary({
+      incidents: [{ humanId: "E12", title: "Baum auf Straße", ort: "Himmelberg", gemeinde: "Himmelberg",
+        values: { temp: 1, wind: 20, precip24h: 30, precip3h: 4, precip48h: 50, gust3h: 40, gust48h: 70 },
+        warnings: [{ typeName: "Sturm", levelName: "gelb", active: true }] }],
+    }));
+    const ctx = await mod.getWeatherContext({ query: "Wie ist das Wetter bei E12?" });
+    expect(ctx).toContain("GEFRAGTE ORTE/GEWÄSSER");
+    expect(ctx).toContain("Einsatzstelle E12 Baum auf Straße (Himmelberg), Gemeinde Himmelberg");
+    expect(ctx).toContain("Warnungen: Sturm gelb (aktiv)");
+    const none = await mod.getWeatherContext({ query: "Wetter bei E1?" });
+    expect(none).not.toContain("Einsatzstelle E12");
+  });
 });
