@@ -1,0 +1,295 @@
+# ESAS/EINFO – Einsatzstellen-Übersicht
+
+Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+
+## Übersicht
+
+Das Einsatzboard ist die zentrale Übersicht aller laufenden Einsätze. Es ist als Kanban-Board mit drei Spalten
+aufgebaut. Links daneben steht die Liste der freien Einheiten.
+
+| Spalte | Bedeutung |
+|---|---|
+| Neu | Alle neu eingegangenen oder manuell angelegten Einsätze. |
+| In Bearbeitung | Einsätze, die aktiv bearbeitet werden. |
+| Erledigt | Abgeschlossene Einsätze. |
+
+Jede Spalte zeigt im Kopf die Anzahl der Einsätze (⬛), Abschnitte (🗺️), zugewiesenen Einheiten (🚒) und
+eingesetzten Personen (👥). Links oben steht, wann das Board zuletzt geladen wurde.
+
+Diese Hilfe öffnet sich auch auf der Statusseite, der Anmeldeseite und im Adminpanel (Button **i** rechts unten).
+
+## Rollen und Berechtigungen
+
+Standardmäßig gelten folgende Rechte. Der Administrator kann sie im Adminpanel unter **Zugang & Benutzer → Rechte pro
+Rolle** ändern.
+
+| Rolle | Beschreibung | Berechtigung |
+|---|---|---|
+| Admin | Systemadministrator | Bearbeiten |
+| S2 | Lage und Information | Bearbeiten |
+| LtStb | Leiter des Stabes | Bearbeiten |
+| MS | Meldestelle | Nur Ansicht |
+| S1, S3, S4, S5, S6 | Stabsstellen | Nur Ansicht |
+
+Mit der Berechtigung **Bearbeiten** können Sie Einsätze anlegen und verschieben, Fahrzeuge zuweisen, die
+Verfügbarkeit von Einheiten ändern, importieren und die erledigten Einsätze leeren. Mit **Nur Ansicht** sehen Sie
+alle Informationen, können aber nichts ändern.
+
+### Aufgaben der Rollen am Einsatzboard
+
+* **S2 / LtStb** – legen Einsätze an und verwalten sie, weisen Fahrzeuge zu, ändern Verfügbarkeiten, importieren
+  Daten und erstellen PDFs.
+* **S1 – Personal** – überwacht Personalstärke und Fahrzeugbesetzungen.
+* **S3 – Einsatz** – beobachtet den Einsatzverlauf und bereitet operative Entscheidungen vor.
+* **S4 – Versorgung** – Überblick über eingesetzte Einheiten für die Logistikplanung.
+* **MS – Meldestelle** – beobachtet die Lage, um eingehende Meldungen richtig zuzuordnen.
+
+## Kopfbereich
+
+| Element | Bedeutung |
+|---|---|
+| Laufband | Aktuelle Lagemeldungen (aus den Aufgaben der Rolle S2), alle 30 Sekunden aktualisiert. Maus darauf hält es an. |
+| Abschnitt | Zeigt nur die Einsätze eines Abschnitts („Alle anzeigen“ = kein Filter). Ein aktiver Filter ist farbig hinterlegt. |
+| Suche | Durchsucht Titel, Typ, Ort und Notizen aller Einsatzkarten und die freien Einheiten. Nicht passende Karten werden ausgeblendet. |
+| Glocke (neue Meldungen) | Anzahl der ungelesenen Protokolleinträge für Ihre Rolle. Klick öffnet die Meldestelle, gefiltert auf Ihre Rolle. |
+| Wetterwarnungen | Symbol mit Anzahl der Wetterwarnungen im Gebiet, Farbe nach der höchsten Stufe (gelb, orange, rot). Siehe Kapitel Wetter. |
+| PDF | Öffnet die aktuelle Einsatzübersicht als PDF in einem neuen Fenster. |
+| Log (CSV) | Lädt das Protokoll aller Einsatzänderungen als CSV-Datei herunter. |
+| Import | Löst sofort einen Import aus, ohne auf den nächsten automatischen Abgleich zu warten. |
+| Lagekarte | Öffnet die Lagekarte in einem neuen Tab (siehe Kapitel Lagekarte). |
+| Auto-Import | Zeigt, ob der automatische Import läuft und wann er stoppt. |
+
+### Hinweiston
+
+Ein kurzer Ton kündigt neue Einsätze an. Er kommt nur für Einsätze, die **neu** hinzugekommen sind und **nicht von
+Ihnen selbst** angelegt oder per Sofort-Import geholt wurden. Beim Öffnen oder Neuladen der Seite und bei Änderungen
+an bestehenden Einsätzen gibt es keinen Ton; geänderte Karten werden nur optisch markiert.
+
+Browser spielen Töne erst ab, nachdem Sie einmal in die Seite geklickt oder eine Taste gedrückt haben. Klicken
+Sie nach dem Öffnen daher einmal irgendwo in die Seite.
+
+## Einen neuen Einsatz anlegen
+
+Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich ein Formular:
+
+* **Typ** – Einsatztyp aus der Auswahlliste (z. B. Brand, Technischer Einsatz).
+* **Titel** – kurze Beschreibung; wird vom Typ vorbelegt.
+* **Ort** – Adresse; beim Tippen erscheinen Vorschläge, die Koordinaten werden automatisch ermittelt.
+* **Notiz** – optionale zusätzliche Informationen.
+* **Abschnitt** – Häkchen setzen, um den Einsatz als Abschnitt anzulegen. Abschnitte gruppieren Einsätze räumlich
+  und erhalten eine eigene Farbe.
+
+Mit **Anlegen** wird der Einsatz erstellt, mit **Drucken** zusätzlich gleich ausgedruckt.
+
+## Einsatzkarten verwalten
+
+### Karten verschieben (Drag & Drop)
+
+Ziehen Sie eine Einsatzkarte mit der Maus in eine andere Spalte:
+
+* **Neu → In Bearbeitung** – der Einsatz wird aktiv bearbeitet.
+* **In Bearbeitung → Erledigt** – der Einsatz wird abgeschlossen; es erscheint eine Sicherheitsabfrage.
+* Innerhalb einer Spalte ändern Sie die Reihenfolge, z. B. für Prioritäten.
+
+### Einsatzdetails anzeigen und bearbeiten
+
+Die Karten sind platzsparend verkleinert. Fahren Sie mit der Maus über eine Karte, werden die Schaltflächen sichtbar.
+Ein Klick auf **?** öffnet die Einsatz-Info mit:
+
+* Titel, Typ, Einsatz-ID, Alarmzeit, alarmierte Einheiten, Notiz
+* Adresse, Koordinaten und Abschnitt
+* **Wetter an der Einsatzstelle** (aufklappbar, siehe Kapitel Wetter)
+* **Uploads** – Bilder und Dateien, die zu diesem Einsatz hochgeladen wurden (Klick öffnet die Datei)
+
+Oben in der Einsatz-Info stehen die Schaltflächen:
+
+| Schaltfläche | Funktion |
+|---|---|
+| Mail senden | Schickt die Einsatzinformationen per E-Mail an die vom Administrator festgelegten Empfänger. |
+| Bearbeiten | Felder ändern; mit **Speichern** übernehmen. Auch über das Bleistift-Symbol direkt auf der Karte. |
+| Bild anfordern | Upload-Link für Bilder von der Einsatzstelle (siehe unten). |
+| Drucken | Ausdruck mit allen Einsatzinformationen und Kartenausschnitt. |
+
+**Fahrzeug- und Personenzuweisung:** Ein Klick auf das Fahrzeug- oder Personen-Symbol in der Karte erlaubt, die
+Zuordnung der Einheiten und die Anzahl der Einsatzkräfte von Hand anzupassen.
+
+### Bild anfordern
+
+So holen Sie Bilder von der Einsatzstelle:
+
+1. **Bild anfordern** klicken und die Telefonnummer des Empfängers eingeben.
+2. Den angezeigten QR-Code mit dem Mobiltelefon scannen. Er öffnet die Nachrichten-App (Android) mit fertiger SMS.
+3. Der Empfänger bekommt einen Link zu einer Seite, auf der er Bilder direkt zu diesem Einsatz hochladen kann. Der
+   Link gilt nur begrenzte Zeit.
+
+Den Link können Sie auch kopieren und anders versenden (z. B. per E-Mail). Hochgeladene Bilder erscheinen in der
+Einsatz-Info unter **Uploads**.
+
+### Erledigte Einsätze leeren
+
+Im Kopf der Spalte **Erledigt** räumt **🗑 Leeren** alle erledigten Karten vom Board. Sie werden archiviert und
+bleiben in den Daten erhalten.
+
+## Fahrzeuge und Einheiten
+
+### Seitenleiste „Einheiten (frei)“
+
+Links sehen Sie alle verfügbaren Einheiten, gruppiert nach Standort. Gruppen lassen sich auf- und zuklappen; ein
+Klick auf die Überschrift „Einheiten (frei)“ klappt alle Gruppen gleichzeitig auf oder zu.
+
+### Fahrzeug einem Einsatz zuweisen
+
+Ziehen Sie ein freies Fahrzeug aus der Seitenleiste auf eine Einsatzkarte. Es erscheint auf der Karte und
+verschwindet aus der Liste der freien Einheiten.
+
+### Fahrzeug umweisen
+
+Ziehen Sie den Fahrzeug-Chip von einer Einsatzkarte auf eine andere. Das Fahrzeug wird beim alten Einsatz
+abgemeldet und dem neuen zugewiesen.
+
+### Fahrzeug klonen
+
+Betreut ein Fahrzeug gleichzeitig mehrere nahe beieinanderliegende Einsatzstellen, klonen Sie es mit einem
+Doppelklick und weisen den Klon der zweiten Einsatzstelle zu. Die Mannschaftsstärke danach von Hand anpassen.
+
+### Nächstgelegene Einheiten anzeigen
+
+Ein Klick auf das Fahrzeug-Symbol einer Einsatzkarte lässt die nächstgelegenen freien Einheiten in der Seitenleiste
+kurz pulsieren; die zugehörigen Gruppen klappen automatisch auf.
+
+### Fahrzeugverfügbarkeit ändern
+
+* **Einzelnes Fahrzeug** – Verfügbarkeits-Schalter neben dem Fahrzeug. Optional mit Dauer, z. B. „30“ für 30 Minuten
+  oder „2h“ für 2 Stunden; danach ist das Fahrzeug automatisch wieder verfügbar.
+* **Ganzer Standort** – Schalter neben dem Gruppennamen; alle Fahrzeuge des Standorts werden nicht verfügbar.
+
+### Neues Fahrzeug anlegen
+
+Über **+ Einheit** erfassen Sie ein neues Fahrzeug mit Standort, Fahrzeugname und Mannschaftsstärke.
+
+### Farbkodierung der Einheiten
+
+| Farbe | Bedeutung |
+|---|---|
+| Grüner Rand | Einheit verfügbar, nicht alarmiert. |
+| Blauer Rand | Einheit alarmiert, noch nicht im Einsatz. |
+| Roter Rand | Einheit im Einsatz. |
+
+## Import und Export
+
+* **Automatischer Import** – Einsätze werden automatisch aus externen Quellen übernommen; Einstellungen im Adminpanel.
+* **Import** – sofortiger Import ohne Warten auf den nächsten Abgleich. Sofort-Importe lösen keinen Hinweiston aus.
+* **PDF** – Einsatzübersicht als PDF.
+* **Log (CSV)** – Protokoll aller Einsatzänderungen als CSV-Datei.
+
+## Kartenansicht in der Einsatz-Info
+
+Die Einsatz-Info zeigt eine Karte (OpenStreetMap) mit dem Einsatzort:
+
+* **Aktueller Einsatz** – roter Pin.
+* **Andere aktive Einsätze** – blaue Pins.
+* **Zugewiesene Fahrzeuge** – eigene Symbole; Fahrzeuge mit GPS werden alle 5 Sekunden aktualisiert.
+* **Fahrzeuge ohne GPS** – lassen sich per Drag & Drop auf der Karte positionieren.
+
+Die Kartenkacheln werden am Server zwischengespeichert; bereits angezeigte Gebiete funktionieren daher auch ohne
+Internet.
+
+## Lagekarte
+
+Der Button **Lagekarte** im Kopfbereich öffnet die Lagekarte (lagekarte.info) in einem neuen Tab. ESAS ergänzt sie
+um ein eigenes Bedienfeld **ESAS**:
+
+* **Verschieben** – an der Kopfzeile „ESAS“ ziehen; Doppelklick setzt die Position zurück.
+* **Minimieren** – Knopf **–** bzw. **+** in der Kopfzeile.
+* **⌖ Zum Einsatzgebiet** – richtet die Karte auf das Einsatzgebiet aus.
+
+Beim Öffnen springt die Lagekarte automatisch auf das Einsatzgebiet (Standard: Bezirk). Hat jemand die Karte schon
+verschoben oder ein Projekt mit eigener Ansicht geladen, bleibt diese. Welches Gebiet gilt, legt der Administrator
+im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
+
+### Ebenen im ESAS-Bedienfeld
+
+| Ebene | Inhalt |
+|---|---|
+| Einsätze | Einsatzstellen aus dem Einsatzboard (alle 30 Sekunden aktualisiert). |
+| Fahrzeuge | Fahrzeugpositionen (GPS bzw. von Hand gesetzt). Fahrzeuge ohne Position werden nicht gezeigt. |
+| Einzugsgebiete | Teilgebiete der Gewässer (ab mittlerer Zoomstufe). Klick auf ein Teilgebiet zeigt das gesamte oberliegende Einzugsgebiet. Mit **Gewässer suchen** (z. B. „Tiebel“) springen Sie zu einem Gewässer. |
+| Wetterwarnungen | Gemeinden mit Wetterwarnung, Farbe nach Stufe; Klick zeigt Text, Auswirkungen und Empfehlungen. |
+| Wetter-Raster | Gemessene und erwartete Werte als farbige Fläche. Kennwert auswählbar: Niederschlag 1 h / 24 h (gemessen), nächste 3 h, nächste 48 h, Schneefall, Böen, Wind, Temperatur, Schneefallgrenze. Legende mit Stand der Daten. |
+| Messstationen | Wetterstationen mit aktueller Temperatur; Klick zeigt Wind, Niederschlag (Messintervall, 1 h, 24 h) und weitere Messwerte. |
+| Pegel (aktuell) | Pegel an Flüssen und Seen. Beschriftung: Abfluss in m³/s mit Trendpfeil (▲ steigend, ▼ fallend, ▶ gleichbleibend), bei Seen Wasserstand in cm. Farbe nach Wasserführung (blau normal, gelb ab HQ1, orange ab HQ5, rot ab HQ30, violett ab HQ100). Klick zeigt Abfluss, Mittelwert, nächste HQ-Stufe, Wasserstand, Wassertemperatur, Verlauf und Niederschlag im Einzugsgebiet. Blasse Marker = Messung älter als 3 Stunden. |
+
+Alle Pegel- und Wetterwerte sind **Messwerte bzw. Prognosen der Wetterdienste – keine Abflussprognose**. Offizielle
+Hochwasserwarnungen kommen vom Hydrographischen Dienst des Landes.
+
+### Sicherung der Lagekarte
+
+* **Auto-Export (5 min)** – sichert die Lagekarte alle 5 Minuten am Server (Format „Lagekarte“, über
+  „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist.
+* **Jetzt sichern** – sofortige Sicherung.
+* **Aktuelle Sicherung herunterladen** – lädt die zuletzt gesicherte Datei herunter.
+
+## Wetter
+
+### Wetterwarnungen im Stab
+
+Das Wettersymbol im Kopfbereich (auch am Aufgabenboard) zeigt die Anzahl der Wetterwarnungen im Gebiet. Die Farbe
+richtet sich nach der höchsten Stufe: gelb, orange, rot.
+
+* Kommt eine **neue oder höhere Warnung** dazu, blinkt das Symbol und es kommt **einmal ein Ton**.
+* Ein Klick öffnet die Liste mit Warnart, Stufe, Zeitraum, betroffenen Gemeinden, Text und Empfehlungen. Damit gilt
+  die Warnung als gesehen – das Blinken hört auf.
+* Kommende (noch nicht begonnene) Warnungen sind als „kommend“ gekennzeichnet.
+
+Ab welcher Stufe gewarnt wird und ob ein Ton kommt, stellt der Administrator ein.
+
+### Wetter an der Einsatzstelle
+
+In der Einsatz-Info (Einsätze mit Koordinaten) zeigt **Wetter an der Einsatzstelle** die Werte am nächsten Punkt
+des Wetter-Rasters und die Warnungen der Gemeinde. Zugeklappt sehen Sie die aktuelle Temperatur und die Zahl der
+Warnungen; aufgeklappt:
+
+| Bereich | Werte |
+|---|---|
+| Aktuell | Temperatur, Wind, Niederschlag letzte Stunde und letzte 24 Stunden |
+| Nächste 3 h | Niederschlag, Böen |
+| Nächste 48 h | Niederschlag, Schneefall, Böen, Tiefst- und Höchsttemperatur, Schneefallgrenze |
+
+Darunter stehen der Stand der Daten und die Quelle. Liegt die Einsatzstelle außerhalb des Wetter-Gebiets, steht ein
+entsprechender Hinweis.
+
+## Navigation
+
+Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
+
+| Button | Ziel |
+|---|---|
+| + | Neuen Einsatz anlegen (nur mit Bearbeitungsrecht). |
+| A | Aufgabenboard |
+| M | Meldestelle / Protokoll |
+| K | Kontakte |
+| @ | Postfach (E-Mail) |
+| D | Dateiablage |
+| i | Diese Hilfe |
+| roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
+
+Der Button der gerade geöffneten Seite wird ausgeblendet.
+
+## Statusseite
+
+Unter **/status** gibt es eine kompakte, schreibgeschützte Übersicht für Monitore, z. B.
+`https://einsatz.bfkdo-fe.at/status?font=1`. Sie zeigt:
+
+* Anzahl aktiver Einheiten und eingesetztes Personal,
+* Anzahl aktiver Einsätze und Gesamtzahl aller Einsätze,
+* alle drei Spalten mit kompakten Einsatzkarten.
+
+Die Seite aktualisiert sich selbst. Mit Zusätzen an der Adresse passen Sie sie an:
+
+| Zusatz | Wirkung |
+|---|---|
+| `?font=2` | Größere Schrift (Zahl = Faktor, z. B. 1.5). |
+| `?abschnitt=Name` | Nur die Einsätze eines Abschnitts (auch `bereich=`). |
+| `?print=1` | Öffnet nach dem Laden den Druckdialog. |
+
+Mehrere Zusätze werden mit `&` verbunden, z. B. `/status?font=1.5&abschnitt=Nord`.

@@ -1,0 +1,340 @@
+# ESAS/EINFO – Meldestelle / Protokoll
+
+Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+
+## Übersicht
+
+Die Meldestelle ist das zentrale Protokollierungs- und Kommunikationswerkzeug im Stab. Hier werden alle ein- und
+ausgehenden Meldungen, Aufträge und Lagemeldungen erfasst, verwaltet und archiviert.
+
+Sie besteht aus zwei Bereichen:
+
+* **Meldungsübersicht** – Tabelle aller Protokolleinträge mit Status- und Druckanzeige.
+* **Formular** – Maske zum Anlegen und Bearbeiten einzelner Einträge.
+
+## Rollen und Berechtigungen
+
+Standardmäßig gelten folgende Rechte (änderbar im Adminpanel unter **Zugang & Benutzer → Rechte pro Rolle**):
+
+| Rolle | Beschreibung | Berechtigung |
+|---|---|---|
+| Admin | Systemadministrator | Bearbeiten |
+| LtStb, LtStbStv | Leiter des Stabes und Stellvertreter | Bearbeiten |
+| MS | Meldestelle | Bearbeiten |
+| S2 | Lage und Information | Bearbeiten |
+| S3 | Einsatz / Operation | Bearbeiten nur, wenn LtStb und LtStbStv nicht angemeldet sind |
+| S1, S4, S5, S6 | Stabsstellen | Nur Ansicht |
+
+**Hinweis:** Solange LtStb oder LtStbStv angemeldet ist, hat S3 nur Leserechte und kann keine neuen Einträge anlegen.
+
+### Aufgaben der Rollen in der Meldestelle
+
+* **MS – Meldestelle** – führt das Protokoll: erfasst alle ein- und ausgehenden Meldungen, leitet sie an die
+  zuständigen Rollen weiter, überwacht die Erledigung und schließt Einträge mit **Erledigt** ab.
+* **LtStb / LtStbStv** – bestätigen Einträge, geben Aufträge frei, setzen die Priorität und legen Aufgaben aus
+  Maßnahmen an.
+* **S3 – Einsatz** – übernimmt diese Aufgaben, wenn LtStb und LtStbStv nicht angemeldet sind.
+* **S2 – Lage** – empfängt Lagemeldungen; eingehende Lagemeldungen werden S2 automatisch als Maßnahme zugewiesen.
+* **S1, S4, S5, S6** – empfangen Meldungen über das Empfängerfeld „ergeht an“.
+
+## Meldungsübersicht
+
+Die Übersicht zeigt alle Protokolleinträge als Tabelle. Ein Klick auf eine Zeile öffnet den Eintrag im Formular.
+Die Liste aktualisiert sich alle 5 Sekunden selbst. Ist der Server kurz nicht erreichbar, steht oben ein Hinweis und
+die zuletzt geladenen Einträge bleiben sichtbar.
+
+### Kopfbereich
+
+| Element | Bedeutung |
+|---|---|
+| Suche | Sucht in Nr., Datum, Zeit, Von, Meldetext, Meldungstyp, Kanal, Richtung, Empfängern, Rolle und Maßnahmen. |
+| CSV | Lädt alle Protokolleinträge als CSV-Datei herunter (alle Felder inkl. Priorität, Bestätigung, Maßnahmen, Erledigt). |
+| + Eintrag anlegen | Neuen Eintrag anlegen (ausgegraut ohne Berechtigung bzw. für S3, solange LtStb angemeldet ist). |
+
+### Filter „Offen“ / „Alle“
+
+* **Offen** (Standard) – nur Einträge, die noch nicht erledigt sind.
+* **Alle** – alle Einträge einschließlich erledigter.
+
+Daneben steht die Anzahl der angezeigten Einträge. Öffnen Sie die Meldestelle über die Glocke (neue Meldungen) am
+Einsatz- oder Aufgabenboard, ist zusätzlich auf Ihre Rolle gefiltert; „Offen“ und „Alle“ gelten dabei weiter.
+
+### Sortierung
+
+Ein Klick auf einen Spaltenkopf sortiert nach dieser Spalte, ein weiterer Klick kehrt die Richtung um (Pfeil ▲/▼).
+Standard ist **Nr. absteigend** (neueste zuerst); weichen Sie davon ab, erscheint **Standardsortierung** zum
+Zurücksetzen. Die gewählte Sortierung bleibt im Browser gespeichert.
+
+**Priorität:** Als Priorität markierte Einträge stehen immer ganz oben – aber nur, bis sie erledigt sind. Danach
+sortieren sie normal.
+
+### Einsatz-Panel
+
+Über der Liste steht das aufklappbare Einsatz-Panel mit dem **Einsatztitel**. Aufgeklappt zeigt es Ausgangslage und
+Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtStb nicht angemeldet ist).
+
+| Schaltfläche | Funktion |
+|---|---|
+| Stab hochfahren | Beginnt einen neuen Einsatz: Protokoll, Aufgaben und Einsatzboard werden auf den Ausgangsstand gesetzt (das bisherige Einsatzboard wird archiviert), Titel, Ausgangslage und Wetter werden übernommen. |
+| Einsatz beenden | Vermerkt das Ende des Einsatzes (mit Sicherheitsabfrage). |
+| Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
+| BBox löschen | Entfernt das gewählte Rechteck. |
+
+**Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
+
+### Spalten der Tabelle
+
+| Spalte | Bedeutung |
+|---|---|
+| ✓ | Erledigungs- und Bestätigungsstatus (siehe unten). |
+| NR. | Protokollnummer; bei Bezug auf einen anderen Eintrag „Nr./Bezug“. Kreis und Farbe zeigen Bestätigung und offene Maßnahmen (siehe unten). |
+| Druck | Wie oft der Eintrag gedruckt wurde. |
+| Datum / Zeit | Datum und Uhrzeit des Eintrags. |
+| Kanal | Übermittlungsweg (Funk, Telefon, Mail …). |
+| Richtung | Eingang oder Ausgang. |
+| Von | Absender der Meldung. |
+| Information | Anfang des Meldetexts. |
+| Meldungstyp | Info, Auftrag oder Lage. |
+
+### Statusanzeige in der Spalte „✓“
+
+| Symbol | Farbe | Bedeutung |
+|---|---|---|
+| ✓ | Grün | Von der Meldestelle erledigt – endgültig, nicht mehr änderbar. |
+| ★ | Amber | Von LtStb oder LtStbStv bestätigt, von der Meldestelle noch nicht erledigt. |
+| (leer) | – | Weder bestätigt noch erledigt. |
+
+### Anzeige der Protokollnummer
+
+| Anzeige | Bedeutung |
+|---|---|
+| Grüner Kreis | Bestätigt, alle Maßnahmen erledigt. |
+| Roter Kreis | Bestätigt, aber offene Maßnahmen. |
+| Graue Nummer | Bestätigung ausstehend. |
+| Rote Nummer (ohne Kreis) | Offene Maßnahmen, nicht bestätigt. |
+| Schwarze Nummer | Nicht bestätigt, aber keine Bestätigung nötig; keine offenen Maßnahmen. |
+
+Der Kreis erscheint nur bei bestätigten Einträgen. Maus auf die Nummer zeigt Details: Anzahl der Drucke, offene
+Aufgaben, Bestätigung bzw. „direkt kommuniziert“.
+
+### Zeilendarstellung
+
+* **Gelb hinterlegt** – Eintrag wurde von jemand anderem neu angelegt oder geändert, seit Sie ihn zuletzt geöffnet
+  haben. Maus darauf zeigt, wer was geändert hat. Nach dem Öffnen verschwindet die Markierung.
+* **Rot hinterlegt** – wie gelb, aber der Eintrag ist als **Priorität** markiert.
+* **Grau** – ausgehende Meldung an externe Empfänger, deren Bestätigung noch aussteht.
+
+## Neuen Eintrag anlegen
+
+Klicken Sie auf **+ Eintrag anlegen** oder den **+**-Button rechts unten.
+
+### Kopfbereich des Formulars
+
+* **Protokoll-Nr.** – wird beim Speichern automatisch vergeben.
+* **ZU** – optionaler Bezug auf einen anderen, bereits vergebenen Protokolleintrag.
+
+### Datum und Uhrzeit
+
+* **Datum** – Kurzformen wie „101025“ werden zu „10.10.2025“ ergänzt.
+* **Uhrzeit** – Kurzformen wie „915“ werden zu „09:15“ ergänzt.
+
+### Typ
+
+* **Info** – allgemeine Information
+* **Auftrag** – konkreter Auftrag an eine oder mehrere Rollen
+* **Lage** – Lagemeldung / Lagebericht
+
+### Von, Priorität, Kanal, Richtung
+
+* **Von** – Name oder Stelle, von der die Meldung kommt. Für Stabsstellen (außer MS) wird beim Anlegen die eigene
+  Rolle vorbelegt. Bereits verwendete Namen werden vorgeschlagen.
+* **Priorität** – markiert den Eintrag als wichtig: er steht in der Übersicht oben, bis er erledigt ist, und trägt
+  im Ausdruck den Vermerk „PRIORITÄT“. Ändern dürfen LtStb/LtStbStv (S3, wenn LtStb nicht angemeldet ist).
+* **Kanal** – Übermittlungsweg (Funk, Telefon, Mail …); bereits verwendete Kanäle werden vorgeschlagen.
+* **Richtung** – **Eingang** (Meldung empfangen) oder **Ausgang** (Meldung gesendet).
+
+### Information/Auftrag
+
+Im großen Textfeld steht der vollständige Meldetext. Beim Schreiben helfen:
+
+| Hilfe | Bedienung |
+|---|---|
+| Textbausteine | Kürzel tippen, Vorschläge erscheinen unter dem Feld; **Tab** übernimmt den obersten, mit ↑/↓ wählen und **Enter**, **Esc** schließt. |
+| Wortvorschläge | Ab 3 Buchstaben Vorschläge aus der österreichischen Wortliste (Markierung „Wort“), Übernahme wie oben. |
+| Rechtschreibprüfung | Tippfehler werden rot unterstrichen; Korrektur per Rechtsklick. |
+| Sprechen | Mikrofon-Button: gesprochener Text erscheint an der Cursorposition (live mitgeschrieben). **Stopp** beendet. Das Zahnrad daneben wählt das Mikrofon (gilt für diesen Browser), die Pegelanzeige zeigt, ob Ton ankommt („Kein Signal – Mikrofon prüfen“). |
+| Audiodatei | Funk-Mitschnitt oder Sprachmemo (wav, mp3, m4a, ogg …) auswählen oder **direkt auf das Feld ziehen**. Die Datei wird im Hintergrund in Text umgewandelt; das Ergebnis erscheint darunter zum Prüfen – **Übernehmen** fügt es an der Cursorposition ein, **Verwerfen** verwirft es. |
+
+Welche Hilfen zur Verfügung stehen, legt der Administrator fest (Adminpanel → **Eingabe & Sprache**; Spracheingabe und
+Audiodateien je Rolle). Die Spracheingabe braucht eine HTTPS-Verbindung und die Freigabe des Mikrofons im Browser.
+
+**Rückmeldung 1** – optionale erste Rückmeldung.
+
+### Empfänger („ergeht an“)
+
+Mindestens ein Empfänger muss gewählt sein.
+
+* **Alle** – wählt alle internen Rollen aus bzw. ab.
+* **Einzelne Rollen** – EL, LtStb, S1 bis S6.
+* **Sonstiger Empfänger** (Name/Gruppe) – Freitext für Empfänger außerhalb des Stabs (z. B. Bürgermeister,
+  Leitstelle). Bei **Ausgang** Pflichtfeld.
+
+**Wichtig:** Eine Meldung mit Richtung **Ausgang** an einen Empfänger außerhalb des Stabs ist
+**bestätigungspflichtig** (siehe Kapitel Bestätigung).
+
+### Maßnahmen
+
+Bis zu 5 Maßnahmen je Eintrag:
+
+* **Maßnahme** – was zu tun ist.
+* **Verantwortlich** – wer es tun soll (Vorschläge aus bereits verwendeten Namen).
+* **Erledigt** – Häkchen, wenn die Maßnahme abgeschlossen ist.
+* **Pfeil (→)** – legt aus der Maßnahme sofort eine Aufgabe am Aufgabenboard der verantwortlichen Rolle an (nur
+  LtStb/LtStbStv, S3 wenn LtStb nicht angemeldet ist).
+
+### Automatisch beim Speichern
+
+* **Aufgaben aus Maßnahmen** – für jede Maßnahme mit Verantwortlichem wird eine Aufgabe am Aufgabenboard dieser Rolle
+  angelegt, falls es noch keine gibt.
+* **Eingehende Lagemeldung** – bei Typ „Lage“ und Richtung „Eingang“ wird S2 als Verantwortlicher in die erste freie
+  Maßnahmen-Zeile eingetragen (schon beim Ausfüllen, sofern S2 noch nicht eingetragen ist).
+
+## Einträge aus dem Postfach
+
+Mit **Ins Protokoll** im Postfach (Button **@**) wird eine E-Mail als Eingang oder Ausgang ins Protokoll übernommen
+(Details in der Hilfe zum Postfach). Schickt eine Stabsstelle eine E-Mail aus ihrem eigenen Postfach und übernimmt sie
+dabei ins Protokoll, gilt sie als **„Durch \<Rolle\> direkt kommuniziert“** – eine Bestätigung durch den LtStb ist
+dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über die Protokollnummer.
+
+## Bestätigung
+
+Einträge können von berechtigten Rollen bestätigt werden (Feld **bestätigt:** unten im Formular). Die Bestätigung wird
+mit Rolle, Benutzer und Zeit gespeichert und im Ausdruck gezeigt.
+
+| Rolle | Darf bestätigen |
+|---|---|
+| LtStb, LtStbStv | jederzeit |
+| S3 | nur, wenn weder LtStb noch LtStbStv angemeldet ist |
+
+Eine Bestätigung kann nur die Rolle zurücknehmen, die sie gesetzt hat. Ausnahme: S3 kann eine LtStb-Bestätigung
+zurücknehmen, wenn LtStb/LtStbStv gerade nicht angemeldet ist.
+
+### Wann ist eine Bestätigung Pflicht?
+
+Eine Meldung ist bestätigungspflichtig, wenn
+
+* die Richtung **Ausgang** ist, **und**
+* mindestens ein Empfänger außerhalb des Stabs angegeben ist (Sonstiger Empfänger oder eine nicht interne Rolle),
+* **und** sie nicht aus dem Postfach einer Stabsstelle „direkt kommuniziert“ wurde.
+
+Solange die Bestätigung fehlt, kann die Meldestelle den Eintrag **bearbeiten, aber nicht drucken**.
+
+### Hinweisbanner im Formular
+
+| Banner | Bedeutung |
+|---|---|
+| Amber – in Bearbeitung | Ein anderer Benutzer bearbeitet diesen Eintrag gerade; Änderungen sind gesperrt. |
+| Amber – Rollensperre | Der Eintrag wurde von einer anderen Rolle bestätigt; nur diese Rolle kann ihn ändern. |
+| Amber – Bestätigung | Bestätigungspflichtige ausgehende Meldung ohne Bestätigung: Druck für die MS gesperrt, Bearbeiten möglich. |
+| Grün – Erledigt | Von der Meldestelle erledigt; keine Änderungen mehr möglich. |
+
+## Was nach dem Speichern noch geändert werden kann
+
+Nach dem ersten Speichern sind **Datum, Uhrzeit, Typ, Von, Kanal, Richtung und Information** gesperrt (grau
+hinterlegt; Maus darauf zeigt den Grund).
+
+**Ausnahme Meldestelle:** Die MS darf diese Felder weiter ändern, solange der Eintrag
+
+* noch **nicht gedruckt** wurde (auch kein Einzeldruck einer anderen Rolle),
+* noch **nicht erledigt** ist und
+* noch **nicht bestätigt** ist (LtStb-Bestätigung, manuelle Bestätigung durch die MS oder „direkt kommuniziert“).
+
+Empfänger, Maßnahmen und Rückmeldung bleiben bis zum Abschluss änderbar.
+
+## Erledigt – Abschluss durch die Meldestelle
+
+Die Schaltfläche **Erledigt** sieht nur die Rolle MS. Sie schließt einen Eintrag endgültig ab.
+
+**Wichtig:** Ein erledigter Eintrag kann nicht mehr bearbeitet werden. Dieser Schritt ist nicht umkehrbar.
+
+### Ablauf im Normalfall (Eintrag bestätigt oder nicht bestätigungspflichtig)
+
+1. Der Eintrag wird gespeichert.
+2. Er wird als erledigt markiert und gesperrt.
+3. Er wird automatisch gedruckt (siehe Kapitel Drucken).
+4. Die Übersicht wird wieder angezeigt.
+
+### Sonderfall: ausgehende Meldung ohne digitale Bestätigung
+
+Fehlt bei einer bestätigungspflichtigen Meldung die digitale Bestätigung, fragt ESAS vor dem Abschluss:
+
+„Die Meldestelle bestätigt, dass diese Meldung bereits durch LtStb manuell abgezeichnet wurde und das originale
+Meldungsformular dem Archiv beiliegt!“
+
+* **OK** – Abschluss; im Ausdruck steht „Der Benutzer \[Name\] bestätigt, dass der LtStb manuell abgezeichnet hat!“.
+* **Abbrechen** – zurück zum Formular, um zuerst die digitale Bestätigung einzuholen.
+
+## Drucken
+
+| Rolle | Druckverhalten |
+|---|---|
+| MS | **Drucken** – Mehrkopien-Druck, erst nach „Erledigt“ möglich (danach erneut druckbar). |
+| alle anderen | **Drucken (1 Kopie)** – eine einzelne Kopie, auch vor dem Abschluss (mit Sicherheitsabfrage). |
+| Admin | zusätzlich **Leer drucken** – leeres Meldungsformular zum handschriftlichen Ausfüllen. |
+
+**Anzahl der Kopien beim Mehrkopien-Druck** (vom Administrator eingestellt, Adminpanel → Protokoll & Druck →
+Druckanzahl):
+
+* **automatisch** – je Empfänger in „ergeht an“ ein Blatt, zusätzlich immer eine Kopie „Archiv“;
+* **fix** – genau die eingestellte Anzahl Blätter: Empfängerblätter, bei Bedarf leere Exemplare, das Archivblatt
+  zuletzt.
+
+**Wichtig:** Bestätigungspflichtige ausgehende Meldungen kann die Meldestelle erst nach der Bestätigung (digital oder
+manuell beim Erledigen) drucken.
+
+Ist ein automatischer Druck eingerichtet (Sammeldruck als PDF oder Zeilendruck auf einem Nadeldrucker), druckt der
+Server neue Meldungen zusätzlich selbstständig aus.
+
+## Bearbeitungssperre
+
+Öffnet jemand einen Eintrag zum Bearbeiten, ist er für alle anderen gesperrt. Im Formular erscheint ein
+amber-farbenes Banner; beim Speichern kommt die Meldung „… – Änderungen sind derzeit gesperrt.“ Die Sperre endet,
+sobald der andere Benutzer das Formular schließt.
+
+## Meldung aus einer Aufgabe
+
+Aus dem Aufgabenboard lässt sich eine Meldung für die Meldestelle vorbereiten. Das Formular öffnet sich mit den
+Daten der Aufgabe und einem hellblauen Banner „Meldung aus Aufgabe vorbereitet: \[Titel\]“. Nach dem Speichern ist die
+Meldung mit der Aufgabe verknüpft.
+
+Ändert und speichert eine andere Rolle als MS oder LtStb eine solche Meldung, fragt ESAS: „Sind Sie sicher?
+Änderungen sind nur durch die Meldestelle oder den Leiter des Stabes möglich!“. Die Rolle, die die Aufgabe angelegt
+hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
+
+## Aktionen im Formular
+
+| Aktion | Taste | Beschreibung |
+|---|---|---|
+| Speichern | Strg+S | Speichern und zur Übersicht. |
+| Speichern/Neu | Strg+Shift+S oder Strg+Enter | Speichern und sofort ein neues Formular. |
+| Abbrechen | Esc | Formular schließen ohne zu speichern. |
+| Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
+| Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
+| Leer drucken | – | Nur Admin: leeres Formular drucken. |
+
+## Navigation
+
+Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
+
+| Button | Ziel |
+|---|---|
+| + | Neuen Protokolleintrag anlegen |
+| E | Einsatzstellen-Übersicht |
+| A | Aufgabenboard |
+| K | Kontakte |
+| @ | Postfach (E-Mail) |
+| D | Dateiablage |
+| i | Diese Hilfe |
+| roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
+
+Der Button der gerade geöffneten Seite wird ausgeblendet.
