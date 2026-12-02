@@ -62,6 +62,12 @@ curl -X POST -b 'User_sid=…' https://<server>/api/pegel/refresh
 journalctl -u kanban-server | grep '\[pegel\]'
 ```
 
+**Abfragevarianten:** Liefert der Dienst mit den konfigurierten Parametern kein Ergebnis (z. B. `ServiceExceptionReport`
+„Unsupported outputFormat“), probiert ESAS automatisch übliche Alternativen (`wfs.autoFallback`, Standard an): andere
+JSON-Formatnamen, WFS 1.1.0, Layername ohne Präfix und zuletzt **GML** (Standardformat jedes WFS, wird selbst gelesen).
+Die funktionierende Variante steht im Status unter `wfsVariant` und wird beim nächsten Abruf zuerst verwendet. Scheitern alle,
+nennt der Status den Fehlertext des Dienstes (nicht mehr den XML-Anfang).
+
 **Wichtig:** Die Attributnamen des WFS sind in den Metadaten nicht beschrieben. Werden `id` oder `level` nicht erkannt,
 steht im Status „Attribut(e) … nicht erkannt (vorhanden: …)“. Dann die Namen aus `/api/pegel/raw` in `pegel.json` unter
 `fields` eintragen, z. B. `{ "fields": { "level": "WERT", "time": "ZEIT" } }`. Liefert der WFS kein JSON, steht das

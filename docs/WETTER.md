@@ -81,6 +81,9 @@ Weitere Schlüssel: `enabled` (alles aus), `area.warningPoints` (`"auto"` oder e
 `ai.enabled` / `includeInSituation` / `includeInSimulation`, `http.timeoutMs`. Die Bedeutung steht in
 `weather.defaults.json` bei den `_info`-Einträgen.
 
+**Metadaten:** werden je Datensatz 6 h zwischengespeichert (gemessen: 30 min, wegen des Datenendes) und mit dem Zeitlimit
+des Datensatzes abgerufen. Sind sie nicht erreichbar, wird mit dem letzten Stand bzw. ohne Parameterprüfung weitergemacht.
+
 **Zeitlimit und Paketgröße je Datensatz:** `datasets.<…>.timeoutMs` und `datasets.<…>.maxPointsPerRequest`
 (0 oder fehlend = allgemeiner Wert `http.timeoutMs` bzw. `datasets.maxPointsPerRequest`). Der Nowcast-Dienst antwortet
 bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrage trotzdem in die Zeitüberschreitung,

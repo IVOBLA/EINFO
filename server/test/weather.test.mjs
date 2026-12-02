@@ -211,11 +211,12 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const calls = [];
   const realFetch = globalThis.fetch;
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-  const fail = { ost: false, data: false };
+  const fail = { ost: false, data: false, meta: false };
   globalThis.fetch = async (url, opts = {}) => {
     const u = new URL(url);
     calls.push(`${opts.method || "GET"} ${u.host}${u.pathname}`);
     if (fail.data && u.host === "data.test") return new Response("boom", { status: 500 });
+    if (fail.meta && u.pathname.endsWith("/metadata")) { const e = new Error("t"); e.name = "TimeoutError"; throw e; }
     if (fail.ost && u.pathname.endsWith("/getWarningsForCoords") && Number(u.searchParams.get("lon")) >= 14.05) {
       throw new TypeError("fetch failed");
     }
@@ -287,6 +288,19 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.match(ai2.sources.measured.error, /HTTP 500/);
   assert.equal(svc.getWeatherGrid().values.precip24h[0], 6);
   fail.data = false;
+
+  // Metadaten nicht erreichbar (z. B. Nowcast langsam): Daten werden trotzdem abgerufen
+  svc.clearWeatherMetaCache();
+  fail.meta = true;
+  const stM = await svc.refreshWeatherNow();
+  assert.equal(stM.sources.nowcast.error, null);
+  assert.equal(stM.sources.measured.error, null);
+  // fallen zusätzlich die Daten aus, nennt der Fehler auch die Metadaten
+  svc.clearWeatherMetaCache();
+  fail.data = true;
+  const stD = await svc.refreshWeatherNow();
+  assert.match(stD.sources.nowcast.error, /HTTP 500|Zeitüberschreitung/);
+  fail.meta = false; fail.data = false;
 
   // Abschalten: Karte und KI bekommen nichts Altes mehr
   await fs.writeFile(path.join(dir, "conf", "weather.json"), JSON.stringify({ enabled: false, area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5 } }));
