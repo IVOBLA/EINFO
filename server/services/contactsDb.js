@@ -1,4 +1,6 @@
 import pg from "pg";
+import { normalizeChannelMetadata } from "./contactsTransfer.js";
+import { planContactImport } from "./contactsImportPlan.js";
 import { initConfigStore, loadConfig } from "./postgisConfigStore.js";
 
 const { Pool } = pg;
@@ -63,6 +65,7 @@ function normalizeChannelInput(channels) {
       label: label || null,
       priority: Number.isFinite(channelPriority) ? channelPriority : priority,
       is_primary: isPrimary,
+      ...normalizeChannelMetadata(channel),
     });
     priority += 1;
   }
@@ -142,6 +145,11 @@ async function ensureSchema() {
       priority INTEGER NOT NULL DEFAULT 1,
       is_primary BOOLEAN NOT NULL DEFAULT FALSE
     );
+  `);
+  await targetPool.query(`
+    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS availability TEXT NOT NULL DEFAULT 'unknown';
+    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS verified_at DATE;
+    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS verification_source TEXT;
   `);
   await targetPool.query(`
     CREATE TABLE IF NOT EXISTS contact_field_options (
@@ -261,7 +269,8 @@ function applyVisibility(contact, roleIds) {
 async function fetchChannelsByContactIds(client, contactIds) {
   if (!contactIds.length) return new Map();
   const { rows } = await client.query(
-    `SELECT id, contact_id, type, value, label, priority, is_primary
+    `SELECT id, contact_id, type, value, label, priority, is_primary, availability,
+            to_char(verified_at, 'YYYY-MM-DD') AS verified_at, verification_source
      FROM contact_channels
      WHERE contact_id = ANY($1::bigint[])
      ORDER BY contact_id ASC, is_primary DESC, priority ASC, id ASC`,
@@ -278,6 +287,7 @@ async function fetchChannelsByContactIds(client, contactIds) {
       label: row.label,
       priority: row.priority,
       is_primary: row.is_primary,
+      ...normalizeChannelMetadata(row),
     });
     grouped.set(row.contact_id, current);
   }
@@ -403,9 +413,9 @@ async function replaceChannels(client, contactId, channels) {
   await client.query("DELETE FROM contact_channels WHERE contact_id = $1", [contactId]);
   for (const channel of channels) {
     await client.query(
-      `INSERT INTO contact_channels (contact_id, type, value, label, priority, is_primary)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [contactId, channel.type, channel.value, channel.label, channel.priority, channel.is_primary]
+      `INSERT INTO contact_channels (contact_id, type, value, label, priority, is_primary, availability, verified_at, verification_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9)`,
+      [contactId, channel.type, channel.value, channel.label, channel.priority, channel.is_primary, channel.availability || "unknown", channel.verified_at || null, channel.verification_source || null]
     );
   }
 }
@@ -526,57 +536,38 @@ export async function exportContacts({ roleIds = [] } = {}) {
   return listContacts({ q: "", activeOnly: false, roleIds });
 }
 
-/**
- * Kontakte importieren (eine Transaktion – bei einem Fehler wird nichts übernommen).
- * Abgleich über Anzeigename + Organisation (ohne Groß-/Kleinschreibung):
- *  - mode "upsert": vorhandene Kontakte werden aktualisiert (inkl. Kanäle), neue angelegt
- *  - mode "skip":   vorhandene Kontakte bleiben unverändert, nur neue werden angelegt
- * @param {Array} records bereits normalisierte Datensätze (siehe contactsTransfer.js)
- */
-export async function importContacts(records, { mode = "upsert" } = {}) {
+/** Ein gemeinsamer Abgleich für Vorschau und Import; Konflikte werden nicht automatisch verändert. */
+export async function importContacts(records, { mode = "upsert", dryRun = false } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
-  const result = { created: 0, updated: 0, skipped: 0, errors: [] };
   const client = await targetPool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query(dryRun ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
+    if (!dryRun) await client.query("LOCK TABLE contacts, contact_channels IN SHARE ROW EXCLUSIVE MODE");
     const { rows } = await client.query(
-      `SELECT id, LOWER(TRIM(display_name)) AS dn, LOWER(TRIM(COALESCE(organization, ''))) AS org FROM contacts`
+      "SELECT id, display_name, role_function, organization, notes, is_active, visible_roles FROM contacts"
     );
-    const existing = new Map();
-    for (const row of rows) {
-      const key = `${row.dn}\u0000${row.org}`;
-      if (!existing.has(key)) existing.set(key, row.id);
-    }
-    for (let i = 0; i < records.length; i += 1) {
-      const rec = records[i];
-      const displayName = String(rec?.display_name ?? "").trim();
-      if (!displayName) {
-        result.errors.push({ index: i + 1, error: "display_name_required" });
-        continue;
-      }
-      const payload = {
-        display_name: displayName,
-        role_function: String(rec?.role_function ?? "").trim() || null,
-        organization: String(rec?.organization ?? "").trim() || null,
-        notes: String(rec?.notes ?? "").trim() || null,
-        is_active: rec?.is_active !== false,
-        visible_roles: normalizeRoleList(rec?.visible_roles),
-        channels: normalizeChannelInput(rec?.channels),
-      };
-      const key = `${displayName.toLowerCase()}\u0000${(payload.organization || "").toLowerCase()}`;
-      const existingId = existing.get(key);
-      if (existingId) {
-        if (mode === "skip") {
-          result.skipped += 1;
-          continue;
+    const channels = await fetchChannelsByContactIds(client, rows.map(row => row.id));
+    const existing = rows.map(row => ({ ...row, channels: channels.get(row.id) || [] }));
+    const normalized = records.map(rec => ({
+      display_name: String(rec?.display_name ?? "").trim(),
+      role_function: String(rec?.role_function ?? "").trim() || null,
+      organization: String(rec?.organization ?? "").trim() || null,
+      notes: String(rec?.notes ?? "").trim() || null,
+      is_active: rec?.is_active !== false,
+      visible_roles: normalizeRoleList(rec?.visible_roles),
+      channels: normalizeChannelInput(rec?.channels),
+    }));
+    const { operations, ...result } = planContactImport(normalized, existing, { mode });
+    if (!dryRun) {
+      const createdIds = new Map();
+      for (const op of operations) {
+        if (op.action === "create") {
+          createdIds.set(op.id, await insertContactRow(client, op.payload));
+        } else if (op.action === "update") {
+          const id = createdIds.get(op.id) ?? op.id;
+          if (!(await updateContactRow(client, id, op.payload))) throw new Error("contact_disappeared");
         }
-        await updateContactRow(client, existingId, payload);
-        result.updated += 1;
-      } else {
-        const id = await insertContactRow(client, payload);
-        existing.set(key, id);
-        result.created += 1;
       }
     }
     await client.query("COMMIT");
@@ -584,7 +575,5 @@ export async function importContacts(records, { mode = "upsert" } = {}) {
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
-  } finally {
-    client.release();
-  }
+  } finally { client.release(); }
 }

@@ -80,3 +80,16 @@ test("Ungültige Dateien werden abgelehnt", () => {
   assert.throws(() => parseContactsImport(JSON.stringify({ foo: 1 }), { format: "json" }), /invalid_format/);
   assert.throws(() => parseContactsCsv("Funktion;Organisation\nx;y"), /csv_missing_name_column/);
 });
+
+test("Erreichbarkeit und expliziter Prüfnachweis bleiben in CSV und JSON erhalten", () => {
+  const c = {display_name:"Bereitschaft",channels:[{type:"phone",value:"+436641234567",
+    availability:"on_call",verified_at:"2026-12-01",verification_source:"Offizielle Auskunft"},
+    {type:"phone",value:"123",label:"Bereitschaft bestätigt"}]};
+  for (const back of [parseContactsCsv(contactsToCsv([c])), parseContactsImport(contactsToJson([c]),{format:"json"})]) {
+    assert.equal(back[0].channels[0].availability,"on_call");
+    assert.equal(back[0].channels[0].verified_at,"2026-12-01");
+    assert.equal(back[0].channels[1].availability,"unknown");
+    assert.equal(back[0].channels[1].verified_at,null);
+  }
+  assert.equal(normalizeImportRecord({display_name:"X",channels:[{type:"phone",value:"123",verified_at:"2026-02-31",verification_source:"Auskunft"}]}).channels[0].verified_at,null);
+});
