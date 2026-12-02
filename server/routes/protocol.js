@@ -629,6 +629,7 @@ function sumPrintHistory(history) {
 router.get("/", async (_req, res) => {
   try {
     const all = await readAllJson({ allowStale: true });
+    res.set("Cache-Control", "private, no-cache");
     res.json({ ok: true, items: Array.isArray(all) ? all : [] });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });

@@ -1,11 +1,12 @@
 import { buildApiUrl, createNetworkError } from "./utils/http.js";
 
-async function j(method, url, body){
+async function j(method, url, body, signal){
   const targetUrl = buildApiUrl(url);
   let res;
   try {
     res = await fetch(targetUrl,{
       method,
+      signal,
       headers:{ "Content-Type":"application/json" },
       body: body===undefined?undefined:JSON.stringify(body),
       cache:"no-store",
@@ -217,13 +218,15 @@ export async function fetchLlmActionHistory({ limit = 100, offset = 0, category 
 }
 
 
-export async function contactsList({ q = "", activeOnly = true, filterFunction = "", filterOrganization = "" } = {}) {
+export async function contactsList({ q = "", activeOnly = true, filterFunction = "", filterOrganization = "", limit, offset, signal } = {}) {
   const qs = new URLSearchParams();
   if (q) qs.set("q", q);
   qs.set("activeOnly", activeOnly ? "true" : "false");
   if (filterFunction) qs.set("filterFunction", filterFunction);
   if (filterOrganization) qs.set("filterOrganization", filterOrganization);
-  return j("GET", `/api/contacts?${qs.toString()}`);
+  if (limit != null) qs.set("limit", String(limit));
+  if (offset != null) qs.set("offset", String(offset));
+  return j("GET", `/api/contacts?${qs.toString()}`, undefined, signal);
 }
 
 export async function contactsFieldOptions() {

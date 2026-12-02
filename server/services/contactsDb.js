@@ -294,7 +294,7 @@ async function fetchChannelsByContactIds(client, contactIds) {
   return grouped;
 }
 
-export async function listContacts({ q = "", activeOnly = false, roleIds = [], filterFunction = "", filterOrganization = "" } = {}) {
+export async function listContacts({ q = "", activeOnly = false, roleIds = [], filterFunction = "", filterOrganization = "", limit = null, offset = 0 } = {}) {
   await ensureInitialized();
   const targetPool = await getPool();
   const query = `%${String(q ?? "").trim().toLowerCase()}%`;
@@ -318,10 +318,12 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
      ORDER BY display_name ASC, id ASC`,
     params
   );
-  const contactIds = rows.map((row) => row.id);
+  const visibleRows = rows.filter(row => resolveVisibilityForRoles(mapContactRow(row), roleIds) !== "none");
+  const page = limit == null ? visibleRows : visibleRows.slice(offset, offset + limit);
+  const contactIds = page.map(row => row.id);
   const channelsByContactId = await fetchChannelsByContactIds(targetPool, contactIds);
   const visibleContacts = [];
-  for (const row of rows) {
+  for (const row of page) {
     const mapped = mapContactRow(row);
     mapped.channels = channelsByContactId.get(mapped.id) || [];
     const visible = applyVisibility(mapped, roleIds);

@@ -82,27 +82,23 @@ export function toCsvRow(item, meta = {}) {
 }
 
 function ensureCsvHeader(csvFile) {
-  const header = CSV_HEADER.join(";");
-  const headerLine = `${header}\r\n`;
-  if (!fs.existsSync(csvFile)) {
-    fs.writeFileSync(csvFile, CSV_BOM + headerLine, "utf8");
-    return;
-  }
-
+  const header = CSV_BOM + CSV_HEADER.join(";");
+  let fd;
   try {
-    const content = fs.readFileSync(csvFile, "utf8");
-    const [firstLine = "", ...rest] = content.split(/\r?\n/);
-    const normalizedFirst = firstLine.replace(/^\uFEFF/, "").trim();
-    const hasBom = firstLine.startsWith(CSV_BOM);
-    if (normalizedFirst === header && hasBom) return;
-
-    const remaining = rest.join("\n").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n");
-    const rebuiltBody = [header, remaining].filter(Boolean).join("\r\n");
-    const suffix = rebuiltBody.endsWith("\r\n") ? "" : "\r\n";
-    fs.writeFileSync(csvFile, CSV_BOM + rebuiltBody + suffix, "utf8");
-  } catch {
-    fs.writeFileSync(csvFile, CSV_BOM + headerLine, "utf8");
-  }
+    fd = fs.openSync(csvFile, "r");
+    const buf = Buffer.alloc(Buffer.byteLength(header + "\r\n"));
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    const prefix = buf.subarray(0,n).toString("utf8");
+    if (prefix.startsWith(header + "\r\n") || prefix.startsWith(header + "\n")) return;
+  } catch (e) { if (e.code !== "ENOENT") throw e; }
+  finally { if (fd !== undefined) fs.closeSync(fd); }
+  let content = "";
+  try { content = fs.readFileSync(csvFile,"utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const end = content.indexOf("\n");
+  const first = (end < 0 ? content : content.slice(0,end)).replace(/^\uFEFF/,"").trim();
+  if (content && !first.startsWith("ZEITPUNKT;AKTION;")) throw new Error("Unbekannter CSV-Header");
+  const rest = end < 0 ? "" : content.slice(end+1);
+  fs.writeFileSync(csvFile,header + "\r\n" + rest + (rest && !rest.endsWith("\n") ? "\r\n" : ""),"utf8");
 }
 
 function entryToRecord(item, entry) {

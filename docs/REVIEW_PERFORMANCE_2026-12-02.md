@@ -1,0 +1,17 @@
+# PR A – Performance und Datenintegrität
+
+Basis c3b866ae6c9b338f5bc22cdcc0230d2fe4b07150. Kein DB-Schemawechsel, keine Entfernung bestehender Sperren oder Sicherungen.
+
+- PERF-01/02: bedingte GET-Anfragen mit Express-ETag, gemeinsame laufende Client-Abfrage für Übersicht und Badge; 5s/30s-Fallback bleibt. Vollständiger serverseitiger serialisierter Snapshot und Socket-Store noch offen.
+- PERF-03: begrenzte Header-Prüfung beim CSV-Append; synchrone API bleibt vorerst erhalten. Reparatur/Initialprüfung und Duplikatsuche können noch die ganze Datei lesen.
+- PERF-04: JSON und .bak weiterhin atomar schreiben; vollständiges Neuschreiben noch offen.
+- PERF-05: versionierte Rollen-Dateien; Vault-/Benutzerindex noch offen.
+- PERF-06/07: 300ms Suchdebounce, AbortController, optionale Seiteneinteilung nach Berechtigungsfilter, nur Kanäle der aktuellen Seite. SQL lädt weiterhin passende Stammdatensätze; DB-Pagination/Indexmessung noch offen.
+- PERF-08: Board-Kopie und Cache bleiben unverändert, Profiling noch offen.
+- PERF-09: unabhängige Fahrzeugdateien parallel lesen.
+- PERF-10: Countdown-Effekt reagiert auf Rollenänderung, Protokollübersicht pausiert bei verborgenem Tab. Weitere Rendering-Optimierung offen.
+- PERF-11: drei serverseitige Aufgabenboard-Pfade auf gemeinsamen versionierten Dateidienst, atomare Speicherung, keine leeren Fallbacks bei beschädigten Dateien; Rollenprüfung für Dateien und Löschungen. Worker bleibt getrennt.
+- PERF-12: Backup-Optimierung erst nach Lasttest, keine Kürzung von Konsistenzprüfungen.
+
+## Abnahme
+Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreibvorgänge, Upload/Restore, Socket und Gong; Playwright mit E2E_PERF_N=3000 und E2E_PERF_CLIENTS=20, anschließend 10000/50. Messwerte vor/nach erfassen. Nicht auf produktiven Daten ausführen.

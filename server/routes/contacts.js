@@ -91,6 +91,10 @@ export default function createContactsRouter({ dataDir }) {
     const activeOnly = String(req.query?.activeOnly ?? "false").toLowerCase() === "true";
     const filterFunction = String(req.query?.filterFunction ?? "");
     const filterOrganization = String(req.query?.filterOrganization ?? "");
+    const paged = req.query.limit != null;
+    const limit = paged ? Number(req.query.limit) : null;
+    const offset = Number(req.query.offset ?? 0);
+    if ((paged && (!Number.isInteger(limit) || limit < 1 || limit > 200)) || !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) return res.status(400).json({ error: "invalid_pagination" });
     try {
       const contacts = await listContacts({
         q,
@@ -98,12 +102,14 @@ export default function createContactsRouter({ dataDir }) {
         roleIds: getRoleIds(req),
         filterFunction,
         filterOrganization,
+        limit: paged ? limit + 1 : null,
+        offset,
       });
       await appendContactsAudit(req, {
         action: "read_list",
         detail: `count=${contacts.length};activeOnly=${activeOnly};q=${q ? "set" : "empty"}`,
       });
-      res.json({ items: contacts });
+      res.json(paged ? { items: contacts.slice(0, limit), hasMore: contacts.length > limit, limit, offset } : { items: contacts });
     } catch (error) {
       await appendContactsAudit(req, {
         action: "read_list",
