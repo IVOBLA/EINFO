@@ -5,6 +5,7 @@
 //
 //   node docs/build_hilfe.mjs              -> alle Hilfen
 //   node docs/build_hilfe.mjs Postfach     -> nur Hilfen, deren Dateiname "Postfach" enthält
+//   node docs/build_hilfe.mjs Hilfe.md     -> nur die Haupthilfe (Einsatzboard, Statusseite, Login, Admin)
 //
 // Benötigt wie build_handbuch.mjs das npm-Paket "docx" und für das PDF LibreOffice (soffice).
 
@@ -19,7 +20,7 @@ const SRC_DIR = path.join(__dirname, "hilfe");
 const filter = process.argv[2] || "";
 
 const sources = fs.readdirSync(SRC_DIR)
-  .filter((f) => /^Hilfe_.+\.md$/.test(f) && f.includes(filter))
+  .filter((f) => /^Hilfe(_.+)?\.md$/.test(f) && f.includes(filter)) // auch Hilfe.md (Haupthilfe, Einsatzboard)
   .sort();
 
 if (!sources.length) {

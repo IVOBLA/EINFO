@@ -1,0 +1,232 @@
+# ESAS/EINFO – Aufgabenboard
+
+Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+
+## Übersicht
+
+Das Aufgabenboard verwaltet Aufträge und Aufgaben, die einzelnen Rollen im Stab zugewiesen sind. Es ist als
+Kanban-Board mit drei Spalten aufgebaut:
+
+| Spalte | Bedeutung |
+|---|---|
+| Neu | Neu erstellte Aufgaben, die noch nicht begonnen wurden. |
+| In Bearbeitung | Aufgaben, an denen gerade gearbeitet wird. |
+| Erledigt | Abgeschlossene Aufgaben. |
+
+Jede Rolle (z. B. S1, S3, S4) hat ein eigenes Aufgabenboard. Die Aufgaben einer Rolle stehen nur auf deren Board.
+
+## Rollen und Berechtigungen
+
+Standardmäßig dürfen alle Stabsrollen (Admin, LtStb, LtStbStv, MS, S1 bis S6) auf ihrem Board Aufgaben anlegen und
+bearbeiten. Der Administrator kann das im Adminpanel unter **Zugang & Benutzer → Rechte pro Rolle** ändern.
+
+### Rollenspezifische Aufgaben
+
+* **LtStb / LtStbStv** – wechseln zwischen allen Rollen-Boards und delegieren Aufgaben an andere Rollen.
+* **S1 – Personal** – Personalplanung, Schichteinteilung, Personalauswertungen.
+* **S2 – Lage** – Lagemeldungen und Informationsaufgaben; Lagemeldungen von S2 laufen als Laufband am Einsatzboard.
+* **S3 – Einsatz** – operative Aufträge, Koordination der Einsatzmaßnahmen, Einsatzbefehle.
+* **S4 – Versorgung** – Verpflegung, Material, Betriebsmittel.
+* **S5 – Öffentlichkeitsarbeit** – Medien- und Öffentlichkeitskommunikation.
+* **S6 – IT/Kommunikation** – Funk, IT-Infrastruktur, Kommunikationstechnik.
+* **MS – Meldestelle** – Aufgaben, die aus Protokolleinträgen entstehen.
+
+### Rollenwechsel
+
+Die Rollenauswahl oben links wechselt zwischen den Boards:
+
+* **LtStb / LtStbStv** – jederzeit zwischen allen Rollen-Boards.
+* **S3** – wenn LtStb/LtStbStv nicht angemeldet ist.
+* **Benutzer mit mehreren Rollen** – zwischen ihren eigenen Rollen.
+
+Alle anderen sehen nur ihr eigenes Board; die Auswahl ist dann ausgegraut.
+
+## Kopfbereich
+
+| Element | Bedeutung |
+|---|---|
+| Rolle | Board-Auswahl (siehe Rollenwechsel). |
+| Suche | Filtert nach Titel, Typ, Verantwortlichkeit und Beschreibung. |
+| Glocke (neue Meldungen) | Anzahl der ungelesenen Protokolleinträge für diese Rolle (siehe unten). |
+| Wetterwarnungen | Symbol mit Anzahl der Wetterwarnungen im Gebiet (siehe unten). |
+| + Neu | Neue Aufgabe anlegen. |
+| Aktualisieren | Board sofort neu laden. |
+
+### Neue Meldungen (Glocke)
+
+Die Glocke zeigt mit einem roten Zähler, wie viele Protokolleinträge an Ihre Rolle gerichtet und noch ungelesen sind.
+
+* **Klick** – öffnet die Meldestelle in einem neuen Tab, gefiltert auf Einträge dieser Rolle.
+* **Aktualisierung** – alle 30 Sekunden und sofort bei Änderungen.
+* **Gong** – kommt bei neuen ungelesenen Meldungen.
+* Solange ungelesene Meldungen vorliegen, steht im Browser-Tab „(n) Aufgaben“.
+
+Meldungen, die Ihre eigene Rolle angelegt hat, zählen nicht als ungelesen.
+
+### Wetterwarnungen
+
+Das Wettersymbol zeigt die Anzahl der Wetterwarnungen im Gebiet; die Farbe richtet sich nach der höchsten Stufe
+(gelb, orange, rot). Bei einer neuen oder höheren Warnung blinkt es und es kommt einmal ein Ton. Ein Klick öffnet die
+Liste mit Warnart, Stufe, Zeitraum, Gemeinden, Text und Empfehlungen; damit gilt die Warnung als gesehen.
+
+### Töne
+
+* **Gong bei neuen Aufgaben** – legt eine andere Rolle oder das System eine Aufgabe auf Ihrem Board an, kommt ein Gong
+  und die neue Karte pulsiert etwa 9 Sekunden.
+* **Kein Ton** beim Öffnen oder Neuladen der Seite, bei Aufgaben, die Sie selbst angelegt haben, und bei reinen
+  Statuswechseln.
+
+Browser spielen Töne erst ab, nachdem Sie einmal in die Seite geklickt oder eine Taste gedrückt haben.
+
+## Neue Aufgabe anlegen
+
+Klicken Sie auf **+ Neu** im Kopfbereich oder auf den **+**-Button rechts unten:
+
+| Feld | Beschreibung |
+|---|---|
+| Titel | Kurze, aussagekräftige Bezeichnung (Pflichtfeld). |
+| Typ | Art der Aufgabe (z. B. Lagemeldung, Auftrag). |
+| Verantwortlich (Rolle) | An welche Rolle sich die Aufgabe richtet. |
+| Frist/Kontrollzeitpunkt | Bis wann die Aufgabe erledigt sein soll; wird mit einem Standardwert vorbelegt. |
+| Einsatz verknüpfen | Optional: Verknüpfung mit einem Einsatz vom Einsatzboard. |
+| Notizen | Ausführliche Beschreibung oder Hinweise. |
+
+Mit **Anlegen** erscheint die Aufgabe in der Spalte „Neu“.
+
+## Aufgabenkarten
+
+### Inhalt einer Karte
+
+* Erstellungszeitpunkt
+* Titel und Typ
+* Notiz (bei längerem Text aufklappbar)
+* Verknüpfte Meldungen (Klick öffnet den Protokolleintrag)
+* Verknüpfter Einsatz (Name und Status)
+* Frist
+
+### Frist und Fälligkeit
+
+| Anzeige | Bedeutung |
+|---|---|
+| Normaler Text | Frist liegt noch ausreichend in der Zukunft. |
+| Amber / fett | Frist nähert sich. |
+| Rot mit „Überfällig“ | Frist überschritten (nur bei Neu oder In Bearbeitung). |
+
+### Schaltflächen auf der Karte
+
+* **Meldung** – bereitet eine Meldung für die Meldestelle vor, vorausgefüllt mit den Daten der Aufgabe.
+* **Pfeil (➜)** – schiebt die Aufgabe in die nächste Spalte (Neu → In Bearbeitung → Erledigt); vor „Erledigt“ kommt
+  eine Sicherheitsabfrage.
+
+Ein Klick auf die Karte selbst öffnet die Detailansicht.
+
+## Aufgaben verwalten
+
+### Status ändern
+
+* **Drag & Drop** – Karte in eine andere Spalte ziehen; vor „Erledigt“ kommt eine Sicherheitsabfrage. Innerhalb einer
+  Spalte ändern Sie die Reihenfolge.
+* **Pfeil (➜)** – schiebt die Karte ohne Ziehen in die nächste Spalte.
+
+Nach einem Verschieben lädt das Board 5 Sekunden lang nicht automatisch neu, damit die sofort angezeigte Änderung
+nicht überschrieben wird.
+
+### Aufgabe löschen
+
+In der Detailansicht gibt es eine Löschen-Schaltfläche (nur mit Bearbeitungsrecht).
+
+**Wichtig:** Löschen ist nur bei Aufgaben mit Status **Neu** möglich. Nach einer Sicherheitsabfrage wird die Aufgabe
+dauerhaft gelöscht.
+
+### Maßnahmen automatisch erledigen
+
+Wird eine Aufgabe auf **Erledigt** gesetzt, prüft ESAS die verknüpften Protokolleinträge: Ist die Rolle der Aufgabe dort
+als Verantwortlicher einer Maßnahme eingetragen, wird diese Maßnahme automatisch als erledigt markiert.
+
+## Detailansicht
+
+Ein Klick auf eine Karte öffnet die Detailansicht mit:
+
+* Titel, Typ und verantwortlicher Rolle
+* Frist
+* Notizen
+* Verknüpftem Einsatz (falls vorhanden; „nicht mehr am Einsatzboard“, wenn der Einsatz entfernt wurde)
+* Verknüpften Meldungen (anklickbar)
+* Herkunft (z. B. aus einem Protokolleintrag erstellt)
+
+### Bearbeiten
+
+Mit **Bearbeiten** ändern Sie alle Felder, mit **Speichern** übernehmen Sie die Änderungen. Zusätzlich:
+
+* **Status** – direkt über eine Auswahl.
+* **Verknüpfte Meldungen** – weitere Protokolleinträge per Häkchen verknüpfen. Angeboten werden nur Meldungen, bei
+  denen Ihre Rolle Empfänger oder Verantwortlicher einer Maßnahme ist. Fest verknüpfte Einträge (aus dem
+  Erstellungsablauf, „fest verknüpft“) lassen sich nicht entfernen.
+* **Frist** – über Kalender und Uhrzeit ändern oder löschen.
+
+### Dateien (Anhänge)
+
+Im aufklappbaren Bereich der Detailansicht laden Sie Dateien zur Aufgabe hoch – per Schaltfläche oder durch Ziehen in
+den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sich einzeln herunterladen oder löschen.
+
+## Verbindung zur Meldestelle
+
+* **Meldung aus Aufgabe** – über „Meldung“ in der Detailansicht oder auf der Karte. Das Meldeformular öffnet sich
+  vorausgefüllt; nach dem Speichern ist die Meldung mit der Aufgabe verknüpft.
+* **Verknüpfte Meldungen** – in der Detailansicht; „Meldung öffnen“ zeigt den Eintrag in der Meldestelle.
+* **Aufgaben aus Protokolleinträgen** – Maßnahmen mit Verantwortlichem werden beim Speichern in der Meldestelle
+  automatisch zu Aufgaben auf dem Board der betroffenen Rolle.
+
+## KI-Situationsanalyse
+
+Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
+Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen auch Wetter- und Pegeldaten ein.
+
+### Lageübersicht
+
+| Schweregrad | Bedeutung |
+|---|---|
+| Gering (grün) | Keine kritischen Ereignisse. |
+| Mittel (gelb) | Situationen, die Aufmerksamkeit brauchen. |
+| Hoch (orange) | Erhebliche Vorfälle oder Ressourcenengpässe. |
+| Kritisch (rot) | Sofortiger Handlungsbedarf. |
+
+### Handlungsvorschläge
+
+Die Vorschläge sind nach Dringlichkeit geordnet. Je Vorschlag:
+
+* **Aufgabe anlegen** – übernimmt den Vorschlag als neue Aufgabe.
+* **Hilfreich** – Rückmeldung, dass der Vorschlag nützlich war.
+* **Nicht hilfreich** – Rückmeldung und Vorschlag ausblenden.
+
+### Fragen stellen
+
+Im Panel können Sie Fragen zur aktuellen Lage stellen (Senden mit Strg+Enter). Die KI antwortet auf Basis der Einsatz-, Protokoll-, Wetter-
+und Pegeldaten.
+
+### Analyseintervall
+
+Analysen laufen automatisch in einem einstellbaren Abstand; das Panel zeigt „Nächste Analyse in: …“ bzw.
+„Analyse läuft...“. Die Schaltfläche **Neu analysieren** startet sofort eine Analyse. Die KI läuft am Server im Stab
+und braucht kein Internet.
+
+## Aktualisierung
+
+Das Board lädt alle 30 Sekunden selbst neu. **Aktualisieren** im Kopfbereich lädt sofort.
+
+## Navigation
+
+Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
+
+| Button | Ziel |
+|---|---|
+| + | Neue Aufgabe anlegen (nur mit Bearbeitungsrecht) |
+| E | Einsatzstellen-Übersicht |
+| M | Meldestelle / Protokoll |
+| K | Kontakte |
+| @ | Postfach (E-Mail) |
+| D | Dateiablage |
+| i | Diese Hilfe |
+| roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
+
+Der Button der gerade geöffneten Seite wird ausgeblendet.
