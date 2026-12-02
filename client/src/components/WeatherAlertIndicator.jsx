@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 const API = "/api/weather/alerts";
 const LS_SEEN = "esas_wx_alert_seen";
+const LS_SOUNDED = "esas_wx_alert_sounded"; // Warnungs-ID -> Stufe, für die schon ein Ton kam (über Remount/Board-Wechsel hinweg)
 const COLORS = { 1: "#f5c400", 2: "#ff9100", 3: "#e53935" };
 const LEVEL_CLS = {
   1: "border-yellow-300 bg-yellow-50",
@@ -19,6 +20,12 @@ function loadSeen() {
 }
 function saveSeen(seen) {
   try { localStorage.setItem(LS_SEEN, JSON.stringify(seen)); } catch { /* privat */ }
+}
+function loadSounded() {
+  try { return JSON.parse(localStorage.getItem(LS_SOUNDED) || "{}") || {}; } catch { return {}; }
+}
+function saveSounded(map) {
+  try { localStorage.setItem(LS_SOUNDED, JSON.stringify(map)); } catch { /* privat */ }
 }
 const fmt = (iso) => {
   if (!iso) return "–";
@@ -53,7 +60,6 @@ export default function WeatherAlertIndicator({ className = "" }) {
   const [data, setData] = useState(null);
   const [seen, setSeen] = useState(loadSeen);
   const [open, setOpen] = useState(false);
-  const soundedRef = useRef(""); // Ton nur einmal je neuem Stand
   const boxRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -92,13 +98,16 @@ export default function WeatherAlertIndicator({ className = "" }) {
   const unseen = warnings.filter((w) => (seen[w.key] || 0) < (w.level || 1));
   const maxLevel = warnings.reduce((m, w) => Math.max(m, w.level || 0), 0);
 
-  // Ton bei neuer/höherer Warnung (einmal je Stand, nicht bei jedem Abruf)
+  // Ton nur, wenn eine ungesehene Warnung NEU ist oder HÖHER als beim letzten Ton – je Warnung gemerkt,
+  // damit weder das Wegfallen einer anderen Warnung noch ein Board-Wechsel (Remount) erneut tönt
   useEffect(() => {
-    if (!data?.enabled || !data.sound || !unseen.length) return;
-    const sig = unseen.map((w) => `${w.key}:${w.level}`).sort().join(",");
-    if (soundedRef.current === sig) return;
-    soundedRef.current = sig;
-    warnTone(Math.max(...unseen.map((w) => w.level || 1)));
+    if (!data?.enabled || !unseen.length) return;
+    const sounded = loadSounded();
+    const fresh = unseen.filter((w) => (sounded[w.key] || 0) < (w.level || 1));
+    if (!fresh.length) return;
+    for (const w of fresh) sounded[w.key] = w.level || 1;
+    saveSounded(sounded);
+    if (data.sound) warnTone(Math.max(...fresh.map((w) => w.level || 1)));
   }, [data, unseen]);
 
   // Abgelaufene Warnungen aus dem Gesehen-Stand entfernen
@@ -107,6 +116,9 @@ export default function WeatherAlertIndicator({ className = "" }) {
     const keys = new Set((data.warnings || []).map((w) => w.key));
     const next = Object.fromEntries(Object.entries(seen).filter(([k]) => keys.has(k)));
     if (Object.keys(next).length !== Object.keys(seen).length) { setSeen(next); saveSeen(next); }
+    const sounded = loadSounded();
+    const keep = Object.fromEntries(Object.entries(sounded).filter(([k]) => keys.has(k)));
+    if (Object.keys(keep).length !== Object.keys(sounded).length) saveSounded(keep);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data?.enabled || !warnings.length) return null;
