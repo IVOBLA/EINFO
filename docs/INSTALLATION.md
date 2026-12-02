@@ -61,7 +61,7 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
   einen Administrator-Benutzer mit sudo anlegen und **OpenSSH** aktivieren.
 * **Internetzugang** während der Installation (Pakete, Node.js, npm, Ollama-Modelle, OSM- und INSPIRE-Daten).
   Im Betrieb ist der Server danach vollständig offline lauffähig. Ausnahme: die **Wetterdaten** (GeoSphere Austria)
-  brauchen ausgehend HTTPS zu `warnungen.zamg.at` und `dataset.api.hub.geosphere.at` (siehe [WETTER.md](WETTER.md)).
+  brauchen ausgehend HTTPS zu `warnungen.zamg.at` und `dataset.api.hub.geosphere.at`, die Kärntner Niederschlagsstationen zu `info.ktn.gv.at`, wahlweise Open-Meteo zu `api.open-meteo.com` (siehe [WETTER.md](WETTER.md)).
   Die Pegel (aktuelle Pegelstände BMLUK/eHYD) brauchen ausgehend HTTPS zu `gis.lfrz.gv.at` (siehe [PEGEL.md](PEGEL.md)).
 * Für HTTPS: ein **DNS-Eintrag** (z. B. `einsatz.bfkdo-fe.at`), der auf den Server zeigt, und die Ports **80/443**
   von außen erreichbar (Let's-Encrypt-Prüfung). Ohne Domain läuft das System per HTTP im LAN.

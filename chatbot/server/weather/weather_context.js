@@ -2,7 +2,7 @@
  * Wetterdaten für die KI (Chat, Lagefragen, Lageanalyse, optional Simulation).
  *
  * Quelle: server/data/weather/weather_ai.json – wird vom Hauptserver
- * (server/services/weather/) nach jedem Abruf bei GeoSphere Austria geschrieben.
+ * (server/services/weather/) nach jedem Abruf bei den eingestellten Anbietern (Standard GeoSphere Austria) geschrieben.
  * Dieses Modul liest nur; kein eigener Netzzugriff. Eigenständige Datei, damit sie
  * bei Updates leicht ausgetauscht werden kann.
  */
@@ -143,7 +143,7 @@ export async function getWeatherContext({ query = "", purpose = "chat", maxChars
   const s = await loadWeatherSummary();
   if (!s) {
     return purpose === "chat"
-      ? "WETTER: Keine aktuellen Wetterdaten verfügbar (Wetterdienst nicht eingerichtet oder nicht erreichbar). Keine Wetterwerte erfinden; auf GeoSphere Austria (warnungen.zamg.at) verweisen."
+      ? "WETTER: Keine aktuellen Wetterdaten verfügbar (Wetterdienst nicht eingerichtet oder nicht erreichbar). Keine Wetterwerte erfinden; auf den amtlichen Wetterdienst verweisen (Österreich: GeoSphere Austria, warnungen.zamg.at)."
       : "";
   }
   const ai = s.ai || {};

@@ -1,11 +1,11 @@
 /*
- * ESAS – Wetter: Messstationen (TAWES, GeoSphere Austria) in der Lagekarte.
+ * ESAS – Wetter: Messstationen in der Lagekarte (Quellen umschaltbar: TAWES/GeoSphere, Land Kärnten …).
  *
  * Eigenständige Datei (bei Updates austauschbar). Wird von assetProxy.mjs nach weather-layer.js
  * eingebunden und hängt sich an dieselben Einhängepunkte der Lagekarte-Integration:
  *   - window.__esasMap / Ereignis "esas:map"    -> Hauptkarte
  *   - [data-esas-ext] / Ereignis "esas:panel"   -> eigener Schalter im ESAS-Bedienfeld
- * Daten: /api/weather/stations (Server fragt GeoSphere ab, siehe server/services/weather/weatherStations.js).
+ * Daten: /api/weather/stations (Server fragt die eingestellten Quellen ab, siehe server/services/weather/providers/).
  */
 (function () {
   "use strict";
@@ -49,13 +49,14 @@
       "<br><small>Messung " + esc(hhmm(p.time)) + "</small>" +
       '<table style="font-size:12px;margin-top:4px">' +
       "<tr><td>Temperatur</td><td><b>" + val(x.temp, "°C") + "</b></td></tr>" +
-      "<tr><td>Wind / Spitze</td><td>" + val(x.wind, "km/h") + " / " + val(x.gust, "km/h") + "</td></tr>" +
+      (x.wind != null || x.gust != null ? "<tr><td>Wind / Spitze</td><td>" + val(x.wind, "km/h") + " / " + val(x.gust, "km/h") + "</td></tr>" : "") +
       (x.windDir != null ? "<tr><td>Windrichtung</td><td>" + val(x.windDir, "°") + "</td></tr>" : "") +
-      "<tr><td>Niederschlag 10 min</td><td>" + val(x.precip10m, "mm") + "</td></tr>" +
+      "<tr><td>Niederschlag " + esc(p.stepMinutes || 10) + " min</td><td>" + val(x.precip10m, "mm") + "</td></tr>" +
       "<tr><td>Niederschlag 1 h</td><td>" + val(p.precip1h, "mm") + "</td></tr>" +
       "<tr><td>Niederschlag " + esc(p.historyHours || "?") + " h</td><td>" + val(p.precipHistory, "mm") + "</td></tr>" +
       (x.snowDepth != null ? "<tr><td>Schneehöhe</td><td>" + val(x.snowDepth, "cm") + "</td></tr>" : "") +
       (x.humidity != null ? "<tr><td>rel. Feuchte</td><td>" + val(x.humidity, "%") + "</td></tr>" : "") +
+      (p.extra || []).map(function (e) { return "<tr><td>" + esc(e.label) + "</td><td>" + val(e.value, e.unit) + "</td></tr>"; }).join("") +
       "</table><small>" + esc(attribution || "Datenquelle: GeoSphere Austria (CC BY 4.0)") + "</small></div>";
   }
 
@@ -111,7 +112,7 @@
     box.setAttribute("data-esas-weather-stations", "1");
     box.innerHTML =
       '<label style="cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:3px">' +
-      '<input type="checkbox" data-wxs-on ' + (on() ? "checked" : "") + "> Messstationen (TAWES)</label>" +
+      '<input type="checkbox" data-wxs-on ' + (on() ? "checked" : "") + "> Messstationen</label>" +
       '<div data-wxs-info style="font-size:11px;opacity:.85;margin-left:20px"></div>';
     // direkt unter den übrigen Wetter-Schaltern einfügen, falls vorhanden
     var wxBox = ext.querySelector("[data-esas-weather]");

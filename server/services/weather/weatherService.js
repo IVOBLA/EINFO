@@ -1,6 +1,7 @@
 /**
- * Wetterdienst (GeoSphere Austria): lädt Warnungen, gemessene Werte, Nowcast und
- * Modellprognose regelmäßig für den konfigurierten Bereich, hält sie im Speicher und
+ * Wetterdienst: lädt Warnungen, gemessene Werte, Nowcast, Modellprognose und Messstationen regelmäßig
+ * für den konfigurierten Bereich – beim jeweils eingestellten Anbieter (providers/: GeoSphere Austria,
+ * Open-Meteo, GeoJSON-Stationsquellen wie Land Kärnten) –, hält sie im Speicher und
  * legt sie unter server/data/weather/ ab:
  *   weather_cache.json – letzter Stand (überbrückt Neustart und Internetausfall)
  *   weather_ai.json    – Zusammenfassung für die KI (Chatbot liest diese Datei)
@@ -9,14 +10,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { initWeatherConfig, getWeatherConfig, weatherConfigFile, weatherConfigError } from "./weatherConfig.js";
-import * as gs from "./geosphereClient.js";
+import { gridProvider, warningProvider, loadStationSource, clearMetaCache, PROVIDER_LABELS } from "./providers/index.js"; // Wetter: Anbieter
 import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex, shortSeries } from "./weatherGrid.js";
 import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
 import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes, nowcastFallback } from "./weatherSummary.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
 import { readActiveIncidents, incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
-
-import { stationsInArea, stationValues } from "./weatherStations.js"; // Wetter: Messstationen (TAWES)
 
 const TICK_MS = 60 * 1000;
 const AREA_REFRESH_MS = 24 * 3600 * 1000;    // Gemeinden/Einzugsgebiete einmal täglich neu zuordnen
@@ -44,7 +43,7 @@ const state = {
   forecast: emptySource(),
   incidents: [],    // aktive Einsätze mit Koordinaten (aus board.json)
 
-  stations: { updatedAt: null, attemptAt: null, error: null, items: [], list: [], listKey: "", listAt: 0 }, // Wetter: TAWES
+  stations: { updatedAt: null, attemptAt: null, error: null, items: [], bySource: {} }, // Wetter: Messstationen je Quelle
   summary: null,
 };
 
@@ -127,7 +126,9 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   const w = state.warnings;
   w.attemptAt = nowIso();
   let lastModified = null;
-  try { lastModified = await gs.warnLastModified(cfg); } catch { /* dann voll abfragen, wenn fällig */ }
+  const prov = warningProvider(cfg.providers.warnings);
+  if (!prov) { w.error = `Warnungen: Anbieter „${cfg.providers.warnings}“ unbekannt`; return true; }
+  try { lastModified = await prov.lastModified(cfg); } catch { /* dann voll abfragen, wenn fällig */ }
   const age = ageMinutes(w.updatedAt);
   const unchanged = lastModified && lastModified === w.lastModified;
   if (!force && unchanged && age !== null && age < cfg.warnings.forceRefreshMinutes
@@ -144,7 +145,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   let ok = 0, failed = 0, lastErr = null;
   for (const p of targets) {
     try {
-      const r = await gs.warningsForCoords(cfg, p.lat, p.lon);
+      const r = await prov.forPoint(cfg, p.lat, p.lon);
       ok++;
       if (!r.gemeindeId || byGemeinde[r.gemeindeId]) continue;
       const name = r.gemeinde || p.name || r.gemeindeId;
@@ -177,7 +178,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   }
 
   try {
-    const storms = await gs.thunderstorms(cfg);
+    const storms = prov.thunderstorms ? await prov.thunderstorms(cfg) : {};
     for (const [id, g] of Object.entries(byGemeinde)) g.thunderstorm = storms[id] ?? null;
   } catch { /* optional */ }
 
@@ -191,103 +192,47 @@ async function refreshWarnings(cfg, { force = false } = {}) {
 // ---------------------------------------------------------------------------
 // Datensätze
 // ---------------------------------------------------------------------------
-function metaParamNames(meta) {
-  const p = meta?.parameters;
-  if (Array.isArray(p)) return p.map((x) => (typeof x === "string" ? x : x?.name)).filter(Boolean);
-  if (p && typeof p === "object") return Object.keys(p);
-  return null;
-}
+/** Für Tests bzw. nach Änderung der Adressen: Metadaten (GeoSphere) neu laden. */
+export function clearWeatherMetaCache() { clearMetaCache(); }
 
-function metaEnd(meta) {
-  const t = meta?.end_time || meta?.available_end || meta?.end;
-  const d = t ? new Date(t) : null;
-  return d && Number.isFinite(d.getTime()) ? d : null;
-}
-
-// Wetter: Metadaten je Datensatz zwischenspeichern (ändern sich selten; der Nowcast-Metadatenabruf ist langsam
-// und ließ vorher den ganzen Abruf scheitern). Fällt der Abruf aus, gilt der letzte Stand bzw. es geht ohne Prüfung weiter.
-const META_TTL_MS = 6 * 3600 * 1000;
-const metaCache = new Map();
-/** Für Tests bzw. nach Änderung der Adressen: Metadaten neu laden. */
-export function clearWeatherMetaCache() { metaCache.clear(); }
-
-async function datasetMetadataCached(cfg, ds, key, { force = false } = {}) {
-  const id = JSON.stringify([cfg.datasets.baseUrl, ds.type, ds.mode, ds.resource]);
-  const hit = metaCache.get(id);
-  // gemessen: Ende der Daten aus den Metadaten -> höchstens 30 min alt verwenden;
-  // Nowcast: letzter Modelllauf wird geprüft -> so oft wie abgerufen wird (erkennt Ausfall und Wiederkehr)
-  // Mit Prüfung des Modelllaufs (maxRunAgeMinutes): im Abruftakt erneuern, damit Ausfall und Wiederkehr erkannt werden
-  const ttl = key === "measured" ? Math.min(META_TTL_MS, 30 * 60e3)
-    : key === "nowcast" || ds.maxRunAgeMinutes > 0 ? Math.min(META_TTL_MS, (ds.refreshMinutes || 15) * 60e3) : META_TTL_MS;
-  if (!force && hit && Date.now() - hit.at < ttl) return { meta: hit.meta, note: null };
-  try {
-    const meta = await gs.datasetMetadata(cfg, ds);
-    metaCache.set(id, { meta, at: Date.now() });
-    return { meta, note: null };
-  } catch (err) {
-    // gemessen: abgelaufenes Datenende NICHT weiterverwenden – sonst würde immer wieder dasselbe alte Fenster
-    // abgefragt und als aktuell ausgegeben; ohne Metadaten endet das Fenster „jetzt“
-    const reuse = key === "measured" ? null : hit?.meta || null;
-    console.warn(`[weather] ${ds.resource}: Metadaten ${err.message} – ${reuse ? "letzter Stand" : "ohne Metadaten"} weiter`);
-    return { meta: reuse, note: `Metadaten ${err.message}` };
-  }
-}
-
+/**
+ * Datensatz beim eingestellten Anbieter abrufen und auswerten. Ausfall beim Anbieter (err.outage):
+ * „nächste 3 h“ kommen ersatzweise aus der Prognose (nowcastFallback).
+ */
 async function refreshDataset(cfg, key) {
   const ds = cfg.datasets[key];
   const src = state[key];
+  const provName = cfg.providers[key];
+  const prov = gridProvider(provName);
   src.attemptAt = nowIso();
-  src.resource = ds.resource;
-  let metaNote = null;
+  src.provider = provName;
+  src.maxRunAgeMinutes = provName === "geosphere" ? ds.maxRunAgeMinutes : 0; // Prüfung Modelllauf nur bei GeoSphere
+  const label = provName === "geosphere" ? ds.resource : `${PROVIDER_LABELS[provName] || provName} ${key}`;
+  src.resource = label;
   try {
-    // nach einem erkannten Ausfall bei jedem (Wieder-)Versuch frische Metadaten -> Wiederkehr sofort erkennen
-    const { meta, note } = await datasetMetadataCached(cfg, ds, key, { force: src.outage === true });
-    src.maxRunAgeMinutes = ds.maxRunAgeMinutes; // für die Ersatz-Entscheidung (nowcastFallback)
-    metaNote = note;
-    const available = metaParamNames(meta);
-    if (available) {
-      const missing = Object.values(ds.params).filter((n) => n && !available.includes(n));
-      if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${ds.resource} nicht (weather.json prüfen; vorhanden: ${available.join(", ")})`);
-    }
-    // Wetter: liefert GeoSphere keinen neuen Modelllauf (Ausfall beim Anbieter), hängen die Datenabfragen –
-    // dann nicht 14 Pakete in die Zeitüberschreitung laufen lassen, sondern klar melden (Ersatz: Prognose)
-    const lastRun = meta?.last_forecast_reftime ? new Date(meta.last_forecast_reftime) : null;
-    if (ds.maxRunAgeMinutes > 0 && lastRun && Number.isFinite(lastRun.getTime())
-      && Date.now() - lastRun.getTime() > ds.maxRunAgeMinutes * 60e3) {
-      const t = lastRun.toLocaleString("de-AT", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      src.outage = true; // Ersatz (Prognose) sofort verwenden, nicht erst nach Ablauf der Altersgrenze
-      throw new Error(`GeoSphere liefert seit ${t} keinen neuen Modelllauf (Ausfall beim Anbieter)${key === "nowcast" ? " – nächste 3 h aus der Prognose" : ""}`);
-    }
-    const points = state.grid.points;
+    if (!prov) throw new Error(`Anbieter „${provName}“ unbekannt`);
     const now = new Date();
-    let ts, values, until = null, blocks;
-    if (key === "measured") {
-      const metaEndAt = metaEnd(meta);
-      const end = metaEndAt && metaEndAt < now ? metaEndAt : now;
-      const start = new Date(end.getTime() - ds.hours * 3600e3 + 1000); // genau `hours` Stundenwerte
-      ts = await gs.timeseries(cfg, ds, points, { start, end });
-      values = evalMeasured(ts, ds);
-      until = ts.timestamps.at(-1) || end.toISOString();
-    } else if (key === "nowcast") {
-      ts = await gs.timeseries(cfg, ds, points);
-      values = evalNowcast(ts, ds, now);
-    } else {
-      ts = await gs.timeseries(cfg, ds, points);
-      values = evalForecast(ts, ds, now);
-      blocks = areaBlocks(ts, ds, { now, hours: ds.hours });
-      src.short = shortSeries(ts, ds, now, 12); // Wetter: Ersatz für den Nowcast (nächste 3 h zur Anzeigezeit)
+    const res = await prov.fetchDataset(cfg, key, ds, state.grid.points, { now, outage: src.outage === true });
+    const ts = res.ts;
+    const dsEval = { ...ds, params: res.params || ds.params };
+    let values, blocks;
+    if (key === "measured") values = evalMeasured(ts, dsEval);
+    else if (key === "nowcast") values = evalNowcast(ts, dsEval, now);
+    else {
+      values = evalForecast(ts, dsEval, now);
+      blocks = areaBlocks(ts, dsEval, { now, hours: ds.hours });
+      src.short = shortSeries(ts, dsEval, now, 12); // Wetter: Ersatz für den Nowcast (nächste 3 h zur Anzeigezeit)
     }
-    // Wetter: Pakete mussten wegen Zeitüberschreitung geteilt werden -> Hinweis für Status/Log
-    if (ts.splits) console.warn(`[weather] ${ds.resource}: ${ts.splits}× Zeitüberschreitung, Paket geteilt (maxPointsPerRequest/timeoutMs prüfen)`);
     Object.assign(src, {
-      updatedAt: nowIso(), error: null, outage: false, values, until, splits: ts.splits || 0,
-      referenceTime: ts.referenceTime || null,
+      updatedAt: nowIso(), error: null, outage: false, values, until: res.until || null, splits: ts.splits || 0,
+      referenceTime: ts.referenceTime || null, resource: res.label || label, modelOnly: res.modelOnly === true,
       firstStep: ts.timestamps[0] || null, lastStep: ts.timestamps.at(-1) || null,
       blocks: blocks || src.blocks,
     });
     return true;
   } catch (err) {
-    src.error = `${ds.resource}: ${err.message}${metaNote ? ` (${metaNote})` : ""}`;
+    if (err.outage) src.outage = true; // Ersatz (Prognose) sofort verwenden, nicht erst nach Ablauf der Altersgrenze
+    src.error = `${label}: ${err.message}`;
     console.warn("[weather]", src.error);
     return true; // Fehler ist eine Zustandsänderung (Status/KI-Datei aktualisieren)
   }
@@ -299,23 +244,31 @@ async function refreshDataset(cfg, key) {
 async function refreshStations(cfg) {
   const st = state.stations;
   st.attemptAt = nowIso();
-  try {
-    const key = JSON.stringify([cfg.area.bbox, cfg.stations.stationIds, cfg.stations.resource, cfg.stations.mode, cfg.datasets.baseUrl]);
-    if (key !== st.listKey || !st.list?.length || Date.now() - (st.listAt || 0) > AREA_REFRESH_MS) {
-      if (key !== st.listKey) st.items = []; // anderes Gebiet: alte Stationen nicht weiter zeigen
-      st.list = await stationsInArea(cfg, cfg.area.bbox);
-      st.listKey = key;
-      st.listAt = Date.now();
+  st.bySource = st.bySource || {};
+  const errors = [...(cfg.providerErrors || [])];
+  const items = [];
+  for (const name of cfg.providers.stations) {
+    const b = st.bySource[name] || (st.bySource[name] = { items: [], list: [], listKey: "", listAt: 0 });
+    b.attemptAt = st.attemptAt;
+    try {
+      const list = await loadStationSource(cfg, name, cfg.area.bbox, b);
+      Object.assign(b, { items: [...list], updatedAt: nowIso(), error: list.historyError || null });
+      if (b.error) errors.push(`${name}: ${b.error}`);
+    } catch (err) {
+      b.error = err.message;
+      errors.push(`${name}: ${err.message}`);
+      console.warn(`[weather] Stationen ${name}:`, err.message);
     }
-    const items = await stationValues(cfg, st.list);
-    // Aktualität nach der neuesten MESSUNG, nicht nach dem Abruf (ein erfolgreicher Abruf kann alte Werte liefern)
-    const times = items.map((x) => Date.parse(x.time || "")).filter(Number.isFinite);
-    const measuredAt = times.length ? new Date(Math.max(...times)).toISOString() : null;
-    Object.assign(st, { items: [...items], updatedAt: nowIso(), measuredAt, error: items.historyError || null, resource: cfg.stations.resource });
-  } catch (err) {
-    st.error = `${cfg.stations.resource}: ${err.message}`;
-    console.warn("[weather]", st.error);
+    // bei Fehler bleibt der letzte Stand dieser Quelle (die Messzeit zeigt das Alter)
+    items.push(...(b.items || []).map((x) => ({ ...x, source: x.source || name })));
   }
+  for (const n of Object.keys(st.bySource)) if (!cfg.providers.stations.includes(n)) delete st.bySource[n];
+  // Aktualität nach der neuesten MESSUNG, nicht nach dem Abruf (ein erfolgreicher Abruf kann alte Werte liefern)
+  const times = items.map((x) => Date.parse(x.time || "")).filter(Number.isFinite);
+  const measuredAt = times.length ? new Date(Math.max(...times)).toISOString() : null;
+  const anyOk = Object.values(st.bySource).some((b) => b.updatedAt === st.attemptAt);
+  Object.assign(st, { items, measuredAt, error: errors.length ? errors.join(" | ") : null, resource: cfg.providers.stations.join(", ") });
+  if (anyOk) st.updatedAt = nowIso();
   return true;
 }
 
@@ -337,7 +290,7 @@ async function applyDisabled(cfg) {
   for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
   state.incidents = []; // Wetter: auch die Einsatzstellen-Werte entfernen
 
-  state.stations = { updatedAt: null, attemptAt: null, error: null, items: [], list: [], listKey: "", listAt: 0 }; // Wetter: TAWES
+  state.stations = { updatedAt: null, attemptAt: null, error: null, items: [], bySource: {} }; // Wetter: Messstationen
   state.disabled = true;
   await saveCache(cfg);
 }
@@ -351,7 +304,11 @@ async function runCycle({ force = false } = {}) {
     await prepareArea(cfg);
     changed = true;
   }
-  if (cfg.warnings.enabled) {
+  if (cfg.providers.warnings === "none" && (Object.keys(state.warnings.byGemeinde || {}).length || state.warnings.error)) {
+    state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} }; // Wetter: Warnungen abgewählt
+    changed = true;
+  }
+  if (cfg.warnings.enabled && cfg.providers.warnings !== "none") {
     const checked = state.warnings.checkedAt ? new Date(state.warnings.checkedAt).getTime() : 0;
     const attempted = state.warnings.attemptAt ? new Date(state.warnings.attemptAt).getTime() : 0;
     if (force || Date.now() - Math.max(checked, attempted) >= cfg.warnings.checkMinutes * 60e3) {
@@ -360,16 +317,26 @@ async function runCycle({ force = false } = {}) {
   }
   for (const key of ["measured", "nowcast", "forecast"]) {
     const ds = cfg.datasets[key];
-    if (!ds.enabled) continue;
-    if (force || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
+    // Wetter: Anbieter „none“ bzw. abgeschaltet -> keine Werte (nicht den alten Stand weiter zeigen)
+    if (!ds.enabled || cfg.providers[key] === "none") {
+      if (state[key].values?.length || state[key].error) { state[key] = emptySource(); changed = true; }
+      continue;
+    }
+    // Wetter: Anbieter umgeschaltet -> alte Werte verwerfen und sofort neu laden
+    const switched = state[key].provider && state[key].provider !== cfg.providers[key];
+    if (switched) state[key] = emptySource();
+    if (force || switched || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
   }
   // Wetter: aktive Einsätze (neu/geändert/erledigt) -> Zusammenfassung für Dialog und KI neu schreiben
   const incidents = cfg.incidents.enabled && boardFile
     ? await readActiveIncidents(boardFile, { columns: cfg.incidents.columns, max: cfg.incidents.maxIncidents }) : [];
   if (JSON.stringify(incidents) !== JSON.stringify(state.incidents)) { state.incidents = incidents; changed = true; }
 
-  // Wetter: Messstationen (TAWES)
-  if (cfg.stations.enabled && (force || isDue(state.stations, cfg.stations.refreshMinutes))) {
+  // Wetter: Messstationen (Quellen aus providers.stations)
+  const stKey = JSON.stringify(cfg.providers.stations);
+  const stSwitched = state.stations.sourcesKey !== undefined && state.stations.sourcesKey !== stKey; // Quellen umgeschaltet
+  state.stations.sourcesKey = stKey;
+  if (cfg.stations.enabled && (force || stSwitched || isDue(state.stations, cfg.stations.refreshMinutes))) {
     changed = (await refreshStations(cfg)) || changed;
   } else if (!cfg.stations.enabled && state.stations.items?.length) {
     state.stations = { ...state.stations, items: [], updatedAt: null, error: null };
@@ -422,7 +389,7 @@ export function getWeatherStatus() {
   const cfg = getWeatherConfig();
   const src = (s) => ({
     updatedAt: s.updatedAt || null, ageMinutes: ageMinutes(s.updatedAt), attemptAt: s.attemptAt || null,
-    error: s.error || null, resource: s.resource || null, referenceTime: s.referenceTime || null,
+    error: s.error || null, resource: s.resource || null, referenceTime: s.referenceTime || null, provider: s.provider || null,
     splits: s.splits || 0, // Wetter: geteilte Pakete beim letzten Abruf (0 = Paketgröße passt)
   });
   return {
@@ -431,9 +398,11 @@ export function getWeatherStatus() {
     configError: weatherConfigError(),
     attribution: cfg.attribution,
     endpoints: { warnings: cfg.warnings.baseUrl, datasets: cfg.datasets.baseUrl },
+    providers: cfg.providers, providerErrors: cfg.providerErrors || [], // Wetter: Anbieter je Aufgabe
     area: { name: cfg.area.name, bbox: cfg.area.bbox, gemeindenFilter: cfg.area.gemeindenFilter.length, /* Wetter: Gebiet aus Admin-Panel */ gridPoints: state.grid?.points.length || 0, spacingKm: cfg.area.gridSpacingKm, gemeinden: Object.keys(state.warnings.byGemeinde).length, waters: state.waters.length },
     sources: { warnings: src(state.warnings), measured: src(state.measured), nowcast: src(state.nowcast), forecast: src(state.forecast),
-      stations: { ...src(state.stations), count: state.stations.items?.length || 0 } }, // Wetter: TAWES
+      stations: { ...src(state.stations), count: state.stations.items?.length || 0,
+        bySource: Object.fromEntries(Object.entries(state.stations.bySource || {}).map(([n, b]) => [n, { updatedAt: b.updatedAt || null, error: b.error || null, count: b.items?.length || 0 }])) } }, // Wetter: Messstationen je Quelle
     busy: !!busy,
   };
 }
@@ -533,7 +502,7 @@ export function getStationsGeoJSON() {
     features: (st.items || []).map((x) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [x.lon, x.lat] },
-      properties: { id: x.id, name: x.name, altitude: x.altitude, time: x.time, values: x.values, precip1h: x.precip1h, precipHistory: x.precipHistory, historyHours: cfg.stations.historyHours },
+      properties: { id: x.id, source: x.source || null, name: x.name, altitude: x.altitude, time: x.time, values: x.values, stepMinutes: x.stepMinutes || 10, extra: x.extra || [], precip1h: x.precip1h, precipHistory: x.precipHistory, historyHours: cfg.stations.historyHours },
     })),
   };
 }
