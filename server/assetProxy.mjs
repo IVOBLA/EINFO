@@ -186,7 +186,7 @@ function rewriteBody(body, contentType, targetOrigin, basePath) {
 //  - lagekarte-integration.js: WMS-Overlays, Einzugsgebiete, Auto-Export, Panel
 //  - weather-layer.js:         Wetter-Layer (eigene Datei, hängt sich an das Panel)
 // Als letzter Schritt eingefügt, damit der /esas/-Pfad nicht umgeschrieben wird.
-const ESAS_SCRIPTS = ["/esas/lagekarte-integration.js", "/esas/weather-layer.js", "/esas/weather-stations-layer.js" /* Wetter: Messstationen */];
+const ESAS_SCRIPTS = ["/esas/lagekarte-integration.js", "/esas/weather-layer.js", "/esas/weather-stations-layer.js" /* Wetter: Messstationen */, "/esas/pegel-layer.js" /* Pegel */];
 function injectEsasScript(html) {
   const tags = ESAS_SCRIPTS
     .filter((src) => !html.includes(src))

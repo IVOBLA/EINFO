@@ -25,6 +25,7 @@ import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
 import { getWebContext } from "./web/web_search.js";
 import { getWeatherContext, getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
+import { getPegelContext, getPegelBrief } from "./pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 import { rememberWebResults, getPendingWebResults, commitWebKnowledge, discardWebResults } from "./web/web_knowledge.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -555,6 +556,9 @@ ${ragResult.context}`;
     // Wetter (GeoSphere): Warnungen + überschrittene Schwellwerte an die Lagezusammenfassung anhängen
     const weatherBrief = await getWeatherBrief({ purpose: "situation" }).catch(() => "");
     if (weatherBrief) disasterSummary = `${disasterSummary || ""}\n\n${weatherBrief}`;
+    // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
+    const pegelBrief = await getPegelBrief({ purpose: "situation" }).catch(() => "");
+    if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
 
     // LLM-Prompts aus Templates generieren
     const systemPrompt = fillTemplate(situationAnalysisSystemTemplate, {
@@ -1024,6 +1028,14 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     if (weatherContext) {
       ragContextSection = weatherContext + "\n\n" + ragContextSection;
       allSources.push({ type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" });
+    }
+  }
+  // Pegel bei Pegel-/Hochwasserfragen – sofern nicht bereits enthalten
+  if (!ragContextSection.includes("PEGEL (")) {
+    const pegelContext = await getPegelContext({ query: question, purpose: "chat" }).catch(() => "");
+    if (pegelContext) {
+      ragContextSection = pegelContext + "\n\n" + ragContextSection;
+      allSources.push({ type: "pegel", fileName: "Pegel (ehyd.gv.at)", relevance: 95, preview: "Aktuelle Pegelstände, Trend, Wasserführung" });
     }
   }
 

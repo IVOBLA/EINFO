@@ -15,6 +15,7 @@ import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProvider
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
 import { getWeatherContext } from "../weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
+import { getPegelContext } from "../pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 
 /**
  * Intent-Typen
@@ -1534,6 +1535,11 @@ export async function getEnhancedContext(query, options = {}) {
     query, purpose: "chat", maxChars: Math.min(2500, Math.floor(effectiveMaxChars * 0.6)),
   }).catch(() => "");
   if (weatherContext) context += weatherContext + "\n\n";
+  // Pegel bei Pegel-/Hochwasserfragen – ebenfalls vorne
+  const pegelContext = await getPegelContext({
+    query, purpose: "chat", maxChars: Math.min(2000, Math.floor(effectiveMaxChars * 0.4)),
+  }).catch(() => "");
+  if (pegelContext) context += pegelContext + "\n\n";
 
   // Spezifischer Context vom Router
   if (routed.context) {
