@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { writeFileAtomic, withJsonFileLock } from "./utils/atomicFile.mjs";
 import {
   User_deriveKey, User_encryptJSON, User_decryptJSON,
   User_hmacVerifyBlob, User_hashPassword, User_verifyPassword
@@ -90,7 +91,7 @@ async function _loadVault(){
 async function _saveVault(v){
   if(!_master) throw new Error("MASTER_LOCKED");
   const enc = User_encryptJSON(v, _master.key);
-  await fs.writeFile(_paths.users, JSON.stringify(enc, null, 2));
+  await writeFileAtomic(_paths.users, JSON.stringify(enc, null, 2), "utf8", { mode: 0o600 });
 }
 async function _loadAuthIndex(){
   try{
@@ -103,7 +104,7 @@ async function _loadAuthIndex(){
   catch{ return { v:1, users:[] }; }
 }
 async function _saveAuthIndex(idx){
-  await fs.writeFile(_paths.authIdx, JSON.stringify(idx, null, 2));
+  await writeFileAtomic(_paths.authIdx, JSON.stringify(idx, null, 2), "utf8", { mode: 0o600 });
 }
 async function _rebuildAuthIndexFromVaultIfEmpty(){
   try{
@@ -119,18 +120,19 @@ async function _rebuildAuthIndexFromVaultIfEmpty(){
 }
 
 // ---------- Master / Setup ----------
-export async function User_setupMaster(password){
+export async function User_setupMaster(password, admin = null){
+  return withJsonFileLock(_paths.master, async () => {
   if (await User_hasMaster()) throw new Error("MASTER_EXISTS");
   const {key, salt, params} = await User_deriveKey(password);
   const verify = User_hmacVerifyBlob(key);
-  // Exklusive Erzeugung verhindert auch parallele Neuinitialisierung.
-  try { await fs.writeFile(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2), { flag: "wx", mode: 0o600 }); }
-  catch (e) { if (e?.code === "EEXIST") throw new Error("MASTER_EXISTS"); throw e; }
-  _master = { key, saltB64:salt, params };
-
-  // leerer Vault
+  // Admin vor jeglicher Veröffentlichung vorbereiten; Master-Datei ist Commit-Marker.
   const empty = { v:1, users:[], nextId:1, globalFetcherCreds:{ username:"", password:"" } };
-  await fs.writeFile(_paths.users, JSON.stringify(User_encryptJSON(empty, key), null, 2));
+  if (admin) {
+    if (typeof admin.username !== "string" || !admin.username.trim() || typeof admin.password !== "string" || !admin.password) throw new Error("MISSING");
+    const now = new Date().toISOString();
+    empty.users.push({ id: empty.nextId++, username: admin.username, displayName: "Administrator", role: "Admin", roles: ["Admin"], pass: await User_hashPassword(admin.password), createdAt: now, updatedAt: now });
+  }
+  await writeFileAtomic(_paths.users, JSON.stringify(User_encryptJSON(empty, key), null, 2), "utf8", { mode: 0o600 });
 
   // Standard-Rollen (Objektformat)
   const roles = [
@@ -146,11 +148,13 @@ export async function User_setupMaster(password){
     { id: "Mitarbeiter8", label: "Mitarbeiter8", capabilities: ["einsatz:read"] },
     { id: "Mitarbeiter9", label: "Mitarbeiter9", capabilities: ["einsatz:read"] }
   ];
-  await fs.writeFile(_paths.roles, JSON.stringify({v:1, roles}, null, 2));
+  await writeFileAtomic(_paths.roles, JSON.stringify({v:1, roles}, null, 2), "utf8", { mode: 0o600 });
 
-  // leeren Auth-Index anlegen – der erste Admin wird beim User_create hinzugefügt
-  await _saveAuthIndex({ v:1, users:[] });
+  await _saveAuthIndex({ v:1, users:empty.users.map(({id, username, displayName, role, roles, pass}) => ({id, username, displayName, role, roles, pass})) });
+  await writeFileAtomic(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2), "utf8", { mode: 0o600 });
+  _master = { key, saltB64:salt, params };
   return true;
+  });
 }
 
 export async function User_unlockMaster(password){
@@ -177,7 +181,7 @@ export async function User_getRoles(){
 }
 export async function User_setRoles(roles){
   const norm = _normalizeRolesIn(roles);
-  await fs.writeFile(_paths.roles, JSON.stringify({ v:1, roles: norm }, null, 2));
+  await writeFileAtomic(_paths.roles, JSON.stringify({ v:1, roles: norm }, null, 2), "utf8", { mode: 0o600 });
   return norm;
 }
 
@@ -268,6 +272,7 @@ export async function User_authenticate(username, password){
 
 // ---------- Login ohne Master (Auth-Index) ----------
 export async function User_authenticateLoose(username, password){
+  if (!(await User_hasMaster())) return null;
   if(_master) return await User_authenticate(username, password);
   const idx = await _loadAuthIndex();
   const iu = idx.users.find(u=>u.username.toLowerCase()===String(username).toLowerCase());
@@ -276,6 +281,7 @@ export async function User_authenticateLoose(username, password){
   return ok ? { id:iu.id, username:iu.username, displayName:iu.displayName, role:iu.role, roles:iu.roles||[] } : null;
 }
 export async function User_getByIdLoose(id){
+  if (!(await User_hasMaster())) return null;
   if(_master) return await User_getById(id);
   const idx = await _loadAuthIndex();
   const iu = idx.users.find(u=>u.id===Number(id));
@@ -288,7 +294,7 @@ export async function User_setGlobalFetcher({ username, password }){
   if(!username || !password) throw new Error("MISSING");
   const obj = { v:1, updatedAt:new Date().toISOString(), creds:{ username, password } };
   const enc = User_encryptJSON(obj, _master.key);
-  await fs.writeFile(_paths.fetcher, JSON.stringify(enc, null, 2));
+  await writeFileAtomic(_paths.fetcher, JSON.stringify(enc, null, 2), "utf8", { mode: 0o600 });
   return { updatedAt: obj.updatedAt };
 }
 export async function User_getGlobalFetcher(){

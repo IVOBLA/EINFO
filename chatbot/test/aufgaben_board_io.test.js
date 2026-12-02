@@ -11,8 +11,7 @@ describe("aufgaben_board_io", () => {
     const f = tmpBoard();
     const half = '{"items":[{"id":"A"},{"id":"B"';
     fs.writeFileSync(f, half);
-    const board = await readAufgBoardFile(f, { roleId: "S4", writeBack: true, backupOnChange: false });
-    expect(board.items).toEqual([]);              // im Speicher leer
+    await expect(readAufgBoardFile(f, { roleId: "S4", writeBack: true, backupOnChange: false })).rejects.toThrow();
     expect(fs.readFileSync(f, "utf8")).toBe(half); // auf der Platte unverändert
   });
 
@@ -23,6 +22,18 @@ describe("aufgaben_board_io", () => {
     fs.writeFileSync(f, JSON.stringify([{ id: "X" }]));
     await readAufgBoardFile(f, { roleId: "S4", writeBack: true, backupOnChange: false });
     expect(JSON.parse(fs.readFileSync(f, "utf8"))).toEqual({ items: [{ id: "X" }] });
+  });
+
+  it("lehnt ungültige items auch bei schreibendem Aufrufer ab", async () => {
+    const f = tmpBoard();
+    const raw = '{"items":null}';
+    fs.writeFileSync(f, raw);
+    await expect(withAufgBoardFileLock(f, async () => {
+      const board = await readAufgBoardFile(f, { locked: true });
+      board.items.push({ id: "neu" });
+      await writeAufgBoardFile(f, board);
+    })).rejects.toThrow();
+    expect(fs.readFileSync(f, "utf8")).toBe(raw);
   });
 
   it("writeAufgBoardFile schreibt atomar (keine Temp-Dateien zurück)", async () => {

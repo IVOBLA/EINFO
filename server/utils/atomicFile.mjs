@@ -9,8 +9,7 @@
  * die Protokollübersicht zeigte "0 Einträge", und ein folgender Schreibvorgang
  * konnte die gesamte Datei durch [] + 1 Eintrag ersetzen.
  *
- * Grundsatz dieser Datei: VERFÜGBARKEIT VOR PERFEKTION. Die Protokollfunktion
- * ist zentral; weder die Sperre noch die Backup-Kopie dürfen sie je blockieren.
+ * Schreibvorgänge dürfen bei fehlender Sperre nicht ungeschützt weiterlaufen.
  */
 import fsp from "fs/promises";
 import path from "path";
@@ -22,11 +21,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Schreibt atomar: erst in eine Temp-Datei im selben Verzeichnis, dann rename().
  * Leser sehen immer entweder den alten oder den neuen vollständigen Inhalt.
  */
-export async function writeFileAtomic(file, data, enc = "utf8") {
+export async function writeFileAtomic(file, data, enc = "utf8", { mode } = {}) {
   const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   let fh;
   try {
-    fh = await fsp.open(tmp, "w");
+    fh = await fsp.open(tmp, "wx", mode ?? 0o666);
     await fh.writeFile(data, enc);
     await fh.sync();
     await fh.close();
@@ -173,15 +172,11 @@ async function breakStaleLock(lockPath, observed, staleMs) {
 }
 
 /**
- * Prozessübergreifende Sperre über eine Lock-Datei (O_EXCL), FAIL-OPEN:
- * Kann die Sperre nicht erlangt werden (Timeout, Rechte-/Dateisystemfehler),
- * läuft fn trotzdem – mit Warnung im Log. Die Sperre verhindert Lost Updates,
- * darf aber nie die Protokollfunktion blockieren.
- * Notschalter: Umgebungsvariable PROTOCOL_FILE_LOCK=off deaktiviert die Datei-Sperre.
+ * Prozessübergreifende Sperre (O_EXCL). Bei Fehler oder Timeout wird der
+ * Schreibvorgang abgebrochen, damit keine konkurrierenden Updates verloren gehen.
  * Veraltete Sperren (Prozess abgestürzt) werden nach staleMs übernommen.
  */
 export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 15_000, pollMs = 25 } = {}) {
-  if (String(process.env.PROTOCOL_FILE_LOCK || "").toLowerCase() === "off") return fn();
 
   const lockPath = path.resolve(lockFile);
   // Eindeutiges Token: nur die eigene Sperre darf wieder freigegeben werden
@@ -194,8 +189,7 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
       await handle.writeFile(`${token} ${new Date().toISOString()}\n`).catch(() => {});
     } catch (err) {
       if (err?.code !== "EEXIST") {
-        console.warn(`[atomicFile] Sperre ${lockPath} nicht möglich (${err?.code || err?.message}) – fahre ohne Sperre fort`);
-        return fn();
+        throw Object.assign(new Error("Dateisperre nicht verfügbar", { cause: err }), { status: 503, code: "LOCK_UNAVAILABLE" });
       }
       try {
         const st = await fsp.stat(lockPath);
@@ -203,12 +197,11 @@ export async function withFileLock(lockFile, fn, { timeoutMs = 5_000, staleMs = 
           // Übernahme einer veralteten Sperre läuft serialisiert (siehe breakStaleLock)
           if (await breakStaleLock(lockPath, st, staleMs)) continue;
         }
-      } catch {
-        continue; // Sperre wurde inzwischen freigegeben
+      } catch (err) {
+        if (err?.code !== "ENOENT") throw Object.assign(new Error("Dateisperre nicht prüfbar", { cause: err }), { status: 503, code: "LOCK_UNAVAILABLE" });
       }
       if (Date.now() - startedAt > timeoutMs) {
-        console.warn(`[atomicFile] Sperre ${lockPath} nach ${timeoutMs} ms nicht erhalten – fahre ohne Sperre fort`);
-        return fn();
+        throw Object.assign(new Error("Dateisperre belegt; bitte erneut versuchen"), { status: 503, code: "LOCK_TIMEOUT" });
       }
       await sleep(pollMs);
     }
@@ -247,7 +240,7 @@ export function withProtocolLock(jsonFile, fn) {
  * Serialisiert Read-Modify-Write auf eine beliebige JSON-Datei (z. B. Aufg_board_<ROLLE>.json):
  * - im eigenen Prozess über fileMutex (Schlüssel = absoluter Dateipfad)
  * - zwischen Prozessen (Kanban-Server <-> Chatbot-Worker/Simulation) über <datei>.lock
- * Fail-open wie withFileLock: die Sperre darf den Betrieb nie blockieren.
+ * Bei fehlender Sperre wird die Änderung abgelehnt.
  */
 export function withJsonFileLock(file, fn, opts) {
   const abs = path.resolve(file);

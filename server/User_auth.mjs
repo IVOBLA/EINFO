@@ -1,5 +1,5 @@
 import express from "express";
-import { randomBytes } from "crypto";
+import { randomBytes, timingSafeEqual } from "crypto";
 import {
   User_initStore, User_setupMaster, User_unlockMaster, User_lockMaster, User_isUnlocked,
   User_getRoles, User_setRoles, User_list, User_create, User_update, User_remove,
@@ -228,8 +228,7 @@ export function User_createRouter({ dataDir, secureCookies=false }){
     try{
       const { password, adminUser="admin", adminPass } = req.body||{};
       if(!password || !adminPass) return res.status(400).json({error:"MISSING"});
-      await User_setupMaster(password);
-      await User_create({ username:adminUser, password:adminPass, displayName:"Administrator", role:"Admin", roles:["Admin"] });
+      await User_setupMaster(password, { username: adminUser, password: adminPass });
       res.json({ ok:true });
     }catch(e){ res.status(e.message==="MASTER_EXISTS"?409:500).json({error:e.message}); }
   });
@@ -286,8 +285,10 @@ export function User_createRouter({ dataDir, secureCookies=false }){
   // Middleware: Allow chatbot-worker or authenticated users
   const allowChatbotWorkerOrAuth = (req, res, next) => {
     // Allow if request is from chatbot-worker (internal service)
-    const requestedBy = req.headers['x-requested-by'];
-    if (requestedBy === 'chatbot-worker') {
+    const expected = process.env.EINFO_INTERNAL_SERVICE_TOKEN;
+    const provided = req.get('x-einfo-service-token');
+    if (expected && provided && Buffer.byteLength(provided) === Buffer.byteLength(expected) &&
+        timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) {
       return next();
     }
     // Otherwise require authentication

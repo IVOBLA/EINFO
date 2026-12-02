@@ -117,7 +117,7 @@ test("Rücksicherung lehnt manipulierte Archive ab und ändert nichts", async ()
   await fs.writeFile(path.join(evil, "board.json"), "{kaputt");
   const n3 = "esas-backup-20200101-000002-manual.tar.gz";
   execFileSync("tar", ["-czf", path.join(dir, "backups", n3), "-C", evil, "."]);
-  await assert.rejects(svc.restoreBackup(n3), /Beschädigte JSON/);
+  await assert.rejects(svc.restoreBackup(n3), /Manifest|Backup-Format/);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "board.json"), "utf8")), { columns: {} });
   await assert.rejects(svc.restoreBackup("../../etc/passwd"), /Ungültiger/);
   await assert.rejects(svc.restoreBackup("esas-backup-20990101-000000-auto.tar.gz"), /nicht gefunden/);
@@ -241,9 +241,11 @@ test(".bak wird nicht gesichert und aus Archiven nie zurückgespielt (kein älte
   assert.doesNotMatch(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /\.bak/);
   // älteres Archiv MIT .bak (anderer Stand)
   const old = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bak-"));
-  await fs.writeFile(path.join(old, ".esas-backup.json"), "{}");
-  await fs.writeFile(path.join(old, "protocol.json"), JSON.stringify([{ nr: 5 }]));
-  await fs.writeFile(path.join(old, "protocol.json.bak"), JSON.stringify([{ nr: 4 }]));
+  const oldMain = JSON.stringify([{ nr: 5 }]);
+  const oldBak = JSON.stringify([{ nr: 4 }]);
+  await fs.writeFile(path.join(old, ".esas-backup.json"), JSON.stringify({ format: 1, createdAt: new Date().toISOString(), fileCount: 2, totalBytes: Buffer.byteLength(oldMain) + Buffer.byteLength(oldBak) }));
+  await fs.writeFile(path.join(old, "protocol.json"), oldMain);
+  await fs.writeFile(path.join(old, "protocol.json.bak"), oldBak);
   const n = "esas-backup-20200101-000010-manual.tar.gz";
   execFileSync("tar", ["-czf", path.join(dir, "backups", n), "-C", old, "."]);
   await svc.restoreBackup(n);
@@ -574,4 +576,49 @@ test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfa
     assert.equal(calls.length, 1);
     assert.ok(calls[0].files.includes("user/User_roles.json"));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Manifest v2 erkennt gleich große manipulierte Datei bei lokalem Restore", async () => {
+  const { dir, svc } = await setup();
+  const b = await svc.createBackup({ kind: "manual", external: false });
+  const archive = path.join(dir, "backups", b.name);
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-manifest-"));
+  try {
+    execFileSync("tar", ["-xzf", archive, "-C", tmp]);
+    await fs.writeFile(path.join(tmp, "uploads", "a.txt"), "Hallo");
+    execFileSync("tar", ["-czf", archive, "-C", tmp, "."]);
+    await assert.rejects(svc.restoreBackup(b.name), /Prüfsummen/);
+    assert.equal(await fs.readFile(path.join(dir, "uploads", "a.txt"), "utf8"), "hallo");
+  } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Manifest V1: alte Sicherung mit während der Erstellung gelöschter Datei bleibt rücksicherbar", async () => {
+  const { dir, svc } = await setup();
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-legacy-count-"));
+  try {
+    await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+    const data = '[{"nr":42}]';
+    await fs.writeFile(path.join(tmp, "protocol.json"), data);
+    const manifest = { format: 1, createdAt: new Date().toISOString(), fileCount: 2, totalBytes: Buffer.byteLength(data) };
+    const name = "esas-backup-20200101-000011-manual.tar.gz";
+    const archive = path.join(dir, "backups", name);
+    const pack = async () => {
+      await fs.writeFile(path.join(tmp, ".esas-backup.json"), JSON.stringify(manifest));
+      execFileSync("tar", ["-czf", archive, "-C", tmp, "."]);
+    };
+    await pack();
+    assert.equal((await svc.restoreBackup(name)).ok, true);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
+    const uploaded = await fs.readFile(archive);
+    assert.equal((await svc.restoreUpload(Readable.from([uploaded]), { contentLength: uploaded.length })).ok, true);
+    manifest.totalBytes++;
+    await pack();
+    await assert.rejects(svc.restoreBackup(name), /Manifest/);
+    manifest.totalBytes--;
+    manifest.fileCount = 1;
+    await fs.writeFile(path.join(tmp, "extra.txt"), "");
+    await pack();
+    await assert.rejects(svc.restoreBackup(name), /Manifest/);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
+  } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
 });

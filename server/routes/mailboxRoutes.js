@@ -15,6 +15,9 @@
 import express from "express";
 import multer from "multer";
 import fsp from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { Transform, pipeline } from "node:stream";
 import os from "node:os";
 import path from "node:path";
 import { User_hasRole, User_requireAdmin } from "../User_auth.mjs";
@@ -113,7 +116,45 @@ export function createMailboxRoutes({ service, files = null }) {
   });
 
   // JSON bleibt für alte Clients; multipart für lokale PC-Dateien.
-  const upload = multer({storage:multer.diskStorage({destination:(req,_file,cb)=>cb(null,req.mailTemp)}),
+  // Ein gemeinsames Bytebudget pro Anfrage, bevor Bytes auf die Platte gelangen.
+  const budget = new WeakMap();
+  const storage = {
+    _handleFile(req, file, cb) {
+      const state = budget.get(req) || { bytes: 0 };
+      budget.set(req, state);
+      const filename = randomUUID();
+      const dest = path.join(req.mailTemp, filename);
+      let size = 0;
+      const bounded = new Transform({
+        transform(chunk, _encoding, done) {
+          if (state.bytes + chunk.length > MAX_SEND_ATTACHMENT_BYTES) {
+            return done(new multer.MulterError("LIMIT_FILE_SIZE", file.fieldname));
+          }
+          state.bytes += chunk.length;
+          size += chunk.length;
+          done(null, chunk);
+        },
+      });
+      // Multer verarbeitet Streamfehler selbst. Fehler aus dem Zielstream an
+      // die Storage-Callback melden; unvollständige Dateien selbst entfernen.
+      const output = createWriteStream(dest, { flags: "wx", mode: 0o600 });
+      file.stream.pipe(bounded);
+      pipeline(bounded, output, async (err) => {
+        if (err) {
+          file.stream.unpipe(bounded);
+          file.stream.resume();
+          await fsp.rm(dest, { force: true }).catch(() => {});
+          return cb(err);
+        }
+        cb(null, { destination: req.mailTemp, filename, path: dest, size });
+      });
+      file.stream.once("error", err => bounded.destroy(err));
+    },
+    _removeFile(_req, file, cb) {
+      fsp.rm(file.path, { force: true }).then(() => cb(null), cb);
+    },
+  };
+  const upload = multer({storage,
     limits:{files:MAX_SEND_ATTACHMENTS,fileSize:MAX_SEND_ATTACHMENT_BYTES,fields:1,fieldSize:5*1024*1024,parts:MAX_SEND_ATTACHMENTS+1}}).array("attachments",MAX_SEND_ATTACHMENTS);
   router.post("/:role/send", async (req, res) => {
     let temp;

@@ -79,6 +79,17 @@ export default function BackupPanel({ locked = false }) {
           </div>
         )}
 
+        <section className="grid gap-2 border rounded p-3">
+          <div className="font-medium">PostgreSQL – gesamte Datenbank (nur manuell)</div>
+          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Die vollständige Rücksicherung ist noch nicht freigegeben.</div>
+          <div>
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled}
+              onClick={() => { if (window.confirm("Gesamte PostgreSQL-Datenbank jetzt manuell sichern?")) window.location.assign(API + "/database/download"); }}>
+              Gesamte DB herunterladen
+            </button>
+          </div>
+        </section>
+
         {/* Einstellungen */}
         <section className="grid gap-2">
           <div className="font-medium">Automatische interne Sicherung</div>

@@ -21,6 +21,7 @@ import { createWriteStream } from "node:fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
+import { createHash } from "node:crypto";
 import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
 import { readStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 
@@ -281,9 +282,20 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
   }
 
   // Konsistente Kopie in ein Zwischenverzeichnis (siehe Kopfkommentar).
+  async function describeFiles(root, files) {
+    const entries = [];
+    for (const rel of [...files].sort()) {
+      const file = path.join(root, rel);
+      const size = (await fs.stat(file)).size;
+      const hash = createHash("sha256");
+      for await (const chunk of createReadStream(file)) hash.update(chunk);
+      entries.push({ path: rel, size, sha256: hash.digest("hex") });
+    }
+    return entries;
+  }
+
   async function stageCopy(stage) {
     const files = await walkFiles(DATA);
-    let total = 0;
     // Platz prüfen, BEVOR kopiert wird: Zwischenkopie (1x) + Archiv (bei Bildern/PDF/ZIP ebenfalls ~1x) + Reserve
     let estimate = 0;
     for (const rel of files) { const st = await fs.stat(path.join(DATA, rel)).catch(() => null); if (st) estimate += st.size; }
@@ -323,8 +335,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       }
       pending = bad;
     }
-    for (const rel of files) { const s = await fs.stat(path.join(stage, rel)).catch(() => null); if (s) total += s.size; }
-    return { fileCount: files.length, totalBytes: total };
+    const entries = await describeFiles(stage, await walkFiles(stage, { exclude: false }));
+    if (!entries.length) throw new Error("Keine Dateien für Sicherung vorhanden");
+    return { fileCount: entries.length, totalBytes: entries.reduce((sum, e) => sum + e.size, 0), entries };
   }
 
   async function sshBase(cfg) {
@@ -447,9 +460,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     try {
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
-      const { fileCount, totalBytes } = await stageCopy(stage);
+      const { fileCount, totalBytes, entries } = await stageCopy(stage);
       await fs.writeFile(path.join(stage, MANIFEST), JSON.stringify({
-        format: 1, createdAt: new Date().toISOString(), kind, fileCount, totalBytes,
+        format: 2, createdAt: new Date().toISOString(), kind, fileCount, totalBytes, entries,
         host: os.hostname(),
       }, null, 2));
       await run("tar", ["-czf", part, "-C", stage, "."], { niceLevel: 10 });
@@ -574,17 +587,31 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
         await fs.rm(staging, { recursive: true, force: true });
         await fs.mkdir(staging, { recursive: true });
         await run("tar", ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"], { timeoutMs: 300_000 });
-        if (uploaded) {
-          let manifest;
-          try { manifest = JSON.parse(await fs.readFile(path.join(staging, MANIFEST), "utf8")); }
-          catch { throw uploadError("Ungültiges ESAS-Manifest"); }
-          if (manifest?.format !== 1 || !Number.isSafeInteger(manifest.fileCount) || manifest.fileCount < 1 ||
-              !Number.isSafeInteger(manifest.totalBytes) || manifest.totalBytes < 0 ||
-              !Number.isFinite(Date.parse(manifest.createdAt)))
-            throw uploadError("Nicht unterstütztes ESAS-Backup-Format");
+        let manifest;
+        try { manifest = JSON.parse(await fs.readFile(path.join(staging, MANIFEST), "utf8")); }
+        catch { throw uploadError("Ungültiges ESAS-Manifest"); }
+        if (![1, 2].includes(manifest?.format) || !Number.isSafeInteger(manifest.fileCount) || manifest.fileCount < 1 ||
+            !Number.isSafeInteger(manifest.totalBytes) || manifest.totalBytes < 0 ||
+            !Number.isFinite(Date.parse(manifest.createdAt)))
+          throw uploadError("Nicht unterstütztes ESAS-Backup-Format oder ungültiges Manifest");
+        const archived = (await walkFiles(staging, { exclude: false })).filter(f => f !== MANIFEST);
+        const actual = await describeFiles(staging, archived);
+        // V1 zählte auch während der Sicherung gelöschte Dateien mit.
+        // Nur eine zu hohe deklarierte Anzahl ist bei V1 zulässig; die Größe bleibt strikt.
+        const countMismatch = manifest.format === 2 ? actual.length !== manifest.fileCount : actual.length > manifest.fileCount;
+        if (countMismatch || actual.reduce((sum, e) => sum + e.size, 0) !== manifest.totalBytes)
+          throw uploadError("Manifest stimmt nicht mit Dateianzahl oder Gesamtgröße überein");
+        if (manifest.format === 2) {
+          if (!Array.isArray(manifest.entries) || manifest.entries.length !== actual.length)
+            throw uploadError("Ungültige Manifest-Prüfsummenliste");
+          const expected = new Map(manifest.entries.map(e => [e?.path, e]));
+          if (expected.size !== actual.length || actual.some(e => {
+            const m = expected.get(e.path);
+            return !m || m.size !== e.size || m.sha256 !== e.sha256;
+          })) throw uploadError("Manifest-Prüfsummen stimmen nicht überein");
         }
-        // .bak-Dateien aus (älteren) Archiven werden nie zurückgespielt: sie würden einen älteren Stand als Fallback einschleusen
-        const files = (await walkFiles(staging, { exclude: false })).filter((f) => f !== MANIFEST && !(isAppStatePath(f) && f.endsWith(".bak")));
+        // Alte .bak-Dateien werden validiert, aber niemals zurückgespielt.
+        const files = archived.filter(f => !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
           if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||

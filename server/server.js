@@ -92,6 +92,8 @@ import { createAssetProxyRouter } from "./assetProxy.mjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
+process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
 const app  = express();
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
@@ -1837,6 +1839,7 @@ app.use("/api/user", User_createRouter({
 }));
 
 const INTERNAL_AUTO_PRINT_HEADER = "x-internal-auto-print";
+const INTERNAL_AUTO_PRINT_TOKEN = crypto.randomBytes(32).toString("hex");
 const FELDKIRCHEN_MAP_PATH = "/api/internal/feldkirchen-map";
 
 function isLoopbackAddress(address) {
@@ -1853,7 +1856,10 @@ function isInternalAutoPrintRequest(req) {
   const raw = req?.headers?.[INTERNAL_AUTO_PRINT_HEADER];
   if (!raw) return false;
   const value = Array.isArray(raw) ? raw[0] : raw;
-  if (String(value).trim() !== "1") return false;
+  if (typeof value !== "string" || value.length !== INTERNAL_AUTO_PRINT_TOKEN.length) return false;
+  const actual = Buffer.from(value);
+  const expected = Buffer.from(INTERNAL_AUTO_PRINT_TOKEN);
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return false;
   const remote = req?.socket?.remoteAddress;
   return isLoopbackAddress(remote);
 }
@@ -3773,7 +3779,7 @@ async function sendAutoPrintToPrinter(fileName, printerName = ""){
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-internal-auto-print": "1",
+      [INTERNAL_AUTO_PRINT_HEADER]: INTERNAL_AUTO_PRINT_TOKEN,
     },
     body: JSON.stringify({ file: fileName, scope: "protokoll", printer: printerName || "" }),
   });
@@ -4752,7 +4758,10 @@ app.get("*", (req, res, next) => {
 // ===================================================================
 // =                             STARTUP                              =
 // ===================================================================
-process.on("uncaughtException", async (err)=>{ await appendError("uncaughtException", err); console.error(err); });
+process.on("uncaughtException", (err) => {
+  console.error("[FATAL] uncaughtException", err);
+  process.exit(1); // Zustand nicht weiterverwenden; systemd übernimmt Neustart.
+});
 process.on("unhandledRejection", async (reason)=>{
   const err = reason instanceof Error ? reason : new Error(String(reason));
   await appendError("unhandledRejection", err);

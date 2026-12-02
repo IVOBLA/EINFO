@@ -12,13 +12,12 @@ export function withAufgBoardFileLock(filePath, fn) {
   return withJsonFileLock(filePath, fn);
 }
 
-const DEFAULT_BOARD = { items: [] };
-
 export function normalizeAufgBoard(raw) {
   if (Array.isArray(raw)) return { items: raw };
-  if (!raw || typeof raw !== "object") return { items: [] };
+  if (!raw || typeof raw !== "object") throw new Error("Ungültiges Aufgabenboard");
   if (Array.isArray(raw.items)) return raw;
-  return { items: [] };
+  if (!Object.hasOwn(raw, "items")) return { ...raw, items: [] }; // Legacy-Initialboard
+  throw new Error("Ungültiges Aufgabenboard: items muss Array sein");
 }
 
 export function validateAufgBoard(raw) {
@@ -63,10 +62,11 @@ export async function readAufgBoardFile(
           error: String(err?.message || err)
         });
       }
+      throw err;
     }
   }
 
-  const normalized = normalizeAufgBoard(parsed);
+  const normalized = fileExists ? normalizeAufgBoard(parsed) : { items: [] };
   const validation = parsed === undefined ? { ok: false } : validateAufgBoard(parsed);
 
   if (parsed !== undefined && !validation.ok && logError) {
@@ -88,10 +88,10 @@ export async function readAufgBoardFile(
       currentText = await fsPromises.readFile(filePath, "utf8");
       current = JSON.parse(currentText);
     } catch (err) {
-      if (err?.code !== "ENOENT") return normalizeAufgBoard(current); // nicht lesbar -> nicht anfassen
+      if (err?.code !== "ENOENT") throw err; // niemals leeres Ersatzboard liefern
     }
     if (current !== undefined && validateAufgBoard(current).ok) return current;
-    const next = normalizeAufgBoard(current);
+    const next = currentText === null ? { items: [] } : normalizeAufgBoard(current);
     if (backupOnChange && currentText != null) {
       try {
         await backupBoardFile(filePath);
@@ -101,6 +101,7 @@ export async function readAufgBoardFile(
             error: String(err?.message || err)
           });
         }
+        throw err;
       }
     }
     await writeFileAtomic(filePath, JSON.stringify(next, null, 2), "utf8");
@@ -112,7 +113,7 @@ export async function readAufgBoardFile(
 // Atomar (Temp-Datei + rename): Leser im Server/Worker sehen nie eine halbe Datei.
 // Für Read-Modify-Write muss der Aufrufer withAufgBoardFileLock halten.
 export async function writeAufgBoardFile(filePath, board) {
-  const normalized = normalizeAufgBoard(board || DEFAULT_BOARD);
+  const normalized = normalizeAufgBoard(board);
   await writeFileAtomic(filePath, JSON.stringify(normalized, null, 2), "utf8");
   return normalized;
 }

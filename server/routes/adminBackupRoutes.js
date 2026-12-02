@@ -2,6 +2,7 @@
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
+import { createDatabaseDump } from "../services/manualDatabaseBackup.js";
 
 export default function createAdminBackupRoutes({ service }) {
   const router = express.Router();
@@ -11,6 +12,19 @@ export default function createAdminBackupRoutes({ service }) {
     const status = e?.status && Number.isInteger(e.status) ? e.status : (e?.code === "ENOENT" ? 404 : 500);
     res.status(status).json({ ok: false, error: e?.message || "Fehler" });
   };
+
+  // Absichtlich keine Scheduler-/SFTP-Verknüpfung: nur manuelle Admin-Aktion.
+  router.get("/database/download", async (_req, res) => {
+    let dump;
+    try {
+      dump = await createDatabaseDump();
+      res.set("Cache-Control", "no-store");
+      res.download(dump.file, dump.name, (err) => {
+        void dump.cleanup();
+        if (err && !res.headersSent && !res.destroyed) fail(res, err);
+      });
+    } catch (e) { if (dump) await dump.cleanup(); if (!res.destroyed) fail(res, e); }
+  });
 
   router.get("/", async (_req, res) => {
     try { res.json({ ok: true, ...(await service.getState()) }); } catch (e) { fail(res, e); }
