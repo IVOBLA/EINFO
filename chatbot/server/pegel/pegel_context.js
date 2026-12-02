@@ -2,7 +2,7 @@
  * Pegeldaten für die KI (Chat, Lageanalyse, optional Simulation).
  *
  * Quelle: server/data/pegel/pegel_ai.json – wird vom Hauptserver (server/services/pegel/)
- * nach jedem Abruf beim WFS „Aktuelle Pegelstände Österreich“ (BMLUK/eHYD) geschrieben.
+ * nach jedem Abruf bei der/den eingestellten Quelle(n) geschrieben (Standard Land Kärnten; umschaltbar).
  * Dieses Modul liest nur; kein eigener Netzzugriff. Eigenständige Datei (bei Updates austauschbar).
  * Gemessene Werte, KEINE Abflussprognose.
  */
@@ -74,9 +74,12 @@ function focusLines(s, query) {
     const names = [g.name, g.water, g.basinWater].filter((n) => n && String(n).length >= 3);
     if (!names.some((n) => new RegExp(`(?<!\\p{L})${esc(String(n))}(?!\\p{L})`, "iu").test(q))) continue;
     const t = g.trend;
-    lines.push(`- Pegel ${g.name}${g.water ? ` (${g.water})` : ""}: Wasserstand ${v(g.level, "cm")}` +
+    const see = g.kind === "See";
+    lines.push(`- ${see ? "Seepegel" : "Pegel"} ${g.name}${g.water ? ` (${g.water})` : ""}: Wasserstand ${v(g.level, "cm")}` +
       (t ? `, ${t.direction} (${t.deltaCm > 0 ? "+" : ""}${t.deltaCm} cm in ${t.minutes} min)` : "") +
-      `, Abfluss ${v(g.flow, "m³/s")}, Wasserführung ${g.cls?.label || "–"}, gemessen ${g.time || "?"}` +
+      (see && g.flow == null ? "" : `, Abfluss ${v(g.flow, "m³/s")}`) +
+      (g.mean ? ` (${g.mean.label} ${g.mean.value})` : "") +
+      `, Wasserführung ${g.cls?.label || "–"}${g.next ? ` (${g.next.label} bei ${g.next.value} ${g.next.unit})` : ""}, gemessen ${g.time || "?"}` +
       (g.catchmentKm2 ? `; Einzugsgebiet oberhalb ${g.catchmentKm2} km²` : "") +
       (g.precip ? `; Gebietsniederschlag oberhalb: 24 h ${v(g.precip.precip24h, "mm")}, nächste 3 h ${v(g.precip.precip3h, "mm")}, nächste 48 h ${v(g.precip.precip48h, "mm")}` : "") +
       staleNote(g));
@@ -101,7 +104,7 @@ export async function getPegelContext({ query = "", purpose = "chat", maxChars =
   const s = await loadPegelSummary();
   if (!s) {
     return purpose === "chat"
-      ? "PEGEL: Keine aktuellen Pegeldaten verfügbar (Pegel-Dienst nicht eingerichtet oder nicht erreichbar). Keine Werte erfinden; auf ehyd.gv.at bzw. den Hydrographischen Dienst Kärnten verweisen."
+      ? "PEGEL: Keine aktuellen Pegeldaten verfügbar (Pegel-Dienst nicht eingerichtet oder nicht erreichbar). Keine Werte erfinden; auf den zuständigen Hydrographischen Dienst (Kärnten: hydrographie.ktn.gv.at) verweisen."
       : "";
   }
   if (!allowed(s, purpose)) return "";
@@ -123,7 +126,7 @@ export async function getPegelBrief({ purpose = "situation", maxChars = 700 } = 
   if (!s || !allowed(s, purpose)) return "";
   const age = dataAgeHours(s);
   const stale = age > STALE_HOURS;
-  const lines = [`PEGEL (${s.attribution || "ehyd.gv.at"}${stale ? `, ACHTUNG neueste Messung vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
+  const lines = [`PEGEL (${s.attribution || "Pegeldaten"}${stale ? `, ACHTUNG neueste Messung vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
   if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
   else if (stale) lines.push("- keine aktuellen Messwerte – Lage an den Gewässern derzeit nicht beurteilbar");
   else lines.push(`- ${(s.gauges || []).length} Pegel im Gebiet, keine erhöhte Wasserführung, kein starker Anstieg`);

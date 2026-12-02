@@ -1,6 +1,7 @@
 /**
- * Pegel-Dienst: lädt die aktuellen Pegelstände (WFS BMLUK/eHYD) für das Gebiet, ordnet sie den
- * Einzugsgebieten zu, berechnet den Trend aus den eigenen Abrufen und den Gebietsniederschlag
+ * Pegel-Dienst: lädt die aktuellen Pegelstände aus der/den aktiven Quelle(n) (sources/: Land Kärnten,
+ * allgemeines GeoJSON, WFS eHYD …) für das Gebiet, ordnet sie den Einzugsgebieten zu, berechnet den
+ * Trend aus dem Verlauf (von der Quelle mitgeliefert + eigene Abrufe) und den Gebietsniederschlag
  * oberhalb des Pegels (Wetter-Raster). Ablage unter server/data/pegel/:
  *   pegel_cache.json – letzter Stand + Verlauf (überbrückt Neustart und Internetausfall)
  *   pegel_ai.json    – Zusammenfassung für die KI (Chatbot liest diese Datei)
@@ -8,8 +9,11 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { initPegelConfig, getPegelConfig, pegelConfigFile, pegelConfigError } from "./pegelConfig.js";
-import { fetchWfs, resolveFields, normalizeGauges, inBbox } from "./pegelClient.js";
+import {
+  initPegelConfig, getPegelConfig, pegelConfigFile, pegelConfigError, readUserPegelConfig, writeUserPegelConfig,
+} from "./pegelConfig.js";
+import { inBbox } from "./pegelClient.js";
+import { loadSource, rawSource } from "./sources/index.js";
 import { initPegelAreas, gaugeCatchments } from "./pegelAreas.js";
 import { getWeatherConfig } from "../weather/weatherConfig.js";
 import { getWeatherGrid } from "../weather/weatherService.js";
@@ -25,7 +29,7 @@ let busy = null;
 let started = false;
 
 const emptyState = () => ({
-  updatedAt: null, attemptAt: null, error: null, fields: null, totalFeatures: 0, wfsVariant: null,
+  updatedAt: null, attemptAt: null, error: null, sources: {},
   gauges: [], history: {}, catchments: {}, catchKey: "", catchAt: 0, disabled: false,
 });
 let state = emptyState();
@@ -44,39 +48,63 @@ export function pegelBbox(cfg, weatherBbox) {
   return [w - dLon, s - dLat, e + dLon, n + dLat];
 }
 
-/** Verlauf ergänzen (nur neue Messzeitpunkte) und auf historyHours kürzen. */
+/**
+ * Verlauf ergänzen und auf historyHours kürzen. Punkte: der mitgelieferte Verlauf der Quelle (g.series)
+ * und der aktuelle Wert. Gleicher Zeitpunkt = ein Eintrag (fehlende Werte werden ergänzt).
+ */
 export function addHistory(history, gauges, { historyHours, now = Date.now() }) {
   const next = {};
   const keep = now - historyHours * 3600e3;
   for (const g of gauges) {
-    const list = (history[g.id] || []).filter((x) => Date.parse(x[0]) >= keep);
-    const t = g.time || new Date(now).toISOString();
-    if ((g.level !== null || g.flow !== null) && !list.some((x) => x[0] === t)) list.push([t, g.level, g.flow]);
-    list.sort((a, b) => a[0].localeCompare(b[0]));
-    next[g.id] = list;
+    const byTime = new Map((history[g.id] || []).map((x) => [x[0], [...x]]));
+    const pts = [...(g.series || [])];
+    if (g.level !== null || g.flow !== null) pts.push([g.time || new Date(now).toISOString(), g.level, g.flow]);
+    for (const [t, lv, fl] of pts) {
+      const row = byTime.get(t) || [t, null, null];
+      if (lv !== null && lv !== undefined) row[1] = lv;
+      if (fl !== null && fl !== undefined) row[2] = fl;
+      byTime.set(t, row);
+    }
+    next[g.id] = [...byTime.values()].filter((x) => Date.parse(x[0]) >= keep).sort((a, b) => a[0].localeCompare(b[0]));
   }
   return next;
 }
 
-/** Trend des Wasserstands über windowMinutes: { deltaCm, minutes, direction } oder null. */
+/**
+ * Trend des Wasserstands über windowMinutes: { deltaCm, minutes, direction } oder null.
+ * Der Verlauf wird als Treppe gelesen: Wert zu Fensterbeginn = letzter bekannter Wert davor. Das passt zu
+ * komprimierten Verläufen (Land Kärnten speichert nur Änderungen sowie Anfang/Ende gleichbleibender
+ * Strecken) ebenso wie zu den eigenen Abrufen. Liegt kein Wert vor dem Fensterbeginn, zählt der älteste
+ * Wert, wenn er mindestens das halbe Fenster zurückliegt.
+ */
 export function trendOf(list, { windowMinutes, steadyCm }) {
   const pts = (list || []).filter((x) => x[1] !== null && x[1] !== undefined);
   if (pts.length < 2) return null;
   const last = pts.at(-1);
-  const target = Date.parse(last[0]) - windowMinutes * 60e3;
-  // ältester Wert, der höchstens 1,5 × Fenster zurückliegt und am nächsten am Fensteranfang liegt
-  let ref = null, bd = Infinity;
-  for (const x of pts.slice(0, -1)) {
-    const t = Date.parse(x[0]);
-    if (Date.parse(last[0]) - t > windowMinutes * 1.5 * 60e3) continue;
-    const d = Math.abs(t - target);
-    if (d < bd) { bd = d; ref = x; }
+  const tLast = Date.parse(last[0]);
+  const target = tLast - windowMinutes * 60e3;
+  let ref = null;
+  for (const x of pts.slice(0, -1)) if (Date.parse(x[0]) <= target) ref = x;
+  let refTime = target;
+  if (!ref) {
+    ref = pts[0];
+    refTime = Date.parse(ref[0]);
+    if (tLast - refTime < (windowMinutes / 2) * 60e3) return null;
   }
-  if (!ref) return null;
   const deltaCm = r1(last[1] - ref[1]);
-  const minutes = Math.round((Date.parse(last[0]) - Date.parse(ref[0])) / 60e3);
+  const minutes = Math.round((tLast - refTime) / 60e3);
   const direction = Math.abs(deltaCm) < steadyCm ? "gleichbleibend" : deltaCm > 0 ? "steigend" : "fallend";
   return { deltaCm, minutes, direction };
+}
+
+/** Nächster Hochwasser-Kennwert über dem aktuellen Wert: { label: "HQ1", value, unit } oder null. */
+export function nextThreshold(g) {
+  const th = g.thresholds;
+  if (!th) return null;
+  const cur = th.basis === "level" ? g.level : g.flow;
+  if (cur === null || cur === undefined) return null;
+  const next = Object.entries(th.values).map(([n, v]) => [Number(n), v]).sort((a, b) => a[0] - b[0]).find(([, v]) => v > cur);
+  return next ? { label: `${th.prefix}${next[0]}`, value: next[1], unit: th.basis === "level" ? "cm" : "m³/s" } : null;
 }
 
 function catchmentPrecip(c, grid) {
@@ -95,6 +123,7 @@ const fmtTime = (iso) => {
   catch { return iso; }
 };
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
+const where = (g) => [g.water, g.kind === "See" ? "See" : null].filter(Boolean).join(", ");
 
 /** Zusammenfassung (für Karte, Status und KI). */
 export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
@@ -103,6 +132,7 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
     return {
       ...g,
       trend: trendOf(st.history[g.id], cfg.trend),
+      next: nextThreshold(g),
       catchmentKm2: c?.catchmentKm2 ?? null,
       basinWater: c?.basinWater ?? null,
       precip: catchmentPrecip(c, grid),
@@ -112,32 +142,40 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
 
   const hints = [];
   for (const g of gauges) {
-    if (g.cls.level >= 1) hints.push(`Pegel ${g.name}${g.water ? ` (${g.water})` : ""}: Wasserführung ${g.cls.label}${g.trend ? `, ${g.trend.direction}` : ""}`);
-    else if (g.trend?.direction === "steigend" && g.trend.deltaCm >= 10) hints.push(`Pegel ${g.name}${g.water ? ` (${g.water})` : ""}: steigt um ${g.trend.deltaCm} cm in ${g.trend.minutes} min`);
+    const w = where(g);
+    if (g.cls.level >= 1) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Wasserführung ${g.cls.label}${g.trend ? `, ${g.trend.direction}` : ""}`);
+    else if (g.trend?.direction === "steigend" && g.trend.deltaCm >= 10) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: steigt um ${g.trend.deltaCm} cm in ${g.trend.minutes} min`);
   }
 
+  const active = cfg.source.map((n) => cfg.sources[n]).filter(Boolean);
   const lines = [];
   lines.push(`PEGEL (${cfg.attribution}; Abruf ${fmtTime(st.updatedAt)})`);
   if (st.error) lines.push(`ACHTUNG: letzter Abruf fehlgeschlagen (${st.error}) – angezeigt wird der letzte erfolgreiche Stand.`);
   if (!gauges.length) lines.push("Keine Pegel im Gebiet (oder noch keine Daten).");
   if (hints.length) { lines.push("Hinweise:"); for (const h of hints) lines.push(`- ${h}`); }
   if (gauges.length) {
-    lines.push("Pegel im Gebiet (Wasserstand; Trend; Abfluss; Wasserführung; Messzeit; Einzugsgebiet oberhalb; Gebietsniederschlag oberhalb 24 h gemessen / 3 h / 48 h):");
+    lines.push("Pegel im Gebiet (Wasserstand; Trend; Abfluss mit Mittelwert; Wasserführung, nächster Kennwert; Messzeit; Einzugsgebiet oberhalb; Gebietsniederschlag oberhalb 24 h gemessen / 3 h / 48 h):");
     for (const g of gauges) {
       const tr = g.trend ? `${g.trend.direction} (${g.trend.deltaCm > 0 ? "+" : ""}${g.trend.deltaCm} cm in ${g.trend.minutes} min)` : "Trend –";
       const pr = g.precip ? `${v(g.precip.precip24h, "mm")} / ${v(g.precip.precip3h, "mm")} / ${v(g.precip.precip48h, "mm")}` : "–";
       const old = g.ageMinutes === null || g.ageMinutes > 180 ? ` – ACHTUNG Messung ${g.ageMinutes === null ? "ohne Zeit" : `vor ${Math.round(g.ageMinutes / 60)} h`}, nicht aktuell` : "";
-      lines.push(`- ${g.name}${g.water ? ` (${g.water})` : ""}: ${v(g.level, "cm")}; ${tr}; ${v(g.flow, "m³/s")}; ${g.cls.label || "–"}; ${fmtTime(g.time)}` +
+      const mean = g.mean ? ` (${g.mean.label} ${g.mean.value} ${g.thresholds?.basis === "level" ? "cm" : "m³/s"})` : "";
+      const flow = g.kind === "See" && g.flow === null ? "–" : `${v(g.flow, "m³/s")}`;
+      const nx = g.next ? `, ${g.next.label} bei ${g.next.value} ${g.next.unit}` : "";
+      const w = where(g);
+      lines.push(`- ${g.name}${w ? ` (${w})` : ""}: ${v(g.level, "cm")}; ${tr}; ${flow}${mean}; ${g.cls.label || "–"}${nx}; ${fmtTime(g.time)}` +
         `; ${g.catchmentKm2 ? `${g.catchmentKm2} km²` : "–"}; ${pr}${old}`);
     }
   }
-  lines.push("Hinweis: Gemessene Pegelstände (vorläufige Rohdaten), KEINE Abflussprognose. Offizielle Hochwasserprognosen und -warnungen kommen vom Hydrographischen Dienst Kärnten.");
+  lines.push(`Hinweis: ${cfg.disclaimer}`);
+  for (const h of [...new Set(active.map((s) => s.hint).filter(Boolean))]) lines.push(h);
 
   return {
     generatedAt: new Date(now).toISOString(),
     attribution: cfg.attribution, attributionUrl: cfg.attributionUrl,
-    updatedAt: st.updatedAt, error: st.error, fields: st.fields,
-    gauges, hints, text: lines.join("\n"),
+    sources: cfg.source,
+    updatedAt: st.updatedAt, error: st.error,
+    gauges: gauges.map(({ series, ...g }) => g), hints, text: lines.join("\n"),
   };
 }
 
@@ -147,7 +185,9 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
 async function loadCache() {
   try {
     const raw = JSON.parse(await fs.readFile(path.join(dir, "pegel_cache.json"), "utf8"));
-    if (raw && typeof raw === "object") state = { ...emptyState(), ...raw };
+    if (raw && typeof raw === "object") state = { ...emptyState(), ...raw, sources: raw.sources && typeof raw.sources === "object" ? raw.sources : {} };
+    // Cache aus der Zeit vor den Quellen (ohne source je Pegel) verwerfen – Kennungen haben sich geändert
+    if (state.gauges.some((g) => !g.source)) { state.gauges = []; state.history = {}; state.catchments = {}; state.catchKey = ""; }
   } catch { /* noch kein Cache */ }
 }
 
@@ -170,50 +210,64 @@ function safeGrid() { try { return getWeatherGrid(); } catch { return null; } }
 // ---------------------------------------------------------------------------
 async function refresh(cfg) {
   state.attemptAt = nowIso();
-  try {
-    const fc = await fetchWfs(cfg);
-    const fields = resolveFields(cfg, fc.features);
-    const missing = ["id", "level"].filter((k) => !fields[k]);
-    if (missing.length) {
-      const sample = Object.keys(fc.features[0]?.properties || {}).join(", ");
-      throw new Error(`Attribut(e) ${missing.join(", ")} nicht erkannt – in pegel.json unter fields eintragen (vorhanden: ${sample || "keine"})`);
+  const bbox = pegelBbox(cfg, getWeatherConfig().area.bbox);
+  const ctx = { http: cfg.http, classes: cfg.classes };
+  const errors = [...cfg.sourceErrors];
+  let gauges = [];
+  let anyOk = false;
+  for (const name of cfg.source) {
+    const src = cfg.sources[name];
+    const st = state.sources[name] || {};
+    st.attemptAt = state.attemptAt;
+    try {
+      if (src.error) throw new Error(src.error);
+      const res = await loadSource(name, src, ctx);
+      const inArea = bbox ? inBbox(res.gauges, bbox) : res.gauges;
+      Object.assign(st, { updatedAt: nowIso(), error: null, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
+      gauges.push(...inArea);
+      anyOk = true;
+    } catch (err) {
+      st.error = err.message;
+      errors.push(`${name}: ${err.message}`);
+      console.warn(`[pegel] ${name}:`, err.message);
+      gauges.push(...state.gauges.filter((g) => g.source === name)); // letzter Stand dieser Quelle bleibt
     }
-    const bbox = pegelBbox(cfg, getWeatherConfig().area.bbox);
-    const all = normalizeGauges(cfg, fc, fields);
-    const gauges = bbox ? inBbox(all, bbox) : all;
-    state.gauges = gauges;
-    state.fields = fields;
-    state.totalFeatures = fc.features.length;
-    state.wfsVariant = fc.variant || null; // welche Abfragevariante funktioniert hat (JSON/GML, WFS-Version)
-    state.history = addHistory(state.history, gauges, { historyHours: cfg.trend.historyHours });
-    state.updatedAt = nowIso();
-    state.error = null;
+    state.sources[name] = st;
+  }
+  // nicht mehr aktive Quellen entfernen
+  for (const n of Object.keys(state.sources)) if (!cfg.source.includes(n)) delete state.sources[n];
 
-    // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
+  state.history = addHistory(state.history, gauges, { historyHours: cfg.trend.historyHours });
+  state.gauges = gauges.map(({ series, ...g }) => g); // Verlauf steckt in history
+  if (anyOk) state.updatedAt = nowIso();
+  state.error = errors.length ? errors.join(" | ") : null;
+  if (!cfg.source.length && !errors.length) state.error = "keine Pegel-Quelle aktiv";
+
+  // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
+  try {
     const grid = safeGrid();
-    // Schlüssel mit Pegel-Koordinaten und Rasterlage: verschiebt sich das Wetter-Gebiet (gleiche Punktzahl),
-    // zeigen die gespeicherten Rasterindizes sonst auf falsche Orte
     const pts0 = grid?.points || [];
-    const key = JSON.stringify([gauges.map((g) => [g.id, g.lon, g.lat]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    const key = JSON.stringify([state.gauges.map((g) => [g.id, g.lon, g.lat]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       pts0.length, grid?.spacingKm || 0, pts0[0] || null, pts0.at(-1) || null, cfg.catchment.enabled]);
     if (cfg.catchment.enabled && (key !== state.catchKey || Date.now() - state.catchAt > CATCHMENT_REFRESH_MS)) {
-      const pts = (grid?.points || []).map(([lon, lat]) => ({ lon, lat }));
-      state.catchments = Object.fromEntries(await gaugeCatchments(gauges, pts));
+      const pts = pts0.map(([lon, lat]) => ({ lon, lat }));
+      state.catchments = Object.fromEntries(await gaugeCatchments(state.gauges, pts));
       state.catchKey = key;
       state.catchAt = Date.now();
     } else if (!cfg.catchment.enabled) {
       state.catchments = {};
     }
   } catch (err) {
-    state.error = err.message;
-    console.warn("[pegel]", err.message);
+    console.warn("[pegel] Einzugsgebiete:", err.message);
   }
 }
 
 function isDue(cfg, now = Date.now()) {
   const ms = (iso) => (iso ? Date.parse(iso) || 0 : 0);
-  if (state.error) return now - ms(state.attemptAt) >= Math.min(cfg.wfs.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
-  return now - ms(state.updatedAt) >= cfg.wfs.refreshMinutes * 60e3;
+  const active = JSON.stringify(cfg.source);
+  if (state.activeKey !== active) return true; // Quelle umgeschaltet -> sofort laden
+  if (state.error) return now - ms(state.attemptAt) >= Math.min(cfg.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
+  return now - ms(state.updatedAt) >= cfg.refreshMinutes * 60e3;
 }
 
 async function runCycle({ force = false } = {}) {
@@ -223,8 +277,11 @@ async function runCycle({ force = false } = {}) {
     return;
   }
   state.disabled = false;
-  if (force || isDue(cfg)) { await refresh(cfg); await save(cfg); }
-  else summary = buildPegelSummary(state, cfg, safeGrid()); // Niederschlag des Wetters laufend nachführen (nur im Speicher)
+  if (force || isDue(cfg)) {
+    await refresh(cfg);
+    state.activeKey = JSON.stringify(cfg.source);
+    await save(cfg);
+  } else summary = buildPegelSummary(state, cfg, safeGrid()); // Niederschlag des Wetters laufend nachführen (nur im Speicher)
 }
 
 function tick(opts) {
@@ -258,13 +315,18 @@ export async function refreshPegelNow() {
 // ---------------------------------------------------------------------------
 // Abfragen für Routen
 // ---------------------------------------------------------------------------
+const sourceView = (name, s) => ({ name, type: s.type, label: s.label, url: s.url, kind: s.kind, attribution: s.attribution, error: s.error });
+
 export function getPegelStatus() {
   const cfg = getPegelConfig();
   return {
-    enabled: cfg.enabled, configFile: pegelConfigFile(), configError: pegelConfigError(),
-    attribution: cfg.attribution, wfs: cfg.wfs.url, typeNames: cfg.wfs.params.TYPENAMES || null,
+    enabled: cfg.enabled, configFile: pegelConfigFile(), configError: pegelConfigError() || (cfg.sourceErrors.join("; ") || null),
+    attribution: cfg.attribution,
+    source: cfg.source,
+    sources: Object.fromEntries(cfg.source.map((n) => [n, { ...sourceView(n, cfg.sources[n]), ...(state.sources[n] || {}) }])),
+    available: Object.entries(cfg.sources).map(([n, s]) => sourceView(n, s)),
     updatedAt: state.updatedAt, attemptAt: state.attemptAt, error: state.error,
-    fields: state.fields, totalFeatures: state.totalFeatures, gauges: state.gauges.length, wfsVariant: state.wfsVariant,
+    gauges: state.gauges.length,
     withCatchment: Object.keys(state.catchments || {}).length,
     bbox: pegelBbox(cfg, getWeatherConfig().area.bbox), busy: !!busy,
   };
@@ -280,19 +342,58 @@ export function getPegelGeoJSON() {
       type: "Feature",
       geometry: { type: "Point", coordinates: [g.lon, g.lat] },
       properties: {
-        id: g.id, name: g.name, water: g.water, time: g.time, level: g.level, flow: g.flow,
-        cls: g.cls, trend: g.trend, catchmentKm2: g.catchmentKm2, precip: g.precip, ageMinutes: g.ageMinutes,
-        history: (state.history[g.id] || []).slice(-48),
+        id: g.id, stationId: g.stationId, source: g.source, name: g.name, water: g.water, kind: g.kind,
+        time: g.time, level: g.level, flow: g.flow, temp: g.temp ?? null,
+        cls: g.cls, mean: g.mean ?? null, next: g.next, trend: g.trend,
+        catchmentKm2: g.catchmentKm2, precip: g.precip, ageMinutes: g.ageMinutes,
+        history: (state.history[g.id] || []).slice(-120),
       },
     })),
   };
 }
 
-/** Rohdaten zur Kontrolle der Attributnamen (Admin): erkannte Felder + erstes Feature. */
-export async function getPegelRaw() {
+/** Rohdaten zur Kontrolle der Feldzuordnung (Admin): erste aktive Quelle oder ?source=<name>. */
+export async function getPegelRaw(name) {
   const cfg = getPegelConfig();
-  const fc = await fetchWfs(cfg);
-  return { url: cfg.wfs.url, variant: fc.variant || null, fields: resolveFields(cfg, fc.features), count: fc.features.length, sample: fc.features.slice(0, 2) };
+  const n = name || cfg.source[0];
+  const src = cfg.sources[n];
+  if (!src) throw new Error(`Quelle "${n}" ist nicht definiert`);
+  return rawSource(n, src, { http: cfg.http, classes: cfg.classes });
 }
 
 export function getPegelSummary() { return summary || buildPegelSummary(state, getPegelConfig(), safeGrid()); }
+
+// ---------------------------------------------------------------------------
+// Admin: aktive Quelle(n) umschalten
+// ---------------------------------------------------------------------------
+export function getPegelSourceAdmin() {
+  const cfg = getPegelConfig();
+  return {
+    enabled: cfg.enabled,
+    source: cfg.source,
+    available: Object.entries(cfg.sources).map(([n, s]) => sourceView(n, s)),
+    status: Object.fromEntries(Object.entries(state.sources).map(([n, s]) => [n, { updatedAt: s.updatedAt || null, error: s.error || null, count: s.count ?? null }])),
+    configFile: pegelConfigFile(), configError: pegelConfigError(),
+  };
+}
+
+/** body: { source: "name" | ["name", …], enabled? } oder { reset: true } (Standard der Auslieferung). */
+export async function setPegelSource(body = {}) {
+  const fail = (m) => { const e = new Error(m); e.status = 400; throw e; };
+  let user;
+  try { user = readUserPegelConfig(); } catch (err) { fail(`pegel.json fehlerhaft: ${err.message}`); }
+  if (body.reset) delete user.source;
+  else {
+    const list = (Array.isArray(body.source) ? body.source : [body.source]).map((x) => String(x ?? "").trim()).filter(Boolean);
+    if (!list.length) fail("mindestens eine Quelle wählen");
+    const cfg = getPegelConfig();
+    const unknown = list.filter((n) => !cfg.sources[n]);
+    if (unknown.length) fail(`unbekannte Quelle: ${unknown.join(", ")}`);
+    const broken = list.filter((n) => cfg.sources[n].error);
+    if (broken.length) fail(`Quelle fehlerhaft konfiguriert: ${broken.map((n) => `${n} (${cfg.sources[n].error})`).join(", ")}`);
+    user.source = list.length === 1 ? list[0] : list;
+  }
+  if (typeof body.enabled === "boolean") user.enabled = body.enabled;
+  writeUserPegelConfig(user);
+  return refreshPegelNow().then(() => getPegelSourceAdmin());
+}

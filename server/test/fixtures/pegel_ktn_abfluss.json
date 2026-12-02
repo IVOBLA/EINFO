@@ -1,0 +1,395 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.094003,
+     46.721656
+    ]
+   },
+   "properties": {
+    "typ": "Abflussstation",
+    "name": "Feldkirchen",
+    "id": 2002485,
+    "hzbnr": 213876,
+    "betreiber": "HD-Kärnten",
+    "flussgebiet": "Obere Drau",
+    "gewaesser": "Tiebel",
+    "pnp": 536.26,
+    "bmn_m31_epsg": "MGI / Austria GK M31 | EPSG:31258",
+    "bmn_m31_x": 508206,
+    "bmn_m31_y": 176104,
+    "grafik_url": "https://info.ktn.gv.at/asp/hydro/daten/svg/2002485q3d.svg",
+    "letzter_wert_q": 0.93,
+    "letzter_wert_q_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_w": 112,
+    "letzter_wert_w_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_wt": 3.4,
+    "letzter_wert_wt_date": "2026-12-02T13:15:00+01:00",
+    "lizenzzitat": "CC-BY-4.0: Land Kärnten - data.gv.at",
+    "hinweis": "Achtung - ungeprüfte Rohdaten!",
+    "last_updated": "2026-12-02T13:20:11+01:00",
+    "kennwerte": {
+     "nqt": 0.682,
+     "mjnq": 0.539,
+     "mjnqt": 0.928,
+     "mq": 1.45,
+     "hq1": 6.2,
+     "hq5": 12,
+     "hq10": 17,
+     "hq30": 33,
+     "hq100": 65,
+     "rhhq": 159
+    },
+    "einheiten": {
+     "abfluss": "m³/s",
+     "wasserstand": "cm",
+     "wassertemperatur": "°C"
+    },
+    "werte": {
+     "abfluss": [
+      {
+       "date": "2026-12-02T02:30:00+01:00",
+       "value": 0.93
+      },
+      {
+       "date": "2026-12-02T04:00:00+01:00",
+       "value": 0.93
+      },
+      {
+       "date": "2026-12-02T04:15:00+01:00",
+       "value": 1.02
+      },
+      {
+       "date": "2026-12-02T04:30:00+01:00",
+       "value": 1.02
+      },
+      {
+       "date": "2026-12-02T04:45:00+01:00",
+       "value": 0.93
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 0.93
+      }
+     ],
+     "wassertemperatur": [
+      {
+       "date": "2026-12-02T10:00:00+01:00",
+       "value": 3.2
+      },
+      {
+       "date": "2026-12-02T10:45:00+01:00",
+       "value": 3.2
+      },
+      {
+       "date": "2026-12-02T11:00:00+01:00",
+       "value": 3.3
+      },
+      {
+       "date": "2026-12-02T12:15:00+01:00",
+       "value": 3.3
+      },
+      {
+       "date": "2026-12-02T12:30:00+01:00",
+       "value": 3.4
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 3.4
+      }
+     ],
+     "wasserstand": [
+      {
+       "date": "2026-12-02T02:30:00+01:00",
+       "value": 112
+      },
+      {
+       "date": "2026-12-02T04:00:00+01:00",
+       "value": 112
+      },
+      {
+       "date": "2026-12-02T04:15:00+01:00",
+       "value": 113
+      },
+      {
+       "date": "2026-12-02T04:30:00+01:00",
+       "value": 113
+      },
+      {
+       "date": "2026-12-02T04:45:00+01:00",
+       "value": 112
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 112
+      }
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.028898,
+     46.755091
+    ]
+   },
+   "properties": {
+    "typ": "Abflussstation",
+    "name": "Himmelberg-Oberboden",
+    "id": 2900158,
+    "hzbnr": 217323,
+    "betreiber": "HD-Kärnten",
+    "flussgebiet": "Obere Drau",
+    "gewaesser": "Tiebel",
+    "pnp": 681.95,
+    "bmn_m31_epsg": "MGI / Austria GK M31 | EPSG:31258",
+    "bmn_m31_x": 503196,
+    "bmn_m31_y": 179775,
+    "grafik_url": "https://info.ktn.gv.at/asp/hydro/daten/svg/2900158q3d.svg",
+    "letzter_wert_q": 0.76,
+    "letzter_wert_q_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_w": 83,
+    "letzter_wert_w_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_wt": 1.8,
+    "letzter_wert_wt_date": "2026-12-02T12:00:00+01:00",
+    "lizenzzitat": "CC-BY-4.0: Land Kärnten - data.gv.at",
+    "hinweis": "Achtung - ungeprüfte Rohdaten!",
+    "last_updated": "2026-12-02T13:20:12+01:00",
+    "kennwerte": {
+     "nqt": 0.477,
+     "mjnq": 0.402,
+     "mjnqt": 0.709,
+     "mq": 1.11,
+     "hq1": 4.5,
+     "hq5": 9.5,
+     "hq10": 13.5,
+     "hq30": 27,
+     "hq100": 55,
+     "rhhq": 135
+    },
+    "einheiten": {
+     "abfluss": "m³/s",
+     "wasserstand": "cm",
+     "wassertemperatur": "°C"
+    },
+    "werte": {
+     "abfluss": [
+      {
+       "date": "2026-12-02T10:30:00+01:00",
+       "value": 0.67
+      },
+      {
+       "date": "2026-12-02T10:45:00+01:00",
+       "value": 0.76
+      },
+      {
+       "date": "2026-12-02T11:00:00+01:00",
+       "value": 0.76
+      },
+      {
+       "date": "2026-12-02T11:15:00+01:00",
+       "value": 0.67
+      },
+      {
+       "date": "2026-12-02T11:30:00+01:00",
+       "value": 0.76
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 0.76
+      }
+     ],
+     "wassertemperatur": [
+      {
+       "date": "2026-12-02T10:30:00+01:00",
+       "value": 1.6
+      },
+      {
+       "date": "2026-12-02T10:45:00+01:00",
+       "value": 1.6
+      },
+      {
+       "date": "2026-12-02T11:00:00+01:00",
+       "value": 1.7
+      },
+      {
+       "date": "2026-12-02T11:15:00+01:00",
+       "value": 1.7
+      },
+      {
+       "date": "2026-12-02T11:30:00+01:00",
+       "value": 1.8
+      },
+      {
+       "date": "2026-12-02T12:00:00+01:00",
+       "value": 1.8
+      }
+     ],
+     "wasserstand": [
+      {
+       "date": "2026-12-02T10:30:00+01:00",
+       "value": 82
+      },
+      {
+       "date": "2026-12-02T10:45:00+01:00",
+       "value": 83
+      },
+      {
+       "date": "2026-12-02T11:00:00+01:00",
+       "value": 83
+      },
+      {
+       "date": "2026-12-02T11:15:00+01:00",
+       "value": 82
+      },
+      {
+       "date": "2026-12-02T11:30:00+01:00",
+       "value": 83
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 83
+      }
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     12.972806,
+     46.747791
+    ]
+   },
+   "properties": {
+    "typ": "Abflussstation",
+    "name": "Oberdrauburg-Ort",
+    "id": 2001001,
+    "hzbnr": 212324,
+    "betreiber": "HD-Kärnten",
+    "flussgebiet": "Obere Drau",
+    "gewaesser": "Drau",
+    "pnp": 616.08,
+    "bmn_m31_epsg": "MGI / Austria GK M31 | EPSG:31258",
+    "bmn_m31_x": 422504,
+    "bmn_m31_y": 178794,
+    "grafik_url": "https://info.ktn.gv.at/asp/hydro/daten/svg/2001001q3d.svg",
+    "letzter_wert_q": 20.95,
+    "letzter_wert_q_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_w": 61,
+    "letzter_wert_w_date": "2026-12-02T13:15:00+01:00",
+    "letzter_wert_wt": 2.51,
+    "letzter_wert_wt_date": "2026-12-02T13:15:00+01:00",
+    "lizenzzitat": "CC-BY-4.0: Land Kärnten - data.gv.at",
+    "hinweis": "Achtung - ungeprüfte Rohdaten!",
+    "last_updated": "2026-12-02T13:20:13+01:00",
+    "kennwerte": {
+     "nqt": 11.24,
+     "mjnq": 11.79,
+     "mjnqt": 15.22,
+     "mq": 61.43,
+     "hq1": 300,
+     "hq5": 470,
+     "hq10": 570,
+     "hq30": 750,
+     "hq100": 950,
+     "rhhq": 1800
+    },
+    "einheiten": {
+     "abfluss": "m³/s",
+     "wasserstand": "cm",
+     "wassertemperatur": "°C"
+    },
+    "werte": {
+     "abfluss": [
+      {
+       "date": "2026-12-02T11:15:00+01:00",
+       "value": 19.2
+      },
+      {
+       "date": "2026-12-02T11:45:00+01:00",
+       "value": 20.35
+      },
+      {
+       "date": "2026-12-02T12:15:00+01:00",
+       "value": 20.35
+      },
+      {
+       "date": "2026-12-02T12:30:00+01:00",
+       "value": 19.77
+      },
+      {
+       "date": "2026-12-02T12:45:00+01:00",
+       "value": 19.77
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 20.95
+      }
+     ],
+     "wassertemperatur": [
+      {
+       "date": "2026-12-02T11:30:00+01:00",
+       "value": 2.8
+      },
+      {
+       "date": "2026-12-02T11:45:00+01:00",
+       "value": 2.7
+      },
+      {
+       "date": "2026-12-02T12:00:00+01:00",
+       "value": 2.6
+      },
+      {
+       "date": "2026-12-02T12:00:05+01:00",
+       "value": 2.5
+      },
+      {
+       "date": "2026-12-02T12:15:00+01:00",
+       "value": 2.51
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 2.51
+      }
+     ],
+     "wasserstand": [
+      {
+       "date": "2026-12-02T11:15:00+01:00",
+       "value": 58
+      },
+      {
+       "date": "2026-12-02T11:45:00+01:00",
+       "value": 60
+      },
+      {
+       "date": "2026-12-02T12:15:00+01:00",
+       "value": 60
+      },
+      {
+       "date": "2026-12-02T12:30:00+01:00",
+       "value": 59
+      },
+      {
+       "date": "2026-12-02T12:45:00+01:00",
+       "value": 59
+      },
+      {
+       "date": "2026-12-02T13:15:00+01:00",
+       "value": 61
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

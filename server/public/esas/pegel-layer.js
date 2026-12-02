@@ -1,11 +1,11 @@
 /*
- * ESAS – Pegel (aktuelle Pegelstände, BMLUK/eHYD) in der Lagekarte.
+ * ESAS – Pegel (aktuelle Pegelstände; Quelle umschaltbar, Standard Land Kärnten) in der Lagekarte.
  *
  * Eigenständige Datei (bei Updates austauschbar). Wird von assetProxy.mjs eingebunden und hängt sich an
  * die Einhängepunkte der Lagekarte-Integration:
  *   - window.__esasMap / Ereignis "esas:map"    -> Hauptkarte
  *   - [data-esas-ext] / Ereignis "esas:panel"   -> Schalter „Pegel“ im ESAS-Bedienfeld
- * Farbe nach Wasserführung (HQ-Klasse), Pfeil nach Trend; Popup mit Verlauf (eigene Abrufe).
+ * Farbe nach Wasserführung (HQ-Klasse), Pfeil nach Trend; Popup mit Verlauf (Quelle + eigene Abrufe).
  * Daten: /api/pegel/gauges. Gemessene Werte, KEINE Prognose.
  */
 (function () {
@@ -53,20 +53,23 @@
   }
 
   function popup(p, d) {
-    var t = p.trend, pr = p.precip, c = p.cls || {};
-    return '<div style="min-width:210px;max-width:280px"><b>Pegel ' + esc(p.name) + "</b>" + (p.water ? " – " + esc(p.water) : "") +
+    var t = p.trend, pr = p.precip, c = p.cls || {}, see = p.kind === "See";
+    var mean = p.mean ? " <small>(" + esc(p.mean.label) + " " + esc(p.mean.value) + ")</small>" : "";
+    return '<div style="min-width:210px;max-width:280px"><b>' + (see ? "Seepegel " : "Pegel ") + esc(p.name) + "</b>" + (p.water ? " – " + esc(p.water) : "") +
       '<table style="font-size:12px;margin-top:4px">' +
-      "<tr><td>Wasserstand</td><td><b>" + val(p.level, "cm") + "</b> " + esc(arrow(t)) + "</td></tr>" +
+      "<tr><td>Wasserstand</td><td><b>" + val(p.level, "cm") + "</b> " + esc(arrow(t)) + (see ? mean : "") + "</td></tr>" +
       (t ? "<tr><td>Trend</td><td>" + esc(t.direction) + " (" + (t.deltaCm > 0 ? "+" : "") + esc(t.deltaCm) + " cm in " + esc(t.minutes) + " min)</td></tr>" : "") +
-      "<tr><td>Abfluss</td><td>" + val(p.flow, "m³/s") + "</td></tr>" +
-      "<tr><td>Wasserführung</td><td>" + (c.label ? '<span style="padding:0 4px;border-radius:3px;color:#fff;background:' + esc(c.color) + '">' + esc(c.label) + "</span>" : "–") + "</td></tr>" +
+      (see && (p.flow === null || p.flow === undefined) ? "" : "<tr><td>Abfluss</td><td>" + val(p.flow, "m³/s") + (see ? "" : mean) + "</td></tr>") +
+      "<tr><td>Wasserführung</td><td>" + (c.label ? '<span style="padding:0 4px;border-radius:3px;color:#fff;background:' + esc(c.color) + '">' + esc(c.label) + "</span>" : "–") +
+      (p.next ? "<br><small>" + esc(p.next.label) + " bei " + esc(p.next.value) + " " + esc(p.next.unit) + "</small>" : "") + "</td></tr>" +
+      (p.temp !== null && p.temp !== undefined ? "<tr><td>Wassertemperatur</td><td>" + val(p.temp, "°C") + "</td></tr>" : "") +
       "<tr><td>Messung</td><td>" + esc(hhmm(p.time)) + "</td></tr>" +
       (p.catchmentKm2 ? "<tr><td>Einzugsgebiet</td><td>" + esc(p.catchmentKm2) + " km²</td></tr>" : "") +
       (pr ? "<tr><td>Niederschlag oberhalb</td><td>24 h " + val(pr.precip24h, "mm") + "<br>nächste 3 h " + val(pr.precip3h, "mm") +
         "<br>nächste 48 h " + val(pr.precip48h, "mm") + (pr.coverage !== null && pr.coverage < 0.8 ? "<br><i>nur " + Math.round(pr.coverage * 100) + " % im Wetter-Raster</i>" : "") + "</td></tr>" : "") +
       "</table>" + spark(p.history) +
-      '<small>Gemessene Rohdaten, keine Prognose. <a href="' + esc(d.attributionUrl || "https://ehyd.gv.at") + '" target="_blank" rel="noopener">' +
-      esc(d.attribution || "Datenquelle: ehyd.gv.at") + "</a></small></div>";
+      "<small>Gemessene Rohdaten, keine Prognose. " + (d.attributionUrl ? '<a href="' + esc(d.attributionUrl) + '" target="_blank" rel="noopener">' + esc(d.attribution || "Quelle") + "</a>" : esc(d.attribution || "")) +
+      "</small></div>";
   }
 
   function draw() {

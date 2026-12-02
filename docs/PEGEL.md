@@ -1,41 +1,105 @@
-# Pegel (aktuelle Pegelstände, BMLUK / eHYD)
+# Pegel (aktuelle Pegelstände, umschaltbare Datenquelle)
 
-Gemessene Pegelstände der Hydrographie Österreichs im Gebiet, als Layer in der Lagekarte und als Daten für die KI.
-**Keine Abflussprognose** – Werte werden unverändert und mit Quelle angezeigt. Offizielle Hochwasserprognosen und
--warnungen kommen vom Hydrographischen Dienst Kärnten.
+Gemessene Pegelstände im Gebiet, als Layer in der Lagekarte und als Daten für die KI.
+**Keine Abflussprognose** – Werte werden unverändert und mit Quelle angezeigt (ungeprüfte Rohdaten). Offizielle
+Hochwasserprognosen und -warnungen kommen vom zuständigen Hydrographischen Dienst (Kärnten: hydrographie.ktn.gv.at).
 
-Lizenz: CC BY 4.0, Urheber BMLUK und die Bundesländer. Quellenangabe: „Datenquelle: ehyd.gv.at“ (mit Link auf https://ehyd.gv.at).
+## Datenquellen
 
-## Datenquelle
+Die Quelle ist **umschaltbar**: im Admin-Panel unter *Karte & Geodaten → Pegel-Quelle* (wirkt sofort, ohne Neustart)
+oder in `server/data/conf/pegel.json` mit `"source"`. Mehrere Quellen gleichzeitig sind möglich.
 
-WFS „Downloaddienst aktuelle Pegelstände, Niederschläge und Grundwasser Österreich“, Layer `inspire:pegelaktuell`
-(Adresse und Schlüssel aus den INSPIRE-Metadaten „Aktuelle Pegelstände Österreich“). Die Daten werden laut BMLUK
-halbstündlich aktualisiert; ESAS fragt standardmäßig alle 15 min ab. Ausgehend HTTPS zu `gis.lfrz.gv.at` nötig.
+| Name | Inhalt | Adresse | Lizenz / Quellenangabe |
+|---|---|---|---|
+| `ktn-abfluss` (Standard) | Land Kärnten, 85 Fluss-Pegel: Wasserstand, Abfluss, Wassertemperatur, Kennwerte MQ/HQ1–HQ100, Verlauf 24 h | `https://info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_abfluss.json` | CC BY 4.0, „CC-BY-4.0: Land Kärnten - data.gv.at“ |
+| `ktn-see` (Standard) | Land Kärnten, See-Pegel: Wasserstand, Wassertemperatur, Kennwerte MW/HW1–HW100, Verlauf 24 h | `…/hdkaernten_see.json` | wie oben |
+| `ehyd-wfs` | BMLUK/eHYD WFS „Aktuelle Pegelstände Österreich“ (`inspire:pegelaktuell`) | `https://gis.lfrz.gv.at/wmsgw/?key=…` | CC BY 4.0, „Datenquelle: ehyd.gv.at“ |
+
+Hinweis: Der eHYD-WFS meldete im Dezember 2026 auf jede Anfrage nur „General error“ (auch `GetCapabilities`); deshalb
+ist Kärnten Standard. Der WFS bleibt als Quelle verfügbar und kann jederzeit wieder gewählt werden.
+
+Die Kärntner Daten werden laut Land laufend aktualisiert (15-min-Werte); ESAS fragt standardmäßig alle 15 min ab
+(`refreshMinutes`). Ausgehend HTTPS zu `info.ktn.gv.at` nötig (bzw. `gis.lfrz.gv.at` für den WFS).
+
+### Quellen-Arten (Adapter)
+
+Jede Quelle hat einen `type`; der Programmcode dazu steht in `server/services/pegel/sources/`:
+
+| Typ | Datei | Wofür |
+|---|---|---|
+| `geojson` | `sources/geojson.js` | **beliebiges GeoJSON oder JSON** eines Landesdienstes; alle Felder werden per Pfad zugeordnet (auch `kennwerte.hq30`). Kärnten ist nur eine Konfiguration dieses Typs. |
+| `wfs` | `sources/wfs.js` | OGC-WFS (GeoJSON oder GML), Attributnamen automatisch erkannt, Ausweichvarianten |
+
+Ein neues Format (z. B. CSV oder XML eines Landes) braucht nur eine neue Datei in `sources/` und einen Eintrag in
+`sources/index.js`; Karte, Trend, Einzugsgebiet und KI bleiben unverändert.
+
+### Andere Bundesländer: eigene Quelle ergänzen
+
+In `server/data/conf/pegel.json` eine Quelle unter neuem Namen anlegen und aktivieren, z. B.:
+
+```json
+{
+  "source": "stmk",
+  "sources": {
+    "stmk": {
+      "type": "geojson",
+      "label": "Land Steiermark – Pegel",
+      "url": "https://…/pegel.geojson",
+      "attribution": "CC-BY-4.0: Land Steiermark",
+      "attributionUrl": "https://…",
+      "kind": "Fluss",
+      "sourceCrs": "auto",
+      "fields": { "id": "hzbnr", "name": "messstelle", "water": "gewaesser", "time": "zeit", "level": "w_cm", "flow": "q" },
+      "levelFactor": 1,
+      "thresholds": { "basis": "flow", "prefix": "HQ", "values": { "1": "hq1", "5": "hq5", "30": "hq30", "100": "hq100" } }
+    }
+  }
+}
+```
+
+Danach erscheint die Quelle im Admin-Panel. Die Rohdaten zur Kontrolle der Feldnamen liefert
+`/api/pegel/raw?source=stmk` (Admin).
+
+| Schlüssel (Quelle) | Bedeutung |
+|---|---|
+| `type`, `label`, `url` | Art, Anzeigename, Adresse |
+| `attribution`, `attributionUrl`, `hint` | Quellenangabe (Karte, KI) und Zusatzhinweis für die KI (z. B. wer Prognosen herausgibt) |
+| `kind` | `Fluss` oder `See` (Text in Karte und KI) |
+| `sourceCrs` | `auto` (Grad bzw. Meter EPSG:31287 erkennen) oder fest, z. B. `EPSG:31258` (GK M31) |
+| `filter` | nur Features mit diesen Werten, z. B. `{ "typ": "Abflussstation" }` |
+| `fields.*` | Pfade für `id`, `name`, `water`, `basin`, `time`, `level`, `flow`, `flowTime`, `temp`, `class`, `note`; bei JSON-Listen ohne Geometrie zusätzlich `lon`, `lat` |
+| `levelFactor` | Faktor auf den Wasserstand nach cm (Quelle in m: `100`) |
+| `thresholds` | Hochwasser-Kennwerte der Station: `basis` `flow` (Abfluss, HQ) oder `level` (Wasserstand, HW), `values` = Jährlichkeit → Pfad |
+| `mean` | Mittelwert zum Vergleich, z. B. `{ "path": "kennwerte.mq", "label": "MQ" }` |
+| `series` | mitgelieferter Verlauf: Pfade der Listen (`level`, `flow`) und der Felder darin (`time`, `value`) |
+| nur `wfs`: `params`, `autoFallback`, `fields.candidates` | WFS-Parameter, Ausweichvarianten, Kandidaten zur Feldnamenerkennung |
+
+Ältere `pegel.json` mit `wfs`/`fields` auf oberster Ebene werden automatisch der Quelle `ehyd-wfs` zugeordnet.
 
 ## Was ESAS daraus macht
 
 | Teil | Beschreibung |
 |---|---|
 | Gebiet | Pegel im Wetter-Gebiet (`area.bbox` aus `weather.json`) + `area.marginKm` (15 km), oder eigenes `area.bbox` |
-| Trend | aus den eigenen Abrufen (Verlauf `trend.historyHours`, Vergleich über `trend.windowMinutes`; unter `trend.steadyCm` = gleichbleibend) |
-| Wasserführung | aus dem Klassen-Attribut: Regeln (`classes.rules`), sonst erste HQ-Zahl im Text als Untergrenze (HQ1 → 1 … HQ100 → 4) |
+| Wasserführung | mit Kennwerten der Station **aus dem Messwert gerechnet** (Abfluss gegen HQ1/5/10/30/100, bei Seen Wasserstand gegen HW1–HW100), z. B. „HQ5–HQ10“, dazu der nächste Kennwert („HQ1 bei 6,2 m³/s“); ohne Kennwerte aus einem Text-Attribut (`classes.rules`, sonst erste HQ-Zahl). Stufe 0–4 → Farbe `classes.colors` |
+| Trend | aus dem Verlauf: von der Quelle mitgeliefert (Kärnten: sofort nach dem Start) plus eigene Abrufe, bis `trend.historyHours`. Vergleich mit dem Wert vor `trend.windowMinutes`; der Verlauf wird als Treppe gelesen, weil Kärnten nur Änderungen speichert (Anfang/Ende gleichbleibender Strecken) |
 | Einzugsgebiet | Teilgebiet am Pegel und Fläche oberhalb (PostGIS `einfo.hydro_basin_at`, `hydro_catchment_stats`) |
 | Niederschlag oberhalb | Mittel der Wetter-Rasterpunkte im Einzugsgebiet oberhalb (24 h gemessen, 3 h Nowcast, 48 h Prognose; Abdeckung angegeben) |
+| Ausfall | fällt eine Quelle aus, bleibt ihr letzter Stand sichtbar; der Status nennt die Quelle und den Fehler |
 
 Ohne PostGIS/Hydro-Tabellen fehlen nur Einzugsgebiet und Niederschlag oberhalb.
 
 ## Anzeige und KI
 
 - **Lagekarte:** Schalter „Pegel (aktuell)“ im ESAS-Bedienfeld (`server/public/esas/pegel-layer.js`). Marker mit Wasserstand
-  und Trendpfeil, Farbe nach Wasserführung; Popup mit Abfluss, Messzeit, Einzugsgebiet, Niederschlag oberhalb und Verlauf.
-  Ältere Messungen (> 3 h) werden blass dargestellt.
+  und Trendpfeil, Farbe nach Wasserführung; Popup mit Abfluss und Mittelwert, Wasserführung und nächstem Kennwert,
+  Wassertemperatur, Messzeit, Einzugsgebiet, Niederschlag oberhalb und Verlauf. Ältere Messungen (> 3 h) werden blass dargestellt.
 - **KI** (`chatbot/server/pegel/pegel_context.js`, liest nur `server/data/pegel/pegel_ai.json`):
-  - Chat: bei Pegel-/Hochwasserfragen (Pegel, Wasserstand, Hochwasser, Abfluss, HQ, Überflutung, Fluss, Bach, Gewässer …);
-    gefragte Pegel/Gewässer werden hervorgehoben.
+  - Chat: bei Pegel-/Hochwasserfragen; gefragte Pegel/Gewässer/Seen werden mit Kennwerten hervorgehoben.
   - Lageanalyse: Hinweise (erhöhte Wasserführung, Anstieg ≥ 10 cm im Fenster).
   - Simulation: nur mit `ai.includeInSimulation: true`.
 
-## Konfiguration
+## Konfiguration (allgemein)
 
 Standard: `server/services/pegel/pegel.defaults.json` (nicht ändern). Eigene Werte: `server/data/conf/pegel.json`
 (oder `PEGEL_CONFIG_FILE`), nur abweichende Schlüssel; Änderungen gelten ohne Neustart.
@@ -43,34 +107,30 @@ Standard: `server/services/pegel/pegel.defaults.json` (nicht ändern). Eigene We
 | Schlüssel | Bedeutung |
 |---|---|
 | `enabled` | alles an/aus |
-| `wfs.url`, `wfs.params` | Adresse und Parameter des WFS (`key`, `TYPENAMES`, `OUTPUTFORMAT`, `SRSNAME` …; leerer Wert = weglassen) |
-| `wfs.sourceCrs` | `auto` (Grad oder Meter EPSG:31287 erkennen) oder fest, z. B. `EPSG:31287` |
-| `wfs.refreshMinutes` | Abruf (Standard 15) |
-| `fields.<id\|name\|water\|time\|level\|flow\|class>` | Attributnamen im WFS; leer = automatisch aus `fields.candidates` |
-| `classes.rules`, `classes.colors` | Einstufung und Farben je Stufe 0–4 |
+| `source` | aktive Quelle(n): Name oder Liste, z. B. `"ktn-abfluss"` oder `["ktn-abfluss", "ktn-see"]` |
+| `sources.<name>` | verfügbare Quellen (siehe oben) |
+| `refreshMinutes` | Abruf (Standard 15) |
+| `disclaimer` | Hinweistext für die KI (Rohdaten, keine Prognose) |
+| `classes.rules`, `classes.colors` | Einstufung aus Text und Farben je Stufe 0–4 |
 | `area.*`, `trend.*`, `catchment.enabled`, `ai.*` | siehe oben |
 
 ## Prüfen nach dem Deploy
 
 ```bash
-# Status (Stand, Fehler, erkannte Attribute, Anzahl im Gebiet / gesamt) – angemeldet:
+# Status (aktive Quellen, Stand und Fehler je Quelle, Anzahl im Gebiet) – angemeldet:
 https://<server>/api/pegel/status
-# Rohdaten (erste 2 Features) zur Kontrolle der Attributnamen – Admin:
-https://<server>/api/pegel/raw
+# Rohdaten einer Quelle zur Kontrolle der Feldzuordnung – Admin:
+https://<server>/api/pegel/raw?source=ktn-abfluss
 # Sofort neu laden (Admin):
 curl -X POST -b 'User_sid=…' https://<server>/api/pegel/refresh
+# Erreichbarkeit vom Server aus:
+curl -sI https://info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_abfluss_lite.json | head -1
 journalctl -u kanban-server | grep '\[pegel\]'
 ```
 
-**Abfragevarianten:** Liefert der Dienst mit den konfigurierten Parametern kein Ergebnis (z. B. `ServiceExceptionReport`
-„Unsupported outputFormat“), probiert ESAS automatisch übliche Alternativen (`wfs.autoFallback`, Standard an): andere
-JSON-Formatnamen, WFS 1.1.0, Layername ohne Präfix und zuletzt **GML** (Standardformat jedes WFS, wird selbst gelesen).
-Die funktionierende Variante steht im Status unter `wfsVariant` und wird beim nächsten Abruf zuerst verwendet. Scheitern alle,
-nennt der Status den Fehlertext des Dienstes (nicht mehr den XML-Anfang).
+**WFS-Abfragevarianten** (nur Typ `wfs`): Liefert der Dienst mit den konfigurierten Parametern kein Ergebnis, probiert ESAS
+übliche Alternativen (`autoFallback`): andere JSON-Formatnamen, WFS 1.1.0, Layername ohne Präfix und zuletzt GML. Die
+funktionierende Variante steht im Status je Quelle unter `variant`.
 
-**Wichtig:** Die Attributnamen des WFS sind in den Metadaten nicht beschrieben. Werden `id` oder `level` nicht erkannt,
-steht im Status „Attribut(e) … nicht erkannt (vorhanden: …)“. Dann die Namen aus `/api/pegel/raw` in `pegel.json` unter
-`fields` eintragen, z. B. `{ "fields": { "level": "WERT", "time": "ZEIT" } }`. Liefert der WFS kein JSON, steht das
-ebenfalls im Status (dann `wfs.params.OUTPUTFORMAT` anpassen, z. B. `json` oder `geojson`).
-
-Schnittstellen (angemeldet): `/api/pegel/status`, `/gauges` (GeoJSON), `/summary`; Admin: `/raw`, `POST /refresh`.
+Schnittstellen (angemeldet): `/api/pegel/status`, `/gauges` (GeoJSON), `/summary`; Admin: `/raw[?source=]`,
+`POST /refresh`, `GET/PUT /admin/source` (Body `{ "source": "name" | ["name", …] }` oder `{ "reset": true }`).
