@@ -68,7 +68,7 @@ export async function fetchOnlineRoles() {
       method: "GET",
       headers: {
         "Accept": "application/json",
-        "X-Requested-By": "chatbot-worker"
+        "X-EINFO-Service-Token": process.env.EINFO_INTERNAL_SERVICE_TOKEN || ""
       },
       signal: controller.signal
     });

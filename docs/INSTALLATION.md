@@ -582,7 +582,7 @@ Die Dateikopie wird auf Größe, Änderungszeit und gültiges JSON geprüft; bei
 echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' | sudo tee /etc/cron.d/esas-backup
 ```
 
-PostgreSQL soll ausschließlich manuell vollständig über das Adminpanel gesichert und zurückgesichert werden. Diese separate Funktion ist noch nicht implementiert; bis zur Abnahme der Funktion darf keine automatische DB-Sicherung als Ersatz eingerichtet werden.
+PostgreSQL ausschließlich manuell über Adminpanel → Sicherung → Gesamte DB herunterladen sichern. Der Dump umfasst alle Schemas der konfigurierten DB; PostgreSQL-Clientwerkzeuge und Leserechte auf alle DB-Objekte sind erforderlich. Vollständige Rücksicherung ist noch nicht freigegeben; keine automatische DB-Sicherung als Ersatz einrichten. DB-Dumps getrennt von Datei-Backups aufbewahren. Externe oder getrennt gestartete Chatbot-Dienste benötigen dasselbe geheim gehaltene `EINFO_INTERNAL_SERVICE_TOKEN` wie der Hauptserver; automatisch gestartete Kindprozesse erben es.
 
 Dateiwiederherstellung: Dienste anhalten, nur vertrauenswürdige Dateisicherung entpacken und Dienste wieder starten. Bei älteren Sicherungen mit Archivinhalt oder DB-Konfiguration die Inhalte vorab prüfen und das Einsatzarchiv nicht überschreiben.
 
@@ -827,7 +827,7 @@ Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest de
 
 ### Rücksicherung einer PC-Datei
 
-Im Adminbereich **Sicherung → Rücksicherung von diesem PC** eine zuvor heruntergeladene ESAS-Datei (`.tar.gz`, Manifestformat 1) auswählen und bestätigen. Der Upload wird gestreamt, nicht als JSON/Base64 im Arbeitsspeicher gehalten. Vor der Rücksicherung wird wie bei serverseitigen Sicherungen eine Sicherheitssicherung erstellt; temporäre Upload-Dateien werden entfernt.
+Im Adminbereich **Sicherung → Rücksicherung von diesem PC** eine zuvor heruntergeladene ESAS-Datei (`.tar.gz`, Manifestformat 1 oder 2) auswählen und bestätigen. Der Upload wird gestreamt, nicht als JSON/Base64 im Arbeitsspeicher gehalten. Vor der Rücksicherung wird wie bei serverseitigen Sicherungen eine Sicherheitssicherung erstellt; temporäre Upload-Dateien werden entfernt.
 
 Die Servergrenze ist standardmäßig 2 GiB und über `BACKUP_UPLOAD_MAX_BYTES` (Bytes) einstellbar. Bei nginx kann die bestehende allgemeine Upload-Grenze (210 MB) früher greifen. Für größere Sicherungen eine eigene exakte Location im HTTPS-Serverblock ergänzen (Upstream-Port der Installation übernehmen):
 

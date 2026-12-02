@@ -92,6 +92,8 @@ import { createAssetProxyRouter } from "./assetProxy.mjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
+process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
 const app  = express();
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));

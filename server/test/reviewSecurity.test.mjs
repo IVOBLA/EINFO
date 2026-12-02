@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { User_initStore, User_setupMaster, User_lockMaster } from "../User_store.mjs";
+import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose } from "../User_store.mjs";
 import { hasBoardEditPermission } from "../utils/boardPermissions.mjs";
 
 test("Master-Setup ist einmalig, auch bei parallelen Anfragen", async () => {
@@ -38,4 +38,17 @@ test("Board-Rechte: V2, alte Capabilities, mehrere Rollen und defekte Konfigurat
     await fs.writeFile(file, "{");
     await assert.rejects(hasBoardEditPermission({ role: "S2" }, file));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Master-Setup veröffentlicht erst mit vorbereitetem Administrator", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-master-admin-"));
+  await fs.mkdir(path.join(dir, "user"));
+  try {
+    User_initStore(dir);
+    await assert.rejects(User_setupMaster("master", { username: "", password: "pass" }), /MISSING/);
+    assert.equal(await User_hasMaster(), false);
+    await User_setupMaster("master", { username: "admin", password: "test-password" });
+    User_lockMaster();
+    assert.equal((await User_authenticateLoose("admin", "test-password")).role, "Admin");
+  } finally { User_lockMaster(); await fs.rm(dir, { recursive: true, force: true }); }
 });
