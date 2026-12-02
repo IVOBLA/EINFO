@@ -1,0 +1,140 @@
+{
+  "_info": "Standardwerte Pegel (aktuelle Pegelstände, BMLUK / Hydrographie Österreich, WFS). NICHT hier ändern: eigene Werte in server/data/conf/pegel.json eintragen (nur abweichende Schlüssel). Siehe docs/PEGEL.md.",
+  "enabled": true,
+  "attribution": "Datenquelle: ehyd.gv.at (BMLUK, Hydrographische Dienste der Länder, CC BY 4.0)",
+  "attributionUrl": "https://ehyd.gv.at",
+  "http": {
+    "timeoutMs": 30000,
+    "userAgent": "ESAS-EINFO/1.0 (Bezirksfeuerwehrkommando Feldkirchen)"
+  },
+  "wfs": {
+    "_info": "WFS-Dienst „Aktuelle Pegelstände Österreich“. Der Schlüssel (key) ist Teil der öffentlichen Adresse aus den INSPIRE-Metadaten.",
+    "url": "https://gis.lfrz.gv.at/wmsgw/",
+    "params": {
+      "key": "a64a0c9c9a692ed7041482cb6f03a40a",
+      "SERVICE": "WFS",
+      "VERSION": "2.0.0",
+      "REQUEST": "GetFeature",
+      "TYPENAMES": "inspire:pegelaktuell",
+      "OUTPUTFORMAT": "application/json",
+      "SRSNAME": "EPSG:4326"
+    },
+    "sourceCrs": "auto",
+    "_sourceCrsInfo": "\"auto\" = an den Koordinaten erkennen (Grad oder Meter EPSG:31287); sonst z. B. \"EPSG:31287\" oder \"EPSG:4326\".",
+    "refreshMinutes": 15
+  },
+  "fields": {
+    "_info": "Attributnamen im WFS. Leer = automatisch erkennen (erste passende aus den Kandidaten). Rohdaten zur Kontrolle: GET /api/pegel/raw (Admin).",
+    "id": "",
+    "name": "",
+    "water": "",
+    "time": "",
+    "level": "",
+    "flow": "",
+    "class": "",
+    "candidates": {
+      "id": [
+        "hzbnr",
+        "hzb_nr",
+        "hzbnummer",
+        "messstellennummer",
+        "messstelle_nr",
+        "dbmsnr",
+        "id"
+      ],
+      "name": [
+        "messstelle",
+        "messstellenname",
+        "name",
+        "bezeichnung",
+        "pegel",
+        "stationsname"
+      ],
+      "water": [
+        "gewaesser",
+        "gewässer",
+        "gewaessername",
+        "fluss",
+        "river"
+      ],
+      "time": [
+        "zeitpunkt",
+        "messzeitpunkt",
+        "datum_zeit",
+        "datumzeit",
+        "zeit",
+        "datum",
+        "timestamp",
+        "messzeit"
+      ],
+      "level": [
+        "wasserstand",
+        "w",
+        "wasserstand_cm",
+        "messwert",
+        "wert"
+      ],
+      "flow": [
+        "abfluss",
+        "q",
+        "durchfluss",
+        "abfluss_m3s"
+      ],
+      "class": [
+        "hqklasse",
+        "hq_klasse",
+        "klasse",
+        "warnstufe",
+        "stufe",
+        "kategorie",
+        "hq",
+        "wasserfuehrung",
+        "wasserführung"
+      ]
+    }
+  },
+  "classes": {
+    "_info": "Einstufung der Wasserführung aus dem Klassen-Attribut (level 0 = normal … 4 = über HQ100). Zuerst die Regeln (match = Textteil, Groß/Klein egal), sonst die erste HQ-Zahl im Text als Untergrenze (HQ1 → 1, HQ5 → 2, HQ30 → 3, HQ100 → 4; „<“/„unter“ davor = eine Stufe darunter). Farben je Stufe in colors.",
+    "rules": [
+      {
+        "match": "sehr hoch",
+        "label": "sehr hoch",
+        "level": 2
+      },
+      {
+        "match": "hoch",
+        "label": "hoch",
+        "level": 1
+      }
+    ],
+    "colors": [
+      "#1e88e5",
+      "#fbc02d",
+      "#f57c00",
+      "#d32f2f",
+      "#7b1fa2"
+    ],
+    "defaultColor": "#1e88e5"
+  },
+  "area": {
+    "_info": "Pegel im Gebiet des Wetters (area.bbox aus weather.json) plus Rand in km. bbox hier setzen, um ein eigenes Rechteck [W,S,O,N] zu verwenden.",
+    "useWeatherArea": true,
+    "marginKm": 15,
+    "bbox": null
+  },
+  "trend": {
+    "_info": "Trend aus den eigenen Abrufen (Verlauf wird im Cache gehalten). steadyCm = Änderung, ab der steigend/fallend gilt.",
+    "historyHours": 24,
+    "windowMinutes": 60,
+    "steadyCm": 2
+  },
+  "catchment": {
+    "_info": "Einzugsgebiet oberhalb des Pegels (PostGIS einfo.hydro_*) und Gebietsniederschlag daraus (Wetter-Raster).",
+    "enabled": true
+  },
+  "ai": {
+    "enabled": true,
+    "includeInSituation": true,
+    "includeInSimulation": false
+  }
+}

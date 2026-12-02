@@ -22,6 +22,7 @@ import { storeLlmExchange } from "./audit_trail.js";
 import { getFilteredDisasterContextSummary } from "./disaster_context.js";
 import { getLearnedResponsesContext } from "./llm_feedback.js";
 import { getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
+import { getPegelBrief } from "./pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 
 // ============================================================
 // Retry-Konfiguration
@@ -179,7 +180,9 @@ export async function callLLMForOps({
     // Wetter (GeoSphere) in der Simulation nur, wenn in weather.json ai.includeInSimulation = true
     // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
     const weatherSim = await getWeatherBrief({ purpose: "simulation" }).catch(() => "");
-    const disasterContext = weatherSim ? `${disasterContextBase || ""}\n\n${weatherSim}` : disasterContextBase;
+    // Pegel in der Simulation nur, wenn in pegel.json ai.includeInSimulation = true
+    const pegelSim = await getPegelBrief({ purpose: "simulation" }).catch(() => "");
+    const disasterContext = [disasterContextBase || "", weatherSim, pegelSim].filter(Boolean).join("\n\n") || disasterContextBase;
     const r5Active = appliedRules?.R5_STABS_FOKUS?.active === true;
     const effectiveCompressedBoard = r5Active ? null : compressedBoard;
     const compressedBoardForContext = typeof effectiveCompressedBoard === "string" ? effectiveCompressedBoard : "";
