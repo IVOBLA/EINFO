@@ -197,6 +197,13 @@ async function ensureCsv(file, headers, delim) {
  */
 export async function appendCsvRow(file, headers, payload, req, opts = {}) {
   return fileMutex.withLock(`csv:${path.resolve(file)}`, async () => {
+  const delim = opts.delim ?? ";";
+  await ensureCsv(file, headers, delim);
+  await fs.appendFile(file, formatAuditRow(headers, payload, req, opts), "utf8");
+  });
+}
+
+export function formatAuditRow(headers, payload, req, opts = {}) {
   const {
     delim = ";",
     autoTimestampField = (headers.includes("timestamp") ? "timestamp" :
@@ -204,8 +211,6 @@ export async function appendCsvRow(file, headers, payload, req, opts = {}) {
     autoUserField      = (headers.includes("user") ? "user" :
                           headers.includes("Benutzer") ? "Benutzer" : null),
   } = opts;
-
-  await ensureCsv(file, headers, delim);
 
   const row = { ...payload };
   // Zeit automatisch
@@ -223,6 +228,5 @@ export async function appendCsvRow(file, headers, payload, req, opts = {}) {
     if (autoUserField === "Benutzer") row.Benutzer = u; else row.user = u;
   }
 
-  await fs.appendFile(file, toCsvLine(headers, row, delim), "utf8");
-  });
+  return toCsvLine(headers, row, delim);
 }

@@ -59,7 +59,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -199,7 +199,7 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, snapshotBoard = fn => fn(), logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
@@ -467,7 +467,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     try {
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
-      const { fileCount, totalBytes, entries } = await stageCopy(stage);
+      const { fileCount, totalBytes, entries } = await snapshotBoard(() => stageCopy(stage));
       await fs.writeFile(path.join(stage, MANIFEST), JSON.stringify({
         format: 2, createdAt: new Date().toISOString(), kind, fileCount, totalBytes, entries,
         host: os.hostname(),
