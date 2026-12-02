@@ -10,7 +10,7 @@ import {
 import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
 import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
 import { filterProtocols } from "../utils/protokollFilter.js";
-import { loadProtocolSnapshot } from "../utils/protocolSnapshot.js";
+import { useProtocolLive } from "../utils/useProtocolLive.js";
 
 const TOKEN_SEPARATOR = "||";
 const DONE_TOKEN_PREFIX = "done:";
@@ -529,12 +529,7 @@ const OVERVIEW_SORT_LS_KEY = "prot.overview.sort";
 
 export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
   const canInteract = protocolCanEdit && !protocolS3Blocked;
-  const [data, setData] = useState([]);
-  const [fetchError, setFetchError] = useState(false);
-  // Erst nach dem ersten ERFOLGREICHEN Abruf darf die Tabelle (ggf. „— keine Einträge —") erscheinen.
-  // Scheitert der Erstabruf (langsames Netz, große Antwort), bleibt sonst data=[] und es wirkt, als gäbe es keine Protokolle.
-  const [loadedOnce, setLoadedOnce] = useState(false);
-  const [loading, setLoading] = useState(true);
+
 
   // Filter: "open" = nur nicht erledigte (DuMeBest!=true), "all" = alle
   const [showFilter, setShowFilter] = useState(() => {
@@ -553,11 +548,11 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
     try { localStorage.setItem(OVERVIEW_SORT_LS_KEY, JSON.stringify(sort)); } catch {}
   }, [sort]);
   const toggleSort = useCallback((key) => setSort((cur) => nextSort(cur, key)), []);
-  const [reloadTrigger, setReloadTrigger] = useState(0);
-  const triggerReload = useCallback(() => setReloadTrigger((n) => n + 1), []);
-  const { user } = useUserAuth() || {};
+  const { user, authEpoch } = useUserAuth() || {};
   const userNameVariants = useMemo(() => collectUserNameVariants(user), [user]);
   const seenStorageKey = useMemo(() => resolveSeenStorageKey(user), [user]);
+  const liveScope = seenStorageKey ? `${seenStorageKey}:${authEpoch}` : null;
+  const { items:data, loaded:loadedOnce, loading, error:fetchError, refresh:triggerReload } = useProtocolLive(liveScope, "overview");
   const [seenEntries, setSeenEntries] = useState({});
 
   useEffect(() => {
@@ -598,60 +593,6 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
     },
     [markEntrySeen]
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    let controller = null;
-    let intervalId = null;
-    let initialLoad = true;
-    let isFetching = false;
-
-    const fetchData = async () => {
-      if (cancelled || isFetching) return;
-      isFetching = true;
-      if (initialLoad) setLoading(true);
-
-      controller?.abort();
-      const currentController = new AbortController();
-      controller = currentController;
-
-      try {
-        const items = await loadProtocolSnapshot(seenStorageKey, currentController.signal);
-        if (cancelled || controller !== currentController) return;
-        setData(items);
-        setLoadedOnce(true);
-        setFetchError(false);
-      } catch (error) {
-        if (cancelled || error?.name === "AbortError") return;
-        // Bei einem Fehler die zuletzt geladenen Protokolle behalten (früher: setData([]) => "0 Protokolle").
-        setFetchError(true);
-        console.warn("[ProtokollOverview] Aktualisierung fehlgeschlagen", error);
-      } finally {
-        if (!cancelled && initialLoad) {
-          setLoading(false);
-        }
-        initialLoad = false;
-        isFetching = false;
-      }
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        fetchData();
-      }
-    };
-
-    fetchData();
-    intervalId = window.setInterval(() => { if (document.visibilityState === "visible") fetchData(); }, 5000);
-    document.addEventListener("visibilitychange", handleVisibility);
-
-    return () => {
-      cancelled = true;
-      controller?.abort();
-      if (intervalId) window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [reloadTrigger, seenStorageKey]);
 
   const searchNeedle = useMemo(() => normalizeNameValue(searchTerm), [searchTerm]);
   const hasSearch = searchNeedle.length > 0;
