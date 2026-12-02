@@ -4,7 +4,7 @@
 import express from "express";
 import {
   startWeather, getWeatherStatus, getWarningsGeoJSON, getWeatherGrid,
-  getWeatherAt, getWeatherSummary, refreshWeatherNow, getWeatherAlerts,
+  getWeatherAt, getWeatherSummary, refreshWeatherNow, getWeatherAlerts, getStationsGeoJSON,
 } from "../services/weather/weatherService.js";
 import { getAreaAdmin, saveAreaAdmin, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Admin-Panel
 
@@ -38,6 +38,9 @@ export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
 
   // GET /api/weather/alerts – Wetter: Warnungen für Hinweis/Ton im Stab (Board, Aufgabenboard)
   router.get("/alerts", (_req, res) => res.json({ ok: true, ...getWeatherAlerts() }));
+
+  // GET /api/weather/stations – Wetter: Messstationen (TAWES) als GeoJSON
+  router.get("/stations", (_req, res) => res.json(getStationsGeoJSON()));
 
   // GET /api/weather/summary – Zusammenfassung (auch Text für die KI)
   router.get("/summary", (_req, res) => res.json(getWeatherSummary()));
