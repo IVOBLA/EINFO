@@ -312,8 +312,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
     const unstable = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
       let s, d;
-      try { s = await fs.stat(src); } catch { return !!(await fs.stat(dst).catch(() => null)); }
-      try { d = await fs.stat(dst); } catch { return true; }
+      try { s = await fs.stat(src); } catch(e) {
+        if(e.code !== "ENOENT") throw e;
+        try { await fs.stat(dst); return true; } catch(err) { if(err.code==="ENOENT")return false; throw err; }
+      }
+      try { d = await fs.stat(dst); } catch(e) { if(e.code==="ENOENT")return true; throw e; }
       // utimes rundet Bruchteile von Millisekunden -> 2 ms Toleranz; jede echte Änderung ändert mtime/Größe
       if (s.size !== d.size || Math.abs(s.mtimeMs - d.mtimeMs) > 2) return true;
       if (isAppJson(rel)) {
@@ -322,18 +325,22 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
       return false;
     };
     for (const rel of files) { try { await copy(rel); } catch { /* wird unten geprüft */ } }
-    let pending = files;
+    // Recheck ALL files after every repair; previously stable files may have changed meanwhile.
     for (let attempt = 1; attempt <= 6; attempt++) {
       const bad = [];
-      for (const rel of pending) if (await unstable(rel)) bad.push(rel);
+      const current = new Set(await walkFiles(DATA));
+      const staged = await walkFiles(stage,{exclude:false});
+      for (const rel of new Set([...current,...staged])) if (await unstable(rel)) bad.push(rel);
       if (!bad.length) break;
       if (attempt === 6) throw new Error(`Dateien ändern sich laufend, Sicherung nicht konsistent: ${bad.slice(0, 5).join(", ")}`);
       await sleep(500);
       for (const rel of bad) {
-        if (await fs.stat(path.join(DATA, rel)).catch(() => null)) { try { await copy(rel); } catch { /* nächster Durchgang */ } }
-        else await fs.rm(path.join(stage, rel), { force: true });
+        try { await copy(rel); }
+        catch(e) {
+          if(e.code !== "ENOENT") throw e;
+          await fs.rm(path.join(stage, rel), { force: true });
+        }
       }
-      pending = bad;
     }
     const entries = await describeFiles(stage, await walkFiles(stage, { exclude: false }));
     if (!entries.length) throw new Error("Keine Dateien für Sicherung vorhanden");
