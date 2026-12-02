@@ -58,13 +58,32 @@ function browserSupportsLocal(Ctor) {
   try { return !!Ctor && "processLocally" in new Ctor(); } catch { return false; }
 }
 
+// Kandidaten für die lokale Erkennung: konfigurierte Sprache zuerst, dann Varianten derselben Sprache.
+// Manche Browser haben z. B. nur "de-DE" oder nur "de" als lokales Paket, nicht aber "de-AT".
+function langCandidates(lang) {
+  const first = lang || "de-DE";
+  const base = first.split("-")[0].toLowerCase();
+  const list = [first];
+  if (base === "de") list.push("de-DE", "de-AT", "de-CH");
+  list.push(base);
+  return [...new Set(list)];
+}
+
 const ERRORS = {
   "not-allowed": "Mikrofon-Zugriff verweigert (Browser-Berechtigung prüfen).",
   "service-not-allowed": "Spracherkennung im Browser nicht erlaubt.",
-  "language-not-supported": "Sprache wird vom lokalen Browser-Modell nicht unterstützt.",
+  "language-not-supported":
+    "Dieser Browser hat kein lokales Sprachmodell für die eingestellte Sprache ({lang}) (z. B. Chrome auf Android). " +
+    "Spracheingabe hier nur mit Whisper möglich – bitte den Admin, Whisper für diese Rolle freizugeben.",
   "audio-capture": "Kein Mikrofon gefunden.",
   network: "Spracherkennung im Browser nicht erreichbar.",
 };
+
+// Fehlertext; {lang} = eingestellte Sprache (nicht fest „Deutsch“ – der Admin kann z. B. en-US einstellen)
+function errorText(code, lang) {
+  const t = ERRORS[code];
+  return t ? t.replace("{lang}", lang || "de-DE") : "";
+}
 
 async function postWav(pcm) {
   const res = await fetch("/api/speech/transcribe", {
@@ -201,14 +220,28 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     // Ist die Cloud-Erkennung ausdrücklich erlaubt, entscheidet der Browser selbst (kein Zwang, kein Paket-Check).
     const forceLocal = cfg.browserRequireLocal !== false;
     if (forceLocal && "processLocally" in rec) rec.processLocally = true;
-    // Sprachpaket für lokale Erkennung ggf. einmalig nachladen (Chrome/Edge)
+    // Lokales Sprachpaket suchen und ggf. einmalig nachladen (Chrome/Edge).
+    // Alle deutschen Varianten probieren, bevor aufgegeben wird; die erste nutzbare wird verwendet.
     if (forceLocal && "processLocally" in rec && typeof Ctor.available === "function") {
-      try {
-        const opts = { langs: [rec.lang], processLocally: true };
-        const st = await Ctor.available(opts);
-        if (st === "unavailable") throw Object.assign(new Error("lang"), { speech: "language-not-supported" });
-        if (st === "downloadable" && typeof Ctor.install === "function") await Ctor.install(opts);
-      } catch (e) { if (e?.speech) throw e; /* API weicht ab: einfach versuchen */ }
+      // 1. Nur abfragen (braucht keine Nutzeraktion): bereits vorhandenes Paket bevorzugen
+      const states = [];
+      let apiError = false;
+      for (const lang of langCandidates(rec.lang)) {
+        try { states.push([lang, await Ctor.available({ langs: [lang], processLocally: true })]); }
+        catch { apiError = true; break; } // API weicht ab: einfach mit der konfigurierten Sprache versuchen
+      }
+      let chosen = states.find(([, st]) => st === "available")?.[0] || null;
+      // 2. Höchstens EIN install(): er verbraucht die Nutzeraktion (Klick); ein zweiter würde mit
+      //    NotAllowedError scheitern. Daher nur die erste herunterladbare Variante nachladen.
+      if (!chosen && !apiError && typeof Ctor.install === "function") {
+        const dl = states.find(([, st]) => st === "downloadable" || st === "downloading");
+        if (dl) {
+          try { if ((await Ctor.install({ langs: [dl[0]], processLocally: true })) !== false) chosen = dl[0]; }
+          catch { /* Installation abgelehnt/fehlgeschlagen -> unten Meldung */ }
+        }
+      }
+      if (chosen) rec.lang = chosen;
+      else if (!apiError) throw Object.assign(new Error("lang"), { speech: "language-not-supported" });
     }
     await new Promise((resolve, reject) => {
       let started = false;
@@ -231,7 +264,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
         const code = ev.error;
         if (code === "no-speech" || code === "aborted") return;
         if (!started) return reject(Object.assign(new Error(code), { speech: code }));
-        setError(ERRORS[code] || `Spracherkennung: ${code}`);
+        setError(errorText(code, rec.lang) || `Spracherkennung: ${code}`);
       };
       rec.onend = () => {
         stopMeter();
@@ -339,7 +372,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
       code === "insecure" ? "Mikrofon nur über HTTPS (oder localhost) möglich."
         : code === "NotAllowedError" ? ERRORS["not-allowed"]
         : code === "NotFoundError" ? ERRORS["audio-capture"]
-        : ERRORS[code] || lastErr?.message || "Spracheingabe konnte nicht gestartet werden."
+        : errorText(code, fresh.lang) || lastErr?.message || "Spracheingabe konnte nicht gestartet werden."
     );
   }, [computeModes, startBrowser, startWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
 
