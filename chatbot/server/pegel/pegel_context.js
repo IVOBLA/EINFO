@@ -12,8 +12,21 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AI_FILE = process.env.PEGEL_AI_FILE
-  || path.resolve(__dirname, "..", CONFIG.dataDir, "pegel", "pegel_ai.json");
+const SERVER_ROOT = path.resolve(__dirname, "..", "..", "..", "server");
+
+/**
+ * Datenwurzel wie der Hauptserver (server/utils/pdfPaths.mjs): DATA_DIR, sonst KANBAN_DATA_DIR
+ * (relativ zu server/), sonst EINFO_DATA_DIR (Chatbot), sonst CONFIG.dataDir.
+ */
+export function resolveDataRoot(env = process.env) {
+  for (const k of ["DATA_DIR", "KANBAN_DATA_DIR"]) {
+    const v = typeof env[k] === "string" ? env[k].trim() : "";
+    if (v) return path.isAbsolute(v) ? v : path.resolve(SERVER_ROOT, v);
+  }
+  if (env.EINFO_DATA_DIR) return path.resolve(env.EINFO_DATA_DIR);
+  return path.resolve(__dirname, "..", CONFIG.dataDir);
+}
+const AI_FILE = process.env.PEGEL_AI_FILE || path.join(resolveDataRoot(), "pegel", "pegel_ai.json");
 const STALE_HOURS = 3;
 
 let cache = { mtimeMs: 0, data: null, file: "" };
@@ -38,6 +51,17 @@ export async function loadPegelSummary(file = AI_FILE) {
 }
 
 const hoursSince = (iso) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? (Date.now() - t) / 3600e3 : Infinity; };
+
+/** Alter der Daten: neueste MESSUNG (nicht der Abruf) – ein erfolgreicher Abruf kann alte Messwerte liefern. */
+function dataAgeHours(s) {
+  const times = (s.gauges || []).map((g) => g.time).filter(Boolean);
+  if (!times.length) return hoursSince(s.updatedAt);
+  return Math.max(hoursSince(s.updatedAt), hoursSince(times.sort().at(-1)));
+}
+const staleNote = (g) => {
+  const h = hoursSince(g.time);
+  return h > STALE_HOURS ? ` – ACHTUNG Messung vor ${Number.isFinite(h) ? Math.round(h) : "?"} h, nicht aktuell` : "";
+};
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -54,7 +78,8 @@ function focusLines(s, query) {
       (t ? `, ${t.direction} (${t.deltaCm > 0 ? "+" : ""}${t.deltaCm} cm in ${t.minutes} min)` : "") +
       `, Abfluss ${v(g.flow, "m³/s")}, Wasserführung ${g.cls?.label || "–"}, gemessen ${g.time || "?"}` +
       (g.catchmentKm2 ? `; Einzugsgebiet oberhalb ${g.catchmentKm2} km²` : "") +
-      (g.precip ? `; Gebietsniederschlag oberhalb: 24 h ${v(g.precip.precip24h, "mm")}, nächste 3 h ${v(g.precip.precip3h, "mm")}, nächste 48 h ${v(g.precip.precip48h, "mm")}` : ""));
+      (g.precip ? `; Gebietsniederschlag oberhalb: 24 h ${v(g.precip.precip24h, "mm")}, nächste 3 h ${v(g.precip.precip3h, "mm")}, nächste 48 h ${v(g.precip.precip48h, "mm")}` : "") +
+      staleNote(g));
   }
   return lines;
 }
@@ -81,8 +106,8 @@ export async function getPegelContext({ query = "", purpose = "chat", maxChars =
   }
   if (!allowed(s, purpose)) return "";
   const parts = [];
-  const age = hoursSince(s.updatedAt);
-  if (age > STALE_HOURS) parts.push(`ACHTUNG: Pegeldaten zuletzt abgerufen vor ${Number.isFinite(age) ? Math.round(age) : "?"} h – nicht als aktuelle Lage darstellen.`);
+  const age = dataAgeHours(s);
+  if (age > STALE_HOURS) parts.push(`ACHTUNG: neueste Pegelmessung vor ${Number.isFinite(age) ? Math.round(age) : "?"} h – nicht als aktuelle Lage darstellen.`);
   const focus = focusLines(s, query);
   if (focus.length) parts.push("GEFRAGTE PEGEL/GEWÄSSER:\n" + focus.join("\n"));
   let text = String(s.text || "");
@@ -96,10 +121,14 @@ export async function getPegelContext({ query = "", purpose = "chat", maxChars =
 export async function getPegelBrief({ purpose = "situation", maxChars = 700 } = {}) {
   const s = await loadPegelSummary();
   if (!s || !allowed(s, purpose)) return "";
-  const age = hoursSince(s.updatedAt);
-  const lines = [`PEGEL (${s.attribution || "ehyd.gv.at"}${age > STALE_HOURS ? `, ACHTUNG Stand vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
+  const age = dataAgeHours(s);
+  const stale = age > STALE_HOURS;
+  const lines = [`PEGEL (${s.attribution || "ehyd.gv.at"}${stale ? `, ACHTUNG neueste Messung vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
   if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
+  else if (stale) lines.push("- keine aktuellen Messwerte – Lage an den Gewässern derzeit nicht beurteilbar");
   else lines.push(`- ${(s.gauges || []).length} Pegel im Gebiet, keine erhöhte Wasserführung, kein starker Anstieg`);
+  const old = (s.gauges || []).filter((g) => hoursSince(g.time) > STALE_HOURS);
+  if (!stale && old.length) lines.push(`- veraltete Messungen (> ${STALE_HOURS} h): ${old.map((g) => g.name).join(", ")}`);
   lines.push("- gemessene Werte, keine Abflussprognose");
   const out = lines.join("\n");
   return out.length > maxChars ? out.slice(0, maxChars) + "…" : out;

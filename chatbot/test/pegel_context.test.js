@@ -37,6 +37,13 @@ afterAll(async () => {
 });
 
 describe("Pegel-Kontext für die KI", () => {
+  it("nimmt das Datenverzeichnis wie der Server (DATA_DIR, KANBAN_DATA_DIR, EINFO_DATA_DIR)", () => {
+    expect(mod.resolveDataRoot({ DATA_DIR: "/srv/einfo-data" })).toBe("/srv/einfo-data");
+    expect(mod.resolveDataRoot({ KANBAN_DATA_DIR: "daten" }).endsWith(path.join("server", "daten"))).toBe(true);
+    expect(mod.resolveDataRoot({ EINFO_DATA_DIR: "/x/y" })).toBe("/x/y");
+    expect(mod.resolveDataRoot({}).endsWith(path.join("server", "data"))).toBe(true);
+  });
+
   it("erkennt Pegel-/Hochwasserfragen", () => {
     expect(mod.isPegelQuestion("Wie hoch ist der Pegel der Tiebel?")).toBe(true);
     expect(mod.isPegelQuestion("Droht Hochwasser in Himmelberg?")).toBe(true);
@@ -58,8 +65,15 @@ describe("Pegel-Kontext für die KI", () => {
     const brief = await mod.getPegelBrief({ purpose: "situation" });
     expect(brief).toContain("Wasserführung HQ1–HQ5");
     expect(await mod.getPegelBrief({ purpose: "simulation" })).toBe("");
-    await write(summary({ updatedAt: new Date(Date.now() - 5 * 3600e3).toISOString() }));
-    expect(await mod.getPegelContext({ query: "Pegel?" })).toContain("ACHTUNG: Pegeldaten zuletzt abgerufen vor 5 h");
+    // frischer Abruf, aber alte Messung -> trotzdem Warnung (Messzeit zählt)
+    const oldGauge = { ...summary().gauges[0], time: new Date(Date.now() - 5 * 3600e3).toISOString() };
+    await write(summary({ gauges: [oldGauge], hints: [] }));
+    const ctx = await mod.getPegelContext({ query: "Pegel Tiebel?" });
+    expect(ctx).toContain("ACHTUNG: neueste Pegelmessung vor 5 h");
+    expect(ctx).toContain("ACHTUNG Messung vor 5 h, nicht aktuell");
+    const b = await mod.getPegelBrief({ purpose: "situation" });
+    expect(b).toContain("nicht beurteilbar");
+    expect(b).not.toContain("keine erhöhte Wasserführung");
     await fs.rm(path.join(dir, "pegel_ai.json"));
     expect(await mod.getPegelContext({ query: "Pegel Tiebel" })).toContain("Keine Werte erfinden");
   });

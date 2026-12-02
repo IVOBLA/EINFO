@@ -126,8 +126,9 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
     for (const g of gauges) {
       const tr = g.trend ? `${g.trend.direction} (${g.trend.deltaCm > 0 ? "+" : ""}${g.trend.deltaCm} cm in ${g.trend.minutes} min)` : "Trend –";
       const pr = g.precip ? `${v(g.precip.precip24h, "mm")} / ${v(g.precip.precip3h, "mm")} / ${v(g.precip.precip48h, "mm")}` : "–";
+      const old = g.ageMinutes === null || g.ageMinutes > 180 ? ` – ACHTUNG Messung ${g.ageMinutes === null ? "ohne Zeit" : `vor ${Math.round(g.ageMinutes / 60)} h`}, nicht aktuell` : "";
       lines.push(`- ${g.name}${g.water ? ` (${g.water})` : ""}: ${v(g.level, "cm")}; ${tr}; ${v(g.flow, "m³/s")}; ${g.cls.label || "–"}; ${fmtTime(g.time)}` +
-        `; ${g.catchmentKm2 ? `${g.catchmentKm2} km²` : "–"}; ${pr}`);
+        `; ${g.catchmentKm2 ? `${g.catchmentKm2} km²` : "–"}; ${pr}${old}`);
     }
   }
   lines.push("Hinweis: Gemessene Pegelstände (vorläufige Rohdaten), KEINE Abflussprognose. Offizielle Hochwasserprognosen und -warnungen kommen vom Hydrographischen Dienst Kärnten.");
