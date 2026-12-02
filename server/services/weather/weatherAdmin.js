@@ -119,6 +119,9 @@ export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent }
 
     Object.assign(area, { name, bbox, gridSpacingKm, gemeindenFilter });
     if (marginKm !== undefined) area.marginKm = marginKm;
+    // Eigene Warn-Abfragepunkte (Liste) hätten Vorrang vor dem neuen Gebiet -> wieder automatisch
+    // (Gemeinden im Gebiet aus PostGIS bzw. Abtastung des Rechtecks)
+    delete area.warningPoints;
   }
 
   const next = { ...user };

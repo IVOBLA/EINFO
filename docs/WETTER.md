@@ -99,6 +99,8 @@ wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dan
 | Rasterweite | `area.gridSpacingKm` (1–20 km, höchstens 3000 Rasterpunkte) |
 
 Gespeichert wird nur der Abschnitt `area` in `server/data/conf/weather.json`, andere eigene Werte bleiben erhalten.
+Eigene Warn-Abfragepunkte (`area.warningPoints` als Liste) werden dabei entfernt (wieder `"auto"`), sonst hätten sie
+Vorrang vor dem neuen Gebiet.
 Danach ruft der Dienst sofort für das neue Gebiet ab (Gemeinden und Einzugsgebiete werden neu zugeordnet).
 „Auf Standard zurücksetzen“ entfernt die Gebietsschlüssel wieder aus `weather.json`.
 

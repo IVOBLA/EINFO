@@ -17,7 +17,7 @@ test.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
 
 test("Rechteck speichern: andere eigene Werte bleiben erhalten", async () => {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, JSON.stringify({ http: { timeoutMs: 60000 }, area: { warningSampleKm: 4 } }));
+  await fs.writeFile(file, JSON.stringify({ http: { timeoutMs: 60000 }, area: { warningSampleKm: 4, warningPoints: [{ name: "Alt", lat: 46.5, lon: 13.5 }] } }));
   const a = await saveAreaAdmin({ mode: "bbox", name: "Bezirk Test", bbox: [14.0, 46.7, 14.2, 46.8], gridSpacingKm: 2 });
   assert.equal(a.name, "Bezirk Test");
   assert.equal(a.mode, "bbox");
@@ -27,6 +27,8 @@ test("Rechteck speichern: andere eigene Werte bleiben erhalten", async () => {
   assert.equal(u.area.warningSampleKm, 4);
   assert.deepEqual(u.area.bbox, [14, 46.7, 14.2, 46.8]);
   assert.deepEqual(u.area.gemeindenFilter, []);
+  assert.equal(u.area.warningPoints, undefined, "alte Warn-Abfragepunkte entfernt");
+  assert.equal(getWeatherConfig().area.warningPoints, "auto");
   assert.equal(getWeatherConfig().area.name, "Bezirk Test");
 });
 
