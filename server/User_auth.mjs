@@ -10,7 +10,8 @@ import {
 function readCookie(req, name){
   const h = req.headers.cookie || "";
   const found = h.split(";").map(s=>s.trim()).find(p=>p.startsWith(name+"="));
-  return found ? decodeURIComponent(found.split("=").slice(1).join("=")) : null;
+  try { return found ? decodeURIComponent(found.split("=").slice(1).join("=")) : null; }
+  catch { return null; }
 }
 
 const _sessions = new Map(); // sid -> { userId, createdAt, lastSeen, roles:Set<string> }
@@ -236,7 +237,7 @@ export function User_createRouter({ dataDir, secureCookies=false }){
     try{ await User_unlockMaster(req.body?.password); res.json({ok:true}); }
     catch(e){ res.status(401).json({error:e.message}); }
   });
-  r.post("/master/lock", (_req,res)=>{ User_lockMaster(); res.json({ok:true}); });
+  r.post("/master/lock", User_requireAdmin, (_req,res)=>{ User_lockMaster(); res.json({ok:true}); });
 
   // --- Auth (ohne Master möglich) ---
   r.post("/login", async (req,res)=>{
@@ -388,3 +389,10 @@ export function User_isAnyRoleOnline(roleIds = [], options = {}) {
 
 export const USER_ONLINE_ROLE_ACTIVE_LIMIT_MS = ONLINE_ROLE_ACTIVE_LIMIT_MS;
 export const User_hasRole = userHasRole;
+
+/** Nach Rücksicherung des Benutzerbestands: keine Sitzung des alten Stands weiterverwenden. */
+export function User_invalidateAllSessions() {
+  const sessions = [..._sessions.values()];
+  _sessions.clear();
+  for (const session of sessions) notifySessionDestroyed(session);
+}

@@ -43,6 +43,17 @@ export default function createAdminBackupRoutes({ service }) {
     } catch (e) { fail(res, e); }
   });
 
+  // Binärer Body statt JSON/Base64; der Dienst schreibt gestreamt in einen privaten Temp-Ordner.
+  router.post("/restore-upload", async (req, res) => {
+    try {
+      if (req.query.confirm !== "true") return res.status(400).json({ ok: false, error: "Bestätigung fehlt" });
+      if (!req.is("application/octet-stream"))
+        return res.status(415).json({ ok: false, error: "Backup-Datei als application/octet-stream erforderlich" });
+      const length = req.get("content-length");
+      res.json(await service.restoreUpload(req, { contentLength: length == null ? null : Number(length) }));
+    } catch (e) { if (!res.destroyed) fail(res, e); }
+  });
+
   router.delete("/:name", async (req, res) => {
     try { await service.deleteBackup(req.params.name); res.json({ ok: true }); } catch (e) { fail(res, e); }
   });

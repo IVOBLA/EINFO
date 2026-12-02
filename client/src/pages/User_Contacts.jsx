@@ -57,12 +57,14 @@ export default function User_Contacts() {
   const importInputRef = useRef(null);
   const [importInfo, setImportInfo] = useState("");
   const [importBusy, setImportBusy] = useState(false);
+  const [importConflicts, setImportConflicts] = useState([]);
 
   // Import (nur Admin): Datei lesen -> Vorschau (dryRun) -> Rückfrage Abgleichmodus -> Import
   const onImportFile = async (file) => {
     if (!file) return;
     setImportBusy(true);
     setImportInfo("");
+    setImportConflicts([]);
     setError("");
     try {
       const content = await file.text();
@@ -72,17 +74,21 @@ export default function User_Contacts() {
         setError("Die Datei enthält keine Kontakte.");
         return;
       }
+      setImportConflicts(preview?.conflicts || []);
       // eslint-disable-next-line no-alert
       const overwrite = window.confirm(
         `${count} Kontakte in „${file.name}“ gefunden.\n\n` +
-        "Vorhandene Kontakte (gleicher Name + Organisation) aktualisieren?\n\n" +
-        "OK = aktualisieren und neue anlegen\nAbbrechen = vorhandene unverändert lassen, nur neue anlegen"
+        `Vorschau: ${preview.created ?? 0} neu, ${preview.updated ?? 0} eindeutig zugeordnet, ${(preview.conflicts || []).length} Konflikte.\n\n` +
+        "Eindeutig zugeordnete Kontakte ergänzen (vorhandene Kanäle und Sichtbarkeit bleiben)? Konflikte werden nicht importiert.\n\n" +
+        "OK = ergänzen und neue anlegen\nAbbrechen = nächste Rückfrage für ausschließlich neue Kontakte"
       );
+      if (!overwrite && !window.confirm("Nur neue, konfliktfreie Kontakte anlegen?")) return;
       const result = await contactsImport({ content, fileName: file.name, mode: overwrite ? "upsert" : "skip" });
+      setImportConflicts(result?.conflicts || []);
       const errCount = Array.isArray(result?.errors) ? result.errors.length : 0;
       setImportInfo(
         `Import: ${result?.created ?? 0} neu, ${result?.updated ?? 0} aktualisiert, ${result?.skipped ?? 0} übersprungen` +
-        (errCount ? `, ${errCount} ohne Namen ignoriert` : "")
+        (errCount ? `, ${errCount} ungültige Datensätze` : "") + `, ${(result?.conflicts || []).length} Konflikte zur Prüfung`
       );
       await Promise.all([load(), loadFieldOptions()]);
     } catch (err) {
@@ -187,7 +193,7 @@ export default function User_Contacts() {
                 disabled={importBusy}
                 onClick={() => importInputRef.current?.click()}
                 className="px-3 py-2 rounded border bg-white disabled:opacity-60"
-                title="Kontakte aus CSV oder JSON importieren (Abgleich über Name + Organisation)"
+                title="Kontakte importieren: Name, Organisation und normalisierte Kontaktkanäle abgleichen"
               >
                 {importBusy ? "Importiere…" : "Import"}
               </button>
@@ -231,6 +237,14 @@ export default function User_Contacts() {
 
       {error && <div className="mb-2 text-red-600 text-sm">{error}</div>}
       {importInfo && <div className="mb-2 text-emerald-700 text-sm">{importInfo}</div>}
+      {importConflicts.length > 0 && <details className="mb-3 text-sm border rounded p-2">
+        <summary>{importConflicts.length} Konflikte (nicht übernommen)</summary>
+        <div className="max-h-64 overflow-auto">
+          {importConflicts.map(c => <div key={c.index} className="py-1 border-b">
+            Datensatz {c.index}: {c.display_name} – {c.reason}; Kandidaten: {(c.candidateIds || []).join(", ")}
+          </div>)}
+        </div>
+      </details>}
 
       <div className="flex-1 min-h-0 overflow-auto border rounded-lg bg-white/80 watermark-panel">
         {loading ? (

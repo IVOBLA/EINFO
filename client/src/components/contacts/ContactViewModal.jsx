@@ -20,6 +20,8 @@ export default function ContactViewModal({ contact, onClose }) {
             {(contact.channels || []).map((channel) => (
               <li key={channel.id || `${channel.type}-${channel.value}-${channel.label || ""}`}>
                 {channel.type}: {channel.value} {channel.label ? `(${channel.label})` : ""}
+                {" · "}{({ office: "Büro", on_call: "Bereitschaft", emergency: "Notruf" })[channel.availability] || "Nicht klassifiziert"}
+                {" · "}{channel.verified_at && channel.verification_source ? `Bestätigt am ${channel.verified_at} (${channel.verification_source})` : "Unbestätigt"}
               </li>
             ))}
           </ul>

@@ -2,6 +2,8 @@
 import { Router } from "express";
 import fs from "fs/promises";
 import path from "path";
+import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
+import { writeFileAtomic } from "../utils/atomicFile.mjs";
 
 export default function userRolesRouter({ dataDir }) {
   const router = Router();
@@ -49,11 +51,11 @@ export default function userRolesRouter({ dataDir }) {
   async function writeRolesV2(roles) {
     const payload = { v: 2, roles: roles.map(toRoleObj) };
     await fs.mkdir(path.dirname(ROLES_FILE), { recursive: true });
-    await fs.writeFile(ROLES_FILE, JSON.stringify(payload, null, 2), "utf8");
+    await writeFileAtomic(ROLES_FILE, JSON.stringify(payload, null, 2), "utf8");
   }
 
   // GET /api/user/roles
-  router.get("/roles", async (_req, res) => {
+  router.get("/roles", User_requireAuth, async (_req, res) => {
     try {
       const roles = await readRolesVAny();
       res.set("Cache-Control", "no-store");
@@ -64,9 +66,10 @@ export default function userRolesRouter({ dataDir }) {
   });
 
   // PUT /api/user/roles
-  router.put("/roles", async (req, res) => {
+  router.put("/roles", User_requireAdmin, async (req, res) => {
     try {
-      const incoming = Array.isArray(req.body?.roles) ? req.body.roles : [];
+      if (!Array.isArray(req.body?.roles)) return res.status(400).json({ error: "roles_array_required" });
+      const incoming = req.body.roles;
       let roles = incoming.map(toRoleObj).filter(r => r.id);
 
       // Admin-Schutz: Admin immer vorhanden, mindestens 'edit' auf allen bekannten Apps

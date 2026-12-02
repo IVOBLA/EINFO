@@ -171,7 +171,8 @@ export default function createContactsRouter({ dataDir }) {
     try {
       const records = parseContactsImport(content, { fileName: req.body?.fileName, format: req.body?.format });
       if (req.body?.dryRun === true) {
-        res.json({ ok: true, dryRun: true, count: records.length, preview: records.slice(0, 5) });
+        const plan = await importContacts(records, { mode, dryRun: true });
+        res.json({ ok: true, dryRun: true, count: records.length, preview: records.slice(0, 5), ...plan });
         return;
       }
       const result = await importContacts(records, { mode });

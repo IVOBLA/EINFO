@@ -11,7 +11,7 @@
 // JSON: Array von Kontakten (Format der API) oder { "contacts": [...] } / { "items": [...] }.
 //   Ältere Dateien mit "unmasked_roles"/"masked_roles" werden akzeptiert (beide zusammen = "Sichtbar für").
 
-export const CONTACTS_EXPORT_VERSION = 1;
+export const CONTACTS_EXPORT_VERSION = 2;
 const BASE_HEADERS = ["Name", "Funktion", "Organisation", "Notizen", "Aktiv", "Sichtbar für"];
 const MAX_IMPORT_RECORDS = 5000;
 
@@ -54,6 +54,19 @@ function channelTypeLabel(type) {
   return type || "";
 }
 
+// Keine Verifizierung aus Freitext-Labels ableiten. Nur ein explizites,
+ // gültiges Prüfdatum mit Quelle gilt als bestätigt.
+export function normalizeChannelMetadata(channel) {
+  const availability = ["office", "on_call", "emergency"].includes(channel?.availability)
+    ? channel.availability : "unknown";
+  const verification_source = String(channel?.verification_source ?? "").trim();
+  const raw = String(channel?.verified_at ?? "").trim();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + "T00:00:00Z") : null;
+  const verified_at = date && Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === raw && verification_source ? raw : null;
+  return { availability, verified_at, verification_source };
+}
+
 /** Einen Datensatz (JSON oder aus CSV) in das interne Format bringen. */
 export function normalizeImportRecord(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -69,6 +82,7 @@ export function normalizeImportRecord(raw) {
         label: String(c.label ?? "").trim(),
         priority: Number.isFinite(Number(c.priority)) ? Number(c.priority) : idx + 1,
         is_primary: c.is_primary === true || c.isPrimary === true || boolFrom(c.is_primary, false),
+        ...normalizeChannelMetadata(c),
       }))
       .filter((c) => c.type && c.value)
     : [];
@@ -98,6 +112,7 @@ function exportRecord(contact) {
       label: c.label || "",
       priority: Number.isFinite(Number(c.priority)) ? Number(c.priority) : idx + 1,
       is_primary: c.is_primary === true,
+      ...normalizeChannelMetadata(c),
     })),
   };
 }
@@ -154,7 +169,7 @@ export function contactsToCsv(contacts) {
   const maxChannels = Math.max(1, ...records.map((r) => r.channels.length));
   const headers = [...BASE_HEADERS];
   for (let i = 1; i <= maxChannels; i += 1) {
-    headers.push(`Kanal${i} Typ`, `Kanal${i} Wert`, `Kanal${i} Label`, `Kanal${i} Primär`);
+    headers.push(`Kanal${i} Typ`, `Kanal${i} Wert`, `Kanal${i} Label`, `Kanal${i} Primär`, `Kanal${i} Erreichbarkeit`, `Kanal${i} Geprüft am`, `Kanal${i} Prüfquelle`);
   }
   const lines = [headers.map(csvCell).join(";")];
   for (const r of records) {
@@ -162,7 +177,7 @@ export function contactsToCsv(contacts) {
     const sorted = [...r.channels].sort((a, b) => a.priority - b.priority);
     for (let i = 0; i < maxChannels; i += 1) {
       const c = sorted[i];
-      row.push(c ? channelTypeLabel(c.type) : "", c ? c.value : "", c ? c.label : "", c ? (c.is_primary ? "ja" : "nein") : "");
+      row.push(c ? channelTypeLabel(c.type) : "", c ? c.value : "", c ? c.label : "", c ? (c.is_primary ? "ja" : "nein") : "", c?.availability || "", c?.verified_at || "", c?.verification_source || "");
     }
     lines.push(row.map(csvCell).join(";"));
   }
@@ -227,11 +242,12 @@ export function parseContactsCsv(text) {
   if (idx.display_name < 0) throw Object.assign(new Error("csv_missing_name_column"), { status: 400 });
   const channelCols = new Map(); // n -> { typ, wert, label, primaer }
   headers.forEach((h, col) => {
-    const m = h.match(/^kanal\s*(\d+)\s*(typ|wert|label|primär|primaer)$/);
+    const m = h.match(/^kanal\s*(\d+)\s*(typ|wert|label|primär|primaer|erreichbarkeit|geprüft am|geprueft am|prüfquelle|pruefquelle)$/);
     if (!m) return;
     const n = Number(m[1]);
     const entry = channelCols.get(n) || {};
-    entry[m[2] === "primaer" ? "primär" : m[2]] = col;
+    const key = ({ primaer: "primär", "geprueft am": "geprüft am", pruefquelle: "prüfquelle" })[m[2]] || m[2];
+    entry[key] = col;
     channelCols.set(n, entry);
   });
   const get = (row, col) => (col >= 0 && col < row.length ? String(row[col]).replace(/^'(?=[=+\-@])/, "") : "");
@@ -247,6 +263,9 @@ export function parseContactsCsv(text) {
         label: get(row, cols.label ?? -1),
         priority: n,
         is_primary: boolFrom(get(row, cols["primär"] ?? -1), false),
+        availability: get(row, cols.erreichbarkeit ?? -1),
+        verified_at: get(row, cols["geprüft am"] ?? -1),
+        verification_source: get(row, cols["prüfquelle"] ?? -1),
       });
     }
     const record = normalizeImportRecord({

@@ -8,6 +8,7 @@ import { randomUUID } from "crypto";
 import { resolveUserName } from "../auditLog.mjs";
 import {
   User_authMiddleware,
+  User_requireAuth,
   User_isAnyRoleOnline,
   USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
   User_onSessionDestroyed,
@@ -219,6 +220,7 @@ User_initStore(DATA_DIR);
 const router = express.Router();
 const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
+router.use(User_requireAuth);
 
 async function loadRolesVAny() {
   try {
