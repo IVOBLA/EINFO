@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { writeFileAtomic, withJsonFileLock } from "./utils/atomicFile.mjs";
+import { fileMutex } from "./utils/fileMutex.mjs";
 import {
   User_deriveKey, User_encryptJSON, User_decryptJSON,
   User_hmacVerifyBlob, User_hashPassword, User_verifyPassword
@@ -75,54 +76,79 @@ export function User_initStore(dataDir){
     roles:   path.join(userDir, "User_roles.json"),
     fetcher: path.join(userDir, "User_fetcher.enc.json"),
     authIdx: path.join(userDir, "User_authIndex.json"),
+    journal: path.join(userDir, "User_transaction.json"),
   };
   return _paths;
 }
 // ---------- intern: Vault & Auth-Index ----------
 async function _loadVault(){
   if(!_master) throw new Error("MASTER_LOCKED");
-  const enc = JSON.parse(await fs.readFile(_paths.users,"utf8"));
-  const v = User_decryptJSON(enc, _master.key);
+  const key = _master.key;
+  const pending = await _readJournal();
+  const enc = pending ? pending.vault : JSON.parse(await fs.readFile(_paths.users,"utf8"));
+  const v = User_decryptJSON(enc, key);
   if (!Array.isArray(v.users)) v.users = [];
   v.users.forEach((u)=>_ensureUserRoles(u));
   if (!v.globalFetcherCreds) v.globalFetcherCreds = { username:"", password:"" };
   return v;
 }
-async function _saveVault(v){
-  if(!_master) throw new Error("MASTER_LOCKED");
-  const enc = User_encryptJSON(v, _master.key);
-  await writeFileAtomic(_paths.users, JSON.stringify(enc, null, 2), "utf8", { mode: 0o600 });
+// Ein dauerhaft publiziertes Journal ist der Commit-Punkt für Vault UND Auth-Index.
+async function _readJournal(){
+  let raw;
+  try { raw = await fs.readFile(_paths.journal, "utf8"); }
+  catch(e) { if(e.code === "ENOENT") return null; throw e; }
+  const j = JSON.parse(raw);
+  if(j?.v !== 1 || !j.vault || typeof j.vault !== "object" || !Array.isArray(j.index?.users))
+    throw new Error("USER_TRANSACTION_INVALID");
+  return j;
 }
-async function _loadAuthIndex(){
-  try{
-    const idx = JSON.parse(await fs.readFile(_paths.authIdx, "utf8"));
-    if (!idx || typeof idx !== "object") return { v:1, users:[] };
-    if (!Array.isArray(idx.users)) idx.users = [];
-    idx.users.forEach((u)=>_ensureUserRoles(u));
-    return idx;
-  }
-  catch{ return { v:1, users:[] }; }
+function _indexFor(v){
+  return { v:1, users: v.users.map(({id, username, displayName, role, roles, pass}) => ({id, username, displayName, role, roles:roles||[], pass})) };
 }
 async function _saveAuthIndex(idx){
   await writeFileAtomic(_paths.authIdx, JSON.stringify(idx, null, 2), "utf8", { mode: 0o600 });
 }
-async function _rebuildAuthIndexFromVaultIfEmpty(){
-  try{
-    const idx = await _loadAuthIndex();
-    if (Array.isArray(idx.users) && idx.users.length) return;
-    if(!_master) return; // ohne Master kein Zugriff auf Vault
-    const v = await _loadVault();
-    const users = (v.users||[]).map(u=>({
-      id:u.id, username:u.username, displayName:u.displayName, role:u.role, roles:u.roles||[], pass:u.pass
-    }));
-    await _saveAuthIndex({ v:1, users });
-  }catch{}
+async function _loadAuthIndex(){
+  const pending = await _readJournal();
+  const idx = pending ? pending.index : JSON.parse(await fs.readFile(_paths.authIdx, "utf8"));
+  if(!Array.isArray(idx?.users)) throw new Error("USER_AUTH_INDEX_INVALID");
+  idx.users.forEach(u => _ensureUserRoles(u));
+  return idx;
+}
+async function _recoverTransaction(){
+  const j = await _readJournal();
+  if(!j) return;
+  await writeFileAtomic(_paths.users, JSON.stringify(j.vault, null, 2), "utf8", {mode:0o600});
+  await _saveAuthIndex(j.index);
+  await fs.unlink(_paths.journal);
+}
+async function _saveUserState(v, master){
+  if(!master || _master !== master) throw new Error("MASTER_LOCKED");
+  const journal = {v:1, vault:User_encryptJSON(v, master.key), index:_indexFor(v)};
+  await writeFileAtomic(_paths.journal, JSON.stringify(journal), "utf8", {mode:0o600});
+  // Ab hier ist die Änderung committed. Leser verwenden das Journal, bis
+  // beide Dateien erfolgreich materialisiert wurden; nächste Mutation wiederholt dies.
+  try { await _recoverTransaction(); }
+  catch(e) { console.error("[user-store] Commit gespeichert; Materialisierung ausstehend:", e.code || e.name); }
+}
+function _writeUsers(fn){
+  return withJsonFileLock(_paths.master, async () => {
+    await _recoverTransaction();
+    const master = _master;
+    if(!master) throw new Error("MASTER_LOCKED");
+    return fn(master);
+  });
+}
+function _readUsers(fn){
+  return fileMutex.withLock("file:" + path.resolve(_paths.master), fn);
 }
 
 // ---------- Master / Setup ----------
 export async function User_setupMaster(password, admin = null){
   return withJsonFileLock(_paths.master, async () => {
   if (await User_hasMaster()) throw new Error("MASTER_EXISTS");
+  // Ein Journal ohne Master gehört nicht zu einem regulären Setup: nicht überschreiben.
+  if (await _readJournal()) throw new Error("USER_TRANSACTION_WITHOUT_MASTER");
   const {key, salt, params} = await User_deriveKey(password);
   const verify = User_hmacVerifyBlob(key);
   // Admin vor jeglicher Veröffentlichung vorbereiten; Master-Datei ist Commit-Marker.
@@ -158,14 +184,19 @@ export async function User_setupMaster(password, admin = null){
 }
 
 export async function User_unlockMaster(password){
+  return withJsonFileLock(_paths.master, async () => {
   const meta = JSON.parse(await fs.readFile(_paths.master,"utf8"));
   const { key } = await User_deriveKey(password, meta.salt);
   if (User_hmacVerifyBlob(key) !== meta.verify) throw new Error("MASTER_INVALID");
   _master = { key, saltB64:meta.salt, params:meta.params };
 
-  // Migration: falls Index fehlt/leer → aus Vault befüllen
-  await _rebuildAuthIndexFromVaultIfEmpty();
-  return true;
+  try {
+    await _recoverTransaction();
+    // Auch ein nichtleerer, aber veralteter Index aus Altversionen wird repariert.
+    await _saveAuthIndex(_indexFor(await _loadVault()));
+    return true;
+  } catch(e) { _master = null; throw e; }
+  });
 }
 export function User_lockMaster(){ _master = null; }
 
@@ -199,6 +230,7 @@ export async function User_getById(id){
   return v.users.find(u=>u.id===Number(id))||null;
 }
 export async function User_create({username, password, displayName, role, roles}){
+  return _writeUsers(async master => {
   const v = await _loadVault();
   if(v.users.some(u=>u.username.toLowerCase()===String(username).toLowerCase())) throw new Error("USERNAME_EXISTS");
   const pass = await User_hashPassword(password);
@@ -206,20 +238,20 @@ export async function User_create({username, password, displayName, role, roles}
   if (!normalizedRoles.length) throw new Error("ROLE_REQUIRED");
   const user = { id:v.nextId++, username, displayName:displayName||username, role: normalizedRoles[0], roles: normalizedRoles, pass, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() };
   v.users.push(user);
-  await _saveVault(v);
-
-  // Auth-Index spiegeln
-  const idx = await _loadAuthIndex();
-  idx.users.push({ id:user.id, username:user.username, displayName:user.displayName, role:user.role, roles:user.roles||[], pass:user.pass });
-  await _saveAuthIndex(idx);
+  await _saveUserState(v, master);
 
   return { id:user.id, username:user.username, displayName:user.displayName, role:user.role, roles:user.roles||[] };
+  });
 }
 export async function User_update(id, patch){
+  return _writeUsers(async master => {
   const v = await _loadVault();
   const u = v.users.find(x=>x.id===Number(id));
   if(!u) throw new Error("NOT_FOUND");
-  if(patch.username) u.username = patch.username;
+  if(patch.username){
+    if(v.users.some(x=>x.id!==u.id && x.username.toLowerCase()===String(patch.username).toLowerCase())) throw new Error("USERNAME_EXISTS");
+    u.username = patch.username;
+  }
   if(patch.displayName) u.displayName = patch.displayName;
   if(patch.roles!==undefined){
     const normalizedRoles = _normalizeRoleList(patch.roles, patch.role);
@@ -234,34 +266,19 @@ export async function User_update(id, patch){
   }
   if(patch.password){ u.pass = await User_hashPassword(patch.password); }
   u.updatedAt = new Date().toISOString();
-  await _saveVault(v);
-
-  // Index nachziehen
-  const idx = await _loadAuthIndex();
-  const iu = idx.users.find(x=>x.id===Number(id));
-  if(iu){
-    if(patch.username)    iu.username    = u.username;
-    if(patch.displayName) iu.displayName = u.displayName;
-    if(patch.password)    iu.pass        = u.pass;
-    iu.role = u.role;
-    iu.roles = u.roles||[];
-  }else{
-    idx.users.push({ id:u.id, username:u.username, displayName:u.displayName, role:u.role, roles:u.roles||[], pass:u.pass });
-  }
-  await _saveAuthIndex(idx);
+  await _saveUserState(v, master);
   return { id:u.id, username:u.username, displayName:u.displayName, role:u.role, roles:u.roles||[] };
+  });
 }
 export async function User_remove(id){
+  return _writeUsers(async master => {
   const v = await _loadVault();
   const n = v.users.length;
   v.users = v.users.filter(x=>x.id!==Number(id));
   if(v.users.length===n) throw new Error("NOT_FOUND");
-  await _saveVault(v);
-
-  const idx = await _loadAuthIndex();
-  idx.users = idx.users.filter(x=>x.id!==Number(id));
-  await _saveAuthIndex(idx);
+  await _saveUserState(v, master);
   return true;
+  });
 }
 export async function User_authenticate(username, password){
   const u = await User_getByName(username);
@@ -272,6 +289,7 @@ export async function User_authenticate(username, password){
 
 // ---------- Login ohne Master (Auth-Index) ----------
 export async function User_authenticateLoose(username, password){
+  return _readUsers(async () => {
   if (!(await User_hasMaster())) return null;
   if(_master) return await User_authenticate(username, password);
   const idx = await _loadAuthIndex();
@@ -279,13 +297,16 @@ export async function User_authenticateLoose(username, password){
   if(!iu) return null;
   const ok = await User_verifyPassword(password, iu.pass);
   return ok ? { id:iu.id, username:iu.username, displayName:iu.displayName, role:iu.role, roles:iu.roles||[] } : null;
+  });
 }
 export async function User_getByIdLoose(id){
+  return _readUsers(async () => {
   if (!(await User_hasMaster())) return null;
   if(_master) return await User_getById(id);
   const idx = await _loadAuthIndex();
   const iu = idx.users.find(u=>u.id===Number(id));
   return iu ? { id:iu.id, username:iu.username, displayName:iu.displayName, role:iu.role, roles:iu.roles||[] } : null;
+  });
 }
 
 // ---------- Globale Fetcher-Creds (separate Datei, Master-pflichtig) ----------

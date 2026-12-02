@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose } from "../User_store.mjs";
+import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose, User_create, User_update, User_getByIdLoose, User_unlockMaster } from "../User_store.mjs";
 import { hasBoardEditPermission } from "../utils/boardPermissions.mjs";
 
 test("Master-Setup ist einmalig, auch bei parallelen Anfragen", async () => {
@@ -51,4 +51,44 @@ test("Master-Setup veröffentlicht erst mit vorbereitetem Administrator", async 
     User_lockMaster();
     assert.equal((await User_authenticateLoose("admin", "test-password")).role, "Admin");
   } finally { User_lockMaster(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Benutzeränderungen parallel: eindeutige IDs und konsistenter Login bei gesperrtem Master", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-user-tx-"));
+  await fs.mkdir(path.join(dir, "user"));
+  try {
+    User_initStore(dir);
+    await User_setupMaster("master", { username: "admin", password: "pass" });
+    const [a,b] = await Promise.all(["a","b"].map(username => User_create({username,password:"pass",role:"S1"})));
+    assert.notEqual(a.id,b.id);
+    await User_update(a.id,{roles:["S2"]});
+    await assert.rejects(User_update(b.id,{username:"A"}), /USERNAME_EXISTS/);
+    User_lockMaster();
+    assert.equal((await User_getByIdLoose(a.id)).role,"S2");
+    assert.equal((await User_authenticateLoose("b","pass")).id,b.id);
+  } finally { User_lockMaster(); await fs.rm(dir,{recursive:true,force:true}); }
+});
+
+test("Journal bleibt nach Index-Schreibfehler maßgeblich und wird bei Unlock nachgeholt", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-user-replay-"));
+  const userDir = path.join(dir,"user");
+  await fs.mkdir(userDir);
+  try {
+    User_initStore(dir);
+    await User_setupMaster("master",{username:"admin",password:"pass"});
+    const rename = fs.rename.bind(fs);
+    t.mock.method(fs,"rename",async (src,dst) => {
+      if(dst === path.join(userDir,"User_authIndex.json")) throw new Error("test-index-failure");
+      return rename(src,dst);
+    });
+    const u = await User_create({username:"new",password:"pass",role:"S2"});
+    User_lockMaster();
+    assert.equal((await User_authenticateLoose("new","pass")).id,u.id);
+    await fs.access(path.join(userDir,"User_transaction.json"));
+    t.mock.restoreAll();
+    await User_unlockMaster("master");
+    await assert.rejects(fs.access(path.join(userDir,"User_transaction.json")));
+    User_lockMaster();
+    assert.equal((await User_authenticateLoose("new","pass")).id,u.id);
+  } finally { t.mock.restoreAll(); User_lockMaster(); await fs.rm(dir,{recursive:true,force:true}); }
 });

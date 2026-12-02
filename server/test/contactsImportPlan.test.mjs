@@ -31,3 +31,11 @@ test("Dubletten innerhalb derselben Importdatei werden im Plan berücksichtigt",
   assert.equal(plan.updated, 1);
   assert.equal(plan.operations[0].id, plan.operations[1].id);
 });
+
+test("Eindeutiger Namenstreffer mit fremdem zusätzlichem Kanal bleibt Konflikt", () => {
+  const other = {id:"2",display_name:"Andere Stelle",channels:[{type:"email",value:"other@example.at"}]};
+  const plan = planContactImport([{...old,channels:[...old.channels,...other.channels]}],[old,other]);
+  assert.equal(plan.updated,0);
+  assert.equal(plan.conflicts.length,1);
+  assert.deepEqual(new Set(plan.conflicts[0].candidateIds),new Set(["1","2"]));
+});
