@@ -94,4 +94,37 @@ describe("Wetter-Kontext für die KI", () => {
     const none = await mod.getWeatherContext({ query: "Wetter bei E1?" });
     expect(none).not.toContain("Einsatzstelle E12");
   });
+
+  it("hebt eine gefragte Messstation hervor (auch bei „wie kalt“)", async () => {
+    await writeSummary(summary({
+      stations: [{ name: "FELDKIRCHEN", altitude: 546, time: new Date(Date.now() - 10 * 60e3).toISOString(), values: { temp: -3, wind: 7, gust: 22, snowDepth: 4 }, precip1h: 1.5, precipHistory: 3.5 }],
+      sources: { stations: { ageMinutes: 10 } },
+      stationsHistoryHours: 24,
+    }));
+    const ctx = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
+    expect(ctx).toContain("Messstation FELDKIRCHEN (546 m), Messung: Temperatur -3 °C");
+    expect(ctx).toContain("letzte 24 h 3.5 mm");
+    // Stationen-Abruf alt -> keine Werte als aktuelle Messung
+    await writeSummary(summary({
+      stations: [{ name: "FELDKIRCHEN", values: { temp: -3 } }], stationsHistoryHours: 24,
+      sources: { stations: { ageMinutes: 240, error: "nicht erreichbar" } },
+    }));
+    const old = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
+    expect(old).toContain("Messstation FELDKIRCHEN: keine aktuellen Messwerte");
+    expect(old).not.toContain("Temperatur -3 °C");
+    // Abruf frisch, aber diese Station meldet seit Stunden nicht mehr
+    await writeSummary(summary({
+      stations: [{ name: "FELDKIRCHEN", time: new Date(Date.now() - 5 * 3600e3).toISOString(), values: { temp: -3 } }],
+      sources: { stations: { ageMinutes: 10 } },
+    }));
+    const silent = await mod.getWeatherContext({ query: "Wie kalt ist es in Feldkirchen laut Messstation?" });
+    expect(silent).toContain("Messstation FELDKIRCHEN: keine aktuelle Messung");
+    expect(silent).not.toContain("Temperatur -3 °C");
+  });
+
+  it("nimmt das Datenverzeichnis wie der Server (DATA_DIR, KANBAN_DATA_DIR, EINFO_DATA_DIR)", () => {
+    expect(mod.resolveDataRoot({ DATA_DIR: "/srv/einfo-data" })).toBe("/srv/einfo-data");
+    expect(mod.resolveDataRoot({ KANBAN_DATA_DIR: "daten" }).endsWith(path.join("server", "daten"))).toBe(true);
+    expect(mod.resolveDataRoot({}).endsWith(path.join("server", "data"))).toBe(true);
+  });
 });

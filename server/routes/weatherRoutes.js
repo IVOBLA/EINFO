@@ -4,9 +4,9 @@
 import express from "express";
 import {
   startWeather, getWeatherStatus, getWarningsGeoJSON, getWeatherGrid,
-  getWeatherAt, getWeatherSummary, refreshWeatherNow,
+  getWeatherAt, getWeatherSummary, refreshWeatherNow, getWeatherAlerts, getStationsGeoJSON,
 } from "../services/weather/weatherService.js";
-import { getAreaAdmin, saveAreaAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Gebiet im Admin-Panel
+import { getAreaAdmin, saveAreaAdmin, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Admin-Panel
 
 export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
   startWeather({ dataDir }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
@@ -36,6 +36,12 @@ export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
     return res.json({ ok: true, ...r });
   });
 
+  // GET /api/weather/alerts – Wetter: Warnungen für Hinweis/Ton im Stab (Board, Aufgabenboard)
+  router.get("/alerts", (_req, res) => res.json({ ok: true, ...getWeatherAlerts() }));
+
+  // GET /api/weather/stations – Wetter: Messstationen (TAWES) als GeoJSON
+  router.get("/stations", (_req, res) => res.json(getStationsGeoJSON()));
+
   // GET /api/weather/summary – Zusammenfassung (auch Text für die KI)
   router.get("/summary", (_req, res) => res.json(getWeatherSummary()));
 
@@ -58,6 +64,21 @@ export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
       const area = await saveAreaAdmin(req.body || {});
       refreshWeatherNow().catch((err) => console.warn("[weather] Abruf nach Gebietsänderung:", err.message));
       res.json({ ok: true, area });
+    } catch (err) {
+      res.status(err.status || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Wetter-Einstellungen (Admin-Panel → Karte & Geodaten): GET gültige/eigene/Standardwerte, PUT Änderungen
+  router.get("/admin/settings", admin, (_req, res) => {
+    try { res.json({ ok: true, ...getSettingsAdmin() }); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+  router.put("/admin/settings", admin, express.json({ limit: "64kb" }), (req, res) => {
+    try {
+      const out = saveSettingsAdmin(req.body?.changes);
+      refreshWeatherNow().catch((err) => console.warn("[weather] Abruf nach Einstellungsänderung:", err.message));
+      res.json({ ok: true, ...out });
     } catch (err) {
       res.status(err.status || 500).json({ ok: false, error: err.message });
     }

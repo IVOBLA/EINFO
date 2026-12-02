@@ -130,6 +130,21 @@ export function normalizeWeatherConfig(raw, defaults) {
     c.datasets[key] = ds;
   }
 
+  // Wetter: Messstationen (TAWES)
+  c.stations.enabled = c.stations.enabled !== false;
+  c.stations.mode = ["current", "historical"].includes(c.stations.mode) ? c.stations.mode : d.stations.mode;
+  c.stations.historyMode = ["historical"].includes(c.stations.historyMode) ? c.stations.historyMode : d.stations.historyMode;
+  c.stations.resource = /^[\w.\-]+$/.test(String(c.stations.resource || "")) ? String(c.stations.resource) : d.stations.resource;
+  c.stations.refreshMinutes = num(c.stations.refreshMinutes, d.stations.refreshMinutes, 5, 1440);
+  c.stations.historyHours = num(c.stations.historyHours, d.stations.historyHours, 0, 72);
+  c.stations.timeoutMs = Number(c.stations.timeoutMs) > 0 ? num(c.stations.timeoutMs, 0, 1000, 120000) : 0;
+  c.stations.stationIds = Array.isArray(c.stations.stationIds)
+    ? c.stations.stationIds.map((x) => String(x).trim()).filter((x) => /^[\w-]{1,20}$/.test(x)) : [];
+  c.stations.params = isPlainObject(c.stations.params) ? c.stations.params : d.stations.params;
+  for (const [k, v] of Object.entries(c.stations.params)) {
+    if (v !== "" && !/^[\w.\-]{1,40}$/.test(String(v))) c.stations.params[k] = d.stations.params[k] ?? "";
+  }
+
   c.waters.enabled = c.waters.enabled !== false;
   c.waters.minCatchmentKm2 = num(c.waters.minCatchmentKm2, d.waters.minCatchmentKm2, 0, 100000);
   c.waters.maxCatchmentKm2 = num(c.waters.maxCatchmentKm2, d.waters.maxCatchmentKm2, 1, 1000000);
@@ -146,6 +161,12 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.ai.enabled = c.ai.enabled !== false;
   c.ai.includeInSituation = c.ai.includeInSituation !== false;
   c.ai.includeInSimulation = c.ai.includeInSimulation === true;
+  // Wetter: Hinweis/Ton im Stab
+  c.notify.enabled = c.notify.enabled !== false;
+  c.notify.sound = c.notify.sound !== false;
+  c.notify.minLevel = Math.round(num(c.notify.minLevel, d.notify.minLevel, 1, 3));
+  c.notify.includeUpcoming = c.notify.includeUpcoming !== false;
+  c.notify.pollSeconds = num(c.notify.pollSeconds, d.notify.pollSeconds, 15, 600);
   return c;
 }
 

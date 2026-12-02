@@ -51,3 +51,6 @@ export async function playGong() {
 }
 
 export function isSoundUnlocked() { return unlocked; }
+
+// Wetter: Warnton nutzt denselben, per Benutzergeste freigeschalteten AudioContext
+export function getSoundContext() { return ctx; }

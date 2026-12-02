@@ -100,6 +100,47 @@ höchstens `incidents.maxIncidents`) bekommen die Werte des nächsten Rasterpunk
   Fragt man nach einer Einsatznummer (z. B. „Wetter bei E12?“), wird dieser Einsatz hervorgehoben.
 - Board-Änderungen werden im Minutentakt übernommen (kein zusätzlicher Abruf bei GeoSphere).
 
+## Wetterwarnungen als Hinweis im Stab
+
+In der Kopfzeile von Einsatzboard und Aufgabenboard erscheint bei Warnungen ein Symbol „⚠ Wetter n“ (Farbe nach
+höchster Stufe). Bei einer neuen oder höher gestuften Warnung blinkt es und es kommt **einmal** ein eigener Warnton
+(vom Protokoll-Gong unterscheidbar). Klick öffnet die Liste (Zeitraum, Gemeinden, Text, Empfehlung) und gilt als gesehen
+(je Browser gemerkt). Daten: `GET /api/weather/alerts`.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `notify.enabled` | `true` | Hinweis anzeigen |
+| `notify.sound` | `true` | Ton bei neuer/höherer Warnung |
+| `notify.minLevel` | `1` | ab Stufe 1 gelb, 2 orange, 3 rot |
+| `notify.includeUpcoming` | `true` | auch noch nicht begonnene Warnungen |
+| `notify.pollSeconds` | `60` | Abfrage im Browser (15–600 s; nur der Server fragt bei GeoSphere) |
+
+Hinweis: Browser spielen Töne erst nach einer ersten Bedienung der Seite (Klick/Taste) ab.
+
+## Einstellungen im Admin-Panel
+
+**Admin-Panel → Karte & Geodaten → Wetter-Einstellungen** (`GET`/`PUT /api/weather/admin/settings`, nur Admin):
+Status aller Quellen mit „Jetzt abrufen“, darunter alle übrigen Werte aus `weather.json` – Warnungen (Abrufe, Adressen),
+Datensätze (Adresse, Datensatz, Parameter, Zeitlimit, Paketgröße), Messstationen, Gewässer, Schwellwerte, KI, Einsatzstellen und Hinweis
+im Stab. Gespeichert werden nur abweichende Werte; „Standard“ entfernt den eigenen Wert wieder. Typ und Adressen werden
+geprüft, Grenzen setzt die normale Prüfung der Konfiguration (angezeigt wird danach der gültige Wert). Das Gebiet hat
+ein eigenes Panel (unten); `attribution` und `http.userAgent` bleiben fest.
+
+## Messstationen (TAWES)
+
+Aktuelle 10-Minuten-Messwerte der GeoSphere-Stationen im Gebiet (z. B. Feldkirchen, Villach, Kanzelhöhe, Weitensfeld,
+Pörtschach): Temperatur, Wind und Windspitze (km/h), Niederschlag 10 min / letzte Stunde / letzte `stations.historyHours` h,
+Schneehöhe, Feuchte, Luftdruck.
+
+- **Lagekarte:** Schalter „Messstationen (TAWES)“ im ESAS-Bedienfeld (eigene Datei `server/public/esas/weather-stations-layer.js`),
+  Marker mit Temperatur, Popup mit allen Werten.
+- **KI:** Abschnitt „Messstationen“ in `weather_ai.json`; eine namentlich gefragte Station wird hervorgehoben.
+- **Schnittstelle:** `GET /api/weather/stations` (GeoJSON); Status unter `/api/weather/status` → `sources.stations`.
+- **Konfiguration** `stations.*`: `enabled`, `mode` (`current`), `historyMode` (`historical`), `resource` (`tawes-v1-10min`),
+  `refreshMinutes` (10), `historyHours` (24, 0 = kein Verlauf), `timeoutMs` (0 = allgemein), `stationIds` (leer = alle aktiven
+  im Gebiet), `params` (Rolle → Parametername, z. B. `temp: "TL"`). URL = `{datasets.baseUrl}/station/{mode}/{resource}`.
+- Gleicher Host wie die übrigen Datensätze (`dataset.api.hub.geosphere.at`), keine zusätzliche Netzfreigabe nötig.
+
 ## Gebiet im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Gebiet** (Schnittstelle `GET`/`PUT /api/weather/admin/area`, nur Admin):

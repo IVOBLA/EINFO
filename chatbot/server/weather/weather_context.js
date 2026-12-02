@@ -12,14 +12,27 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AI_FILE = process.env.WEATHER_AI_FILE
-  || path.resolve(__dirname, "..", CONFIG.dataDir, "weather", "weather_ai.json");
+const SERVER_ROOT = path.resolve(__dirname, "..", "..", "..", "server");
+
+/**
+ * Datenwurzel wie der Hauptserver (server/utils/pdfPaths.mjs): DATA_DIR, sonst KANBAN_DATA_DIR
+ * (relativ zu server/), sonst EINFO_DATA_DIR (Chatbot), sonst CONFIG.dataDir.
+ */
+export function resolveDataRoot(env = process.env) {
+  for (const k of ["DATA_DIR", "KANBAN_DATA_DIR"]) {
+    const v = typeof env[k] === "string" ? env[k].trim() : "";
+    if (v) return path.isAbsolute(v) ? v : path.resolve(SERVER_ROOT, v);
+  }
+  if (env.EINFO_DATA_DIR) return path.resolve(env.EINFO_DATA_DIR);
+  return path.resolve(__dirname, "..", CONFIG.dataDir);
+}
+const AI_FILE = process.env.WEATHER_AI_FILE || path.join(resolveDataRoot(), "weather", "weather_ai.json");
 const STALE_HOURS = 6;
 
 let cache = { mtimeMs: 0, data: null };
 
 /** Fragt die Anfrage nach dem Wetter? (Wetter-Kontext wird dann zusätzlich mitgegeben) */
-const WEATHER_RE = /\b(wetter\w*|unwetter\w*|regen\w*|starkregen\w*|niederschl\w*|gewitter\w*|sturm\w*|orkan\w*|b(?:ö|oe)e\w*|wind\w*|schnee\w*|schneefall\w*|glatteis\w*|frost\w*|temperatur\w*|hitze\w*|k(?:ä|ae)lte\w*|hagel\w*|nowcast|geosphere|zamg|wetterwarnung\w*)\b/i;
+const WEATHER_RE = /\b(wetter\w*|unwetter\w*|regen\w*|starkregen\w*|niederschl\w*|gewitter\w*|sturm\w*|orkan\w*|b(?:ö|oe)e\w*|wind\w*|schnee\w*|schneefall\w*|glatteis\w*|frost\w*|temperatur\w*|hitze\w*|k(?:ä|ae)lte\w*|hagel\w*|nowcast|geosphere|zamg|wetterwarnung\w*|kalt\w*|warm\w*|messstation\w*|wetterstation\w*|tawes)\b/i;
 
 export function isWeatherQuestion(text) {
   return typeof text === "string" && WEATHER_RE.test(text);
@@ -45,7 +58,7 @@ function hoursSince(iso) {
 
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 
-/** Gewässer, Gemeinden und Einsätze, die in der Frage vorkommen, gesondert hervorheben. */
+/** Gewässer, Gemeinden, Einsätze und Messstationen, die in der Frage vorkommen, gesondert hervorheben. */
 function focusLines(summary, query) {
   const q = String(query || "").toLowerCase();
   if (!q) return [];
@@ -79,6 +92,27 @@ function focusLines(summary, query) {
       `Temperatur ${v(x.temp, "°C")}, Wind ${v(x.wind, "km/h")}; Niederschlag letzte 24 h ${v(x.precip24h, "mm")}, nächste 3 h ${v(x.precip3h, "mm")}, ` +
       `nächste 48 h ${v(x.precip48h, "mm")}; Böen bis ${v(x.gust3h, "km/h")} (3 h) / ${v(x.gust48h, "km/h")} (48 h); ` +
       (warns.length ? `Warnungen: ${warns.join(", ")}` : "keine Warnung"));
+  }
+
+  // Wetter: Messstation (TAWES) namentlich gefragt, z. B. „Wie kalt ist es in Feldkirchen laut Station?“
+  const stAge = summary.sources?.stations?.ageMinutes;
+  for (const st of summary.stations || []) {
+    const n = String(st.name || "").toLowerCase();
+    if (n.length < 4 || !new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "iu").test(q)) continue;
+    // alter Stand der Stationen (Abruf fehlgeschlagen): nicht als aktuelle Messung ausgeben
+    if (summary.sources?.stations && (stAge === null || stAge === undefined || stAge > 60)) {
+      lines.push(`- Messstation ${st.name}: keine aktuellen Messwerte (letzter erfolgreicher Abruf vor ${stAge ?? "?"} min)`);
+      continue;
+    }
+    const mAge = st.time ? (Date.now() - Date.parse(st.time)) / 60e3 : Infinity;
+    if (!(mAge <= 60)) { // einzelne Station meldet nicht mehr
+      lines.push(`- Messstation ${st.name}: keine aktuelle Messung (letzte ${st.time || "unbekannt"})`);
+      continue;
+    }
+    const x = st.values || {};
+    lines.push(`- Messstation ${st.name}${st.altitude != null ? ` (${st.altitude} m)` : ""}, Messung: Temperatur ${v(x.temp, "°C")}, ` +
+      `Wind ${v(x.wind, "km/h")}, Windspitze ${v(x.gust, "km/h")}, Niederschlag letzte Stunde ${v(st.precip1h, "mm")}, ` +
+      `letzte ${summary.stationsHistoryHours || "?"} h ${v(st.precipHistory, "mm")}, Schneehöhe ${v(x.snowDepth, "cm")}`);
   }
   return lines;
 }
@@ -130,6 +164,7 @@ export async function getWeatherContext({ query = "", purpose = "chat", maxChars
   // Bei Platzmangel zuerst die langen Listen kürzen (gefragte Einträge stehen bereits oben)
   if (text.length > budget()) text = dropSection(text, "Gebietsniederschlag je Gewässer");
   if (text.length > budget()) text = dropSection(text, "Je Gemeinde");
+  if (text.length > budget()) text = dropSection(text, "Messstationen"); // Wetter: TAWES
   if (text.length > budget()) text = dropSection(text, "Prognose-Verlauf");
   if (text.length > budget()) text = text.slice(0, Math.max(0, budget())) + "\n… (gekürzt)";
   parts.push(text);

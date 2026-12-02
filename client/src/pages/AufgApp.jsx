@@ -26,6 +26,7 @@ import { ensureValidDueOffset, getFallbackDueOffsetMinutes } from "../utils/defa
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { getNavButtons } from "../utils/navTargets.js";
 import UnreadProtocolIndicator from "../components/UnreadProtocolIndicator.jsx";
+import WeatherAlertIndicator from "../components/WeatherAlertIndicator.jsx"; // Wetter: Warnhinweis
 import useOnlineRoles from "../hooks/useOnlineRoles.js";
 import useSimulationStatus from "../hooks/useSimulationStatus.js";
 import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
@@ -950,6 +951,8 @@ export default function AufgApp() {
               className="search-input w-full sm:w-64 md:w-72 lg:w-80 max-w-full"
             />
             <UnreadProtocolIndicator roleId={roleId} />
+            {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
+            <WeatherAlertIndicator />
             <button
               onClick={handleAddOpen}
               className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
