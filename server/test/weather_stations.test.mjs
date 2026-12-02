@@ -92,7 +92,7 @@ test("Hilfsfunktionen und Text für die KI", () => {
     items: [{ name: "X", values: { temp: 1 } }] }, warnings: { byGemeinde: {} }, waters: [] }, cfg);
   assert.ok(oldOnly.sources.stations.ageMinutes >= 239);
   assert.match(oldOnly.text, /ACHTUNG: veraltete oder fehlende Daten: .*stations/);
-  assert.match(s.text, /Messstationen \(TAWES, gemessen; .* 1 h \/ 24 h; Schneehöhe\):/);
+  assert.match(s.text, /Messstationen \(gemessen, Quelle GeoSphere Austria, .*; Temperatur; .* 1 h \/ 24 h; Schneehöhe; weitere\):/);
   assert.match(s.text, /- FELDKIRCHEN \(546 m\), .*: -3 °C; 7\.2 km\/h \/ 21\.6 km\/h; 1\.5 mm \/ 3\.5 mm; 4 cm/);
   // Abruf fehlgeschlagen, alter Stand: Stationen als Quelle mit Fehler, keine Werte als Messung
   const stale = buildSummary({
@@ -101,7 +101,7 @@ test("Hilfsfunktionen und Text für die KI", () => {
   }, cfg);
   assert.equal(stale.sources.stations.error, "tawes: nicht erreichbar");
   assert.match(stale.text, /letzter Abruf fehlgeschlagen: .*stations \(tawes: nicht erreichbar\)/);
-  assert.match(stale.text, /Messstationen \(TAWES\): keine aktuellen Messwerte/);
+  assert.match(stale.text, /Messstationen: keine aktuellen Messwerte/);
   assert.doesNotMatch(stale.text, /- FELDKIRCHEN/);
   const off = buildSummary({ stations: { items: [{ name: "X", values: {} }] }, warnings: { byGemeinde: {} }, waters: [] },
     normalizeWeatherConfig({ stations: { enabled: false } }, defaults));

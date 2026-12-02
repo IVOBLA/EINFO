@@ -1,7 +1,67 @@
 {
-  "_info": "Standardwerte Wetter (GeoSphere Austria). NICHT hier ändern: eigene Werte in server/data/conf/weather.json eintragen (nur die abweichenden Schlüssel). Siehe docs/WETTER.md.",
+  "_info": "Standardwerte Wetter. NICHT hier ändern: eigene Werte in server/data/conf/weather.json eintragen (nur die abweichenden Schlüssel). Anbieter je Aufgabe unter \"providers\" (Admin-Panel → Wetter-Einstellungen → Anbieter). Siehe docs/WETTER.md.",
   "enabled": true,
   "attribution": "Datenquelle: GeoSphere Austria (CC BY 4.0)",
+  "_attributionInfo": "Wird aus den aktiven Anbietern zusammengesetzt; ein eigener Wert hier ersetzt das.",
+  "providers": {
+    "_info": "Welcher Anbieter welche Aufgabe übernimmt. warnings: geosphere | none; measured/nowcast/forecast: geosphere | openmeteo | none; stations: Liste aus \"geosphere\" (TAWES) und Namen aus stationSources. Umschalten wirkt ohne Neustart.",
+    "warnings": "geosphere",
+    "measured": "geosphere",
+    "nowcast": "geosphere",
+    "forecast": "geosphere",
+    "stations": [
+      "geosphere",
+      "ktn-niederschlag"
+    ]
+  },
+  "geosphere": {
+    "_info": "GeoSphere Austria (Österreich): Warnungen, INCA, Nowcast, NWP, TAWES. Adressen und Datensätze stehen unter warnings, datasets und stations.",
+    "label": "GeoSphere Austria",
+    "attribution": "Datenquelle: GeoSphere Austria (CC BY 4.0)"
+  },
+  "openmeteo": {
+    "_info": "Open-Meteo.com (weltweit, Modellwerte; keine Warnungen/Stationen). Kostenlos nur nicht-kommerziell, Kontingent zählt je Rasterpunkt – für kommerzielle Nutzung apiKey und baseUrl des Kundenservers eintragen. \"gemessen\" ist hier Modellwert der vergangenen Stunden, KEINE Messung.",
+    "label": "Open-Meteo",
+    "attribution": "Wetterdaten: Open-Meteo.com (CC BY 4.0)",
+    "baseUrl": "https://api.open-meteo.com/v1/forecast",
+    "apiKey": "",
+    "models": "",
+    "maxPointsPerRequest": 50,
+    "timeoutMs": 0
+  },
+  "stationSources": {
+    "_info": "Weitere Messstationen aus GeoJSON/JSON (Typ geojson, Feldnamen als Pfade). In providers.stations aufnehmen, um sie zu verwenden. Rohdaten zur Kontrolle: GET /api/weather/admin/stations-raw?source=<name>.",
+    "ktn-niederschlag": {
+      "type": "geojson",
+      "label": "Land Kärnten – Niederschlagsstationen (Hydrographischer Dienst)",
+      "url": "https://info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_niederschlag.json",
+      "attribution": "CC-BY-4.0: Land Kärnten - data.gv.at (Hydrographischer Dienst Kärnten)",
+      "sourceCrs": "auto",
+      "fields": {
+        "id": "id",
+        "name": "name",
+        "altitude": "hoehe",
+        "time": "letzter_wert_n_15min_date",
+        "temp": "letzter_wert_t",
+        "precipStep": "letzter_wert_n_15min"
+      },
+      "stepMinutes": 15,
+      "series": {
+        "precip": "werte.niederschlag",
+        "time": "date",
+        "value": "value",
+        "compressed": true
+      },
+      "extra": [
+        {
+          "label": "Niederschlag 3 Tage",
+          "path": "letzter_wert_n_3d",
+          "unit": "mm"
+        }
+      ],
+      "timeoutMs": 0
+    }
+  },
   "http": {
     "timeoutMs": 15000,
     "userAgent": "ESAS-EINFO/1.0 (Bezirksfeuerwehrkommando Feldkirchen)"
@@ -10,7 +70,12 @@
     "_info": "Bereich für Raster und Warnungen: [West, Süd, Ost, Nord] in Grad (WGS84). Standard: Bezirk Feldkirchen mit Rand.",
     "name": "Bezirk Feldkirchen",
     "_nameInfo": "Bezeichnung des Gebiets (Anzeige und Text für die KI). Im Admin-Panel (Karte & Geodaten → Wetter-Gebiet) einstellbar.",
-    "bbox": [13.80, 46.60, 14.30, 46.92],
+    "bbox": [
+      13.8,
+      46.6,
+      14.3,
+      46.92
+    ],
     "gridSpacingKm": 2,
     "marginKm": 3,
     "_marginKmInfo": "Rand in km um die gewählten Gemeinden, wenn das Gebiet im Admin-Panel über Gemeinden festgelegt wird (Raster und Einzugsgebiete reichen damit über die Grenze).",
@@ -117,7 +182,10 @@
   "incidents": {
     "_info": "Wetter an den Einsatzstellen: aktive Einsätze aus board.json (nur mit Koordinaten) bekommen die Werte des nächsten Rasterpunkts und die Warnungen ihrer Gemeinde – im Einsatz-Dialog und für die KI.",
     "enabled": true,
-    "columns": ["neu", "in-bearbeitung"],
+    "columns": [
+      "neu",
+      "in-bearbeitung"
+    ],
     "maxIncidents": 30
   },
   "thresholds": {
@@ -130,7 +198,8 @@
   "ai": {
     "enabled": true,
     "includeInSituation": true,
-    "includeInSimulation": false
+    "includeInSimulation": false,
+    "floodHint": "Offizielle Hochwasserprognosen kommen vom Hydrographischen Dienst des Landes (Kärnten: hydrographie.ktn.gv.at)."
   },
   "notify": {
     "_info": "Wetterwarnungen als Hinweis im Stab (Board/Aufgabenboard): Anzeige oben, bei neuer oder höherer Warnung einmal Ton. minLevel 1 = ab gelb, 2 = ab orange, 3 = nur rot. includeUpcoming = auch noch nicht begonnene Warnungen.",

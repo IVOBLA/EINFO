@@ -7,6 +7,8 @@ import {
   getWeatherAt, getWeatherSummary, refreshWeatherNow, getWeatherAlerts, getStationsGeoJSON,
 } from "../services/weather/weatherService.js";
 import { getAreaAdmin, saveAreaAdmin, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Admin-Panel
+import { rawStationSource } from "../services/weather/providers/index.js"; // Wetter: Rohdaten Stationsquellen
+import { getWeatherConfig } from "../services/weather/weatherConfig.js";
 
 export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
   startWeather({ dataDir }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
@@ -67,6 +69,12 @@ export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
     } catch (err) {
       res.status(err.status || 500).json({ ok: false, error: err.message });
     }
+  });
+
+  // Wetter: Rohdaten einer Stationsquelle (z. B. ?source=ktn-niederschlag) zur Kontrolle der Feldzuordnung (Admin)
+  router.get("/admin/stations-raw", admin, async (req, res) => {
+    try { res.json({ ok: true, ...(await rawStationSource(getWeatherConfig(), String(req.query.source || "ktn-niederschlag"))) }); }
+    catch (err) { res.status(502).json({ ok: false, error: err.message }); }
   });
 
   // Wetter-Einstellungen (Admin-Panel → Karte & Geodaten): GET gültige/eigene/Standardwerte, PUT Änderungen
