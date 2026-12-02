@@ -636,3 +636,16 @@ test("Restore älterer Benutzerdateien entfernt lokales neueres Transaktionsjour
     await assert.rejects(fs.access(journal),{code:"ENOENT"});
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("Sicherung darf Stat-Zugriffsfehler nicht als gelöschte Datei behandeln",async t=>{
+  const {dir,svc}=await setup();
+  const file=path.join(dir,"protocol.json");
+  const original=fs.stat.bind(fs);
+  try{
+    t.mock.method(fs,"stat",async (p,...args)=>{
+      if(String(p)===file)throw Object.assign(new Error("simulierter Zugriff verweigert"),{code:"EACCES"});
+      return original(p,...args);
+    });
+    await assert.rejects(svc.createBackup({kind:"manual",external:false}),/Zugriff verweigert/);
+  }finally{t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});}
+});

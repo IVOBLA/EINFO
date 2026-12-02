@@ -22,3 +22,8 @@ Regressionstests für Cache, CSV, Berechtigungen, alle Rollen, parallele Schreib
 - PERF-08: Board-Cache-Lese-/Schreibsperre und wiederverwendeter serialisierter öffentlicher Snapshot. Keine nachgewiesene Latenzverbesserung ohne Benchmark.
 - PERF-01/02/04/05/10/11/12: vollständiger zentraler Socket-Store, Protokoll-Write-Amplification, versionierter User-Cache, UI-Profiling, Worker-Vereinheitlichung sowie Backup-Lasttest bleiben Abnahme-/Folgepunkte. Keine Konsistenzprüfung zugunsten von Performance deaktiviert.
 - CI: reproduzierbare Workspace-Installation, isolierter PostGIS-Test (eigene CI-Datenbank), manuell auslösbare Playwright-Lasttestmatrix 3000/20 und 10000/50, Reports als Artefakte. Keine Tests gegen produktive Daten.
+
+## Folgekorrektur
+- Kontaktseiten aller Rollen: begrenzte SQL-Batches in einer Repeatable-Read-Transaktion für eingeschränkte Rollen; Filter unverändert, tiefe Seiten können weiterhin einen Scan vieler Datensätze erfordern. Kein vollständiger SQL-Rechtefilter.
+- Backup: vollständige erneute Stabilitätsprüfung nach jeder Reparatur, neue Dateien einbeziehen und I/O-Fehler nicht als Löschung interpretieren. Konsistenz vor Performance. Lastmessung bleibt erforderlich.
+- PostgreSQL-CI: Client 16 passend zu Server 16; Versionsprüfung auch im manuellen Admin-Dienst.

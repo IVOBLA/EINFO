@@ -29,7 +29,7 @@ jobs:
           if [ "${{ matrix.component }}" = client ]; then npm run build; else npm test; fi
 
   postgres-restore:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -59,7 +59,13 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install PostgreSQL 16 client (same major as service)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+          echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
       - run: node --test server/test/manualDatabaseIntegration.test.mjs
   isolated-load:
     if: github.event_name == 'workflow_dispatch'
