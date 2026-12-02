@@ -596,7 +596,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, logge
           throw uploadError("Nicht unterstütztes ESAS-Backup-Format oder ungültiges Manifest");
         const archived = (await walkFiles(staging, { exclude: false })).filter(f => f !== MANIFEST);
         const actual = await describeFiles(staging, archived);
-        if (actual.length !== manifest.fileCount || actual.reduce((sum, e) => sum + e.size, 0) !== manifest.totalBytes)
+        // V1 zählte auch während der Sicherung gelöschte Dateien mit.
+        // Nur eine zu hohe deklarierte Anzahl ist bei V1 zulässig; die Größe bleibt strikt.
+        const countMismatch = manifest.format === 2 ? actual.length !== manifest.fileCount : actual.length > manifest.fileCount;
+        if (countMismatch || actual.reduce((sum, e) => sum + e.size, 0) !== manifest.totalBytes)
           throw uploadError("Manifest stimmt nicht mit Dateianzahl oder Gesamtgröße überein");
         if (manifest.format === 2) {
           if (!Array.isArray(manifest.entries) || manifest.entries.length !== actual.length)

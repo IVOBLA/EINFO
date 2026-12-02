@@ -591,3 +591,34 @@ test("Manifest v2 erkennt gleich große manipulierte Datei bei lokalem Restore",
     assert.equal(await fs.readFile(path.join(dir, "uploads", "a.txt"), "utf8"), "hallo");
   } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("Manifest V1: alte Sicherung mit während der Erstellung gelöschter Datei bleibt rücksicherbar", async () => {
+  const { dir, svc } = await setup();
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-legacy-count-"));
+  try {
+    await fs.mkdir(path.join(dir, "backups"), { recursive: true });
+    const data = '[{"nr":42}]';
+    await fs.writeFile(path.join(tmp, "protocol.json"), data);
+    const manifest = { format: 1, createdAt: new Date().toISOString(), fileCount: 2, totalBytes: Buffer.byteLength(data) };
+    const name = "esas-backup-20200101-000011-manual.tar.gz";
+    const archive = path.join(dir, "backups", name);
+    const pack = async () => {
+      await fs.writeFile(path.join(tmp, ".esas-backup.json"), JSON.stringify(manifest));
+      execFileSync("tar", ["-czf", archive, "-C", tmp, "."]);
+    };
+    await pack();
+    assert.equal((await svc.restoreBackup(name)).ok, true);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
+    const uploaded = await fs.readFile(archive);
+    assert.equal((await svc.restoreUpload(Readable.from([uploaded]), { contentLength: uploaded.length })).ok, true);
+    manifest.totalBytes++;
+    await pack();
+    await assert.rejects(svc.restoreBackup(name), /Manifest/);
+    manifest.totalBytes--;
+    manifest.fileCount = 1;
+    await fs.writeFile(path.join(tmp, "extra.txt"), "");
+    await pack();
+    await assert.rejects(svc.restoreBackup(name), /Manifest/);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
+  } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
+});
