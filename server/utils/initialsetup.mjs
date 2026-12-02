@@ -98,7 +98,7 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false }) {
   }
 
   // Copy ALL (csv+json) from initial/
-  const files = (await collectDataFiles(initialDir, toLowerSet([]))).filter(f => {
+  const files = (await collectDataFiles(initialDir, toLowerSet(["archive", "backups"]))).filter(f => {
     const rel = f.rel.split(path.sep).join("/").toLowerCase();
     return !managedFiles.has(rel) && !["archive", "backups"].includes(rel.split("/")[0]);
   });

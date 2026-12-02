@@ -198,6 +198,7 @@ async function sendScheduledMail(entry, { dataDir, sendMail, logMailEvent, isMai
 }
 
 export function createMailScheduleRunner({
+  runBackground = fn => fn(),
   dataDir,
   scheduleFile,
   defaultIntervalMinutes,
@@ -289,7 +290,7 @@ export function createMailScheduleRunner({
     clearMailScheduleTimer();
     const runner = async () => {
       try {
-        await runMailScheduleSweep();
+        await runBackground(runMailScheduleSweep);
       } catch (err) {
         await appendError("mail-schedule/run", err);
       }

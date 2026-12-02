@@ -222,6 +222,7 @@ export function buildProtocolPayload({ msg, text, dir, roleId, infoTyp, zu = "" 
 
 // ------------------------------------------------------------------ Dienst --
 export function createMailboxService({
+  runBackground = fn => fn(),
   dataDir,
   sendMail,                       // (options) -> { messageId, raw }
   parseMail,                      // (Buffer) -> mailparser-ähnliches Objekt
@@ -462,16 +463,16 @@ export function createMailboxService({
     if (timer) clearInterval(timer);
     timer = null;
     if (!mailboxIds().some((id) => imapReady(config.mailboxes[id]))) return;
-    timer = setInterval(() => { pollAll().catch(() => {}); }, config.pollSeconds * 1000);
+    timer = setInterval(() => { Promise.resolve(runBackground(pollAll)).catch(() => {}); }, config.pollSeconds * 1000);
     timer.unref?.();
   }
   let confirmTimer = null;
   async function start() {
     await loadConfig();
     restartTimer();
-    setTimeout(() => { pollAll().catch(() => {}); }, 5000).unref?.();
+    setTimeout(() => { Promise.resolve(runBackground(pollAll)).catch(() => {}); }, 5000).unref?.();
     // wartende Mails (Meldestelle) versenden, sobald der LtStb bestätigt hat
-    confirmTimer = setInterval(() => { deliverConfirmed().catch(() => {}); }, 15_000);
+    confirmTimer = setInterval(() => { Promise.resolve(runBackground(deliverConfirmed)).catch(() => {}); }, 15_000);
     confirmTimer.unref?.();
   }
   function stop() { if (timer) clearInterval(timer); timer = null; if (confirmTimer) clearInterval(confirmTimer); confirmTimer = null; }
