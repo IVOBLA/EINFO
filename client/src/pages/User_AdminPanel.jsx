@@ -1987,7 +1987,7 @@ export default function User_AdminPanel() {
                                   ? `täglich ${entry.timeOfDay || "–"}`
                                   : `${entry.intervalMinutes || "–"} min`}
                               </td>
-                              <td className="px-2 py-2 text-xs text-gray-600">{apiScheduleLastRunLabel(entry.lastRunAt)}</td>
+                              <td className="px-2 py-2 text-xs text-gray-600">{apiScheduleLastRunLabel(entry.lastRunAt)}{entry.lastError && <div className="text-red-700 break-all" title={entry.lastError}>Fehler: {entry.lastError}</div>}</td>
                               <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
                               <td className="px-2 py-2 space-x-2 whitespace-nowrap">
                                 <button
@@ -2042,7 +2042,7 @@ export default function User_AdminPanel() {
                           className="border px-2 py-1 rounded"
                           type="text"
                           required
-                          placeholder="https://example.com/webhook"
+                          placeholder="/api/internal/… (eigener Server) oder https://example.com/webhook"
                           value={apiScheduleDraft.url}
                           onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, url: e.target.value }))}
                           disabled={savingApiSchedule}

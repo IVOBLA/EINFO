@@ -1992,6 +1992,7 @@ const apiSchedule = createApiScheduleRunner({
   appendError,
   readJson,
   writeJson,
+  baseUrl: `http://127.0.0.1:${PORT}`, // relative URLs ("/api/…") gehen an diesen Server
 });
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, writeApiSchedule } = apiSchedule;
@@ -2129,6 +2130,11 @@ app.put("/api/http/schedule/:id", async (req, res) => {
     const merged = { ...current[idx], ...req.body, id: current[idx].id };
     if (req.body?.resetLastRun) {
       merged.lastRunAt = null;
+    }
+    // Fehlgeschlagener Eintrag mit geänderter URL/Methode: neuer Versuch ohne bis morgen zu warten
+    if (current[idx].lastError && (merged.url !== current[idx].url || merged.method !== current[idx].method)) {
+      merged.lastRunAt = null;
+      merged.lastError = null;
     }
     const normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
     const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);

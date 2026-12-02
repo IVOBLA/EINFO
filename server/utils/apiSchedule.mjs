@@ -12,6 +12,28 @@ const MODE_ALIASES = new Map([
 
 const ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
+/** Relative URL ("/api/…") = Aufruf am eigenen Server; unabhängig vom Port (4000/4040). */
+export function isRelativeScheduleUrl(url) {
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
+}
+
+/** Relative URLs gegen die Basis des eigenen Servers (z. B. http://127.0.0.1:4040) auflösen. */
+export function resolveScheduleUrl(url, baseUrl) {
+  if (!isRelativeScheduleUrl(url)) return url;
+  if (!baseUrl) throw new Error("Relative URL, aber keine Server-Basis-URL konfiguriert");
+  return new URL(url, baseUrl).toString();
+}
+
+/** "fetch failed" um die eigentliche Ursache ergänzen (z. B. ECONNREFUSED 127.0.0.1:4000). */
+export function describeFetchError(err) {
+  const base = err?.name === "AbortError" ? "Zeitüberschreitung" : (err?.message || String(err));
+  const c = err?.cause;
+  if (!c) return base;
+  const where = c.address ? ` ${c.address}${c.port ? `:${c.port}` : ""}` : "";
+  const code = c.code || c.message || "";
+  return code ? `${base} (${code}${where})` : base;
+}
+
 function normalizeBody(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
@@ -70,17 +92,20 @@ export function sanitizeApiScheduleEntry(entry, { defaultIntervalMinutes, minInt
     intervalMinutes,
     timeOfDay: mode === "time" ? normalizeTimeOfDay(entry?.timeOfDay ?? entry?.time ?? entry?.clock) : null,
     enabled: entry?.enabled === false ? false : true,
+    // lastRunAt = letzter Versuch (auch bei Fehler) -> ein fehlgeschlagener Termin wird nicht jede Minute wiederholt
     lastRunAt: (() => {
       const ts = Number(entry?.lastRunAt);
       return Number.isFinite(ts) ? ts : null;
     })(),
+    lastError: typeof entry?.lastError === "string" && entry.lastError ? entry.lastError.slice(0, 300) : null,
   };
 }
 
 export function validateApiScheduleEntry(entry, { minIntervalMinutes }) {
   if (!entry.url) return "URL fehlt.";
   try {
-    const parsed = new URL(entry.url);
+    // Relative URL ("/api/…") wird später gegen den eigenen Server aufgelöst
+    const parsed = isRelativeScheduleUrl(entry.url) ? new URL(entry.url, "http://127.0.0.1") : new URL(entry.url);
     if (![`http:`, `https:`].includes(parsed.protocol)) {
       return "Nur http/https URLs erlaubt.";
     }
@@ -127,7 +152,7 @@ export function shouldCallApiNow(entry, { now = Date.now(), defaultIntervalMinut
   return now - last >= intervalMs;
 }
 
-async function callScheduledApi(entry, { fetchImpl, timeoutMs = 10_000 }) {
+async function callScheduledApi(entry, { fetchImpl, baseUrl, timeoutMs = 10_000 }) {
   if (typeof fetchImpl !== "function") {
     throw new Error("fetch nicht verfügbar");
   }
@@ -140,7 +165,12 @@ async function callScheduledApi(entry, { fetchImpl, timeoutMs = 10_000 }) {
       opts.body = entry.body;
       opts.headers = { "Content-Type": "application/json" };
     }
-    const res = await fetchImpl(entry.url, opts);
+    let res;
+    try {
+      res = await fetchImpl(resolveScheduleUrl(entry.url, baseUrl), opts);
+    } catch (err) {
+      throw new Error(describeFetchError(err), { cause: err });
+    }
     if (!res?.ok) {
       throw new Error(`HTTP ${res?.status || ""}`.trim());
     }
@@ -159,6 +189,7 @@ export function createApiScheduleRunner({
   writeJson,
   fetchImpl = globalThis?.fetch,
   nowProvider = () => Date.now(),
+  baseUrl = "",          // eigener Server für relative URLs, z. B. http://127.0.0.1:4040
 }) {
   let apiScheduleTimer = null;
   let apiScheduleRunning = false;
@@ -200,12 +231,16 @@ export function createApiScheduleRunner({
         const normalized = sanitize(entry);
         if (shouldCallApiNow(normalized, { now, defaultIntervalMinutes, minIntervalMinutes })) {
           try {
-            await callScheduledApi(normalized, { fetchImpl });
-            normalized.lastRunAt = now;
-            changed = true;
+            await callScheduledApi(normalized, { fetchImpl, baseUrl });
+            normalized.lastError = null;
           } catch (err) {
+            normalized.lastError = err?.message || String(err);
             await appendError("api-schedule/call", err, { id: normalized.id, url: normalized.url });
           }
+          // Auch ein Fehlschlag zählt als Lauf: Uhrzeit-Einträge höchstens 1× pro Tag, Intervall-Einträge
+          // erst nach dem Intervall erneut (vorher: Wiederholung bei jedem Durchlauf, also jede Minute).
+          normalized.lastRunAt = now;
+          changed = true;
         }
         updated.push(normalized);
       }

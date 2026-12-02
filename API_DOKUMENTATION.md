@@ -2523,7 +2523,9 @@ Speicherort: `/home/user/EINFO/server/data/conf/`
 - **types.json**: Fahrzeugtyp-Definitionen
 - **group-alerted.json**: Gruppen-Alarmierungsstatus
 - **vehicles.json**: Basis-Fahrzeugdefinitionen
-- **api-schedule.json**: HTTP-Webhook-Schedules
+- **api-schedule.json**: HTTP-Webhook-Schedules. URL absolut (`https://…`) oder relativ (`/api/…`): relative URLs gehen an den
+  eigenen Server (`http://127.0.0.1:<PORT>`, Standard 4040) und hängen damit nicht vom Port ab. `lastRunAt` ist der letzte
+  Versuch (auch bei Fehler, damit ein fehlgeschlagener Termin nicht jede Minute wiederholt wird), `lastError` der letzte Fehler.
 
 ### Szenariendateien
 
