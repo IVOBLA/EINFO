@@ -13,6 +13,7 @@ import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
 import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
 import PegelSourceAdminPanel from "../components/PegelSourceAdminPanel.jsx"; // Pegel: Datenquelle
+import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx"; // Lagekarte: Startansicht
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 
@@ -30,7 +31,7 @@ const ADMIN_AREAS = [
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"]] },
-  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"] /* Pegel */, ["dji", "DJI Live"]] },
+  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
@@ -3638,6 +3639,7 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               {/* Wetter: Gebiet für GeoSphere-Daten (eigene Komponente) */}
+              <div id={sectionDomId("lagekartestart")} className="scroll-mt-20"><LagekarteStartAdminPanel locked={locked} /></div>{/* Lagekarte: Startansicht */}
               <div id={sectionDomId("weatherarea")} className="scroll-mt-20"><WeatherAdminPanel locked={locked} /></div>
               <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
               <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>{/* Pegel */}

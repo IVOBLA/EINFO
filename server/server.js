@@ -26,6 +26,7 @@ import createContactsRouter from "./routes/contacts.js";
 import createHydroRoutes from "./routes/hydroRoutes.js";
 import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
+import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
@@ -4872,3 +4873,4 @@ app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR })
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
 app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin }));
 app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Pegel
+app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht

@@ -287,6 +287,20 @@ Teilgebiet klicken, oder im Feld „Gewässer suchen“ z. B. `Tiebel` eingeben 
 Der Export-Dialog der Lagekarte bleibt dabei unsichtbar. Der Auto-Export läuft im Browser: nur solange eine Lagekarte geöffnet und in ESAS angemeldet ist.
 Die Datei ist Teil der automatischen Sicherung (Betriebsdaten `server/data`).
 
+**Lagekarte-Startansicht:** Die Lagekarte öffnet ohne Lagekarte-Konto am Bodensee. ESAS springt beim Öffnen auf das
+eingestellte Gebiet (Admin-Panel → Karte & Geodaten → Lagekarte-Startansicht). Möglich sind:
+
+* Wetter-Gebiet (Standard, z. B. Bezirk Feldkirchen)
+* aktive Einsatzstellen (ohne Einsätze das Wetter-Gebiet)
+* eigenes Rechteck
+* aus
+
+Die Ansicht wird nur gesetzt, solange die Karte noch auf ihrer Ausgangsansicht steht. Ein geladenes Projekt oder
+eine Verschiebung hat Vorrang. Im ESAS-Bedienfeld führt „⌖ Zum Einsatzgebiet“ jederzeit zurück.
+
+Die Einstellung steht in `server/data/conf/lagekarte.json` (`start.mode`: `area` | `incidents` | `bbox` | `off`,
+`start.bbox`, `start.maxZoom`). Die Lagekarte liest sie über `GET /api/lagekarte/start`.
+
 ---
 
 ## 7. KI optional: ohne KI betreiben, nachrüsten, Modell wechseln
