@@ -27,32 +27,32 @@ const entryWithConfirmChange = () => ({
   ],
 });
 
-test("rewriteCsvFromJson: Bestätigungsänderung in der History wirft keinen Fehler", () => {
+test("rewriteCsvFromJson: Bestätigungsänderung in der History wirft keinen Fehler", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
   const csv = path.join(dir, "protocol.csv");
-  assert.doesNotThrow(() => rewriteCsvFromJson([entryWithConfirmChange()], csv));
+  await assert.doesNotReject(rewriteCsvFromJson([entryWithConfirmChange()], csv));
   const lines = fs.readFileSync(csv, "utf8").trim().split(/\r?\n/);
   assert.equal(lines.length, 3); // Kopf + create + update
   assert.match(lines[2], /Leiter Stab/);
 });
 
-test("ensureCsvStructure: veralteter CSV-Kopf wird neu aufgebaut, Inhalt bleibt erhalten", () => {
+test("ensureCsvStructure: veralteter CSV-Kopf wird neu aufgebaut, Inhalt bleibt erhalten", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
   const csv = path.join(dir, "protocol.csv");
   fs.writeFileSync(csv, "ALTER;KOPF\r\nalte;zeile\r\n", "utf8");
-  ensureCsvStructure([entryWithConfirmChange()], csv);
+  await ensureCsvStructure([entryWithConfirmChange()], csv);
   const content = fs.readFileSync(csv, "utf8").replace(/^﻿/, "");
   const lines = content.trim().split(/\r?\n/);
   assert.equal(lines[0], CSV_HEADER.join(";"));
   assert.equal(lines.length, 3);
 });
 
-test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", () => {
+test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
   const csv = path.join(dir, "protocol.csv");
   const item = entryWithConfirmChange();
-  assert.equal(ensureCreateRowInCsv(item, csv), true);   // CSV fehlt -> Kopf + create
-  assert.equal(ensureCreateRowInCsv(item, csv), false);  // ID vorhanden -> nichts
+  assert.equal(await ensureCreateRowInCsv(item, csv), true);   // CSV fehlt -> Kopf + create
+  assert.equal(await ensureCreateRowInCsv(item, csv), false);  // ID vorhanden -> nichts
   const lines = fs.readFileSync(csv, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   assert.equal(lines.length, 2);
   assert.equal(lines[0], CSV_HEADER.join(";"));
@@ -60,23 +60,23 @@ test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", (
   assert.ok(lines[1].endsWith("id-3"));
 });
 
-test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", () => {
+test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
   const csv = path.join(dir, "protocol.csv");
-  assert.equal(ensureCreateRowInCsv({ id: "x", history: [] }, csv), false);
-  assert.equal(ensureCreateRowInCsv({ history: [{ action: "create", ts: 1 }] }, csv), false);
+  assert.equal(await ensureCreateRowInCsv({ id: "x", history: [] }, csv), false);
+  assert.equal(await ensureCreateRowInCsv({ history: [{ action: "create", ts: 1 }] }, csv), false);
   assert.equal(fs.existsSync(csv), false);
 });
 
-test("Codex P2: create-Zeile fehlt, spätere Zeile derselben Meldung vorhanden -> create wird nachgetragen", () => {
+test("Codex P2: create-Zeile fehlt, spätere Zeile derselben Meldung vorhanden -> create wird nachgetragen", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
   const csv = path.join(dir, "protocol.csv");
   const item = entryWithConfirmChange();
   // nur die spätere update-Zeile ist in der CSV (create-Anhängen war fehlgeschlagen)
-  appendHistoryEntriesToCsv(item, [item.history[1]], csv);
+  await appendHistoryEntriesToCsv(item, [item.history[1]], csv);
   assert.ok(fs.readFileSync(csv, "utf8").includes("id-3"));
-  assert.equal(ensureCreateRowInCsv(item, csv), true);
-  assert.equal(ensureCreateRowInCsv(item, csv), false);
+  assert.equal(await ensureCreateRowInCsv(item, csv), true);
+  assert.equal(await ensureCreateRowInCsv(item, csv), false);
   const recs = parseCsvRecords(fs.readFileSync(csv, "utf8"));
   const actionCol = CSV_HEADER.indexOf("AKTION");
   const idCol = CSV_HEADER.indexOf("ID");
@@ -84,7 +84,7 @@ test("Codex P2: create-Zeile fehlt, spätere Zeile derselben Meldung vorhanden -
   assert.equal(recs.filter((r) => r[idCol] === "id-3").length, 2);
 });
 
-test("parseCsvRecords: Anführungszeichen, Semikolon und mehrzeilige Felder", () => {
+test("parseCsvRecords: Anführungszeichen, Semikolon und mehrzeilige Felder", async () => {
   const rows = [
     ["a", 'Text mit "Zitat"', "x;y"],
     ["b", "Zeile 1\nZeile 2", "z"],

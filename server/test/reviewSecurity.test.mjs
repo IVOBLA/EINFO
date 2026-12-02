@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose, User_create, User_update, User_getByIdLoose, User_unlockMaster } from "../User_store.mjs";
+import { User_initStore, User_setupMaster, User_lockMaster, User_hasMaster, User_authenticateLoose, User_create, User_update, User_getByIdLoose, User_unlockMaster, User_recoverEmptyMaster } from "../User_store.mjs";
 import express from "express";
 import { User_createRouter } from "../User_auth.mjs";
 import { hasBoardEditPermission } from "../utils/boardPermissions.mjs";
@@ -121,4 +121,19 @@ test("Master-Unlock: HTTP 401 nur bei falschem Passwort, Speicherfehler HTTP 503
     await new Promise(resolve=>server.close(resolve));
     await fs.rm(dir,{recursive:true,force:true});
   }
+});
+
+test("Alt-Master-Recovery nur bei korrektem Schlüssel und nachweislich leerem Vault",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-recovery-"));
+  await fs.mkdir(path.join(dir,"user"));
+  try{
+    User_initStore(dir);
+    await User_setupMaster("master");
+    User_lockMaster();
+    const admin={username:"admin",password:"pass"};
+    await assert.rejects(User_recoverEmptyMaster("wrong",admin),{code:"MASTER_INVALID"});
+    await User_recoverEmptyMaster("master",admin);
+    assert.equal((await User_authenticateLoose("admin","pass")).role,"Admin");
+    await assert.rejects(User_recoverEmptyMaster("master",admin),{status:409});
+  }finally{User_lockMaster();await fs.rm(dir,{recursive:true,force:true});}
 });

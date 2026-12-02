@@ -1,3 +1,4 @@
+import { protectAsyncHandlers } from "../utils/asyncRoute.mjs";
 // server/routes/protocol.js
 import fs from "fs";
 import { isProtocolCoreFieldPath, msCanEditCoreFields } from "../utils/protocolCoreEdit.mjs";
@@ -217,7 +218,7 @@ const TRUE_HEADER_VALUES = new Set(["1", "true", "yes", "on"]);
 
 User_initStore(DATA_DIR);
 
-const router = express.Router();
+const router = protectAsyncHandlers(express.Router());
 const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 router.use(User_requireAuth);
@@ -536,7 +537,7 @@ async function readAllJson({ allowStale = false, locked = false } = {}) {
     }
     warnDuplicateNrs(arr);
     if (migrateMeta(arr) && locked) await persistJson(arr);
-    if (!csvStructureEnsured) { ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
+    if (!csvStructureEnsured) { await ensureCsvStructure(arr, CSV_FILE); csvStructureEnsured = true; }
     cachedJson = arr;
     lastMtime = stat.mtimeMs;
   }
@@ -950,7 +951,7 @@ router.post("/", express.json(), async (req, res) => {
         }
         // Abbruch nach dem JSON-Speichern (z. B. CSV-Fehler): fehlende Anlage-Zeile in der CSV nachtragen,
         // aber nie doppelt (Prüfung über die Eintrags-ID)
-        ensureCreateRowInCsv(sameRequest, CSV_FILE);
+        await ensureCreateRowInCsv(sameRequest, CSV_FILE);
         return { existing: sameRequest };
       }
 
@@ -1069,7 +1070,7 @@ router.post("/", express.json(), async (req, res) => {
 
       const latestEntry = payload.history?.[payload.history.length - 1];
       await writeAllJson(all);
-      if (latestEntry) appendHistoryEntriesToCsv(payload, [latestEntry], CSV_FILE);
+      if (latestEntry) await appendHistoryEntriesToCsv(payload, [latestEntry], CSV_FILE);
       return { nr, payload, latestEntry };
     });
 
@@ -1221,7 +1222,7 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
         };
         activeLocks.set(nr, lock);
       }
-      if (newHistoryEntry) appendHistoryEntriesToCsv(next, [newHistoryEntry], CSV_FILE);
+      if (newHistoryEntry) await appendHistoryEntriesToCsv(next, [newHistoryEntry], CSV_FILE);
       return { next, userBy };
     });
 
@@ -1360,7 +1361,7 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
       ];
       all[idx] = entry;
       await writeAllJson(all);
-      appendHistoryEntriesToCsv(entry, [msDoneEntry], CSV_FILE);
+      await appendHistoryEntriesToCsv(entry, [msDoneEntry], CSV_FILE);
       return { ok: true };
     });
 
@@ -1467,7 +1468,7 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
 
       // CSV log – one call per entry for correct timestamps
       for (const histEntry of newHistoryEntries) {
-        appendHistoryEntriesToCsv(entry, [histEntry], CSV_FILE);
+        await appendHistoryEntriesToCsv(entry, [histEntry], CSV_FILE);
       }
 
       return { ok: true, entry };
@@ -1581,7 +1582,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     // Nr stays 0 – must not influence regular protocol numbering
     histEntry.after = snapshotForHistory(payload);
     // Only CSV – no entry in protocol.json
-    appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
+    await appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
     await setStabStatus(DATA_DIR, true);
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
@@ -1616,7 +1617,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     // Nr stays 0 – must not influence regular protocol numbering
     histEntry.after = snapshotForHistory(payload);
     // Only CSV – no entry in protocol.json
-    appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
+    await appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
     await setStabStatus(DATA_DIR, false);
     res.json({ ok: true });

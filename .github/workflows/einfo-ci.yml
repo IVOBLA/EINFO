@@ -1,6 +1,7 @@
 name: EINFO CI
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:
@@ -19,11 +20,82 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Dependencies
-        working-directory: ${{ matrix.component }}
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          cache: npm
+      - name: Install locked workspace dependencies
+        run: npm ci --no-audit --no-fund
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
           if [ "${{ matrix.component }}" = client ]; then npm run build; else npm test; fi
+
+  postgres-restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      EINFO_DB_INTEGRATION: "1"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: einfo_ci
+      PGPASSWORD: einfo_ci_only
+      PGDATABASE: einfo_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: node --test server/test/manualDatabaseIntegration.test.mjs
+  isolated-load:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - records: 3000
+            clients: 20
+          - records: 10000
+            clients: 50
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      E2E_PERF_N: ${{ matrix.records }}
+      E2E_PERF_CLIENTS: ${{ matrix.clients }}
+      EINFO_AI_ENABLED: "0"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      BACKUP_AUTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome
+      - run: npm run test:perf --prefix e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ matrix.records }}-${{ matrix.clients }}
+          path: |
+            e2e/test-results/
+            e2e/ergebnis/
+            e2e/playwright-report/

@@ -176,6 +176,7 @@ async function ensureSchema() {
   `);
   await targetPool.query(`
     CREATE INDEX IF NOT EXISTS idx_contacts_active ON contacts(is_active);
+    CREATE INDEX IF NOT EXISTS idx_contacts_display_id ON contacts(display_name,id);
   `);
   await targetPool.query(`
     CREATE INDEX IF NOT EXISTS idx_contact_channels_contact_id ON contact_channels(contact_id);
@@ -300,7 +301,12 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
   const query = `%${String(q ?? "").trim().toLowerCase()}%`;
   const funcFilter = String(filterFunction ?? "").trim().toLowerCase();
   const orgFilter = String(filterOrganization ?? "").trim().toLowerCase();
+  const normalizedRoles = normalizeRoleList(roleIds);
+  // Admin sees every row: SQL pagination is exactly equivalent to the old JS slice.
+  // For restricted users keep the existing visibility policy until SQL equivalence is proven.
+  const sqlPage = limit != null && normalizedRoles.includes("ADMIN");
   const params = [query, activeOnly === true, funcFilter || null, orgFilter || null];
+  if(sqlPage) params.push(limit,offset);
   const { rows } = await targetPool.query(
     `SELECT id, display_name, role_function, organization, notes, is_active,
             visible_roles, created_at, updated_at
@@ -315,11 +321,11 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
        )
        AND ($3::text IS NULL OR LOWER(COALESCE(role_function, '')) = $3)
        AND ($4::text IS NULL OR LOWER(COALESCE(organization, '')) = $4)
-     ORDER BY display_name ASC, id ASC`,
+     ORDER BY display_name ASC, id ASC${sqlPage ? " LIMIT $5 OFFSET $6" : ""}`,
     params
   );
   const visibleRows = rows.filter(row => resolveVisibilityForRoles(mapContactRow(row), roleIds) !== "none");
-  const page = limit == null ? visibleRows : visibleRows.slice(offset, offset + limit);
+  const page = limit == null || sqlPage ? visibleRows : visibleRows.slice(offset, offset + limit);
   const contactIds = page.map(row => row.id);
   const channelsByContactId = await fetchChannelsByContactIds(targetPool, contactIds);
   const visibleContacts = [];

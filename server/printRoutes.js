@@ -256,7 +256,7 @@ async function recordPrintLocked(nr, recipients, pages, fileName, by, latestSnap
   }
   await writeAll(all);
   if (csvItem && csvEntries.length) {
-    appendHistoryEntriesToCsv(csvItem, csvEntries, CSV_FILE);
+    await appendHistoryEntriesToCsv(csvItem, csvEntries, CSV_FILE);
   }
   invalidateProtocolCache();
 }

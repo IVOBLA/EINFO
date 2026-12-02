@@ -87,7 +87,7 @@ async function _loadVault(){
   const pending = await _readJournal();
   const enc = pending ? pending.vault : JSON.parse(await fs.readFile(_paths.users,"utf8"));
   const v = User_decryptJSON(enc, key);
-  if (!Array.isArray(v.users)) v.users = [];
+  if (!Array.isArray(v.users)) throw new Error("USER_VAULT_INVALID");
   v.users.forEach((u)=>_ensureUserRoles(u));
   if (!v.globalFetcherCreds) v.globalFetcherCreds = { username:"", password:"" };
   return v;
@@ -203,6 +203,36 @@ export async function User_unlockMaster(password){
     if (e?.code === "MASTER_INVALID") throw e;
     throw Object.assign(new Error("MASTER_STORAGE_UNAVAILABLE", {cause:e}), {code:"MASTER_STORAGE_UNAVAILABLE",status:503});
   }
+}
+// Nur ausdrücklich freigegebene Wiederherstellung eines nachweislich leeren Alt-Vaults.
+export async function User_recoverEmptyMaster(password, admin) {
+  return withJsonFileLock(_paths.master, async () => {
+    if (typeof password !== "string" || !password ||
+        typeof admin?.username !== "string" || !admin.username.trim() ||
+        typeof admin?.password !== "string" || !admin.password)
+      throw Object.assign(new Error("MISSING"),{status:400});
+    const meta=JSON.parse(await fs.readFile(_paths.master,"utf8"));
+    const {key}=await User_deriveKey(password,meta.salt);
+    if(User_hmacVerifyBlob(key)!==meta.verify) throw Object.assign(new Error("MASTER_INVALID"),{status:401,code:"MASTER_INVALID"});
+    if(await _readJournal()) throw Object.assign(new Error("USER_TRANSACTION_PENDING"),{status:409});
+    const v=User_decryptJSON(JSON.parse(await fs.readFile(_paths.users,"utf8")),key);
+    if(!Array.isArray(v.users)||v.users.length!==0||!Number.isSafeInteger(v.nextId)||v.nextId<1)
+      throw Object.assign(new Error("USER_RECOVERY_NOT_EMPTY"),{status:409});
+    let index;
+    try{index=JSON.parse(await fs.readFile(_paths.authIdx,"utf8"));}
+    catch(e){if(e.code!=="ENOENT")throw e;}
+    if(index && (!Array.isArray(index.users)||index.users.length))
+      throw Object.assign(new Error("USER_RECOVERY_NOT_EMPTY"),{status:409});
+    const now=new Date().toISOString();
+    v.users.push({id:v.nextId++,username:admin.username.trim(),displayName:"Administrator",role:"Admin",roles:["Admin"],
+      pass:await User_hashPassword(admin.password),createdAt:now,updatedAt:now});
+    const previous=_master;
+    const master={key,saltB64:meta.salt,params:meta.params};
+    _master=master;
+    try { await _saveUserState(v,master); }
+    finally { if(_master===master)_master=previous; }
+    return true;
+  });
 }
 export function User_lockMaster(){ _master = null; }
 
