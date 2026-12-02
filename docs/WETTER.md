@@ -84,6 +84,14 @@ Weitere Schlüssel: `enabled` (alles aus), `area.warningPoints` (`"auto"` oder e
 **Metadaten:** werden je Datensatz 6 h zwischengespeichert (gemessen: 30 min, wegen des Datenendes) und mit dem Zeitlimit
 des Datensatzes abgerufen. Sind sie nicht erreichbar, wird mit dem letzten Stand bzw. ohne Parameterprüfung weitergemacht.
 
+**Ausfall beim Anbieter (Nowcast):** Ist der letzte Modelllauf laut Metadaten älter als `datasets.<…>.maxRunAgeMinutes`
+(Nowcast 90 min, Prognose 720 min; 0 = keine Prüfung), wird nicht abgefragt, sondern gemeldet: „GeoSphere liefert seit …
+keinen neuen Modelllauf (Ausfall beim Anbieter)“. Die Metadaten des Nowcasts werden dafür im Abruftakt (15 min) erneuert,
+eine Wiederkehr wird also erkannt. Solange der Nowcast ausfällt oder älter als 60 min ist (bzw. sein Lauf älter als 90 min),
+kommen **„nächste 3 h“ (Niederschlag, Böen) ersatzweise aus der Prognose (NWP)** – berechnet zur Anzeigezeit aus den ersten
+12 Prognosestunden. Karte (Bezeichnung „Ersatz: Prognose“, Hinweis in der Legende) und KI-Text („ERSATZ aus Prognose NWP“,
+`nowcastFallback: true`) weisen darauf hin.
+
 **Zeitlimit und Paketgröße je Datensatz:** `datasets.<…>.timeoutMs` und `datasets.<…>.maxPointsPerRequest`
 (0 oder fehlend = allgemeiner Wert `http.timeoutMs` bzw. `datasets.maxPointsPerRequest`). Der Nowcast-Dienst antwortet
 bei vielen Punkten langsam; Standard dort 45 s und 25 Punkte. Läuft eine Anfrage trotzdem in die Zeitüberschreitung,

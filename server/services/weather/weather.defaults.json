@@ -58,6 +58,8 @@
       "_timeoutInfo": "Der Nowcast-Dienst antwortet bei vielen Punkten langsam: eigenes Zeitlimit und kleinere Pakete. Bei Zeitüberschreitung wird ein Paket automatisch halbiert. timeoutMs/maxPointsPerRequest gibt es bei jedem Datensatz (0 = allgemeiner Wert).",
       "timeoutMs": 45000,
       "maxPointsPerRequest": 25,
+      "_maxRunAgeInfo": "Ist der letzte Modelllauf laut Metadaten älter als maxRunAgeMinutes, gilt der Dienst als ausgefallen: keine Datenabfrage, klare Meldung, „nächste 3 h“ ersatzweise aus der Prognose (NWP). 0 = keine Prüfung.",
+      "maxRunAgeMinutes": 90,
       "params": {
         "precip": "rr",
         "temp": "t2m",
@@ -73,6 +75,7 @@
       "resource": "nwp-v2-1h-1km",
       "hours": 48,
       "refreshMinutes": 180,
+      "maxRunAgeMinutes": 720,
       "params": {
         "precip": "tp",
         "snow": "sf",
