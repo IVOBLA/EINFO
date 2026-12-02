@@ -2367,6 +2367,9 @@ MAIL_ALLOWED_FROM=user@example.com
 # SMTP-Logging aktivieren
 MAIL_LOG=0
 
+# Mail-Log: Läufe ohne neue Mail nur als eine Zeile höchstens alle n Minuten (0 = jede Abfrage ausführlich)
+MAIL_LOG_QUIET_MINUTES=60
+
 # Nach Lesen löschen
 MAIL_DELETE_AFTER_READ=1
 
