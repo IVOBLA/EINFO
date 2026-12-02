@@ -2,7 +2,7 @@
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
-import { createDatabaseDump } from "../services/manualDatabaseBackup.js";
+import { createDatabaseDump, databaseRestoreTarget, restoreDatabaseUpload } from "../services/manualDatabaseBackup.js";
 
 export default function createAdminBackupRoutes({ service }) {
   const router = express.Router();
@@ -24,6 +24,18 @@ export default function createAdminBackupRoutes({ service }) {
         if (err && !res.headersSent && !res.destroyed) fail(res, err);
       });
     } catch (e) { if (dump) await dump.cleanup(); if (!res.destroyed) fail(res, e); }
+  });
+
+  router.get("/database/restore-target", async (_req,res) => {
+    try { res.json(await databaseRestoreTarget()); } catch(e) { fail(res,e); }
+  });
+  router.post("/database/restore", async (req,res) => {
+    try {
+      if (req.query.confirm !== "true" || typeof req.query.target !== "string") return res.status(400).json({ok:false,error:"Bestätigung fehlt"});
+      if (!req.is("application/octet-stream")) return res.status(415).json({ok:false,error:"Binärer PostgreSQL-Dump erforderlich"});
+      const length = req.get("content-length");
+      res.json(await restoreDatabaseUpload(req,{target:req.query.target,contentLength:length==null?null:Number(length)}));
+    } catch(e) { if(!res.destroyed) fail(res,e); }
   });
 
   router.get("/", async (_req, res) => {

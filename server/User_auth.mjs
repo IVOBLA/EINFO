@@ -241,7 +241,9 @@ export function User_createRouter({ dataDir, secureCookies=false }){
   // --- Auth (ohne Master möglich) ---
   r.post("/login", async (req,res)=>{
     const { username, password } = req.body||{};
-    const u = await User_authenticateLoose(username, password);
+    let u;
+    try { u = await User_authenticateLoose(username, password); }
+    catch (e) { console.error("[User_auth] Login-Datenspeicher:", e.code || e.name); return res.status(503).json({error:"AUTH_STORE_UNAVAILABLE"}); }
     if(!u) return res.status(401).json({error:"INVALID_CREDENTIALS"});
     const sid = randomBytes(24).toString("hex");
     const roles = extractRoleIds(u);

@@ -33,6 +33,9 @@ export default function BackupPanel({ locked = false }) {
   const [err, setErr] = useState("");
   const [uploadFile, setUploadFile] = useState(null);
   const uploadInput = useRef(null);
+  const [dbTarget, setDbTarget] = useState(null);
+  const [dbDump, setDbDump] = useState(null);
+  useEffect(() => { call("GET", "/database/restore-target").then(setDbTarget).catch(() => setDbTarget(null)); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -81,13 +84,27 @@ export default function BackupPanel({ locked = false }) {
 
         <section className="grid gap-2 border rounded p-3">
           <div className="font-medium">PostgreSQL – gesamte Datenbank (nur manuell)</div>
-          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Die vollständige Rücksicherung ist noch nicht freigegeben.</div>
+          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Rücksicherung nur in eine separat vorbereitete, leere Zieldatenbank; die laufende Datenbank bleibt unverändert.</div>
           <div>
             <button type="button" className="border rounded px-3 py-1" disabled={disabled}
               onClick={() => { if (window.confirm("Gesamte PostgreSQL-Datenbank jetzt manuell sichern?")) window.location.assign(API + "/database/download"); }}>
               Gesamte DB herunterladen
             </button>
           </div>
+          {dbTarget?.enabled ? <>
+            <div>Zieldatenbank: {dbTarget.target} (nicht aktiv)</div>
+            <input type="file" accept=".dump" disabled={disabled} onChange={e => setDbDump(e.target.files?.[0] || null)} />
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || !dbDump}
+              onClick={() => {
+                if (!window.confirm(`Gesamten Dump in die leere Datenbank ${dbTarget.target} zurücksichern?`)) return;
+                act(async () => {
+                  const r = await fetch(API + "/database/restore?confirm=true&target=" + encodeURIComponent(dbTarget.target), {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
+                  const data = await r.json();
+                  if(!r.ok || !data.ok) throw new Error(data.error || "Rücksicherung fehlgeschlagen");
+                  setDbDump(null); return data;
+                }, r => `Rücksicherung in ${r.target} erfolgreich. Aktivierung nach gesonderter Prüfung erforderlich.`);
+              }}>Gesamte DB rücksichern</button>
+          </> : <div className="text-gray-600">Restore-Ziel muss serverseitig vorbereitet und konfiguriert werden.</div>}
         </section>
 
         {/* Einstellungen */}

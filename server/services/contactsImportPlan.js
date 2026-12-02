@@ -56,7 +56,11 @@ export function planContactImport(records, existing, { mode = "upsert" } = {}) {
       result.conflicts.push({ index, display_name: c.display_name, reason, candidateIds: [...ids] });
       result.skipped++;
     };
-    if (matches.length === 1) {
+    // Ein eindeutiger Namens-/Kanal-Treffer genügt nicht, wenn weitere Kontakte
+    // dieselben eingehenden Kanäle besitzen. Keine ungewollte Zusammenführung.
+    if (matches.length === 1 && [...byChannel].some(id => id !== matches[0])) {
+      conflict("Kontaktkanäle verweisen auf mehrere Kontakte", new Set([...named, ...byChannel]));
+    } else if (matches.length === 1) {
       const id = matches[0];
       if (mode === "skip") { result.skipped++; return; }
       const merged = mergeContact(working.get(id), c);

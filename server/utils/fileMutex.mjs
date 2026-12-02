@@ -20,9 +20,13 @@ function acquire(key) {
   });
 
   const prev = locks.get(key) ?? Promise.resolve();
-  locks.set(key, prev.then(() => next));
+  const tail = prev.then(() => next);
+  locks.set(key, tail);
 
-  return prev.then(() => release);
+  return prev.then(() => () => {
+    release();
+    if (locks.get(key) === tail) locks.delete(key);
+  });
 }
 
 async function withLock(key, fn) {
