@@ -58,6 +58,7 @@ const dsLabel = (p) => {
     timeoutMs: "Zeitlimit (ms, 0 = allgemein)", maxPointsPerRequest: "Punkte je Anfrage (0 = allgemein)" })[k] || k;
 };
 
+const labelOf = (p) => (p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p) : (LABELS[p] || p));
 const getPath = (o, p) => p.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
 const typeOf = (v) => (Array.isArray(v) ? "array" : typeof v);
 const toDraft = (v) => (Array.isArray(v) ? v.join(", ") : v);
@@ -135,13 +136,17 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
 
   const changes = () => {
     const out = {};
+    const invalid = [];
     for (const p of allPaths) {
       const d = draft?.[p];
       if (d === RESET) { if (getPath(info.custom, p) !== undefined) out[p] = null; continue; }
       const cur = getPath(info.effective, p);
       const val = fromDraft(d, typeOf(cur));
+      // leeres/ungültiges Zahlenfeld: Fehler zeigen (NaN würde als null = „Standard“ gesendet)
+      if (typeof cur === "number" && !Number.isFinite(val)) { invalid.push(labelOf(p)); continue; }
       if (JSON.stringify(val) !== JSON.stringify(cur)) out[p] = val;
     }
+    if (invalid.length) throw new Error(`Bitte eine gültige Zahl eingeben: ${invalid.join(", ")} (für den Standardwert „Standard“ verwenden)`);
     return out;
   };
 
@@ -150,7 +155,8 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
     enabled: !!draft && allPaths.length > 0,
     save: async () => {
       setErr(""); setMsg("");
-      const ch = changes();
+      let ch;
+      try { ch = changes(); } catch (e) { setErr(e.message); throw e; }
       if (!Object.keys(ch).length) return;
       await call(API, "PUT", { changes: ch });
       await load();
@@ -177,7 +183,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
     const isCustom = getPath(info.custom, p) !== undefined;
     const reset = draft[p] === RESET;
     const def = getPath(info.defaults, p);
-    const label = p.startsWith("datasets.") && p.split(".").length > 2 ? dsLabel(p) : (LABELS[p] || p);
+    const label = labelOf(p);
     const val = reset ? toDraft(def ?? cur) : draft[p];
     return (
       <div key={p} className="flex flex-wrap items-center gap-2 py-0.5">
