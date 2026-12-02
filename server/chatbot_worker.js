@@ -1,3 +1,5 @@
+import { withBoardFiles, commitBoardPair, boardAuditLine } from "./utils/boardTransaction.mjs";
+import { readBoardStrict } from "./utils/boardRead.mjs";
 // server/chatbot_worker.js
 
 import fs from "fs";
@@ -473,8 +475,10 @@ function ensureBoardStructure(boardRaw) {
 
 async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
   const boardPath = path.join(dataDir, FILES.board);
-  let boardRaw = await safeReadJson(boardPath, { columns: {} });
+  return withBoardFiles(boardPath,async () => {
+  let boardRaw = await readBoardStrict(boardPath) ?? { columns: {} };
   boardRaw = ensureBoardStructure(boardRaw);
+  const rows = [];
 
   const appliedCreate = [];
   const appliedUpdate = [];
@@ -536,6 +540,7 @@ async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
 
     boardRaw.columns["neu"].items.push(newItem);
     appliedCreate.push(op);
+    rows.push(boardAuditLine(newItem,"Einsatz erstellt (KI)", "", "Neu", op.originRole));
     log("Board-Create angewandt:", id);
   }
 
@@ -612,10 +617,11 @@ async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
 
     target.it.updated = new Date().toISOString();
     appliedUpdate.push(op);
+    rows.push(boardAuditLine(target.it,"Einsatz aktualisiert (KI)", target.col?.name || target.colKey, Object.values(boardRaw.columns).find(col=>col.items?.includes(target.it))?.name || "", op.originRole));
     log("Board-Update angewandt:", op.incidentId);
   }
 
-  await safeWriteJson(boardPath, boardRaw);
+  if(rows.length) await commitBoardPair(boardPath,boardRaw,{rows});
 
   return {
     appliedCount: appliedCreate.length + appliedUpdate.length,
@@ -624,6 +630,7 @@ async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
       updateIncidentSites: appliedUpdate
     }
   };
+  });
 }
 
 function resolveTaskBoardRoleId(task) {

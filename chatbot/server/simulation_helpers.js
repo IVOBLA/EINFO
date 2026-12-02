@@ -1,3 +1,5 @@
+import { withBoardFiles, commitBoardPair, boardAuditLine } from "../../server/utils/boardTransaction.mjs";
+import { readBoardStrict } from "../../server/utils/boardRead.mjs";
 // chatbot/server/simulation_helpers.js
 // ============================================================
 // Hilfsfunktionen für die EINFO Simulation
@@ -328,11 +330,12 @@ export async function ensureOneIncidentInProgress(activeRoles, boardPath) {
     return { enforced: false, movedIncidentId: null };
   }
 
+  return withBoardFiles(boardPath,async () => {
   // Board laden
   let board;
   try {
-    const content = await fs.readFile(boardPath, "utf8");
-    board = JSON.parse(content);
+    board = await readBoardStrict(boardPath);
+    if(!board)return {enforced:false,movedIncidentId:null};
   } catch (err) {
     log("error", "Board für S2-Regel nicht lesbar", { error: err.message });
     return { enforced: false, movedIncidentId: null };
@@ -362,7 +365,7 @@ export async function ensureOneIncidentInProgress(activeRoles, boardPath) {
     columns["in-bearbeitung"].items.push(itemToMove);
 
     // Speichern
-    await fs.writeFile(boardPath, JSON.stringify(board, null, 2), "utf8");
+    await commitBoardPair(boardPath,board,{rows:[boardAuditLine(itemToMove,"Status gewechselt (KI)", "Neu", "In Bearbeitung","S2")]});
 
     log("info", `S2-Regel: Einsatz ${itemToMove.humanId || itemToMove.id} nach "In Bearbeitung" verschoben`);
 
@@ -371,6 +374,7 @@ export async function ensureOneIncidentInProgress(activeRoles, boardPath) {
 
   // Keine neuen Einsätze vorhanden - nichts zu tun
   return { enforced: false, movedIncidentId: null };
+  });
 }
 
 // ============================================================

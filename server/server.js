@@ -30,7 +30,8 @@ import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // La
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
-import { appendCsvRow } from "./auditLog.mjs";
+import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
+import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
 import createServerPrintRoutes from "./routes/serverPrintRoutes.js";
 import { getProtocolCreatedAt, parseAutoPrintTimestamp } from "./utils/autoPrintHelpers.js";
 import { listSystemPrinters, sanitizePrinterName } from "./utils/printerUtils.mjs";
@@ -101,7 +102,12 @@ const __dirname = path.dirname(__filename);
 // Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
 process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
 const app  = protectAsyncHandlers(express());
-const withBoardLock = createReentrantLock(fn => fileMutex.withLock("board", fn));
+const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async recovered => {
+  const version = await boardFileVersion(BOARD_FILE);
+  if (recovered || version !== boardDiskVersion) invalidateBoardCache();
+  try { return await fn(); }
+  finally { boardDiskVersion = await boardFileVersion(BOARD_FILE).catch(() => null); }
+}));
 const restoreGate = createRestoreGate();
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
@@ -216,6 +222,7 @@ const API_SCHEDULE_MIN_INTERVAL_MINUTES = parseIntervalEnv("API_SCHEDULE_MIN_INT
 const API_SCHEDULE_SWEEP_INTERVAL_MS = parseIntervalEnv("API_SCHEDULE_SWEEP_INTERVAL_MS", 60_000, { min: 5_000 });
 
 let boardCacheValue = null;
+let boardDiskVersion = null;
 let boardPublicJson = null;
 let boardCacheExpiresAt = 0;
 let boardCachePromise = null;
@@ -248,8 +255,31 @@ function invalidateBoardCache() {
 
 
 async function saveBoard(board) {
-  await writeJson(BOARD_FILE, board);
+  await commitBoardPair(BOARD_FILE,board);
   updateBoardCache(board);
+}
+
+// Stage board and audit rows; publish together only after the operation succeeds.
+async function withBoardMutation(fn) {
+  return withBoardLock(async () => {
+    let nextBoard;
+    const rows = [];
+    const tx = {
+      saveBoard: board => { nextBoard = board; },
+      append: (file,headers,payload,req,opts) => {
+        if(file!==LOG_FILE)throw new Error("Falsches Einsatzlog");
+        rows.push(formatAuditRow(headers,payload,req,opts));
+      },
+    };
+    const result = await fn(tx);
+    if(rows.length && !nextBoard)throw new Error("Einsatzlog ohne Board-Änderung");
+    if(nextBoard) {
+      try { await commitBoardPair(BOARD_FILE,nextBoard,{rows}); }
+      catch(e) { invalidateBoardCache(); throw e; }
+      updateBoardCache(nextBoard);
+    }
+    return result;
+  });
 }
 
 /**
@@ -292,7 +322,7 @@ function columnDisplayName(board, key) {
   return board?.columns?.[key]?.name || DEFAULT_BOARD_COLUMNS[key] || key || "";
 }
 
-async function appendAutoImportCsvLog({ action, card, columnKey, board }) {
+async function appendAutoImportCsvLog({ action, card, columnKey, board, append }) {
   const logRow = buildEinsatzLog({
     action,
     card,
@@ -304,7 +334,7 @@ async function appendAutoImportCsvLog({ action, card, columnKey, board }) {
 
   if (!logRow.Benutzer) logRow.Benutzer = AUTO_IMPORT_USER;
 
-  await appendCsvRow(
+  await append(
     LOG_FILE,
     EINSATZ_HEADERS,
     logRow,
@@ -1889,10 +1919,10 @@ function isInternalAutoPrintRequest(req) {
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
 app.get("/api/log.csv", User_requireAuth, async (_req, res) => {
-  await ensureLogFile();
+  const snapshot = await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');
-  return res.sendFile(LOG_FILE);
+  return res.send(snapshot);
 });
 
 // Öffentliche Status-Route (ohne Login ok)
@@ -2461,13 +2491,13 @@ app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
   if (result.conflict) return res.status(409).json({ error:"Einheit existiert bereits" });
 
   const action = isCloneRequest ? "Einheit geteilt" : "Einheit angelegt";
-  await appendCsvRow(
+  await withBoardLock(() => appendCsvRow(
     LOG_FILE,
     EINSATZ_HEADERS,
     buildEinsatzLog({ action, note: `${label} (${ort})` }),
     req,
     { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-  );
+  ));
   res.json({ ok:true, vehicle:result.vehicle });
 });
 
@@ -2560,7 +2590,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     return res.status(400).json({ error: "title erforderlich" });
   }
 
-  const { board, card, key } = await withBoardLock(async () => {
+  const { board, card, key } = await withBoardMutation(async tx => {
     const board = await ensureBoard();
 
     const now = new Date().toISOString();
@@ -2621,8 +2651,8 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     arr.splice(Math.max(0, Math.min(Number(toIndex) || 0, arr.length)), 0, card);
 
     await ensureTypeKnown(card.typ);
-    await saveBoard(board);
-    await appendCsvRow(
+    await tx.saveBoard(board);
+    await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
       buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:card.ort || "", board }),
       req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
@@ -2639,7 +2669,7 @@ app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
   const { id }=req.params;
   const { from, to, toIndex=0 }=req.body||{};
 
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
     const src=board.columns[from]?.items||[];
     const idx=src.findIndex(c=>c.id===id);
@@ -2687,7 +2717,7 @@ app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
         const vidStr = String(vid);
         const snapshotEntry = snapshotLabels[vidStr];
         const einheitsLabel = formatVehicleDisplay(veh, snapshotEntry, vidStr);
-        await appendCsvRow(
+        await tx.append(
           LOG_FILE, EINSATZ_HEADERS,
           buildEinsatzLog({ action:"Einheit entfernt", card, einheit: einheitsLabel, board }),
           req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
@@ -2718,8 +2748,8 @@ app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
       if (resolveNames.size > 0) groupsToResolve = resolveNames;
     }
     dst.splice(Math.max(0,Math.min(Number(toIndex)||0,dst.length)),0,card);
-    await saveBoard(board);
-    await appendCsvRow(
+    await tx.saveBoard(board);
+    await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
       buildEinsatzLog({ action:"Status gewechselt", card, from:fromName, to:toName, board }),
       req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
@@ -2758,7 +2788,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
   const { id }=req.params; const { vehicleId }=req.body||{};
   if(!vehicleId) return res.status(400).json({ error:"vehicleId fehlt" });
 
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
     const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
@@ -2780,7 +2810,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
     ref.card.everVehicleLabels = labelStore;
 
     const einheitsLabel = formatVehicleDisplay(veh, labelStore[vehicleIdStr], vehicleIdStr);
-    await appendCsvRow(
+    await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
       buildEinsatzLog({ action:"Einheit zugewiesen", card: ref.card, einheit: einheitsLabel, board }),
       req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
@@ -2790,7 +2820,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
       const [c]=ref.arr.splice(ref.i,1);
       c.statusSince=new Date().toISOString();
       board.columns["in-bearbeitung"].items.unshift(c);
-      await appendCsvRow(
+      await tx.append(
         LOG_FILE, EINSATZ_HEADERS,
         buildEinsatzLog({
           action:"Status gewechselt", card:c,
@@ -2801,7 +2831,7 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
         req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
       );
     }
-    await saveBoard(board);
+    await tx.saveBoard(board);
     return { card: ref.card, snapshotOrt, vehicleId };
   });
   if (result.notFound) return res.status(404).json({ error:"card not found" });
@@ -2826,18 +2856,18 @@ app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>
 app.post("/api/cards/:id/unassign", requireBoardEdit, asyncRoute(async (req,res)=>{
   const { id }=req.params; const { vehicleId }=req.body||{};
 
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
     const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
 
     ref.card.assignedVehicles=(ref.card.assignedVehicles||[]).filter(v=>v!==vehicleId);
-    await saveBoard(board);
+    await tx.saveBoard(board);
     const vmap=vehiclesByIdMap(await getAllVehicles());
     const veh = vmap.get(vehicleId);
     const labelStore = ref.card.everVehicleLabels || {};
     const einheitsLabel = formatVehicleDisplay(veh, labelStore[String(vehicleId)], vehicleId);
-    await appendCsvRow(
+    await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
       buildEinsatzLog({ action:"Einheit entfernt", card: ref.card, einheit: einheitsLabel, board }),
       req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
@@ -2874,7 +2904,7 @@ app.patch("/api/cards/:id/personnel", requireBoardEdit, asyncRoute(async (req,re
     if(!Number.isFinite(n)||n<0) return res.status(400).json({ error:"manualPersonnel ungültig" });
   }
 
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board=await ensureBoard(); const ref=findCardRef(board,id);
     if(!ref) return { notFound: true };
 
@@ -2888,8 +2918,8 @@ app.patch("/api/cards/:id/personnel", requireBoardEdit, asyncRoute(async (req,re
       ref.card.manualPersonnel=Number(manualPersonnel);
     }
     const next = Number.isFinite(ref.card.manualPersonnel) ? ref.card.manualPersonnel : computedPersonnel(ref.card, vmap);
-    await saveBoard(board);
-    await appendCsvRow(
+    await tx.saveBoard(board);
+    await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
       buildEinsatzLog({action:"Personenzahl geändert",card:ref.card,note:`${prev}→${next}`,board}),
       req, {autoTimestampField:"Zeitpunkt",autoUserField:"Benutzer"}
@@ -2913,7 +2943,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
     if (!nextTitle) return res.status(400).json({ error: "Titel darf nicht leer sein" });
   }
 
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board = await ensureBoard();
     const ref = findCardRef(board, id);
     if (!ref) return { notFound: true };
@@ -3139,13 +3169,13 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
       return { unchanged: true, card: ref.card, board };
     }
 
-    await saveBoard(board);
+    await tx.saveBoard(board);
     let actionLabel = "Einsatz aktualisiert";
     if (!ref.card.isArea && areaChanged && ref.card.areaCardId) {
       actionLabel = "Zu Abschnitt zugeordnet";
     }
 
-    await appendCsvRow(
+    await tx.append(
       LOG_FILE,
       EINSATZ_HEADERS,
       buildEinsatzLog({
@@ -3159,7 +3189,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
     );
 
     if (becameArea === true) {
-      await appendCsvRow(
+      await tx.append(
         LOG_FILE,
         EINSATZ_HEADERS,
         buildEinsatzLog({
@@ -3172,7 +3202,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
         { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
       );
     } else if (becameArea === false) {
-      await appendCsvRow(
+      await tx.append(
         LOG_FILE,
         EINSATZ_HEADERS,
         buildEinsatzLog({
@@ -3188,7 +3218,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
 
     if (cleared.length) {
       for (const c of cleared) {
-        await appendCsvRow(
+        await tx.append(
           LOG_FILE,
           EINSATZ_HEADERS,
           buildEinsatzLog({
@@ -3218,7 +3248,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
 // Löscht alle Karten aus der "erledigt"-Spalte.
 // Archiviert den Board-Stand davor (wie beim normalen Reset).
 app.delete("/api/cards/erledigt", requireBoardEdit, asyncRoute(async (req, res) => {
-  const result = await withBoardLock(async () => {
+  const result = await withBoardMutation(async tx => {
     const board = await ensureBoard();
     const erledigtItems = board.columns["erledigt"]?.items || [];
     if (!erledigtItems.length) return { count: 0, board, deletedCards: [] };
@@ -3240,11 +3270,11 @@ app.delete("/api/cards/erledigt", requireBoardEdit, asyncRoute(async (req, res) 
       card.archivedAt = archivedAt;
       deletedCards.push(card);
     }
-    await saveBoard(board);
+    await tx.saveBoard(board);
     // Pro gelöschter Karte einen eigenen CSV-Logeintrag — konsistent mit
     // allen anderen Board-Aktionen (Status-Wechsel, Zuweisung etc.)
     for (const card of deletedCards) {
-      await appendCsvRow(
+      await tx.append(
         LOG_FILE,
         EINSATZ_HEADERS,
         buildEinsatzLog({
@@ -3285,13 +3315,9 @@ async function resetBoardWithArchive() {
       "in-bearbeitung":{name:"In Bearbeitung",items:[]},
       "erledigt":{name:"Erledigt",items:[]}
     }};
-    await saveBoard(fresh);
-    try {
-      await writeFileAtomic(LOG_FILE, "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n", "utf8");
-    } catch (e) {
-      await saveBoard(board);
-      throw e;
-    }
+    try { await commitBoardPair(BOARD_FILE,fresh,{resetLog:true}); }
+    catch(e) { invalidateBoardCache(); throw e; }
+    updateBoardCache(fresh);
     });
   });
 }
@@ -4191,7 +4217,8 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
     return { ok:false, error:`Kann ${filename} nicht lesen: ${e.message}` };
   }
 
-  return await withBoardLock(async () => {
+  const weatherCards = [];
+  const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
     let created=0, updated=0, skipped=0;
     const createdIds = [];   // IDs der in DIESEM Lauf angelegten Einsätze (Client: kein Ton beim Sofort-Import)
@@ -4222,6 +4249,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
           if (existingChanged) {
             updated++;
             await appendAutoImportCsvLog({
+              append: tx.append,
               action: "Einsatz aktualisiert (Auto-Import)",
               card: existing,
               columnKey: existingRef?.col,
@@ -4236,6 +4264,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
             if (duplicateChanged) {
               updated++;
               await appendAutoImportCsvLog({
+              append: tx.append,
                 action: "Einsatz aktualisiert (Auto-Import)",
                 card: duplicateByCoords,
                 columnKey: duplicateRef?.col,
@@ -4257,12 +4286,12 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
             description: m.description || ""
           };
           board.columns["neu"].items.unshift(card);
-          await saveBoard(board);
-          await handleWeatherIncidentAndSvgForNewCard(card, { source: "fetcher" });
+          weatherCards.push(card);
           created++;
           createdIds.push(card.id);
           lastCreatedCard = card;
           await appendAutoImportCsvLog({
+              append: tx.append,
             action: "Einsatz erstellt (Auto-Import)",
             card,
             columnKey: "neu",
@@ -4272,15 +4301,17 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
       }
 
       await updateGroupAlertedStatuses(alertedGroups);
-      await saveBoard(board);
-      importLastLoadedAt = Date.now();
-      importLastFile     = filename;
+      await tx.saveBoard(board);
       return { ok:true, created, createdIds, updated, skipped, file:filename };
     }catch(e){
       await appendError("importFromFileOnce/loop", e);
       throw e;
     }
   });
+  importLastLoadedAt = Date.now();
+  importLastFile = filename;
+  for(const card of weatherCards) await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});
+  return result;
 }
 
 let autoTimer=null;
@@ -4795,6 +4826,8 @@ process.on("unhandledRejection", async (reason)=>{
   console.error(reason);
 });
 
+// Replay a committed pair before accepting requests or starting periodic jobs.
+await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Mail-Config-Cache initialisieren (aus JSON-Datei oder Env-Fallback)
@@ -4840,6 +4873,7 @@ import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
+  snapshotBoard: withBoardLock,
   quiesce: {
     enter: async () => {
       await restoreGate.enter(15000);
