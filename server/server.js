@@ -2131,12 +2131,14 @@ app.put("/api/http/schedule/:id", async (req, res) => {
     if (req.body?.resetLastRun) {
       merged.lastRunAt = null;
     }
-    // Fehlgeschlagener Eintrag mit geänderter URL/Methode: neuer Versuch ohne bis morgen zu warten
-    if (current[idx].lastError && (merged.url !== current[idx].url || merged.method !== current[idx].method)) {
-      merged.lastRunAt = null;
-      merged.lastError = null;
-    }
     const normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
+    // Fehlgeschlagener Eintrag, dessen Aufruf geändert wurde (URL, Methode oder Nutzlast):
+    // sofort neu versuchen, nicht erst am nächsten Tag bzw. nach dem Intervall
+    const prev = sanitizeApiScheduleEntry(current[idx], API_SCHEDULE_OPTIONS);
+    if (prev.lastError && ["url", "method", "body"].some((k) => normalized[k] !== prev[k])) {
+      normalized.lastRunAt = null;
+      normalized.lastError = null;
+    }
     const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);
     if (validationError) {
       return res.status(400).json({ ok:false, error: validationError });
