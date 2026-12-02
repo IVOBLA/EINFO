@@ -5,6 +5,9 @@ import {
   createApiScheduleRunner,
   sanitizeApiScheduleEntry,
   shouldCallApiNow,
+  validateApiScheduleEntry,
+  resolveScheduleUrl,
+  describeFetchError,
 } from "../utils/apiSchedule.mjs";
 
 const API_OPTIONS = { defaultIntervalMinutes: 60, minIntervalMinutes: 1 };
@@ -118,3 +121,63 @@ test("runApiScheduleSweep serializes object bodies to JSON", async () => {
   assert.deepEqual(receivedMethods, ["POST"]);
 });
 
+
+test("Fehlgeschlagener Uhrzeit-Eintrag wird nicht jede Minute wiederholt", async () => {
+  let now = Date.UTC(2024, 0, 2, 12, 0, 30);
+  let storage = [buildBaseEntry({ id: "t", mode: "time", timeOfDay: "00:01", lastRunAt: null })];
+  let calls = 0;
+  const errors = [];
+  const runner = createApiScheduleRunner({
+    scheduleFile: "/x.json", ...API_OPTIONS, sweepIntervalMs: 1000,
+    appendError: async (_scope, err) => { errors.push(err.message); },
+    readJson: async () => storage,
+    writeJson: async (_f, next) => { storage = next; return next; },
+    fetchImpl: async () => {
+      calls++;
+      const cause = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED", address: "127.0.0.1", port: 4000 });
+      throw new TypeError("fetch failed", { cause });
+    },
+    nowProvider: () => now,
+  });
+  await runner.runApiScheduleSweep();
+  now += 60_000;
+  await runner.runApiScheduleSweep();
+  now += 60_000;
+  await runner.runApiScheduleSweep();
+  assert.equal(calls, 1, "nur ein Versuch pro Tag");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /fetch failed \(ECONNREFUSED 127\.0\.0\.1:4000\)/);
+  assert.match(storage[0].lastError, /ECONNREFUSED/);
+  assert.equal(storage[0].lastRunAt, Date.UTC(2024, 0, 2, 12, 0, 30));
+
+  now += 24 * 3600 * 1000; // nächster Tag
+  await runner.runApiScheduleSweep();
+  assert.equal(calls, 2);
+});
+
+test("Relative URL geht an den eigenen Server, Erfolg löscht den Fehler", async () => {
+  let storage = [{ ...buildBaseEntry({ id: "r", url: "/api/internal/feldkirchen-map?show=all&hours=24", mode: "interval", intervalMinutes: 5, lastRunAt: null }), lastError: "alt" }];
+  const urls = [];
+  const runner = createApiScheduleRunner({
+    scheduleFile: "/x.json", ...API_OPTIONS, sweepIntervalMs: 1000,
+    appendError: async () => {},
+    readJson: async () => storage,
+    writeJson: async (_f, next) => { storage = next; return next; },
+    fetchImpl: async (url) => { urls.push(url); return { ok: true, status: 200 }; },
+    nowProvider: () => Date.UTC(2024, 0, 1),
+    baseUrl: "http://127.0.0.1:4040",
+  });
+  await runner.runApiScheduleSweep();
+  assert.deepEqual(urls, ["http://127.0.0.1:4040/api/internal/feldkirchen-map?show=all&hours=24"]);
+  assert.equal(storage[0].lastError, null);
+});
+
+test("Prüfung und Auflösung relativer URLs", () => {
+  const opts = { minIntervalMinutes: 1 };
+  assert.equal(validateApiScheduleEntry(buildBaseEntry({ url: "/api/x" }), opts), null);
+  assert.equal(validateApiScheduleEntry(buildBaseEntry({ url: "//evil.example/x" }), opts), "Ungültige URL.");
+  assert.equal(validateApiScheduleEntry(buildBaseEntry({ url: "ftp://x" }), opts), "Nur http/https URLs erlaubt.");
+  assert.equal(resolveScheduleUrl("https://a.example/x", "http://127.0.0.1:4040"), "https://a.example/x");
+  assert.throws(() => resolveScheduleUrl("/api/x", ""), /Basis-URL/);
+  assert.equal(describeFetchError(new Error("boom")), "boom");
+});
