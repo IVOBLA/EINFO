@@ -264,3 +264,21 @@ test("Codex #839: alter Fehlschlag-Marker wird erneut versucht", async () => {
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
   assert.equal(saved.Alt.roleLookupFailed, undefined);
 });
+
+test("Datei verschieben: Rechte, Metadaten, kein Überschreiben, Mail-Leserechte",async()=>{
+ const {dataDir,svc,tmp}=setup();
+ try{
+  await svc.list("",S2);await svc.mkdir("","Ziel",S2,{others:"none",roles:{S2:"write"}});
+  await svc.addFile("","Log.txt",tmp("original"),S2);
+  await assert.rejects(svc.moveFile("Log.txt","Ziel",S3),{status:403});
+  await svc.addFile("Ziel","Log.txt",tmp("existing"),S2);
+  await assert.rejects(svc.moveFile("Log.txt","Ziel",S2),{status:409});
+  await svc.remove("Ziel/Log.txt",S2);
+  assert.equal((await svc.moveFile("Log.txt","Ziel",S2)).path,"Ziel/Log.txt");
+  assert.equal((await svc.list("Ziel",S2)).files[0].by,"Maier");
+  assert.equal((await svc.list("",S2)).files.length,0);
+  await assert.rejects(svc.readMailAttachments(["Ziel/Log.txt"],S3,100),{status:403});
+  await assert.rejects(svc.readMailAttachments(["Ziel/Log.txt"],S2,1),{status:413});
+  assert.equal((await svc.readMailAttachments(["Ziel/Log.txt"],S2,100))[0].content.toString(),"original");
+ }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});

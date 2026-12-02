@@ -24,6 +24,8 @@ import fsp from "fs/promises";
 import path from "path";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+export const MAX_SEND_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+export const MAX_SEND_ATTACHMENTS = 10;
 const MAX_MESSAGES = 2000;            // je Postfach (Eingang + Gesendet), ältere werden lokal entfernt
 const INITIAL_IMPORT = 30;            // beim ersten Abruf: die letzten N Nachrichten übernehmen
 const MAX_INFO_CHARS = 8000;          // Text im Protokolleintrag
@@ -248,6 +250,9 @@ export function createMailboxService({
   const indexFile = (roleId) => path.join(dirOf(roleId), "index.json");
   const msgFile = (roleId, id) => path.join(dirOf(roleId), "msg", `${id}.json`);
   const attDir = (roleId, id) => path.join(FILES, roleId, id);
+  // Ausgehende Anhänge liegen im gesicherten mailbox-Verzeichnis, nicht im IMAP-Cache.
+  const outAttDir = (roleId, id) => path.join(dirOf(roleId), "outgoing-attachments", id);
+  const messageAttDir = (roleId, entry) => entry.outgoingAttachmentSnapshot ? outAttDir(roleId,entry.id) : attDir(roleId,entry.id);
   const readIndex = (roleId) => readJson(indexFile(roleId), { uidValidity: null, lastUid: 0, messages: [] });
 
   async function loadConfig() {
@@ -268,8 +273,9 @@ export function createMailboxService({
   async function storeMessage(roleId, idx, meta, body, attachments = []) {
     const id = crypto.randomUUID();
     const files = [];
+    try {
     if (attachments.length) {
-      const dir = attDir(roleId, id);
+      const dir = meta.folder === "sent" ? outAttDir(roleId,id) : attDir(roleId,id);
       await fsp.mkdir(dir, { recursive: true });
       for (let i = 0; i < attachments.length; i++) {
         const a = attachments[i];
@@ -279,13 +285,18 @@ export function createMailboxService({
         files.push({ n: i, filename, size: a.size || a.content.length || 0, contentType: str(a.contentType, 100) || "application/octet-stream" });
       }
     }
-    const entry = { id, ...meta, attachments: files, seen: meta.folder === "sent" };
+    const entry = { id, ...meta, attachments: files, ...(meta.folder === "sent" && files.length ? {outgoingAttachmentSnapshot:true} : {}), seen: meta.folder === "sent" };
     await writeJsonAtomic(msgFile(roleId, id), {
       text: body.text || "", html: body.html ? String(body.html).slice(0, 500_000) : "",
       ...(body.out ? { out: body.out } : {}), // Versanddaten (nur wartende Mails der Meldestelle)
     });
     idx.messages.push(entry);
     return entry;
+    } catch(e) {
+      await fsp.rm(meta.folder === "sent" ? outAttDir(roleId,id) : attDir(roleId,id),{recursive:true,force:true}).catch(()=>{});
+      await fsp.rm(msgFile(roleId,id),{force:true}).catch(()=>{});
+      throw e;
+    }
   }
 
   async function prune(roleId, idx) {
@@ -294,7 +305,7 @@ export function createMailboxService({
     const drop = idx.messages.splice(0, idx.messages.length - MAX_MESSAGES);
     for (const m of drop) {
       await fsp.rm(msgFile(roleId, m.id), { force: true }).catch(() => {});
-      await fsp.rm(attDir(roleId, m.id), { recursive: true, force: true }).catch(() => {});
+      await fsp.rm(messageAttDir(roleId,m), { recursive: true, force: true }).catch(() => {});
     }
   }
 
@@ -501,7 +512,7 @@ export function createMailboxService({
     const m = idx.messages.find((x) => x.id === id);
     const a = m?.attachments?.find((x) => x.n === Number(n));
     if (!a) throw Object.assign(new Error("Anhang nicht gefunden"), { status: 404 });
-    const file = path.join(attDir(roleId, id), String(a.n));
+    const file = path.join(messageAttDir(roleId,m), String(a.n));
     if (!fs.existsSync(file)) throw Object.assign(new Error("Anhang nicht mehr vorhanden"), { status: 404 });
     return { file, ...a };
   }
@@ -538,7 +549,19 @@ export function createMailboxService({
     const mb = config.mailboxes[roleId];
     const blocker = sendBlocker(mb);
     if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
+    const attachments = [];
+    let total = 0;
+    for (const a of entry.attachments || []) {
+      const file = path.join(messageAttDir(roleId,entry),String(a.n));
+      const st = await fsp.stat(file);
+      if (!st.isFile() || st.size !== a.size || total + st.size > MAX_SEND_ATTACHMENT_BYTES) throw new Error("Anhang fehlt oder hat sich verändert");
+      const content = await fsp.readFile(file);
+      if (content.length !== a.size) throw new Error("Anhang hat sich verändert");
+      total += content.length;
+      attachments.push({filename:a.filename,content,contentType:a.contentType});
+    }
     const result = await sendMail({
+      attachments,
       config: smtpConfig(mb),
       to: out.to, cc: out.cc, subject: out.subject, text: out.text, html: out.html || "", headers: out.headers || {},
     });
@@ -557,7 +580,10 @@ export function createMailboxService({
    * Postfach mit "Versand erst nach Bestätigung" (Meldestelle): "Ins Protokoll" ist Pflicht, die Mail wartet
    * (status "pending"), bis der LtStb den Protokolleintrag bestätigt hat – dann versendet sie der Server.
    */
-  async function send(roleId, { to, cc, subject, text, html, replyTo, protocol }, { cookie, user } = {}) {
+  async function send(roleId, { to, cc, subject, text, html, replyTo, protocol, attachments = [] }, { cookie, user } = {}) {
+    if (!Array.isArray(attachments) || attachments.length > MAX_SEND_ATTACHMENTS || attachments.some(a => !Buffer.isBuffer(a?.content))) throw Object.assign(new Error("Ungültige Anhänge"),{status:400});
+    if (attachments.reduce((n,a)=>n+a.content.length,0)>MAX_SEND_ATTACHMENT_BYTES) throw Object.assign(new Error("Anhänge insgesamt zu groß (max. 15 MB)"),{status:413});
+    attachments = attachments.map(a=>({filename:safeFile(a.filename),content:a.content,size:a.content.length,contentType:"application/octet-stream"}));
     const mb = config.mailboxes[roleId];
     const blocker = sendBlocker(mb);
     if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
@@ -593,13 +619,14 @@ export function createMailboxService({
         from: { name: mb.displayName || "", address: fromAddress(mb) }, to: toList, cc: ccList,
         subject: subj, date: new Date().toISOString(), snippet: str(body.replace(/\s+/g, " "), 160),
         sentBy: user?.displayName || user?.username || "",
-      }, { text: body, html: bodyHtml, out });
+      }, { text: body, html: bodyHtml, out }, attachments);
       if (!needsConfirm) {
         try { await deliver(roleId, e, out); }
         catch (err) {
           // nicht versendet -> Eintrag wieder entfernen, Fehler melden
           idx.messages = idx.messages.filter((m) => m.id !== e.id);
           await fsp.rm(msgFile(roleId, e.id), { force: true }).catch(() => {});
+          await fsp.rm(messageAttDir(roleId,e),{recursive:true,force:true}).catch(()=>{});
           throw err;
         }
       }
@@ -676,7 +703,7 @@ export function createMailboxService({
       idx.messages = idx.messages.filter((x) => x.id !== id);
       await writeJsonAtomic(indexFile(roleId), idx);
       await fsp.rm(msgFile(roleId, id), { force: true }).catch(() => {});
-      await fsp.rm(attDir(roleId, id), { recursive: true, force: true }).catch(() => {});
+      await fsp.rm(messageAttDir(roleId,found), { recursive: true, force: true }).catch(() => {});
       return { ...found, idxValidity: idx.uidValidity };
     });
     let server = null;

@@ -400,6 +400,96 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     });
   }
 
+  // Neue Verschiebe- und Mail-Pfade folgen keinen symbolischen Links.
+  async function checkedPath(rel, kind) {
+    const d = resolveDir(rel);
+    let abs = ROOT;
+    const parts = [ROOT, ...d.rel.split("/").filter(Boolean)];
+    for (let i = 0; i < parts.length; i++) {
+      if (i) abs = path.join(abs, parts[i]);
+      const st = await fsp.lstat(abs).catch(e => { if (e.code === "ENOENT") throw Object.assign(new Error("Datei oder Ordner nicht gefunden"), {status:404}); throw e; });
+      if (st.isSymbolicLink() || (i === parts.length - 1 && kind === "file" ? !st.isFile() : !st.isDirectory()))
+        throw Object.assign(new Error("Unzulässiger Datei- oder Ordnerpfad"), {status:400});
+    }
+    return d;
+  }
+
+  async function moveFile(rel, targetFolder, user) {
+    return serial(async () => {
+      const e = resolveEntry(rel);
+      const target = resolveDir(targetFolder);
+      await loadMeta();
+      assertSee(user, e.rel);
+      assertWrite(user, e.parent);
+      assertWrite(user, target.rel);
+      if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur Ersteller, LtStb oder Admin darf verschieben"), {status:403});
+      await checkedPath(e.rel, "file");
+      await checkedPath(target.rel, "dir");
+      if (e.parent === target.rel) return {path:e.rel};
+      const next = target.rel ? target.rel + "/" + e.name : e.name;
+      const dest = path.join(target.abs, e.name);
+      const exists = await fsp.lstat(dest).then(() => true, err => { if (err.code === "ENOENT") return false; throw err; });
+      if (exists || Object.hasOwn(meta,next)) throw Object.assign(new Error("Name bereits vorhanden"), {status:409});
+      // Hardlink + unlink verhindert auch bei gleichzeitiger externer Anlage das Überschreiben.
+      await fsp.link(e.abs,dest).catch(err => { if (err.code === "EEXIST") throw Object.assign(new Error("Name bereits vorhanden"),{status:409}); throw err; });
+      const old = meta[e.rel];
+      try {
+        if (old !== undefined) { meta[next] = old; delete meta[e.rel]; }
+        await saveMeta();
+      } catch (err) {
+        if (old !== undefined) meta[e.rel] = old;
+        delete meta[next];
+        await fsp.unlink(dest).catch(() => {});
+        throw err;
+      }
+      try { await fsp.unlink(e.abs); }
+      catch (err) {
+        // Original blieb erhalten: Metadaten und neu angelegten Link zurücksetzen.
+        if (old !== undefined) meta[e.rel] = old;
+        delete meta[next];
+        await saveMeta();
+        await fsp.unlink(dest);
+        throw err;
+      }
+      emit("files:changed", {path:e.parent});
+      emit("files:changed", {path:target.rel});
+      return {path:next};
+    });
+  }
+
+  // Snapshot unter derselben Sperre wie Verschieben/Umbenennen/Löschen.
+  async function readMailAttachments(paths, user, maxBytes) {
+    return serial(async () => {
+      await loadMeta();
+      let remaining = maxBytes;
+      const result = [];
+      for (const rel of paths) {
+        const e = resolveEntry(rel);
+        assertSee(user,e.rel);
+        await checkedPath(e.rel,"file");
+        const fd = await fsp.open(e.abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+        try {
+          const st = await fd.stat();
+          if (!st.isFile()) throw Object.assign(new Error("Keine reguläre Datei"),{status:400});
+          if (st.size > remaining) throw Object.assign(new Error("Anhänge insgesamt zu groß"),{status:413});
+          const content = Buffer.alloc(st.size);
+          let offset = 0;
+          while (offset < content.length) {
+            const {bytesRead} = await fd.read(content,offset,content.length-offset,offset);
+            if (!bytesRead) break;
+            offset += bytesRead;
+          }
+          const after = await fd.stat();
+          if (offset !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs)
+            throw Object.assign(new Error("Datei wurde verändert. Bitte erneut auswählen."),{status:409});
+          remaining -= content.length;
+          result.push({filename:e.name, content, contentType:"application/octet-stream"});
+        } finally { await fd.close(); }
+      }
+      return result;
+    });
+  }
+
   async function fileFor(rel, user) {
     const e = resolveEntry(rel);
     await loadMeta();
@@ -431,5 +521,5 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     });
   }
 
-  return { list, addFile, mkdir, remove, rename, fileFor, setAccess, invalidate, root: ROOT };
+  return { list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, root: ROOT };
 }

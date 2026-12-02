@@ -82,6 +82,14 @@ export function createFilesRoutes({ service }) {
     catch (e) { sendError(res, e); }
   });
 
+  router.post("/move", express.json(), async (req,res) => {
+    try {
+      if (typeof req.body?.path !== "string" || typeof req.body?.targetFolder !== "string" || req.body?.confirm !== true)
+        return res.status(400).json({ok:false,error:"Quelle, Ziel und Bestätigung erforderlich"});
+      res.json({ok:true,...(await service.moveFile(req.body.path,req.body.targetFolder,req.user))});
+    } catch (e) { sendError(res,e); }
+  });
+
   router.delete("/", async (req, res) => {
     try { res.json(await service.remove(req.query.path || "", req.user)); }
     catch (e) { sendError(res, e); }
