@@ -184,19 +184,25 @@ export async function User_setupMaster(password, admin = null){
 }
 
 export async function User_unlockMaster(password){
-  return withJsonFileLock(_paths.master, async () => {
-  const meta = JSON.parse(await fs.readFile(_paths.master,"utf8"));
-  const { key } = await User_deriveKey(password, meta.salt);
-  if (User_hmacVerifyBlob(key) !== meta.verify) throw new Error("MASTER_INVALID");
-  _master = { key, saltB64:meta.salt, params:meta.params };
-
+  if (typeof password !== "string" || !password) throw Object.assign(new Error("MASTER_INVALID"), {code:"MASTER_INVALID"});
   try {
-    await _recoverTransaction();
-    // Auch ein nichtleerer, aber veralteter Index aus Altversionen wird repariert.
-    await _saveAuthIndex(_indexFor(await _loadVault()));
-    return true;
-  } catch(e) { _master = null; throw e; }
-  });
+    return await withJsonFileLock(_paths.master, async () => {
+      const meta = JSON.parse(await fs.readFile(_paths.master,"utf8"));
+      if (typeof meta?.salt !== "string" || !meta.salt || typeof meta.verify !== "string" || !meta.verify)
+        throw new Error("MASTER_METADATA_INVALID");
+      const { key } = await User_deriveKey(password, meta.salt);
+      if (User_hmacVerifyBlob(key) !== meta.verify) throw Object.assign(new Error("MASTER_INVALID"), {code:"MASTER_INVALID"});
+      _master = { key, saltB64:meta.salt, params:meta.params };
+      try {
+        await _recoverTransaction();
+        await _saveAuthIndex(_indexFor(await _loadVault()));
+        return true;
+      } catch(e) { _master = null; throw e; }
+    });
+  } catch(e) {
+    if (e?.code === "MASTER_INVALID") throw e;
+    throw Object.assign(new Error("MASTER_STORAGE_UNAVAILABLE", {cause:e}), {code:"MASTER_STORAGE_UNAVAILABLE",status:503});
+  }
 }
 export function User_lockMaster(){ _master = null; }
 

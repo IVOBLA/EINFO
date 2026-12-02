@@ -234,7 +234,11 @@ export function User_createRouter({ dataDir, secureCookies=false }){
   });
   r.post("/master/unlock", async (req,res)=>{
     try{ await User_unlockMaster(req.body?.password); res.json({ok:true}); }
-    catch(e){ res.status(401).json({error:e.message}); }
+    catch(e){
+      if(e?.code === "MASTER_INVALID") return res.status(401).json({error:"MASTER_INVALID"});
+      console.error("[User_auth] Master-Datenspeicher:", e?.cause?.code || e?.cause?.name || e?.code);
+      res.status(503).json({error:"MASTER_STORAGE_UNAVAILABLE"});
+    }
   });
   r.post("/master/lock", User_requireAdmin, (_req,res)=>{ User_lockMaster(); res.json({ok:true}); });
 
