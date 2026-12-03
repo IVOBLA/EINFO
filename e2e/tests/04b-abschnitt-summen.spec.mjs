@@ -45,11 +45,30 @@ test("Abschnitt summiert Einsätze und freie Bereiche ohne Doppelzählung im Spa
     await expect(personnel).toHaveText("👥 12");
     expect(await columnCounts()).toEqual(before);
     await personnel.click();
-    // The aggregate must never become a persisted manual direct-personnel value.
-    await expect(tile.locator('input[type="number"]')).toHaveValue("2");
+    // Edit the displayed total, but persist only the direct contribution.
+    const input=tile.getByRole("spinbutton",{name:"Abschnittsstärke gesamt"});
+    await expect(input).toHaveValue("12");
+    await input.fill("15");
+    const saved=page.waitForResponse(r=>r.url().includes(`/api/cards/${section}/personnel`)&&r.request().method()==="PATCH");
+    await tile.getByRole("button",{name:"Speichern"}).click();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(personnel).toHaveText("👥 15");
+    const board=await (await api.get("/api/board")).json();
+    expect(board.columns["in-bearbeitung"].items.find(c=>c.id===section).manualPersonnel).toBe(5);
+    const afterManual=await columnCounts();
+    expect(afterManual[0]).toEqual(before[0]);
+    expect(Number(afterManual[1].match(/\d+$/)[0])).toBe(Number(before[1].match(/\d+$/)[0])+3);
     await attach(area,null);
     await page.reload();
     await expect(units).toContainText("🚒 2");
+    await expect(personnel).toHaveText("👥 11");
+    expect(await columnCounts()).toEqual(afterManual);
+    await personnel.click();
+    await expect(input).toHaveValue("11");
+    await input.fill("");
+    const reset=page.waitForResponse(r=>r.url().includes(`/api/cards/${section}/personnel`)&&r.request().method()==="PATCH");
+    await tile.getByRole("button",{name:"Speichern"}).click();
+    expect((await reset).ok()).toBeTruthy();
     await expect(personnel).toHaveText("👥 8");
     expect(await columnCounts()).toEqual(before);
   } finally {
