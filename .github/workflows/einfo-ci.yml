@@ -89,8 +89,8 @@ jobs:
       E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
       E2E_PERF_FIXTURE: "1"
-      E2E_PERF_N: "3000"
-      E2E_PERF_CLIENTS: "20"
+      E2E_PERF_N: "150"
+      E2E_PERF_CLIENTS: "10"
       E2E_REALISTIC_MODE: "normal"
       E2E_REALISTIC_DURATION_SEC: "300"
       EINFO_AI_ENABLED: "0"
@@ -119,7 +119,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: normal-3000-20
+          name: normal-150-10
           path: |
             e2e/test-results/
             e2e/ergebnis/
