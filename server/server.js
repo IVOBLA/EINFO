@@ -14,7 +14,9 @@ import puppeteer from "puppeteer";
 import protocolRouter from "./routes/protocol.js";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
-import journalDownloadsRouter, { requireJournalPermission } from "./routes/journalDownloads.js";
+import { createEtbService } from "./utils/einsatztagebuch.mjs";
+import { withEinfoDbClient } from "./services/contactsDb.js";
+import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
 import aufgabenRoutes from "./routes/aufgabenRoutes.js";
@@ -1891,6 +1893,7 @@ onInitialSetup(() => mailboxService.clearProtocolLinks());
 // (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
 onInitialSetup(async ({ dataDir, managedFiles }) => {
   if (path.resolve(dataDir) !== path.resolve(DATA_DIR)) throw new Error("Initialsetup: falsches Datenverzeichnis");
+  await etbAutomation.syncLocked();
   await resetBoardWithArchive();
   for (const file of [BOARD_FILE, LOG_FILE]) {
     managedFiles.add(path.relative(dataDir, file).split(path.sep).join("/").toLowerCase());
@@ -1909,8 +1912,30 @@ app.use((req, _res, next) => {
   next();
 });
 
+app.use((req,res,next)=>{
+  if(!["GET","HEAD","OPTIONS"].includes(req.method)&&/^\/api\/(protocol|cards|aufgaben|tasks|board)(?:\/|$)/i.test(req.path))
+    res.once("finish",()=>{if(res.statusCode<400)triggerEtbSync();});
+  next();
+});
 app.use("/api/protocol", protocolRouter);
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock }));
+const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock});
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation }));
+app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
+// Source journals act as a durable event stream. Coalesce notifications and
+// retry after restart / DB outage without ever bypassing the restore gate.
+let etbSyncRunning=false,etbSyncTimer=null;
+function triggerEtbSync(){
+  if(etbSyncRunning||etbSyncTimer)return;
+  etbSyncTimer=setTimeout(async()=>{
+    etbSyncTimer=null;etbSyncRunning=true;
+    try{await restoreGate.run(()=>etbAutomation.sync());}
+    catch(error){console.warn("[etb automation]",error.message);}
+    finally{etbSyncRunning=false;}
+  },500);
+  etbSyncTimer.unref();
+}
+setInterval(triggerEtbSync,15000).unref();
+triggerEtbSync();
 
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 
@@ -3354,7 +3379,7 @@ async function resetBoardWithArchive() {
 }
 
 app.post("/api/reset", User_requireAdmin, async (_req,res,next)=>{
-  try { await resetBoardWithArchive(); res.json({ ok:true }); }
+  try { await withScenarioLifecycleLock(DATA_DIR,async()=>{await etbAutomation.syncLocked();await resetBoardWithArchive();}); res.json({ ok:true }); }
   catch (e) { next(e); }
 });
 
