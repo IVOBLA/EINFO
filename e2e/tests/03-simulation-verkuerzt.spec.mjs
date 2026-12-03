@@ -185,6 +185,9 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
   const offene = (await listProtocols(st.LTSTB.api)).filter((x) => !x.DuMeBest).length;
   await expect.poll(() => lt.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" }).count(), { timeout: 15_000 }).toBe(offene);
   await st.S2.page.goto("/");
+  const boardView = st.S2.page.getByRole("switch", { name: "Ansicht Stab / BAWZ" });
+  if (await boardView.getAttribute("aria-checked") !== "true") await boardView.click();
+  await expect(boardView).toHaveAttribute("aria-checked", "true");
   for (const k of meineKarten("in-bearbeitung")) await expect(st.S2.page.getByText(k.content)).toBeVisible({ timeout: 15_000 });
   await st.S3.page.goto("/aufgaben");
   const s3items = (await (await st.S3.api.get("/api/aufgaben?role=S3")).json()).items;
