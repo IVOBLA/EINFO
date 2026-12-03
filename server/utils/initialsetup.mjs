@@ -107,10 +107,11 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false, lif
     }
   }
 
-  // Copy ALL (csv+json) from initial/
+  // Copy operational templates only; never import users, credentials, or protected configuration.
   const files = (await collectDataFiles(initialDir, toLowerSet(["archive", "backups"]))).filter(f => {
     const rel = f.rel.split(path.sep).join("/").toLowerCase();
-    return !managedFiles.has(rel) && !["archive", "backups"].includes(rel.split("/")[0]);
+    return !managedFiles.has(rel) && !["archive", "backups","user","conf"].includes(rel.split("/")[0])
+      && !/(?:^|\/)user_|(?:^|\/)ff-credentials|\.enc\.json$/.test(rel);
   });
   let overwrittenCount = 0;
   let newCount = 0;

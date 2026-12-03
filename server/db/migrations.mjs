@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { assertDatabaseRole } from "./registry.mjs";
+import { seedConfigDefaults } from "./seedData.mjs";
 import { DEFAULT_ETB_RULES } from "../utils/etbAutomation.mjs";
 
 // Static descriptions are part of the version history; migrations are additive.
@@ -19,6 +20,7 @@ export function migrationsForRole(role) {
       await client.query(sql);
       if (role === "config") {
         await client.query("INSERT INTO public.einfo_etb_rules(singleton,rules,updated_by) VALUES(true,$1::jsonb,'installer')", [JSON.stringify(DEFAULT_ETB_RULES)]);
+        await seedConfigDefaults(client);
       }
     },
   }];

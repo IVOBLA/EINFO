@@ -31,3 +31,16 @@ server/data/*.lock
 server/data/*.steal
 server/data/*.tmp
 server/data/*.bak
+
+
+# Runtime identity and credentials are created only by Firststart.
+**/User_master.json
+**/User_users.enc.json
+**/User_authIndex.json
+**/User_fetcher.enc.json
+**/User_transaction.json
+**/ff-credentials.enc.json
+server/data/scenario_config.json
+server/data/conf/stab_status.json
+server/data/conf/postgres-restore-recovery.json
+server/data/conf/*.tmp-*
