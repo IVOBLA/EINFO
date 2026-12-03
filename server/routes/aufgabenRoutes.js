@@ -1,3 +1,4 @@
+import { roleApps } from "../utils/roleApps.mjs";
 import express from "express";
 import fsp from "fs/promises";
 import path from "node:path";
@@ -468,23 +469,10 @@ async function loadRolesVAny() {
   } catch { return []; }
 }
 
-function capsToApps(caps = []) {
-  const out = {};
-  for (const c of caps) {
-    const m = String(c).trim().match(/^([a-z0-9_-]+)[:.]([a-z]+)$/i);
-    if (!m) continue;
-    const app = m[1].toLowerCase();
-    const lvl = m[2].toLowerCase();
-    out[app] = (out[app] === "edit" || lvl === "edit") ? "edit" : lvl; // edit dominiert
-  }
-  return out;
-}
-
 function toRoleObj(r) {
   if (!r) return null;
   const id = (r.id || r.label || "").toString().toUpperCase();
-  const apps = r.apps ? r.apps : capsToApps(r.capabilities || []);
-  return { id, apps };
+  return { id, apps: roleApps(r) };
 }
 
 // ========== API-Endpunkte ==========

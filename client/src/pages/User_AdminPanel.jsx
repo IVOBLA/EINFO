@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
+import { getAdminNavButtons } from "../utils/navTargets.js";
+import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
 import LLMModelManager from "../components/LLMModelManager.jsx";
@@ -280,6 +282,9 @@ export default function User_AdminPanel() {
   // ---- UI/State (beibehalten) ----
   const [locked, setLocked]   = useState(false);  // 423 Master-Lock
   const [loading, setLoading] = useState(true);
+  const [printingBlank, setPrintingBlank] = useState(false);
+  const blankPrintFrame = useRef(null);
+  useEffect(() => () => blankPrintFrame.current?.remove(), []);
   const [msg, setMsg]         = useState("");
   const [err, setErrState]    = useState("");
   // Fehler-Sonde für "Speichern" des Bereichs: die bestehenden Speicherfunktionen melden Fehler über
@@ -504,7 +509,7 @@ export default function User_AdminPanel() {
       const obj = toRoleObj(list[idx]);
       const nextLevel = APP_LEVELS.includes(level) ? level : "none";
       const apps = { ...(obj.apps || {}) };
-      if (nextLevel === "none") delete apps[app]; else apps[app] = nextLevel;
+      apps[app] = nextLevel;
       list[idx] = { ...obj, apps };
       return list;
     });
@@ -902,7 +907,7 @@ export default function User_AdminPanel() {
     setErr(""); setMsg("");
     // konsistente Objektstruktur
     const normalized = (roles || []).map(toRoleObj);
-    // Admin schützen: mindestens edit auf allen bekannten Apps
+    // Admin-Rolle erhalten; ihre Fachrechte bleiben frei einstellbar.
     if (!normalized.some(r => r.id === "Admin")) {
       const adminApps = Object.fromEntries(allApps.map(a => [a, "edit"]));
       normalized.unshift({ id: "Admin", label: "Administrator", apps: adminApps });
@@ -1611,6 +1616,36 @@ export default function User_AdminPanel() {
     await refresh();
   }
 
+  async function printBlankForm() {
+    if (printingBlank) return;
+    setPrintingBlank(true);
+    setErr("");
+    try {
+      const fileUrl = await requestBlankFormPdf();
+      let frame = blankPrintFrame.current;
+      if (!frame) {
+        frame = document.createElement("iframe");
+        frame.title = "Leeres Meldeformular";
+        Object.assign(frame.style, { position: "fixed", width: "0", height: "0", border: "0" });
+        document.body.appendChild(frame);
+        blankPrintFrame.current = frame;
+      }
+      frame.onload = () => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch {
+          setErr("Druckdialog konnte nicht geöffnet werden. Bitte erneut versuchen.");
+        }
+      };
+      frame.src = fileUrl;
+    } catch (ex) {
+      setErr(ex.message || "Leeres Meldeformular konnte nicht gedruckt werden.");
+    } finally {
+      setPrintingBlank(false);
+    }
+  }
+
   const areaInfo = ADMIN_AREAS.find((a) => a.id === area) || ADMIN_AREAS[0];
 
   return (
@@ -1619,13 +1654,16 @@ export default function User_AdminPanel() {
         <CornerHelpLogout
           helpHref="/Hilfe_Admin.pdf"
           helpTitle="Hilfe – Adminpanel"
-          onAdd={() => { window.location.href = "/"; }}
-          addTitle="Zur Einsatzübersicht"
+          navButtons={getAdminNavButtons()}
         />
         {/* App-Kopf */}
         <header className="flex h-11 shrink-0 items-center gap-3 border-b bg-white px-3 pr-28 shadow-sm">
           <img src="/ESAS_logo.png" alt="" className="h-7 w-auto" onError={(e) => { e.currentTarget.style.display = "none"; }} />
           <span className="font-semibold text-gray-800">Adminpanel</span>
+          <button type="button" className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+            disabled={printingBlank} onClick={printBlankForm}>
+            {printingBlank ? "Drucken…" : "Leeres Meldeformular drucken"}
+          </button>
           {locked && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Gesperrt (Master-Lock aktiv)</span>}
         </header>
         <div className="flex min-h-0 flex-1">
@@ -1732,6 +1770,7 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <AdminSection id={sectionDomId("rights")} title="Rechte pro Rolle">
+                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
                     <thead>
@@ -1755,8 +1794,7 @@ export default function User_AdminPanel() {
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
                                     className="border rounded px-2 py-1"
-                                    disabled={locked || loading || rid === "Admin"}
-                                    title={rid === "Admin" ? "Admin ist immer edit" : undefined}
+                                    disabled={locked || loading}
                                   >
                                     {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
                                   </select>

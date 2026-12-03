@@ -2080,7 +2080,7 @@ if (route.startsWith("/protokoll/edit/")) {
         helpTitle="Hilfe – Meldestelle/Protokoll"
         onAdd={() => { window.location.hash = "/protokoll/neu"; }}
         addTitle="Neuen Eintrag anlegen"
-        navButtons={getNavButtons("meldestelle")}
+        navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
       <header className="flex items-center justify-between p-3 border-b bg-white shadow">
         <h1 className="text-xl font-bold">Meldung – Bearbeiten</h1>
@@ -2113,7 +2113,7 @@ if (route.startsWith("/protokoll/neu")) {
         helpTitle="Hilfe – Meldestelle/Protokoll"
         onAdd={() => { window.location.hash = "/protokoll/neu"; }}
         addTitle="Neuen Eintrag anlegen"
-        navButtons={getNavButtons("meldestelle")}
+        navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
       <header className="flex items-center justify-between p-3 border-b bg-white shadow">
         <h1 className="text-xl font-bold">Meldung – Eintrag anlegen</h1>
@@ -2141,7 +2141,7 @@ if (route.startsWith("/postfach")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Postfach.pdf"
         helpTitle="Hilfe – Postfach (E-Mail)"
-        navButtons={getNavButtons("postfach")}
+        navButtons={getNavButtons("postfach", hasRole("Admin", user))}
       />
       <div className="flex-1 min-h-0 overflow-hidden">
         <MailboxPage />
@@ -2157,7 +2157,7 @@ if (route.startsWith("/dateien")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Dateiablage.pdf"
         helpTitle="Hilfe – Dateiablage"
-        navButtons={getNavButtons("dateien")}
+        navButtons={getNavButtons("dateien", hasRole("Admin", user))}
       />
       <div className="flex-1 min-h-0 overflow-hidden">
         <FilesPage />
@@ -2173,7 +2173,7 @@ if (route.startsWith("/kontakte")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Kontakte.pdf"
         helpTitle="Hilfe – Kontakte"
-        navButtons={getNavButtons("kontakte")}
+        navButtons={getNavButtons("kontakte", hasRole("Admin", user))}
       />
       <div className="flex-1 min-h-0 overflow-y-auto">
         <User_Contacts />
@@ -2191,7 +2191,7 @@ if (route.startsWith("/protokoll")) {
         helpTitle="Hilfe – Meldestelle/Protokoll"
         onAdd={() => { window.location.hash = "/protokoll/neu"; }}
         addTitle="Neuen Eintrag anlegen"
-        navButtons={getNavButtons("meldestelle")}
+        navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
       <header className="flex flex-wrap items-center justify-between gap-3 p-3 border-b bg-white shadow">
         <h1 className="text-xl font-bold flex items-center gap-2">
@@ -2260,7 +2260,7 @@ if (route.startsWith("/protokoll")) {
         helpTitle="Hilfe – Einsatzstellen-Übersicht"
         onAdd={canEdit ? () => setShowAddModal(true) : undefined}
         addTitle="Einsatz anlegen"
-        navButtons={getNavButtons("einsatz")}
+        navButtons={getNavButtons("einsatz", hasRole("Admin", user))}
       />
       {!board && (
         <div className="fixed inset-0 z-10 bg-black/10 backdrop-blur-sm flex items-center justify-center">

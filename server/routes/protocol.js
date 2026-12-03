@@ -1,3 +1,4 @@
+import { roleApps } from "../utils/roleApps.mjs";
 import { appendProtocolCache } from "../utils/protocolAppendCache.mjs";
 import { fileVersion } from "../utils/versionedJson.mjs";
 import { protectAsyncHandlers } from "../utils/asyncRoute.mjs";
@@ -235,29 +236,7 @@ async function loadRolesVAny() {
         const idSource = entry.id ?? entry.label ?? "";
         const canonicalId = canonicalRoleId(idSource) || trimRoleLabel(idSource).toUpperCase();
         if (!canonicalId) return null;
-        const apps = {};
-        if (entry.apps && typeof entry.apps === "object") {
-          for (const [key, value] of Object.entries(entry.apps)) {
-            const app = String(key || "").trim().toLowerCase();
-            if (!app) continue;
-            const level = String(value || "").trim().toLowerCase();
-            if (!level) continue;
-            if (!apps[app] || level === "edit") {
-              apps[app] = level;
-            }
-          }
-        }
-        if (Array.isArray(entry.capabilities)) {
-          for (const capability of entry.capabilities) {
-            const match = String(capability || "").trim().match(/^([a-z0-9_-]+)[:.]([a-z]+)$/i);
-            if (!match) continue;
-            const app = match[1].toLowerCase();
-            const level = match[2].toLowerCase();
-            if (!apps[app] || level === "edit") {
-              apps[app] = level;
-            }
-          }
-        }
+        const apps = roleApps(entry);
         return { id: canonicalId, apps };
       })
       .filter(Boolean);

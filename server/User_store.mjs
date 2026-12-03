@@ -1,3 +1,4 @@
+import { roleApps } from "./utils/roleApps.mjs";
 import { promises as fs } from "fs";
 import path from "path";
 import { writeFileAtomic, withJsonFileLock } from "./utils/atomicFile.mjs";
@@ -59,7 +60,7 @@ function _normalizeRolesIn(objArray){
     if (typeof r === "string") {
       out.push({ id:r, label:r, capabilities: [] });
     } else if (r && typeof r.id === "string") {
-      out.push({ id: r.id, label: r.label || r.id, capabilities: Array.isArray(r.capabilities) ? r.capabilities : [] });
+      out.push({ id: r.id, label: r.label || r.id, capabilities: Array.isArray(r.capabilities) ? r.capabilities : [], ...(r.apps && typeof r.apps === "object" ? { apps: roleApps(r) } : {}) });
     }
   }
   // ensure Admin exists
@@ -257,7 +258,7 @@ export function User_lockMaster(){ _master = null; readUserJson.clear(); }
 export async function User_getRoles(){
   try{
     const j = await readUserJson(_paths.roles);
-    const arr = Array.isArray(j.roles) ? j.roles : [];
+    const arr = Array.isArray(j) ? j : (Array.isArray(j.roles) ? j.roles : []);
     return _normalizeRolesIn(arr);
   }catch{
     return _normalizeRolesIn(["Admin"]);

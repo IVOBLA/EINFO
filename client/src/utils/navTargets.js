@@ -15,6 +15,14 @@ export const NAV_TARGETS = [
   { key: "dateien", label: "D", title: "Zur Dateiablage", onClick: go("/#/dateien") },
 ];
 
-export function getNavButtons(currentKey) {
-  return NAV_TARGETS.filter((entry) => entry.key !== currentKey);
+export function getNavButtons(currentKey, isAdmin = false) {
+  const entries = NAV_TARGETS.filter((entry) => entry.key !== currentKey);
+  if (isAdmin) entries.push({ key: "admin", label: "⚙", title: "Zum Adminpanel", onClick: go("/user-admin") });
+  return entries;
+}
+
+// Adminpanel: ausschließlich die vier gewünschten Fachmenüs.
+export function getAdminNavButtons() {
+  const keys = new Set(["aufgaben", "kontakte", "postfach", "dateien"]);
+  return NAV_TARGETS.filter(entry => keys.has(entry.key));
 }
