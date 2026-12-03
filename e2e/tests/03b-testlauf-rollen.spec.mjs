@@ -7,8 +7,8 @@
 import { test, expect } from "@playwright/test";
 import { asRole, createProtocolUI, protokollAusAufgabeUI, bestaetigeProtokollUI, erledigeProtokollUI, neueAufgabeUI, aufgabeWeiterschaltenUI, listProtocols, listAufgaben, beobachteProtokollIntegritaet, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { PERSONEN_LISTE } from "../support/testlauf-config.mjs";
-import { WARTE_ALLE_MS, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
-import { FX, RUN, START, MS_PRO_MIN, MS_FENSTER, DAUER_S, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, mark, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
+import { restWartezeitBisLaufende, NACHLAUF_AUFGABEN_MS, ENDANSICHT_MS } from "../support/laufzeit.mjs";
+import { FX, RUN, START, MS_PRO_MIN, MS_FENSTER, DAUER_S, AUTO_AUFGABEN, erwarteteAutoMeldungen, pruefeStart, mark, text, taskTitle, empfaenger, laufEintraege, waitFor, warteBis } from "../support/testlauf.mjs";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -148,24 +148,31 @@ for (const person of PERSONEN_LISTE) {
     }
 
     // Maßnahmen mit Verantwortlichem erzeugen automatisch Aufgaben für diese Stelle → im Aufgabenboard Neu → In Bearbeitung → Erledigt
-    let autoErledigt = 0;
+    const autoErledigteMeldungen = new Set();
     async function arbeiteAutoAufgaben(stop) {
       const gesehen = new Set();
-      let erwartet = AUTO_AUFGABEN[key];
-      while (!(stop.value && (gesehen.size >= erwartet || Date.now() - stop.at > NACHLAUF_AUFGABEN_MS))) {
+      for (;;) {
         const { map } = await laufEintraege(s.api);
-        if (map.size >= N) erwartet = erwarteteAutoAufgaben(map, key); // erst bekannt, wenn alle Meldungen da sind
-        const marker = new Map([...map.entries()].map(([n, x]) => [x.nr, n]));
+        const erwartet = erwarteteAutoMeldungen(map,key);
+        if (stop.value && Date.now() - stop.at > NACHLAUF_AUFGABEN_MS) return;
+        const marker = new Map([...map.entries()].map(([n, x]) => [String(x.nr), n]));
         const items = (await listAufgaben(s.api, key))
-          .filter((t) => t.meta?.source === "protokoll" && marker.has(t.meta?.protoNr));
+          .filter((t) => t.meta?.source === "protokoll" && marker.has(String(t.meta?.protoNr)));
+        if (stop.value && map.size >= N && erwartet.every(n=>autoErledigteMeldungen.has(n)) &&
+            items.every(t=>gesehen.has(t.id))) return;
         for (const t of items) {
           if (gesehen.has(t.id)) continue;
-          gesehen.add(t.id);
-          await track(`Auto-Aufgabe zu Meldung ${marker.get(t.meta.protoNr)} erledigen`, "Auto-Aufgaben", async () => {
+          const n=marker.get(String(t.meta.protoNr));
+          await track(`Auto-Aufgabe zu Meldung ${n} erledigen`, "Auto-Aufgaben", async () => {
             await pause();
             await aufgPage.goto("/aufgaben");
-            await aufgabeWeiterschaltenUI(aufgPage, mark(marker.get(t.meta.protoNr)), "Erledigt", { pause });
-            autoErledigt += 1;
+            await aufgabeWeiterschaltenUI(aufgPage, mark(n), "Erledigt", { pause });
+            // A click, missing card, or repeated status must not count as success.
+            // Read the actual task by stable ID and verify its final stored status.
+            await expect.poll(async ()=>(await listAufgaben(s.api,key)).find(x=>x.id===t.id)?.status,
+              {timeout:45_000,message:`${name}: Aufgabe ${t.id} zu Meldung ${n} nicht erledigt`}).toBe("Erledigt");
+            gesehen.add(t.id);
+            autoErledigteMeldungen.add(n);
           });
         }
         await sleep(600);
@@ -223,7 +230,17 @@ for (const person of PERSONEN_LISTE) {
       tEigene = Math.round((Date.now() - START) / 1000);
       await s.page.goto("/#/protokoll"); // Bearbeitungsansicht verlassen (gibt evtl. Sperre frei)
       phase = `Warten auf alle ${N} Meldungen`;
-      await waitFor(async () => (await laufEintraege(s.api)).map.size >= N, { timeout: WARTE_ALLE_MS, what: `alle ${N} Meldungen des Laufs vorhanden` });
+      let letzteMap = new Map();
+      try {
+        await waitFor(async () => {
+          letzteMap = (await laufEintraege(s.api)).map;
+          phase = `Warten auf alle Meldungen: ${letzteMap.size}/${N}`;
+          return letzteMap.size >= N;
+        }, { timeout: restWartezeitBisLaufende(START), what: `alle ${N} Meldungen des Laufs vorhanden` });
+      } catch (error) {
+        const fehlen = FX.protokolle.filter(e=>!letzteMap.has(e.n)).map(e=>e.n);
+        throw new Error(`${error.message}; Stand ${letzteMap.size}/${N}; fehlende Meldungen: ${fehlen.join(", ")}`,{cause:error});
+      }
       tAlle = Math.round((Date.now() - START) / 1000);
     } finally {
       phase = "Nachlauf: automatische Aufgaben und Beobachter";
@@ -232,8 +249,9 @@ for (const person of PERSONEN_LISTE) {
       if (integritaet) s.problems.push(...(await integritaet.stop()).map((m) => `Protokoll-Integrität: ${m}`));
     }
     if (erste) {
-      const erw = erwarteteAutoAufgaben((await laufEintraege(s.api)).map, key);
-      expect(autoErledigt, `${name}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(erw);
+      const erwartet = erwarteteAutoMeldungen((await laufEintraege(s.api)).map, key);
+      const fehlen = erwartet.filter(n=>!autoErledigteMeldungen.has(n));
+      expect(fehlen, `${name}: automatische Aufgaben fehlen/nicht erledigt: Meldungen ${fehlen.join(", ")}`).toEqual([]);
     }
 
     phase = "Endansicht und Integritätsprüfung";
