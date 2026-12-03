@@ -57,7 +57,10 @@ test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", a
   assert.equal(lines.length, 2);
   assert.equal(lines[0], CSV_HEADER.join(";"));
   assert.match(lines[1], /;create;/);
-  assert.ok(lines[1].endsWith("id-3"));
+  const row=parseCsvRecords(lines.join("\r\n"))[1];
+  assert.equal(row[CSV_HEADER.indexOf("ID")],"id-3");
+  assert.equal(row[CSV_HEADER.indexOf("BETREFF")],"");
+  assert.equal(row[CSV_HEADER.indexOf("ANMERKUNGEN")],"");
 });
 
 test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", async () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext } from "../utils/geschaeftsbuch.mjs";
+import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext, businessFieldsForMail } from "../utils/geschaeftsbuch.mjs";
 import { parseCsvRecords, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
 import { mayDownloadJournals, hasJournalPermission, listJournals, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
@@ -135,4 +135,24 @@ test("ETB und Geschäftsbuch: unabhängige Daten, Spalten, Nummern, Zeiträume u
     await assert.rejects(downloadJournal(dir,"etb",read,{list:async()=>{throw new Error("DB unavailable")}}),/DB unavailable/);
     assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
   } finally { await fs.rm(dir,{recursive:true,force:true}); }
+});
+
+test("Codex P1/P2: Altbestand ohne ID und Mail-Betreff mit Ereigniskontext",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"journal-legacy-mail-"));
+  try {
+    const file=path.join(dir,"protocol.json");
+    const legacy={nr:7,information:"Alt",history:[{action:"create",ts:1000}]};
+    await fs.writeFile(file,JSON.stringify([legacy]));
+    const first=await downloadJournal(dir,"geschaeftsbuch",fn=>fn());
+    const migrated=JSON.parse(await fs.readFile(file,"utf8"))[0];
+    assert.ok(migrated.id);assert.equal(migrated.nr,7);assert.deepEqual(migrated.history,legacy.history);
+    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",fn=>fn()),first);
+    assert.equal(JSON.parse(await fs.readFile(file,"utf8"))[0].id,migrated.id);
+    assert.equal(parseCsvRecords(first.body.toString())[1][0],"7");
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"event-7",einsatztitel:"Hochwasser",dienststelle:"Stab"}));
+    const fields=await businessFieldsForMail(dir,"Wichtiger E-Mail-Betreff","Davon abweichender Mailtext");
+    assert.deepEqual(fields,{betreff:"Wichtiger E-Mail-Betreff",anmerkungen:"",businessContext:{scenarioId:"event-7",einsatztitel:"Hochwasser",stab:"Stab"}});
+    const row=parseCsvRecords(businessCsv([{...migrated,...fields}]))[1];
+    assert.equal(row[6],"Wichtiger E-Mail-Betreff");assert.deepEqual(row.slice(8),["Stab","Hochwasser"]);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

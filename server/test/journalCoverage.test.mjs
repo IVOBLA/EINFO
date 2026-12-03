@@ -23,7 +23,7 @@ const writerFamilies = {
   "server/utils/tasksService.mjs": ["Aufg_log_<ROLLE>.csv"],
   "server/routes/incidentUploadsRoutes.js": ["Einsatz_upload_log.csv"],
   "server/utils/protocolCsv.mjs": ["protocol.csv"],
-  "server/routes/protocol.js": ["protocol.csv"],
+  "server/routes/protocol.js": ["protocol.csv","Einsatztagebuch.csv"],
   "server/routes/protocolMarkDone.mjs": ["protocol.csv"],
   "server/printRoutes.js": ["protocol.csv"],
   "server/utils/boardTransaction.mjs": ["Lage_log.csv"],

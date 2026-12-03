@@ -171,15 +171,20 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
       expect(pair.map(x=>x.nr).sort((a,b)=>a-b)).toEqual([2,3]);
       expect((await s3.post(etbUrl,{data:{...related,requestId:randomUUID(),gz:999999999}})).status()).toBe(404);
       expect((await admin.post(etbUrl,{data:{...entryData,requestId:randomUUID()}})).status()).toBe(403);
+      const incidentEntry={direction:"intern",information:"Einsatzstelle priorisiert",notes:"Entscheidung S3",incidentId:card.id,scenarioId,requestId:randomUUID()};
+      const incidentPost=await ok(await s3.post(etbUrl,{data:incidentEntry}),"Einsatzstelle gezielt ins ETB übernehmen");
+      expect((await incidentPost.json()).entry).toMatchObject({nr:4,incident_id:card.id,incident_label:String(card.humanId)});
+      expect((await s3.post(etbUrl,{data:{...incidentEntry,incidentId:"nicht-vorhanden",requestId:randomUUID()}})).status()).toBe(404);
+      expect((await s3.post(etbUrl,{data:{...entryData,gz:entries[0].nr,gzId:"falsche-id",requestId:randomUUID()}})).status()).toBe(404);
       const apiEtb=(await (await ok(await s3.get(etbUrl),"ETB lesen")).json()).entries;
-      expect(apiEtb.map(x=>x.nr)).toEqual([1,2,3]);
+      expect(apiEtb.map(x=>x.nr)).toEqual([1,2,3,4]);
       // Read the real database independently (fixed isolated CI configuration only).
       expect(process.env.GITHUB_ACTIONS).toBe("true");
       const db=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
       await db.connect();
       try {
         const persisted=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
-        expect(persisted).toHaveLength(3);
+        expect(persisted).toHaveLength(4);
         expect(persisted.map(x=>x.id)).toEqual(apiEtb.map(x=>x.id));
         expect(persisted[0]).toMatchObject({nr:1,information:entryData.information,notes:entryData.notes,actor_name:user("S3").displayName,stab:"Teststab",event:suffix});
         expect(persisted.find(x=>x.gz!==null)).toMatchObject({gz:entries[0].nr,gz_id:entries[0].id,information:related.information});
@@ -191,12 +196,12 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const expected=persisted.map(row=>[String(row.nr),formatDate.format(row.registered_at),formatTime.format(row.registered_at),
           row.direction==="ein"?"x":"",row.direction==="aus"?"x":"",row.address,row.information,
           row.gz!==null?"siehe Ablage GZ "+entries[0].nr+"; Ereigniszeit: 02.07.2026 00:10:01; Bezug":
-            row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":"Entscheidung EL","Teststab",suffix]);
+            row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":row.incident_id!==null?"Einsatzstelle "+card.humanId+"; Entscheidung S3":"Entscheidung EL","Teststab",suffix]);
         expect(etbRows).toEqual(expected);
         expect(etbRows.map(row=>row[6])).not.toContain(changed);
         const journalList=await (await ok(await admin.get("/api/protokolle"),"Zeiträume")).json();
         const etbPeriod=journalList.journals.find(j=>j.id==="etb").period;
-        expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:3});
+        expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:4});
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
       // ETB does not create additional GZ or change protocol.csv.
@@ -227,12 +232,26 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const sheet=execFileSync("unzip",["-p",file,"xl/worksheets/sheet1.xml"],{encoding:"utf8"});
         const csv=await (await ok(await admin.get("/api/protokolle/"+j.id+"/download"),"CSV-Vergleich")).text();
         const expectedRows=validateJournalCsv(csv,j.filename);
-        expect((sheet.match(/<row r=/g)||[]).length).toBe(expectedRows.length+1);
+        expect((sheet.match(/<row r=/g)||[]).length).toBe(expectedRows.length+(j.id==="etb"?3:1));
         expect(sheet).not.toContain("<f>");
+        if(j.id==="etb"){expect(sheet).toContain("S3 - EINSATZTAGEBUCH");expect(sheet).toContain("A1:H1");expect(sheet).toContain("Dienststelle: Teststab");expect(sheet).toContain("Ereignis: "+suffix);}
       }finally{fs.rmSync(temp,{recursive:true,force:true});}
     }
     // Detect any new persisted journal family even if it is not advertised yet.
     const journalFiles=fs.readdirSync(dir).filter(name=>/\.csv$/i.test(name)&&/(?:log|audit|journal|buch|protocol)/i.test(name));
     assertJournalCoverage(journalFiles,covered);
+
+    const chief=await login("LTSTB");
+    const started=await (await ok(await chief.post("/api/protocol/stab/hochfahren",{data:{einsatztitel:"ETB-Lebenszyklus "+suffix,ausgangslage:"Test",dienststelle:"Teststab"}}),"Stab hochfahren")).json();
+    expect(started.scenarioId).not.toBe(scenarioId);
+    const startRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Start")).text(),"Einsatztagebuch.csv");
+    expect(startRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"]]);
+    await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden");
+    await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden wiederholen");
+    const endRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Ende")).text(),"Einsatztagebuch.csv");
+    expect(endRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"],["2","Stabsarbeit beendet"]]);
+    const lifecycleDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
+    await lifecycleDb.connect();
+    try{expect((await lifecycleDb.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[scenarioId])).rows[0].n).toBe(4);}finally{await lifecycleDb.end();}
   } finally { await Promise.allSettled(contexts.map(api=>api.dispose())); }
 });

@@ -26,7 +26,10 @@ import { captureBusinessContext, subjectFromInformation } from "../utils/geschae
 import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
-import { setStabStatus } from "../utils/stabStatus.mjs";
+import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
+import { createEtbService } from "../utils/einsatztagebuch.mjs";
+import { withEinfoDbClient } from "../services/contactsDb.js";
+import { setStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 import { sanitizeDirectCommunication, hasDirectCommunication } from "../utils/directCommunication.mjs";
@@ -1568,6 +1571,21 @@ function createSystemProtocolEntry({ information, identity, actorRole }) {
   return { payload, histEntry };
 }
 
+// Filesystem status and PostgreSQL are distinct stores. If the ETB write fails,
+// restore the previous marker and surface failure; never claim a successful transition.
+async function setStatusWithEtb(etb,active,actor){
+  const file=path.join(DATA_DIR,STAB_STATUS_REL);
+  const previous=await fsp.readFile(file).catch(e=>{if(e.code==="ENOENT")return null;throw e;});
+  await setStabStatus(DATA_DIR,active);
+  try{
+    return await etb.recordLifecycleLocked(active?"start":"end",actor,await captureBusinessContext(DATA_DIR));
+  }catch(err){
+    try{if(previous===null)await fsp.unlink(file).catch(e=>{if(e.code!=="ENOENT")throw e;});else await writeFileAtomic(file,previous);}
+    catch(rollbackError){console.error("[etb] Stabsstatus konnte nicht zurückgesetzt werden",rollbackError);throw new Error("ETB-Schreibfehler und Rücksetzen des Stabsstatus fehlgeschlagen",{cause:err});}
+    throw err;
+  }
+}
+
 router.post("/stab/hochfahren", express.json(), async (req, res) => {
   try {
     const identity = resolveUserIdentity(req);
@@ -1581,8 +1599,11 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
 
     const { einsatztitel = "", ausgangslage = "", wetter = "", dienststelle } = req.body || {};
 
+    const newScenarioId = await withScenarioLifecycleLock(DATA_DIR,async()=>{
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient});
     // 1) Initialsetup
-    await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true });
+    await etb.preflight();
+    await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true, lifecycleLocked:true });
     // Invalidate cached protocol JSON after initialsetup
     invalidateProtocolCache();
 
@@ -1598,7 +1619,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     config.einsatztitel = einsatztitel;
     if (typeof dienststelle === "string") config.dienststelle = dienststelle.trim();
     config.scenarioId = newScenarioId;
-    await fsp.writeFile(SCENARIO_CONFIG_FILE, JSON.stringify(config, null, 2), "utf8");
+    await writeFileAtomic(SCENARIO_CONFIG_FILE, JSON.stringify(config, null, 2));
 
     // 3) Protocol entry
     const actorRole = resolveActorRole(req) || [...actorRoles][0] || "SYSTEM";
@@ -1610,7 +1631,9 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     // Only CSV – no entry in protocol.json
     await appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
-    await setStabStatus(DATA_DIR, true);
+    await setStatusWithEtb(etb,true,{id:identity.userId,displayName:identity.displayName,roles:[actorRole]});
+      return newScenarioId;
+    });
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
   } catch (err) {
     console.error("[protocol/stab/hochfahren]", err);
@@ -1629,6 +1652,8 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
       return res.status(403).json({ ok: false, error: "Nur LtStB/LtStbStv oder S3 (wenn LtStB nicht online) erlaubt." });
     }
 
+    await withScenarioLifecycleLock(DATA_DIR,async()=>{
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient});
     // Read current scenarioId for informational purposes
     let scenarioId = "";
     try {
@@ -1636,6 +1661,8 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
       scenarioId = cfg.scenarioId || "";
     } catch { /* ignore */ }
 
+    if (!scenarioId) throw new Error("Kein Einsatz für das Einsatztagebuch vorhanden");
+    await etb.preflight();
     const actorRole = resolveActorRole(req) || [...actorRoles][0] || "SYSTEM";
     const info = `Einsatz beendet${scenarioId ? ` (scenarioId=${scenarioId})` : ""}`;
     const { payload, histEntry } = createSystemProtocolEntry({ information: info, identity, actorRole });
@@ -1645,7 +1672,8 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     // Only CSV – no entry in protocol.json
     await appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
 
-    await setStabStatus(DATA_DIR, false);
+    await setStatusWithEtb(etb,false,{id:identity.userId,displayName:identity.displayName,roles:[actorRole]});
+    });
     res.json({ ok: true });
   } catch (err) {
     console.error("[protocol/einsatz/beenden]", err);

@@ -12,6 +12,8 @@ import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
 import protocolRouter from "./routes/protocol.js";
+import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
+import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import journalDownloadsRouter, { requireJournalPermission } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
@@ -580,7 +582,7 @@ function senderAddress(mail) {
 
 // Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
 async function appendProtocolEntryFromMail(mail) {
-  return withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
+  return withScenarioLifecycleLock(DATA_DIR,()=>withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail)));
 }
 
 async function appendProtocolEntryFromMailLocked(mail) {
@@ -625,6 +627,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
     },
 
     information,
+    ...await businessFieldsForMail(DATA_DIR,subject,information),
 
     ergehtAn: ["LtStb", "S2"],
     verantwortliche: isWeatherMail ? ["S2"] : [],

@@ -1,6 +1,7 @@
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { readVersionedJson } from "./versionedJson.mjs";
-import { readJsonArrayStrict, withProtocolLock } from "./atomicFile.mjs";
+import { readJsonArrayStrict, withProtocolLock, writeJsonWithBackup } from "./atomicFile.mjs";
 
 // Info E-31, Abschnitt C/3 und Formular S6: ausschließlich fachliche Geschäftsbuchfelder.
 // Die acht Tabellenspalten folgen der Reihenfolge des S6-Formulars; die beiden
@@ -44,7 +45,16 @@ export function businessCsv(items) {
 }
 export async function readBusinessCsv(dataDir) {
   const file = path.join(dataDir, "protocol.json");
-  return withProtocolLock(file, async () => businessCsv(await readJsonArrayStrict(file, { allowMissing: false })));
+  return withProtocolLock(file, async () => {
+    const items=await readJsonArrayStrict(file,{allowMissing:false});
+    // Same missing-ID migration as the protocol writer. Persist under its lock;
+    // never renumber a GZ or manufacture historical journal events.
+    let migrated=false;
+    for(const item of items) if(item && !item.id){item.id=randomUUID();migrated=true;}
+    const csv=businessCsv(items); // validate before any write
+    if(migrated) await writeJsonWithBackup(file,JSON.stringify(items,null,2));
+    return csv;
+  });
 }
 export async function captureBusinessContext(dataDir) {
   let scenario = {};
@@ -52,4 +62,8 @@ export async function captureBusinessContext(dataDir) {
   catch (err) { if (err.code !== "ENOENT") throw err; }
   return { scenarioId: scenario?.scenarioId ?? null, einsatztitel: scenario?.einsatztitel ?? null,
     stab: scenario?.dienststelle ?? scenario?.stab ?? null };
+}
+
+export async function businessFieldsForMail(dataDir,subject,information) {
+  return {betreff:String(subject??"").trim()||subjectFromInformation(information),anmerkungen:"",businessContext:await captureBusinessContext(dataDir)};
 }

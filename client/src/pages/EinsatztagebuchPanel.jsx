@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 const empty=()=>({direction:"intern",address:"",information:"",notes:"",gz:"",eventTime:"",correctionOf:""});
 const requestId=()=>crypto.randomUUID?.() || "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
 
-export default function EinsatztagebuchPanel({onSaved,onClose}){
+export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null}){
   const dialogRef=useRef(null);
   useEffect(()=>{
     const dialog=dialogRef.current;
@@ -10,7 +10,8 @@ export default function EinsatztagebuchPanel({onSaved,onClose}){
     return ()=>{if(dialog.open)dialog.close();};
   },[]);
   const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
-  const [form,setForm]=useState(empty),[id,setId]=useState(requestId);
+  const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
+  const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
   const refresh=async()=>{
     const r=await fetch("/api/protokolle/etb/entries",{credentials:"include",cache:"no-store"});
     if(!r.ok)throw new Error("Einsatztagebuch konnte nicht geladen werden.");
@@ -21,11 +22,11 @@ export default function EinsatztagebuchPanel({onSaved,onClose}){
   const submit=async e=>{
     e.preventDefault();setBusy(true);setError("");
     try{
-      const payload={...form,requestId:id,eventTime:form.eventTime?new Date(form.eventTime).toISOString():null};
+      const payload={...form,scenarioId:data.context.scenarioId,gzId:initialReference?.gzId||null,incidentId:initialReference?.incidentId||null,requestId:id,eventTime:form.eventTime?new Date(form.eventTime).toISOString():null};
       const r=await fetch("/api/protokolle/etb/entries",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const j=await r.json();
       if(!r.ok)throw new Error(j.error||"Speichern fehlgeschlagen.");
-      setForm(empty());setId(requestId());await refresh();onSaved?.();
+      setForm(createForm());setId(requestId());await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
@@ -40,11 +41,12 @@ export default function EinsatztagebuchPanel({onSaved,onClose}){
     {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
     {data?.context?.scenarioId&&<>
       <p className="text-sm text-gray-600">{data.context.stab} · {data.context.einsatztitel}</p>
+      {initialReference&&<p className="rounded border bg-blue-50 p-2 text-sm">Bezug: {initialReference.label}. Bitte die einsatzrelevante Information und den Grund eigenständig erfassen.</p>}
       <p className="text-sm text-gray-600">Nur wesentliche Ereignisse, Entscheidungen und Maßnahmen erfassen. Meldungen werden nicht automatisch übernommen.</p>
       <section aria-labelledby="etb-list-title" className="space-y-2">
         <h3 id="etb-list-title" className="font-semibold">Vorhandene Einträge</h3>
         <div className="max-h-[35vh] overflow-auto"><table className="w-full text-sm border-collapse"><thead className="sticky top-0 bg-gray-50"><tr>{["Lfd. Nr.","Datum/Uhrzeit","Richtung","Absender/Empfänger","Information","Anmerkungen"].map(h=><th key={h} className="border p-2 text-left">{h}</th>)}</tr></thead>
-          <tbody>{data.entries.map(row=><tr key={row.id}>{[row.nr,new Date(row.registered_at).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}),row.direction,row.address,row.information,[row.gz?"GZ "+row.gz:"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ")].map((v,i)=><td key={i} className="border p-2 whitespace-pre-wrap">{v}</td>)}</tr>)}</tbody></table></div>
+          <tbody>{data.entries.map(row=><tr key={row.id}>{[row.nr,new Date(row.registered_at).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}),row.direction,row.address,row.information,[row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ")].map((v,i)=><td key={i} className="border p-2 whitespace-pre-wrap">{v}</td>)}</tr>)}</tbody></table></div>
         {!data.entries.length&&<p>Keine ETB-Einträge vorhanden.</p>}
       </section>
       {data.canEdit&&<form aria-labelledby="etb-entry-title" onSubmit={submit} className="grid gap-2 border-t pt-3">
@@ -56,7 +58,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose}){
         <label>Ereigniszeit (optional, abweichend von der Registrierung) <input type="datetime-local" className="border rounded p-1" value={form.eventTime} onChange={e=>set("eventTime",e.target.value)}/></label>
         <label>Information <textarea className="border rounded p-2 w-full" required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme eigenständig festhalten"/></label>
         <label>Anmerkungen / Gründe <textarea className="border rounded p-2 w-full" value={form.notes} onChange={e=>set("notes",e.target.value)}/></label>
-        <label>GZ (optional, nur Verweis auf bestehende Meldung) <input type="number" min="1" step="1" className="border rounded p-1" value={form.gz} onChange={e=>set("gz",e.target.value)}/></label>
+        <label>GZ (optional, nur Verweis auf bestehende Meldung) <input type="number" min="1" step="1" className="border rounded p-1" value={form.gz} readOnly={Boolean(initialReference?.gz)} onChange={e=>set("gz",e.target.value)}/></label>
         <label>Korrektur zu ETB-Nr. (optional) <input type="number" min="1" step="1" className="border rounded p-1" value={form.correctionOf} onChange={e=>set("correctionOf",e.target.value)}/></label>
         <button disabled={busy} className="rounded bg-blue-700 text-white px-4 py-2 justify-self-start">{busy?"Speichern …":"ETB-Eintrag speichern"}</button>
       </form>}

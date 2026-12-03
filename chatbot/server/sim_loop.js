@@ -3,6 +3,8 @@
 
 import { CONFIG, SIMULATION_DEFAULTS } from "./config.js";
 import fs from "fs/promises";
+import { withScenarioLifecycleLock } from "../../server/utils/scenarioLifecycle.mjs";
+import { writeFileAtomic } from "../../server/utils/atomicFile.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { readEinfoInputs } from "./einfo_io.js";
@@ -542,6 +544,7 @@ async function writeScenarioConfig(scenario) {
   const EINFO_DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/data");
   const SCENARIO_CONFIG_FILE = path.join(EINFO_DATA_DIR, "scenario_config.json");
 
+  return withScenarioLifecycleLock(EINFO_DATA_DIR,async()=>{
   // Bestehende Config laden (Merge-Strategie: neue Felder bleiben erhalten)
   let existingConfig = {};
   try {
@@ -563,11 +566,7 @@ async function writeScenarioConfig(scenario) {
   const nextConfig = { ...existingConfig, ...computed };
 
   try {
-    await fs.writeFile(
-      SCENARIO_CONFIG_FILE,
-      JSON.stringify(nextConfig, null, 2),
-      "utf8"
-    );
+    await writeFileAtomic(SCENARIO_CONFIG_FILE,JSON.stringify(nextConfig,null,2));
     logInfo("Szenario-Konfiguration geschrieben", {
       file: SCENARIO_CONFIG_FILE,
       scenarioId: nextConfig.scenarioId,
@@ -580,6 +579,7 @@ async function writeScenarioConfig(scenario) {
       file: SCENARIO_CONFIG_FILE
     });
   }
+  });
 }
 
 export async function startSimulation(scenario = null) {
