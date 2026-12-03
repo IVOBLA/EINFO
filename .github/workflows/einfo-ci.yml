@@ -66,7 +66,7 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_dump --version
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
-      - run: node --test server/test/restoreOperatorSetup.test.mjs server/test/manualDatabaseIntegration.test.mjs
+      - run: node --test server/test/restoreOperatorSetup.test.mjs server/test/manualDatabaseIntegration.test.mjs server/test/databaseArchitectureIntegration.test.mjs
   isolated-load:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
