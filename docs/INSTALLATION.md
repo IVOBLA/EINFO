@@ -917,3 +917,10 @@ nicht automatisch überschrieben. Der Befehl `sudo nginx -T` zeigt die wirksame
 Konfiguration. Nach einem Deployment die Meldung zur Restore-Location sowie
 das Limit dieser Location prüfen, bevor ein bereits fehlgeschlagener Restore
 wiederholt wird.
+
+Bei `fullinstall.sh --domain <domain>` wird nach erfolgreich eingerichtetem
+nginx die tatsächlich gewählte Domain zusammen mit dem Konfigurationspfad
+in der privaten `deploy.conf` des Dienstbenutzers gespeichert. Spätere Updates
+verwenden diese Werte automatisch; explizite Umgebungswerte haben Vorrang.
+Bei älteren Installationen ohne gespeicherte Werte greift die sichere
+automatische Erkennung. Ohne Domain (LAN-Betrieb) werden keine Werte erfunden.

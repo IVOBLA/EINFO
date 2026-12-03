@@ -829,8 +829,17 @@ setup_web() {
       || warn "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
   fi
   # deploy.sh -x schreibt nach /etc/nginx (braucht root). -s = kein git pull, -n = kein Build.
-  (cd "$APP_DIR" && NGINX_DOMAIN="$DOMAIN" NGINX_CONF_PATH="/etc/nginx/sites-enabled/einsatz.conf" \
-     bash script/deploy.sh -s -n -x) || warn "nginx-Setup prüfen: sudo nginx -t"
+  if (cd "$APP_DIR" && CONFIG_FILE="$APP_HOME/deploy.conf" NGINX_DOMAIN="$DOMAIN" NGINX_CONF_PATH="$nginx_conf" \
+      bash script/deploy.sh -s -n -x); then
+    # Persist the domain actually configured, not a default or a failed attempt.
+    if sudo -u "$APP_USER" -H bash "$APP_DIR/script/persistNginxDeployment.sh" "$APP_HOME/deploy.conf" "$DOMAIN" "$nginx_conf"; then
+      ok "nginx-Domain und Konfigurationspfad für spätere Deployments gespeichert"
+    else
+      warn "NGINX_DOMAIN und NGINX_CONF_PATH konnten nicht in deploy.conf gespeichert werden."
+    fi
+  else
+    warn "nginx-Setup prüfen: sudo nginx -t"
+  fi
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
 }
 

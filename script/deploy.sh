@@ -670,7 +670,7 @@ setup_nginx() {
     fi
 
     sudo tee "$conf" > /dev/null << EOF
-# /etc/nginx/sites-enabled/einsatz.conf
+# EINFO nginx-Konfiguration
 # Generiert von deploy.sh am $(date)
 
 # 1) HTTP -> HTTPS
@@ -771,11 +771,17 @@ show_status() {
 # Hauptprogramm
 #-------------------------------------------------------------------------------
 
+# Explicit environment values and CLI options must win over saved defaults,
+# especially during fullinstall or when moving to another domain.
+repo_override="$GIT_REPO_URL"
+branch_override=""
+domain_override="$NGINX_DOMAIN"
+path_override="$NGINX_CONF_PATH"
 while [[ $# -gt 0 ]]; do
     case $1 in
         -h|--help)      show_help; exit 0 ;;
-        -r|--repo)      GIT_REPO_URL="$2"; shift 2 ;;
-        -b|--branch)    GIT_BRANCH="$2"; shift 2 ;;
+        -r|--repo)      repo_override="$2"; shift 2 ;;
+        -b|--branch)    branch_override="$2"; shift 2 ;;
         -s|--skip-git)  SKIP_GIT=true; shift ;;
         -n|--skip-build) SKIP_BUILD=true; shift ;;
         -c|--chatbot)   RESTART_CHATBOT=true; shift ;;
@@ -791,8 +797,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Config laden (nach Argument-Parsing → CLI hat Vorrang)
+# Gespeicherte Werte laden, anschließend explizite Overrides anwenden.
 load_config
+[[ -z "$repo_override" ]] || GIT_REPO_URL="$repo_override"
+[[ -z "$branch_override" ]] || GIT_BRANCH="$branch_override"
+[[ -z "$domain_override" ]] || NGINX_DOMAIN="$domain_override"
+[[ -z "$path_override" ]] || NGINX_CONF_PATH="$path_override"
 
 echo ""
 echo "==============================================="
