@@ -1,0 +1,26 @@
+name: EINFO SMTP Versandtest
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/send_ci_mail.py'
+      - '.github/workflows/einfo-smtp-test.yml'
+permissions:
+  contents: read
+jobs:
+  smtp-smoke:
+    # Im PR nur auf dem dedizierten Implementierungsbranch; danach manuell startbar.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'fix/einfo-nightly-realistic-load-smtp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: SMTP-Versand mit GitHub Secrets testen
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python3 scripts/send_ci_mail.py --smoke
