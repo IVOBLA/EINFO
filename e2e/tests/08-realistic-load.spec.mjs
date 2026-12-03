@@ -7,6 +7,7 @@ import { performance } from "node:perf_hooks";
 import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 
+const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const MODE = process.env.E2E_REALISTIC_MODE || "normal";
 const PROFILES = {
   normal: { seconds: 300, rate: 42, clients: 20, browsers: 4 },
@@ -19,12 +20,12 @@ const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds
 const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
 const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
 const records = Number(process.env.E2E_PERF_N || (MODE === "large" ? 10000 : 3000));
-if (process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
-    process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1") {
+if (ENABLED && (process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
+    process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
   throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
 }
 if (!(seconds >= 15 && seconds <= 18000) || !(rate > 0 && rate <= 120) ||
-    !(clients >= 2 && clients <= 50)) throw new Error("Ungültiges Lastprofil");
+    !(clients >= 10 && clients <= 50)) throw new Error("Ungültiges Lastprofil (mindestens 10 Rollen-Sitzungen)");
 
 const roleOrder = ["MS", "MS", "MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
 const taskRoles = ["S1", "S2", "S3", "S4", "S5"];
@@ -39,6 +40,7 @@ const isOk = async (response, label) => {
 const now = () => performance.now();
 
 test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => {
+  test.skip(!ENABLED, "Nachtlasttest nur mit E2E_REALISTIC_MODE=normal|large|endurance");
   test.setTimeout((seconds + 1800) * 1000);
   let started = 0;
   let end = 0;
