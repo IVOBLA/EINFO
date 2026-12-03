@@ -40,11 +40,22 @@ export default function BackupPanel({ locked = false }) {
   const [dbConfirm, setDbConfirm] = useState("");
   const [dbRestoring, setDbRestoring] = useState(false);
   const dbFileInput = useRef(null);
-  useEffect(() => {
-    const update = () => call("GET", "/database/restore-target").then(setDbTarget).catch(() => setDbTarget(null));
-    update(); const timer = setInterval(update, 30000);
-    return () => clearInterval(timer);
+  // Ignore older poll responses that arrive after the final restore status.
+  const targetRequest = useRef(0);
+  const refreshDbTarget = useCallback(async () => {
+    const request = ++targetRequest.current;
+    try {
+      const target = await call("GET", "/database/restore-target");
+      if (request === targetRequest.current) setDbTarget(target);
+    } catch {
+      if (request === targetRequest.current) setDbTarget(null);
+    }
   }, []);
+  useEffect(() => {
+    refreshDbTarget();
+    const timer = setInterval(refreshDbTarget, 30000);
+    return () => { clearInterval(timer); targetRequest.current++; };
+  }, [refreshDbTarget]);
 
   const load = useCallback(async () => {
     try {
@@ -121,7 +132,7 @@ export default function BackupPanel({ locked = false }) {
                   setDbDump(null); setDbTrusted(false); setDbConfirm("");
                   if(dbFileInput.current) dbFileInput.current.value = "";
                   return data;
-                }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(() => setDbRestoring(false));
+                }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>Gesamte DB rücksichern</button>
           </> : <div className="text-gray-600">Keine gültige aktive PostgreSQL-Datenbank konfiguriert.</div>}
         </section>

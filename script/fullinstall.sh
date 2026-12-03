@@ -810,13 +810,19 @@ reconcile_upstream() {
   [[ -f "$conf" ]] || return 0
   if grep -qE 'proxy_pass http://127\.0\.0\.1:[0-9]+' "$conf" \
      && ! grep -qE "proxy_pass http://127\.0\.0\.1:${APP_PORT}[;/]" "$conf"; then
-    cp "$conf" "${conf}.bak-$(date +%Y%m%d%H%M%S)"
-    sed -i -E "s#proxy_pass http://127\.0\.0\.1:(4000|4040)([;/])#proxy_pass http://127.0.0.1:${APP_PORT}\2#g" "$conf"
-    if nginx -t >/dev/null 2>&1; then
-      systemctl reload nginx
-      ok "nginx-Upstream auf Port ${APP_PORT} angeglichen"
+    # Repository is present by this stage, including this shared helper.
+    source "$APP_DIR/script/nginxConfigBackup.sh" || die "Zuerst Repository mit aktuellem Deploy-Skript aktualisieren"
+    local backup
+    backup=$(einfo_nginx_backup "$conf") || die "nginx-Backup fehlgeschlagen; keine Änderung"
+    if sed --follow-symlinks -i -E "s#proxy_pass http://127\.0\.0\.1:(4000|4040)([;/])#proxy_pass http://127.0.0.1:${APP_PORT}\2#g" "$conf" &&
+       nginx -t >/dev/null 2>&1 && systemctl reload nginx; then
+      ok "nginx-Upstream auf Port ${APP_PORT} angeglichen (Backup: $backup)"
     else
-      warn "nginx-Konfiguration nach Anpassung ungültig – bitte prüfen: sudo nginx -t"
+      if einfo_nginx_restore "$conf" "$backup" && nginx -t >/dev/null 2>&1 && systemctl reload nginx; then
+        warn "nginx-Upstream-Anpassung fehlgeschlagen; ursprüngliche Konfiguration wiederhergestellt."
+        return 1
+      fi
+      die "nginx-Wiederherstellung fehlgeschlagen; Backup: $backup"
     fi
   fi
 }

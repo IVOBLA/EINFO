@@ -33,3 +33,37 @@ test("Timeout bricht Restore ab und öffnet die Sperre, Fehler gibt Job frei",as
   await g.enter(10);
   g.leave();
 });
+
+test("read-only persistent SSE status streams do not block restore; write or unknown streams remain guarded",async()=>{
+  const {isRestoreReadOnlyStream}=await import("../utils/restoreGate.mjs");
+  const g=createRestoreGate();
+  const request=(method,path)=>isRestoreReadOnlyStream(method,path)?()=>{}:g.begin();
+  const stream=request("GET","/api/situation/analysis/status/stream");
+  const events=request("GET","/api/events");
+  assert.equal(g.inflight,0);
+  const write=request("POST","/api/situation/question/stream");
+  assert.equal(g.inflight,1);
+  assert.equal(isRestoreReadOnlyStream("POST","/api/events"),false);
+  assert.equal(isRestoreReadOnlyStream("GET","/api/situation/analysis/status/stream/other"),false);
+  await assert.rejects(g.enter(10),{status:409});
+  write();
+  await g.enter(10);
+  assert.equal(g.active,true);
+  assert.equal(request("GET","/api/situation/analysis"),null);
+  g.leave();stream();events();
+});
+test("timeout identifies only fixed operation categories, reopens gate and preserves guard",async()=>{
+  let reported;
+  const g=createRestoreGate({onDrainTimeout:ops=>{reported=ops;}});
+  const done=g.begin("http");
+  const mailbox=g.begin("mailbox");
+  const unknown=g.begin("secret/user/token");
+  await assert.rejects(g.enter(10),e=>e.status===409 && e.message.includes("mailbox: 1") && !e.message.includes("secret"));
+  assert.equal(g.active,false);
+  assert.deepEqual(reported.map(x=>[x.label,x.count]),[["http",1],["mailbox",1],["background",1]]);
+  assert.ok(reported.every(x=>x.durationMs>=0));
+  done();mailbox();unknown();
+  await g.enter(); g.leave();
+  g.markInterrupted();
+  await assert.rejects(g.enter(),{status:409});
+});

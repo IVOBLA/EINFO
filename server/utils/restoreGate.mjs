@@ -1,22 +1,29 @@
 // Gemeinsame Eintrittssperre für HTTP-Schreiber und explizit eingebundene Hintergrundjobs.
-export function createRestoreGate() {
+// These endpoints only observe in-memory status/events, never initiate a write.
+// Match exact GET endpoints rather than arbitrary streams or all GET requests.
+export function isRestoreReadOnlyStream(method,path) {
+  return method==="GET" && (path==="/api/events" || path==="/api/situation/analysis/status/stream");
+}
+const labels=new Set(["http","background","mail-poll","mailbox","mail-schedule","api-schedule","etb automation","auto-stop","auto-print","line-print","auto-import","weather","pegel"]);
+export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   let active = false;
-  let inflight = 0;
+  const pending = new Map();
   let interrupted = false;
   const waiters = new Set();
-  function begin() {
+  function begin(label="http") {
     if (active) return null;
-    inflight++;
+    const token=Symbol();
+    pending.set(token,{label:labels.has(label)?label:"background",since:Date.now()});
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      inflight--;
-      if (inflight === 0) for (const done of [...waiters]) done();
+      pending.delete(token);
+      if (pending.size === 0) for (const done of [...waiters]) done();
     };
   }
-  async function run(fn) {
-    const release = begin();
+  async function run(fn,label="background") {
+    const release = begin(label);
     if (!release) return;
     try { return await fn(); }
     finally { release(); }
@@ -25,13 +32,23 @@ export function createRestoreGate() {
     if (active) throw Object.assign(new Error("Rücksicherung läuft bereits"), {status:409});
     if(interrupted)throw Object.assign(new Error("Abgebrochene API-Anfrage: vor Rücksicherung Dienst kontrolliert neu starten"),{status:409});
     active = true;
-    if (!inflight) return;
+    if (!pending.size) return;
     try {
       await new Promise((resolve,reject) => {
         const done = () => { clearTimeout(timer); waiters.delete(done); resolve(); };
         const timer = setTimeout(() => {
           waiters.delete(done);
-          reject(Object.assign(new Error("Rücksicherung abgebrochen: Schreibvorgänge noch aktiv"), {status:409}));
+          const groups=new Map();
+          for(const {label,since} of pending.values()) {
+            const item=groups.get(label)||{label,count:0,durationMs:0};
+            item.count++;
+            item.durationMs=Math.max(item.durationMs,Date.now()-since);
+            groups.set(label,item);
+          }
+          const blockers=[...groups.values()];
+          try { onDrainTimeout(blockers); } catch {}
+          const summary=blockers.map(x=>x.label+": "+x.count).join(", ");
+          reject(Object.assign(new Error("Rücksicherung abgebrochen: Schreibvorgänge noch aktiv ("+summary+")"), {status:409}));
         },timeoutMs);
         waiters.add(done);
       });
@@ -39,5 +56,5 @@ export function createRestoreGate() {
     } catch (e) { active=false; throw e; }
   }
   function leave() { active=false; }
-  return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return inflight;}};
+  return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return pending.size;}};
 }

@@ -49,3 +49,14 @@ test("invalid source, tags and codes are not persisted",t=>{
   assert.doesNotMatch(fs.readFileSync(file("BACKUP.log"),"utf8"),/my-secret/);
   assert.deepEqual(fs.readdirSync(file("")),["BACKUP.log"]);
 });
+test("drain timeout logs identify allowlisted blocker counts",t=>{
+  const {log,file}=fixture(t);
+  log.record("restore","drain-timeout",{phase:"maintenance",tag:"mail-schedule",count:3,durationMs:15000,request:"confidential"});
+  const raw=fs.readFileSync(file("POSTGRES_RESTORE.log"),"utf8");
+  const event=JSON.parse(raw);
+  assert.equal(event.event,"drain-timeout");
+  assert.equal(event.tag,"mail-schedule");
+  assert.equal(event.count,3);
+  assert.equal(event.durationMs,15000);
+  assert.doesNotMatch(raw,/confidential/);
+});

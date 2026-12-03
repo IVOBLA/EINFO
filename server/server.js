@@ -1,5 +1,5 @@
 import "./utils/loadEnv.mjs";
-import { installTechnicalConsole, technicalHttpErrors } from "./utils/technicalLogger.mjs";
+import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
 import express from "express";
 import http from "http";
@@ -91,7 +91,7 @@ import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
-import { createRestoreGate } from "./utils/restoreGate.mjs";
+import { createRestoreGate, isRestoreReadOnlyStream } from "./utils/restoreGate.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
@@ -119,7 +119,9 @@ const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async
   try { return await fn(); }
   finally { boardDiskVersion = await boardFileVersion(BOARD_FILE).catch(() => null); }
 }));
-const restoreGate = createRestoreGate();
+const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
+  for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
+}});
 // Persist a recovery marker before any database connection/name change. A
 // process crash cannot silently resume writes against an uncertain target.
 const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
@@ -727,7 +729,7 @@ function startMailInboxPolling() {
   console.log(
     `[mail-poll] Zyklisches Lesen aktiviert (${MAIL_INBOX_POLL_INTERVAL_SEC}s Intervall, Limit ${MAIL_INBOX_POLL_LIMIT})`,
   );
-  const runner = () => restoreGate.run(pollMailInboxOnce).catch(err => console.warn("[mail-poll]", err?.message));
+  const runner = () => restoreGate.run(pollMailInboxOnce,"mail-poll").catch(err => console.warn("[mail-poll]", err?.message));
   void runner();
   mailInboxPollTimer = setInterval(runner, intervalMs);
 }
@@ -822,7 +824,7 @@ autoStopTimer = setInterval(() => restoreGate.run(async () => {
   }catch(e){
     await appendError("auto-stop", e);
   }
-}).catch(err => console.warn("[auto-stop]", err?.message)), FF_ACTIVITY_SWEEP_INTERVAL_MS);
+ },"auto-stop").catch(err => console.warn("[auto-stop]", err?.message)), FF_ACTIVITY_SWEEP_INTERVAL_MS);
 
 async function writeFileAtomic(file, data, enc="utf8"){
   await ensureDir(path.dirname(file));
@@ -1833,9 +1835,6 @@ app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 const RESTORE_GATE_EXEMPT = new Set([
   "/api/user/logout", "/api/user/me", "/api/user/master/state",
 ]);
-const RESTORE_GATE_STREAMS = new Set([
-  "/api/events",
-]);
 app.use((req, res, next) => {
   const p = req.path;
   // Read-only admin diagnostics must also be available after an uncertain restore.
@@ -1844,7 +1843,7 @@ app.use((req, res, next) => {
       !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
-  if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
+  if (isRestoreReadOnlyStream(req.method,p)) return next(); // only verified read-only status streams
   // Auch GET kann Cache-Migrationen, Metadaten oder Druckdateien schreiben.
   const readOnly = req.method === "OPTIONS";
   if (readOnly) return next();
@@ -1885,7 +1884,7 @@ import { simpleParser } from "mailparser";
 import { createMailboxService } from "./services/mailboxService.js";
 import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from "./routes/mailboxRoutes.js";
 const mailboxService = createMailboxService({
-  runBackground: restoreGate.run,
+  runBackground: fn=>restoreGate.run(fn,"mailbox"),
   dataDir: DATA_DIR,
   sendMail,
   parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
@@ -1936,7 +1935,7 @@ function triggerEtbSync(){
   if(etbSyncRunning||etbSyncTimer)return;
   etbSyncTimer=setTimeout(async()=>{
     etbSyncTimer=null;etbSyncRunning=true;
-    try{await restoreGate.run(()=>etbAutomation.sync());}
+    try{await restoreGate.run(()=>etbAutomation.sync(),"etb automation");}
     catch(error){console.warn("[etb automation]",error.message);}
     finally{etbSyncRunning=false;}
   },500);
@@ -2115,7 +2114,7 @@ const API_SCHEDULE_OPTIONS = {
 };
 
 const mailSchedule = createMailScheduleRunner({
-  runBackground: restoreGate.run,
+  runBackground: fn=>restoreGate.run(fn,"mail-schedule"),
   dataDir: DATA_DIR,
   scheduleFile: MAIL_SCHEDULE_FILE,
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
@@ -2131,7 +2130,7 @@ const mailSchedule = createMailScheduleRunner({
 const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, writeMailSchedule } = mailSchedule;
 
 const apiSchedule = createApiScheduleRunner({
-  runBackground: restoreGate.run,
+  runBackground: fn=>restoreGate.run(fn,"api-schedule"),
   scheduleFile: API_SCHEDULE_FILE,
   defaultIntervalMinutes: API_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: API_SCHEDULE_OPTIONS.minIntervalMinutes,
@@ -3995,7 +3994,7 @@ async function startAutoPrintTimer({ immediate = false } = {}){
     const intervalMs = intervalMinutes * 60_000;
     const runner = async () => {
       try {
-        await restoreGate.run(runAutoPrintCycle);
+        await restoreGate.run(runAutoPrintCycle,"auto-print");
       } catch (err) {
         await appendError("auto-print/run", err);
       }
@@ -4045,7 +4044,7 @@ async function startLinePrintTimer(){
     if (!cfg.lineEnabled || !cfg.linePrinter) return;
     const runner = async () => {
       try {
-        await restoreGate.run(runLinePrintCycle);
+        await restoreGate.run(runLinePrintCycle,"line-print");
       } catch (err) {
         await appendError("auto-print/line", err, { printer: cfg.linePrinter });
       }
@@ -4420,7 +4419,7 @@ async function startAutoTimer(){
       console.warn("[auto-import] Exception:", e?.message||e);
       await appendError("auto-import/exception", e);
     }
-  }).catch(err => console.warn("[auto-import]", err?.message)), resolveAutoIntervalMs(cfg.intervalSec));
+  },"auto-import").catch(err => console.warn("[auto-import]", err?.message)), resolveAutoIntervalMs(cfg.intervalSec));
 }
 
 app.get("/api/import/auto-config",  async (_req,res)=>{ res.json(await readAutoCfg()); });
@@ -5101,8 +5100,8 @@ app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
-app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: restoreGate.run }));
-app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: restoreGate.run })); // Pegel
+app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"weather") }));
+app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"pegel") })); // Pegel
 app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht
 
 // Fehler-Middleware zuletzt, auch für die später eingebundenen Router.
