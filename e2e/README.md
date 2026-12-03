@@ -104,7 +104,7 @@ im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch model
 
 Lokaler Kurztest nur auf isoliertem System:
 ```bash
-E2E_PERF_FIXTURE=1 E2E_PERF_N=300 E2E_PERF_CLIENTS=4 \
+E2E_PERF_FIXTURE=1 E2E_PERF_N=300 E2E_PERF_CLIENTS=10 \
 E2E_REALISTIC_MODE=normal E2E_REALISTIC_DURATION_SEC=30 \
 npm run test:realistic --prefix e2e
 ```
