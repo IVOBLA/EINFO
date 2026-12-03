@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { journalXlsx } from "../utils/journalXlsx.mjs";
-import { createEtbService } from "../utils/einsatztagebuch.mjs";
+import { createEtbService, etbActorSender } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
 import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
 import { hasJournalPermission, hasJournalEditPermission, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
@@ -37,7 +37,11 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = c
     catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
   });
   router.get("/etb/proposals", async (_req,res)=>{
-    try { await etb.sync(); res.json(await etb.proposals()); }
+    try {
+      const sync=await etb.sync();
+      const inbox=await etb.proposals();
+      res.json({...inbox,automationStatus:sync.scenarioId===inbox.scenarioId?sync.status:null});
+    }
     catch(error){console.error("[etb proposals]",error);res.status(503).json({error:"ETB-Vorschläge nicht verfügbar"});}
   });
   router.post("/etb/proposals/decision", async (req,res)=>{
@@ -47,7 +51,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = c
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
   router.get("/etb/entries", async (req,res) => {
-    try { res.json({ ...(await etb.list()), canEdit: await hasJournalEditPermission(req.user,dataDir) }); }
+    try { res.json({ ...(await etb.list()), defaultSender:etbActorSender(req.user), canEdit: await hasJournalEditPermission(req.user,dataDir) }); }
     catch (error) { console.error("[etb]", error); res.status(503).json({error:"Einsatztagebuch-Datenbank nicht verfügbar"}); }
   });
   router.post("/etb/entries", async (req,res) => {

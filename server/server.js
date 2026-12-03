@@ -4364,6 +4364,9 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
       throw e;
     }
   });
+  // Both manual and timer-based imports use this path; notify only after
+  // the board and Lage_log.csv have successfully committed.
+  if(result.created||result.updated)triggerEtbSync();
   importLastLoadedAt = Date.now();
   importLastFile = filename;
   for(const card of weatherCards) await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});

@@ -18,6 +18,15 @@ export const ETB_RULES = Object.freeze({
   "task.completed": "Aufgabe als erledigt gemeldet",
 });
 export const DEFAULT_ETB_RULES = Object.freeze(Object.fromEntries(Object.keys(ETB_RULES).map(k=>[k,"proposal"])));
+// Existing installations have scenario IDs created before the ETB was introduced.
+ // These IDs contain the server-generated start timestamp; never use a mutable
+ // scenario JSON file modification time or assume that an opaque ID is a date.
+export function scenarioStartTime(scenarioId, now=Date.now()) {
+  const match=/^scenario_(\d{13})$/.exec(String(scenarioId??""));
+  if(!match)return null;
+  const value=Number(match[1]);
+  return Number.isSafeInteger(value)&&value>0&&value<=now?value:null;
+}
 const modes = new Set(["off","proposal","auto"]);
 export function validateRules(value) {
   if(!value || typeof value !== "object" || Array.isArray(value) ||
@@ -30,6 +39,25 @@ const text = value => String(value??"").trim();
 const digest = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const truth = v => /^(true|1|x|eingang|ausgang)$/i.test(text(v));
 const bounded = (v,max=10000)=>text(v).slice(0,max);
+// Sender is the origin of the information, not the person who later accepts the proposal.
+export function etbActorLabel(name,roles=[],id="") {
+  const who=text(name)||text(id);
+  const roleNames=[...new Set((Array.isArray(roles)?roles:[]).map(r=>text(typeof r==="string"?r:r?.id)).filter(Boolean))];
+  const roleLabel=roleNames.join(" / ");
+  return bounded([roleLabel,who].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" – ")||"Absender nicht erfasst",1000);
+}
+export function etbSourceSender(event) {
+  const explicit=text(event?.sender);
+  if(explicit)return bounded(explicit,1000);
+  if(event?.direction==="ein"&&text(event.address))return bounded(event.address,1000);
+  // Legacy pending proposals already carry the original source actor in their notes.
+  const recorded=text(event?.notes).match(/; erfasst von (.+)$/u)?.[1]?.trim();
+  if(recorded)return bounded(recorded,1000);
+  if(event?.rule?.startsWith("incident."))return /Auto-Import/i.test(event.information||"")?"Auto-Import":"Einsatzboard (Absender nicht erfasst)";
+  if(event?.rule?.startsWith("task."))return "Aufgabenboard (Absender nicht erfasst)";
+  if(event?.rule?.startsWith("message."))return "Meldestelle (Absender nicht erfasst)";
+  return "Absender nicht erfasst";
+}
 function iso(value) {
   const date=new Date(value);
   return Number.isFinite(date.getTime())?date.toISOString():null;
@@ -50,13 +78,14 @@ export function messageEvents(records,scenarioId,start) {
       const s=h.after, type=text(s.infoTyp||s.TYP);
       if(!/^(lage|lagemeldung|auftrag)$/i.test(type))continue;
       if(h.action==="update"&&!h.changes?.some(c=>/^(information|infoTyp|TYP|anvon|uebermittlungsart)(\.|\[|$)/.test(c.path)))continue;
-      const eventTime=iso(h.ts); if(!eventTime||Date.parse(eventTime)<start)continue;
+      const eventTime=iso(h.ts); if(!eventTime||(start!==null&&Date.parse(eventTime)<start))continue;
       const address=bounded(s.anvon,1000), information=bounded(s.information,9500);
       if(!information)continue;
       const direction=truth(s.uebermittlungsart?.ein)?"ein":truth(s.uebermittlungsart?.aus)?"aus":"intern";
       if(direction==="intern"||!address)continue;
       const rule=h.action==="update"?"message.changed":direction==="ein"?"message.in":"message.out";
-      out.push({key:"message:"+digest([record.id,index,h.ts,h.action]),rule,eventTime,direction,address,
+      const sender=direction==="ein"?address:etbActorLabel(h.by||s.createdBy,h.action==="create"?[s.meta?.createdByRole]:[]);
+      out.push({key:"message:"+digest([record.id,index,h.ts,h.action]),rule,eventTime,direction,address,sender,
         information:(h.action==="update"?"Meldungsinhalt geändert: ":direction==="aus"?"Ausgang erfasst: ":"Eingang erfasst: ")+information,
         notes:"Quelle: Meldestelle; erfasst von "+bounded(h.by,200),gz:Number(record.nr),gzId:text(record.id),sourceId:text(record.id)});
     }
@@ -78,7 +107,7 @@ export function auditEvents(csv,source,start) {
       sourceId=r.InternID;
       if(!sourceId||!text(r.Einsatz))continue;
       incidentId=sourceId;incidentLabel=r.EinsatzID||sourceId;
-      if(r.Aktion==="Einsatz erstellt")rule="incident.created";
+      if(["Einsatz erstellt","Einsatz erstellt (Auto-Import)"].includes(r.Aktion))rule="incident.created";
       else if(r.Aktion==="Status gewechselt"&&r.Von!==r.Nach)rule="incident.status";
       else if(["Einheit zugewiesen","Einheit entfernt"].includes(r.Aktion))rule="incident.unit";
       else continue;
@@ -91,8 +120,10 @@ export function auditEvents(csv,source,start) {
       else continue;
       information=[rule==="task.created"?"Aufgabe angelegt":"Aufgabe als erledigt gemeldet",r.Titel,r.Verantwortlich,r.Einsatz,r.Notiz].filter(Boolean).join(" – ");
     }
-    out.push({key:"audit:"+hash+":"+occurrence,rule,eventTime,direction:"intern",address:"",
-      information:bounded(information),notes:"Quelle: "+source+"; erfasst von "+bounded(r.Benutzer,200),sourceId,incidentId,incidentLabel});
+    const notes="Quelle: "+source+"; erfasst von "+bounded(r.Benutzer,200);
+    const sender=etbSourceSender({rule,information,notes,sender:r.Benutzer});
+    out.push({key:"audit:"+hash+":"+occurrence,rule,eventTime,direction:"intern",address:"",sender,
+      information:bounded(information),notes,sourceId,incidentId,incidentLabel});
   }
   return out;
 }
@@ -110,9 +141,14 @@ async function readOptional(file) {
 export async function collectEtbEvents(dataDir,context,start,withBoardLock) {
   const protocol=path.join(dataDir,"protocol.json");
   const messages=await withProtocolLock(protocol,()=>readJsonArrayStrict(protocol));
+  const events=messageEvents(messages,context.scenarioId,start);
+  // Without a reliable time boundary, only records with an explicit matching
+  // scenario ID are safe. In particular, never replay legacy unscoped journals
+  // into a newly selected opaque-ID scenario.
+  if(start===null)return events.sort((a,b)=>a.eventTime.localeCompare(b.eventTime)||a.key.localeCompare(b.key));
   const boardFile=path.join(dataDir,"Lage_log.csv");
   const board=await withBoardLock(()=>readOptional(boardFile));
-  const events=[...messageEvents(messages,context.scenarioId,start),...auditEvents(board,"Lage_log.csv",start)];
+  events.push(...auditEvents(board,"Lage_log.csv",start));
   for(const file of (await fs.readdir(dataDir,{withFileTypes:true})).filter(x=>x.isFile()&&/^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(x.name)).map(x=>x.name).sort()){
     const p=path.join(dataDir,file);
     const content=await fileMutex.withLock("csv:"+path.resolve(p),()=>readOptional(p));

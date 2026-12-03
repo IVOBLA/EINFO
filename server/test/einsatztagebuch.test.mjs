@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {etbCsv,validateEtbInput,createEtbService} from "../utils/einsatztagebuch.mjs";
+import {etbCsv,validateEtbInput,createEtbService,etbSender,etbActorSender} from "../utils/einsatztagebuch.mjs";
 import {validateJournalCsv} from "../../e2e/support/journal-integrity.mjs";
 import fs from "node:fs/promises";
 import {withScenarioLifecycleLock} from "../utils/scenarioLifecycle.mjs";
@@ -9,12 +9,12 @@ import os from "node:os";
 import path from "node:path";
 
 test("ETB S3: exakte Reihenfolge, Registrierungszeit, Ein/Aus, GZ, Ereigniszeit und Korrektur",()=>{
-  const base={registered_at:"2026-07-01T22:10:01Z",stab:"Bezirk",event:"Sturm"};
+  const base={registered_at:"2026-07-01T22:10:01Z",stab:"Bezirk",event:"Sturm",actor_name:"Testperson",actor_roles:["S3"]};
   const rows=[{...base,nr:1,direction:"intern",address:"",information:'Lage; "Nord"',notes:"Grund"},
     {...base,nr:2,direction:"aus",address:"Gemeinde",information:"Anforderung",gz:9,event_time:"2026-07-01T21:00:00Z",correction_of:1,notes:"Nachtrag"}];
   assert.deepEqual(validateJournalCsv(etbCsv(rows),"Einsatztagebuch.csv"),[
-    ["1","02.07.2026","00:10:01","","","","Lage; \"Nord\"","Grund","Bezirk","Sturm"],
-    ["2","02.07.2026","00:10:01","","x","Gemeinde","Anforderung","siehe Ablage GZ 9; Ereigniszeit: 01.07.2026 23:00:00; Korrektur zu ETB 1; Nachtrag","Bezirk","Sturm"]]);
+    ["1","02.07.2026","00:10:01","","","S3 – Testperson","Lage; \"Nord\"","Grund","Bezirk","Sturm"],
+    ["2","02.07.2026","00:10:01","","x","S3 – Testperson → Gemeinde","Anforderung","siehe Ablage GZ 9; Ereigniszeit: 01.07.2026 23:00:00; Korrektur zu ETB 1; Nachtrag","Bezirk","Sturm"]]);
 });
 test("ETB Eingaben: eigenständige Information, optionaler GZ-Verweis, eindeutiger Vorgang, keine unklare Zeit",()=>{
   const valid={requestId:randomUUID(),information:"Lage",direction:"intern"};
@@ -57,8 +57,8 @@ test("Automatische Stabsbeginn/-ende-Einträge sind pro Ereignis eindeutig und h
     if(sql.includes("lifecycle_key=$2"))return {rows:rows.filter(r=>r.scenario_id===args[0]&&r.lifecycle_key===args[1])};
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:rows.filter(r=>r.scenario_id===args[0]).length+1}]};
     if(sql.includes("INSERT INTO public.einfo_etb")){
-      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,,lifecycle_key]=args;
-      const row={id,scenario_id,nr,direction:"intern",information,registered_at:new Date(),stab,event,actor_id,actor_name,actor_roles,request_id,lifecycle_key};rows.push(row);return {rows:[row]};
+      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,,lifecycle_key,sender]=args;
+      const row={id,scenario_id,nr,direction:"intern",address:sender,sender,information,registered_at:new Date(),stab,event,actor_id,actor_name,actor_roles,request_id,lifecycle_key};rows.push(row);return {rows:[row]};
     }
     return {rows:[]};
   }};
@@ -66,9 +66,9 @@ test("Automatische Stabsbeginn/-ende-Einträge sind pro Ereignis eindeutig und h
     const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
     const actor={id:"chief",displayName:"Stabsleiter",roles:["LtStb"]},context={scenarioId:"einsatz-a",stab:"Bezirk",einsatztitel:"Sturm"};
     const a=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));
-    assert.equal(a.entry.nr,1);assert.equal(a.entry.information,"Stabsarbeit aufgenommen");
+    assert.equal(a.entry.sender,"LtStb – Stabsleiter");assert.equal(a.entry.nr,1);assert.equal(a.entry.information,"Stabsarbeit aufgenommen");
     const replay=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));assert.equal(replay.entry.id,a.entry.id);assert.equal(replay.replay,true);
-    const b=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("end",actor,context));assert.equal(b.entry.nr,2);assert.equal(b.entry.information,"Stabsarbeit beendet");
+    const b=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("end",actor,context));assert.equal(b.entry.sender,"LtStb – Stabsleiter");assert.equal(b.entry.nr,2);assert.equal(b.entry.information,"Stabsarbeit beendet");
     const c=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,{...context,scenarioId:"einsatz-b"}));assert.equal(c.entry.nr,1);
     assert.equal(rows.length,3);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
@@ -85,17 +85,30 @@ test("Gezielte Übernahme bindet die stabile Einsatzstellen-ID und GZ-ID, ohne M
       if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:1}]};
       if(sql.includes("INSERT INTO public.einfo_etb")){
         saved=args;
-        return {rows:[{id:args[0],nr:args[2],information:args[6],gz_id:args[9],incident_id:args[18],incident_label:args[19]}]};
+        return {rows:[{id:args[0],nr:args[2],information:args[6],gz_id:args[9],incident_id:args[18],incident_label:args[19],sender:args[20]}]};
       }
       return {rows:[]};
     }})});
     const input={requestId:randomUUID(),scenarioId:"current",information:"Fachliche Entscheidung",direction:"intern",gz:42,gzId:"gz-uuid",incidentId:"card-1"};
     const actor={id:"user",role:"S3"};
     const result=await service.add(input,actor);
-    assert.deepEqual(result.entry,{id:saved[0],nr:1,information:"Fachliche Entscheidung",gz_id:"gz-uuid",incident_id:"card-1",incident_label:"E-01"});
+    assert.deepEqual(result.entry,{id:saved[0],nr:1,information:"Fachliche Entscheidung",gz_id:"gz-uuid",incident_id:"card-1",incident_label:"E-01",sender:"S3 – user"});
     assert.ok(!JSON.stringify(saved).includes("Quelltext"));
+    const outgoing=await service.add({...input,requestId:randomUUID(),direction:"aus",address:"Gemeinde"},actor);
+    assert.equal(outgoing.entry.sender,"S3 – user");assert.equal(saved[5],"Gemeinde");
+    const incoming=await service.add({...input,requestId:randomUUID(),direction:"ein",address:"FF Himmelberg"},actor);
+    assert.equal(incoming.entry.sender,"FF Himmelberg");assert.equal(saved[5],"FF Himmelberg");
     await assert.rejects(service.add({...input,requestId:randomUUID(),incidentId:"falsch"},actor),{status:404});
     await assert.rejects(service.add({...input,requestId:randomUUID(),gzId:"falsch"},actor),{status:404});
     assert.equal(JSON.parse(await fs.readFile(path.join(dir,"protocol.json"),"utf8")).length,1);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("ETB Absender: Altbestand und ursprüngliche Quelle statt bestätigendem Bearbeiter",()=>{
+  assert.equal(etbActorSender({id:"u",displayName:"Anna",role:"S3",roles:["S3"]}),"S3 – Anna");
+  assert.equal(etbSender({direction:"intern",actor_name:"Leitung",actor_roles:["LtStb"]}),"LtStb – Leitung");
+  assert.equal(etbSender({direction:"ein",address:"Feuerwehr",actor_name:"Meldestelle"}),"Feuerwehr");
+  assert.equal(etbSender({direction:"intern",source_mode:"proposal",actor_name:"S3",request_payload:{rule:"incident.created",notes:"Quelle: Lage_log.csv; erfasst von S2"}}),"S2");
+  assert.equal(etbSender({direction:"intern",actor_name:"",actor_roles:[],actor_id:""}),"Absender nicht erfasst");
+  assert.equal(etbSender({direction:"intern",sender:"EinsatzInfo",actor_name:"S3"}),"EinsatzInfo");
 });
