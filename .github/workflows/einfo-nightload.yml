@@ -1,0 +1,132 @@
+name: EINFO Nachtlasttests
+on:
+  schedule:
+    # GitHub-Cron ist UTC; 22:00 UTC im Sommer bzw. 23:00 UTC im Winter.
+    # Der Zeitfenster-Job stellt sicher, dass nur um 00 Uhr Europe/Vienna gestartet wird.
+    - cron: '0 22,23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: einfo-nightly-main
+  cancel-in-progress: false
+
+jobs:
+  window:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(TZ=Europe/Vienna date +%H)" = "00" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+            echo "Außerhalb des mitteleuropäischen Nachtfensters."
+          fi
+
+  large:
+    needs: window
+    if: needs.window.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      EINFO_AI_ENABLED: "0"
+      E2E_PERF_FIXTURE: "1"
+      E2E_PERF_N: "10000"
+      E2E_PERF_CLIENTS: "50"
+      E2E_REALISTIC_MODE: "large"
+      E2E_REALISTIC_DURATION_SEC: "600"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      BACKUP_AUTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Realistischer Großeinsatz (separater, isolierter Testserver)
+        run: npm run test:realistic --prefix e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: night-large-results
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            e2e/realistic-report.json
+            e2e/test-results/
+            e2e/ergebnis/
+            e2e/playwright-report/
+
+  endurance:
+    needs: window
+    if: needs.window.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      EINFO_AI_ENABLED: "0"
+      E2E_PERF_FIXTURE: "1"
+      E2E_PERF_N: "3000"
+      E2E_PERF_CLIENTS: "20"
+      E2E_REALISTIC_MODE: "endurance"
+      E2E_REALISTIC_DURATION_SEC: "18000"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      BACKUP_AUTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Fünf Stunden durchgehender Lastbetrieb
+        run: npm run test:realistic --prefix e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: night-endurance-results
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            e2e/realistic-report.json
+            e2e/test-results/
+            e2e/ergebnis/
+            e2e/playwright-report/
+
+  report-mail:
+    needs: [window, large, endurance]
+    if: always() && needs.window.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verfügbare Testergebnisse herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          pattern: night-*-results
+          path: night-reports
+          merge-multiple: false
+      - name: Ergebnisbericht senden (auch bei Fehlern)
+        env:
+          GROSSEINSATZ_RESULT: ${{ needs.large.result }}
+          LANGZEIT_RESULT: ${{ needs.endurance.result }}
+          CI_REPORT_DIR: night-reports
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python3 scripts/send_ci_mail.py
