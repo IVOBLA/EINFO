@@ -118,7 +118,9 @@ jobs:
           pattern: night-*-results
           path: night-reports
           merge-multiple: false
+        continue-on-error: true
       - name: Ergebnisbericht senden (auch bei Fehlern)
+        if: always()
         env:
           GROSSEINSATZ_RESULT: ${{ needs.large.result }}
           LANGZEIT_RESULT: ${{ needs.endurance.result }}
