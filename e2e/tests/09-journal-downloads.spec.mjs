@@ -65,15 +65,37 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     }
     // UI-only fixture for layout, permission modes and save interaction. Real ETB persistence is covered by 10.
     let canEdit=false;
-    const etbEntries=[{id:"existing",nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",address:"",information:"Bestehender ETB-Eintrag",notes:""}];
+    let submittedEventTime;
+    const proposals=["reject","accept"].map((name,i)=>({source_key:"proposal-"+name,payload:{
+      eventTime:"2026-12-03T08:00:00Z",rule:"incident.created",direction:"intern",sender:"S2",
+      information:"Vorschlag "+(i+1),notes:"Quelle: Lage_log.csv; erfasst von S2"
+    }}));
+    const decisions=[];
+    await ms.page.route("**/api/protokolle/etb/proposals",route=>route.fulfill({json:{
+      scenarioId:"modal-fixture",proposals,automationStatus:"active"
+    }}));
+    await ms.page.route("**/api/protokolle/etb/proposals/decision",async route=>{
+      const payload=route.request().postDataJSON();
+      expect(canEdit).toBe(true);
+      expect(payload.scenarioId).toBe("modal-fixture");
+      decisions.push(payload);
+      const index=proposals.findIndex(p=>p.source_key===payload.sourceKey);
+      expect(index).toBeGreaterThanOrEqual(0);
+      const [candidate]=proposals.splice(index,1);
+      if(payload.decision==="accept")etbEntries.push({id:"accepted",nr:etbEntries.length+1,registered_at:"2026-12-03T08:10:00Z",
+        direction:"intern",sender:candidate.payload.sender,information:payload.information,notes:payload.notes});
+      await route.fulfill({json:{ok:true}});
+    });
+    const etbEntries=[{id:"existing",nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",address:"S3",sender:"S3",information:"Bestehender ETB-Eintrag",notes:""}];
     await ms.page.route("**/api/protokolle/etb/entries",async route=>{
       if(route.request().method()==="POST"){
         expect(canEdit).toBe(true);
         const payload=route.request().postDataJSON();
-        etbEntries.push({id:"new",nr:2,registered_at:"2026-12-03T09:00:00Z",direction:payload.direction,address:payload.address,information:payload.information,notes:payload.notes});
+        submittedEventTime=payload.eventTime;
+        etbEntries.push({id:"new",nr:etbEntries.length+1,sender:"S3",registered_at:"2026-12-03T09:00:00Z",direction:payload.direction,address:payload.address,information:payload.information,notes:payload.notes});
         await route.fulfill({status:201,json:{entry:etbEntries.at(-1)}});
       } else {
-        await route.fulfill({json:{context:{scenarioId:"modal-fixture",stab:"Stab",einsatztitel:"Testlauf"},entries:etbEntries,canEdit}});
+        await route.fulfill({json:{context:{scenarioId:"modal-fixture",stab:"Stab",einsatztitel:"Testlauf"},entries:etbEntries,canEdit,defaultSender:"S3"}});
       }
     });
     const openEtb=ms.page.getByRole("button",{name:"ETB öffnen"});
@@ -82,19 +104,49 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(modal).toBeVisible();
     await expect(modal.getByText("Bestehender ETB-Eintrag")).toBeVisible();
     await expect(modal.getByRole("form")).toHaveCount(0);
+    await expect(modal.getByText("Vorschlag 1",{exact:true})).toBeVisible();
+    await expect(modal.getByRole("button",{name:"Nicht relevant"})).toHaveCount(0);
     await ms.page.keyboard.press("Escape");
     await expect(modal).toHaveCount(0);
     canEdit=true;
     await openEtb.click();
-    const list=modal.getByRole("region",{name:"Vorhandene Einträge"});
+    const inbox=modal.getByRole("region",{name:/Offene Übernahmevorschläge/});
+    const list=modal.getByRole("region",{name:/Vorhandene Einträge/});
     const form=modal.getByRole("form",{name:"Neuer ETB-Eintrag"});
     await expect(list).toBeVisible();
     await expect(form).toBeVisible();
-    const listBox=await list.boundingBox(),formBox=await form.boundingBox();
+    const inboxBox=await inbox.boundingBox(),listBox=await list.boundingBox(),formBox=await form.boundingBox();
+    expect(inboxBox.y+inboxBox.height).toBeLessThanOrEqual(listBox.y+1);
+    await expect(modal.getByText(/Nur wesentliche Ereignisse/)).toHaveCount(0);
+    await expect(inbox.getByRole("table")).toBeVisible();
+    const rejectRow=inbox.getByRole("row").nth(1);
+    expect((await rejectRow.boundingBox()).height).toBeLessThan(130);
+    expect(await modal.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBeTruthy();
+    const reject=rejectRow.getByRole("button",{name:"Nicht relevant",exact:true});
+    await expect(reject).toBeDisabled();
+    expect((await reject.boundingBox()).height).toBeLessThanOrEqual(30);
+    await rejectRow.getByRole("textbox",{name:"Ergänzung / Begründung"}).fill("Nicht einsatzrelevant");
+    await reject.click();
+    await expect(inbox.getByRole("heading")).toHaveText("Offene Übernahmevorschläge (1)");
+    expect(decisions[0]).toMatchObject({sourceKey:"proposal-reject",decision:"reject",notes:"Nicht einsatzrelevant"});
+    await inbox.getByRole("textbox",{name:"Vorschlag Information"}).fill("Überarbeiteter Vorschlag");
+    await inbox.getByRole("button",{name:"Übernehmen",exact:true}).click();
+    await expect(inbox.getByRole("heading")).toHaveText("Offene Übernahmevorschläge (0)");
+    await expect(list.getByText("Überarbeiteter Vorschlag")).toBeVisible();
+    expect(decisions[1]).toMatchObject({sourceKey:"proposal-accept",decision:"accept",information:"Überarbeiteter Vorschlag"});
     expect(listBox.y+listBox.height).toBeLessThanOrEqual(formBox.y+1);
+    const eventTime=form.getByLabel("Ereigniszeit (optional)",{exact:true});
+    await expect(eventTime).toHaveAttribute("placeholder","TT.MM.JJJJ HH:MM");
+    await eventTime.fill("03.12.2026 13:05");
+    await eventTime.click();
+    await expect(modal.getByText("Dezember 2026",{exact:true})).toBeVisible();
+    await expect(modal.getByText("Uhrzeit",{exact:true})).toBeVisible();
+    await expect(modal.getByText("13:05",{exact:true})).toBeAttached();
     await form.getByLabel("Information",{exact:true}).fill("Neue Entscheidung");
     await form.getByRole("button",{name:"ETB-Eintrag speichern"}).click();
     await expect(list.getByText("Neue Entscheidung")).toBeVisible();
+    expect(submittedEventTime).toBe(await ms.page.evaluate(()=>new Date(2026,11,3,13,5).toISOString()));
+    await expect(eventTime).toHaveValue("");
     await expect(form.getByLabel("Information",{exact:true})).toHaveValue("");
     await expect(modal).toBeVisible();
     await modal.getByRole("button",{name:"Schließen",exact:true}).click();
