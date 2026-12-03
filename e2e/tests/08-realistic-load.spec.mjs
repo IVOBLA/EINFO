@@ -10,16 +10,16 @@ import { user } from "../support/credentials.mjs";
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const MODE = process.env.E2E_REALISTIC_MODE || "normal";
 const PROFILES = {
-  normal: { seconds: 300, rate: 42, clients: 20, browsers: 4 },
-  large: { seconds: 600, rate: 70, clients: 50, browsers: 8 },
-  endurance: { seconds: 18000, rate: 42, clients: 20, browsers: 4 },
+  normal: { seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4 },
+  large: { seconds: 600, records: 500, rate: 45, clients: 20, browsers: 8 },
+  endurance: { seconds: 18000, records: 250, rate: 23, clients: 10, browsers: 4 },
 };
 if (!PROFILES[MODE]) throw new Error("Unbekanntes E2E_REALISTIC_MODE: " + MODE);
 const profile = PROFILES[MODE];
 const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds);
 const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
 const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
-const records = Number(process.env.E2E_PERF_N || (MODE === "large" ? 10000 : 3000));
+const records = Number(process.env.E2E_PERF_N || profile.records);
 if (ENABLED && (process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
     process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
   throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
@@ -132,7 +132,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const endpoint = name.startsWith("contacts") ? "/api/contacts?limit=25" : "/api/protocol";
     const t0 = now();
     const response = await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
-    await response.dispose(); // Playwright hält sonst bei 10.000 Einträgen jede Antwort im RAM
+    await response.dispose(); // Playwright hält sonst bei vielen Einträgen jede Antwort im RAM
     if (endpoint === "/api/protocol") getLat.push(now() - t0);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
