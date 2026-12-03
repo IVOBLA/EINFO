@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import {ETB_RULES,DEFAULT_ETB_RULES,validateRules,messageEvents,auditEvents,collectEtbEvents} from "../utils/etbAutomation.mjs";
+import {createEtbService,etbCsv} from "../utils/einsatztagebuch.mjs";
+import { BOARD_LOG_HEADERS } from "../utils/boardTransaction.mjs";
+import {AUFG_HEADERS} from "../utils/aufgabenLog.mjs";
+import {formatAuditRow} from "../auditLog.mjs";
+
+const start=Date.now()-10000;
+const message=(scenarioId="exercise")=>{
+  const after={infoTyp:"Lage",information:"Tiebel steigt",anvon:"FF Himmelberg",uebermittlungsart:{ein:true}};
+  return {id:"gz-1",nr:1,businessContext:{scenarioId},history:[
+    {action:"create",ts:start+1000,by:"MS",after},
+    {action:"print",ts:start+2000,after},
+    {action:"update",ts:start+3000,changes:[{path:"massnahmen"}],after},
+    {action:"update",ts:start+4000,changes:[{path:"information"}],after:{...after,information:"Straße gesperrt"}}
+  ]};
+};
+test("ETB-Regelwerk ist vollständig, strikt und standardmäßig bestätigungspflichtig",()=>{
+  assert.deepEqual(validateRules(DEFAULT_ETB_RULES),DEFAULT_ETB_RULES);
+  assert.ok(Object.values(DEFAULT_ETB_RULES).every(v=>v==="proposal"));
+  assert.throws(()=>validateRules({...DEFAULT_ETB_RULES,unknown:"auto"}),{status:400});
+  assert.throws(()=>validateRules({...DEFAULT_ETB_RULES,"message.in":"anything"}),{status:400});
+  const {["message.in"]:removed,...partial}=DEFAULT_ETB_RULES;
+  assert.throws(()=>validateRules(partial),{status:400});
+});
+test("Nur relevante Meldungsereignisse des aktuellen Einsatzes, stabile Schlüssel und GZ",()=>{
+  const events=messageEvents([message(),message("other")],"exercise",start);
+  assert.deepEqual(events.map(e=>e.rule),["message.in","message.changed"]);
+  assert.equal(events[0].gzId,"gz-1");assert.equal(events[0].gz,1);
+  assert.notEqual(events[0].key,events[1].key);
+  assert.deepEqual(messageEvents([message()],"exercise",start),events);
+});
+test("Lage und Aufgaben: fachliche Ereignisse, keine Sortierung oder Duplikate beim Replay",()=>{
+  const row=formatAuditRow(BOARD_LOG_HEADERS,{Aktion:"Einsatz erstellt",Einsatz:"Keller",InternID:"abc",EinsatzID:"E1"},null);
+  const ignored=formatAuditRow(BOARD_LOG_HEADERS,{Aktion:"Einsatz bearbeitet",Einsatz:"Keller",InternID:"abc"},null);
+  const csv=BOARD_LOG_HEADERS.join(";")+"\n"+row+ignored+row;
+  const events=auditEvents(csv,"Lage_log.csv",start);
+  assert.equal(events.length,2);assert.notEqual(events[0].key,events[1].key);assert.equal(events[0].incidentId,"abc");
+  assert.deepEqual(auditEvents(csv,"Lage_log.csv",start),events);
+  const task=AUFG_HEADERS.join(";")+"\n"+formatAuditRow(AUFG_HEADERS,{Aktion:"Status geändert",Titel:"Pumpen",ID:"task","Von Status":"Neu","Nach Status":"Erledigt"},null);
+  assert.equal(auditEvents(task,"Aufg_log_S3.csv",start)[0].rule,"task.completed");
+});
+test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-auto-"));
+  const proposals=new Map(),entries=[],user={id:"s3",role:"S3",displayName:"S3"};
+  const rules={...DEFAULT_ETB_RULES,"message.changed":"auto"};
+  let unavailable=true;
+  const db={query:async(sql,args=[])=>{
+    if(sql.startsWith("SELECT lifecycle_key"))return {rows:[{lifecycle_key:"start",registered_at:new Date(start)}]};
+    if(sql.startsWith("SELECT rules"))return {rows:[{rules}]};
+    if(sql.startsWith("SELECT source_key FROM"))return {rows:[...proposals.keys()].map(source_key=>({source_key}))};
+    if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
+      if(proposals.has(args[1]))return {rows:[],rowCount:0};
+      proposals.set(args[1],{source_key:args[1],payload:JSON.parse(args[2]),status:args[3]});
+      return {rows:[{source_key:args[1]}],rowCount:1};
+    }
+    if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
+      const entry={nr:args[2],information:args[6],gz:args[8],gz_id:args[9],actor_id:args[12],source_key:args[19],source_mode:args[20]};
+      entries.push(entry);return {rows:[entry]};
+    }
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates SET etb_nr")){proposals.get(args[1]).etb_nr=args[2];return {rows:[]};}
+    if(sql.startsWith("SELECT * FROM public.einfo_etb_candidates"))return {rows:[proposals.get(args[1])].filter(Boolean)};
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates SET status")){Object.assign(proposals.get(args[1]),{status:args[2],decided_by:args[3]});return {rows:[]};}
+    return {rows:[]};
+  }};
+  try {
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"exercise"}));
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([message()]));
+    const service=createEtbService({dataDir:dir,withClient:async fn=>{if(unavailable)throw Error("DB offline");return fn(db);}});
+    await assert.rejects(service.sync(),/offline/);
+    unavailable=false;
+    assert.equal((await service.sync()).processed,2);
+    assert.equal((await service.sync()).processed,0);
+    assert.equal(entries.length,1);assert.equal(entries[0].source_mode,"auto");
+    const candidate=[...proposals.values()].find(p=>p.status==="pending");
+    const decision={scenarioId:"exercise",sourceKey:candidate.source_key,decision:"accept",information:"S3: Lage bestätigt",notes:"Grund"};
+    await assert.rejects(service.decide({...decision,scenarioId:"old"},user),{status:409});
+    await service.decide(decision,user);
+    await assert.rejects(service.decide(decision,user),{status:409});
+    assert.equal(entries.length,2);assert.equal(entries[1].actor_id,"s3");assert.equal(entries[1].information,"S3: Lage bestätigt");
+    assert.match(etbCsv([{...entries[1],registered_at:new Date(),direction:"ein",address:"FF"}]),/Bestätigter ETB-Vorschlag/);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

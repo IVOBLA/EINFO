@@ -27,6 +27,7 @@ import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
+import { withBoardFiles } from "../utils/boardTransaction.mjs";
 import { createEtbService } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
 import { setStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
@@ -1601,7 +1602,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     const { einsatztitel = "", ausgangslage = "", wetter = "", dienststelle } = req.body || {};
 
     const newScenarioId = await withScenarioLifecycleLock(DATA_DIR,async()=>{
-      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient});
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
     // 1) Initialsetup
     await etb.preflight();
     await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true, lifecycleLocked:true });
@@ -1654,7 +1655,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     }
 
     await withScenarioLifecycleLock(DATA_DIR,async()=>{
-      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient});
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
     // Read current scenarioId for informational purposes
     let scenarioId = "";
     try {
@@ -1664,6 +1665,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
 
     if (!scenarioId) throw new Error("Kein Einsatz für das Einsatztagebuch vorhanden");
     await etb.preflight();
+    await etb.syncLocked();
     const actorRole = resolveActorRole(req) || [...actorRoles][0] || "SYSTEM";
     const info = `Einsatz beendet${scenarioId ? ` (scenarioId=${scenarioId})` : ""}`;
     const { payload, histEntry } = createSystemProtocolEntry({ information: info, identity, actorRole });
