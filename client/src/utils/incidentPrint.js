@@ -254,6 +254,7 @@ export async function prepareIncidentPrintDocument({
   locationLabel = "",
   notes = "",
   isArea = false,
+  cardKind,
   areaColor,
   areaLabel,
   coordinates = null,
@@ -302,13 +303,13 @@ export async function prepareIncidentPrintDocument({
   }
 
   const infoRowsHtml = [
-    ["Einsatz", cleanTitle || cleanType || "—"],
+    [cardKind === "area" ? "Freier Bereich" : isArea ? "Abschnitt" : "Einsatz", cleanTitle || cleanType || "—"],
     ["Art", cleanType || "—"],
     ["Ort", location || "—"],
     ...(isArea
       ? [[
           "Bereich",
-          `${escapeHtml(areaLabel || "Bereich")} ${
+          `${escapeHtml(areaLabel || (cardKind === "area" ? "Freier Bereich" : "Abschnitt"))} ${
             areaColor ? `<span class="color-chip" style="background:${escapeHtml(areaColor)}"></span>` : ""
           }`,
         ]]
@@ -367,6 +368,7 @@ export async function openIncidentPrintWindow({
   locationLabel = "",
   notes = "",
   isArea = false,
+  cardKind,
   areaColor,
   areaLabel,
   coordinates = null,
@@ -378,6 +380,7 @@ export async function openIncidentPrintWindow({
     locationLabel,
     notes,
     isArea,
+    cardKind,
     areaColor,
     areaLabel,
     coordinates,
