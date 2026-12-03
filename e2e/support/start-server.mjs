@@ -6,6 +6,7 @@
 // Server-Root (ohne dot.env/.env/data) und starten server.js daraus.
 // Windows-tauglich: Dateien werden KOPIERT (Datei-Symlinks brauchen unter Windows Adminrechte),
 // nur node_modules/dist werden als Verzeichnis-Junction verlinkt (ohne Adminrechte möglich).
+import { randomUUID } from "node:crypto";
 import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -95,6 +96,25 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   try{
     databaseEnv=await provisionDatabaseArchitecture({admin,connectOwner:connect});
   }finally{await admin.end();}
+  const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
+  if(backupMode){
+    if(!["baseline","internal","external","both"].includes(backupMode)||process.env.E2E_PERF_FIXTURE!=="1")throw Error("Isolierter Backup-Lasttest erforderlich");
+    const {createDatabaseBackupJobs}=await import("../../server/services/databaseBackupJobs.mjs");
+    const {backupDatabaseTarget}=await import("../../server/db/backupTargets.mjs");
+    const jobs=createDatabaseBackupJobs({dataDir:data,resolveTarget:(target,kind)=>backupDatabaseTarget(target,kind,databaseEnv),reserve:()=>()=>{}});
+    const job=await jobs.start("core","manual");
+    if((await jobs.wait(job.id)).status!=="completed")throw Error("Isolierter echter Ausgangsdump fehlgeschlagen");
+    const scenarioId="load-"+randomUUID(),generation=randomUUID(),startedAt=new Date().toISOString();
+    const core=await connect("einfo_core");
+    try{await core.query(`INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender)
+      VALUES($1,$2,1,'intern','Teststab','Stabsarbeit aufgenommen','','Teststab','Lasttest','fixture','Teststab',ARRAY['LTSTB'],$3,$4,'start','Teststab')`,[generation,scenarioId,randomUUID(),JSON.stringify({kind:"start",lifecycleStartedAt:startedAt})]);}finally{await core.end();}
+    fs.writeFileSync(path.join(data,"scenario_config.json"),JSON.stringify({scenarioId,dienststelle:"Teststab",einsatztitel:"Lasttest"}));
+    fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:true,scenarioId,generation,startedAt}));
+    const schedule={};
+    for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
+    fs.writeFileSync(path.join(data,"conf","database-backup-schedule.json"),JSON.stringify({config:schedule,state:{}}));
+    fs.writeFileSync(path.join(data,"conf","backup.json"),JSON.stringify({enabled:false,external:{enabled:false}}));
+  }
   cleanupDb=async()=>{
     const db=await connect("einfo_ci");
     try {

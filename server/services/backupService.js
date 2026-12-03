@@ -63,7 +63,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -71,7 +71,7 @@ export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
 function isExcludedFile(rel, name) {
-  return EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -720,7 +720,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         const files = archived.filter(f => !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
-          if (EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
+          if (rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
               rel.split("/")[0].startsWith(".restore-") || rel.split("/")[0].startsWith(".stage-")) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
@@ -873,6 +873,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!started || externalTickRunning || externalBusy || maintenance()) return;
     externalTickRunning = true;
     try {
+      await ensureState();
       const cfg = await loadConfig();
       const due = nextExternalAt(cfg,await readStabStatus(DATA));
       if (started && due !== null && due <= Date.now() && !busy && !externalBusy && !activeManual) {

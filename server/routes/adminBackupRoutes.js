@@ -3,6 +3,7 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
+import {createDatabaseAudit} from "../services/databaseAudit.mjs";
 import {createDatabasePackages} from "../services/databasePackages.mjs";
 import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
 import {createDatabaseExternal} from "../services/databaseExternal.mjs";
@@ -21,11 +22,12 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     res.status(status).json({ ok: false, error: e?.message || "Fehler" });
   };
 
-  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,reserve:()=>service.reserveDatabaseOperation()}) : null;
+  const audit=dataDir?createDatabaseAudit(dataDir):null;
+  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,reserve:()=>service.reserveDatabaseOperation()}) : null;
   const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
-  const packages=dataDir?createDatabasePackages({dataDir,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
+  const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
   router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
-  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance)});}catch(e){fail(res,e);}});
+  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}catch(e){fail(res,e);}});
   router.get("/database/packages/:id/download",async(req,res)=>{
     let release;
     try{
@@ -65,7 +67,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
       // The HTTP API can only request a manual job. Scheduler policy lives in the service.
       if(req.body?.kind!==undefined&&req.body.kind!=="manual")throw Object.assign(new Error("Unzulässige Ausführungsart"),{status:400});
-      const job=await databaseJobs.start(req.body?.target,"manual");
+      const job=await databaseJobs.start(req.body?.target,"manual",req.user?.id);
       technicalLog("backup","start",{phase:"database-job",target:job.target});
       res.status(202).json({ok:true,job});
     }catch(e){fail(res,e);}
@@ -85,7 +87,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.get("/database/restore-target", (_req,res)=>res.json({targets:typedRestoreTargets(),maintenance:!!databaseQuiesce?.active}));
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
   router.post("/database/restore",async(req,res)=>{
-    let release;
+    let release,auditId;
     try{
       if(req.query.confirm!=="true"||req.query.trusted!=="true")throw Object.assign(new Error("Verlust- und Vertrauensbestätigung erforderlich"),{status:400});
       const {role,target}=req.query;
@@ -93,11 +95,14 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
         throw Object.assign(new Error("Logische Rolle und exakten Zielnamen bestätigen"),{status:400});
       if(!req.is("application/octet-stream"))throw Object.assign(new Error("PostgreSQL-Custom-Dump erforderlich"),{status:415});
       release=service.reserveDatabaseOperation();
+      auditId=audit?.newId();
+      if(auditId)await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"start"});
       const length=req.get("content-length");
       const result=await restoreDatabaseUpload(req,{role,target,trusted:true,contentLength:length==null?null:Number(length),
         quiesce:databaseQuiesce,journal:databaseJournal,dataDir});
+      if(auditId){await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"completed"});await audit.replay().catch(()=>{});}
       res.json(result);
-    }catch(e){if(!res.destroyed)fail(res,e);}
+    }catch(e){if(auditId)await audit.event({id:auditId,action:"restore",target:req.query.role,actor:req.user?.id,result:"failed"}).catch(()=>{});if(!res.destroyed)fail(res,e);}
     finally{release?.();}
   });
 

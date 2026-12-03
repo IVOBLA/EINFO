@@ -26,7 +26,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs && npm run build; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test && node --test test/database*.test.mjs test/typedRestoreTargets.test.mjs test/postgresRestoreSwap.test.mjs test/backupService.test.mjs test/etbAutomation.test.mjs test/einsatztagebuch.test.mjs test/stabStartTransition.test.mjs; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04
@@ -114,7 +114,7 @@ jobs:
           sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 EINFO_RUN_DB_RESTORE_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'
 
   isolated-load:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -157,6 +157,11 @@ jobs:
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
           test -x "$chrome"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Install matching PostgreSQL client
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y postgresql-client-16
+          echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
       - name: Vollständige Journalintegrität und Protokolle-UI prüfen
         run: npm run test:journals --prefix e2e
       - name: Bestehende Performance-Budgets unverändert prüfen
@@ -168,6 +173,75 @@ jobs:
         if: always()
         with:
           name: normal-150-10
+          path: |
+            e2e/test-results/
+            e2e/ergebnis/
+            e2e/playwright-report/
+            e2e/perf-report.json
+            e2e/realistic-report.json
+
+
+  active-backup-load:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [normal, large]
+        mode: [baseline, internal, external, both]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_CI_CONTACTS_DB: "1"
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      E2E_PERF_FIXTURE: "1"
+      E2E_PERF_N: ${{ matrix.profile == 'normal' && '150' || '500' }}
+      E2E_PERF_CLIENTS: ${{ matrix.profile == 'normal' && '10' || '20' }}
+      E2E_REALISTIC_MODE: ${{ matrix.profile }}
+      E2E_BACKUP_LOAD_MODE: ${{ matrix.mode }}
+      E2E_REALISTIC_DURATION_SEC: ${{ matrix.profile == 'normal' && '300' || '600' }}
+      EINFO_AI_ENABLED: "0"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      BACKUP_AUTO: "on"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Configure installed Chrome for server PDF printing
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          test -x "$chrome"
+          echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Install matching PostgreSQL client
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y postgresql-client-16
+          echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+      - name: Rollenlast mit fälligen Backups und nachgewiesener Verschiebung
+        run: npm run test:realistic --prefix e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backup-${{ matrix.profile }}-${{ matrix.mode }}
           path: |
             e2e/test-results/
             e2e/ergebnis/

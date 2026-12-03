@@ -1,6 +1,7 @@
 // A cross-database package is never a simultaneous snapshot merely because
 // each pg_dump is MVCC-consistent. Manual packages require a separately
 // confirmed, idle maintenance window and a protected bootstrap envelope.
+import pg from "pg";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
@@ -20,7 +21,13 @@ async function background(command,args){
     env:Object.fromEntries(["PATH","HOME","SystemRoot","WINDIR"].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))});
 }
 const checksum=async file=>(await background("sha256sum",["--",file])).stdout.split(/\s+/)[0];
-export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,runDump=launchDatabaseDump}){
+async function assertNoWriters(cfg){
+  const db=new pg.Client({host:cfg.host,port:cfg.port,database:cfg.database,user:cfg.user,password:cfg.password,ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:true},connectionTimeoutMillis:5000,query_timeout:5000});
+  try{await db.connect();const r=await db.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname IN ('einfo_core','einfo_config','einfo_geo') AND backend_type='client backend' AND pid<>pg_backend_pid()");
+    if(r.rows[0]?.n!==0)throw fail("Paket verschoben: externe Datenbankverbindungen vorhanden");
+  }finally{await db.end();}
+}
+export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,runDump=launchDatabaseDump,audit}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","packages"),active=new Set();
   const dir=id=>{if(!ID.test(id||""))throw fail("Ungültige Paket-ID",400);return path.join(root,id);};
   async function ensureRoot(){
@@ -36,7 +43,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     return value.status==="running"&&!active.has(id)?{...value,status:"interrupted"}:value;
   }
   async function list(){await ensureRoot();return (await Promise.all((await fs.readdir(root)).filter(n=>ID.test(n)).map(n=>read(n).catch(()=>null)))).filter(Boolean).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));}
-  async function start(type,confirmed){
+  async function start(type,confirmed,actor="scheduler"){
     if(!Object.hasOwn(TYPES,type)||confirmed!==true)throw fail("Pakettyp und Wartungsbestätigung erforderlich",400);
     if(!quiesce||quiesce.active)throw fail("Wartungskoordination nicht verfügbar");
     await requireIdle(DATA);
@@ -54,12 +61,14 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     try{
       await fs.mkdir(dir(id),{mode:0o700});
       active.add(id);await save(id,job);
+      await audit?.event({id,action:"package",target:"system",actor,result:"start"});
       void (async()=>{
         let entered=false,part=path.join(dir(id),"package.part"),staging=path.join(dir(id),"payload");
         try{
           await requireIdle(DATA);
           await quiesce.enter();entered=true;
           await requireIdle(DATA);
+          await assertNoWriters(configs[0]);
           const at=new Date().toISOString();
           await fs.mkdir(staging,{mode:0o700});
           const items=[];
@@ -77,6 +86,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
             items.push({type:"encrypted-bootstrap",bytes:(await fs.stat(target)).size,sha256:await checksum(target)});
           }
           await requireIdle(DATA);
+          await assertNoWriters(configs[0]);
           const manifest={format:1,type,installationId:configs[0].installationId,
             scope:"application-quiesced-maintenance",snapshotWindowStartedAt:at,snapshotWindowEndedAt:new Date().toISOString(),
             geoIncluded:type==="full",items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
@@ -91,7 +101,8 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
         }finally{
           await fs.rm(part,{force:true}).catch(()=>{});await fs.rm(staging,{recursive:true,force:true}).catch(()=>{});
           await fs.rm(path.join(dir(id),"file-stage"),{recursive:true,force:true}).catch(()=>{});
-          try{if(entered)await quiesce.leave();}finally{active.delete(id);release();}
+          try{if(entered)await quiesce.leave();}
+          finally{try{const final=await read(id);await audit?.event({id,action:"package",target:"system",actor,result:final.status==="completed"?"completed":final.status==="deferred"?"deferred":"failed"});}catch{}active.delete(id);release();}
         }
       })().catch(()=>{});
       return job;

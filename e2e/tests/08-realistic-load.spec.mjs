@@ -10,6 +10,7 @@ import { user } from "../support/credentials.mjs";
 import { loadJournalDirectory, readJournal, PROTOCOL_COLUMNS, TASK_COLUMNS, CONTACT_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv } from "../support/journal-integrity.mjs";
 
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
+const backupMode=process.env.E2E_BACKUP_LOAD_MODE||null;
 const MODE = process.env.E2E_REALISTIC_MODE || "normal";
 const PROFILES = {
   normal: { seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4 },
@@ -48,12 +49,15 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   let end = 0;
   const planned = Math.floor(seconds * rate / 60);
   const result = {
-    mode: MODE, durationSeconds: seconds, requestedClients: clients,
+    mode: MODE, backupMode, durationSeconds: seconds, requestedClients: clients,
     browserClients: Math.min(profile.browsers, clients), records, actionsPlanned: planned,
     actionsCompleted: 0, actionsFailed: 0, integrityErrors: [],
     errors: [], sampledHost: [], operationCounts: {}, testedAt: new Date().toISOString(),
   };
   const sessions = [], viewers = [], getLat = [], postLat = [], pollLat = [];
+  const byOperation=new Map();
+  const measure=(name,t0)=>{if(!byOperation.has(name))byOperation.set(name,[]);byOperation.get(name).push(now()-t0);};
+  let backupAdmin,backupProbe;
   const originalIds = new Set(), createdIds = new Set(), finalizedNrs = new Set();
   let journalData;
   const originalByNr = new Map();
@@ -72,6 +76,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     result.getP95Ms = p95(getLat);
     result.postP95Ms = p95(postLat);
     result.pollP95Ms = p95(pollLat);
+    result.latencyByOperation=Object.fromEntries([...byOperation].map(([name,values])=>[name,{count:values.length,p50:Math.round(percentile(values,50)),p95:p95(values),p99:Math.round(percentile(values,99))}]));
     save(result);
   }
   async function createTask(role) {
@@ -95,7 +100,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const ms = sessions.find((session) => session.role === "MS").api;
     const general = sessions[index % sessions.length].api;
     const role = taskRoles[index % taskRoles.length];
-    let name;
+    let name; const actionStart=now();
     if (slot < 14) {
       name = "protocol_create_MS";
       const t0 = now();
@@ -146,6 +151,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     } else {
       return await operateRead(general, "contacts_read");
     }
+    measure(name+(name.startsWith("task_")?":"+role:""),actionStart);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
   async function operateRead(api, name) {
@@ -160,6 +166,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     }
     await response.dispose(); // Playwright hält sonst bei vielen Einträgen jede Antwort im RAM
     if (endpoint === "/api/protocol") getLat.push(now() - t0);
+    measure(name+":"+sessions.find(s=>s.api===api)?.role,t0);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
   try {
@@ -195,6 +202,34 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
     started = Date.now();
     end = started + seconds * 1000;
+    if(backupMode){
+      backupAdmin=await request.newContext({baseURL:BASE_URL});
+      const u=user("ADMIN");await isOk(await backupAdmin.post("/api/user/login",{data:{username:u.username,password:u.password}}),"Backup-Admin");
+      const base="/api/admin/backup/database";
+      const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Ausgangsdump")).json()).jobs;
+      expect(jobs).toHaveLength(1);expect(jobs[0].status).toBe("completed");
+      result.backupProbes=[];
+      backupProbe=(async()=>{
+        while(polling&&Date.now()<end){
+          try{
+            if(["internal","both"].includes(backupMode)){
+              const r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
+              expect(r.status()).toBe(409);result.backupProbes.push({type:"internal",status:r.status()});
+              await r.dispose();
+            }
+            if(["external","both"].includes(backupMode)){
+              const r=await backupAdmin.post(base+"/jobs/"+jobs[0].id+"/external");
+              expect(r.status()).toBe(202);await r.dispose();
+              await expect.poll(async()=>{const d=await (await backupAdmin.get(base+"/jobs")).json();return d.jobs[0].external?.status;},{timeout:10000}).toBe("deferred");
+              result.backupProbes.push({type:"external",status:"deferred"});
+            }
+            const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"Zeitplan")).json();
+            result.scheduleState=schedule.state;
+          }catch(e){result.errors.push("Backup-Prüfung: "+e.message);result.actionsFailed++;}
+          for(let i=0;i<30&&polling&&Date.now()<end;i++)await sleep(1000);
+        }
+      })();
+    }
     tick();
     ticker = setInterval(tick, 60000);
     // Neben den sichtbaren Browsern simulieren API-Sitzungen laufendes Lesen.
@@ -205,7 +240,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
           const t0 = now();
           const response = await isOk(await session.api.get("/api/protocol", { timeout: 30000 }), "GET Polling");
           await response.dispose();
-          pollLat.push(now() - t0);
+          pollLat.push(now() - t0);measure("poll_protocol:"+session.role,t0);
         } catch (error) {
           if (result.errors.length < 50) result.errors.push("Polling " + session.role + ": " + error.message);
           result.actionsFailed++;
@@ -229,7 +264,16 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       nextAt = Math.max(nextAt + 60000 / rate, Date.now());
     }
     polling = false;
-    await Promise.all(pollingJobs);
+    await Promise.all(pollingJobs);await backupProbe;
+    if(backupAdmin){
+      const base="/api/admin/backup/database";
+      const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Endbestand")).json()).jobs;
+      expect(jobs).toHaveLength(1);
+      const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
+      result.scheduleState=schedule.state;
+      for(const target of ["core","config"])for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both")expect(schedule.state[target+":"+dest]?.status).toBe("deferred");
+    }
+
     const after = await listProtocols(sessions[0].api);
     const ids = new Set(after.map((entry) => entry.id));
     const numbers = after.map((entry) => Number(entry.nr));
@@ -295,8 +339,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   } finally {
     polling = false;
     if (ticker) clearInterval(ticker);
+    await backupProbe?.catch(()=>{});await backupAdmin?.dispose();
     tick();
     // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
     await Promise.allSettled([...viewers.map((viewer) => viewer.close()), ...sessions.map((session) => session.api.dispose())]);
   }
 });
+

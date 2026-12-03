@@ -31,7 +31,7 @@ export function launchDatabaseDump({cfg,dataDir,dir}){
     });
   });
 }
-export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget}){
+export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget,audit}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
   const active=new Set(),activeTransfers=new Set();
   async function ensureRoot(){
@@ -51,7 +51,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
     if(state.external?.status==="running"&&!activeTransfers.has(id))return {...state,external:{...state.external,status:"interrupted"}};
     return state;
   }
-  async function start(target,kind="manual"){
+  async function start(target,kind="manual",actor="scheduler"){
     // Policy and credentials checked before queue/reservation, including
     // manipulated automated geo/webplaces requests.
     const cfg=resolveTarget(target,kind);
@@ -65,6 +65,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       const state={id,target,kind,status:"running",startedAt:new Date().toISOString()};
       active.add(id);
       await save(dir,state);
+      await audit?.event({id,target,actor,action:"backup",result:"start"});
       // Asynchronous job; administrative HTTP request immediately returns ID.
       void (async()=>{
         try{
@@ -74,9 +75,11 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
           const st=await fs.stat(path.join(dir,"database.dump"));
           if(st.size!==manifest.bytes)throw fail("Backup-Größe stimmt nicht");
           await save(dir,{...state,status:"completed",manifest});
+          await audit?.event({id,target,actor,action:"backup",result:"completed"});
         }catch(error){
           await save(dir,{...state,status:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed",
             completedAt:new Date().toISOString()}).catch(()=>{});
+          await audit?.event({id,target,actor,action:"backup",result:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed"}).catch(()=>{});
         }finally{active.delete(id);release();}
       })();
       return state;

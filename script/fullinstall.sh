@@ -706,6 +706,8 @@ Group=${APP_USER}
 WorkingDirectory=${APP_DIR}/server
 EnvironmentFile=${APP_DIR}/server/.env
 EnvironmentFile=/etc/einfo/database/runtime.env
+EnvironmentFile=-/etc/einfo/database/restore.env
+Environment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node ${APP_DIR}/server/server.js
 Restart=on-failure
@@ -916,7 +918,7 @@ if $ONLY_MODELS; then
 fi
 if $ONLY_HYDRO; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-hydro braucht eine bestehende Installation in $APP_DIR"
-  apt-get install -y -q gdal-bin unzip jq curl postgresql-client >/dev/null
+  apt-get install -y -q gdal-bin unzip jq curl postgresql-client gnupg >/dev/null
   [[ -s /etc/einfo/database/import.env ]] || die "Keine neue Geo-Installation vorhanden. Keine Altdatenmigration."
   setup_hydro
   systemctl restart kanban-server || true
