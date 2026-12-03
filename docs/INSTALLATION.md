@@ -869,6 +869,7 @@ Server, verwalteter Chatbot-Worker und S2-Simulation verwenden dieselbe Dateispe
 **Master-Setup:** Fehlt `User_master.json`, sind aber verschlüsselter Vault, Auth-Index oder Fetcher-Zugangsdaten vorhanden, wird die Neuinitialisierung mit HTTP 409 abgelehnt. Vorhandene gültige Rollenkonfiguration bleibt unverändert. Bei unterbrochenem Erstsetup oder verlorenem Master-Marker müssen die bestehenden Benutzerdateien im Wartungsfenster untersucht und der ursprüngliche konsistente Stand wiederhergestellt werden. Keine automatische Löschung oder Überschreibung dieser Dateien.
 
 ### Vollständige manuelle PostgreSQL-Rücksicherung
+Das Fullsetup erhöht den normalen Datenbankbenutzer nicht. Ein bereits autorisierter separater Restore-Operator kann mit `--restore-operator-file DATEI` eingerichtet werden; bestehende Installationen nutzen `--nur-restore-operator --restore-operator-file DATEI`. Rechte werden vor Übernahme nur gelesen/geprüft. Für das kontrollierte Wartungsfenster und die anschließende Deaktivierung siehe [Operator-Einrichtung](postgresql-full-restore.md#ubuntu-fullsetup-separaten-restore-operator-einrichten).
 Für Berechtigungen, Werkzeugversionen, Upload-/Proxy-Limits, Wartungsmodus und sichere Fehlerbehandlung siehe [PostgreSQL-Rücksicherung](postgresql-full-restore.md). Das separate Restore-Ziel entfällt; die aktive konfigurierte Datenbank wird vollständig ersetzt. Keine automatischen PostgreSQL-Backups oder automatischen GRANTs.
 
 ### Zentrale technische Diagnose

@@ -6,6 +6,14 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const serverRoot = path.resolve(__dirname, "..");
+// A Fullsetup-managed operator is supplied by systemd, not the app-owned
+// dotenv files. Preserve the entire credential/binding tuple, even if partial
+// (the restore validator then fails closed rather than mixing credentials).
+const restoreKeys = ["EINFO_DB_RESTORE_USER","EINFO_DB_RESTORE_PASSWORD","EINFO_DB_RESTORE_HOST",
+  "EINFO_DB_RESTORE_PORT","EINFO_DB_RESTORE_DATABASE"];
+const managedRestore = restoreKeys.slice(2).some(key=>process.env[key]!==undefined)
+  ? restoreKeys.map(key=>[key,process.env[key]]) : null;
+
 const envFiles = [".env", ".ENV", "dot.env"];
 let loaded = false;
 
@@ -19,4 +27,11 @@ for (const file of envFiles) {
 
 if (!loaded) {
   config();
+}
+
+if (managedRestore) {
+  for (const [key,value] of managedRestore) {
+    if (value===undefined) delete process.env[key];
+    else process.env[key]=value;
+  }
 }
