@@ -33,6 +33,7 @@ import createHydroRoutes from "./routes/hydroRoutes.js";
 import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
+import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
@@ -4824,6 +4825,17 @@ app.get("/api/wms", async (req, res) => {
     res.send(Buffer.from(await upstream.arrayBuffer()));
   } catch (err) {
     res.status(502).json({ ok: false, error: "ESAS-WMS nicht erreichbar: " + err.message });
+  }
+});
+
+// Markerinformationen sind nur angemeldet abrufbar; der öffentliche WMS bleibt ein Bilddienst.
+app.get("/api/lagekarte/markers", User_requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR) });
+  } catch (err) {
+    console.error("[Lagekarte] Markerinformationen:", err.message);
+    res.status(500).json({ error: "Markerinformationen nicht verfügbar" });
   }
 });
 
