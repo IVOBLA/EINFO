@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import {ETB_RULES,DEFAULT_ETB_RULES,validateRules,messageEvents,auditEvents,collectEtbEvents} from "../utils/etbAutomation.mjs";
+import {ETB_RULES,DEFAULT_ETB_RULES,validateRules,messageEvents,auditEvents,collectEtbEvents,scenarioStartTime} from "../utils/etbAutomation.mjs";
 import {createEtbService,etbCsv} from "../utils/einsatztagebuch.mjs";
 import { BOARD_LOG_HEADERS } from "../utils/boardTransaction.mjs";
 import {AUFG_HEADERS} from "../utils/aufgabenLog.mjs";
@@ -84,5 +84,56 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     await assert.rejects(service.decide(decision,user),{status:409});
     assert.equal(entries.length,2);assert.equal(entries[1].actor_id,"s3");assert.equal(entries[1].information,"S3: Lage bestätigt");
     assert.match(etbCsv([{...entries[1],registered_at:new Date(),direction:"ein",address:"FF"}]),/Bestätigter ETB-Vorschlag/);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Altereignis ohne Startzeile: importierte Einsatzstelle und Meldung werden nachgeholt, keine Altdaten vor Einsatzbeginn",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-existing-"));
+  const records=new Map(), scenarioId="scenario_"+start;
+  let lifecycle=[];
+  const db={query:async(sql,args=[])=>{
+    if(sql.startsWith("SELECT lifecycle_key"))return {rows:lifecycle};
+    if(sql.startsWith("SELECT rules"))return {rows:[]};
+    if(sql.startsWith("SELECT source_key FROM"))return {rows:[...records.keys()].map(source_key=>({source_key}))};
+    if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
+      records.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
+    }
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n"))assert.fail("Kein erfundener Stabsbeginn/automatischer Eintrag im Vorschlagsmodus");
+    return {rows:[]};
+  }};
+  const stamp=ms=>{
+    const d=new Date(ms), p=n=>String(n).padStart(2,"0");
+    return p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear()+"  "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+  };
+  const imported=(id,ms)=>formatAuditRow(BOARD_LOG_HEADERS,{Zeitpunkt:stamp(ms),Aktion:"Einsatz erstellt (Auto-Import)",Einsatz:"Keller",InternID:id,EinsatzID:"E-"+id},null);
+  try{
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId,einsatztitel:"Testlauf"}));
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([message(scenarioId),message("foreign-scenario")]));
+    await fs.writeFile(path.join(dir,"Lage_log.csv"),BOARD_LOG_HEADERS.join(";")+"\n"+imported("old",start-10000)+imported("new",start+3000));
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    assert.equal(scenarioStartTime(scenarioId),start);
+    assert.equal(scenarioStartTime("opaque-id"),null);
+    assert.equal(scenarioStartTime("scenario_"+(Date.now()+600000)),null);
+    const first=await service.sync();
+    assert.equal(first.status,"existing-scenario");assert.equal(first.processed,3);
+    const all=[...records.values()];
+    assert.equal(all.filter(e=>e.rule==="incident.created").length,1);
+    assert.equal(all.find(e=>e.rule==="incident.created").incidentId,"new");
+    assert.equal(all.filter(e=>e.rule==="message.in").length,1);
+    assert.equal((await service.sync()).processed,0);
+    lifecycle=[{lifecycle_key:"end",registered_at:new Date()}];
+    await fs.appendFile(path.join(dir,"Lage_log.csv"),imported("after-end",Date.now()));
+    assert.equal((await service.sync()).status,"ended");
+    assert.equal(records.size,3);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test("Undatiertes Szenario: ausschließlich explizit zugeordnete Meldungen, keine fremden ungebundenen Journale",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-opaque-"));
+  try{
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([message("opaque"),message("foreign")]));
+    const row=formatAuditRow(BOARD_LOG_HEADERS,{Aktion:"Einsatz erstellt (Auto-Import)",Einsatz:"Keller",InternID:"foreign"},null);
+    await fs.writeFile(path.join(dir,"Lage_log.csv"),BOARD_LOG_HEADERS.join(";")+"\n"+row);
+    const events=await collectEtbEvents(dir,{scenarioId:"opaque"},null,()=>assert.fail("Keine ungebundenen Journale lesen"));
+    assert.equal(events.length,2);assert.ok(events.every(e=>e.rule.startsWith("message.")));
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
