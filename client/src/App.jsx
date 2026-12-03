@@ -6,6 +6,7 @@ import {
   PointerSensor,
   TouchSensor,
   useSensor,
+  useDraggable,
   useSensors,
   rectIntersection,
   closestCenter,
@@ -47,6 +48,7 @@ import {
   fetchTypes,
   createCard,
   assignVehicle,
+  assignFireBrigade,
   transitionCard,
   unassignVehicle,
   resetBoard,
@@ -66,6 +68,17 @@ import {
 
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
+
+function BrigadeDragHandle({ name, disabled }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `brigade:${name}`, data: {type: "brigade", name}, disabled
+  });
+  return <button type="button" ref={setNodeRef} {...attributes} {...listeners}
+    disabled={disabled} title={`Gesamte Feuerwehr ${name} zuordnen`}
+    aria-label={`Gesamte Feuerwehr ${name} zuordnen`}
+    className="cursor-grab touch-none disabled:cursor-not-allowed disabled:opacity-40 px-1"
+    style={{opacity: isDragging ? 0.4 : undefined}}>👥</button>;
+}
 
 const TICKER_ROLE_ID = "S2";
 const TICKER_REFRESH_INTERVAL_MS = 30_000;
@@ -814,7 +827,7 @@ const toAreaLabel = (c) => {
     const result = [];
     for (const key of Object.keys(cols)) {
       for (const card of cols[key]?.items || []) {
-        if (card?.isArea) result.push(card);
+        if (card?.isArea && card.cardKind !== "area") result.push(card);
       }
     }
     return result;
@@ -989,7 +1002,7 @@ function mapCardsWithColumn(boardData) {
 function cardMatchesAreaFilter(card, targetAreaId) {
   if (!card) return false;
   if (!targetAreaId) return true;
-  if (card.isArea) return String(card.id) === targetAreaId;
+  if (card.isArea && card.cardKind !== "area") return String(card.id) === targetAreaId;
   if (!card.areaCardId) return false;
   return String(card.areaCardId) === targetAreaId;
 }
@@ -1562,16 +1575,16 @@ try {
   }, [freeVehicles]);
 
   const visibleFreeByOrt = useMemo(() => {
-    if (!hasSearch) return freeByOrt;
-    const result = [];
-    for (const [ort, list] of freeByOrt) {
-      const filtered = list.filter((vehicle) => vehicleMatchesSearch(vehicle, searchNeedle));
-      if (filtered.length > 0) {
-        result.push([ort, filtered]);
-      }
+    const groups = new Map(freeByOrt);
+    // A brigade remains draggable even if all its vehicles are already assigned.
+    for (const v of vehicles) {
+      if (v?.ort && !cloneIdSet.has(String(v.id)) && !groups.has(v.ort)) groups.set(v.ort, []);
     }
-    return result;
-  }, [freeByOrt, hasSearch, searchNeedle]);
+    return [...groups].filter(([ort, list]) => !hasSearch ||
+      vehicleMatchesSearch({ort}, searchNeedle) || list.some(v => vehicleMatchesSearch(v, searchNeedle)))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([ort, list]) => [ort, hasSearch ? list.filter(v => vehicleMatchesSearch(v, searchNeedle)) : list]);
+  }, [freeByOrt, hasSearch, searchNeedle, vehicles, cloneIdSet]);
 
   // Gruppen Collapse-Init
   useEffect(() => {
@@ -1646,12 +1659,14 @@ useEffect(() => {
     const cards = boardLike?.columns?.[colId]?.items || [];
 
     let areaCount = 0;
+    let freeAreaCount = 0;
     let incidentCount = 0;
     let units = 0;
     let persons = 0;
 
     for (const card of cards) {
-      if (card?.isArea) areaCount += 1;
+      if (card?.cardKind === "area") freeAreaCount += 1;
+      else if (card?.isArea) areaCount += 1;
       else incidentCount += 1;
 
       if (colId === "erledigt") {
@@ -1674,6 +1689,7 @@ useEffect(() => {
     return {
       cards: cards.length,
       areas: areaCount,
+      freeAreas: freeAreaCount,
       incidents: incidentCount,
       units,
       persons,
@@ -1836,6 +1852,32 @@ useEffect(() => {
     const aid = String(active.id || "");
     const oid = String(resolvedOver.id || "");
 
+    if (aid.startsWith("brigade:") && oid.startsWith("card:")) {
+      const name = aid.slice("brigade:".length);
+      const targetId = oid.slice(5);
+      const group = vehicles.filter(v => v?.ort === name && !cloneIdSet.has(String(v.id)));
+      const ids = new Set(group.map(v => String(v.id)));
+      const expectedSources = Object.create(null);
+      for (const col of Object.values(safeBoard.columns)) {
+        for (const card of col.items || []) {
+          if (card.id === targetId) continue;
+          for (const vid of card.assignedVehicles || []) {
+            if (ids.has(String(vid))) expectedSources[String(vid)] = card.id;
+          }
+        }
+      }
+      const conflicts = Object.keys(expectedSources).length;
+      if (conflicts && !window.confirm(`${conflicts} Fahrzeug(e) von ${name} sind bereits anderweitig zugeordnet. Alle Fahrzeuge auf diese Kachel verschieben?`)) return;
+      dragTimestampRef.current = Date.now();
+      try {
+        const result = await assignFireBrigade(targetId, name, expectedSources);
+        markLocalChange(...(result.changedIds || [targetId]));
+        const [nextBoard, nextVehicles] = await Promise.all([fetchBoard(), fetchVehicles()]);
+        setBoard(nextBoard); setVehicles(nextVehicles); rememberBoardSnapshot(nextBoard);
+      } catch (error) { alert(`Feuerwehr konnte nicht zugeordnet werden: ${error.message}`); }
+      return;
+    }
+
     // Chip von Karte A -> Karte B
     if (aid.startsWith("ass:") && oid.startsWith("card:")) {
       const [, fromCardId, vehicleId] = aid.split(":");
@@ -1843,9 +1885,7 @@ useEffect(() => {
       if (fromCardId && vehicleId && toCardId && fromCardId !== toCardId) {
         dragTimestampRef.current = Date.now();
         try {
-          await unassignVehicle(fromCardId, vehicleId);
-          try { await resetVehiclePosition(vehicleId); } catch {}
-          await assignVehicle(toCardId, vehicleId);
+          await assignVehicle(toCardId, vehicleId, { [vehicleId]: fromCardId });
           markLocalChange(fromCardId, toCardId);
           const [nextBoard, nextVehicles] = await Promise.all([fetchBoard(), fetchVehicles()]);
           setBoard(nextBoard);
@@ -2001,15 +2041,17 @@ const createIncident = async ({
     ort,
     typ,
     isArea = false,
+    cardKind,
     areaCardId = null,
     areaColor,
     coordinates = null,
     location = "",
     description = "",
   }) => {
-    const finalAreaId = isArea ? null : (areaCardId ? String(areaCardId) : null);
+    const finalAreaId = cardKind === "section" ? null : (areaCardId ? String(areaCardId) : null);
     const payload = {
       isArea: !!isArea,
+      cardKind,
       areaCardId: finalAreaId,
     };
     if (isArea) {
@@ -2393,7 +2435,7 @@ if (route.startsWith("/protokoll")) {
 <DndContext
   sensors={sensors}
   collisionDetection={(args) =>
-    args?.active?.data?.current?.type === "vehicle" ? rectIntersection(args) : closestCenter(args)
+    ["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ? rectIntersection(args) : closestCenter(args)
   }
   onDragStart={(e) =>
     setActiveDrag({ type: e?.active?.data?.current?.type, id: e.active.id, data: e?.active?.data?.current })
@@ -2447,6 +2489,7 @@ if (route.startsWith("/protokoll")) {
                     className={`border rounded-md ${groupVisual.container}`}
                   >
                     <div className="flex items-center justify-between px-2 py-2 gap-2">
+                      <BrigadeDragHandle name={ort} disabled={!canEdit || !groupAvailable || ort === "Unbekannt"} />
                       <button
                         type="button"
                         onClick={() => setCollapsed(ort, !collapsed)}
@@ -2544,7 +2587,8 @@ if (route.startsWith("/protokoll")) {
                     <span className="font-semibold break-words min-w-0">{displayTitle}</span>
                     <span className="flex flex-wrap items-center gap-1.5 justify-end w-full sm:w-auto">
                       <span className="kpi-badge" data-variant="incidents">⬛ {totals.incidents}</span>
-                      <span className="kpi-badge" data-variant="areas">🗺️ {totals.areas}</span>
+                      <span className="kpi-badge" data-variant="areas" title="Abschnitte">🗺️ {totals.areas}</span>
+                      <span className="kpi-badge" title="Freie Bereiche">📍 {totals.freeAreas}</span>
                       <span className="kpi-badge" data-variant="units">🚒 {totals.units}</span>
                       <span className="kpi-badge" data-variant="persons">👥 {totals.persons}</span>
                     </span>
@@ -2652,6 +2696,7 @@ if (route.startsWith("/protokoll")) {
         </main>
 
         <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
+          {activeDrag?.type === "brigade" && <div className="bg-white border rounded-lg shadow p-2 font-semibold">👥 {activeDrag.data?.name}</div>}
           {activeDrag?.type === "vehicle" && (() => {
             const v = vehiclesById.get(activeDrag?.data?.vehicleId);
             if (!v) return null;
