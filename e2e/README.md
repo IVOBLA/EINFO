@@ -108,3 +108,7 @@ E2E_PERF_FIXTURE=1 E2E_PERF_N=300 E2E_PERF_CLIENTS=10 \
 E2E_REALISTIC_MODE=normal E2E_REALISTIC_DURATION_SEC=30 \
 npm run test:realistic --prefix e2e
 ```
+
+## Eigenständige funktionale CI-Tests
+
+`npm run test:functional --prefix e2e` führt die reguläre lokale funktionale Suite ohne @perf und @realistic aus. Der separate Übungs-Replay (03b/03c) behält seine eigene Konfiguration und ist nicht Bestandteil dieses Jobs. Der Workflow `einfo-playwright.yml` läuft bei PRs, manuell und täglich um 01:00 UTC (02:00 MEZ / 03:00 MESZ), mit frischem Testserver und eigener PostGIS-Service-Datenbank. HTML-, JSON- und Fehlerberichte, Screenshots und Traces werden auch bei Testfehlern als Artefakte bereitgestellt. Nachtlasttests und SMTP bleiben unverändert.
