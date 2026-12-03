@@ -4896,14 +4896,7 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
-import { destroyPool } from "./services/postgisClient.js";
-import { destroyKeywordsPool } from "./services/postgisKeywordsStore.js";
-import { closeContactsDb } from "./services/contactsDb.js";
-import { closeHydroDb } from "./services/hydroCatchments.js";
-import { closeWeatherAreas } from "./services/weather/weatherAreas.js";
-import { closePegelAreas } from "./services/pegel/pegelAreas.js";
-import { resetWeatherDbCache } from "./services/weather/weatherService.js";
-import { resetPegelDbCache } from "./services/pegel/pegelService.js";
+import { closePostgresPoolsAndCaches } from "./services/postgresRestoreMaintenance.js";
 
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
@@ -4916,8 +4909,7 @@ const databaseQuiesce = {
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {
-      await Promise.all([destroyPool(),destroyKeywordsPool(),closeContactsDb(),closeHydroDb(),closeWeatherAreas(),closePegelAreas()]);
-      resetWeatherDbCache(); resetPegelDbCache();
+      await closePostgresPoolsAndCaches();
     } catch {
       await databaseJournal({phase:"pool-close"}).catch(()=>{});
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});

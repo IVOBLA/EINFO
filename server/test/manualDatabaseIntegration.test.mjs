@@ -6,6 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import {initConfigStore,saveConfig} from "../services/postgisConfigStore.js";
+import {closePostgresPoolsAndCaches} from "../services/postgresRestoreMaintenance.js";
+import {testConnection} from "../services/postgisClient.js";
+import {getKeywordsFromDb,saveKeywordsToDb} from "../services/postgisKeywordsStore.js";
+import {listContacts,createContact} from "../services/contactsDb.js";
+import {hydroAvailable} from "../services/hydroCatchments.js";
+import {municipalitiesInBbox} from "../services/weather/weatherAreas.js";
+import {gaugeCatchments} from "../services/pegel/pegelAreas.js";
 import {createDatabaseDump,restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
 
 // Deliberately only for the named, isolated CI cluster.
@@ -26,7 +33,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
   const open=async()=>{restored=new pg.Client({...config,database:target});await restored.connect();return restored;};
   const close=async()=>{if(restored){await restored.end();restored=null;}};
   let quiesced=false, releaseCount=0, attemptedReconnect=false;
-  const quiesce={async enter(){assert.equal(quiesced,false);quiesced=true;},async leave(){quiesced=false;releaseCount++;}};
+  const quiesce={async enter(){assert.equal(quiesced,false);quiesced=true;await closePostgresPoolsAndCaches();},async leave(){quiesced=false;releaseCount++;}};
   const journal=async entry=>{
     if(entry?.phase==="restore"&&!attemptedReconnect){
       attemptedReconnect=true;
@@ -82,6 +89,17 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
       await close();
     };
     await check();
+    // Exercise the actual EINFO pool and cache lifecycle, not only pg.Client.
+    const appConfig={...config,database:target};
+    assert.equal((await testConnection(appConfig)).ok,true);
+    assert.equal(await hydroAvailable(),false);
+    await municipalitiesInBbox([13,45,15,47]);
+    await gaugeCatchments([{id:"probe",lon:14,lat:46}]);
+    await saveKeywordsToDb(appConfig,{geoKeywords:["old only"]});
+    await listContacts({roleIds:["Admin"]});
+    await createContact({display_name:"Old contact"});
+    assert.ok((await listContacts({roleIds:["Admin"]})).length>0);
+    assert.ok((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=$1",[target])).rows[0].n>=6);
     await open();
     await restored.query("CREATE SCHEMA extra; CREATE TABLE extra.keep(v text); INSERT INTO extra.keep VALUES ('old'); UPDATE einfo_ci_roundtrip.entries SET label='old'");
     // Other sessions must not be force-terminated.
@@ -93,7 +111,13 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     assert.equal((await restored.query("SELECT v FROM extra.keep")).rows[0].v,"old");
     assert.equal((await restored.query("SELECT label FROM einfo_ci_roundtrip.entries WHERE id=1")).rows[0].label,"old");
     await close();
+    assert.ok((await listContacts({roleIds:["Admin"]})).length>0);
+    assert.deepEqual((await getKeywordsFromDb(appConfig)).geoKeywords,["old only"]);
     assert.equal((await restore()).ok,true); await check();
+    assert.equal((await listContacts({roleIds:["Admin"]})).length,0);
+    assert.equal((await getKeywordsFromDb(appConfig)).geoKeywords,null);
+    assert.equal((await testConnection(appConfig)).ok,true);
+    await closePostgresPoolsAndCaches();
     assert.equal((await restore()).ok,true); await check();
     assert.equal(quiesced,false);
     const beforeFailure=releaseCount;
@@ -131,6 +155,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     const extras=await c.query("SELECT datname FROM pg_database WHERE datname LIKE 'einfo_old_%' OR (datname LIKE 'einfo_restore_%' AND datname<>$1)",[target]);
     assert.deepEqual(extras.rows,[]);
   }finally{
+    await closePostgresPoolsAndCaches().catch(()=>{});
     await close().catch(()=>{});
     if(dump)await dump.cleanup();
     if(created)await c.query("DROP DATABASE einfo_ci_restore").catch(()=>{});
