@@ -5,8 +5,8 @@ import path from "node:path";
 import { getLogDirCandidates } from "./logDirectories.mjs";
 
 const names = { server:"server.log", wms:"wms.log", backup:"BACKUP.log", restore:"POSTGRES_RESTORE.log" };
-const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite"]);
-const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download"]);
+const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite","http","background","mail-schedule","api-schedule","auto-print","line-print"]);
+const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download","drain-timeout"]);
 const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNREFUSED","ECONNRESET","ETIMEDOUT","EPIPE","ERR_STREAM_PREMATURE_CLOSE","ERR_STREAM_DESTROYED","ERR_STREAM_WRITE_AFTER_END"]);
 export function technicalErrorFields(error) {
   const code = error?.code;
@@ -31,7 +31,7 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
   function record(source, event, fields = {}) {
     if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown"].includes(event)) return;
     const row = { at:new Date().toISOString(), source, event };
-    for (const key of ["bytes","durationMs","status","exitCode"])
+    for (const key of ["bytes","durationMs","status","exitCode","count"])
       if (Number.isSafeInteger(fields[key]) && fields[key] >= 0) row[key] = fields[key];
     if (["log","info","warn","error"].includes(fields.level)) row.level=fields.level;
     if (tags.has(fields.tag)) row.tag=fields.tag;

@@ -508,6 +508,8 @@ resolve_nginx_config() {
         log_info "nginx: EINFO-Konfiguration erkannt: $NGINX_CONF_PATH"
     elif (( ${#matches[@]} > 1 )); then
         log_error "nginx: mehrere mögliche EINFO-Konfigurationen; NGINX_CONF_PATH oder NGINX_DOMAIN setzen."
+        printf '  Kandidat: %s\n' "${matches[@]}" >&2
+        log_warn "Auch .bak-Dateien in sites-enabled können aktiv geladen werden. Sicherungen außerhalb der nginx-Include-Verzeichnisse aufbewahren."
         return 1
     elif [[ "$SETUP_NGINX" == true && -n "$NGINX_DOMAIN" ]]; then
         NGINX_CONF_PATH="/etc/nginx/sites-enabled/einfo.conf"
@@ -603,67 +605,55 @@ setup_nginx() {
         return
     fi
 
-    # Prüfen ob Config-Datei existiert
+    # shellcheck source=script/nginxConfigBackup.sh
+    source "$SCRIPT_DIR/nginxConfigBackup.sh" || return 1
+    local backup="" needs_rewrite=false
+    local key_fix=false current_port=""
     if [[ ! -f "$conf" ]]; then
         log_warn "Nginx-Config nicht gefunden: $conf"
-        log_info "Lege neue Konfiguration an..."
+        # Do not overwrite a dangling symlink or another kind of existing path.
+        [[ ! -e "$conf" && ! -L "$conf" ]] || return 1
+        needs_rewrite=true
+    else
+        grep -q 'privkey\.key' "$conf" && key_fix=true
+        for directive in 'proxy_set_header Upgrade' 'proxy_http_version 1.1' 'proxy_read_timeout'; do
+            if ! grep -q "$directive" "$conf"; then
+                log_warn "nginx: $directive fehlt in $conf"
+                needs_rewrite=true
+            fi
+        done
+        current_port=$(grep -oE 'proxy_pass[[:space:]]+http://127\.0\.0\.1:[0-9]+' "$conf" | grep -oE '[0-9]+$' | head -1 || true)
     fi
 
-    # ── Prüfung 1: privkey.pem vs privkey.key ─────────────────────────────
-    if grep -q 'privkey\.key' "$conf" 2>/dev/null; then
-        log_warn "ssl_certificate_key verwendet .key statt .pem — korrigiere..."
-        sudo sed -i 's|privkey\.key|privkey.pem|g' "$conf"
-        log_success "ssl_certificate_key korrigiert: privkey.pem"
+    if [[ "$needs_rewrite" == true ]]; then
+        [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { log_error "Für neue nginx-Konfiguration NGINX_DOMAIN ausdrücklich setzen."; return 1; }
+    fi
+    if [[ "$needs_rewrite" == false && "$key_fix" == false && ( -z "$current_port" || "$current_port" == "$upstream_port" ) ]]; then
+        sudo nginx -t && sudo nginx -s reload || return 1
+        log_success "Nginx-Konfiguration ist korrekt (WebSocket + SSL + Port)."
+        return 0
     fi
 
-    # ── Prüfung 2: WebSocket-Header vorhanden? ────────────────────────────
-    local needs_rewrite=false
-    if ! grep -q 'proxy_set_header Upgrade' "$conf" 2>/dev/null; then
-        log_warn "WebSocket Upgrade-Header fehlt in $conf"
-        needs_rewrite=true
-    fi
-    if ! grep -q 'proxy_http_version 1.1' "$conf" 2>/dev/null; then
-        log_warn "proxy_http_version 1.1 fehlt in $conf"
-        needs_rewrite=true
-    fi
-    if ! grep -q 'proxy_read_timeout' "$conf" 2>/dev/null; then
-        log_warn "proxy_read_timeout fehlt in $conf"
-        needs_rewrite=true
-    fi
-
-    # ── Prüfung 3: Upstream-Port korrekt? ────────────────────────────────
-    if grep -qE 'proxy_pass\s+http://127\.0\.0\.1:' "$conf" 2>/dev/null; then
-        local current_port
-        current_port=$(grep -oE 'proxy_pass\s+http://127\.0\.0\.1:[0-9]+' "$conf" | grep -oE '[0-9]+$' | head -1)
-        if [[ -n "$current_port" && "$current_port" != "$upstream_port" ]]; then
-            log_warn "Upstream-Port in Nginx ($current_port) ≠ Server-Port ($upstream_port) — korrigiere..."
-            sudo sed -i "s|proxy_pass http://127\.0\.0\.1:${current_port};|proxy_pass http://127.0.0.1:${upstream_port};|g" "$conf"
-            log_success "Upstream-Port korrigiert: $upstream_port"
-        fi
+    # Snapshot once, BEFORE any modification. Never store it in an include directory.
+    if [[ -f "$conf" ]]; then
+        backup=$(einfo_nginx_backup "$conf") || { log_error "nginx: Backup fehlgeschlagen; keine Änderung."; return 1; }
+        log_info "nginx-Backup erstellt: $backup"
     fi
 
     if [[ "$needs_rewrite" == false ]]; then
-        log_success "Nginx-Konfiguration ist korrekt (WebSocket + SSL + Port)."
-        # Nur reload wenn etwas geändert wurde (Port/Key-Fix oben)
-        if sudo nginx -t 2>/dev/null; then
-            sudo nginx -s reload
-            log_success "Nginx neu geladen."
+        if { [[ "$key_fix" == false ]] || sudo sed --follow-symlinks -i 's|privkey\.key|privkey.pem|g' "$conf"; } &&
+           { [[ -z "$current_port" || "$current_port" == "$upstream_port" ]] || sudo sed --follow-symlinks -i "s|proxy_pass http://127\.0\.0\.1:${current_port};|proxy_pass http://127.0.0.1:${upstream_port};|g" "$conf"; } &&
+           sudo nginx -t && sudo nginx -s reload; then
+            log_success "Nginx-Konfiguration korrigiert und neu geladen."
+            return 0
         fi
-        return
+        einfo_nginx_restore "$conf" "$backup" && sudo nginx -t && sudo nginx -s reload || log_error "nginx: Wiederherstellung prüfen: $backup"
+        log_error "nginx: Änderung fehlgeschlagen; ursprüngliche Konfiguration wiederhergestellt bzw. Backup prüfen."
+        return 1
     fi
 
-    # ── Vollständige Config neu schreiben ─────────────────────────────────
-    [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { log_error "Für neue nginx-Konfiguration NGINX_DOMAIN ausdrücklich setzen."; return 1; }
     log_info "Schreibe vollständige Nginx-Konfiguration..."
-
-    # Backup
-    if [[ -f "$conf" ]]; then
-        local backup="${conf}.bak-$(date +%Y%m%d-%H%M%S)"
-        sudo cp "$conf" "$backup"
-        log_info "Backup erstellt: $backup"
-    fi
-
-    sudo tee "$conf" > /dev/null << EOF
+    if ! sudo tee "$conf" > /dev/null << EOF
 # EINFO nginx-Konfiguration
 # Generiert von deploy.sh am $(date)
 
@@ -705,19 +695,22 @@ server {
     }
 }
 EOF
+    then
+        einfo_nginx_restore "$conf" "$backup" || log_error "nginx: Wiederherstellung prüfen: $backup"
+        return 1
+    fi
 
     log_success "Nginx-Konfiguration geschrieben."
 
     # Testen und laden
-    if sudo nginx -t; then
-        sudo nginx -s reload
+    if sudo nginx -t && sudo nginx -s reload; then
         log_success "Nginx erfolgreich neu geladen mit WebSocket-Support."
     else
-        log_error "Nginx-Konfiguration ungültig — stelle Backup wieder her..."
-        [[ -f "${conf}.bak-"* ]] && sudo cp "${conf}.bak-"* "$conf" 2>/dev/null || true
-        sudo nginx -s reload 2>/dev/null || true
-        log_error "Bitte Konfiguration manuell prüfen: $conf"
-        exit 1
+        log_error "Nginx-Konfiguration nicht aktivierbar — stelle Backup wieder her..."
+        if ! einfo_nginx_restore "$conf" "$backup" || ! sudo nginx -t || ! sudo nginx -s reload; then
+            log_error "nginx: Wiederherstellung fehlgeschlagen; Konfiguration und Backup prüfen: $conf $backup"
+        fi
+        return 1
     fi
 }
 
