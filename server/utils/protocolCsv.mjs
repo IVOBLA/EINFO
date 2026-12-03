@@ -129,7 +129,8 @@ function entryToRecord(item, entry) {
   const isConfirmedAfter = !!snapshot?.otherRecipientConfirmation?.confirmed;	
 
   const snapshotItem = {
-    ...item,
+    // A historical snapshot is the state at that action, not a patch of today's state.
+    // Missing optional fields (e.g. DuMeBest before first completion) stay empty.
     ...snapshot,
     betreff: snapshot.betreff ?? "", anmerkungen: snapshot.anmerkungen ?? "",
     nr: item.nr,
@@ -261,7 +262,6 @@ async function rewriteCsvUnlocked(arr, csvFile) {
 
       const creator = item.createdBy ?? snapshot?.createdBy ?? null;
       const snapshotItem = {
-        ...item,
         ...snapshot,
         betreff: snapshot.betreff ?? "", anmerkungen: snapshot.anmerkungen ?? "",
         nr: item.nr,

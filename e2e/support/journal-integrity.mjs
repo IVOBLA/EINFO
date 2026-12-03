@@ -148,7 +148,9 @@ export function protocolRows(items) {
     return item.history.map(event => {
       if (!event.after || !Number.isFinite(event.ts) || !event.action || !event.by)
         throw new Error("Unvollständige Meldungshistorie: " + item.id);
-      const s = { ...item, ...event.after }, u = s.uebermittlungsart || {};
+      // after is a complete historical snapshot; never fill its missing optional
+      // fields with values that were added during a later action.
+      const s = event.after, u = s.uebermittlungsart || {};
       const measures = Array.from({ length: 5 }, (_, i) => {
         const m = s.massnahmen?.[i] || {};
         return [m.massnahme, m.verantwortlich, x(m.done)];
@@ -156,7 +158,7 @@ export function protocolRows(items) {
       const confirmation = event.changes?.some(c => String(c.path).startsWith("otherRecipientConfirmation")) &&
         s.otherRecipientConfirmation?.confirmed ? event.by : "";
       return strings([dateFormat.format(new Date(event.ts)), event.action, item.nr, s.zu,
-        x(Number(s.printCount) > 0), s.datum, s.zeit, event.action === "create" ? s.createdBy : event.by,
+        x(Number(s.printCount) > 0), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
         x(u.ein), x(u.aus), u.kanalNr ?? u.kanal ?? u.art, s.anvon, x(s.prioritaet), s.information,
         s.rueckmeldung1, s.lagebericht, s.infoTyp, s.ergehtAn?.join(", "), s.ergehtAnText, x(s.DuMeBest),
         ...measures, confirmation, item.id, event.after.betreff, event.after.anmerkungen]);

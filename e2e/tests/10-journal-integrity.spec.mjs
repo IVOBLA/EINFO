@@ -100,6 +100,9 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     expect(compareRows("persistierte Historie vs. API",protocolRows(stored),protocolRows(current))).toEqual([]);
     const actual = read("protocol.csv");
     expect(checkUnchangedPrefix("protocol.csv",prior,actual)).toEqual([]);
+    // Per stable ID, compare the entire immutable history in order. This also
+    // supplies actionable cell-level diagnostics if a later state leaks backwards.
+    for (const item of stored) expect(actual.filter(row=>row[36]===item.id),"GZ "+item.nr+" vollständige CSV-Historie").toEqual(protocolRows([item]));
     expect(compareRows("protocol.csv",protocolRows(stored),actual)).toEqual([]);
     const newRows = actual.slice(prior.length);
     expect(newRows.slice(0,4).map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([

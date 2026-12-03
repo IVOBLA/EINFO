@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {PROTOCOL_COLUMNS, verifyProtocolRunCsv} from "../../e2e/support/journal-integrity.mjs";
 
 const nr=42, id="id-42", marker="Meldung [RUN#1]";
-const base={nr,id,createdBy:"MS",printCount:0,DuMeBest:false,datum:"03.12.2026",zeit:"10:00",information:marker,
+const base={nr,id,createdBy:"MS",printCount:0,datum:"03.12.2026",zeit:"10:00",information:marker,
   uebermittlungsart:{ein:true,aus:false,kanalNr:"1"},massnahmen:[{massnahme:"prüfen",verantwortlich:"S2",done:false}]};
 const confirmed={...base,otherRecipientConfirmation:{confirmed:true,byRole:"LTSTB"}};
 const done={...confirmed,DuMeBest:true};
