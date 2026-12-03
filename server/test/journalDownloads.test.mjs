@@ -121,9 +121,9 @@ test("ETB und Geschäftsbuch: unabhängige Daten, Spalten, Nummern, Zeiträume u
     const empty=await downloadJournal(dir,"etb",read,etb);
     assert.equal(empty.filename,"Einsatztagebuch.csv");
     assert.deepEqual(parseCsvRecords(empty.body.toString()),[["LFD. NR.","DATUM","UHRZEIT","EIN","AUS","ABSENDER / EMPFÄNGER DER INFORMATION","INFORMATION","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"]]);
-    entries=[{nr:1,registered_at:"2026-12-03T10:00:00Z",direction:"intern",information:"Nur ETB: Entscheidung",notes:"Grund",gz:42,stab:"Stab",event:"Hochwasser"}];
+    entries=[{nr:1,registered_at:"2026-12-03T10:00:00Z",direction:"intern",actor_name:"Anna",actor_roles:["S3"],information:"Nur ETB: Entscheidung",notes:"Grund",gz:42,stab:"Stab",event:"Hochwasser"}];
     const filled=await downloadJournal(dir,"etb",read,etb);
-    assert.deepEqual(parseCsvRecords(filled.body.toString())[1],["1","03.12.2026","11:00:00","","","","Nur ETB: Entscheidung","siehe Ablage GZ 42; Grund","Stab","Hochwasser"]);
+    assert.deepEqual(parseCsvRecords(filled.body.toString())[1],["1","03.12.2026","11:00:00","","","S3 – Anna","Nur ETB: Entscheidung","siehe Ablage GZ 42; Grund","Stab","Hochwasser"]);
     assert.ok(!filled.body.toString().includes("Nur Geschäftsbuch"));
     assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
     assert.ok(!gz.body.toString().includes("Nur ETB"));
