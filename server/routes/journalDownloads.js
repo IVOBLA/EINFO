@@ -61,6 +61,12 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = c
       res.status(result.replay?200:201).json(result);
     } catch(error) { if(!error.status)console.error("[etb]",error); res.status(error.status||503).json({error:error.status?error.message:"Einsatztagebuch konnte nicht gespeichert werden"}); }
   });
+  router.put("/etb/entries/:id", async (req,res) => {
+    try {
+      if (!(await hasJournalEditPermission(req.user,dataDir))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
+      res.json(await etb.edit(req.params.id,req.body,req.user));
+    } catch(error) { if(!error.status)console.error("[etb edit]",error); res.status(error.status||503).json({error:error.status?error.message:"ETB-Eintrag konnte nicht bearbeitet werden"}); }
+  });
   router.get("/:id/download", async (req, res) => {
     try {
       const result = await downloadJournal(dataDir, req.params.id, withBoardLock, etb);
