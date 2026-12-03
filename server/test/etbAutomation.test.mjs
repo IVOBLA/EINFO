@@ -60,7 +60,7 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     }
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
     if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
-      const entry={nr:args[2],information:args[6],gz:args[8],gz_id:args[9],actor_id:args[12],source_key:args[19],source_mode:args[20],sender:args[21]};
+      const entry={nr:args[2],information:args[6],notes:args[7],gz:args[8],gz_id:args[9],actor_id:args[12],source_key:args[19],source_mode:args[20],sender:args[21]};
       entries.push(entry);return {rows:[entry]};
     }
     if(sql.startsWith("UPDATE public.einfo_etb_candidates SET etb_nr")){proposals.get(args[1]).etb_nr=args[2];return {rows:[]};}
@@ -83,7 +83,8 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     await service.decide(decision,user);
     await assert.rejects(service.decide(decision,user),{status:409});
     assert.equal(entries.length,2);assert.equal(entries[1].actor_id,"s3");assert.equal(entries[1].sender,"FF Himmelberg");assert.equal(entries[1].information,"S3: Lage bestätigt");
-    assert.match(etbCsv([{...entries[1],registered_at:new Date(),direction:"ein",address:"FF"}]),/Bestätigter ETB-Vorschlag/);
+    assert.equal(entries[1].notes,"Grund");
+    assert.doesNotMatch(etbCsv([{...entries[1],registered_at:new Date(),direction:"ein",address:"FF"}]),/Bestätigter ETB-Vorschlag|Quelle:/);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
