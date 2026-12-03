@@ -57,7 +57,10 @@ test("ensureCreateRowInCsv: fehlende Anlage-Zeile wird einmalig nachgetragen", a
   assert.equal(lines.length, 2);
   assert.equal(lines[0], CSV_HEADER.join(";"));
   assert.match(lines[1], /;create;/);
-  assert.ok(lines[1].endsWith("id-3"));
+  const row=parseCsvRecords(lines.join("\r\n"))[1];
+  assert.equal(row[CSV_HEADER.indexOf("ID")],"id-3");
+  assert.equal(row[CSV_HEADER.indexOf("BETREFF")],"");
+  assert.equal(row[CSV_HEADER.indexOf("ANMERKUNGEN")],"");
 });
 
 test("ensureCreateRowInCsv: ohne create-Eintrag oder ID passiert nichts", async () => {
@@ -94,4 +97,25 @@ test("parseCsvRecords: Anführungszeichen, Semikolon und mehrzeilige Felder", as
   assert.equal(recs.length, 2);
   assert.deepEqual(recs[0], ["a", 'Text mit "Zitat"', "x;y"]);
   assert.deepEqual(recs[1], ["b", "Zeile 1\r\nZeile 2", "z"]);
+});
+
+test("Vergangene Zustände werden beim Wiederaufbau nicht mit späteren Feldern ergänzt", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-"));
+  try {
+    const csv = path.join(dir, "protocol.csv");
+    const base = {nr:42,id:"id-42",createdBy:"MS",information:"Erste Meldung",printCount:0};
+    const created={ts:1000,action:"create",by:"MS",after:{...base}};
+    const updated={ts:2000,action:"update",by:"MS",after:{...base,information:"Korrektur",prioritaet:true}};
+    const final={...updated.after,DuMeBest:true};
+    const done={ts:3000,action:"ms_done",by:"MS",after:final};
+    const item={...final,history:[created,updated,done]};
+    await appendHistoryEntriesToCsv(item,[created,updated,done],csv);
+    const appended=fs.readFileSync(csv,"utf8");
+    const rows=parseCsvRecords(appended).slice(1);
+    assert.deepEqual(rows.map(r=>[r[2],r[12],r[13],r[19],r[36]]),[
+      ["42","","Erste Meldung","","id-42"],["42","x","Korrektur","","id-42"],["42","x","Korrektur","x","id-42"]
+    ]);
+    await rewriteCsvFromJson([item],csv);
+    assert.equal(fs.readFileSync(csv,"utf8"),appended);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });

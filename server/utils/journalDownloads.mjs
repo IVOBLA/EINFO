@@ -65,7 +65,8 @@ export async function downloadJournal(dataDir, id, withBoardLock, etb = null) {
 async function readJournalEntry(dataDir, j, withBoardLock, etb) {
   if (j.id === "etb") {
     if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
-    return { filename: j.filename, body: Buffer.from(etbCsv((await etb.list()).entries),"utf8") };
+    const snapshot=await etb.list();
+    return { filename: j.filename, body: Buffer.from(etbCsv(snapshot.entries),"utf8"), context: snapshot.context };
   }
   const file = path.join(dataDir, j.source);
   let body;

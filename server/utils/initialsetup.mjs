@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs/promises";
 import { writeFileAtomic, withProtocolLock } from "./atomicFile.mjs";
 import { runInitialSetupHooks } from "./initialSetupHooks.mjs";
+import { withScenarioLifecycleLock } from "./scenarioLifecycle.mjs";
 import { setStabStatus } from "./stabStatus.mjs";
 
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
@@ -64,7 +65,11 @@ async function deleteCsvFiles(root, skipDirs = SKIP_DIRS, managedFiles = new Set
  * @param {{ dataDir: string }} options
  * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number, deletedImagesCount: number }>}
  */
-export async function runInitialSetup({ dataDir, preserveStabStatus = false }) {
+export async function runInitialSetup({ dataDir, preserveStabStatus = false, lifecycleLocked = false }) {
+  if (!lifecycleLocked) {
+    await ensureDir(dataDir);
+    return withScenarioLifecycleLock(dataDir,()=>runInitialSetup({dataDir,preserveStabStatus,lifecycleLocked:true}));
+  }
   const baseDir = path.resolve(dataDir);
   const initialDir = path.join(baseDir, "initial");
   const einsatzDir = path.join(baseDir, "Einsatz");

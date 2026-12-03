@@ -20,7 +20,7 @@ export function requireJournalPermission(dataDir) {
 
 export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
   const router = Router();
-  const etb = createEtbService({dataDir,withClient:withEinfoDbClient});
+  const etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock});
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
   router.get("/access", (_req, res) => res.sendStatus(204));
@@ -32,6 +32,10 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
       console.error("[protokolle] Liste fehlgeschlagen", error);
       res.status(500).json({ error: "Protokolle konnten nicht geladen werden" });
     }
+  });
+  router.get("/etb/access", async (req,res) => {
+    try { res.json({canEdit:await hasJournalEditPermission(req.user,dataDir)}); }
+    catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
   });
   router.get("/etb/entries", async (req,res) => {
     try { res.json({ ...(await etb.list()), canEdit: await hasJournalEditPermission(req.user,dataDir) }); }
@@ -49,7 +53,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
       const result = await downloadJournal(dataDir, req.params.id, withBoardLock, etb);
       if (!result) return res.status(404).json({ error: "Protokoll nicht verfügbar" });
       if(req.query.format==="xlsx"){
-        const workbook=await journalXlsx(result.body);
+        const workbook=await journalXlsx(result.body,{etb:req.params.id==="etb",context:result.context});
         res.set("X-Content-Type-Options","nosniff");
         return res.attachment(result.filename.replace(/\.csv$/i,".xlsx")).type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").send(workbook);
       }

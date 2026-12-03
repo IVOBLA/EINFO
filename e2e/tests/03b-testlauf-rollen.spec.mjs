@@ -18,7 +18,39 @@ for (const person of PERSONEN_LISTE) {
   const { key, name } = person;
   test(`Übungslauf v1.4 nachspielen: ${name} @prio1`, async ({ browser }) => {
     pruefeStart();
-    const s = await asRole(browser, key);
+    const started = Date.now();
+    let phase = "Anmeldung", total = 0, completed = 0, nextEvent = null, s;
+    const active = new Map(), counts = {};
+    const secs = ms => Math.max(0, Math.round(ms / 1000));
+    const log = msg => console.log(`[${new Date().toLocaleTimeString("de-AT")}] [${name}] ${msg}`);
+    const pulse = () => {
+      const now = Date.now();
+      const actions = [...active].map(([label, since]) => `${label} seit ${secs(now-since)}s`).join(", ");
+      const due = nextEvent ? `; nächste: ${nextEvent.label} in ${secs(nextEvent.at-now)}s` : "";
+      const remaining = DAUER_S ? `; Spielzeit verbleibend ${secs(START+DAUER_S*1000-now)}s` : "";
+      log(`${phase}; ${completed}/${total} Handlungen; ${Object.entries(counts).map(([k,v])=>k+": "+v).join(", ") || "noch keine abgeschlossen"}; Laufzeit ${secs(now-started)}s${remaining}${due}${actions ? "; aktiv: "+actions : ""}`);
+    };
+    const track = async (label, kind, fn, scheduled = false) => {
+      active.set(label, Date.now());
+      const since = active.get(label);
+      log("START " + label);
+      try {
+        const result = await fn();
+        counts[kind] = (counts[kind] || 0) + 1;
+        if (scheduled) completed++;
+        log(`OK ${label} (${secs(Date.now()-since)}s)`);
+        return result;
+      } catch (error) {
+        log(`FEHLER ${label} nach ${secs(Date.now()-since)}s: ${error?.name || "Error"}`);
+        throw error;
+      } finally { active.delete(label); }
+    };
+    pulse();
+    const heartbeat = setInterval(pulse, 15_000);
+    try {
+    s = await asRole(browser, key);
+    phase = "Angemeldet, Arbeitsplätze vorbereiten";
+    log("Anmeldung erfolgreich");
     const errors = [];
     watchServerErrors(s.page, errors);
     const neueSeite = async () => {
@@ -45,12 +77,15 @@ for (const person of PERSONEN_LISTE) {
     // Meldungen einer Stelle werden reihum auf ihre Personen verteilt; Aufgaben, Bestätigungen und Auto-Aufgaben gehören zur Stelle
     // (nicht zur einzelnen Person) → nur die erste Person der Stelle bearbeitet sie
     const erste = person.nr === 1;
-    FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t, run: () => legeMeldungAn(e) }));
+    FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t, label: `Meldung ${e.n} anlegen`, kind: "Anlagen", run: () => legeMeldungAn(e) }));
     // Erledigt der Meldestelle: nach dem Anlegen, bei LtStb-Bestätigung (t + 1,5) erst danach
-    if (key === "MS") FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t + (e.bestaetigt ? 3 : 0.2), run: () => erledige(e) }));
-    if (erste) FX.aufgaben.forEach((a, i) => { if (a.rolle === key) events.push({ t: a.t, run: () => bearbeiteEigeneAufgabe(i, a) }); });
-    if (erste && key === "LTSTB") FX.protokolle.filter((e) => e.bestaetigt).forEach((e) => events.push({ t: e.t + 1.5, run: () => bestaetige(e) }));
+    if (key === "MS") FX.protokolle.filter((e) => e.von === key).filter((_, i) => i % person.anzahl === person.nr - 1).forEach((e) => events.push({ t: e.t + (e.bestaetigt ? 3 : 0.2), label: `Meldung ${e.n} erledigen`, kind: "Abschlüsse", run: () => erledige(e) }));
+    if (erste) FX.aufgaben.forEach((a, i) => { if (a.rolle === key) events.push({ t: a.t, label: `Aufgabe ${i+1} anlegen/bearbeiten → ${a.endStatus}`, kind: "Aufgaben", run: () => bearbeiteEigeneAufgabe(i, a) }); });
+    if (erste && key === "LTSTB") FX.protokolle.filter((e) => e.bestaetigt).forEach((e) => events.push({ t: e.t + 1.5, label: `Meldung ${e.n} bestätigen`, kind: "Bestätigungen", run: () => bestaetige(e) }));
     events.sort((a, b) => a.t - b.t);
+    total = events.length;
+    phase = "Übung läuft";
+    pulse();
     const versatz = rnd(0, Math.round(MS_PRO_MIN * 3)); // jede Stelle „tickt" leicht anders → nicht synchron
 
     // Prüft einmal, ob das Eingabeformular für diese Stelle bedienbar ist (Rolle mit Protokoll-Schreibrecht)
@@ -126,10 +161,12 @@ for (const person of PERSONEN_LISTE) {
         for (const t of items) {
           if (gesehen.has(t.id)) continue;
           gesehen.add(t.id);
-          await pause();
-          await aufgPage.goto("/aufgaben");
-          await aufgabeWeiterschaltenUI(aufgPage, mark(marker.get(t.meta.protoNr)), "Erledigt", { pause });
-          autoErledigt += 1;
+          await track(`Auto-Aufgabe zu Meldung ${marker.get(t.meta.protoNr)} erledigen`, "Auto-Aufgaben", async () => {
+            await pause();
+            await aufgPage.goto("/aufgaben");
+            await aufgabeWeiterschaltenUI(aufgPage, mark(marker.get(t.meta.protoNr)), "Erledigt", { pause });
+            autoErledigt += 1;
+          });
         }
         await sleep(600);
       }
@@ -169,20 +206,27 @@ for (const person of PERSONEN_LISTE) {
       const laufend = new Set();
       for (const ev of events) {
         const tw = Date.now();
-        await warteBis(START + versatz + ev.t * MS_PRO_MIN);
+        nextEvent = {label:ev.label, at:START + versatz + ev.t * MS_PRO_MIN};
+        phase = "Warten auf geplante Handlung oder freien Arbeitsplatz";
+        await warteBis(nextEvent.at);
         while (laufend.size >= seiten.length) await Promise.race(laufend); // so viele Handlungen parallel wie Arbeitsplätze
+        nextEvent = null;
+        phase = "Übung läuft";
         zeit.takt += Date.now() - tw;
-        const p = ev.run().finally(() => laufend.delete(p));
+        const p = track(ev.label, ev.kind, ev.run, true).finally(() => laufend.delete(p));
         p.catch(() => {}); // Fehler werden unten über Promise.all gemeldet
         laufend.add(p);
         alle.push(p);
       }
+      phase = "Warten auf eigene laufende Handlungen";
       await Promise.all(alle);
       tEigene = Math.round((Date.now() - START) / 1000);
       await s.page.goto("/#/protokoll"); // Bearbeitungsansicht verlassen (gibt evtl. Sperre frei)
+      phase = `Warten auf alle ${N} Meldungen`;
       await waitFor(async () => (await laufEintraege(s.api)).map.size >= N, { timeout: WARTE_ALLE_MS, what: `alle ${N} Meldungen des Laufs vorhanden` });
       tAlle = Math.round((Date.now() - START) / 1000);
     } finally {
+      phase = "Nachlauf: automatische Aufgaben und Beobachter";
       stop.value = true; stop.at = Date.now();
       await Promise.all([autoTask, beobachter]);
       if (integritaet) s.problems.push(...(await integritaet.stop()).map((m) => `Protokoll-Integrität: ${m}`));
@@ -192,6 +236,7 @@ for (const person of PERSONEN_LISTE) {
       expect(autoErledigt, `${name}: automatisch erzeugte Aufgaben erledigt`).toBeGreaterThanOrEqual(erw);
     }
 
+    phase = "Endansicht und Integritätsprüfung";
     // ------------------------------------------------------------- Endansicht dieser Stelle: Übersicht vollständig
     await s.page.goto("/#/protokoll");
     await s.page.getByRole("button", { name: "Alle", exact: true }).click();
@@ -201,6 +246,11 @@ for (const person of PERSONEN_LISTE) {
     test.info().annotations.push({ type: "info", description: `${name}: ${events.length} Handlungen über die Oberfläche, eigene fertig nach ${tEigene}s, alle Meldungen da nach ${tAlle}s (Zeitraffer ${DAUER_S ? `${DAUER_S}s` : "max"}), ${JSON.stringify(zeit)}` });
     expect(errors, `${name}: Server-/Netzwerkfehler`).toEqual([]);
     expect(s.problems, `${name}: Dialoge/JS-Fehler/leere Übersicht`).toEqual([]);
-    await s.close();
+    phase = "Abgeschlossen";
+    pulse();
+    } finally {
+      clearInterval(heartbeat);
+      if (s) await s.close();
+    }
   });
 }

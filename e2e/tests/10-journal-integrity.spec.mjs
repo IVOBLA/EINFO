@@ -33,6 +33,9 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
   const covered = new Set();
   const delta = (name, before, expected) => {
     const rows = read(name); // missing file is NOT optional after a successful action
+    // Show actual and expected cells on failure; the independent integrity check also
+    // verifies the complete append-only prefix and detects missing/extra rows.
+    expect(rows.slice(before.length).map(row=>row.slice(1)),name+" — neue Journalzeilen").toEqual(expected);
     expect(verifyJournalDelta(name,before,rows,expected),name).toEqual([]);
     covered.add(/^Aufg_log_/.test(name) ? "Aufg_log_<ROLLE>.csv" : name);
   };
@@ -48,7 +51,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     const entries = [];
     for (const [direction,from,to] of [["ein","FF Poitschach",""],["aus","Stab","Gemeinde"],["intern","",""]]) {
       const input = suffix + "-" + direction;
-      const created = await createProtocolApi(ms,{richtung:direction,anvon:from,information:input,
+      const created = await createProtocolApi(ms,{richtung:direction,anvon:from,information:input,infoTyp:direction==="ein"?"Lagemeldung":"Information",
         ergehtAn:direction==="intern"?[]:["S2"],ergehtAnText:to,
         extra:{betreff:input,anmerkungen:"S3 / S1 (S5)",...(direction==="intern"?{uebermittlungsart:{ein:false,aus:false,intern:true,kanalNr:""}}:{})}});
       expect(created.ok,JSON.stringify(created)).toBe(true);
@@ -56,16 +59,56 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     }
     const changed = suffix + '; Korrektur "Österreich"';
     await ok(await ms.put("/api/protocol/"+entries[0].nr,{data:{betreff:changed,information:changed,anmerkungen:"Neue Auszeichnung"}}),"Meldung ändern");
+    // Every real change must append exactly one row; pre-existing rows may not
+    // be rewritten. Assert action and the affected CSV cells independently.
+    let lastRows=read("protocol.csv");
+    expect(lastRows.find(r=>r[36]===entries[0].id&&r[1]==="create")[21],"automatisch ergänzte S2-Maßnahme bereits bei Anlage").toBe("S2");
+    const appendAction=async (label, requestAction, entry, action, cells) => {
+      await ok(await requestAction(),label);
+      const rows=read("protocol.csv");
+      expect(checkUnchangedPrefix(label,lastRows,rows)).toEqual([]);
+      const added=rows.slice(lastRows.length);
+      expect(added,label+" exakt eine neue Journalzeile").toHaveLength(1);
+      expect([added[0][1],added[0][2],added[0][36]],label).toEqual([action,String(entry.nr),entry.id]);
+      for(const [column,value] of Object.entries(cells))expect(added[0][Number(column)],label+" Spalte "+column).toBe(value);
+      lastRows=rows;
+    };
+    const firstUrl="/api/protocol/"+entries[0].nr;
+    const outgoingUrl="/api/protocol/"+entries[1].nr;
+    await appendAction("Weitere Inhaltsänderung",()=>ms.put(firstUrl,{data:{prioritaet:true}}),entries[0],"update",
+      {7:user("MS").displayName,12:"x",13:changed});
+    await ok(await ms.put(firstUrl,{data:{prioritaet:true}}),"Unveränderte Meldung erneut speichern");
+    expect(read("protocol.csv"),"Keine zusätzliche Zeile ohne Änderung").toEqual(lastRows);
+    const chiefForJournal=await login("LTSTB");
+    await appendAction("LtStb bestätigt ausgehende Meldung",()=>chiefForJournal.put(outgoingUrl,{data:{otherRecipientConfirmation:{confirmed:true}}}),
+      entries[1],"update",{7:user("LTSTB").displayName,35:user("LTSTB").displayName,19:""});
+    await appendAction("Meldestelle schließt ausgehende Meldung ab",()=>ms.post(outgoingUrl+"/finalize",{data:{}}),
+      entries[1],"ms_done",{7:user("MS").displayName,19:"x"});
+    await appendAction("Meldestelle schließt eingehende Meldung ab",()=>ms.post(firstUrl+"/finalize",{data:{}}),
+      entries[0],"ms_done",{7:user("MS").displayName,19:"x",22:""});
+    const associated=(await (await ok(await s2.get("/api/aufgaben?role=S2"),"Automatische Lageaufgabe lesen")).json()).items.find(t=>Number(t.meta?.protoNr)===entries[0].nr);
+    expect(associated,"Automatisch zugehörige Aufgabe fehlt").toBeTruthy();
+    await appendAction("Aufgabe erledigt → Maßnahme in Meldung erledigt",()=>s2.post("/api/aufgaben/"+associated.id+"/status?role=S2",{data:{status:"Erledigt"}}),
+      entries[0],"update",{7:user("S2").displayName,19:"x",21:"S2",22:"x"});
+    await ok(await s2.post("/api/aufgaben/"+associated.id+"/status?role=S2",{data:{status:"Erledigt"}}),"Aufgabenstatus wiederholt");
+    expect(read("protocol.csv"),"Unveränderte Maßnahme darf keine neue Meldungszeile anlegen").toEqual(lastRows);
+    const printItem=(await listProtocols(ms)).find(x=>x.id===entries[0].id);
+    await appendAction("Meldung tatsächlich drucken",()=>ms.post(firstUrl+"/print",{data:{data:printItem,recipients:["S2"]}}),
+      entries[0],"print",{7:user("MS").displayName,4:"x",19:"x",22:"x"});
     const current = await listProtocols(ms);
     const stored = JSON.parse(fs.readFileSync(path.join(dir,"protocol.json"),"utf8"));
     expect(compareRows("persistierte Historie vs. API",protocolRows(stored),protocolRows(current))).toEqual([]);
     const actual = read("protocol.csv");
     expect(checkUnchangedPrefix("protocol.csv",prior,actual)).toEqual([]);
+    // Per stable ID, compare the entire immutable history in order. This also
+    // supplies actionable cell-level diagnostics if a later state leaks backwards.
+    for (const item of stored) expect(actual.filter(row=>row[36]===item.id),"GZ "+item.nr+" vollständige CSV-Historie").toEqual(protocolRows([item]));
     expect(compareRows("protocol.csv",protocolRows(stored),actual)).toEqual([]);
     const newRows = actual.slice(prior.length);
-    expect(newRows.map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([
+    expect(newRows.slice(0,4).map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([
       ...entries.map(x=>["create",String(x.nr),user("MS").displayName,x.input,x.id,x.input,"S3 / S1 (S5)"]),
       ["update",String(entries[0].nr),user("MS").displayName,changed,entries[0].id,changed,"Neue Auszeichnung"]]);
+    expect(newRows.map(r=>r[1])).toEqual(["create","create","create","update","update","update","ms_done","ms_done","update","print"]);
     covered.add("protocol.csv");
     const business = await ok(await admin.get("/api/protokolle/geschaeftsbuch/download"),"Geschäftsbuch");
     const businessText = await business.text();
@@ -138,7 +181,11 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     await ok(await admin.post("/api/contacts/"+contact.id+"/active",{data:{is_active:false}}),"Kontakt deaktivieren");
     await ok(await admin.delete("/api/contacts/"+contact.id),"Kontakt löschen");
     expect((await admin.get("/api/contacts/"+contact.id)).status()).toBe(404);
-    const actor=user("ADMIN").displayName, roles=user("ADMIN").role.toUpperCase(), id=String(contact.id);
+    // Master setup creates the initial admin with the fixed name "Administrator";
+    // unlike the other test users, this account is not created via /api/user/users.
+    const actor="Administrator", roles="ADMIN", id=String(contact.id);
+    const adminSession=await (await ok(await admin.get("/api/user/me"),"Administrator-Identität")).json();
+    expect(adminSession).toMatchObject({username:user("ADMIN").username,displayName:actor,role:"Admin",roles:["Admin"]});
     delta(contactsName,contactsBefore,[
       [actor,roles,"create",id,"ok",""],[actor,roles,"update",id,"ok",""],
       [actor,roles,"read_detail",id,"ok","visibility=full"],[actor,roles,"set_active",id,"ok","is_active=false"],
@@ -171,15 +218,20 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
       expect(pair.map(x=>x.nr).sort((a,b)=>a-b)).toEqual([2,3]);
       expect((await s3.post(etbUrl,{data:{...related,requestId:randomUUID(),gz:999999999}})).status()).toBe(404);
       expect((await admin.post(etbUrl,{data:{...entryData,requestId:randomUUID()}})).status()).toBe(403);
+      const incidentEntry={direction:"intern",information:"Einsatzstelle priorisiert",notes:"Entscheidung S3",incidentId:card.id,scenarioId,requestId:randomUUID()};
+      const incidentPost=await ok(await s3.post(etbUrl,{data:incidentEntry}),"Einsatzstelle gezielt ins ETB übernehmen");
+      expect((await incidentPost.json()).entry).toMatchObject({nr:4,incident_id:card.id,incident_label:String(card.humanId)});
+      expect((await s3.post(etbUrl,{data:{...incidentEntry,incidentId:"nicht-vorhanden",requestId:randomUUID()}})).status()).toBe(404);
+      expect((await s3.post(etbUrl,{data:{...entryData,gz:entries[0].nr,gzId:"falsche-id",requestId:randomUUID()}})).status()).toBe(404);
       const apiEtb=(await (await ok(await s3.get(etbUrl),"ETB lesen")).json()).entries;
-      expect(apiEtb.map(x=>x.nr)).toEqual([1,2,3]);
+      expect(apiEtb.map(x=>x.nr)).toEqual([1,2,3,4]);
       // Read the real database independently (fixed isolated CI configuration only).
       expect(process.env.GITHUB_ACTIONS).toBe("true");
       const db=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
       await db.connect();
       try {
         const persisted=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
-        expect(persisted).toHaveLength(3);
+        expect(persisted).toHaveLength(4);
         expect(persisted.map(x=>x.id)).toEqual(apiEtb.map(x=>x.id));
         expect(persisted[0]).toMatchObject({nr:1,information:entryData.information,notes:entryData.notes,actor_name:user("S3").displayName,stab:"Teststab",event:suffix});
         expect(persisted.find(x=>x.gz!==null)).toMatchObject({gz:entries[0].nr,gz_id:entries[0].id,information:related.information});
@@ -191,12 +243,12 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const expected=persisted.map(row=>[String(row.nr),formatDate.format(row.registered_at),formatTime.format(row.registered_at),
           row.direction==="ein"?"x":"",row.direction==="aus"?"x":"",row.address,row.information,
           row.gz!==null?"siehe Ablage GZ "+entries[0].nr+"; Ereigniszeit: 02.07.2026 00:10:01; Bezug":
-            row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":"Entscheidung EL","Teststab",suffix]);
+            row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":row.incident_id!==null?"Einsatzstelle "+card.humanId+"; Entscheidung S3":"Entscheidung EL","Teststab",suffix]);
         expect(etbRows).toEqual(expected);
         expect(etbRows.map(row=>row[6])).not.toContain(changed);
         const journalList=await (await ok(await admin.get("/api/protokolle"),"Zeiträume")).json();
         const etbPeriod=journalList.journals.find(j=>j.id==="etb").period;
-        expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:3});
+        expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:4});
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
       // ETB does not create additional GZ or change protocol.csv.
@@ -227,12 +279,26 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const sheet=execFileSync("unzip",["-p",file,"xl/worksheets/sheet1.xml"],{encoding:"utf8"});
         const csv=await (await ok(await admin.get("/api/protokolle/"+j.id+"/download"),"CSV-Vergleich")).text();
         const expectedRows=validateJournalCsv(csv,j.filename);
-        expect((sheet.match(/<row r=/g)||[]).length).toBe(expectedRows.length+1);
+        expect((sheet.match(/<row r=/g)||[]).length).toBe(expectedRows.length+(j.id==="etb"?3:1));
         expect(sheet).not.toContain("<f>");
+        if(j.id==="etb"){expect(sheet).toContain("S3 - EINSATZTAGEBUCH");expect(sheet).toContain("A1:H1");expect(sheet).toContain("Dienststelle: Teststab");expect(sheet).toContain("Ereignis: "+suffix);}
       }finally{fs.rmSync(temp,{recursive:true,force:true});}
     }
     // Detect any new persisted journal family even if it is not advertised yet.
     const journalFiles=fs.readdirSync(dir).filter(name=>/\.csv$/i.test(name)&&/(?:log|audit|journal|buch|protocol)/i.test(name));
     assertJournalCoverage(journalFiles,covered);
+
+    const chief=await login("LTSTB");
+    const started=await (await ok(await chief.post("/api/protocol/stab/hochfahren",{data:{einsatztitel:"ETB-Lebenszyklus "+suffix,ausgangslage:"Test",dienststelle:"Teststab"}}),"Stab hochfahren")).json();
+    expect(started.scenarioId).not.toBe(scenarioId);
+    const startRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Start")).text(),"Einsatztagebuch.csv");
+    expect(startRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"]]);
+    await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden");
+    await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden wiederholen");
+    const endRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Ende")).text(),"Einsatztagebuch.csv");
+    expect(endRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"],["2","Stabsarbeit beendet"]]);
+    const lifecycleDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
+    await lifecycleDb.connect();
+    try{expect((await lifecycleDb.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[scenarioId])).rows[0].n).toBe(4);}finally{await lifecycleDb.end();}
   } finally { await Promise.allSettled(contexts.map(api=>api.dispose())); }
 });

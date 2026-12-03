@@ -3,6 +3,8 @@
 // Admin-Endpunkte für Filter-Regeln Verwaltung und Monitoring
 
 import express from "express";
+import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
+import { writeFileAtomic } from "../utils/atomicFile.mjs";
 import fsPromises from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -630,6 +632,7 @@ router.put("/scenario", async (req, res) => {
       bbox
     } = req.body;
 
+    await withScenarioLifecycleLock(path.dirname(SCENARIO_CONFIG_FILE),async()=>{
     // Lade bestehende Config oder erstelle neue
     let config = {};
     try {
@@ -670,16 +673,13 @@ router.put("/scenario", async (req, res) => {
     await ensureDir(SCENARIO_CONFIG_FILE);
 
     // Speichern
-    await fsPromises.writeFile(
-      SCENARIO_CONFIG_FILE,
-      JSON.stringify(config, null, 2),
-      "utf8"
-    );
+    await writeFileAtomic(SCENARIO_CONFIG_FILE,JSON.stringify(config,null,2));
 
     res.json({
       success: true,
       message: "Szenario-Konfiguration aktualisiert",
       config
+    });
     });
   } catch (err) {
     console.error("Fehler beim Speichern der Szenario-Konfiguration:", err);

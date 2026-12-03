@@ -4,6 +4,7 @@ import {randomUUID} from "node:crypto";
 import {etbCsv,validateEtbInput,createEtbService} from "../utils/einsatztagebuch.mjs";
 import {validateJournalCsv} from "../../e2e/support/journal-integrity.mjs";
 import fs from "node:fs/promises";
+import {withScenarioLifecycleLock} from "../utils/scenarioLifecycle.mjs";
 import os from "node:os";
 import path from "node:path";
 
@@ -33,4 +34,68 @@ test("ETB DB-Fehler führt zu Rollback, niemals Erfolg ohne dauerhafte Speicheru
 
 test("ETB-Exporter lehnt versehentlich übergebene Geschäftsbuch-Datensätze ab",()=>{
   assert.throws(()=>etbCsv([{nr:1,id:"gz",betreff:"Meldung",information:"Meldung",history:[{action:"create",ts:1000}]}]),/Ungültige Einsatztagebuch/);
+});
+
+test("Codex P1: wartender ETB-POST wird beim Einsatzwechsel nicht in fremdem Ereignis gespeichert",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-lifecycle-lock-"));
+  let entered,release;const started=new Promise(r=>entered=r),gate=new Promise(r=>release=r);
+  try{
+    const config=path.join(dir,"scenario_config.json");
+    await fs.writeFile(config,JSON.stringify({scenarioId:"alt"}));
+    const transition=withScenarioLifecycleLock(dir,async()=>{entered();await gate;await fs.writeFile(config,JSON.stringify({scenarioId:"neu"}));});
+    await started;
+    const service=createEtbService({dataDir:dir,withClient:async()=>{assert.fail("Kein DB-Zugriff mit veraltetem Ereignis");}});
+    const post=service.add({requestId:randomUUID(),scenarioId:"alt",information:"Alte Entscheidung"},{id:1,role:"S3"});
+    const assertion=assert.rejects(post,{status:409});
+    release();await transition;await assertion;
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test("Automatische Stabsbeginn/-ende-Einträge sind pro Ereignis eindeutig und haben eigene ETB-Nummern",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-lifecycle-"));
+  const rows=[];
+  const db={query:async(sql,args)=>{
+    if(sql.includes("lifecycle_key=$2"))return {rows:rows.filter(r=>r.scenario_id===args[0]&&r.lifecycle_key===args[1])};
+    if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:rows.filter(r=>r.scenario_id===args[0]).length+1}]};
+    if(sql.includes("INSERT INTO public.einfo_etb")){
+      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,,lifecycle_key]=args;
+      const row={id,scenario_id,nr,direction:"intern",information,registered_at:new Date(),stab,event,actor_id,actor_name,actor_roles,request_id,lifecycle_key};rows.push(row);return {rows:[row]};
+    }
+    return {rows:[]};
+  }};
+  try{
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    const actor={id:"chief",displayName:"Stabsleiter",roles:["LtStb"]},context={scenarioId:"einsatz-a",stab:"Bezirk",einsatztitel:"Sturm"};
+    const a=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));
+    assert.equal(a.entry.nr,1);assert.equal(a.entry.information,"Stabsarbeit aufgenommen");
+    const replay=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));assert.equal(replay.entry.id,a.entry.id);assert.equal(replay.replay,true);
+    const b=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("end",actor,context));assert.equal(b.entry.nr,2);assert.equal(b.entry.information,"Stabsarbeit beendet");
+    const c=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,{...context,scenarioId:"einsatz-b"}));assert.equal(c.entry.nr,1);
+    assert.equal(rows.length,3);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Gezielte Übernahme bindet die stabile Einsatzstellen-ID und GZ-ID, ohne Meldungstext zu kopieren",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-source-reference-"));
+  try{
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"current"}));
+    await fs.writeFile(path.join(dir,"board.json"),JSON.stringify({columns:{neu:{items:[{id:"card-1",humanId:"E-01",content:"Quelltext Einsatzstelle"}]}}}));
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([{id:"gz-uuid",nr:42,betreff:"Quell-Betreff",information:"Quelltext Meldung",businessContext:{scenarioId:"current"}}]));
+    let saved;
+    const service=createEtbService({dataDir:dir,withBoardLock:fn=>fn(),withClient:fn=>fn({query:async(sql,args)=>{
+      if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:1}]};
+      if(sql.includes("INSERT INTO public.einfo_etb")){
+        saved=args;
+        return {rows:[{id:args[0],nr:args[2],information:args[6],gz_id:args[9],incident_id:args[18],incident_label:args[19]}]};
+      }
+      return {rows:[]};
+    }})});
+    const input={requestId:randomUUID(),scenarioId:"current",information:"Fachliche Entscheidung",direction:"intern",gz:42,gzId:"gz-uuid",incidentId:"card-1"};
+    const actor={id:"user",role:"S3"};
+    const result=await service.add(input,actor);
+    assert.deepEqual(result.entry,{id:saved[0],nr:1,information:"Fachliche Entscheidung",gz_id:"gz-uuid",incident_id:"card-1",incident_label:"E-01"});
+    assert.ok(!JSON.stringify(saved).includes("Quelltext"));
+    await assert.rejects(service.add({...input,requestId:randomUUID(),incidentId:"falsch"},actor),{status:404});
+    await assert.rejects(service.add({...input,requestId:randomUUID(),gzId:"falsch"},actor),{status:404});
+    assert.equal(JSON.parse(await fs.readFile(path.join(dir,"protocol.json"),"utf8")).length,1);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

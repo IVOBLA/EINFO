@@ -1,3 +1,4 @@
+import EtbTransferButton from "../components/EtbTransferButton.jsx";
 // client/src/pages/ProtokollPage.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initRolePolicy, canEditApp, hasRole } from "../auth/roleUtils";
@@ -969,7 +970,7 @@ export default function ProtokollPage({
     const later = (fn) => setTimeout(fn, 0);
 
     const onKey = (e) => {
-      if (e.repeat) return;
+      if (e.repeat || document.querySelector('dialog[open][aria-labelledby="etb-dialog-title"]')) return;
       const key = (e.key || "").toLowerCase();
       const isCtrl = e.ctrlKey || e.metaKey;
 
@@ -1773,6 +1774,7 @@ const startPdfPrint = (fileUrl) => {
                 ? "Drucken…"
                 : isMeldestelle ? "Drucken" : "Drucken (1 Kopie)"}
             </button>
+            {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr}} />}
             {isAdmin && (
               <button
                 type="button"
