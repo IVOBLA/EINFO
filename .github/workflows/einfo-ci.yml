@@ -111,6 +111,8 @@ jobs:
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
           test -x "$chrome"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Vollständige Journalintegrität und Protokolle-UI prüfen
+        run: npm run test:journals --prefix e2e
       - name: Bestehende Performance-Budgets unverändert prüfen
         run: npm run test:perf --prefix e2e
       - name: Realistischen Normalbetrieb fünf Minuten ausführen

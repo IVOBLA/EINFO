@@ -123,3 +123,25 @@ npm run test:realistic --prefix e2e
 ## Eigenständige funktionale CI-Tests
 
 `npm run test:functional --prefix e2e` führt die reguläre lokale funktionale Suite ohne @perf und @realistic aus. Der separate Übungs-Replay (03b/03c) behält seine eigene Konfiguration und ist nicht Bestandteil dieses Jobs. Der Workflow `einfo-playwright.yml` läuft bei PRs, manuell und täglich um 01:00 UTC (02:00 MEZ / 03:00 MESZ), mit frischem Testserver und eigener PostGIS-Service-Datenbank. HTML-, JSON- und Fehlerberichte, Screenshots und Traces werden auch bei Testfehlern als Artefakte bereitgestellt. Nachtlasttests und SMTP bleiben unverändert.
+
+
+### Journal-Verträge – verpflichtend bei neuen Journalen
+
+`npm run test:journals --prefix e2e` ist in der PR-CI mit dem isolierten Testserver, Test-PostGIS
+und `E2E_PERF_FIXTURE=1`, `E2E_REALISTIC_MODE=normal` aktiviert. Der Test prüft alle derzeit
+geführten CSV-Journalfamilien, auch die im Protokolle-Schirm ausgeblendeten. Die Testfälle
+führen echte API-Aktionen aus; sie vergleichen das persistierte Original, die tatsächlich
+ausgelieferten CSV-Dateien und unabhängige Sollwerte (nicht dieselbe Exportfunktion).
+Geprüft werden die exakte Spaltenreihenfolge, alle Felder, Anzahl, Duplikate,
+unveränderte Altzeilen, Zuordnung/Benutzer/Zeitstempelformat und vollständige CSV-Datensätze.
+Für das Geschäftsbuch erfolgt der Vergleich nach GZ mit dem aktuellen persistenten
+Meldungsbestand, für `protocol.csv` mit sämtlichen einzelnen Änderungen.
+
+**Neue Journale dürfen nicht ohne Test eingeführt werden:** Prüfvertrag in
+`support/journal-integrity.mjs`, tatsächliches Aktion-/Inhaltsszenario in
+`tests/10-journal-integrity.spec.mjs`, Zuordnung der neuen Schreiber in
+`server/test/journalCoverage.test.mjs`. Unbekannte Download-Journale, neue
+CSV-Journaldateien im isolierten Testdatenordner und neue Aufrufer bekannter
+Schreibprimitive ohne Zuordnung lassen die CI fehlschlagen. Für neue Speicherformate
+(z. B. PostgreSQL ETB/Audit) ist ein entsprechender unabhängiger Test des persistierten
+Bestands samt Fehler-/Wiederanlauf- und Parallelitätsszenario hinzuzufügen.

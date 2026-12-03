@@ -19,11 +19,19 @@ export function mayDownloadJournals(user, raw) {
     return level === "view" || level === "edit" || (level == null && id === "ADMIN");
   });
 }
+export async function hasJournalEditPermission(user, dataDir) {
+  const raw = await readVersionedJson(path.join(dataDir, "user", "User_roles.json"));
+  const roles = Array.isArray(raw) ? raw : raw?.roles;
+  if (!Array.isArray(roles)) throw new Error("Ungültige Rollenrichtlinie");
+  const ids = new Set([user?.role, ...(Array.isArray(user?.roles) ? user.roles : [])].map(roleId).filter(Boolean));
+  return roles.some(role => ids.has(roleId(role)) && roleApps(role).protokolle === "edit");
+}
 export async function hasJournalPermission(user, dataDir) {
   const roles = await readVersionedJson(path.join(dataDir, "user", "User_roles.json"));
   return mayDownloadJournals(user, roles);
 }
 const fixed = [
+  { id: "etb", title: "Einsatztagebuch (ETB)", filename: "Einsatztagebuch.csv", source: null, description: "Chronologie des Einsatzes nach E-31 (S3)." },
   { id: "geschaeftsbuch", title: "Geschäftsbuch – Übersicht", filename: "Geschaeftsbuch.csv", source: "protocol.json", description: "Eine Zeile je Geschäftszahl; aktueller Bearbeitungsstand." },
   { id: "meldungsverlauf", title: "Geschäftsbuch – Meldungshistorie", filename: "protocol.csv", source: "protocol.csv", description: "Fortlaufendes Meldungsjournal: eine Zeile je Anlage oder Änderung." },
   { id: "lage", title: "Lagejournal", filename: "Lage_log.csv", source: "Lage_log.csv", description: "Änderungen an Lage und Einsatzstellen." },
@@ -37,7 +45,7 @@ export async function listJournals(dataDir) {
     id: n, title: "Aufgabenjournal – " + n.slice(9, -4), filename: n, source: n,
     description: "Änderungen im Aufgabenboard dieser Rolle."
   }));
-  return [...fixed, ...tasks].map(j => ({ ...j, available: names.has(j.source) }));
+  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || names.has(j.source) }));
 }
 async function readRegularFile(file) {
   // Nur reguläre Dateien aus der Allowlist; insbesondere keine Symlinks.
@@ -47,9 +55,13 @@ async function readRegularFile(file) {
     return await handle.readFile();
   } finally { await handle.close(); }
 }
-export async function downloadJournal(dataDir, id, withBoardLock) {
+export async function downloadJournal(dataDir, id, withBoardLock, etb = null) {
   const j = (await listJournals(dataDir)).find(item => item.id === id && item.available);
   if (!j) return null;
+  if (j.id === "etb") {
+    if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
+    return { filename: j.filename, body: Buffer.from(await etb.download(),"utf8") };
+  }
   const file = path.join(dataDir, j.source);
   let body;
   if (j.id === "geschaeftsbuch") body = Buffer.from(await readBusinessCsv(dataDir), "utf8");

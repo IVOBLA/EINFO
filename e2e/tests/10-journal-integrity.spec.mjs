@@ -1,0 +1,230 @@
+// Run only against a fresh private fixture. Test API actions independently of log writers.
+import { test, expect, request } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
+import { BASE_URL, createProtocolApi, listProtocols, uniq } from "../support/helpers.mjs";
+import { user } from "../support/credentials.mjs";
+import { loadJournalDirectory, journalContract, readJournal, validateJournalCsv, verifyJournalDelta, verifyBusinessCsv,
+  compareRows, checkUnchangedPrefix, protocolRows, assertJournalCoverage, taskRow } from "../support/journal-integrity.mjs";
+
+test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Zeilen und identische Downloads @journals", async () => {
+  test.skip(process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST ||
+    process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1" || process.env.E2E_NO_SERVER === "1",
+    "Ausschließlich frischer isolierter Testserver mit Journal-Manifest");
+  test.setTimeout(120000);
+  const dir = loadJournalDirectory();
+  const contexts = [];
+  const login = async key => {
+    const api = await request.newContext({ baseURL: BASE_URL });
+    contexts.push(api);
+    const u = user(key);
+    await ok(await api.post("/api/user/login", { data: {username:u.username,password:u.password} }), "Login " + key);
+    return api;
+  };
+  const ok = async (r, label) => {
+    expect(r.ok(), label + ": " + r.status() + " " + (r.ok() ? "" : await r.text())).toBeTruthy();
+    return r;
+  };
+  const read = (name, optional = false) => readJournal(dir,name,journalContract(name),optional);
+  const covered = new Set();
+  const delta = (name, before, expected) => {
+    const rows = read(name); // missing file is NOT optional after a successful action
+    expect(verifyJournalDelta(name,before,rows,expected),name).toEqual([]);
+    covered.add(/^Aufg_log_/.test(name) ? "Aufg_log_<ROLLE>.csv" : name);
+  };
+  try {
+    const admin = await login("ADMIN"), ms = await login("MS"), s2 = await login("S2");
+    const suffix = uniq("Journal-Integration");
+    const scenarioId=randomUUID();
+    const scenario=path.join(dir,"scenario_config.json");
+    fs.writeFileSync(scenario+".testtmp",JSON.stringify({scenarioId,dienststelle:"Teststab",einsatztitel:suffix}));
+    fs.renameSync(scenario+".testtmp",scenario);
+    // protocol.csv: independent expected actions, in/out/intern, update and previous history.
+    const prior = read("protocol.csv");
+    const entries = [];
+    for (const [direction,from,to] of [["ein","FF Poitschach",""],["aus","Stab","Gemeinde"],["intern","",""]]) {
+      const input = suffix + "-" + direction;
+      const created = await createProtocolApi(ms,{richtung:direction,anvon:from,information:input,
+        ergehtAn:direction==="intern"?[]:["S2"],ergehtAnText:to,
+        extra:{betreff:input,anmerkungen:"S3 / S1 (S5)",...(direction==="intern"?{uebermittlungsart:{ein:false,aus:false,intern:true,kanalNr:""}}:{})}});
+      expect(created.ok,JSON.stringify(created)).toBe(true);
+      entries.push({id:created.id,nr:created.nr,direction,input,from,to});
+    }
+    const changed = suffix + '; Korrektur "Österreich"';
+    await ok(await ms.put("/api/protocol/"+entries[0].nr,{data:{betreff:changed,information:changed,anmerkungen:"Neue Auszeichnung"}}),"Meldung ändern");
+    const current = await listProtocols(ms);
+    const stored = JSON.parse(fs.readFileSync(path.join(dir,"protocol.json"),"utf8"));
+    expect(compareRows("persistierte Historie vs. API",protocolRows(stored),protocolRows(current))).toEqual([]);
+    const actual = read("protocol.csv");
+    expect(checkUnchangedPrefix("protocol.csv",prior,actual)).toEqual([]);
+    expect(compareRows("protocol.csv",protocolRows(stored),actual)).toEqual([]);
+    const newRows = actual.slice(prior.length);
+    expect(newRows.map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([
+      ...entries.map(x=>["create",String(x.nr),user("MS").displayName,x.input,x.id,x.input,"S3 / S1 (S5)"]),
+      ["update",String(entries[0].nr),user("MS").displayName,changed,entries[0].id,changed,"Neue Auszeichnung"]]);
+    covered.add("protocol.csv");
+    const business = await ok(await admin.get("/api/protokolle/geschaeftsbuch/download"),"Geschäftsbuch");
+    const businessText = await business.text();
+    expect(verifyBusinessCsv(businessText,stored)).toEqual([]);
+    const gzRows = validateJournalCsv(businessText,"Geschaeftsbuch.csv");
+    for (const entry of entries) {
+      const row = gzRows.find(r=>r[0]===String(entry.nr));
+      expect(row.slice(3,7)).toEqual(entry.direction==="ein"?["x","",entry.from,changed]:
+        entry.direction==="aus"?["","x",entry.to,entry.input]:["","","",entry.input]);
+    }
+    covered.add("Geschaeftsbuch.csv");
+
+    // Lagejournal: create + status, all non-time cells including human and technical ID.
+    const boardName = "Lage_log.csv", boardBefore = read(boardName,true);
+    const cardTitle = suffix + " Einsatz";
+    const {card} = await (await ok(await s2.post("/api/cards",{data:{title:cardTitle,columnId:"neu",ort:"Feldkirchen",typ:"Sonstiges"}}),"Einsatz anlegen")).json();
+    expect(card.content).toBe(cardTitle);
+    await ok(await s2.post("/api/cards/"+card.id+"/move",{data:{from:"neu",to:"in-bearbeitung",toIndex:0}}),"Einsatzstatus ändern");
+    delta(boardName,boardBefore,[
+      [user("S2").displayName,card.humanId,cardTitle,"Einsatz erstellt","Neu","","","Feldkirchen",card.id],
+      [user("S2").displayName,card.humanId,cardTitle,"Status gewechselt","Neu","In Bearbeitung","","",card.id],
+    ]);
+    const board = JSON.parse(fs.readFileSync(path.join(dir,"board.json"),"utf8"));
+    expect(board.columns["in-bearbeitung"].items.find(c=>c.id===card.id).content).toBe(cardTitle);
+
+    // Aufgabenjournal per role: create, edit, status and idempotent retry (no extra line).
+    const taskName = "Aufg_log_S2.csv", taskBefore=read(taskName,true), taskUrl="/api/aufgaben";
+    const data={title:suffix+" Aufgabe",desc:'Notiz; "Test"',type:"Auftrag",responsible:"S2",status:"Neu",clientId:suffix};
+    const {item}=await (await ok(await s2.post(taskUrl+"?role=S2",{data}),"Aufgabe anlegen")).json();
+    expect(item.title).toBe(data.title);
+    const retry=await (await ok(await s2.post(taskUrl+"?role=S2",{data}),"Aufgabe wiederholen")).json();
+    expect(retry.item.id).toBe(item.id);
+    expect(retry.dedup).toBe(true);
+    const updated={...item,title:data.title+" geändert",desc:"Neue Notiz"};
+    await ok(await s2.post(taskUrl+"/"+item.id+"/edit?role=S2",{data:{title:updated.title,desc:updated.desc}}),"Aufgabe bearbeiten");
+    await ok(await s2.post(taskUrl+"/"+item.id+"/status?role=S2",{data:{status:"In Bearbeitung"}}),"Aufgabenstatus");
+    delta(taskName,taskBefore,[
+      taskRow("S2",user("S2").displayName,"Angelegt",item,"","Neu"),
+      taskRow("S2",user("S2").displayName,"Bearbeitet",updated,"","Neu"),
+      taskRow("S2",user("S2").displayName,"Status geändert",updated,"Neu","In Bearbeitung"),
+    ]);
+    const taskBoard=JSON.parse(fs.readFileSync(path.join(dir,"Aufg_board_S2.json"),"utf8"));
+    expect(taskBoard.items.find(x=>x.id===item.id)).toMatchObject({title:updated.title,desc:updated.desc,status:"In Bearbeitung"});
+
+    // Einsatz-Upload audit: signed invite + real multipart upload, no fake file rows.
+    const uploadName="Einsatz_upload_log.csv", uploadBefore=read(uploadName,true);
+    const invite=await (await ok(await s2.post("/api/incidents/"+card.id+"/upload-invite",{data:{ttlMinutes:30}}),"Upload-Einladung")).json();
+    const token=new URL(invite.uploadUrl).searchParams.get("t");
+    const content=Buffer.from("Journal-Upload-Test\n","utf8");
+    const uploaded=await (await ok(await s2.post("/api/incident-upload?t="+encodeURIComponent(token),{
+      multipart:{files:{name:"journal.txt",mimeType:"text/plain",buffer:content}}
+    }),"Datei hochladen")).json();
+    expect(uploaded.files).toHaveLength(1);
+    const uploadedFile=uploaded.files[0];
+    expect(fs.readFileSync(path.join(dir,"Einsatz",invite.incidentId,uploadedFile.name))).toEqual(content);
+    delta(uploadName,uploadBefore,[
+      [user("S2").displayName,"incident_upload_invite_created",invite.incidentId,
+        "incidentId="+invite.incidentId+"; ttlMinutes=30; expiresAt="+new Date(invite.expiresAt).toISOString()],
+      [user("S2").displayName,"incident_upload_file_uploaded",invite.incidentId,
+        "incidentId="+invite.incidentId+"; filename="+uploadedFile.name+"; size="+content.length],
+    ]);
+
+    // Kontaktjournal requires the dedicated PostGIS test DB (provided by CI).
+    expect(process.env.E2E_CI_CONTACTS_DB,"Kontaktjournal darf nicht übersprungen werden; CI-Test-DB erforderlich").toBe("1");
+    const contactsName="contacts_audit.csv", contactsBefore=read(contactsName,true);
+    const contact=await (await ok(await admin.post("/api/contacts",{data:{display_name:suffix+" Kontakt"}}),"Kontakt anlegen")).json();
+    await ok(await admin.post("/api/contacts/"+contact.id,{data:{display_name:suffix+" Kontakt geändert"}}),"Kontakt ändern");
+    const detail=await (await ok(await admin.get("/api/contacts/"+contact.id),"Kontakt lesen")).json();
+    expect(detail.item.display_name).toBe(suffix+" Kontakt geändert");
+    await ok(await admin.post("/api/contacts/"+contact.id+"/active",{data:{is_active:false}}),"Kontakt deaktivieren");
+    await ok(await admin.delete("/api/contacts/"+contact.id),"Kontakt löschen");
+    expect((await admin.get("/api/contacts/"+contact.id)).status()).toBe(404);
+    const actor=user("ADMIN").displayName, roles=user("ADMIN").role.toUpperCase(), id=String(contact.id);
+    delta(contactsName,contactsBefore,[
+      [actor,roles,"create",id,"ok",""],[actor,roles,"update",id,"ok",""],
+      [actor,roles,"read_detail",id,"ok","visibility=full"],[actor,roles,"set_active",id,"ok","is_active=false"],
+      [actor,roles,"delete",id,"ok",""],[actor,roles,"read_detail",id,"forbidden_or_not_found",""],
+    ]);
+
+    // ETB: genuine PostgreSQL transaction, own numbering, relationship to GZ,
+    // correction (append-only), parallel requests and idempotent retries.
+    const etbUrl="/api/protokolle/etb/entries";
+    const rolePolicy=(await (await ok(await admin.get("/api/user/roles"),"Rollen lesen")).json()).roles;
+    const configured=rolePolicy.map(r=>String(r.id).toUpperCase()==="S3"?{...r,apps:{...r.apps,protokolle:"edit"}}:String(r.id).toUpperCase()==="ADMIN"?{...r,apps:{...r.apps,protokolle:"view"}}:r);
+    const s3=await login("S3");
+    try {
+      await ok(await admin.put("/api/user/roles",{data:{roles:configured}}),"ETB-Rechte setzen");
+      const entryData={direction:"intern",information:"Lagebesprechung über Brückensperre",notes:"Entscheidung EL",requestId:randomUUID()};
+      const posted=await ok(await s3.post(etbUrl,{data:entryData}),"ETB manuell anlegen");
+      expect(posted.status()).toBe(201);
+      const first=(await posted.json()).entry;
+      expect(first.nr).toBe(1);
+      const replay=await ok(await s3.post(etbUrl,{data:entryData}),"ETB Wiederholung");
+      expect((await replay.json()).entry.id).toBe(first.id);
+      expect((await s3.post(etbUrl,{data:{...entryData,information:"anderer Inhalt"}})).status()).toBe(409);
+      const related={direction:"ein",address:"FF Poitschach",information:"Sperre beurteilt",notes:"Bezug",gz:entries[0].nr,eventTime:"2026-07-01T22:10:01Z",requestId:randomUUID()};
+      const correction={direction:"intern",information:"Korrektur der Lagebeurteilung",notes:"Nachtrag",correctionOf:1,requestId:randomUUID()};
+      const pair=await Promise.all([related,correction].map(async data=>(await (await ok(await s3.post(etbUrl,{data}),"ETB parallel")).json()).entry));
+      expect(pair.map(x=>x.nr).sort((a,b)=>a-b)).toEqual([2,3]);
+      expect((await s3.post(etbUrl,{data:{...related,requestId:randomUUID(),gz:999999999}})).status()).toBe(404);
+      expect((await admin.post(etbUrl,{data:{...entryData,requestId:randomUUID()}})).status()).toBe(403);
+      const apiEtb=(await (await ok(await s3.get(etbUrl),"ETB lesen")).json()).entries;
+      expect(apiEtb.map(x=>x.nr)).toEqual([1,2,3]);
+      // Read the real database independently (fixed isolated CI configuration only).
+      expect(process.env.GITHUB_ACTIONS).toBe("true");
+      const db=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
+      await db.connect();
+      try {
+        const persisted=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
+        expect(persisted).toHaveLength(3);
+        expect(persisted.map(x=>x.id)).toEqual(apiEtb.map(x=>x.id));
+        expect(persisted[0]).toMatchObject({nr:1,information:entryData.information,notes:entryData.notes,actor_name:user("S3").displayName,stab:"Teststab",event:suffix});
+        expect(persisted.find(x=>x.gz!==null)).toMatchObject({gz:entries[0].nr,gz_id:entries[0].id,information:related.information});
+        expect(persisted.find(x=>x.correction_of!==null)).toMatchObject({correction_of:1,information:correction.information});
+        const etbRaw=await ok(await admin.get("/api/protokolle/etb/download"),"ETB exportieren");
+        const etbRows=validateJournalCsv(await etbRaw.text(),"Einsatztagebuch.csv");
+        const formatDate=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric"});
+        const formatTime=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+        const expected=persisted.map(row=>[String(row.nr),formatDate.format(row.registered_at),formatTime.format(row.registered_at),
+          row.direction==="ein"?"x":"",row.direction==="aus"?"x":"",row.address,row.information,
+          row.gz!==null?"siehe Ablage GZ "+entries[0].nr+"; Ereigniszeit: 02.07.2026 00:10:01; Bezug":
+            row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":"Entscheidung EL","Teststab",suffix]);
+        expect(etbRows).toEqual(expected);
+        covered.add("Einsatztagebuch.csv");
+      } finally { await db.end(); }
+      // ETB does not create additional GZ or change protocol.csv.
+      expect(read("protocol.csv")).toEqual(actual);
+      expect(verifyBusinessCsv(await (await ok(await admin.get("/api/protokolle/geschaeftsbuch/download"),"GZ nach ETB")).text(),stored)).toEqual([]);
+    } finally { await admin.put("/api/user/roles",{data:{roles:rolePolicy}}); }
+
+    // Every advertised journal must have an executed content scenario. Every available
+    // raw download must be byte-identical to its persisted file and have the exact schema.
+    const listing=await (await ok(await admin.get("/api/protokolle"),"Journalübersicht")).json();
+    expect(listing.journals.map(j=>j.filename)).toEqual(expect.arrayContaining([
+      "protocol.csv","Geschaeftsbuch.csv","Einsatztagebuch.csv",boardName,taskName,contactsName,uploadName]));
+    assertJournalCoverage(listing.journals.map(j=>j.filename),covered);
+    for (const entry of listing.journals.filter(j=>j.available && !["Geschaeftsbuch.csv","Einsatztagebuch.csv"].includes(j.filename))) {
+      const response=await ok(await admin.get("/api/protokolle/"+encodeURIComponent(entry.id)+"/download"),entry.filename);
+      expect(response.headers()["content-disposition"]).toContain(entry.filename);
+      const bytes=Buffer.from(await response.body());
+      expect(bytes.equals(fs.readFileSync(path.join(dir,entry.filename))),entry.filename).toBe(true);
+      validateJournalCsv(bytes.toString("utf8"),entry.filename);
+    }
+    // XLSX is a real ZIP/OOXML export, not a CSV with a renamed extension.
+    for (const j of listing.journals.filter(j=>j.available && ["etb","geschaeftsbuch","meldungsverlauf","lage"].includes(j.id))) {
+      const xlsx=await ok(await admin.get("/api/protokolle/"+j.id+"/download?format=xlsx"),"Excel "+j.filename);
+      expect(xlsx.headers()["content-disposition"]).toContain(j.filename.replace(/\.csv$/,".xlsx"));
+      const bytes=Buffer.from(await xlsx.body());expect(bytes.subarray(0,4).toString("hex")).toBe("504b0304");
+      const temp=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-xlsx-"));
+      try {const file=path.join(temp,"test.xlsx");fs.writeFileSync(file,bytes);
+        const sheet=execFileSync("unzip",["-p",file,"xl/worksheets/sheet1.xml"],{encoding:"utf8"});
+        const csv=await (await ok(await admin.get("/api/protokolle/"+j.id+"/download"),"CSV-Vergleich")).text();
+        const expectedRows=validateJournalCsv(csv,j.filename);
+        expect((sheet.match(/<row r=/g)||[]).length).toBe(expectedRows.length+1);
+        expect(sheet).not.toContain("<f>");
+      }finally{fs.rmSync(temp,{recursive:true,force:true});}
+    }
+    // Detect any new persisted journal family even if it is not advertised yet.
+    const journalFiles=fs.readdirSync(dir).filter(name=>/\.csv$/i.test(name)&&/(?:log|audit|journal|buch|protocol)/i.test(name));
+    assertJournalCoverage(journalFiles,covered);
+  } finally { await Promise.allSettled(contexts.map(api=>api.dispose())); }
+});

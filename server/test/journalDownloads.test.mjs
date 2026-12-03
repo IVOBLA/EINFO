@@ -26,10 +26,10 @@ test("Geschäftsbuch: jede Geschäftszahl genau einmal mit aktuellem vollständi
   const second = { nr: 2, id: "uuid-2", information: "Altbestand", uebermittlungsart: { intern: true } };
   const csv = businessCsv([second, first]);
   const [header, ...rows] = parseCsvRecords(csv);
-  assert.deepEqual(header, BUSINESS_COLUMNS);
+  assert.deepEqual(header, ["GZ", "DATUM", "UHRZEIT", "EIN", "AUS", "EINGEGANGEN VON / WEITERGELEITET AN", "BETREFF", "ANMERKUNGEN", "DIENSTSTELLE", "EREIGNIS"]);
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], ["Stab", "Hochwasser", "1", "01.01.1970", "01:00:01", "x", "", "Von: S2", 'Brücke; "Nord"', "Weiterleitung: S2, S3; =1+1"]);
-  assert.deepEqual(rows[1], ["", "", "2", "", "", "", "", "", "Altbestand", ""]);
+  assert.deepEqual(rows[0], ["1", "01.01.1970", "01:00:01", "x", "", "Von: S2", 'Brücke; "Nord"', "Weiterleitung: S2, S3; =1+1", "Stab", "Hochwasser"]);
+  assert.deepEqual(rows[1], ["2", "", "", "", "", "", "Altbestand", "", "", ""]);
   assert.equal(rows[1].length, header.length);
   assert.equal(businessCsv([{ ...first, anmerkungen: "=2+2", ergehtAn: [] }]).includes("'=2+2"), true);
   assert.deepEqual(parseCsvRecords(businessCsv([])), [BUSINESS_COLUMNS]);
@@ -73,7 +73,7 @@ test("Downloads: gespeicherter Bestand, unveränderte Originalhistorie, erlaubte
     await fs.writeFile(path.join(dir, "scenario_config.json"), '{"scenarioId":"new","einsatztitel":"Neu"}');
     assert.deepEqual(await captureBusinessContext(dir), { scenarioId: "new", einsatztitel: "Neu", stab: null });
     if (process.platform !== "win32") await fs.symlink(path.join(dir, "password.csv"), path.join(dir, "Aufg_log_SECRET.csv"));
-    assert.deepEqual((await listJournals(dir)).filter(j => j.available).map(j => j.id), ["geschaeftsbuch", "meldungsverlauf", "Aufg_log_S2.csv"]);
+    assert.deepEqual((await listJournals(dir)).filter(j => j.available).map(j => j.id), ["etb", "geschaeftsbuch", "meldungsverlauf", "Aufg_log_S2.csv"]);
     const output = await downloadJournal(dir, "geschaeftsbuch", direct);
     assert.equal(output.filename, "Geschaeftsbuch.csv");
     assert.deepEqual(parseCsvRecords(output.body.toString("utf8")), parseCsvRecords(businessCsv([first])));

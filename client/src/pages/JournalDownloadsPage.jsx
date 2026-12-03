@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import EinsatztagebuchPanel from "./EinsatztagebuchPanel.jsx";
 
 export default function JournalDownloadsPage() {
   const [journals, setJournals] = useState([]);
@@ -6,6 +7,7 @@ export default function JournalDownloadsPage() {
   const [error, setError] = useState("");
   const [denied, setDenied] = useState(false);
   const [downloading, setDownloading] = useState(null);
+  const [etbOpen, setEtbOpen] = useState(false);
   const refresh = useCallback(async signal => {
     setLoading(true);
     setError("");
@@ -15,7 +17,8 @@ export default function JournalDownloadsPage() {
       if (r.status === 401 || r.status === 403) { setDenied(true); setJournals([]); return; }
       if (!r.ok) throw new Error("Protokolle konnten nicht geladen werden.");
       const data = await r.json();
-      setJournals(data.journals);
+      // Technische/rollenbezogene Journale bleiben erhalten, gehören aber nicht auf diesen Schirm.
+      setJournals(data.journals.filter(j => j.id !== "kontakte" && j.id !== "einsatzimport" && !/^Aufg_log_/.test(j.filename)));
     } catch (e) {
       if (e.name !== "AbortError") { setJournals([]); setError(e.message); }
     } finally { if (!signal?.aborted) setLoading(false); }
@@ -26,17 +29,17 @@ export default function JournalDownloadsPage() {
     return () => controller.abort();
   }, [refresh]);
 
-  const download = async j => {
+  const download = async (j,format="csv") => {
     setDownloading(j.id);
     setError("");
     try {
-      const r = await fetch("/api/protokolle/" + encodeURIComponent(j.id) + "/download", { credentials: "include", cache: "no-store" });
+      const r = await fetch("/api/protokolle/" + encodeURIComponent(j.id) + "/download" + (format==="xlsx"?"?format=xlsx":""), { credentials: "include", cache: "no-store" });
       if (r.status === 401 || r.status === 403) { setDenied(true); setJournals([]); return; }
       if (!r.ok) throw new Error("Download fehlgeschlagen. Bitte aktualisieren und erneut versuchen.");
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = j.filename;
+      a.download = format==="xlsx"?j.filename.replace(/\.csv$/i,".xlsx"):j.filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -48,7 +51,7 @@ export default function JournalDownloadsPage() {
   return (
     <main className="h-full overflow-y-auto p-3 md:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div><h1 className="text-2xl font-bold">Protokolle</h1><p className="text-gray-600">Geschäftsbuch und vorhandene Journale einzeln als CSV herunterladen.</p></div>
+        <div><h1 className="text-2xl font-bold">Protokolle</h1><p className="text-gray-600">Geschäftsbuch, Einsatztagebuch und Journale als CSV oder Excel-Datei herunterladen. Excel-Dateien anschließend im Browser-Download öffnen.</p></div>
         <button type="button" className="border rounded bg-white px-3 py-2" disabled={loading || !!downloading} onClick={() => refresh()}>Aktualisieren</button>
       </header>
       {loading && <p role="status">Protokolle werden geladen …</p>}
@@ -57,10 +60,13 @@ export default function JournalDownloadsPage() {
       {!loading && !denied && <div className="grid gap-3">
         {journals.map(j => <article key={j.id} className="bg-white border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p></div>
+          {j.id === "etb" && <button type="button" className="border rounded px-4 py-2" onClick={()=>setEtbOpen(v=>!v)}>{etbOpen?"ETB schließen":"ETB öffnen"}</button>}
           <button type="button" disabled={!j.available || !!downloading} onClick={() => download(j)}
             className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-40"
             aria-label={j.title + " herunterladen"}>{downloading === j.id ? "Download …" : "CSV herunterladen"}</button>
+          <button type="button" disabled={!j.available || !!downloading} onClick={()=>download(j,"xlsx")} className="rounded bg-green-700 text-white px-4 py-2 disabled:opacity-40" aria-label={j.title+" als Excel-Datei herunterladen"} title="Excel-Datei herunterladen und anschließend in Excel öffnen">Excel (.xlsx)</button>
         </article>)}
+        {etbOpen && <EinsatztagebuchPanel />}
       </div>}
     </main>
   );
