@@ -12,6 +12,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Reject unsafe CI configuration before any filesystem changes.
+if (process.env.E2E_CI_CONTACTS_DB === "1" &&
+    (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR ||
+     process.env.E2E_BASE_URL || process.env.E2E_REUSE === "1" ||
+     process.env.E2E_NO_SERVER === "1")) {
+  throw new Error("CI contacts database requires a fresh isolated GitHub Actions test server");
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "..", "..");
 const SERVER = path.join(REPO, "server");
@@ -76,7 +84,6 @@ if(process.env.E2E_PERF_FIXTURE==="1"){
   }
 }
 if (process.env.E2E_CI_CONTACTS_DB === "1") {
-  if (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR || process.env.E2E_BASE_URL || process.env.E2E_REUSE === "1" || process.env.E2E_NO_SERVER === "1") throw new Error("CI contacts database only on GitHub Actions");
   // Never inherit a production PostGIS connection from the copied configuration.
   fs.writeFileSync(path.join(data, "conf", "postgis.json"), JSON.stringify({
     host: "127.0.0.1", port: 5432, database: "einfo_ci",
