@@ -66,15 +66,15 @@ export default function JournalDownloadsPage() {
       {denied && <p role="alert" className="text-red-700">Keine Berechtigung für Protokolle. Bitte an den Administrator wenden.</p>}
       {error && <p role="alert" className="text-red-700 mb-3">{error}</p>}
       {!loading && !denied && <div className="grid gap-3">
-        {journals.map(j => <article key={j.id} className="bg-white border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p><p className="text-xs text-gray-700" data-testid={"journal-period-"+j.id}>{periodLabel(j.period)}</p></div>
-          {j.id === "etb" && <button type="button" className="border rounded px-4 py-2" onClick={()=>setEtbOpen(v=>!v)}>{etbOpen?"ETB schließen":"ETB öffnen"}</button>}
+        {journals.map(j => <article key={j.id} className="bg-white border rounded-lg p-4 grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_10rem_11rem_10rem] items-center gap-3">
+          <div className="col-span-2 min-w-0 md:col-span-1"><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p><p className="text-xs text-gray-700" data-testid={"journal-period-"+j.id}>{periodLabel(j.period)}</p></div>
+          {j.id === "etb" ? <button type="button" className="col-span-2 md:col-span-1 border rounded px-4 py-2 w-full" aria-haspopup="dialog" onClick={()=>setEtbOpen(true)}>ETB öffnen</button> : <div className="hidden md:block" aria-hidden="true" />}
           <button type="button" disabled={!j.available || !!downloading} onClick={() => download(j)}
-            className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-40"
+            className="w-full rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-40"
             aria-label={j.title + " herunterladen"}>{downloading === j.id ? "Download …" : "CSV herunterladen"}</button>
-          <button type="button" disabled={!j.available || !!downloading} onClick={()=>download(j,"xlsx")} className="rounded bg-green-700 text-white px-4 py-2 disabled:opacity-40" aria-label={j.title+" als Excel-Datei herunterladen"} title="Excel-Datei herunterladen und anschließend in Excel öffnen">Excel (.xlsx)</button>
+          <button type="button" disabled={!j.available || !!downloading} onClick={()=>download(j,"xlsx")} className="w-full rounded bg-green-700 text-white px-4 py-2 disabled:opacity-40" aria-label={j.title+" als Excel-Datei herunterladen"} title="Excel-Datei herunterladen und anschließend in Excel öffnen">Excel (.xlsx)</button>
         </article>)}
-        {etbOpen && <EinsatztagebuchPanel onSaved={()=>refresh(undefined,true)} />}
+        {etbOpen && <EinsatztagebuchPanel onClose={()=>setEtbOpen(false)} onSaved={()=>refresh(undefined,true)} />}
       </div>}
     </main>
   );

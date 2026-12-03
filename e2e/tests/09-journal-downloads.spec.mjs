@@ -54,6 +54,52 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     }
     await expect(ms.page.getByTestId("journal-period-geschaeftsbuch")).toContainText(/Zeitraum: \d{2}\.\d{2}\.\d{4}/);
     await expect(ms.page.getByTestId("journal-period-meldungsverlauf")).toContainText(/Zeitraum: \d{2}\.\d{2}\.\d{4}/);
+    // Layout: desktop buttons in the same two columns even when ETB has an extra action.
+    await ms.page.setViewportSize({width:1440,height:900});
+    const locations=await ms.page.locator("article").filter({hasText:/Einsatztagebuch \(ETB\)|Geschäftsbuch – Übersicht|Geschäftsbuch – Meldungshistorie|Lagejournal/})
+      .evaluateAll(cards=>cards.map(card=>[...card.querySelectorAll("button")].slice(-2).map(b=>b.getBoundingClientRect().x)));
+    expect(locations).toHaveLength(4);
+    for(const [csvX,excelX] of locations){
+      expect(Math.abs(csvX-locations[0][0])).toBeLessThan(1);
+      expect(Math.abs(excelX-locations[0][1])).toBeLessThan(1);
+    }
+    // UI-only fixture for layout, permission modes and save interaction. Real ETB persistence is covered by 10.
+    let canEdit=false;
+    const etbEntries=[{id:"existing",nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",address:"",information:"Bestehender ETB-Eintrag",notes:""}];
+    await ms.page.route("**/api/protokolle/etb/entries",async route=>{
+      if(route.request().method()==="POST"){
+        expect(canEdit).toBe(true);
+        const payload=route.request().postDataJSON();
+        etbEntries.push({id:"new",nr:2,registered_at:"2026-12-03T09:00:00Z",direction:payload.direction,address:payload.address,information:payload.information,notes:payload.notes});
+        await route.fulfill({status:201,json:{entry:etbEntries.at(-1)}});
+      } else {
+        await route.fulfill({json:{context:{scenarioId:"modal-fixture",stab:"Stab",einsatztitel:"Testlauf"},entries:etbEntries,canEdit}});
+      }
+    });
+    const openEtb=ms.page.getByRole("button",{name:"ETB öffnen"});
+    await openEtb.click();
+    const modal=ms.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"});
+    await expect(modal).toBeVisible();
+    await expect(modal.getByText("Bestehender ETB-Eintrag")).toBeVisible();
+    await expect(modal.getByRole("form")).toHaveCount(0);
+    await ms.page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+    canEdit=true;
+    await openEtb.click();
+    const list=modal.getByRole("region",{name:"Vorhandene Einträge"});
+    const form=modal.getByRole("form",{name:"Neuer ETB-Eintrag"});
+    await expect(list).toBeVisible();
+    await expect(form).toBeVisible();
+    const listBox=await list.boundingBox(),formBox=await form.boundingBox();
+    expect(listBox.y+listBox.height).toBeLessThanOrEqual(formBox.y+1);
+    await form.getByLabel("Information",{exact:true}).fill("Neue Entscheidung");
+    await form.getByRole("button",{name:"ETB-Eintrag speichern"}).click();
+    await expect(list.getByText("Neue Entscheidung")).toBeVisible();
+    await expect(form.getByLabel("Information",{exact:true})).toHaveValue("");
+    await expect(modal).toBeVisible();
+    await modal.getByRole("button",{name:"Schließen",exact:true}).click();
+    await expect(modal).toHaveCount(0);
+    await expect(openEtb).toBeFocused();
     const [excel] = await Promise.all([
       ms.page.waitForEvent("download"),
       ms.page.getByRole("button", { name: "Geschäftsbuch – Übersicht als Excel-Datei herunterladen" }).click(),
