@@ -40,8 +40,8 @@ const now = () => performance.now();
 
 test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => {
   test.setTimeout((seconds + 1800) * 1000);
-  const started = Date.now();
-  const end = started + seconds * 1000;
+  let started = 0;
+  let end = 0;
   const planned = Math.floor(seconds * rate / 60);
   const result = {
     mode: MODE, durationSeconds: seconds, requestedClients: clients,
@@ -159,6 +159,9 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       await viewer.page.goto("/#/protokoll", { timeout: 60000 });
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }
+    // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
+    started = Date.now();
+    end = started + seconds * 1000;
     tick();
     ticker = setInterval(tick, 60000);
     // Neben den sichtbaren Browsern simulieren API-Sitzungen laufendes Lesen.
