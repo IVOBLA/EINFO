@@ -1,3 +1,4 @@
+import { readPendingStabStart } from "./stabStartTransition.mjs";
 import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents, scenarioStartTime, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -151,6 +152,8 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   }
   async function addLocked(input,user) {
     const context=await captureBusinessContext(dataDir);
+    if((await readPendingStabStart(dataDir))?.config.scenarioId===context.scenarioId)
+      throw fail("Stabsstart noch nicht abgeschlossen",409);
     if(!context.scenarioId)throw fail("Zuerst einen Einsatz eröffnen",409);
     if(input.scenarioId&&input.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt. Fenster neu öffnen.",409);
     const actorId=String(user?.id??"");
@@ -239,7 +242,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   // Lifecycle router holds the same lock over the reset, scenario file and state change.
   // Preflight the database before any destructive reset.
   const preflight=()=>transaction(async()=>undefined);
-  async function recordLifecycleLocked(kind,user,context) {
+  async function recordLifecycleLocked(kind,user,context,startedAt=null) {
     if(!["start","end"].includes(kind)||!context?.scenarioId)throw fail("Ungültiger ETB-Lebenszyklus",409);
     const information=kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet";
     return transaction(async db=>{
@@ -247,9 +250,9 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       if(existing)return {entry:withSender(existing),replay:true};
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
-        (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender)
-        VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13) RETURNING *`,
-        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify({kind}),kind,etbActorSender(user)]);
+        (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
+        VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14) RETURNING *`,
+        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify({kind}),kind,etbActorSender(user),kind==="start"?startedAt:null]);
       return {entry:result.rows[0],replay:false};
     });
   }
@@ -287,11 +290,14 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   async function syncLocked() {
     const context=await captureBusinessContext(dataDir);
     if(!context.scenarioId)return {processed:0,scenarioId:null,status:"no-scenario"};
+    const pending=await readPendingStabStart(dataDir);
+    if(pending?.config.scenarioId===context.scenarioId)
+      return {processed:0,scenarioId:context.scenarioId,status:"start-pending"};
     const window=await transaction(async db=>{
-      const rows=(await db.query("SELECT lifecycle_key,registered_at FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
+      const rows=(await db.query("SELECT lifecycle_key,registered_at,event_time FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
       if(rows.some(r=>r.lifecycle_key==="end"))return {status:"ended",start:null};
       const row=rows.find(r=>r.lifecycle_key==="start");
-      if(row)return {status:"active",start:new Date(row.registered_at).getTime()};
+      if(row)return {status:"active",start:new Date(row.event_time||row.registered_at).getTime()};
       // Upgrade/old scenario: its immutable timestamp is a valid boundary
       // even when no ETB lifecycle entry exists. Do not invent a lifecycle entry.
       const start=scenarioStartTime(context.scenarioId);
@@ -339,6 +345,8 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     return withScenarioLifecycleLock(dataDir,async()=>{
       const context=await captureBusinessContext(dataDir);
       if(context.scenarioId!==expected)throw fail("Einsatz wurde gewechselt",409);
+      if((await readPendingStabStart(dataDir))?.config.scenarioId===expected)
+        throw fail("Stabsstart noch nicht abgeschlossen",409);
       return transaction(async db=>{
         const candidate=(await db.query("SELECT * FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
         if(!candidate)throw fail("Vorschlag nicht gefunden",404);

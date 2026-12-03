@@ -119,3 +119,31 @@ test("Vergangene Zustände werden beim Wiederaufbau nicht mit späteren Feldern 
     assert.equal(fs.readFileSync(csv,"utf8"),appended);
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
+
+test("Legacy-Chatbot-Anlage mit leerem oder partiellem after behält Meldungsdaten", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-csv-chatbot-"));
+  try {
+    const csv = path.join(dir, "protocol.csv");
+    const base = { id:"bot-1", nr:7, datum:"2026-12-03", zeit:"09:15", anvon:"S2",
+      infoTyp:"Auftrag", information:"Pumpen", uebermittlungsart:{ein:true,kanalNr:"CHATBOT"},
+      ergehtAn:["S3"], ergehtAnText:"S3", massnahmen:[{massnahme:"Prüfen",verantwortlich:"S3"}],
+      DuMeBest:true, betreff:"Späterer Betreff", printCount:2 };
+    const history = [
+      {action:"create",ts:1000,by:"LTSTB",after:{}},
+      {action:"update",ts:2000,by:"S2",after:{information:"Historischer Text"}}
+    ];
+    const item={...base,history};
+    assert.equal(await ensureCreateRowInCsv(item,csv),true);
+    await appendHistoryEntriesToCsv(item,[history[1]],csv);
+    const content=fs.readFileSync(csv,"utf8");
+    const [header,...rows]=parseCsvRecords(content);
+    const record=Object.fromEntries(header.map((key,i)=>[key,rows[0][i]]));
+    for(const [key,value] of Object.entries({
+      DATUM:"2026-12-03", ZEIT:"09:15", "AN/VON":"S2", EING:"x", KANAL:"CHATBOT",
+      INFORMATION:"Pumpen", ERGEHT_AN:"S3", M1:"Prüfen", V1:"S3", ERLEDIGT:"", DRUCK:"", BETREFF:""
+    })) assert.equal(record[key],value,key);
+    assert.equal(rows[1][header.indexOf("INFORMATION")],"Historischer Text");
+    await rewriteCsvFromJson([item],csv);
+    assert.equal(fs.readFileSync(csv,"utf8"),content);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});

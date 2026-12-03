@@ -114,6 +114,24 @@ async function ensureCsvHeader(csvFile) {
   await writeFileAtomic(csvFile,header + "\r\n" + rest + (rest && !rest.endsWith("\n") ? "\r\n" : ""),"utf8");
 }
 
+// Legacy writers (notably the chatbot) stored an empty or partial "after".
+// Modern full snapshots have their own identity; old complete snapshots can
+// also be recognised by their core message fields. Never fill optional flags
+// from today's record for a genuine historical snapshot.
+function historySnapshot(item, entry) {
+  const after = entry?.after;
+  if (!after || typeof after !== "object" || Array.isArray(after)) return item;
+  const core = ["datum", "zeit", "information", "uebermittlungsart"];
+  if ((Object.hasOwn(after, "id") && Object.hasOwn(after, "nr")) ||
+      core.every(key => Object.hasOwn(after, key))) return after;
+  const fallback = {};
+  for (const key of [...core, "anvon", "infoTyp", "ergehtAn", "ergehtAnText",
+    "massnahmen", "createdBy", "zu"]) {
+    if (Object.hasOwn(item, key)) fallback[key] = item[key];
+  }
+  return { ...fallback, ...after };
+}
+
 function entryToRecord(item, entry) {
   if (!item || !entry) return null;
 
@@ -122,9 +140,7 @@ function entryToRecord(item, entry) {
     && entry.changes.some(ch => String(ch?.path || "").startsWith("otherRecipientConfirmation"));
 
 
-  const snapshot = (entry?.after && typeof entry.after === "object")
-    ? entry.after
-    : item;
+  const snapshot = historySnapshot(item, entry);
 	
   const isConfirmedAfter = !!snapshot?.otherRecipientConfirmation?.confirmed;	
 
@@ -256,36 +272,8 @@ async function rewriteCsvUnlocked(arr, csvFile) {
     }
 
     for (const entry of historyEntries) {
-      const snapshot = (entry?.after && typeof entry.after === "object")
-        ? entry.after
-        : item;
-
-      const creator = item.createdBy ?? snapshot?.createdBy ?? null;
-      const snapshotItem = {
-        ...snapshot,
-        betreff: snapshot.betreff ?? "", anmerkungen: snapshot.anmerkungen ?? "",
-        nr: item.nr,
-        id: item.id,
-        createdBy: creator
-      };
-
-      const confirmChange = Array.isArray(entry?.changes)
-        && entry.changes.some(ch => String(ch?.path || "").startsWith("otherRecipientConfirmation"));
-      // Bestätigungsstatus NACH dieser Änderung (war bisher undefiniert -> ReferenceError,
-      // CSV wurde im catch-Zweig von ensureCsvStructure auf die Kopfzeile geleert)
-      const confirmedAfter = !!snapshotItem?.otherRecipientConfirmation?.confirmed;
-      records.push({
-        item: snapshotItem,
-        timestamp: entry?.ts ?? Date.now(),
-        action: entry?.action ?? "",
-        actor: entry?.by ?? "",
-        createdBy: snapshotItem.createdBy ?? "",
-        confirmedBy: (confirmChange && confirmedAfter)
-          ? (entry?.by || snapshotItem?.otherRecipientConfirmation?.by || "")
-          : (entry?.action === "create" && snapshotItem?.directCommunication)
-            ? directCommunicationText(snapshotItem.directCommunication)
-            : ""   // ← bei „Bestätigung entfernt“ wird die Spalte geleert
-      });
+      const record = entryToRecord(item, entry);
+      if (record) records.push({ item: record.item, ...record.meta });
     }
   }
 

@@ -27,6 +27,7 @@ import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
+import { readPendingStabStart, resumeStabStart } from "../utils/stabStartTransition.mjs";
 import { withBoardFiles } from "../utils/boardTransaction.mjs";
 import { createEtbService } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
@@ -1575,12 +1576,12 @@ function createSystemProtocolEntry({ information, identity, actorRole }) {
 
 // Filesystem status and PostgreSQL are distinct stores. If the ETB write fails,
 // restore the previous marker and surface failure; never claim a successful transition.
-async function setStatusWithEtb(etb,active,actor){
+async function setStatusWithEtb(etb,active,actor,startedAt){
   const file=path.join(DATA_DIR,STAB_STATUS_REL);
   const previous=await fsp.readFile(file).catch(e=>{if(e.code==="ENOENT")return null;throw e;});
   await setStabStatus(DATA_DIR,active);
   try{
-    return await etb.recordLifecycleLocked(active?"start":"end",actor,await captureBusinessContext(DATA_DIR));
+    return await etb.recordLifecycleLocked(active?"start":"end",actor,await captureBusinessContext(DATA_DIR),startedAt);
   }catch(err){
     try{if(previous===null)await fsp.unlink(file).catch(e=>{if(e.code!=="ENOENT")throw e;});else await writeFileAtomic(file,previous);}
     catch(rollbackError){console.error("[etb] Stabsstatus konnte nicht zurückgesetzt werden",rollbackError);throw new Error("ETB-Schreibfehler und Rücksetzen des Stabsstatus fehlgeschlagen",{cause:err});}
@@ -1603,43 +1604,37 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
 
     const newScenarioId = await withScenarioLifecycleLock(DATA_DIR,async()=>{
       const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
-    // 1) Initialsetup
-    await etb.preflight();
-    await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true, lifecycleLocked:true });
-    // Invalidate cached protocol JSON after initialsetup
-    invalidateProtocolCache();
-
-    // 2) Update scenario_config.json
-    const newScenarioId = `scenario_${Date.now()}`;
-    let config = {};
-    try {
-      config = JSON.parse(await fsp.readFile(SCENARIO_CONFIG_FILE, "utf8"));
-    } catch { /* ignore */ }
-    config.wetter = wetter;
-    config.artDesEreignisses = ausgangslage;
-    config.ausgangslage = ausgangslage;
-    config.einsatztitel = einsatztitel;
-    if (typeof dienststelle === "string") config.dienststelle = dienststelle.trim();
-    config.scenarioId = newScenarioId;
-    await writeFileAtomic(SCENARIO_CONFIG_FILE, JSON.stringify(config, null, 2));
-
-    // 3) Protocol entry
-    const actorRole = resolveActorRole(req) || [...actorRoles][0] || "SYSTEM";
-    const info = ausgangslage || `Stab hochgefahren (Initialsetup). scenarioId=${newScenarioId}`;
-    const { payload, histEntry } = createSystemProtocolEntry({ information: info, identity, actorRole });
-
-    // Nr stays 0 – must not influence regular protocol numbering
-    histEntry.after = snapshotForHistory(payload);
-    // Only CSV – no entry in protocol.json
-    await appendHistoryEntriesToCsv(payload, [histEntry], CSV_FILE);
-
-    await setStatusWithEtb(etb,true,{id:identity.userId,displayName:identity.displayName,roles:[actorRole]});
-      return newScenarioId;
+      return resumeStabStart({
+        dataDir: DATA_DIR,
+        create: () => {
+          const scenarioId = `scenario_${Date.now()}`;
+          const config = { wetter, artDesEreignisses: ausgangslage, ausgangslage, einsatztitel, scenarioId };
+          if (typeof dienststelle === "string") config.dienststelle = dienststelle.trim();
+          const actorRole = resolveActorRole(req) || [...actorRoles][0] || "SYSTEM";
+          const actor = { id: identity.userId, displayName: identity.displayName, roles: [actorRole] };
+          const information = ausgangslage || `Stab hochgefahren (Initialsetup). scenarioId=${scenarioId}`;
+          const { payload } = createSystemProtocolEntry({ information, identity, actorRole });
+          return { config, actor, payload };
+        },
+        preflight: () => etb.preflight(),
+        reset: async scenarioId => {
+          await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true,
+            lifecycleLocked: true, pendingStartId: scenarioId });
+          invalidateProtocolCache();
+        },
+        configure: config => writeFileAtomic(SCENARIO_CONFIG_FILE, JSON.stringify(config, null, 2)),
+        verify: async scenarioId => {
+          const current = JSON.parse(await fsp.readFile(SCENARIO_CONFIG_FILE, "utf8"));
+          if (current.scenarioId !== scenarioId) throw new Error("Ereignis-ID wurde zwischenzeitlich geändert.");
+        },
+        log: payload => ensureCreateRowInCsv(payload, CSV_FILE),
+        activate: (actor, startedAt) => setStatusWithEtb(etb, true, actor, startedAt),
+      });
     });
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
   } catch (err) {
     console.error("[protocol/stab/hochfahren]", err);
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: err.message, ...(err.pendingStart ? { pendingStart: true, scenarioId: err.scenarioId } : {}) });
   }
 });
 
@@ -1656,6 +1651,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
 
     await withScenarioLifecycleLock(DATA_DIR,async()=>{
       const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
+    if (await readPendingStabStart(DATA_DIR)) throw new Error("Stabsstart noch nicht abgeschlossen. Bitte zuerst hochfahren fortsetzen.");
     // Read current scenarioId for informational purposes
     let scenarioId = "";
     try {
