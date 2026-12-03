@@ -296,3 +296,40 @@ test("Socket-Pfade nur für leseberechtigte Nutzer", async () => {
     assert.equal(svc.canNotify(S2,"../../x"),false);
   } finally { fs.rmSync(dataDir,{recursive:true,force:true}); }
 });
+
+test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rechte",async()=>{
+  const {dataDir,svc,tmp}=setup();
+  try{
+    const entry={id:"entry-1",scenario_id:"scenario-a",nr:7};
+    const files=[{name:"Lageplan.pdf",path:tmp("abc"),size:3}];
+    const saved=await svc.addEtbAttachments(entry,files,S2,"upload-1");
+    assert.equal(saved[0].name,"ETB-7 - Lageplan.pdf");
+    assert.deepEqual(await svc.addEtbAttachments(entry,files,S2,"upload-1"),saved);
+    assert.equal((await svc.list("ETB",S3)).files.length,1);
+    assert.equal((await svc.list("",S3)).folders.find(f=>f.name==="ETB").createdRole,"S3");
+    assert.ok(!(await svc.list("",S2)).folders.some(f=>f.name==="ETB"));
+    await assert.rejects(svc.list("ETB",S2),{status:403});
+    assert.equal((await svc.listEtbAttachments(entry)).length,1);
+    assert.equal((await svc.listEtbAttachments({...entry,scenario_id:"scenario-b"})).length,0);
+    await assert.rejects(svc.etbAttachmentFor({...entry,id:"entry-2"},saved[0].id),{status:404});
+    const file=await svc.etbAttachmentFor(entry,saved[0].id);
+    assert.equal(fs.readFileSync(file.abs,"utf8"),"abc");
+    await assert.rejects(svc.remove("ETB/"+saved[0].name,LTSTB),{status:409});
+    await assert.rejects(svc.moveFile("ETB/"+saved[0].name,"",LTSTB),{status:409});
+    await assert.rejects(svc.rename("ETB","Andere",LTSTB),{status:409});
+    svc.invalidate();
+    assert.equal((await svc.listEtbAttachments(entry))[0].id,saved[0].id);
+  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+test("ETB-Anhänge: bestehende öffentliche Ablage wird nicht unbemerkt verwendet; Fehler hinterlässt keine Teiluploads",async()=>{
+  const {dataDir,svc,tmp}=setup();
+  try{
+    const entry={id:"entry-1",scenario_id:"scenario-a",nr:1};
+    await svc.list("",S2);await svc.mkdir("","ETB",S2);
+    await assert.rejects(svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp(),size:1}],S2,"u1"),{status:409});
+    await svc.remove("ETB",S2);
+    await assert.rejects(svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp(),size:1},{name:"b.txt",path:path.join(dataDir,"missing"),size:1}],S2,"u2"));
+    assert.equal((await svc.list("ETB",S3)).files.length,0);
+    assert.deepEqual(await svc.listEtbAttachments(entry),[]);
+  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
