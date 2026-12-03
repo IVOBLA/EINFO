@@ -605,3 +605,10 @@ export async function importContacts(records, { mode = "upsert", dryRun = false 
     throw error;
   } finally { client.release(); }
 }
+
+// Called only after the restore gate drained all HTTP/background operations.
+export async function closeContactsDb() {
+  const old = pool;
+  pool = null; poolKey = ""; ensurePromise = null;
+  if (old) await old.end();
+}

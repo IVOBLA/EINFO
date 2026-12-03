@@ -168,11 +168,12 @@ function containsMultiStatement(sql) {
   return false;
 }
 
-export function destroyPool() {
+export async function destroyPool() {
   if (currentPool) {
-    currentPool.end().catch(() => {});
+    const old = currentPool;
     currentPool = null;
     currentConfigHash = "";
+    await old.end();
   }
 }
 

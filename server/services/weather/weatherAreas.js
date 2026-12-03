@@ -156,5 +156,5 @@ export async function waterMemberships(points, bbox, wcfg) {
 }
 
 export async function closeWeatherAreas() {
-  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end().catch(() => {}); }
+  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end(); }
 }

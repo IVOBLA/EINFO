@@ -4,11 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, createReadStream } from "node:fs";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import pg from "pg";
-import { loadConfig } from "./postgisConfigStore.js";
+import { loadConfig, lockDatabaseConfig } from "./postgisConfigStore.js";
+import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.js";
 
 let busy = false;
 const execFileAsync = promisify(execFile);
@@ -29,14 +30,14 @@ export function assertMatchingMajor(serverVersionNum, versions) {
     if (toolMajor !== major) throw Object.assign(new Error(`${command}: Client ${toolMajor} passt nicht zu PostgreSQL ${major}. EINFO_PG_BIN_DIR auf passende Werkzeuge setzen.`), {status:409});
   }
 }
-function databaseClient(cfg, database) {
+function databaseClient(cfg, database, queryTimeout = 10000) {
   return new pg.Client({host:cfg.host,port:Number(cfg.port),database,user:cfg.user,password:cfg.password,
-    ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:cfg.sslMode==="verify-full"},connectionTimeoutMillis:10000,query_timeout:10000});
+    ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:cfg.sslMode==="verify-full"},connectionTimeoutMillis:10000,query_timeout:queryTimeout});
 }
-async function verifyTools(client, env) {
+async function verifyTools(client, env, restore = false) {
   const version = await client.query("SHOW server_version_num");
   const versions = {};
-  for (const command of ["pg_dump","pg_restore"]) {
+  for (const command of ["pg_dump","pg_restore", ...(restore ? ["psql"] : [])]) {
     try { versions[command] = (await execFileAsync(executable(command), ["--version"], {env,timeout:10000,maxBuffer:8192,windowsHide:true})).stdout; }
     catch(e) { throw new Error(`${command} nicht verfügbar`,{cause:e}); }
   }
@@ -61,15 +62,55 @@ function run(command, args, env) {
     });
   });
 }
+// Keep one psql connection open while the maintenance connection closes the
+// staging database to new sessions. No SQL is executed before that barrier.
+async function restoreSql(cfg, database, sql, env, freeze) {
+  const child = spawn(executable("psql"), ["--no-psqlrc","--no-password",
+    "--host",String(cfg.host),"--port",String(cfg.port),"--username",String(cfg.user),
+    "--dbname",database,"--set","ON_ERROR_STOP=1","--quiet","--tuples-only","--no-align","--file=-"],
+    {env,shell:false,stdio:["pipe","pipe","pipe"]});
+  child.stderr.resume();
+  child.stdin.on("error",()=>{});
+  let readyResolve, readyReject, output = "";
+  const ready = new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
+  let connected = false;
+  child.stdout.on("data", chunk => {
+    if (connected) return;
+    output += chunk.toString();
+    const match = /(?:^|\n)EINFO_READY_(\d+)\r?\n/.exec(output);
+    if (match) { connected = true; readyResolve(Number(match[1])); }
+    else if (output.length > 4096) readyReject(new Error("psql-Verbindungsprüfung fehlgeschlagen"));
+  });
+  const exit = new Promise(resolve => {
+    child.once("error",()=>{readyReject(new Error("psql nicht verfügbar"));resolve(false);});
+    child.once("close",code=>{readyReject(new Error("psql-Verbindung beendet"));resolve(code===0);});
+  });
+  const timer = setTimeout(()=>{readyReject(new Error("psql-Zeitlimit"));child.kill("SIGKILL");},3600000);
+  try {
+    child.stdin.write("SELECT 'EINFO_READY_' || pg_catalog.pg_backend_pid();\n");
+    const pid = await ready;
+    await freeze(pid);
+    child.stdin.write("BEGIN;\n");
+    await pipeline(createReadStream(sql),child.stdin,{end:false});
+    child.stdin.end("\nCOMMIT;\n");
+    if (!await exit) throw new Error("psql-Restore fehlgeschlagen");
+  } catch(e) {
+    child.kill("SIGKILL");
+    await exit;
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 export async function createDatabaseDump() {
   if (busy) throw Object.assign(new Error("Eine Datenbanksicherung läuft bereits"), { status: 409 });
   busy = true;
-  let dir;
+  let dir, unlockConfig;
   const cleanup = async () => {
     try { if (dir) await fs.rm(dir, { recursive: true, force: true }); }
-    finally { busy = false; }
+    finally { unlockConfig?.(); busy = false; }
   };
   try {
+    unlockConfig = lockDatabaseConfig();
     const cfg = await loadConfig();
     if (!cfg.database || !cfg.user || !cfg.host || !/^[a-zA-Z0-9_.-]+$/.test(cfg.database))
       throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
@@ -88,35 +129,36 @@ export async function createDatabaseDump() {
   } catch (err) { await cleanup(); throw err; }
 }
 
-// Ausschließlich eine explizit vorbereitete, andere Zieldatenbank verwenden.
-// Kein DROP DATABASE, kein pg_dump vor Restore, keine automatischen GRANTs.
+// Nur die aktive Konfiguration ist autoritativ; kein frei wählbares oder separates Ziel.
 export function validateRestoreTarget(config, target) {
   if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,62}$/.test(target || "") ||
-      !config.database || target === config.database ||
+      !config.database || target !== config.database ||
       ["postgres","template0","template1"].includes(target.toLowerCase()))
-    throw Object.assign(new Error("Separate, leere Restore-Zieldatenbank muss serverseitig konfiguriert sein"), {status:409});
+    throw Object.assign(new Error("Nur die konfigurierte EINFO-Datenbank ist als Restore-Ziel zulässig"), {status:409});
   return target;
 }
 export async function databaseRestoreTarget() {
   const config = await loadConfig();
-  const target = process.env.EINFO_DB_RESTORE_TARGET || "";
+  const target = config.database;
   try { return { enabled: true, target: validateRestoreTarget(config, target) }; }
   catch { return { enabled: false, target: null }; }
 }
-export async function restoreDatabaseUpload(stream, { contentLength, target } = {}) {
+export async function restoreDatabaseUpload(stream, { contentLength, target, trusted = false, quiesce, journal } = {}) {
   if (busy) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
-  const cfg = await loadConfig();
-  const db = validateRestoreTarget(cfg, process.env.EINFO_DB_RESTORE_TARGET);
-  if (target !== db) throw Object.assign(new Error("Zieldatenbank wurde nicht bestätigt"), {status:400});
-  if (!cfg.host || !cfg.user) throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
-  const limit = Number(process.env.EINFO_DB_RESTORE_MAX_BYTES || 20 * 1024 ** 3);
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Ungültiges Restore-Uploadlimit");
-  if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > limit))
-    throw Object.assign(new Error("Ungültige oder zu große Dump-Datei"), {status:413});
-  if (busy) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
+  if (trusted !== true) throw Object.assign(new Error("Vertrauenswürdige Herkunft des Dumps muss bestätigt werden"), {status:400});
   busy = true;
-  let dir, client;
+  let entered = false, maintenance = false, dir, client, unlockConfig;
   try {
+    const cfg = await loadConfig();
+    const db = validateRestoreTarget(cfg, cfg.database);
+    if (target !== db) throw Object.assign(new Error("Zieldatenbank wurde nicht bestätigt"), {status:400});
+    if (!cfg.host || !cfg.user) throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
+    const limit = Number(process.env.EINFO_DB_RESTORE_MAX_BYTES || 20 * 1024 ** 3);
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Ungültiges Restore-Uploadlimit");
+    if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > limit))
+      throw Object.assign(new Error("Ungültige oder zu große Dump-Datei"), {status:413});
+    if (quiesce) { await quiesce.enter(); entered = true; }
+    unlockConfig = lockDatabaseConfig();
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-db-restore-"));
     await fs.chmod(dir, 0o700);
     const file = path.join(dir, "database.dump");
@@ -139,24 +181,27 @@ export async function restoreDatabaseUpload(stream, { contentLength, target } = 
     const env = databaseEnv(cfg);
     client = databaseClient(cfg,db);
     await client.connect();
-    await verifyTools(client,env);
-    await run("pg_restore",["--list",file],env);
-    // Ziel muss leer sein, ohne PostGIS-/Anwendungserweiterungen, und exklusiv reserviert.
-    const empty = await client.query(`SELECT
-      NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%')
-      AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')
-      AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')
-      AND NOT EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')
-      AND NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname <> 'plpgsql')
-      AND NOT EXISTS (SELECT 1 FROM pg_largeobject_metadata)
-      AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS empty`);
-    if (!empty.rows[0]?.empty) throw Object.assign(new Error("Restore-Ziel ist nicht leer oder wird bereits verwendet"),{status:409});
+    await verifyTools(client,env,true);
     await client.end(); client=null;
-    // Ohne --create/--clean: die laufende Datenbank wird nicht verändert.
-    await run("pg_restore",["--no-password","--host",String(cfg.host),"--port",String(cfg.port),"--username",String(cfg.user),"--dbname",db,"--single-transaction","--exit-on-error",file],env);
-    return {ok:true,target:db,activationRequired:true};
+    let toc;
+    try {
+      toc = (await execFileAsync(executable("pg_restore"), ["--list",file], {env,timeout:60000,maxBuffer:64*1024**2,windowsHide:true})).stdout;
+    } catch { throw Object.assign(new Error("Dump-Inhaltsverzeichnis ungültig oder zu groß"), {status:400}); }
+    assertSupportedArchive(toc);
+    await replaceDatabase({cfg,file,dir,env,run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal});
+    return {ok:true,target:db,activationRequired:false};
+  } catch(e) {
+    maintenance = !!e.maintenanceRequired;
+    // Only explicitly safe messages are forwarded.
+    if (e.status) throw e;
+    throw Object.assign(new Error("PostgreSQL-Rücksicherung fehlgeschlagen. Dump, Werkzeuge und Verbindung prüfen."), {status:500});
   } finally {
-    try { if(client) await client.end().catch(()=>{}); if(dir) await fs.rm(dir,{recursive:true,force:true}); }
-    finally { busy=false; }
+    try {
+      if(client) await client.end().catch(()=>{});
+      if(dir) await fs.rm(dir,{recursive:true,force:true});
+    } finally {
+      try { if(entered && !maintenance) await quiesce.leave(); }
+      finally { if(!maintenance) unlockConfig?.(); busy = maintenance; }
+    }
   }
 }

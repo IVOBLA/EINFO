@@ -26,7 +26,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs && npm run build; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs && npm run build; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04

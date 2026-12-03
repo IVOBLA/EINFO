@@ -2,6 +2,7 @@
 // Adminpanel: automatische Sicherung (Intervall, Aufbewahrung), Liste der Sicherungen mit Rücksicherung,
 // Download und externe Sicherung per SFTP/SSH.
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { databaseRestoreUrl, databaseRestoreResult } from "./databaseRestore.mjs";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
 const API = "/api/admin/backup";
@@ -35,7 +36,15 @@ export default function BackupPanel({ locked = false }) {
   const uploadInput = useRef(null);
   const [dbTarget, setDbTarget] = useState(null);
   const [dbDump, setDbDump] = useState(null);
-  useEffect(() => { call("GET", "/database/restore-target").then(setDbTarget).catch(() => setDbTarget(null)); }, []);
+  const [dbTrusted, setDbTrusted] = useState(false);
+  const [dbConfirm, setDbConfirm] = useState("");
+  const [dbRestoring, setDbRestoring] = useState(false);
+  const dbFileInput = useRef(null);
+  useEffect(() => {
+    const update = () => call("GET", "/database/restore-target").then(setDbTarget).catch(() => setDbTarget(null));
+    update(); const timer = setInterval(update, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -84,27 +93,37 @@ export default function BackupPanel({ locked = false }) {
 
         <section className="grid gap-2 border rounded p-3">
           <div className="font-medium">PostgreSQL – gesamte Datenbank (nur manuell)</div>
-          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Rücksicherung nur in eine separat vorbereitete, leere Zieldatenbank; die laufende Datenbank bleibt unverändert.</div>
+          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Die Rücksicherung ersetzt die aktuell konfigurierte Datenbank vollständig. Es wird kein automatisches PostgreSQL-Backup erzeugt.</div>
           <div>
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled}
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy}
               onClick={() => { if (window.confirm("Gesamte PostgreSQL-Datenbank jetzt manuell sichern?")) window.location.assign(API + "/database/download"); }}>
               Gesamte DB herunterladen
             </button>
           </div>
           {dbTarget?.enabled ? <>
-            <div>Zieldatenbank: {dbTarget.target} (nicht aktiv)</div>
-            <input type="file" accept=".dump" disabled={disabled} onChange={e => setDbDump(e.target.files?.[0] || null)} />
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || !dbDump}
+            <div>Aktive Zieldatenbank: <strong>{dbTarget.target}</strong></div>
+            <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden. Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
+            <input ref={dbFileInput} type="file" accept=".dump" disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm(""); }} />
+            <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft des Dumps.</label>
+            <label>Zur Bestätigung des vollständigen Verlusts der bisherigen Inhalte den Datenbanknamen eingeben:
+              <input className="border rounded px-2 py-1 block" aria-label="Zieldatenbank bestätigen" value={dbConfirm} disabled={disabled} onChange={e => setDbConfirm(e.target.value)} />
+            </label>
+            {dbTarget.maintenance && !dbRestoring && <div role="status" className="text-amber-700">Wartungsmodus aktiv. Bei dauerhaftem Zustand Datenbankadministrator kontaktieren.</div>}
+            {dbRestoring && <div role="status" className="text-amber-700">Upload und Rücksicherung laufen. Bitte warten und Seite nicht schließen.</div>}
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || !dbDump || !dbTrusted || dbConfirm !== dbTarget.target || dbTarget.maintenance || state?.busy || state?.externalBusy}
               onClick={() => {
-                if (!window.confirm(`Gesamten Dump in die leere Datenbank ${dbTarget.target} zurücksichern?`)) return;
-                act(async () => {
-                  const r = await fetch(API + "/database/restore?confirm=true&target=" + encodeURIComponent(dbTarget.target), {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
-                  const data = await r.json();
-                  if(!r.ok || !data.ok) throw new Error(data.error || "Rücksicherung fehlgeschlagen");
-                  setDbDump(null); return data;
-                }, r => `Rücksicherung in ${r.target} erfolgreich. Aktivierung nach gesonderter Prüfung erforderlich.`);
+                if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diesen Dump ersetzen?`)) return;
+                setDbRestoring(true);
+                void act(async () => {
+                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted);
+                  const response = await fetch(url, {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
+                  const data = await databaseRestoreResult(response);
+                  setDbDump(null); setDbTrusted(false); setDbConfirm("");
+                  if(dbFileInput.current) dbFileInput.current.value = "";
+                  return data;
+                }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(() => setDbRestoring(false));
               }}>Gesamte DB rücksichern</button>
-          </> : <div className="text-gray-600">Restore-Ziel muss serverseitig vorbereitet und konfiguriert werden.</div>}
+          </> : <div className="text-gray-600">Keine gültige aktive PostgreSQL-Datenbank konfiguriert.</div>}
         </section>
 
         {/* Einstellungen */}

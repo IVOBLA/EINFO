@@ -7,8 +7,8 @@ import {
   getPegelSourceAdmin, setPegelSource,
 } from "../services/pegel/pegelService.js";
 
-export default function createPegelRoutes({ dataDir, requireAdmin } = {}) {
-  startPegel({ dataDir }).catch((err) => console.warn("[pegel] Start fehlgeschlagen:", err.message));
+export default function createPegelRoutes({ dataDir, requireAdmin, runBackground } = {}) {
+  startPegel({ dataDir, runBackground }).catch((err) => console.warn("[pegel] Start fehlgeschlagen:", err.message));
   const router = express.Router();
   const admin = typeof requireAdmin === "function"
     ? requireAdmin

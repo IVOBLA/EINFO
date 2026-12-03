@@ -177,10 +177,11 @@ export async function saveKeywordsToDb(config, updates) {
 /**
  * Gibt den internen Pool frei (für Tests / Shutdown).
  */
-export function destroyKeywordsPool() {
+export async function destroyKeywordsPool() {
   if (_pool) {
-    _pool.end().catch(() => {});
+    const old = _pool;
     _pool = null;
     _poolFingerprint = "";
+    await old.end();
   }
 }

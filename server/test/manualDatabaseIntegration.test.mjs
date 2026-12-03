@@ -8,10 +8,9 @@ import pg from "pg";
 import {initConfigStore,saveConfig} from "../services/postgisConfigStore.js";
 import {createDatabaseDump,restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
 
-// Deliberately only for the named, isolated CI cluster. No external connection or arbitrary database names.
-test("Full custom dump round-trip: PostGIS, separate schema, rows and sequence",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",
-  timeout:120000
+// Deliberately only for the named, isolated CI cluster.
+test("Full active database replacement, repeated restore, PostGIS, LO, failure and external session",{
+  skip:process.env.EINFO_DB_INTEGRATION!=="1", timeout:240000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -20,41 +19,77 @@ test("Full custom dump round-trip: PostGIS, separate schema, rows and sequence",
   const config={host:"127.0.0.1",port:Number(process.env.PGPORT||5432),user:"einfo_ci",password:process.env.PGPASSWORD,sslMode:"disabled"};
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-pg-ci-"));
   const c=new pg.Client({...config,database:source});
-  let dump,restored,created=false;
-  const old=process.env.EINFO_DB_RESTORE_TARGET;
+  let dump, restored, created=false;
+  const upload=path.join(root,"roundtrip.dump");
+  const rollbackDump=path.join(root,"rollback.dump");
+  let bytes, oid;
+  const open=async()=>{restored=new pg.Client({...config,database:target});await restored.connect();return restored;};
+  const close=async()=>{if(restored){await restored.end();restored=null;}};
+  const restore=(file=upload, length=bytes)=>restoreDatabaseUpload(createReadStream(file),{contentLength:length,target,trusted:true});
   try{
     await c.connect();
     await c.query("CREATE EXTENSION IF NOT EXISTS postgis");
-    await c.query("CREATE SCHEMA einfo_ci_roundtrip");
-    await c.query("CREATE TABLE einfo_ci_roundtrip.entries(id SERIAL PRIMARY KEY, label text, pos geometry(Point,4326))");
-    await c.query("INSERT INTO einfo_ci_roundtrip.entries(label,pos) VALUES ('Test', ST_SetSRID(ST_Point(14,46),4326))");
+    await c.query("CREATE SCHEMA einfo_ci_roundtrip; CREATE SCHEMA einfo_ci_second");
+    await c.query("CREATE TABLE einfo_ci_roundtrip.entries(id SERIAL PRIMARY KEY,label text,pos geometry(Point,4326))");
+    await c.query("INSERT INTO einfo_ci_roundtrip.entries(label,pos) VALUES ('Test',ST_SetSRID(ST_Point(14,46),4326))");
+    await c.query("CREATE VIEW einfo_ci_second.entries AS SELECT * FROM einfo_ci_roundtrip.entries");
+    await c.query("CREATE FUNCTION einfo_ci_second.label() RETURNS text LANGUAGE sql AS $$ SELECT 'original'::text $$");
+    oid=(await c.query("SELECT lo_from_bytea(0,decode('010203','hex')) AS oid")).rows[0].oid;
     await c.query("CREATE DATABASE einfo_ci_restore TEMPLATE template0");
     created=true;
     initConfigStore(root);
     await saveConfig({...config,database:source});
     dump=await createDatabaseDump();
-    const bytes=(await fs.stat(dump.file)).size;
-    const upload=path.join(root,"roundtrip.dump");
-    await fs.copyFile(dump.file,upload);
-    await dump.cleanup();dump=null;
-    process.env.EINFO_DB_RESTORE_TARGET=target;
-    const result=await restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target});
-    assert.equal(result.ok,true);
-    restored=new pg.Client({...config,database:target});
-    await restored.connect();
-    const rows=await restored.query("SELECT id,label,ST_AsText(pos) AS pos FROM einfo_ci_roundtrip.entries");
-    assert.deepEqual(rows.rows,[{id:1,label:"Test",pos:"POINT(14 46)"}]);
-    assert.equal((await restored.query("INSERT INTO einfo_ci_roundtrip.entries(label) VALUES ('Next') RETURNING id")).rows[0].id,2);
-    assert.equal((await c.query("SELECT count(*)::int AS n FROM einfo_ci_roundtrip.entries")).rows[0].n,1);
-    await restored.end();restored=null;
-    await assert.rejects(restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target}),{status:409});
+    bytes=(await fs.stat(dump.file)).size;
+    await fs.copyFile(dump.file,upload);await dump.cleanup();dump=null;
+    // Dump with SQL that is syntactically valid but refers to a role that will
+    // no longer exist when restored, forcing a failure after staging DDL.
+    await c.query("CREATE ROLE einfo_ci_missing_owner");
+    await c.query("CREATE TABLE einfo_ci_second.bad(id int); ALTER TABLE einfo_ci_second.bad OWNER TO einfo_ci_missing_owner");
+    dump=await createDatabaseDump();
+    await fs.copyFile(dump.file,rollbackDump);await dump.cleanup();dump=null;
+    await c.query("DROP TABLE einfo_ci_second.bad; DROP ROLE einfo_ci_missing_owner");
+    await saveConfig({...config,database:target});
+    assert.equal((await restore()).ok,true);
+    const check=async()=>{
+      await open();
+      assert.deepEqual((await restored.query("SELECT id,label,ST_AsText(pos) AS pos FROM einfo_ci_second.entries")).rows,[{id:1,label:"Test",pos:"POINT(14 46)"}]);
+      assert.equal((await restored.query("SELECT einfo_ci_second.label() AS label")).rows[0].label,"original");
+      assert.equal((await restored.query("SELECT encode(lo_get($1),'hex') AS v",[oid])).rows[0].v,"010203");
+      assert.equal((await restored.query("SELECT to_regclass('extra.keep') AS extra")).rows[0].extra,null);
+      assert.equal((await restored.query("INSERT INTO einfo_ci_roundtrip.entries(label) VALUES ('Next') RETURNING id")).rows[0].id,2);
+      await close();
+    };
+    await check();
+    await open();
+    await restored.query("CREATE SCHEMA extra; CREATE TABLE extra.keep(v text); INSERT INTO extra.keep VALUES ('old'); UPDATE einfo_ci_roundtrip.entries SET label='old'");
+    // Other sessions must not be force-terminated.
+    await assert.rejects(restore(),{status:409});
+    assert.equal((await restored.query("SELECT v FROM extra.keep")).rows[0].v,"old");
+    await close();
+    await assert.rejects(restore(rollbackDump,(await fs.stat(rollbackDump)).size));
+    await open();
+    assert.equal((await restored.query("SELECT v FROM extra.keep")).rows[0].v,"old");
+    assert.equal((await restored.query("SELECT label FROM einfo_ci_roundtrip.entries WHERE id=1")).rows[0].label,"old");
+    await close();
+    assert.equal((await restore()).ok,true); await check();
+    assert.equal((await restore()).ok,true); await check();
+    const invalid=path.join(root,"bad.dump");await fs.writeFile(invalid,"PGDMPbad");
+    await assert.rejects(restore(invalid,8));
+    await assert.rejects(restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target:source,trusted:true}),{status:400});
+    await assert.rejects(restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target}),{status:400});
+    const oldLimit=process.env.EINFO_DB_RESTORE_MAX_BYTES;
+    try {process.env.EINFO_DB_RESTORE_MAX_BYTES="5";await assert.rejects(restore(),{status:413});}
+    finally {if(oldLimit===undefined)delete process.env.EINFO_DB_RESTORE_MAX_BYTES;else process.env.EINFO_DB_RESTORE_MAX_BYTES=oldLimit;}
+    const extras=await c.query("SELECT datname FROM pg_database WHERE datname LIKE 'einfo_old_%' OR (datname LIKE 'einfo_restore_%' AND datname<>$1)",[target]);
+    assert.deepEqual(extras.rows,[]);
   }finally{
-    if(restored)await restored.end().catch(()=>{});
+    await close().catch(()=>{});
     if(dump)await dump.cleanup();
     if(created)await c.query("DROP DATABASE einfo_ci_restore").catch(()=>{});
-    await c.query("DROP SCHEMA IF EXISTS einfo_ci_roundtrip CASCADE").catch(()=>{});
+    await c.query("DROP SCHEMA IF EXISTS einfo_ci_roundtrip CASCADE; DROP SCHEMA IF EXISTS einfo_ci_second CASCADE").catch(()=>{});
+    await c.query("DROP ROLE IF EXISTS einfo_ci_missing_owner").catch(()=>{});
     await c.end().catch(()=>{});
-    if(old===undefined)delete process.env.EINFO_DB_RESTORE_TARGET;else process.env.EINFO_DB_RESTORE_TARGET=old;
     await fs.rm(root,{recursive:true,force:true});
   }
 });

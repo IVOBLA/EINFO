@@ -27,6 +27,7 @@ let boardFile = ""; // Wetter: board.json für die Einsatzstellen
 let timer = null;
 let busy = null;
 let started = false;
+let runBackground = fn => fn();
 
 const emptySource = () => ({ updatedAt: null, attemptAt: null, error: null, values: [] });
 const state = {
@@ -347,13 +348,14 @@ async function runCycle({ force = false } = {}) {
 
 function tick(opts) {
   if (busy) return busy;
-  busy = runCycle(opts)
+  busy = Promise.resolve(runBackground(() => runCycle(opts)))
     .catch((err) => console.warn("[weather] Abruf fehlgeschlagen:", err.message))
     .finally(() => { busy = null; });
   return busy;
 }
 
-export async function startWeather({ dataDir }) {
+export async function startWeather({ dataDir, runBackground: run = fn => fn() }) {
+  runBackground = run;
   if (started) return;
   started = true;
   cacheDir = path.join(dataDir, "weather");
@@ -509,4 +511,11 @@ export function getStationsGeoJSON() {
 
 export function getWeatherSummary() {
   return state.summary || buildSummary(state, getWeatherConfig());
+}
+
+export function resetWeatherDbCache() {
+  state.geoKey = ""; state.areaAt = 0; state.placesAt = 0;
+  state.grid = null; state.candidates = []; state.places = {}; state.waters = [];
+  state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} };
+  state.summary = null;
 }

@@ -10,8 +10,8 @@ import { getAreaAdmin, saveAreaAdmin, getSettingsAdmin, saveSettingsAdmin } from
 import { rawStationSource } from "../services/weather/providers/index.js"; // Wetter: Rohdaten Stationsquellen
 import { getWeatherConfig } from "../services/weather/weatherConfig.js";
 
-export default function createWeatherRoutes({ dataDir, requireAdmin } = {}) {
-  startWeather({ dataDir }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
+export default function createWeatherRoutes({ dataDir, requireAdmin, runBackground } = {}) {
+  startWeather({ dataDir, runBackground }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
   const router = express.Router();
 
   // GET /api/weather/status – Stand, Fehler, Endpunkte, Konfigurationsdatei

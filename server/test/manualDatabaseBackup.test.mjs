@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateRestoreTarget,postgresToolMajor,assertMatchingMajor} from "../services/manualDatabaseBackup.js";
-test("DB-Restore darf aktive und Systemdatenbanken nicht als Ziel verwenden",()=>{
+test("DB-Restore erlaubt nur die aktive konfigurierte Datenbank",()=>{
   const cfg={database:"einfo_osm"};
-  for(const name of ["","einfo_osm","postgres","template0","template1","postgresql://host/db","x y"])
+  for(const name of ["","einfo_restore","postgres","template0","template1","postgresql://host/db","x y"])
     assert.throws(()=>validateRestoreTarget(cfg,name));
-  assert.equal(validateRestoreTarget(cfg,"einfo_restore"),"einfo_restore");
+  assert.equal(validateRestoreTarget(cfg,"einfo_osm"),"einfo_osm");
+  for(const database of ["postgres","template0","template1"]) assert.throws(()=>validateRestoreTarget({database},database));
 });
 
 test("PostgreSQL-Clientversionen müssen zum Server passen",()=>{

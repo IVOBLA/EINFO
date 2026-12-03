@@ -27,6 +27,7 @@ let dir = "";
 let timer = null;
 let busy = null;
 let started = false;
+let runBackground = fn => fn();
 
 const emptyState = () => ({
   updatedAt: null, attemptAt: null, error: null, sources: {},
@@ -322,11 +323,12 @@ async function runCycle({ force = false } = {}) {
 
 function tick(opts) {
   if (busy) return busy;
-  busy = runCycle(opts).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
+  busy = Promise.resolve(runBackground(() => runCycle(opts))).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
   return busy;
 }
 
-export async function startPegel({ dataDir }) {
+export async function startPegel({ dataDir, runBackground: run = fn => fn() }) {
+  runBackground = run;
   if (started) return;
   started = true;
   dir = path.join(dataDir, "pegel");
@@ -434,4 +436,9 @@ export async function setPegelSource(body = {}) {
   if (typeof body.enabled === "boolean") user.enabled = body.enabled;
   writeUserPegelConfig(user);
   return refreshPegelNow().then(() => getPegelSourceAdmin());
+}
+
+export function resetPegelDbCache() {
+  state.catchAt = 0; state.catchKey = ""; state.catchments = {};
+  summary = null;
 }
