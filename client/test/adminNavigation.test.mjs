@@ -5,7 +5,7 @@ import { requestBlankFormPdf } from "../src/utils/blankFormPrint.js";
 
 test("Adminpanel has the four requested navigation buttons in order", () => {
   assert.deepEqual(getAdminNavButtons().map(b => b.key), ["aufgaben", "kontakte", "postfach", "dateien"]);
-  assert.deepEqual(getNavButtons("aufgaben").map(b => b.key), ["einsatz", "meldestelle", "kontakte", "postfach", "dateien"]);
+  assert.deepEqual(getNavButtons("aufgaben").map(b => b.key), ["einsatz", "meldestelle", "kontakte", "postfach", "dateien", "protokolle"]);
   assert.equal(getNavButtons("aufgaben", true).at(-1).key, "admin");
 });
 

@@ -12,8 +12,9 @@ export const CSV_HEADER = [
   "AN/VON","PRIORITÄT","INFORMATION","RUECKMELDUNG1","LAGEBERICHT","TYP",
   "ERGEHT_AN","EXT_EMPFAENGER","ERLEDIGT",
   "M1","V1","X1","M2","V2","X2","M3","V3","X3","M4","V4","X4","M5","V5","X5","BESTÄTIGT_DURCH",
-  "ID"
+  "ID", "BETREFF", "ANMERKUNGEN"
 ];
+const LEGACY_HEADER = CSV_HEADER.slice(0,-2);
 
 export function joinCsvRow(cols) {
   return cols.map((c) => {
@@ -81,6 +82,7 @@ export function toCsvRow(item, meta = {}) {
     M(4).massnahme ?? "", M(4).verantwortlich ?? "", M(4).done ? "x" : "",
 	confirmedBy || "",         // ← NEU: nur befüllt, wenn eine Bestätigung geändert wurde
     item.id || "",
+    item.betreff ?? "", item.anmerkungen ?? "",
   ];
   return joinCsvRow(cols);
 }
@@ -101,6 +103,13 @@ async function ensureCsvHeader(csvFile) {
   const end = content.indexOf("\n");
   const first = (end < 0 ? content : content.slice(0,end)).replace(/^\uFEFF/,"").trim();
   if (content && !first.startsWith("ZEITPUNKT;AKTION;")) throw new Error("Unbekannter CSV-Header");
+  // Schemaerweiterung ohne Verlust der bisherigen Aktionszeilen (insb. Systemzeilen Nr. 0).
+  if (first === LEGACY_HEADER.join(";")) {
+    const [, ...rows] = parseCsvRecords(content);
+    if (rows.some(row => row.length !== LEGACY_HEADER.length)) throw new Error("Ungültige bisherige Protokollzeile");
+    await writeFileAtomic(csvFile, header + "\r\n" + rows.map(row => joinCsvRow([...row, "", ""])).map(row => row + "\r\n").join(""), "utf8");
+    return;
+  }
   const rest = end < 0 ? "" : content.slice(end+1);
   await writeFileAtomic(csvFile,header + "\r\n" + rest + (rest && !rest.endsWith("\n") ? "\r\n" : ""),"utf8");
 }
@@ -122,6 +131,7 @@ function entryToRecord(item, entry) {
   const snapshotItem = {
     ...item,
     ...snapshot,
+    betreff: snapshot.betreff ?? "", anmerkungen: snapshot.anmerkungen ?? "",
     nr: item.nr,
     id: item.id,
   };
@@ -253,6 +263,7 @@ async function rewriteCsvUnlocked(arr, csvFile) {
       const snapshotItem = {
         ...item,
         ...snapshot,
+        betreff: snapshot.betreff ?? "", anmerkungen: snapshot.anmerkungen ?? "",
         nr: item.nr,
         id: item.id,
         createdBy: creator
@@ -309,6 +320,12 @@ async function ensureCsvStructureUnlocked(arr, csvFile) {
   } catch(e) { if(e.code!=="ENOENT")throw e; }
   finally { if(handle)await handle.close(); }
   if(prefix.startsWith(expected+"\r\n")||prefix.startsWith(expected+"\n"))return;
+  const legacy = CSV_BOM + LEGACY_HEADER.join(";");
+  const plainLegacy = LEGACY_HEADER.join(";");
+  if ([legacy, plainLegacy].some(h => prefix.startsWith(h+"\r\n") || prefix.startsWith(h+"\n"))) {
+    await ensureCsvHeader(csvFile);
+    return;
+  }
   // Atomic rewrite; I/O failures must not empty an existing log.
   await rewriteCsvUnlocked(arr,csvFile);
 }

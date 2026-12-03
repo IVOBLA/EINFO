@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { useUserAuth } from "./User_AuthProvider.jsx";
 import User_LogoffButton from "./User_LogoffButton.jsx";
 
 export default function CornerHelpLogout({
@@ -18,11 +19,23 @@ export default function CornerHelpLogout({
   showLogoff = true,
   children,
 }) {
+  const { user } = useUserAuth() || {};
+  const [journalAccess, setJournalAccess] = useState(false);
+  const needsJournalCheck = Array.isArray(navButtons) && navButtons.some(btn => btn?.permission === "protokolle");
+  useEffect(() => {
+    setJournalAccess(false);
+    if (!needsJournalCheck || !user) return;
+    const controller = new AbortController();
+    fetch("/api/protokolle/access", { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(res => { if (!controller.signal.aborted) setJournalAccess(res.ok); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [needsJournalCheck, user]);
   const showHelp = Boolean(helpHref);
   const showAdd = typeof onAdd === "function";
   const visibleNavButtons = Array.isArray(navButtons)
     ? navButtons.filter((btn) =>
-        btn && btn.label && (typeof btn.onClick === "function" || btn.href)
+        btn && btn.label && (btn.permission !== "protokolle" || journalAccess) && (typeof btn.onClick === "function" || btn.href)
       )
     : [];
   const containerClasses = [

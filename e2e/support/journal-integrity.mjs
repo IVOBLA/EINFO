@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseCsvRecords } from "../../server/utils/protocolCsv.mjs";
 
-export const PROTOCOL_COLUMNS = "ZEITPUNKT;AKTION;PROTOKOLL-NR;ZU;DRUCK;DATUM;ZEIT;BENUTZER;EING;AUSG;KANAL;AN/VON;PRIORITÄT;INFORMATION;RUECKMELDUNG1;LAGEBERICHT;TYP;ERGEHT_AN;EXT_EMPFAENGER;ERLEDIGT;M1;V1;X1;M2;V2;X2;M3;V3;X3;M4;V4;X4;M5;V5;X5;BESTÄTIGT_DURCH;ID".split(";");
+export const PROTOCOL_COLUMNS = "ZEITPUNKT;AKTION;PROTOKOLL-NR;ZU;DRUCK;DATUM;ZEIT;BENUTZER;EING;AUSG;KANAL;AN/VON;PRIORITÄT;INFORMATION;RUECKMELDUNG1;LAGEBERICHT;TYP;ERGEHT_AN;EXT_EMPFAENGER;ERLEDIGT;M1;V1;X1;M2;V2;X2;M3;V3;X3;M4;V4;X4;M5;V5;X5;BESTÄTIGT_DURCH;ID;BETREFF;ANMERKUNGEN".split(";");
 export const TASK_COLUMNS = "Zeitpunkt;Rolle;Benutzer;Aktion;Titel;Typ;Verantwortlich;Von Status;Nach Status;Einsatz;Notiz;ID".split(";");
 export const CONTACT_COLUMNS = "timestamp;user;roles;action;contact_id;result;detail".split(";");
 
@@ -56,7 +56,7 @@ export function protocolRows(items) {
         x(Number(s.printCount) > 0), s.datum, s.zeit, event.action === "create" ? s.createdBy : event.by,
         x(u.ein), x(u.aus), u.kanalNr ?? u.kanal ?? u.art, s.anvon, x(s.prioritaet), s.information,
         s.rueckmeldung1, s.lagebericht, s.infoTyp, s.ergehtAn?.join(", "), s.ergehtAnText, x(s.DuMeBest),
-        ...measures, confirmation, item.id]);
+        ...measures, confirmation, item.id, event.after.betreff, event.after.anmerkungen]);
     });
   });
 }

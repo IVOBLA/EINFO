@@ -303,6 +303,7 @@ function SortHeader({ label, sortKey, sort, onSort, className = "", title }) {
 function EinsatzPanel({ canInteract, onProtocolReload }) {
   const [open, setOpen] = useState(false);
   const [einsatztitel, setEinsatztitel] = useState("");
+  const [dienststelle, setDienststelle] = useState("");
   const [ausgangslage, setAusgangslage] = useState("");
   const [wetter, setWetter] = useState("");
   const [bbox, setBbox] = useState(null);
@@ -317,6 +318,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
       if (!res.ok) return;
       const cfg = await res.json();
       setEinsatztitel(cfg.einsatztitel ?? "");
+      setDienststelle(cfg.dienststelle ?? cfg.stab ?? "");
       setAusgangslage(cfg.ausgangslage || cfg.artDesEreignisses || "");
       setWetter(cfg.wetter ?? "");
       setBbox(cfg.bbox ?? null);
@@ -333,7 +335,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ einsatztitel, ausgangslage, wetter }),
+        body: JSON.stringify({ einsatztitel, ausgangslage, wetter, dienststelle }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Fehler");
@@ -345,7 +347,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
     } finally {
       setLoadingAction(false);
     }
-  }, [einsatztitel, ausgangslage, wetter, loadScenario, onProtocolReload]);
+  }, [einsatztitel, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
 
   const doBeenden = useCallback(async () => {
     if (!window.confirm("Einsatz wirklich beenden?")) return;
@@ -444,6 +446,10 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
       {/* Collapsible body */}
       {open && (
         <div className="px-3 pb-3 space-y-2 border-t">
+          <label className="block text-sm font-medium mt-2">
+            Dienststelle (Geschäftsbuch):
+            <input className="mt-1 w-full border rounded px-2 py-1 text-sm" value={dienststelle} onChange={e => setDienststelle(e.target.value)} disabled={!canInteract} placeholder="Bezeichnung des Stabes" />
+          </label>
           <label className="block text-sm font-medium mt-2">
             Ausgangslage:
             <textarea

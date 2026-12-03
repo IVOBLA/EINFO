@@ -22,6 +22,8 @@ import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../u
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, readJsonArrayStrict, withProtocolLock } from "../utils/atomicFile.mjs";
+import { captureBusinessContext, subjectFromInformation } from "../utils/geschaeftsbuch.mjs";
+import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import { setStabStatus } from "../utils/stabStatus.mjs";
@@ -653,12 +655,12 @@ router.get("/", async (_req, res) => {
 });
 
 // CSV-Download (Route vor '/:nr')
-router.get("/csv/file", async (_req, res) => {
+router.get("/csv/file", requireJournalPermission(DATA_DIR), async (_req, res) => {
   try {
     await ensureFiles();
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="protocol.csv"');
-    const buf = await fsp.readFile(CSV_FILE);
+    const buf = await withProtocolLock(JSON_FILE, () => fsp.readFile(CSV_FILE));
     res.send(buf);
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -985,6 +987,9 @@ router.post("/", express.json(), async (req, res) => {
         history: []
       };
       payload.zu = sanitizeZu(payload.zu);
+      payload.businessContext = await captureBusinessContext(DATA_DIR);
+      payload.betreff = String(payload.betreff ?? "").trim() || subjectFromInformation(payload.information);
+      payload.anmerkungen = String(payload.anmerkungen ?? "").trim();
       // "Durch <Stabsstelle> direkt kommuniziert": nur vom Postfach-Dienst (signierter interner Aufruf),
       // aus dem Browser wird das Feld verworfen
       delete payload.directCommunication;
@@ -1161,6 +1166,11 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
         history: existing.history || []
       };
       next.zu = sanitizeZu(next.zu ?? existing.zu);
+      // Die historische Ereignis- und Benutzerzuordnung darf nicht umgeschrieben werden.
+      if (existing.businessContext) next.businessContext = existing.businessContext;
+      else delete next.businessContext;
+      if (Object.hasOwn(req.body || {}, "betreff")) next.betreff = String(next.betreff ?? "").trim() || subjectFromInformation(next.information);
+      if (Object.hasOwn(req.body || {}, "anmerkungen")) next.anmerkungen = String(next.anmerkungen ?? "").trim();
       // directCommunication ist nach dem Anlegen unveränderlich (nicht aus dem Browser änderbar)
       if (existing.directCommunication) next.directCommunication = existing.directCommunication;
       else delete next.directCommunication;
@@ -1569,7 +1579,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
       return res.status(403).json({ ok: false, error: "Nur LtStB/LtStbStv oder S3 (wenn LtStB nicht online) erlaubt." });
     }
 
-    const { einsatztitel = "", ausgangslage = "", wetter = "" } = req.body || {};
+    const { einsatztitel = "", ausgangslage = "", wetter = "", dienststelle } = req.body || {};
 
     // 1) Initialsetup
     await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true });
@@ -1586,6 +1596,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     config.artDesEreignisses = ausgangslage;
     config.ausgangslage = ausgangslage;
     config.einsatztitel = einsatztitel;
+    if (typeof dienststelle === "string") config.dienststelle = dienststelle.trim();
     config.scenarioId = newScenarioId;
     await fsp.writeFile(SCENARIO_CONFIG_FILE, JSON.stringify(config, null, 2), "utf8");
 

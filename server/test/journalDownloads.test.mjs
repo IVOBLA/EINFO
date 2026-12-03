@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext } from "../utils/geschaeftsbuch.mjs";
+import { parseCsvRecords, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
+import { mayDownloadJournals, hasJournalPermission, listJournals, downloadJournal } from "../utils/journalDownloads.mjs";
+
+const first = {
+  nr: 1, id: "uuid-1", datum: "2026-12-03", zeit: "10:15", createdBy: "Meldestelle",
+  businessContext: { scenarioId: "event-1", einsatztitel: "Hochwasser", stab: "Stab", userId: 7 },
+  meta: { createdByRole: "MS", originTaskId: "task-1" },
+  uebermittlungsart: { ein: true, kanalNr: "Funk 1" }, anvon: "Von: S2", infoTyp: "Auftrag",
+  betreff: 'Brücke; "Nord"', information: "Erste Zeile\nZweite Zeile",
+  zu: "3", prioritaet: true, ergehtAn: ["S2", "S3"], ergehtAnText: "Gemeinde",
+  massnahmen: [{ massnahme: "Sperren", verantwortlich: "S3", done: true }],
+  rueckmeldung1: "Erledigt", rueckmeldung2: "Kontrolle", lagebericht: "Sicher",
+  otherRecipientConfirmation: { confirmed: true, by: "S3" }, msManualLtStbConfirmation: { by: "MS" },
+  directCommunication: { role: "S2" }, DuMeBest: true, printCount: 2,
+  dokumentReferenzen: ["doc-1"], anmerkungen: "=1+1",
+  history: [{ action: "create", ts: 1000, by: "Meldestelle" }, { action: "update", ts: 2000 }, { action: "print", ts: 3000 }],
+};
+
+test("Geschäftsbuch: jede Geschäftszahl genau einmal mit aktuellem vollständigem Inhalt", () => {
+  const second = { nr: 2, id: "uuid-2", information: "Altbestand", uebermittlungsart: { intern: true } };
+  const csv = businessCsv([second, first]);
+  const [header, ...rows] = parseCsvRecords(csv);
+  assert.deepEqual(header, BUSINESS_COLUMNS);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], ["Stab", "Hochwasser", "1", "01.01.1970", "01:00:01", "x", "", "Von: S2", 'Brücke; "Nord"', "Weiterleitung: S2, S3; =1+1"]);
+  assert.deepEqual(rows[1], ["", "", "2", "", "", "", "", "", "Altbestand", ""]);
+  assert.equal(rows[1].length, header.length);
+  assert.equal(businessCsv([{ ...first, anmerkungen: "=2+2", ergehtAn: [] }]).includes("'=2+2"), true);
+  assert.deepEqual(parseCsvRecords(businessCsv([])), [BUSINESS_COLUMNS]);
+  assert.throws(() => businessCsv([first, { ...first, id: "other" }]), /doppelte/);
+  assert.throws(() => businessCsv([first, { ...first, nr: 2 }]), /doppelte/);
+  assert.throws(() => businessCsv([{ nr: 0 }]), /ungültige/);
+});
+
+test("Protokollrechte: Standard Admin, explizites none, view/edit, mehrere Rollen und alte capabilities", () => {
+  const policy = { roles: [
+    { id: "Admin", apps: {} }, { id: "MS", apps: { protokolle: "none" } },
+    { id: "S2", apps: { protokolle: "view" } }, { id: "S3", capabilities: ["protokolle:edit"] }
+  ] };
+  assert.equal(mayDownloadJournals(null, policy), false);
+  assert.equal(mayDownloadJournals({ role: "Admin" }, policy), true);
+  assert.equal(mayDownloadJournals({ role: "MS" }, policy), false);
+  assert.equal(mayDownloadJournals({ roles: ["MS", { id: "S2" }] }, policy), true);
+  assert.equal(mayDownloadJournals({ role: "s3" }, policy), true);
+  assert.equal(mayDownloadJournals({ role: "S9" }, policy), false);
+  policy.roles[0].apps.protokolle = "none";
+  assert.equal(mayDownloadJournals({ role: "Admin" }, policy), false);
+  assert.throws(() => mayDownloadJournals({ role: "Admin" }, {}), /Rollenrichtlinie/);
+});
+
+test("Downloads: gespeicherter Bestand, unveränderte Originalhistorie, erlaubte Dateien und aktuelle Rechte", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-journal-download-"));
+  const jsonFile = path.join(dir, "protocol.json");
+  const rolesFile = path.join(dir, "user", "User_roles.json");
+  const raw = Buffer.from("Original;Historie\r\n");
+  const direct = fn => fn();
+  try {
+    await fs.mkdir(path.dirname(rolesFile));
+    await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "view" } }] }));
+    assert.equal(await hasJournalPermission({ role: "MS" }, dir), true);
+    await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "none" } }] }));
+    assert.equal(await hasJournalPermission({ role: "MS" }, dir), false);
+    await fs.writeFile(jsonFile, JSON.stringify([first]));
+    await fs.writeFile(path.join(dir, "protocol.csv"), raw);
+    await fs.writeFile(path.join(dir, "Aufg_log_S2.csv"), "Aufgaben\r\n");
+    await fs.writeFile(path.join(dir, "password.csv"), "geheim");
+    await fs.writeFile(path.join(dir, "scenario_config.json"), '{"scenarioId":"new","einsatztitel":"Neu"}');
+    assert.deepEqual(await captureBusinessContext(dir), { scenarioId: "new", einsatztitel: "Neu", stab: null });
+    if (process.platform !== "win32") await fs.symlink(path.join(dir, "password.csv"), path.join(dir, "Aufg_log_SECRET.csv"));
+    assert.deepEqual((await listJournals(dir)).filter(j => j.available).map(j => j.id), ["geschaeftsbuch", "meldungsverlauf", "Aufg_log_S2.csv"]);
+    const output = await downloadJournal(dir, "geschaeftsbuch", direct);
+    assert.equal(output.filename, "Geschaeftsbuch.csv");
+    assert.deepEqual(parseCsvRecords(output.body.toString("utf8")), parseCsvRecords(businessCsv([first])));
+    assert.deepEqual(await downloadJournal(dir, "meldungsverlauf", direct), { filename: "protocol.csv", body: raw });
+    assert.deepEqual(await fs.readFile(path.join(dir, "protocol.csv")), raw);
+    assert.equal((await downloadJournal(dir, "Aufg_log_S2.csv", direct)).body.toString(), "Aufgaben\r\n");
+    for (const forbidden of ["password.csv", "../protocol.json", "Aufg_log_SECRET.csv", "kontakte"])
+      assert.equal(await downloadJournal(dir, forbidden, direct), null);
+    await fs.writeFile(jsonFile, "{");
+    await assert.rejects(downloadJournal(dir, "geschaeftsbuch", direct), /JSON-Datei nicht lesbar/);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Upgrade von protocol.csv: jede bisherige Zeile bleibt erhalten; neue Änderungen enthalten Betreff und Anmerkungen", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-gz-migration-"));
+  const file = path.join(dir, "protocol.csv");
+  try {
+    const header = CSV_HEADER.slice(0, -2);
+    const old = header.map((_, i) => i === 1 ? "create" : i === 2 ? "0" : i === 13 ? "Stab; gestartet" : i === 36 ? "sys-id" : "");
+    await fs.writeFile(file, "\uFEFF" + header.join(";") + "\r\n" + joinCsvRow(old) + "\r\n");
+    await ensureCsvStructure([], file);
+    const before = parseCsvRecords(await fs.readFile(file, "utf8"));
+    assert.deepEqual(before, [CSV_HEADER, [...old, "", ""]]);
+    const created = { ...first, betreff: "Alt", anmerkungen: "" };
+    const changed = { ...first, betreff: "Neu", anmerkungen: "S3" };
+    await appendHistoryEntriesToCsv(changed, [
+      { action: "create", ts: 1000, by: "MS", after: created },
+      { action: "update", ts: 2000, by: "MS", after: changed },
+    ], file);
+    const after = parseCsvRecords(await fs.readFile(file, "utf8"));
+    assert.deepEqual(after.slice(0,2), before);
+    assert.deepEqual(after.slice(2).map(r => [r[1], r[2], ...r.slice(-2)]), [["create", "1", "Alt", ""], ["update", "1", "Neu", "S3"]]);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

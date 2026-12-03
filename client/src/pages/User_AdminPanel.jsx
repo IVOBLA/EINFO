@@ -490,7 +490,7 @@ export default function User_AdminPanel() {
 
   // Vereinheitlichte App-Liste: bekannte Apps + was in JSON vorhanden ist
   const allApps = useMemo(() => {
-    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll"]);
+    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle"]);
     for (const r of (roles || [])) {
       const apps = (typeof r === "object" && r?.apps) ? Object.keys(r.apps) : (Array.isArray(r?.capabilities) ? Object.keys(capsToApps(r.capabilities)) : []);
       apps.forEach(a => known.add(a));
@@ -1787,12 +1787,13 @@ export default function User_AdminPanel() {
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
-                              const cur = obj.apps?.[app] ?? "none";
+                              const cur = obj.apps?.[app] ?? (app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
                                   <select
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
+                                    title={app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
                                     disabled={locked || loading}
                                   >

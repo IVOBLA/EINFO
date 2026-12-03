@@ -251,7 +251,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       const written = protocolAfter.slice(protocolBefore.length);
       for (const event of expectedProtocolActions) {
         const matches = written.filter(row => row[1] === event.action && Number(row[2]) === event.nr &&
-          (!event.id || row.at(-1) === event.id) && (!event.information || row[13] === event.information));
+          (!event.id || row[PROTOCOL_COLUMNS.indexOf("ID")] === event.id) && (!event.information || row[13] === event.information));
         if (matches.length !== 1 || matches[0][7] !== user("MS").displayName)
           result.integrityErrors.push("protocol.csv: erwartete Aktion " + event.action + " für Nr. " + event.nr + " fehlt, ist falsch oder doppelt");
       }
