@@ -12,5 +12,6 @@ export function resolveRestoreOperator(cfg, env = process.env) {
         endpoint[0]!==cfg.host || endpoint[1]!==String(cfg.port) || endpoint[2]!==cfg.database)
       throw conflict("Konfigurierte Datenbank weicht vom autorisierten Restore-Operator ab; Operator serverseitig erneut einrichten.");
   }
-  return user ? {...cfg,user,password} : cfg;
+  if(!user)throw conflict("Separater Restore-Operator erforderlich");
+  return {...cfg,user,password};
 }

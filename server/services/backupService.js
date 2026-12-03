@@ -9,7 +9,7 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 //  - Jede Kopie wird gegen das Original geprüft (Größe + mtime) und JSON wird geparst;
 //    ist etwas im Fluss, wird die Datei erneut kopiert. Gelingt das nicht, entsteht KEINE Sicherung.
 //  - Sicherungsarchive entstehen als *.part und werden erst nach Erfolg umbenannt.
-//  - Rücksicherung: zuerst automatische Sicherheitssicherung ("pre-restore"), dann Prüfung des
+//  - Rücksicherung: keine automatische Vor-Sicherung, Prüfung des
 //    Archivs, dann dateiweise atomares Ersetzen unter dem Protokoll-Lock.
 //  - Alle Fehler werden protokolliert und nach außen gemeldet, nie als unbehandelte Exception geworfen
 //    (Scheduler). Kill-Switch: Umgebungsvariable BACKUP_AUTO=off schaltet nur die Automatik ab.
@@ -22,8 +22,9 @@ import { createWriteStream } from "node:fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
-import { createHash } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
+import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import { readStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 
 export const BACKUP_PREFIX = "esas-backup-";
@@ -41,12 +42,13 @@ function uploadError(message, status = 400) {
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
-  intervalMinutes: 60,
-  activeStabIntervalMinutes: 5,
+  intervalMinutes: 1440,
+  activeStabIntervalMinutes: 15,
   keep: 5,
   external: Object.freeze({
     enabled: false,
-    intervalMinutes: 60,
+    intervalMinutes: 1440,
+    activeStabIntervalMinutes:60,
     host: "",
     port: 22,
     user: "",
@@ -60,7 +62,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -103,6 +105,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
     external: {
       enabled: typeof ext.enabled === "boolean" ? ext.enabled : !!bext.enabled,
       intervalMinutes: int(ext.intervalMinutes ?? bext.intervalMinutes, 5, 10080, DEFAULT_CONFIG.external.intervalMinutes),
+      activeStabIntervalMinutes:int(ext.activeStabIntervalMinutes ?? bext.activeStabIntervalMinutes,1,10080,60),
       host: str(ext.host, bext.host),
       port: int(ext.port ?? bext.port, 1, 65535, bext.port),
       user: str(ext.user, bext.user),
@@ -131,19 +134,23 @@ export function isBackupName(name) {
   return typeof name === "string" && NAME_RE.test(name);
 }
 
-function run(cmd, args, { timeoutMs = 600_000, niceLevel = null, maxOut = 200_000, strictOut = false } = {}) {
+function run(cmd, args, { timeoutMs = 600_000, niceLevel = null, maxOut = 200_000, strictOut = false, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     let out = "", err = "", overflow = false;
     let child;
     try { child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); }
     catch (e) { return reject(e); }
     if (niceLevel != null && child.pid) { try { os.setPriority(child.pid, niceLevel); } catch { /* egal */ } }
-    const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* egal */ } }, timeoutMs);
+    const abort=()=>{try{child.kill("SIGKILL");}catch{}};
+    signal?.addEventListener("abort",abort,{once:true});
+    if(signal?.aborted)abort();
+    const timer = setTimeout(abort,timeoutMs);
     child.stdout.on("data", (d) => { if (out.length < maxOut) out += d; else overflow = true; });
     child.stderr.on("data", (d) => { if (err.length < 200_000) err += d; });
     child.on("error", (e) => { clearTimeout(timer); reject(e); });
     child.on("close", (code, sig) => {
-      clearTimeout(timer);
+      clearTimeout(timer);signal?.removeEventListener("abort",abort);
+      if(signal?.aborted)return reject(Object.assign(new Error("Übertragung verschoben: Stabsbetrieb hat Vorrang"),{status:409}));
       // strictOut: Ausgabe wird vollständig ausgewertet (z. B. Archivliste) -> Abschneiden ist ein Fehler
       if (code === 0 && strictOut && overflow) return reject(new Error(`${cmd}: Ausgabe zu groß (> ${maxOut} Zeichen)`));
       if (code === 0) return resolve({ out, err });
@@ -200,11 +207,13 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, snapshotBoard = fn => fn(), logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
   const CONFIG_FILE = path.join(DATA, "conf", "backup.json");
+  const MANUAL_JOB_FILE=path.join(BACKUP_DIR,"file-job.json");
+  let activeManual=null;
   const KNOWN_HOSTS = path.join(DATA, "conf", "backup_known_hosts");
   const PROTOCOL_FILE = path.join(DATA, "protocol.json");
 
@@ -263,9 +272,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   async function rotate(cfg, protect = null) {
     const keepNames = new Set([protect].filter(Boolean));
     const all = await listBackups();
-    const regular = all.filter((b) => b.kind !== "pre-restore");
-    const pre = all.filter((b) => b.kind === "pre-restore");
-    const drop = [...regular.slice(cfg.keep), ...pre.slice(3)].filter((b) => !keepNames.has(b.name));
+    const regular = all.filter((b) => b.kind === "auto" || b.kind === "external");
+    
+    const drop = regular.slice(cfg.keep).filter((b) => !keepNames.has(b.name));
     for (const b of drop) {
       if (!uploading.has(b.name)) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
     }
@@ -275,10 +284,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   async function checkDiskSpace(bytesNeeded) {
     try {
       const s = await fs.statfs(BACKUP_DIR);
+      if([0x01021994,0x858458f6].includes(Number(s.type)>>>0))throw new Error("RAM-Dateisystem als Sicherungsziel unzulässig");
       const free = Number(s.bavail) * Number(s.bsize);
       if (free < bytesNeeded) throw new Error(`Zu wenig freier Speicher für die Sicherung (frei: ${Math.round(free / 1e6)} MB)`);
     } catch (e) {
-      if (/Zu wenig/.test(e.message)) throw e; // statfs nicht verfügbar -> nicht blockieren
+      throw e; // fail closed if persistent storage cannot be verified
     }
   }
 
@@ -296,11 +306,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
 
   async function stageCopy(stage) {
+    await requireIdle(DATA);
     const files = await walkFiles(DATA);
     // Platz prüfen, BEVOR kopiert wird: Zwischenkopie (1x) + Archiv (bei Bildern/PDF/ZIP ebenfalls ~1x) + Reserve
     let estimate = 0;
     for (const rel of files) { const st = await fs.stat(path.join(DATA, rel)).catch(() => null); if (st) estimate += st.size; }
-    await checkDiskSpace(estimate * 2 + 20e6);
+    await checkDiskSpace(estimate * 2 + 512*1024**2);
     const copy = async (rel) => {
       const src = path.join(DATA, rel), dst = path.join(stage, rel);
       await fs.mkdir(path.dirname(dst), { recursive: true });
@@ -325,9 +336,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
       }
       return false;
     };
-    for (const rel of files) { try { await copy(rel); } catch { /* wird unten geprüft */ } }
+    for (const rel of files) { await requireIdle(DATA); try { await copy(rel); } catch { /* wird unten geprüft */ } }
     // Recheck ALL files after every repair; previously stable files may have changed meanwhile.
     for (let attempt = 1; attempt <= 6; attempt++) {
+      await requireIdle(DATA);
       const bad = [];
       const current = new Set(await walkFiles(DATA));
       const staged = await walkFiles(stage,{exclude:false});
@@ -345,7 +357,25 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     }
     const entries = await describeFiles(stage, await walkFiles(stage, { exclude: false }));
     if (!entries.length) throw new Error("Keine Dateien für Sicherung vorhanden");
+    await requireIdle(DATA);
     return { fileCount: entries.length, totalBytes: entries.reduce((sum, e) => sum + e.size, 0), entries };
+  }
+  async function stageFileArchive({stage,part,kind}){
+    await requireIdle(DATA);
+    if(await fs.stat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
+      throw Error("Board-Transaktion ausstehend");
+    const {fileCount,totalBytes,entries}=await stageCopy(stage);
+    if(await fs.stat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
+      throw Error("Board-Transaktion ausstehend");
+    await fs.writeFile(path.join(stage,MANIFEST),JSON.stringify({
+      format:2,scope:"files-only-independent",createdAt:new Date().toISOString(),kind,fileCount,totalBytes,entries,host:os.hostname()
+    },null,2),{mode:0o600});
+    await requireIdle(DATA);
+    await run("tar",["-czf",part,"-C",stage,"."],{niceLevel:15});
+    await run("tar",["-tzf",part],{});
+    await fs.chmod(part,0o600);
+    await requireIdle(DATA);
+    return {fileCount};
   }
 
   async function sshBase(cfg) {
@@ -359,7 +389,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
       "-o", "ConnectTimeout=15",
       "-o", "ServerAliveInterval=15",
       "-o", "ServerAliveCountMax=2",
-      "-o", "StrictHostKeyChecking=accept-new",
+      "-o", "StrictHostKeyChecking=yes",
       "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`,
     ];
   }
@@ -377,6 +407,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   async function uploadExternal(name, cfgIn) {
     const cfg = cfgIn || (await loadConfig());
     const e = cfg.external;
+    await requireIdle(DATA);
     const err = validateConfig({ ...cfg, external: { ...e, enabled: true } });
     if (err) throw Object.assign(new Error(err), { status: 400 });
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
@@ -384,16 +415,20 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     await fs.access(file);
     const base = await sshBase(cfg);
     const target = `${e.user}@${e.host}`;
+    const controller=new AbortController();
+    const monitor=setInterval(()=>void requireIdle(DATA).catch(()=>controller.abort()),500);
+    try{
     // zuerst als .part hochladen, dann auf der Gegenseite umbenennen (kein halbes Archiv als "fertig")
-    await run("ssh", [...base, "-p", String(e.port), "--", target, `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000 });
-    await run("scp", [...base, "-B", "-q", "-P", String(e.port), "--", file, `${target}:${e.remoteDir.replace(/\/$/, "")}/${name}.part`], { timeoutMs: 900_000, niceLevel: 10 });
-    await run("ssh", [...base, "-p", String(e.port), "--", target, `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000 });
+    await run("ssh", [...base, "-p", String(e.port), "--", target, `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000,signal:controller.signal });
+    await run("scp", [...base, "-B", "-q","-l","8192", "-P", String(e.port), "--", file, `${target}:${e.remoteDir.replace(/\/$/, "")}/${name}.part`], { timeoutMs: 900_000, niceLevel: 15,signal:controller.signal });
+    await run("ssh", [...base, "-p", String(e.port), "--", target, `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000,signal:controller.signal });
     // Rotation auf der Gegenseite (best effort)
     try {
       await run("ssh", [...base, "-p", String(e.port), "--", target,
-        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-manual${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-external${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-pre-restore${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
-        { timeoutMs: 30_000 });
+        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-external${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
+        { timeoutMs: 30_000,signal:controller.signal });
     } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
+    }finally{clearInterval(monitor);}
     return { ok: true };
   }
 
@@ -403,9 +438,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
   async function withExternalJobImpl(select, cfgIn) {
     if (externalBusy) throw Object.assign(new Error("Externe Sicherung läuft bereits"), { status: 409 });
+    if(busy||activeManual||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
     externalBusy = true;
     let name = null;
     try {
+      await requireIdle(DATA);
       const cfg = cfgIn || await loadConfig();
       if (!cfg.external.enabled) throw new Error("Externe Sicherung deaktiviert");
       // Auswahl und Pinning gemeinsam unter der lokalen Sperre; Netzwerk niemals darin.
@@ -449,7 +486,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
 
   function reserveDatabaseOperation() {
-    if (busy || externalBusy) throw Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), {status:409});
+    if (busy || externalBusy || activeManual) throw Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), {status:409});
     const reservation = Symbol("database-operation");
     busy = reservation;
     return () => { if (busy === reservation) busy = null; };
@@ -478,7 +515,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
   async function createBackupInnerImpl({ kind, protect = null }) {
     const cfg = await loadConfig();
-    await fs.mkdir(BACKUP_DIR, { recursive: true });
+    try{await requireIdle(DATA);}catch(error){if(kind!=="external"){failures++;status.lastRun={at:new Date().toISOString(),ok:false,error:error.message,kind};}throw error;}
+    if(maintenance())throw Object.assign(new Error("Wartung aktiv"),{status:409});
+    await fs.mkdir(BACKUP_DIR, { recursive: true,mode:0o700 });
     const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
     // Zwei Sicherungen innerhalb einer Sekunde dürfen sich nie überschreiben: bei Kollision Zeitstempel +1 s
     let when = new Date();
@@ -493,13 +532,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     try {
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
-      const { fileCount, totalBytes, entries } = await snapshotBoard(() => stageCopy(stage));
-      await fs.writeFile(path.join(stage, MANIFEST), JSON.stringify({
-        format: 2, createdAt: new Date().toISOString(), kind, fileCount, totalBytes, entries,
-        host: os.hostname(),
-      }, null, 2));
-      await run("tar", ["-czf", part, "-C", stage, "."], { niceLevel: 10 });
-      await run("tar", ["-tzf", part], {}); // lesbar/vollständig?
+      const {fileCount}=await stageFileBackup({dataDir:DATA,stage,part,kind});
+      await requireIdle(DATA);
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);
       if (kind === "auto") lastAutoAt = Math.max(lastAutoAt, st.mtimeMs);
@@ -526,6 +560,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
 
   /** Erstellt eine Sicherung; externer Upload (falls aktiv) läuft danach, ohne die Sicherung zu gefährden. */
   async function createBackup({ kind = "manual", external = false } = {}) {
+    if(externalBusy)throw Object.assign(new Error("Externe Sicherung läuft bereits"),{status:409});
     const result = await exclusive(() => createBackupInner({ kind }));
     if (external && kind !== "pre-restore") {
       const cfg = await loadConfig();
@@ -535,6 +570,23 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
       }
     }
     return result;
+  }
+
+  async function queueManualBackup(){
+    if(busy||externalBusy||maintenance()||activeManual)throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
+    await requireIdle(DATA);
+    if(busy||externalBusy||activeManual)throw Object.assign(new Error("Andere Sicherung läuft"),{status:409});
+    const job={id:randomUUID(),status:"running",startedAt:new Date().toISOString()};
+    activeManual=job.id;
+    try{
+      await fs.mkdir(BACKUP_DIR,{recursive:true,mode:0o700});
+      await writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify(job),"utf8",{mode:0o600});
+      void createBackup({kind:"manual"}).then(
+        result=>writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify({...job,status:"completed",result}),"utf8",{mode:0o600}),
+        error=>writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify({...job,status:error.status===409?"deferred":"failed"}),"utf8",{mode:0o600})
+      ).catch(()=>{}).finally(()=>{activeManual=null;});
+      return job;
+    }catch(error){activeManual=null;throw error;}
   }
 
   async function assertSafeArchive(file) {
@@ -560,9 +612,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     return { totalBytes };
   }
 
-  /** Spielt eine Sicherung zurück. Vorher automatische Sicherheitssicherung ("pre-restore"). */
+  /** Spielt eine ausdrücklich bestätigte Sicherung zurück. */
   async function restoreBackup(name) {
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    if(externalBusy||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
+    await requireIdle(DATA);
     const archive = path.join(BACKUP_DIR, name);
     if (!(await fs.stat(archive).catch(() => null))?.isFile()) throw Object.assign(new Error("Sicherung nicht gefunden"), { status: 404 });
 
@@ -572,6 +626,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   // PC-Dateien bleiben außerhalb der rotierenden Backup-Liste; niemals Client-Dateinamen
   // als Serverpfad übernehmen. Upload und Rücksicherung teilen dieselbe exklusive Sperre.
   async function restoreUpload(stream, { contentLength = null } = {}) {
+    if(externalBusy||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
+    await requireIdle(DATA);
     const limit = uploadLimit();
     if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength <= 0))
       throw uploadError("Ungültige Dateigröße");
@@ -613,9 +669,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
         catch (e) { if (uploaded) throw uploadError(`Ungültige Backup-Datei: ${e.message}`); throw e; }
         // Schreibende Anfragen anhalten (503 "Rücksicherung läuft"), laufende kurz abwarten – damit weder die
         // Sicherheitssicherung noch das Zurückspielen mit parallelen Speichervorgängen kollidiert.
+        await requireIdle(DATA);
         if (quiesce) { await quiesce.enter(); quiesced = true; }
-        // 1) Sicherheitssicherung des Ist-Stands – scheitert sie, wird NICHT zurückgesichert
-        const safety = await createBackupInner({ kind: "pre-restore", protect: uploaded ? null : name });
+        await requireIdle(DATA);
+        // No automatic pre-restore backup. The rollback working copies below
+        // are private transactional implementation details, not a backup.
         // Gleichzeitig vorhanden: Sicherheitssicherung (schon geschrieben), entpackte Kopie (1x) und
         // bereitgestellte .restore-tmp-Dateien (1x) -> vor dem Entpacken prüfen
         await checkDiskSpace(archiveBytes * 2 + 20e6);
@@ -714,7 +772,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
             }
             if (rollbackErrors.length) {
               // Nicht die letzte Kopie der fehlgeschlagenen Rückroll-Dateien löschen.
-              throw new Error(`Rücksicherung und Zurückrollen fehlgeschlagen; Arbeitskopien in ${oldDir} und ${workDir} erhalten. Sicherheitssicherung: ${safety.name}`);
+              throw new Error(`Rücksicherung und Zurückrollen fehlgeschlagen; Arbeitskopien in ${oldDir} und ${workDir} erhalten. Kein automatisches Vor-Backup.`);
             }
             await cleanup();
             throw new Error(`Rücksicherung abgebrochen, alter Stand wiederhergestellt: ${e.message}`);
@@ -730,8 +788,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
         if (typeof onRestored === "function") {
           try { await onRestored({ files, rollback: false }); } catch (e) { logger.warn?.("[backup] onRestored:", e.message); }
         }
-        logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien (Sicherheitssicherung ${safety.name})`);
-        return { ok: true, restored, safetyBackup: safety.name, reauthRequired: files.some(rel => rel.startsWith("user/")) };
+        logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien`);
+        return { ok: true, restored, reauthRequired: files.some(rel => rel.startsWith("user/")) };
       } finally {
         if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
@@ -746,10 +804,14 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     });
   }
 
-  function openDownload(name) {
+  async function openDownload(name) {
+    await requireIdle(DATA);
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     const file = path.join(BACKUP_DIR, name);
-    return fs.stat(file).then((st) => ({ stream: createReadStream(file), size: st.size }));
+    const st=await fs.stat(file),stream=createReadStream(file);
+    const monitor=setInterval(async()=>{if((await readStabStatus(DATA)).active!==false)stream.destroy();},500);
+    stream.once("close",()=>clearInterval(monitor));
+    return {stream,size:st.size};
   }
 
   // ---- Unabhängige Zeitpläne (kein Netzwerk-Warten im lokalen Scheduler) ----
@@ -775,18 +837,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     return due;
   }
 
-  function nextExternalAt(cfg) {
+  function nextExternalAt(cfg,stab) {
     if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
-    const intervalMs = cfg.external.intervalMinutes * 60_000;
+    const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
     return status.lastExternal ? Date.parse(status.lastExternal.at) + intervalMs : firstDue;
   }
 
   async function localTick() {
-    if (!started || localTickRunning) return;
+    if (!started || localTickRunning || maintenance()) return;
     localTickRunning = true;
     try {
       const due = await nextRunAt();
-      if (started && due !== null && due <= Date.now() && !busy) {
+      if (started && due !== null && due <= Date.now() && !busy && !activeManual) {
         await createBackup({ kind: "auto", external: false });
       }
     } catch (e) {
@@ -795,12 +857,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
 
   async function externalTick() {
-    if (!started || externalTickRunning || externalBusy) return;
+    if (!started || externalTickRunning || externalBusy || maintenance()) return;
     externalTickRunning = true;
     try {
       const cfg = await loadConfig();
-      const due = nextExternalAt(cfg);
-      if (started && due !== null && due <= Date.now() && !busy && !externalBusy) {
+      const due = nextExternalAt(cfg,await readStabStatus(DATA));
+      if (started && due !== null && due <= Date.now() && !busy && !externalBusy && !activeManual) {
         await runExternalNow(cfg);
       }
     } catch (e) {
@@ -832,9 +894,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({}); configError = e.message; }
     const stabStatus = await readStabStatus(DATA);
     const next = configError ? null : await nextRunAt(cfg, stabStatus).catch(() => null);
-    const extNext = configError ? null : nextExternalAt(cfg);
+    const extNext = configError ? null : nextExternalAt(cfg,stabStatus);
+    const manualJob=await fs.readFile(MANUAL_JOB_FILE,"utf8").then(JSON.parse).catch(()=>null);
+    if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
     return {
-      config: cfg, configError,
+      manualJob,config: cfg, configError,
       backups: await listBackups(),
       nextRunAt: next === null ? null : new Date(next).toISOString(),
       nextExternalAt: extNext === null ? null : new Date(extNext).toISOString(),
@@ -848,7 +912,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
 
   return {
-    loadConfig, saveConfig, listBackups, createBackup, restoreBackup, restoreUpload, deleteBackup,
-    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop, reserveDatabaseOperation,
+    loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup,
+    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }

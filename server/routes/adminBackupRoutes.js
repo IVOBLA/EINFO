@@ -3,6 +3,10 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
+import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
+import {createDatabaseExternal} from "../services/databaseExternal.mjs";
+import {readStabStatus} from "../utils/stabStatus.mjs";
+import {databaseStatus} from "../db/status.mjs";
 import {typedRestoreTargets} from "../db/restoreTargets.mjs";
 import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
@@ -17,6 +21,23 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   };
 
   const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,reserve:()=>service.reserveDatabaseOperation()}) : null;
+  const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
+  const schedules=databaseJobs?createDatabaseSchedules({dataDir,jobs:databaseJobs,sendExternal:sendDatabaseExternal,
+    reserve:()=>service.reserveDatabaseOperation(),maintenance:()=>!!databaseQuiesce?.active}):null;
+  if(schedules&&process.env.BACKUP_AUTO!=="off"&&!databaseQuiesce?.active)schedules.start();
+  router.get("/database/schedules",async(_req,res)=>{try{res.json({ok:true,...await schedules.getState()});}catch(e){fail(res,e);}});
+  router.put("/database/schedules",async(req,res)=>{try{res.json({ok:true,...await schedules.saveConfig(req.body)});}catch(e){fail(res,e);}});
+  router.post("/database/jobs/:id/external",async(req,res)=>{
+    try{if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
+      const id=req.params.id,job=await databaseJobs.read(id);
+      if(job.external?.status==="running")throw Object.assign(new Error("Übertragung läuft bereits"),{status:409});
+      await databaseJobs.externalState(id,{status:"running",at:new Date().toISOString()});
+      void sendDatabaseExternal(id,"manual").then(()=>databaseJobs.externalState(id,{status:"completed",at:new Date().toISOString()}),
+        e=>databaseJobs.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
+      res.status(202).json({ok:true,id});
+    }catch(e){fail(res,e);}
+  });
+  router.get("/database/status",async(_req,res)=>{try{res.json({ok:true,databases:await databaseStatus()});}catch(e){fail(res,e);}});
   router.get("/database/jobs", async (_req,res)=>{
     try { res.json({ok:true,jobs:databaseJobs?await databaseJobs.list():[]}); } catch(e){fail(res,e);}
   });
@@ -38,7 +59,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       const dump=await databaseJobs.openDownload(req.params.id);
       res.set("Cache-Control","no-store");
       res.set("X-EINFO-Backup-SHA256",dump.manifest.sha256);
-      res.download(dump.file,dump.name,err=>{release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
+      const monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
+      res.download(dump.file,dump.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();if(!res.destroyed)fail(res,e);}
   });
   router.get("/database/restore-target", (_req,res)=>res.json({targets:typedRestoreTargets(),maintenance:!!databaseQuiesce?.active}));
@@ -69,7 +91,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.post("/run", async (_req, res) => {
-    try { res.json({ ok: true, result: await service.createBackup({ kind: "manual" }) }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ok:true,job:await service.queueManualBackup()}); } catch (e) { fail(res, e); }
   });
 
   router.get("/download/:name", async (req, res) => {

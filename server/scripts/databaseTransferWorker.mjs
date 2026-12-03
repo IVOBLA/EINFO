@@ -1,0 +1,82 @@
+// No HTTP/event-loop hashing or encryption. The parent supplies a verified,
+// local job identity and an allowlisted SSH destination over IPC.
+import fs from "node:fs/promises";
+import {createReadStream} from "node:fs";
+import {createHash} from "node:crypto";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+import path from "node:path";
+import {readStabStatus} from "../utils/stabStatus.mjs";
+const exec=promisify(execFile);
+const controller=new AbortController();
+const cleanEnv=Object.fromEntries(["PATH","HOME","GNUPGHOME","LANG","LC_ALL","SystemRoot","WINDIR"].filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]]));
+async function hash(file){const h=createHash("sha256");for await(const chunk of createReadStream(file)){if(controller.signal.aborted)throw Error("deferred");h.update(chunk);}return h.digest("hex");}
+async function transfer({directory,dataDir,job,config,recipient,knownHosts,kind,keep}){
+  const guard=async()=>{
+    if(!process.connected||(await readStabStatus(dataDir)).active!==false)controller.abort();
+    if(controller.signal.aborted)throw Error("deferred");
+    const st=await fs.statfs(directory);
+    if([0x01021994,0x858458f6].includes(Number(st.type)>>>0)||Number(st.bavail)*Number(st.bsize)<512*1024**2)throw Error("space");
+  };
+  const monitor=setInterval(()=>void guard().catch(()=>controller.abort()),1000);
+  const run=(tool,args)=>exec(tool,args,{env:cleanEnv,timeout:3600000,maxBuffer:16384,signal:controller.signal,windowsHide:true});
+  const source=path.join(directory,"database.dump"),encrypted=path.join(directory,"database.dump.gpg");
+  const part=encrypted+".part",meta=path.join(directory,"external-manifest.json");
+  try{
+    await guard();
+    if(await hash(source)!==job.manifest.sha256)throw Error("checksum");
+    let external;
+    try{
+      external=JSON.parse(await fs.readFile(meta,"utf8"));
+      if(external.recipient!==recipient||external.sha256!==await hash(encrypted))throw Error("encrypted checksum");
+    }catch(error){
+      if(error.code!=="ENOENT")throw error;
+      await fs.rm(part,{force:true});
+      await run("gpg",["--batch","--yes","--trust-model","always","--recipient",recipient,"--output",part,"--encrypt",source]);
+      await fs.chmod(part,0o600);
+      await fs.rename(part,encrypted);
+      external={...job.manifest,recipient,encrypted:true,sha256:await hash(encrypted),sourceSha256:job.manifest.sha256,
+        bytes:(await fs.stat(encrypted)).size};
+      await fs.writeFile(meta,JSON.stringify(external,null,2),{mode:0o600,flag:"wx"});
+    }
+    await guard();
+    const e=config,host=e.user+"@"+e.host,dir=e.remoteDir.replace(/\/$/,"");
+    const flags=["-i",e.keyFile,"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","ConnectTimeout=15",
+      "-o","ServerAliveInterval=15","-o","ServerAliveCountMax=2","-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+knownHosts];
+    const prefix="einfo-"+kind+"-"+job.target+"-";
+    const name=prefix+job.id;
+    const remote=command=>run("ssh",[...flags,"-p",String(e.port),"--",host,command]);
+    const copy=(file,suffix)=>run("scp",[...flags,"-B","-q","-l","8192","-P",String(e.port),"--",file,host+":"+dir+"/"+name+suffix]);
+    await remote("mkdir -p -- "+dir);
+    const manifestHash=await hash(meta);
+    // Validate data and manifest before publishing either. Manifest acts as the completion marker.
+    const existing=await remote("cd "+dir+" && sha256sum -- "+name+".dump.gpg "+name+".json").catch(()=>null);
+    const existingHashes=existing?.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
+    if(existingHashes?.[0]===external.sha256&&existingHashes?.[1]===manifestHash)return {ok:true,at:new Date().toISOString(),reused:true};
+    await copy(encrypted,".dump.gpg.part");await guard();await copy(meta,".json.part");
+    const result=await remote("cd "+dir+" && sha256sum -- "+name+".dump.gpg.part "+name+".json.part");
+    const lines=result.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
+    if(lines[0]!==external.sha256||lines[1]!==manifestHash)throw Error("remote checksum");
+    await guard();
+    await remote("cd "+dir+" && mv -- "+name+".dump.gpg.part "+name+".dump.gpg && mv -- "+name+".json.part "+name+".json");
+    if(kind==="scheduled-external"){
+      try{
+        const listed=await remote("cd "+dir+" && ls -1t -- "+prefix+"*.json");
+        const valid=listed.stdout.trim().split("\n").filter(file=>file.startsWith(prefix)&&
+          /^[a-f0-9-]{36}\.json$/.test(file.slice(prefix.length)));
+        for(const file of valid.slice(keep)){
+          await guard();
+          if(file===name+".json")continue;
+          const base=file.slice(0,-5);
+          await remote("cd "+dir+" && rm -- "+base+".dump.gpg "+file);
+        }
+      }catch{/* Retain last verified artifact and retry rotation on next success. */}
+    }
+    return {ok:true,at:new Date().toISOString()};
+  }finally{clearInterval(monitor);await fs.rm(part,{force:true}).catch(()=>{});}
+}
+process.once("message",async input=>{
+  try{const result=await transfer(input);process.send?.(result);}
+  catch{process.send?.({ok:false,deferred:controller.signal.aborted});process.exitCode=1;}
+  finally{process.disconnect?.();}
+});

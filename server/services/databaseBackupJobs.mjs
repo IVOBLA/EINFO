@@ -3,8 +3,9 @@ import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {spawn} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {createReadStream} from "node:fs";
-import {createHash} from "node:crypto";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readStabStatus} from "../utils/stabStatus.mjs";
@@ -32,7 +33,7 @@ function launch({cfg,dataDir,dir}){
 }
 export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launch,resolveTarget=backupDatabaseTarget}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
-  const active=new Set();
+  const active=new Set(),activeTransfers=new Set();
   async function ensureRoot(){
     await fs.mkdir(root,{recursive:true,mode:0o700});
     const st=await fs.lstat(root);
@@ -47,6 +48,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launch,resol
     const state=JSON.parse(await fs.readFile(path.join(dir,"job.json"),"utf8"));
     if(state.id!==id)throw fail("Ungültige Sicherungsidentität");
     if(state.status==="running"&&!active.has(id))return {...state,status:"interrupted"};
+    if(state.external?.status==="running"&&!activeTransfers.has(id))return {...state,external:{...state.external,status:"interrupted"}};
     return state;
   }
   async function start(target,kind="manual"){
@@ -91,12 +93,37 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launch,resol
     if(state.status!=="completed")throw fail("Sicherung nicht vollständig verfügbar",404);
     const file=path.join(jobDir(id),"database.dump"),st=await fs.lstat(file);
     if(!st.isFile()||st.isSymbolicLink()||st.size!==state.manifest.bytes)throw fail("Sicherung beschädigt");
-    // A completed dump is immutable. Verify content before transfer; hash in
-    // a stream (no allocation proportional to dump size).
-    const hash=createHash("sha256");
-    for await(const chunk of createReadStream(file)) hash.update(chunk);
-    if(hash.digest("hex")!==state.manifest.sha256)throw fail("Prüfsumme der Sicherung stimmt nicht");
+    if((await readStabStatus(DATA)).active!==false)throw fail("Download verschoben: Stabsbetrieb hat Vorrang");
+    // Hash outside the HTTP event loop, with a low-priority subprocess.
+    const linux=process.platform==="linux";
+    const controller=new AbortController();
+    const monitor=setInterval(async()=>{if((await readStabStatus(DATA)).active!==false)controller.abort();},500);
+    let stdout;
+    try{({stdout}=await exec(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15","sha256sum","--",file]:
+      ["-e","const fs=require('fs'),h=require('crypto').createHash('sha256');fs.createReadStream(process.argv[1]).on('data',b=>h.update(b)).on('end',()=>console.log(h.digest('hex')))",file],
+      {timeout:3600000,maxBuffer:8192,signal:controller.signal}));}
+    finally{clearInterval(monitor);}
+    if(stdout.trim().split(/\s+/)[0]!==state.manifest.sha256)throw fail("Prüfsumme der Sicherung stimmt nicht");
     return {file,name:`einfo-${state.target}-${state.startedAt.replace(/[:.]/g,"-")}.dump`,manifest:state.manifest};
   }
-  return {start,list,read,openDownload};
+  async function wait(id){
+    for(;;){const state=await read(id);if(state.status!=="running")return state;await new Promise(r=>setTimeout(r,200));}
+  }
+  async function rotate(target,kind,keep){
+    if(!["core","config"].includes(target)||!["scheduled-internal","scheduled-external"].includes(kind)||
+       !Number.isSafeInteger(keep)||keep<1)return;
+    if((await readStabStatus(DATA)).active!==false)return;
+    const release=reserve();
+    try{
+      const done=(await list()).filter(j=>j.target===target&&j.kind===kind&&j.status==="completed");
+      for(const job of done.slice(keep)){if((await readStabStatus(DATA)).active!==false)break;await fs.rm(jobDir(job.id),{recursive:true,force:true});}
+    }finally{release();}
+  }
+  async function externalState(id,external){
+    const job=await read(id);
+    if(job.status!=="completed")throw fail("Sicherung nicht vollständig");
+    if(external.status==="running")activeTransfers.add(id);else activeTransfers.delete(id);
+    await save(jobDir(id),{...job,external});
+  }
+  return {start,list,read,openDownload,wait,rotate,externalState};
 }

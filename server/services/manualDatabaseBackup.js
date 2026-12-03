@@ -9,7 +9,6 @@ import { createWriteStream, createReadStream } from "node:fs";
 import { Transform, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import pg from "pg";
-import { loadConfig, lockDatabaseConfig } from "./postgisConfigStore.js";
 import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.js";
 import { resolveTypedRestore } from "../db/restoreTargets.mjs";
 import { verifyDatabaseIdentity,readDatabaseBootstrap,DATABASE_ROLES } from "../db/registry.mjs";
@@ -106,48 +105,6 @@ async function restoreSql(cfg, database, sql, env, freeze, validation="") {
   } finally { clearTimeout(timer); }
 }
 
-export async function createDatabaseDump() {
-  if (busy) throw Object.assign(new Error("Eine Datenbanksicherung läuft bereits"), { status: 409 });
-  busy = true;
-  let dir, unlockConfig, cleanupPromise;
-  const cleanup = () => cleanupPromise ||= (async () => {
-    try { if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries:3, retryDelay:100 }); }
-    finally { unlockConfig?.(); busy = false; }
-  })();
-  try {
-    unlockConfig = lockDatabaseConfig();
-    const cfg = await loadConfig();
-    if (!cfg.database || !cfg.user || !cfg.host || !/^[a-zA-Z0-9_.-]+$/.test(cfg.database))
-      throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
-    const env = databaseEnv(cfg);
-    const source = databaseClient(cfg,cfg.database);
-    try { await source.connect(); await verifyTools(source,env); }
-    finally { await source.end().catch(()=>{}); }
-    // Keine Filter für Tabellen oder Schemas. Kein Shell-Parsing.
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-db-manual-"));
-    await fs.chmod(dir, 0o700);
-    const file = path.join(dir, "database.dump");
-    await run("pg_dump", ["--no-password", "--host", String(cfg.host), "--port", String(cfg.port), "--username", String(cfg.user), "--dbname", cfg.database, "--format=custom", "--file", file], env,"backup");
-    await run("pg_restore", ["--list", file], env,"backup");
-    if (!(await fs.stat(file)).size) throw new Error("Datenbanksicherung ist leer");
-    return { file, name: "einfo-db-" + new Date().toISOString().replace(/[:.]/g, "-") + ".dump", cleanup };
-  } catch (err) { await cleanup(); throw err; }
-}
-
-// Nur die aktive Konfiguration ist autoritativ; kein frei wählbares oder separates Ziel.
-export function validateRestoreTarget(config, target) {
-  if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,62}$/.test(target || "") ||
-      !config.database || target !== config.database ||
-      ["postgres","template0","template1"].includes(target.toLowerCase()))
-    throw Object.assign(new Error("Nur die konfigurierte EINFO-Datenbank ist als Restore-Ziel zulässig"), {status:409});
-  return target;
-}
-export async function databaseRestoreTarget() {
-  const config = await loadConfig();
-  const target = config.database;
-  try { return { enabled: true, target: validateRestoreTarget(config, target) }; }
-  catch { return { enabled: false, target: null }; }
-}
 // The upload and format checks happen before entering maintenance. A restore
 // is allowed only on explicitly confirmed idle Stab, and checks again after drain.
 export async function restoreDatabaseUpload(stream, { contentLength, role, target, trusted = false, quiesce, journal, dataDir, env=process.env } = {}) {

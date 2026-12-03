@@ -1,0 +1,111 @@
+// Separate persistent schedules for the only automatically eligible SQL
+// targets. A due external job never modifies internal timestamps.
+import fs from "node:fs/promises";
+import path from "node:path";
+import {writeFileAtomic} from "../utils/atomicFile.mjs";
+import {readStabStatus} from "../utils/stabStatus.mjs";
+const TARGETS=["core","config"],DESTINATIONS=["internal","external"];
+const key=(role,dest)=>role+":"+dest;
+const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
+const initial=(role,dest)=>({enabled:dest==="internal",normalMinutes:1440,activeMinutes:role==="core"&&dest==="internal"?15:60,
+  keep:30,at:"02:00"});
+const bad=()=>Object.assign(new Error("Ungültiger Datenbank-Sicherungszeitplan"),{status:400});
+function schedule(input,defaultValue){
+  const value={...defaultValue,...input};
+  if(typeof value.enabled!=="boolean"||![value.normalMinutes,value.activeMinutes,value.keep].every(Number.isSafeInteger)||
+      value.normalMinutes<1||value.normalMinutes>43200||value.activeMinutes<1||value.activeMinutes>43200||
+      value.keep<1||value.keep>365||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.at))throw bad();
+  return {enabled:value.enabled,normalMinutes:value.normalMinutes,activeMinutes:value.activeMinutes,keep:value.keep,at:value.at};
+}
+export function sanitizeDatabaseSchedules(input={}){
+  if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k)))throw bad();
+  return Object.fromEntries(TARGETS.flatMap(role=>DESTINATIONS.map(dest=>{
+    const k=key(role,dest);return [k,schedule(input[k],initial(role,dest))];
+  })));
+}
+function dueAt(config,state,active,now){
+  if(!config.enabled)return null;
+  const minutes=active?config.activeMinutes:config.normalMinutes;
+  const previous=Date.parse(state?.lastSuccess?.at||"");
+  let due=Number.isFinite(previous)?previous+minutes*60000:now;
+  if(!active&&minutes>=1440){
+    const date=new Date(due),[hour,minute]=config.at.split(":").map(Number);
+    date.setHours(hour,minute,0,0);
+    if(date.getTime()<due&&Number.isFinite(previous))date.setDate(date.getDate()+1);
+    due=date.getTime();
+  }
+  const retry=Date.parse(state?.retryAt||"");
+  return Number.isFinite(retry)?Math.max(due,retry):due;
+}
+export function createDatabaseSchedules({dataDir,jobs,sendExternal,clock=Date.now,reserve,maintenance=()=>false}){
+  const file=path.join(dataDir,"conf","database-backup-schedule.json");
+  let timer,running=false;
+  async function read(){
+    try{
+      const value=JSON.parse(await fs.readFile(file,"utf8"));
+      return {config:sanitizeDatabaseSchedules(value.config),state:value.state||{}};
+    }catch(error){if(error.code!=="ENOENT")throw error;return {config:sanitizeDatabaseSchedules(),state:{}};}
+  }
+  async function write(value){
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    await writeFileAtomic(file,JSON.stringify(value,null,2),"utf8",{mode:0o600});
+  }
+  async function getState(){
+    const value=await read(),now=clock(),stab=await readStabStatus(dataDir);
+    return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.config[k],value.state[k],stab.active!==false,now);
+      return [k,due==null?null:new Date(due).toISOString()];}))};
+  }
+  async function saveConfig(input){
+    if(running)throw Object.assign(new Error("Zeitplan wird gerade aktualisiert"),{status:409});
+    running=true;let release;
+    try{release=reserve();const value=await read();value.config=sanitizeDatabaseSchedules(input);await write(value);return getState();}
+    finally{release?.();running=false;}
+  }
+  async function tick(){
+    if(running||maintenance())return;
+    running=true;
+    try{
+      const current=await read(),now=clock(),stab=await readStabStatus(dataDir);
+      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab.active!==false,now)<=now);
+      if(!due.length)return;
+      const k=due[0],[target,dest]=k.split(":");
+      const state=current.state[k]||{},timestamp=new Date(now).toISOString();
+      if(stab.active!==false){
+        current.state[k]={...state,status:"deferred",at:timestamp,reason:"Stabsarbeit hat Vorrang",retryAt:new Date(now+60000).toISOString()};
+        await write(current);return;
+      }
+      // Reuse only an exact, recent, untransmitted artifact. A separately
+      // created external snapshot never changes local schedule progress.
+      try{
+        const all=await jobs.list();
+        let job=state.status==="running"&&all.find(j=>j.id===state.jobId&&j.status==="completed"&&j.target===target)||null;
+        if(dest==="external"&&!job){
+          const age=current.config[k].normalMinutes*60000;
+          job=all.find(j=>j.target===target&&j.status==="completed"&&
+            now-Date.parse(j.manifest.completedAt)<=age&&j.id!==state.lastSuccess?.jobId);
+        }
+        if(!job){
+          const started=await jobs.start(target,"scheduled-"+dest);
+          current.state[k]={...state,status:"running",jobId:started.id,at:timestamp};
+          await write(current);
+          job=await jobs.wait(started.id);
+        }
+        if(job.status!=="completed")throw Object.assign(new Error("Sicherung nicht vollständig"),{deferred:job.status==="deferred"});
+        if(dest==="external")await sendExternal(job.id,"scheduled-external",current.config[k].keep);
+        current.state[k]={status:"completed",at:new Date(clock()).toISOString(),lastSuccess:{
+          at:new Date(clock()).toISOString(),jobId:job.id,dataAt:job.manifest.completedAt}};
+        await write(current);
+        await jobs.rotate?.(target,"scheduled-"+dest,current.config[k].keep).catch(()=>{});
+      }catch(error){
+        const count=(state.failures||0)+1;
+        current.state[k]={...state,status:error.deferred||error.status===409?"deferred":"failed",
+          reason:error.deferred||error.status===409?"Sicherungsauftrag verschoben":"Sicherungsauftrag nicht abgeschlossen",
+          at:timestamp,failures:count,retryAt:new Date(clock()+Math.min(3600000,60000*2**Math.min(count-1,6))).toISOString()};
+        await write(current);
+      }
+    }finally{running=false;}
+  }
+  function start(){if(timer)return;timer=setInterval(()=>void tick().catch(()=>{}),15000);timer.unref?.();}
+  function stop(){clearInterval(timer);timer=null;}
+  return {getState,saveConfig,tick,start,stop};
+}

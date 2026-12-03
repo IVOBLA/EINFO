@@ -4994,7 +4994,7 @@ const databaseQuiesce = {
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
-  snapshotBoard: withBoardLock,
+  maintenance:()=>restoreGate.active,
   quiesce: {
     enter: async () => {
       await restoreGate.enter(15000);

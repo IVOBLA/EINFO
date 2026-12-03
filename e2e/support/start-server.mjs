@@ -67,11 +67,13 @@ fs.mkdirSync(data, { recursive: true });
 fs.cpSync(path.join(SERVER, "data", "conf"), path.join(data, "conf"), { recursive: true });
 const initial = path.join(SERVER, "data", "initial");
 for (const f of fs.readdirSync(initial)) {
-  if (/^User_/i.test(f)) continue;
+  if (/^User_/i.test(f)||/\.enc\.json$/i.test(f)) continue;
   fs.cpSync(path.join(initial, f), path.join(data, f), { recursive: true });
 }
-fs.mkdirSync(path.join(data, "user"), { recursive: true }); // Benutzer-/Master-Dateien (frisch, ohne Altbestand)
+fs.mkdirSync(path.join(data, "user"), { recursive: true });
+fs.copyFileSync(path.join(initial,"User_roles.json"),path.join(data,"user","User_roles.json")); // Benutzer-/Master-Dateien (frisch, ohne Altbestand)
 fs.writeFileSync(path.join(data, "protocol.json"), "[]");
+fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:false}));
 if(process.env.E2E_PERF_FIXTURE==="1"){
   // Direct fixture preparation ONLY in a new, private temporary test server. No endpoint or production flag.
   const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
@@ -83,12 +85,28 @@ if(process.env.E2E_PERF_FIXTURE==="1"){
     fs.writeFileSync(file,JSON.stringify({...cfg,enabled:false}));
   }
 }
+let databaseEnv={},cleanupDb=async()=>{};
 if (process.env.E2E_CI_CONTACTS_DB === "1") {
-  // Never inherit a production PostGIS connection from the copied configuration.
-  fs.writeFileSync(path.join(data, "conf", "postgis.json"), JSON.stringify({
-    host: "127.0.0.1", port: 5432, database: "einfo_ci",
-    user: "einfo_ci", password: "einfo_ci_only", sslMode: "disabled"
-  }));
+  const {default:pg}=await import("pg");
+  const {provisionDatabaseArchitecture}=await import("../../server/db/provision.mjs");
+  const cfg={host:"127.0.0.1",port:5432,user:"einfo_ci",password:"einfo_ci_only",database:"einfo_ci",connectionTimeoutMillis:5000};
+  const connect=async database=>{const c=new pg.Client({...cfg,database});await c.connect();return c;};
+  const admin=await connect("einfo_ci");
+  try{
+    databaseEnv=await provisionDatabaseArchitecture({admin,connectOwner:connect});
+  }finally{await admin.end();}
+  cleanupDb=async()=>{
+    const db=await connect("einfo_ci");
+    try {
+      // The CI safety gate above rejects every custom server/data location.
+      // Only DBs successfully created by this exact process may be removed.
+      for(const role of ["core","geo","config"])await db.query('DROP DATABASE "einfo_'+role+'"');
+      for(const key of Object.keys(databaseEnv).filter(k=>k.endsWith("_USER"))){
+        const user=databaseEnv[key];
+        if(/^einfo_[a-z_]+$/.test(user))await db.query('DROP ROLE "'+user+'"');
+      }
+    }finally{await db.end();}
+  };
 }
 
 // Private, unique handoff of the actual isolated data directory to load-test workers.
@@ -104,6 +122,7 @@ console.log(`[e2e] Datenordner: ${data}`);
 
 const env = {
   ...process.env,
+  ...databaseEnv,
   PORT,
   DATA_DIR: data,
   KANBAN_COOKIE_SECURE: "0",
@@ -116,7 +135,13 @@ const env = {
 const child = spawn(process.execPath, [path.join(srv, "server.js")], {
   cwd: srv, env, stdio: "inherit",
 });
-const stop = () => { try { child.kill("SIGTERM"); } catch {} setTimeout(() => { try { fs.rmSync(root, { recursive: true, force: true }); } catch {} process.exit(0); }, 500); };
-if (process.platform === "win32") process.on("SIGBREAK", stop);
-process.on("SIGTERM", stop); process.on("SIGINT", stop);
-child.on("exit", (c) => process.exit(c ?? 0));
+let stopped=false;
+const stop=()=>{if(stopped)return;stopped=true;try{child.kill("SIGTERM");}catch{}};
+if(process.platform==="win32")process.on("SIGBREAK",stop);
+process.on("SIGTERM",stop);process.on("SIGINT",stop);
+child.on("exit",async code=>{
+  let failed=false;
+  try{await cleanupDb();}catch{failed=true;console.error("[e2e] isolated DB cleanup failed");}
+  try{fs.rmSync(root,{recursive:true,force:true});}catch{}
+  process.exit(failed?1:code??0);
+});

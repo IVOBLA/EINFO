@@ -71,10 +71,9 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const body = req.body || {};
 
-      // Connection / logging fields go to JSON file (existing behaviour)
+      // Only console options are editable; the bootstrap is installer-owned.
       const jsonAllowed = [
-        "host", "port", "database", "user", "password", "schema",
-        "sslMode", "statementTimeoutMs", "maxRows",
+        "schema", "statementTimeoutMs", "maxRows",
         "logSql", "logResponse", "logErrors", "persistLogs", "maskSensitive",
         "availability",
       ];

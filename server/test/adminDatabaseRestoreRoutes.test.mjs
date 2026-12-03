@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import createAdminBackupRoutes from "../routes/adminBackupRoutes.js";
-import {initConfigStore,saveConfig} from "../services/postgisConfigStore.js";
+
 
 test("PostgreSQL restore routes enforce Admin, trust, loss confirmation, exact target and operation lock",async()=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-backup-http-"));
@@ -20,21 +20,23 @@ test("PostgreSQL restore routes enforce Admin, trust, loss confirmation, exact t
   const server=app.listen(0,"127.0.0.1");
   try{
     await new Promise(resolve=>server.once("listening",resolve));
-    initConfigStore(root);
-    await saveConfig({database:"einfo_http_test",user:"isolated_test"});
+
     const base=`http://127.0.0.1:${server.address().port}/backup`;
     const send=(suffix,role,method="GET",body)=>fetch(base+suffix,{method,headers:{...(role?{"x-test-role":role}:{}),...(body?{"content-type":"application/octet-stream"}:{})},body});
     for(const [role,status] of [[undefined,401],["S2",403]]){
       assert.equal((await send("/database/restore-target",role)).status,status);
-      assert.equal((await send("/database/restore?confirm=true&trusted=true&target=einfo_http_test",role,"POST","PGDMPbad")).status,status);
+      assert.equal((await send("/database/restore?confirm=true&trusted=true&role=core&target=einfo_core",role,"POST","PGDMPbad")).status,status);
       assert.equal((await send("/database/download",role)).status,status);
     }
     const response=await send("/database/restore-target","Admin");
-    assert.deepEqual(await response.json(),{enabled:true,target:"einfo_http_test",maintenance:false});
-    for(const query of ["?trusted=true&target=einfo_http_test","?confirm=true&target=einfo_http_test","?confirm=true&trusted=true&target=other"])
+    const status=await response.json();
+    assert.equal(status.maintenance,false);
+    assert.deepEqual(status.targets.map(t=>t.target),["einfo_core","einfo_geo","einfo_config"]);
+    assert.ok(status.targets.every(t=>!t.enabled));
+    for(const query of ["?trusted=true&role=core&target=einfo_core","?confirm=true&role=core&target=einfo_core","?confirm=true&trusted=true&target=other"])
       assert.equal((await send("/database/restore"+query,"Admin","POST","PGDMPbad")).status,400);
     forceBusy=true;
-    assert.equal((await send("/database/restore?confirm=true&trusted=true&target=einfo_http_test","Admin","POST","PGDMPbad")).status,409);
+    assert.equal((await send("/database/restore?confirm=true&trusted=true&role=core&target=einfo_core","Admin","POST","PGDMPbad")).status,409);
     assert.equal((await send("/database/download","Admin")).status,409);
     assert.equal(entered,0);
   }finally{await new Promise(resolve=>server.close(resolve));await fs.rm(root,{recursive:true,force:true});}

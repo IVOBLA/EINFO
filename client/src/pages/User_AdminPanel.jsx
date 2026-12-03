@@ -3215,7 +3215,7 @@ export default function User_AdminPanel() {
                     pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
                     "bg-gray-100 text-gray-600"
                   }`}>{pgStatus.status}</span></>}>
-                <SaveSlot id="pg-config" label="PostGIS-Verbindung" value={pgDraft} setValue={setPgDraft} baseKey={pgConfig} save={savePgConfig} />
+                <SaveSlot id="pg-config" label="PostGIS-Konsoleneinstellungen" value={pgDraft} setValue={setPgDraft} baseKey={pgConfig} save={savePgConfig} />
                 <SaveSlot id="pg-rows" label={`PostGIS-Tabelle ${pgSelectedTable}`} value={{ edit: pgTableEditMap, neu: pgTableNewRow }}
                   setValue={(v) => { setPgTableEditMap(v.edit || {}); setPgTableNewRow(v.neu || null); }}
                   baseKey={pgTableRows} enabled={!!pgSelectedTable} save={pgSaveChangedRows}
@@ -3228,40 +3228,14 @@ export default function User_AdminPanel() {
                   {/* Connection Settings */}
                   <fieldset className="border rounded p-3 space-y-2">
                     <legend className="text-xs font-semibold text-gray-500 px-1">Verbindung</legend>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <label className="block"><span className="text-xs text-gray-500">Host</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.host || ""}
-                          onChange={e => setPgDraft(p => ({ ...p, host: e.target.value }))} disabled={locked || savingPg} />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">Port</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.port || ""}
-                          onChange={e => setPgDraft(p => ({ ...p, port: e.target.value }))} disabled={locked || savingPg} />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">Database</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.database || ""}
-                          onChange={e => setPgDraft(p => ({ ...p, database: e.target.value }))} disabled={locked || savingPg} />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">Schema</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.schema || ""}
-                          onChange={e => setPgDraft(p => ({ ...p, schema: e.target.value }))} disabled={locked || savingPg} />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">User</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.user || ""}
-                          onChange={e => setPgDraft(p => ({ ...p, user: e.target.value }))} disabled={locked || savingPg} />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">Password {pgConfig.passwordSet && !pgDraft.password ? "(gesetzt)" : ""}</span>
-                        <input type="password" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.password || ""} placeholder={pgConfig.passwordSet ? "********" : ""}
-                          onChange={e => setPgDraft(p => ({ ...p, password: e.target.value }))} disabled={locked || savingPg} autoComplete="off" />
-                      </label>
-                      <label className="block"><span className="text-xs text-gray-500">SSL Mode</span>
-                        <select className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.sslMode || "disabled"}
-                          onChange={e => setPgDraft(p => ({ ...p, sslMode: e.target.value }))} disabled={locked || savingPg}>
-                          <option value="disabled">disabled</option>
-                          <option value="require">require (unsicher, self-signed)</option>
-                          <option value="verify-full">verify-full</option>
-                        </select>
-                      </label>
-                    </div>
+                    <p>Geo-Ziel: <strong>{pgConfig.database || "einfo_geo"}</strong> · {pgConfig.host || "nicht eingerichtet"}:{pgConfig.port || "–"}</p>
+                    <p className="text-xs text-gray-500">Verbindungsdaten werden ausschließlich durch den Installer verwaltet. Zugangsdaten werden hier weder angezeigt noch gespeichert.</p>
+                    <label className="block">Geo-Schema der SQL-Konsole
+                      <select className="border rounded ml-2 px-2 py-1" value={pgDraft.schema || "public"}
+                        onChange={e => setPgDraft(p => ({...p,schema:e.target.value}))} disabled={locked || savingPg}>
+                        <option value="public">public</option><option value="einfo">einfo</option><option value="einfo_local">einfo_local</option>
+                      </select>
+                    </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                       <label className="block"><span className="text-xs text-gray-500">Statement Timeout (ms)</span>
                         <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.statementTimeoutMs || ""}

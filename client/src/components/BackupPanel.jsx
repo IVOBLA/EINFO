@@ -39,6 +39,13 @@ export default function BackupPanel({ locked = false }) {
   const dbTarget={...dbTargetState?.targets?.find(t=>t.role===dbRestoreRole),maintenance:dbTargetState?.maintenance};
   const [dbBackupTarget,setDbBackupTarget]=useState("core");
   const [dbJobs,setDbJobs]=useState([]);
+  const [dbStatus,setDbStatus]=useState([]);
+  const [dbSchedule,setDbSchedule]=useState(null);
+  const [dbScheduleDraft,setDbScheduleDraft]=useState(null);
+  const refreshSchedules=useCallback(async()=>{try{const data=await call("GET","/database/schedules");setDbSchedule(data);setDbScheduleDraft(d=>d??data.config);}catch{}},[]);
+  useEffect(()=>{refreshSchedules();const timer=setInterval(refreshSchedules,15000);return()=>clearInterval(timer);},[refreshSchedules]);
+  const editSchedule=(k,field,value)=>setDbScheduleDraft(d=>({...d,[k]:{...d[k],[field]:value}}));
+  useEffect(()=>{const refresh=()=>call("GET","/database/status").then(r=>setDbStatus(r.databases||[])).catch(()=>{});refresh();const timer=setInterval(refresh,30000);return()=>clearInterval(timer);},[]);
   const refreshDbJobs=useCallback(async()=>{try{setDbJobs((await call("GET","/database/jobs")).jobs||[]);}catch{}},[]);
   useEffect(()=>{refreshDbJobs();const timer=setInterval(refreshDbJobs,3000);return()=>clearInterval(timer);},[refreshDbJobs]);
   const [dbDump, setDbDump] = useState(null);
@@ -71,7 +78,7 @@ export default function BackupPanel({ locked = false }) {
     } catch (e) { setErr(e.message); }
   }, []);
 
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
 
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
@@ -110,6 +117,12 @@ export default function BackupPanel({ locked = false }) {
 
         <section className="grid gap-2 border rounded p-3">
           <div className="font-medium">PostgreSQL – getrennte Datenbank-Sicherungen</div>
+          <div className="grid gap-2 sm:grid-cols-3">{dbStatus.map(db=><div key={db.role} className="border rounded p-2">
+            <strong>{db.role.toUpperCase()} · {db.database}</strong>
+            <div className={db.ready?"text-green-700":"text-red-700"}>{db.ready?"Bereit":db.error}</div>
+            {db.host&&<div>{db.host}:{db.port}</div>}
+            {db.ready&&<div>PostgreSQL {db.version} · Schema {db.schemaVersion} · {fmtSize(Number(db.bytes))}</div>}
+          </div>)}</div>
           <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Solange die Belastungsprüfung nicht abgeschlossen ist, werden Sicherungen bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump.</div>
           <div className="flex flex-wrap gap-2 items-center">
             <label>Datenbestand
@@ -126,7 +139,9 @@ export default function BackupPanel({ locked = false }) {
           {dbJobs.length>0 && <div className="grid gap-1">{dbJobs.slice(0,20).map(job=><div key={job.id} className="flex flex-wrap gap-2 items-center">
             <strong>{job.target}</strong><span>{fmtDate(job.startedAt)}</span>
             <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
-            {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a></>}
+            {job.external&&<span>Extern: {job.external.status}</span>}
+            {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
+              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
           </div>)}</div>}
           <label>Rücksicherungsziel
             <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);}}>
@@ -159,6 +174,24 @@ export default function BackupPanel({ locked = false }) {
           </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
         </section>
 
+        {dbScheduleDraft&&<section className="border rounded grid gap-3 p-3">
+          <div className="font-medium">Datenbank-Zeitpläne (Core, Config)</div>
+          {Object.entries(dbScheduleDraft).map(([k,value])=><fieldset key={k} className="border rounded p-2 grid gap-2">
+            <legend className="font-semibold">{k.split(":")[0].toUpperCase()} · {k.endsWith(":internal")?"intern":"extern"}</legend>
+            <label><input type="checkbox" checked={value.enabled} disabled={disabled} onChange={e=>editSchedule(k,"enabled",e.target.checked)}/> Aktiv</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label>Normal (Min.) <input type="number" min="1" max="43200" className="border rounded w-24" value={value.normalMinutes} onChange={e=>editSchedule(k,"normalMinutes",Number(e.target.value))}/></label>
+              <label>Stab (Min.) <input type="number" min="1" max="43200" className="border rounded w-20" value={value.activeMinutes} onChange={e=>editSchedule(k,"activeMinutes",Number(e.target.value))}/></label>
+              <label>Startzeit <input type="time" className="border rounded" value={value.at} onChange={e=>editSchedule(k,"at",e.target.value)}/></label>
+              <label>Aufbewahren <input type="number" min="1" max="365" className="border rounded w-16" value={value.keep} onChange={e=>editSchedule(k,"keep",Number(e.target.value))}/></label>
+            </div>
+            <div className="text-gray-600">Letzter Erfolg: {fmtDate(dbSchedule?.state?.[k]?.lastSuccess?.at)} · Nächster Lauf: {fmtDate(dbSchedule?.next?.[k])} · {dbSchedule?.state?.[k]?.reason||dbSchedule?.state?.[k]?.status||"Noch kein Lauf"}</div>
+          </fieldset>)}
+          <button type="button" className="border rounded px-3 py-1" disabled={disabled} onClick={()=>void act(async()=>{const r=await call("PUT","/database/schedules",dbScheduleDraft);setDbSchedule(r);setDbScheduleDraft(r.config);return r;},"Datenbank-Zeitpläne gespeichert.")}>Zeitpläne speichern</button>
+          <div className="text-gray-600">Externe Datenbank-Sicherungen benötigen einen hinterlegten geprüften SSH-Hostschlüssel und einen geschützten Verschlüsselungsempfänger. Geo und Web-Orte bleiben manuell.</div>
+        </section>}
+
+        {state?.manualJob&&<div>Dateisicherungsauftrag: {state.manualJob.status}</div>}
         {/* Einstellungen */}
         <section className="grid gap-2">
           <div className="font-medium">Automatische interne Sicherung</div>
@@ -224,7 +257,7 @@ export default function BackupPanel({ locked = false }) {
             Verbindung testen
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(() => call("POST", "/run"), (r) => `Interne Sicherung erstellt: ${r.result?.name}`)}>
+            onClick={() => act(() => call("POST", "/run"), "Dateisicherungsauftrag gestartet. Status wird angezeigt.")}>
             Jetzt intern sichern
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !state?.config?.external?.enabled}
@@ -243,7 +276,7 @@ export default function BackupPanel({ locked = false }) {
           <button type="button" className="border rounded px-3 py-1 text-red-700"
             disabled={disabled || !uploadFile || !uploadFile.size}
             onClick={() => {
-              if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Vorher wird eine Sicherheitssicherung angelegt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;
+              if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Es wird keine automatische Sicherung davor erzeugt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;
               act(async () => {
                 const r = await fetch(`${API}/restore-upload?confirm=true`, {
                   method: "POST", credentials: "include",
@@ -256,7 +289,7 @@ export default function BackupPanel({ locked = false }) {
                 setUploadFile(null);
                 if (uploadInput.current) uploadInput.current.value = "";
                 return data;
-              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
+              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
             }}>Datei hochladen und wiederherstellen</button>
         </section>
 
@@ -285,7 +318,7 @@ export default function BackupPanel({ locked = false }) {
                     "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;
                   act(() => call("POST", "/restore", { name: b.name, confirm: true }),
-                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
+                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
             </div>
           ))}

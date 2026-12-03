@@ -50,6 +50,9 @@ jobs:
           server/test/typedRestoreTargets.test.mjs
           server/test/postgresRestoreSwap.test.mjs
           server/test/databaseBackupJobs.test.mjs
+          server/test/databaseSchedules.test.mjs
+          server/test/postgisConfigLock.test.mjs
+          server/test/adminDatabaseRestoreRoutes.test.mjs
           server/test/geoImportTarget.test.mjs
           server/test/databaseArchitectureIntegration.test.mjs
           server/test/einsatztagebuch.test.mjs

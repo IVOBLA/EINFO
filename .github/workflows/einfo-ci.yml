@@ -3,7 +3,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, codex/drei-datenbanken-wip-20261203]
 permissions:
   contents: read
 jobs:
@@ -66,7 +66,53 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_dump --version
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
-      - run: node --test server/test/restoreOperatorSetup.test.mjs server/test/manualDatabaseIntegration.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+      - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Local PostgreSQL cluster and PostGIS
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql postgresql-postgis
+          sudo systemctl start postgresql
+          sudo -u postgres psql -X -Atc 'SELECT current_database()'
+      - name: Production installer adapter and protected bootstrap
+        run: |
+          set -euo pipefail
+          chmod 700 "$GITHUB_WORKSPACE"
+          # Upgrade must never initialize an empty cluster.
+          if sudo bash script/databaseSetup.sh upgrade; then exit 1; fi
+          sudo bash script/databaseSetup.sh install
+          for file in bootstrap.json runtime.env import.env; do
+            test "$(sudo stat -c '%u:%a' "/etc/einfo/database/$file")" = 0:600
+          done
+          ! sudo grep -q 'IMPORT_PASSWORD' /etc/einfo/database/runtime.env
+          ! sudo grep -q 'CORE_PASSWORD' /etc/einfo/database/import.env
+          ! test -r /etc/einfo/database/bootstrap.json
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT count(*) FROM public.unit_templates')" = 62
+          test "$(sudo -u postgres psql -X -Atd einfo_core -c 'SELECT count(*) FROM public.einfo_etb')" = 0
+          test "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo_local.web_places')" = 0
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_config -c "UPDATE public.unit_templates SET crew=0 WHERE id='KLFA-1'"
+          before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
+          sudo bash script/databaseSetup.sh upgrade
+          test "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" = "$before"
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
+          sudo bash script/databaseSetup.sh geo rebuild auto
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
+      - name: Real read-only custom dumps and typed restore for all allowed targets
+        run: |
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE einfo_restore_ci LOGIN SUPERUSER PASSWORD 'einfo_restore_ci_only'"
+          sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 EINFO_RUN_DB_RESTORE_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'
+
   isolated-load:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -128,3 +174,4 @@ jobs:
             e2e/playwright-report/
             e2e/perf-report.json
             e2e/realistic-report.json
+

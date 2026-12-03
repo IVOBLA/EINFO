@@ -53,7 +53,7 @@ test("runtime never reuses bound privileged credentials against another target",
   for(const change of [{host:"remote.example"},{port:5433},{database:"different"}])
     assert.throws(()=>resolveRestoreOperator({...cfg,...change},env),{status:409});
   assert.throws(()=>resolveRestoreOperator(cfg,{...env,EINFO_DB_RESTORE_PORT:undefined}),{status:409});
-  assert.equal(resolveRestoreOperator(cfg,{}),cfg);
+  assert.throws(()=>resolveRestoreOperator(cfg,{}),{status:409});
   assert.equal(resolveRestoreOperator(cfg,{EINFO_DB_RESTORE_USER:input.user,EINFO_DB_RESTORE_PASSWORD:input.password}).user,input.user);
 });
 
