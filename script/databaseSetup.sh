@@ -6,6 +6,7 @@ umask 077
 # Never execute with xtrace enabled: importer password is held in the environment.
 set +x
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NODE="$(command -v node)"
 PRIVATE=/etc/einfo/database
 BOOTSTRAP="$PRIVATE/bootstrap.json"
 RUNTIME="$PRIVATE/runtime.env"
@@ -40,7 +41,7 @@ case "$mode" in
     input=/dev/null
     [[ ! -e "$BOOTSTRAP" ]] || input="$BOOTSTRAP"
     # postgres peer authentication; no inherited PG environment or passwords in argv.
-    runuser -u postgres -- env -i PATH=/usr/bin:/bin node "$stage/server/scripts/provisionDatabases.mjs" "$mode" <"$input" >"$tmp" ||
+    runuser -u postgres -- env -i PATH=/usr/bin:/bin "$NODE" "$stage/server/scripts/provisionDatabases.mjs" "$mode" <"$input" >"$tmp" ||
       die "Datenbankprüfung/Provisionierung fehlgeschlagen; vorhandene Dateien bleiben erhalten."
     node "$DIR/server/scripts/provisionDatabases.mjs" runtime <"$tmp" >"$runtime_tmp"
     node "$DIR/server/scripts/provisionDatabases.mjs" import <"$tmp" >"$import_tmp"
