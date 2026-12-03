@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { SortableCard } from "./components/SortableCard";
-import { sectionResourceTotals } from "./utils/sectionResourceTotals.js";
+import { sectionResourceTotals, sectionDirectPersonnel } from "./utils/sectionResourceTotals.js";
 import { DraggableVehicle } from "./components/DraggableVehicle";
 import { MapModal } from "./components/MapModal";
 import NewVehicleModal from "./components/NewVehicleModal";
@@ -2701,8 +2701,18 @@ if (route.startsWith("/protokoll")) {
                         editingValue={editingValue}
                         setEditingValue={setEditingValue}
                         onEditPersonnelSave={canEdit ? async (cardToSave) => {
+                          const sectionTotal = sectionTotalsById.get(String(cardToSave.id));
+                          let manualPersonnel;
                           try {
-                            await setCardPersonnel(cardToSave.id, editingValue === "" ? null : Number(editingValue));
+                            manualPersonnel = sectionTotal && id !== "erledigt"
+                              ? sectionDirectPersonnel(editingValue, sectionTotal)
+                              : editingValue === "" ? null : Number(editingValue);
+                          } catch (error) {
+                            alert(error.message);
+                            return;
+                          }
+                          try {
+                            await setCardPersonnel(cardToSave.id, manualPersonnel);
                             markLocalChange(cardToSave.id);
                             const nextBoard = await fetchBoard();
                             setBoard(nextBoard);
