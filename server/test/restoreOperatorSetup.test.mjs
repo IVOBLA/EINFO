@@ -114,3 +114,19 @@ test("actual DATA_ROOT resolver honors custom, legacy and dotenv paths; managed 
     assert.deepEqual(run({DATA_DIR:"/srv/custom",EINFO_DB_RESTORE_USER:"managed",EINFO_DB_RESTORE_HOST:"127.0.0.1"}),[resolve(dir,"relative-data"),"managed","127.0.0.1"]);
   } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+test("full and follow-up installation reload systemd before restarting the restore operator", {skip:process.platform!=="linux"},async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {spawnSync}=await import("node:child_process");
+  const script=await readFile(new URL("../../script/fullinstall.sh",import.meta.url),"utf8");
+  const helper=script.match(/^activate_restore_operator\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(helper,"shared activation helper exists");
+  assert.match(script,/setup_restore_operator\n  activate_restore_operator\n  exit 0/);
+  assert.match(script,/setup_service\nsetup_restore_operator\nif \[\[ -n "\$RESTORE_OPERATOR_FILE" \]\]; then activate_restore_operator; fi/);
+  for(const code of [0,1]){
+    const program=helper+"\n"+'systemctl() { printf "%s\\n" "$*"; if [[ "$1" == daemon-reload ]]; then return '+code+'; fi; return 0; }'+"\nactivate_restore_operator";
+    const result=spawnSync("bash",["-c",program],{encoding:"utf8"});
+    assert.equal(result.status,code);
+    assert.equal(result.stdout,code?"daemon-reload\n":"daemon-reload\nrestart kanban-server\n");
+  }
+});
