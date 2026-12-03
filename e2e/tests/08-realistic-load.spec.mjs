@@ -129,7 +129,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   async function operateRead(api, name) {
     const endpoint = name.startsWith("contacts") ? "/api/contacts?limit=25" : "/api/protocol";
     const t0 = now();
-    await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
+    const response = await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
+    await response.dispose(); // Playwright hält sonst bei 10.000 Einträgen jede Antwort im RAM
     if (endpoint === "/api/protocol") getLat.push(now() - t0);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
@@ -166,10 +167,11 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       while (polling && Date.now() < end) {
         try {
           const t0 = now();
-          await isOk(await session.api.get("/api/protocol", { timeout: 30000 }), "GET Polling");
+          const response = await isOk(await session.api.get("/api/protocol", { timeout: 30000 }), "GET Polling");
+          await response.dispose();
           pollLat.push(now() - t0);
         } catch (error) {
-          result.errors.push("Polling " + session.role + ": " + error.message);
+          if (result.errors.length < 50) result.errors.push("Polling " + session.role + ": " + error.message);
           result.actionsFailed++;
         }
         // 45 Sekunden pro Sitzung; auch während fünf Stunden ein stabiler Lesestrom.
