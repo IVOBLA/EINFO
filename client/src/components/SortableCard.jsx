@@ -161,7 +161,7 @@ useEffect(() => () => {
     return joined || idPart || titlePart || "";
   };
   const areaLabel = useMemo(() => {
-    if (card?.isArea) return formatArea(card);
+    if (card?.isArea && card.cardKind !== "area") return formatArea(card);
     if (!card?.areaCardId) return "";
     const key = String(card.areaCardId);
     const fromMap = areaLabelById.get(key);
@@ -174,7 +174,7 @@ useEffect(() => () => {
     () => (areaOptions || []).filter((opt) => String(opt.id) !== String(card.id)),
     [areaOptions, card.id]
   );
-  const canSelectArea = editable && !card.isArea && typeof onAreaChange === "function";
+  const canSelectArea = editable && (!card.isArea || card.cardKind === "area") && typeof onAreaChange === "function";
   const currentAreaValue = card.areaCardId ? String(card.areaCardId) : "";
   const handleAreaSelect = (value) => {
     if (!canSelectArea) return;
@@ -256,15 +256,16 @@ useEffect(() => () => {
           <div className="min-w-0">
 		      {displayHumanId && (
               <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                 Einsatz: {displayHumanId}
+                 {card.cardKind === "area" ? "Bereich" : card.isArea ? "Abschnitt" : "Einsatz"}: {displayHumanId}
               </div>
             )}
         {card.isArea && (
           <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">
-            Abschnitt
+            {card.cardKind === "area" ? "Freier Bereich" : "Abschnitt"}
           </div>
         )}
             <div className="font-semibold text-sm leading-5 truncate">{card.content}</div>
+            {colId !== "erledigt" && assigned.length > 0 && <div className="text-xs text-gray-600">{[...new Set(assigned.map(v => v.ort).filter(Boolean))].map(ort => `${ort} (${assigned.filter(v => v.ort === ort).length})`).join(" · ")}</div>}
             {!!card.ort && (
               <button
                 type="button"
