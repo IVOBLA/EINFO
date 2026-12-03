@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { compareRows, checkUnchangedPrefix, readJournal, protocolRows, PROTOCOL_COLUMNS, TASK_COLUMNS, taskRow } from "../../e2e/support/journal-integrity.mjs";
+import { compareRows, checkUnchangedPrefix, readJournal, protocolRows, PROTOCOL_COLUMNS, TASK_COLUMNS, taskRow, BUSINESS_COLUMNS, verifyBusinessCsv, parseJournalCsv, validateJournalCsv, verifyJournalDelta, assertJournalCoverage } from "../../e2e/support/journal-integrity.mjs";
 import { rewriteCsvFromJson, appendHistoryEntriesToCsv } from "../utils/protocolCsv.mjs";
 
 test("Journalabgleich erkennt fehlende, zusätzliche, doppelte und inhaltlich falsche Zeilen", () => {
@@ -38,4 +38,33 @@ test("Original-CSV mit Unicode, Semikolon, Anführungszeichen und mehrzeiligem I
     assert.deepEqual(taskRow("S2", "Test", "Status geändert", { id: "t", title: "Hilfe", type: "Auftrag", desc: "A; B" }, "Neu", "In Bearbeitung"),
       ["S2", "Test", "Status geändert", "Hilfe", "Auftrag", "", "Neu", "In Bearbeitung", "", "A; B", "t"]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Unabhängiger CSV-Prüfer verwirft abgeschnittene, vertauschte, zusätzliche und ungültig zitierte Daten", () => {
+  assert.deepEqual(parseJournalCsv('\uFEFFa;b\r\n"m;""n""\r\nx";z\r\n'), [["a","b"],['m;"n"\r\nx',"z"]]);
+  for (const bad of ['a;b\n"offen;z\n', 'a;b\n"ok"x;z\n', 'a;b\na"x;z\n', 'a;b\n1;2']) assert.throws(() => parseJournalCsv(bad));
+  assert.throws(() => validateJournalCsv("DATUM;GZ\n", "Geschaeftsbuch.csv"), /Spaltenreihenfolge/);
+  assert.throws(() => validateJournalCsv(BUSINESS_COLUMNS.join(";") + "\n1;x\n", "Geschaeftsbuch.csv"), /unvollständig/);
+  const rows = [["a","b"],["c","d"]];
+  assert.deepEqual(verifyJournalDelta("append", [rows[0]], rows, [["d"]]), []);
+  for (const bad of [[rows[0]], [rows[0],rows[1],rows[1]], [rows[0],["c","f"]], [["A","b"],rows[1]]])
+    assert.notEqual(verifyJournalDelta("append", [rows[0]], bad, [["d"]]).length, 0);
+});
+test("Geschäftsbuch: Sollwerte unabhängig von Exporter, alle Zellen und GZ-Reihenfolge", () => {
+  const ts = Date.parse("2026-07-01T22:10:01Z");
+  const items = [{nr:2,id:"intern",history:[{action:"create",ts}],betreff:"Interne Lage",uebermittlungsart:{intern:true}},
+    {nr:1,id:"ein",history:[{action:"create",ts},{action:"update",ts:ts+1000}],betreff:'A; "B"',anvon:"FF",uebermittlungsart:{ein:true},ergehtAn:["S2"],anmerkungen:"S3 / S1 (S5)",businessContext:{stab:"Bezirk",einsatztitel:"Sturm"}},
+    {nr:3,id:"aus",history:[{action:"create",ts}],betreff:"=Formel",uebermittlungsart:{aus:true},ergehtAnText:"Gemeinde"}];
+  const header = BUSINESS_COLUMNS.join(";") + "\r\n";
+  const r1 = '1;02.07.2026;00:10:01;x;;FF;"A; ""B""";"Weiterleitung: S2; S3 / S1 (S5)";Bezirk;Sturm\r\n';
+  const r2 = '2;02.07.2026;00:10:01;;;;Interne Lage;;;\r\n';
+  const r3 = "3;02.07.2026;00:10:01;;x;Gemeinde;'=Formel;;;\r\n";
+  assert.deepEqual(verifyBusinessCsv(header+r1+r2+r3,items),[]);
+  for(const bad of [header+r1+r2,header+r1+r1+r3,header+r2+r1+r3,header+r1.replace("FF","FALSCH")+r2+r3])
+    assert.notEqual(verifyBusinessCsv(bad,items).length,0);
+});
+test("Neue Journale ohne Prüfvertrag oder Inhaltsszenario lassen CI scheitern", () => {
+  assert.throws(() => assertJournalCoverage(["Neue_audit.csv"],new Set()), /Prüfvertrag/);
+  assert.throws(() => assertJournalCoverage(["protocol.csv"],new Set()), /Inhaltsszenario/);
+  assert.doesNotThrow(() => assertJournalCoverage(["Aufg_log_S6.csv"],new Set(["Aufg_log_<ROLLE>.csv"])));
 });

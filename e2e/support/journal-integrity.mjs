@@ -2,11 +2,68 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseCsvRecords } from "../../server/utils/protocolCsv.mjs";
+
 
 export const PROTOCOL_COLUMNS = "ZEITPUNKT;AKTION;PROTOKOLL-NR;ZU;DRUCK;DATUM;ZEIT;BENUTZER;EING;AUSG;KANAL;AN/VON;PRIORITÄT;INFORMATION;RUECKMELDUNG1;LAGEBERICHT;TYP;ERGEHT_AN;EXT_EMPFAENGER;ERLEDIGT;M1;V1;X1;M2;V2;X2;M3;V3;X3;M4;V4;X4;M5;V5;X5;BESTÄTIGT_DURCH;ID;BETREFF;ANMERKUNGEN".split(";");
 export const TASK_COLUMNS = "Zeitpunkt;Rolle;Benutzer;Aktion;Titel;Typ;Verantwortlich;Von Status;Nach Status;Einsatz;Notiz;ID".split(";");
 export const CONTACT_COLUMNS = "timestamp;user;roles;action;contact_id;result;detail".split(";");
+
+export const BUSINESS_COLUMNS = ["GZ","DATUM","UHRZEIT","EIN","AUS","EINGEGANGEN VON / WEITERGELEITET AN","BETREFF","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"];
+export const ETB_COLUMNS = ["LFD. NR.","DATUM","UHRZEIT","EIN","AUS","ABSENDER / EMPFÄNGER DER INFORMATION","INFORMATION","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"];
+export const BOARD_COLUMNS = "Zeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung;InternID".split(";");
+export const UPLOAD_COLUMNS = "Zeitpunkt;Benutzer;Aktion;Einsatz;Notiz".split(";");
+
+// Independent, strict CSV parser: malformed quoting or partial records must not
+// be silently accepted by the production parser used for recovery.
+export function parseJournalCsv(raw, label = "CSV") {
+  const source = String(raw).replace(/^\uFEFF/, "");
+  if (!source.endsWith("\n")) throw new Error(label + ": unvollständiger letzter Datensatz");
+  const rows = [];
+  let row = [], field = "", state = "start";
+  const endField = () => { row.push(field); field = ""; state = "start"; };
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (state === "quoted") {
+      if (ch === '"') {
+        if (source[i + 1] === '"') { field += '"'; i++; }
+        else state = "closed";
+      } else field += ch;
+      continue;
+    }
+    if (ch === ";") { endField(); continue; }
+    if (ch === "\n" || ch === "\r") {
+      if (ch === "\r") {
+        if (source[i+1] !== "\n") throw new Error(label + ": ungültiger Zeilenumbruch");
+        i++;
+      }
+      endField(); rows.push(row); row = []; continue;
+    }
+    if (state === "closed") throw new Error(label + ": Zeichen nach schließendem Anführungszeichen");
+    if (ch === '"') {
+      if (state !== "start") throw new Error(label + ": unerwartetes Anführungszeichen");
+      state = "quoted";
+    } else { field += ch; state = "plain"; }
+  }
+  if (state !== "start" || row.length || field) throw new Error(label + ": unvollständiger oder offener CSV-Datensatz");
+  return rows;
+}
+
+// Future user-facing journals must receive an explicit, independently maintained
+// contract and an actual action scenario in 10-journal-integrity.spec.mjs.
+export function journalContract(name) {
+  const columns = { "protocol.csv": PROTOCOL_COLUMNS, "Geschaeftsbuch.csv": BUSINESS_COLUMNS,
+    "Einsatztagebuch.csv": ETB_COLUMNS, "Lage_log.csv": BOARD_COLUMNS, "contacts_audit.csv": CONTACT_COLUMNS, "Einsatz_upload_log.csv": UPLOAD_COLUMNS };
+  if (/^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(name)) return TASK_COLUMNS;
+  if (!Object.hasOwn(columns, name)) throw new Error("Journal ohne Prüfvertrag: " + name);
+  return columns[name];
+}
+export function assertJournalCoverage(downloads, exercised) {
+  for (const name of downloads) {
+    journalContract(name);
+    const family = /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(name) ? "Aufg_log_<ROLLE>.csv" : name;
+    if (!exercised.has(family)) throw new Error("Journal ohne ausgeführtes Inhaltsszenario: " + name);
+  }
+}
 
 export function loadJournalDirectory() {
   if (process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST)
@@ -23,15 +80,61 @@ export function readJournal(data, name, columns, optional = false) {
   let raw;
   try { raw = fs.readFileSync(path.join(data, name), "utf8"); }
   catch (e) { if (optional && e.code === "ENOENT") return []; throw e; }
-  const [header, ...rows] = parseCsvRecords(raw);
-  if (JSON.stringify(header) !== JSON.stringify(columns)) throw new Error(name + ": falscher CSV-Header");
-  if (!raw.endsWith("\n")) throw new Error(name + ": unvollständiger letzter Datensatz");
+  return validateJournalCsv(raw, name, columns);
+}
+
+export function validateJournalCsv(raw, name, columns = journalContract(name)) {
+  const [header, ...rows] = parseJournalCsv(raw, name);
+  if (JSON.stringify(header) !== JSON.stringify(columns)) throw new Error(name + ": falscher CSV-Header oder Spaltenreihenfolge");
   for (const [i, row] of rows.entries()) {
-    const validTimestamp = columns[0] === "timestamp" ? Number.isFinite(Date.parse(row[0])) : /^\d{2}\.\d{2}\.\d{4}[^\d]+\d{2}:\d{2}:\d{2}$/.test(row[0]);
-    if (row.length !== columns.length || !validTimestamp)
-      throw new Error(name + ": unvollständiger Datensatz " + (i + 2));
+    const validTimestamp = ["GZ","LFD. NR."].includes(columns[0]) ? /^\d+$/.test(row[0]) && Number(row[0]) > 0
+      : columns[0] === "timestamp" ? Number.isFinite(Date.parse(row[0])) : /^\d{2}\.\d{2}\.\d{4}[^\d]+\d{2}:\d{2}:\d{2}$/.test(row[0]);
+    if (row.length !== columns.length || !validTimestamp) throw new Error(name + ": unvollständiger Datensatz " + (i + 2));
   }
   return rows;
+}
+
+// Compare complete append-only deltas and verify that existing evidence survives.
+export function verifyJournalDelta(name, before, after, expectedWithoutTime) {
+  return [...checkUnchangedPrefix(name, before, after),
+    ...compareRows(name, expectedWithoutTime, withoutTimestamp(after.slice(before.length)))];
+}
+
+// Independent E-31 projection of the persisted current state. Neither the
+// production BUSINESS_COLUMNS nor businessCsv() are used to produce expectations.
+export function businessRows(items) {
+  const dateTime = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit",
+    year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const cell = v => {
+    const s = String(v ?? "").replace(/\r\n|\r|\n/g, "\r\n");
+    return /^\s*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s) ? "'" + s : s;
+  };
+  return [...items].sort((a,b) => Number(a.nr)-Number(b.nr)).map(item => {
+    const first = item.history?.find(h => h.action === "create");
+    const parts = first && Number.isFinite(new Date(first.ts).getTime())
+      ? Object.fromEntries(dateTime.formatToParts(new Date(first.ts)).map(p => [p.type, p.value])) : null;
+    const incoming = item.uebermittlungsart?.ein === true, outgoing = item.uebermittlungsart?.aus === true;
+    const addresses = [];
+    if (incoming && item.anvon) addresses.push(item.anvon);
+    if (outgoing) {
+      const recipient = item.ergehtAnText || (/^an\s*:/i.test(item.anvon || "") ? item.anvon : "");
+      if (recipient) addresses.push(recipient);
+    }
+    const forwarding = (item.ergehtAn || []).filter(Boolean);
+    const notes = [forwarding.length ? "Weiterleitung: " + forwarding.join(", ") : "", item.anmerkungen].filter(Boolean).join("; ");
+    const subject = item.betreff || (String(item.information ?? "").split(/\r?\n/).map(s => s.trim()).find(Boolean) || "").slice(0, 160);
+    return [item.nr, parts ? [parts.day, parts.month, parts.year].join(".") : "",
+      parts ? [parts.hour, parts.minute, parts.second].join(":") : "", incoming ? "x" : "", outgoing ? "x" : "",
+      addresses.join(" / "), subject, notes, item.businessContext?.stab, item.businessContext?.einsatztitel].map(cell);
+  });
+}
+export function verifyBusinessCsv(raw, items) {
+  const rows = validateJournalCsv(raw, "Geschaeftsbuch.csv");
+  const expected = businessRows(items);
+  const errors = compareRows("Geschaeftsbuch.csv", expected, rows);
+  if (new Set(rows.map(row => row[0])).size !== rows.length) errors.push("Geschaeftsbuch.csv: doppelte GZ");
+  if (rows.some((row,i) => i > 0 && Number(row[0]) <= Number(rows[i-1][0]))) errors.push("Geschaeftsbuch.csv: GZ nicht aufsteigend");
+  return errors;
 }
 
 const strings = row => row.map(v => String(v ?? "").replace(/\r?\n/g, "\r\n"));

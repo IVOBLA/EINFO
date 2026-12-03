@@ -3,9 +3,10 @@ import { readVersionedJson } from "./versionedJson.mjs";
 import { readJsonArrayStrict, withProtocolLock } from "./atomicFile.mjs";
 
 // Info E-31, Abschnitt C/3 und Formular S6: ausschließlich fachliche Geschäftsbuchfelder.
-// Dienststelle und Ereignis stehen im CSV je Zeile statt in einem zusätzlichen Papierkopf.
-export const BUSINESS_COLUMNS = ["DIENSTSTELLE", "EREIGNIS", "GZ", "DATUM", "UHRZEIT", "EIN", "AUS",
-  "EINGEGANGEN VON / WEITERGELEITET AN", "BETREFF", "ANMERKUNGEN"];
+// Die acht Tabellenspalten folgen der Reihenfolge des S6-Formulars; die beiden
+// Kopfangaben folgen am Ende der CSV-Zeile, damit jede Zeile selbstständig bleibt.
+export const BUSINESS_COLUMNS = ["GZ", "DATUM", "UHRZEIT", "EIN", "AUS",
+  "EINGEGANGEN VON / WEITERGELEITET AN", "BETREFF", "ANMERKUNGEN", "DIENSTSTELLE", "EREIGNIS"];
 const date = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", year: "numeric" });
 const time = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 function csvCell(value) {
@@ -35,9 +36,9 @@ export function businessCsv(items) {
     const recipient = outgoing ? item.ergehtAnText || (/^an\s*:/i.test(item.anvon || "") ? item.anvon : "") : "";
     const forwarded = Array.isArray(item.ergehtAn) ? item.ergehtAn.filter(Boolean).join(", ") : "";
     const notes = [forwarded && "Weiterleitung: " + forwarded, item.anmerkungen].filter(Boolean).join("; ");
-    return [context.stab, context.einsatztitel, item.nr, registered ? date.format(registered) : "",
+    return [item.nr, registered ? date.format(registered) : "",
       registered ? time.format(registered) : "", incoming ? "x" : "", outgoing ? "x" : "",
-      [sender, recipient].filter(Boolean).join(" / "), item.betreff || subjectFromInformation(item.information), notes];
+      [sender, recipient].filter(Boolean).join(" / "), item.betreff || subjectFromInformation(item.information), notes, context.stab, context.einsatztitel];
   });
   return "\uFEFF" + [BUSINESS_COLUMNS, ...rows].map(row => row.map(csvCell).join(";")).join("\r\n") + "\r\n";
 }

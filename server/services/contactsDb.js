@@ -113,6 +113,12 @@ async function getPool() {
   return pool;
 }
 
+// Shared app database pool, also closed by the PostgreSQL restore maintenance.
+export async function withEinfoDbClient(fn) {
+  const client = await (await getPool()).connect();
+  try { return await fn(client); } finally { client.release(); }
+}
+
 async function ensureSchema() {
   const targetPool = await getPool();
   await targetPool.query(`

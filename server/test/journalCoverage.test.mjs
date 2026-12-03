@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { listJournals } from "../utils/journalDownloads.mjs";
+import { journalContract, assertJournalCoverage } from "../../e2e/support/journal-integrity.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const families = new Set(["protocol.csv","Geschaeftsbuch.csv","Einsatztagebuch.csv","Lage_log.csv","Aufg_log_<ROLLE>.csv","contacts_audit.csv","Einsatz_upload_log.csv"]);
+
+// Every new journal writer using the shared audit primitives requires a
+// documented contract, and a real action case in the journal integration suite.
+// This guards new writer modules even if they have not been wired to downloads.
+const writerFamilies = {
+  "server/utils/einsatztagebuch.mjs": ["Einsatztagebuch.csv"],
+  "server/auditLog.mjs": ["Lage_log.csv","Aufg_log_<ROLLE>.csv","contacts_audit.csv","Einsatz_upload_log.csv"],
+  "server/server.js": ["Lage_log.csv","protocol.csv"],
+  "server/routes/contacts.js": ["contacts_audit.csv"],
+  "server/routes/aufgabenRoutes.js": ["Aufg_log_<ROLLE>.csv"],
+  "server/routes/aufgabenFilesRoutes.js": ["Aufg_log_<ROLLE>.csv"],
+  "server/utils/tasksService.mjs": ["Aufg_log_<ROLLE>.csv"],
+  "server/routes/incidentUploadsRoutes.js": ["Einsatz_upload_log.csv"],
+  "server/utils/protocolCsv.mjs": ["protocol.csv"],
+  "server/routes/protocol.js": ["protocol.csv"],
+  "server/routes/protocolMarkDone.mjs": ["protocol.csv"],
+  "server/printRoutes.js": ["protocol.csv"],
+  "server/utils/boardTransaction.mjs": ["Lage_log.csv"],
+  "server/chatbot_worker.js": ["Lage_log.csv"],
+  "chatbot/server/simulation_helpers.js": ["Lage_log.csv"],
+};
+function* files(dir) {
+  for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+    if (["node_modules","dist","data","test","tests","logs","archive","coverage"].includes(entry.name)) continue;
+    const file=path.join(dir,entry.name);
+    if(entry.isDirectory()) yield* files(file);
+    else if(entry.isFile() && /\.(?:m?js|cjs)$/.test(entry.name)) yield file;
+  }
+}
+test("Jeder neue CSV-Journal-Schreiber benötigt eine registrierte Testzuordnung", () => {
+  const missing = [];
+  for(const dir of ["server","chatbot/server"]) {
+    for(const file of files(path.join(root,dir))) {
+      const relative=path.relative(root,file).split(path.sep).join("/");
+      const content=fs.readFileSync(file,"utf8");
+      if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?[a-z_]*(?:journal|audit|etb)[a-z_]*\b/i.test(content)) continue;
+      if (!writerFamilies[relative]) missing.push(relative);
+      else for(const name of writerFamilies[relative]) assert.ok(families.has(name),relative+": "+name);
+    }
+  }
+  assert.deepEqual(missing,[],"Neue Journal-Schreiber: Vertrag und echtes Inhaltsszenario ergänzen");
+});
+
+test("Jedes verfügbare oder geplante Download-Journal hat einen unabhängigen Prüfvertrag", async () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-journal-contract-"));
+  try {
+    fs.writeFileSync(path.join(dir,"Aufg_log_S1.csv"),"");
+    const records=await listJournals(dir);
+    assertJournalCoverage(records.map(x=>x.filename),families);
+    for(const name of ["protocol.csv","Geschaeftsbuch.csv","Einsatztagebuch.csv","Lage_log.csv","Aufg_log_S1.csv","contacts_audit.csv","Einsatz_upload_log.csv"])
+      assert.ok(records.some(j=>j.filename===name),name+" fehlt");
+    assert.throws(()=>journalContract("neues_Journal.csv"),/Prüfvertrag/);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
