@@ -444,6 +444,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     }, cfgIn);
   }
 
+  function reserveDatabaseOperation() {
+    if (busy || externalBusy) throw Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), {status:409});
+    const reservation = Symbol("database-operation");
+    busy = reservation;
+    return () => { if (busy === reservation) busy = null; };
+  }
+
   function exclusive(fn) {
     if (busy) return Promise.reject(Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), { status: 409 }));
     busy = (async () => { try { return await fn(); } finally { busy = null; } })();
@@ -820,6 +827,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
 
   return {
     loadConfig, saveConfig, listBackups, createBackup, restoreBackup, restoreUpload, deleteBackup,
-    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop,
+    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop, reserveDatabaseOperation,
   };
 }

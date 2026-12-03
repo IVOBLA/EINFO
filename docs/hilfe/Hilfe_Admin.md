@@ -314,6 +314,14 @@ Vorschau. **Auf Standard setzen** stellt das Auslieferungsdesign wieder her.
 * **Jetzt intern sichern** / **Jetzt extern sichern**.
 * **Vorhandene Sicherungen** – je Sicherung **Download**, **Extern senden**, **Wiederherstellen** (mit Rückfrage).
 
+**PostgreSQL (nur manuell):** „Gesamte DB herunterladen“ erstellt einen Custom-Dump der aktiven Datenbank.
+Für die Wiederherstellung ausschließlich einen vertrauenswürdigen eigenen EINFO-Dump wählen, die Herkunft bestätigen
+und den angezeigten Datenbanknamen eingeben. Die gesamte konfigurierte Datenbank einschließlich bisheriger Zusatzobjekte
+wird ersetzt, während EINFO in Wartung ist. Es wird kein automatischer DB-Dump erstellt. Auf die Erfolgsmeldung warten.
+Bei einem Fehler den Altbestand oder den Wartungsstatus prüfen; bei dauerhaftem Wartungsmodus nicht ungeprüft wiederholen,
+sondern den Datenbankadministrator kontaktieren. Technische Voraussetzungen und Recovery:
+[PostgreSQL-Rücksicherung](../postgresql-full-restore.md).
+
 ### Wartung / Initialsetup
 
 * **Initialsetup** – setzt alle Daten auf den Stand aus `data/initial/` zurück: Protokoll, Aufgaben und weitere Dateien

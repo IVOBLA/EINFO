@@ -84,6 +84,7 @@ import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { createRestoreGate } from "./utils/restoreGate.mjs";
+import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
@@ -109,6 +110,17 @@ const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async
   finally { boardDiskVersion = await boardFileVersion(BOARD_FILE).catch(() => null); }
 }));
 const restoreGate = createRestoreGate();
+// Persist a recovery marker before any database connection/name change. A
+// process crash cannot silently resume writes against an uncertain target.
+const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
+let databaseRecoveryRequired = false;
+try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
+catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
+if (databaseRecoveryRequired) await restoreGate.enter();
+async function databaseJournal(record) {
+  await writeRestoreJournal(databaseRecoveryFile, record);
+}
+
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const corsOrigin = (origin, callback) => callback(null, !origin || corsOrigins.has(origin));
 // Request-Timeout umfasst auch den Empfang großer Backup-Dateien.
@@ -122,12 +134,18 @@ const httpServer = http.createServer({
 const io = new SocketIOServer(httpServer, {
   path: "/socket.io",
   cors: { origin: corsOrigin, credentials: true },
-  allowRequest: (req, callback) => callback(null, socketOriginAllowed(req.headers, corsOrigins)),
+  allowRequest: (req, callback) => callback(null, !restoreGate.active && socketOriginAllowed(req.headers, corsOrigins)),
 });
 app.set("io", io);
 io.use((socket, next) => {
+  if (restoreGate.active) return next(new Error("MAINTENANCE"));
+  // The current Socket.IO channels only publish data. Fence any future
+  // inbound application event without forcibly disconnecting existing clients
+  // (server-side disconnect would disable Socket.IO automatic reconnect).
+  socket.use((_packet, proceed) => restoreGate.active ? proceed(new Error("MAINTENANCE")) : proceed());
   Promise.resolve(User_authMiddleware()(socket.request, null, () => {
     if (!socket.request.user) return next(new Error("UNAUTHORIZED"));
+    if (restoreGate.active) return next(new Error("MAINTENANCE"));
     next();
   })).catch(next);
 });
@@ -1808,6 +1826,9 @@ const RESTORE_GATE_STREAMS = new Set([
 ]);
 app.use((req, res, next) => {
   const p = req.path;
+  if (restoreGate.active && p.startsWith("/api/admin/backup") &&
+      !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target"].includes(p)))
+    return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
   if (RESTORE_GATE_STREAMS.has(p)) return next(); // Live-Stream / LLM-Proxy (schreiben keine Sicherungsdaten)
   // Auch GET kann Cache-Migrationen, Metadaten oder Druckdateien schreiben.
@@ -4875,6 +4896,27 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
+import { closePostgresPoolsAndCaches } from "./services/postgresRestoreMaintenance.js";
+
+const databaseQuiesce = {
+  get active() { return restoreGate.active; },
+  async enter() {
+    await restoreGate.enter(15000);
+    try {
+      assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
+      if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
+    } catch(e) { restoreGate.leave(); throw e; }
+    // Drain is complete. End every in-process pool; no new jobs or HTTP calls
+    // can enter until the gate is released.
+    try {
+      await closePostgresPoolsAndCaches();
+    } catch {
+      await databaseJournal({phase:"pool-close"}).catch(()=>{});
+      throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
+    }
+  },
+  async leave() { restoreGate.leave(); },
+};
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
@@ -4919,8 +4961,8 @@ const backupService = createBackupService({
     }
   },
 });
-app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService }));
-if (process.env.BACKUP_AUTO !== "off") backupService.start();
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal }));
+if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";
@@ -4987,8 +5029,8 @@ app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
-app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin }));
-app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Pegel
+app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: restoreGate.run }));
+app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: restoreGate.run })); // Pegel
 app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht
 
 // Fehler-Middleware zuletzt, auch für die später eingebundenen Router.

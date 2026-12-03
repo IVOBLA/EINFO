@@ -4,7 +4,7 @@ import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
 import { createDatabaseDump, databaseRestoreTarget, restoreDatabaseUpload } from "../services/manualDatabaseBackup.js";
 
-export default function createAdminBackupRoutes({ service }) {
+export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal }) {
   const router = express.Router();
   router.use(User_requireAdmin);
 
@@ -15,27 +15,31 @@ export default function createAdminBackupRoutes({ service }) {
 
   // Absichtlich keine Scheduler-/SFTP-Verknüpfung: nur manuelle Admin-Aktion.
   router.get("/database/download", async (_req, res) => {
-    let dump;
+    let dump, release;
     try {
+      release = service.reserveDatabaseOperation();
       dump = await createDatabaseDump();
       res.set("Cache-Control", "no-store");
       res.download(dump.file, dump.name, (err) => {
-        void dump.cleanup();
+        void dump.cleanup().catch(()=>{}).finally(release);
         if (err && !res.headersSent && !res.destroyed) fail(res, err);
       });
-    } catch (e) { if (dump) await dump.cleanup(); if (!res.destroyed) fail(res, e); }
+    } catch (e) { try { if (dump) await dump.cleanup(); } finally { release?.(); } if (!res.destroyed) res.status(e.status || 500).json({ok:false,error:"Datenbank-Download fehlgeschlagen; Verbindung, Rechte und Werkzeuge prüfen."}); }
   });
 
   router.get("/database/restore-target", async (_req,res) => {
-    try { res.json(await databaseRestoreTarget()); } catch(e) { fail(res,e); }
+    try { res.json({...await databaseRestoreTarget(), maintenance:!!databaseQuiesce?.active}); } catch(e) { fail(res,e); }
   });
   router.post("/database/restore", async (req,res) => {
+    let release;
     try {
-      if (req.query.confirm !== "true" || typeof req.query.target !== "string") return res.status(400).json({ok:false,error:"Bestätigung fehlt"});
+      if (req.query.confirm !== "true" || req.query.trusted !== "true" || typeof req.query.target !== "string") return res.status(400).json({ok:false,error:"Bestätigung fehlt"});
       if (!req.is("application/octet-stream")) return res.status(415).json({ok:false,error:"Binärer PostgreSQL-Dump erforderlich"});
       const length = req.get("content-length");
-      res.json(await restoreDatabaseUpload(req,{target:req.query.target,contentLength:length==null?null:Number(length)}));
-    } catch(e) { if(!res.destroyed) fail(res,e); }
+      release = service.reserveDatabaseOperation();
+      res.json(await restoreDatabaseUpload(req,{target:req.query.target,trusted:true, contentLength:length==null?null:Number(length),quiesce:databaseQuiesce,journal:databaseJournal}));
+    } catch(e) { if(e.maintenanceRequired) release = null; if(!res.destroyed) fail(res,e); }
+    finally { release?.(); }
   });
 
   router.get("/", async (_req, res) => {

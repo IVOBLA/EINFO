@@ -34,6 +34,14 @@ const DEFAULT_CONFIG = {
 };
 
 let configFilePath = "";
+let databaseOperation = false;
+let configWrites = 0;
+export function lockDatabaseConfig() {
+  if (databaseOperation || configWrites) throw Object.assign(new Error("PostgreSQL-Konfiguration wird gerade verwendet/geändert"),{status:409});
+  databaseOperation = true;
+  let released = false;
+  return () => { if(!released) { released = true; databaseOperation = false; } };
+}
 
 export function initConfigStore(dataDir) {
   configFilePath = path.join(dataDir, "conf", "postgis.json");
@@ -58,6 +66,12 @@ export async function loadConfig() {
 }
 
 export async function saveConfig(partial) {
+  if (databaseOperation) throw Object.assign(new Error("PostgreSQL-Sicherung oder Rücksicherung läuft"),{status:409});
+  configWrites++;
+  try { return await saveConfigInner(partial); }
+  finally { configWrites--; }
+}
+async function saveConfigInner(partial) {
   await ensureDir();
   const existing = await loadConfig();
   // If password not provided in update, keep existing

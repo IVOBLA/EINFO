@@ -80,5 +80,5 @@ export async function gaugeCatchments(gauges, points = []) {
 }
 
 export async function closePegelAreas() {
-  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end().catch(() => {}); }
+  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end(); }
 }

@@ -364,3 +364,11 @@ export async function hydroDiagnose() {
   }
   return out;
 }
+
+export async function closeHydroDb() {
+  const old = pool;
+  pool = null; poolKey = "";
+  clearHydroCache();
+  availability = { at: 0, ok: false, names: false };
+  if (old) await old.end();
+}
