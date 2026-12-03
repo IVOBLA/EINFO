@@ -68,6 +68,14 @@ if(process.env.E2E_PERF_FIXTURE==="1"){
   // Direct fixture preparation ONLY in a new, private temporary test server. No endpoint or production flag.
   const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
   await seedPerformanceFixture(data,Number(process.env.E2E_PERF_N||300));
+  if (process.env.E2E_CI_CONTACTS_DB === "1") {
+    if (process.env.GITHUB_ACTIONS !== "true") throw new Error("CI contacts database only on GitHub Actions");
+    // Never inherit a production PostGIS connection from the copied configuration.
+    fs.writeFileSync(path.join(data, "conf", "postgis.json"), JSON.stringify({
+      host: "127.0.0.1", port: 5432, database: "einfo_ci",
+      user: "einfo_ci", password: "einfo_ci_only", sslMode: "disabled"
+    }));
+  }
   // Exclude external network traffic from the reproducible local benchmark.
   for(const name of ["weather","pegel"]){
     const file=path.join(data,"conf",name+".json");
