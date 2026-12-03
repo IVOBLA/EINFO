@@ -2,7 +2,7 @@ import { Router } from "express";
 import { journalXlsx } from "../utils/journalXlsx.mjs";
 import { createEtbService } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
-import { User_requireAuth } from "../User_auth.mjs";
+import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
 import { hasJournalPermission, hasJournalEditPermission, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
 export function requireJournalPermission(dataDir) {
@@ -18,9 +18,8 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
+export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock}) }) {
   const router = Router();
-  const etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock});
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
   router.get("/access", (_req, res) => res.sendStatus(204));
@@ -36,6 +35,16 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
   router.get("/etb/access", async (req,res) => {
     try { res.json({canEdit:await hasJournalEditPermission(req.user,dataDir)}); }
     catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
+  });
+  router.get("/etb/proposals", async (_req,res)=>{
+    try { await etb.sync(); res.json(await etb.proposals()); }
+    catch(error){console.error("[etb proposals]",error);res.status(503).json({error:"ETB-Vorschläge nicht verfügbar"});}
+  });
+  router.post("/etb/proposals/decision", async (req,res)=>{
+    try{
+      if(!(await hasJournalEditPermission(req.user,dataDir)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+      res.json(await etb.decide(req.body,req.user));
+    }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
   router.get("/etb/entries", async (req,res) => {
     try { res.json({ ...(await etb.list()), canEdit: await hasJournalEditPermission(req.user,dataDir) }); }
@@ -64,6 +73,20 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
       console.error("[protokolle] Download fehlgeschlagen", error);
       res.status(error.status || 500).json({ error: error.status ? error.message : "Protokoll konnte nicht vollständig gelesen werden" });
     }
+  });
+  return router;
+}
+
+// Separate admin endpoint: configuration rights do not imply ETB entry rights.
+export function etbRulesRouter(etb) {
+  const router=Router();
+  router.use(User_requireAuth,User_requireAdmin);
+  router.use((_req,res,next)=>{res.set("Cache-Control","private, no-store");next();});
+  router.get("/",async (_req,res)=>{
+    try{res.json(await etb.rules());}catch(error){console.error("[etb rules]",error);res.status(503).json({error:"ETB-Regeln nicht verfügbar"});}
+  });
+  router.put("/",async (req,res)=>{
+    try{res.json(await etb.saveRules(req.body?.rules,req.user));}catch(error){if(!error.status)console.error("[etb rules]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Regeln konnten nicht gespeichert werden"});}
   });
   return router;
 }
