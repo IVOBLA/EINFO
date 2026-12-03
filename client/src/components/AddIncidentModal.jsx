@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePlacesAutocomplete } from "../hooks/usePlacesAutocomplete";
 import { geocodeAddress, normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
+import { resolveNewCardTitle } from "../utils/newCardTitle.js";
 
 export default function AddIncidentModal({ onClose, onCreate, types, areaOptions = [] }) {
   const DEFAULT_AREA_COLOR = "#2563eb";
   const [title, setTitle] = useState("");
   const [typ, setTyp] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [titleInvalid, setTitleInvalid] = useState(false);
+  const titleRef = useRef(null);
   const [cardKind, setCardKind] = useState("incident");
   const isArea = cardKind !== "incident";
   const [areaCardId, setAreaCardId] = useState("");
@@ -50,9 +54,16 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
 
   const submit = async (e) => {
     e?.preventDefault?.();
-    const cleanType = (isArea ? "" : typ || "").replace(/^T\d+\s*,?\s*/i, "").trim();
-    const finalTitle = (title || cleanType).trim();
-    if (!finalTitle) return;
+    if (busy) return;
+    const { title: finalTitle, error: validationError } = resolveNewCardTitle({ title, typ, cardKind });
+    if (validationError) {
+      setTitleInvalid(true);
+      setSubmitError(validationError);
+      titleRef.current?.focus();
+      return;
+    }
+    setTitleInvalid(false);
+    setSubmitError("");
 
     setBusy(true);
     try {
@@ -100,6 +111,8 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
       resetSession();
       clearPredictions();
       onClose?.();
+    } catch (e) {
+      setSubmitError("Kachel konnte nicht angelegt werden: " + (e?.message || "Unbekannter Fehler"));
     } finally {
       setBusy(false);
     }
@@ -177,7 +190,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
         <div className="grid grid-cols-1 gap-2">
           <label className="text-sm font-medium">Kachelart
             <select className="border rounded px-2 py-1 w-full" value={cardKind} disabled={busy}
-              onChange={e => { setCardKind(e.target.value); if (e.target.value !== "incident") setTyp(""); if (e.target.value === "area") setAreaColor("#9333ea"); }}>
+              onChange={e => { setCardKind(e.target.value); setTitleInvalid(false); setSubmitError(""); if (e.target.value !== "incident") setTyp(""); if (e.target.value === "area") setAreaColor("#9333ea"); }}>
               <option value="incident">Einsatz</option>
               <option value="section">Abschnitt</option>
               <option value="area">Freier Bereich</option>
@@ -188,7 +201,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
             ref={typRef}
             className="border rounded px-2 py-1"
             value={typ}
-            onChange={(e) => setTyp(e.target.value)}
+            onChange={(e) => { setTyp(e.target.value); setTitleInvalid(false); setSubmitError(""); }}
           >
             <option value="">— Typ auswählen —</option>
             {(types || []).map((t) => (
@@ -197,12 +210,20 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
           </select>}
 
           {/* Titel */}
-          <input
-            className="border rounded px-2 py-1"
-            placeholder={isArea ? "Freie Bezeichnung" : "Titel (wird aus Typ übernommen)"}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <label className="text-sm font-medium">
+            {isArea ? "Bezeichnung *" : "Titel"}
+            <input
+              ref={titleRef}
+              className={`border rounded px-2 py-1 w-full ${titleInvalid ? "border-red-600" : ""}`}
+              placeholder={cardKind === "area" ? "z. B. Bereitstellungsraum" : isArea ? "z. B. Abschnitt Nord" : "Titel (wird aus Typ übernommen)"}
+              value={title}
+              aria-required={isArea}
+              aria-invalid={titleInvalid}
+              aria-describedby={titleInvalid ? "create-card-error" : undefined}
+              disabled={busy}
+              onChange={(e) => { setTitle(e.target.value); setTitleInvalid(false); setSubmitError(""); }}
+            />
+          </label>
 
           {/* Ort (nur Österreich) */}
           <div className="relative">
@@ -296,11 +317,12 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
         </div>
 
 
+        {submitError && <p id="create-card-error" role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{submitError}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="px-3 py-1 rounded border" disabled={busy}>
             Abbrechen
           </button>
-          <button className="px-3 py-1 rounded bg-emerald-600 text-white disabled:opacity-60" disabled={busy}>
+          <button type="submit" className="px-3 py-1 rounded bg-emerald-600 text-white disabled:opacity-60" disabled={busy}>
             {busy ? "Anlegen…" : "Anlegen"}
           </button>
         </div>
