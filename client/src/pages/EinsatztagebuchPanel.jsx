@@ -323,6 +323,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         </div>
         {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
         {automationStatus==="messages-only"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Kein verlässlicher Stabsbeginn vorhanden. Nur eindeutig diesem Einsatz zugeordnete Meldungen werden berücksichtigt, keine Lage-/Aufgabenjournale.</p>}
+        {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
         {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
         <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
         {automationStatus==="existing-scenario"&&<p className="px-2 py-1 text-xs text-slate-600">Bestehender Einsatz: Automatik verwendet die gespeicherte Ereignis-ID als Zeitgrenze.</p>}
