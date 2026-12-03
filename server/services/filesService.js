@@ -88,6 +88,9 @@ export function userRoleIds(user) {
 export function createFilesService({ dataDir, emit = () => {}, hasRole, userById = null }) {
   const ROOT = path.join(dataDir, "files");
   const META = path.join(dataDir, "files-meta.json");
+  const etbFolder="ETB";
+  const etbAccess={others:"none",roles:{S3:"write"}};
+  const etbOwner={id:"ETB-SYSTEM",role:"S3",displayName:"Einsatztagebuch"};
   let meta = null;
   let chain = Promise.resolve();
   const serial = (fn) => { const p = chain.catch(() => {}).then(fn); chain = p.catch(() => {}); return p; };
@@ -118,8 +121,14 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
 
   const isManager = (user) => MANAGER_ROLES.some((r) => hasRole(user, r));
 
+  // Auch vor diesem Fix angelegte oder bereits anders freigegebene ETB-Ablagen schützen.
+  // Ein beliebiger, noch nicht vom ETB verwendeter Ordner namens ETB bleibt normal verwaltbar.
+  const isProtectedEtbPath = (rel) => (rel === etbFolder || rel.startsWith(etbFolder+"/")) &&
+    (meta?.[etbFolder]?.byId === etbOwner.id || Object.entries(meta || {}).some(([key,m]) => key.startsWith(etbFolder+"/") && m.etbAttachmentId));
+
   /** Freigabe des nächsten Ordners (selbst oder darüber) mit eigener Freigabe; null = ganz oben: alle Schreiben */
   function effectiveAccess(relPath) {
+    if (isProtectedEtbPath(relPath)) return { ...etbAccess, from: etbFolder };
     const segs = String(relPath || "").split("/").filter(Boolean);
     for (let i = segs.length; i > 0; i--) {
       const acc = normalizeAccess(meta?.[segs.slice(0, i).join("/")]?.access);
@@ -142,6 +151,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
   /** Recht des Benutzers in einem Ordner: "none" | "read" | "write" */
   function levelFor(user, relPath) {
     if (isManager(user)) return "write";
+    if (isProtectedEtbPath(relPath)) return levelIn(user, etbAccess);
     if (ownsPath(user, relPath)) return "write";   // eigene Stabsstelle: immer Lesen & Schreiben
     const acc = effectiveAccess(relPath);
     if (!acc) return "write";
@@ -272,7 +282,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       const st = await fsp.stat(path.join(abs, e.name)).catch(() => null);
       if (!st) continue;
       if (e.isDirectory()) {
-        const own = normalizeAccess(meta[relPath]?.access);
+        const own = relPath === etbFolder && isProtectedEtbPath(relPath) ? etbAccess : normalizeAccess(meta[relPath]?.access);
         const eff = effectiveAccess(relPath);
         folders.push({
           name: e.name, modified: st.mtime.toISOString(),
@@ -280,7 +290,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
           mine: isOwnFolder(user, relPath),               // von der eigenen Rolle angelegt
           createdRole: meta[relPath]?.role || "", by: meta[relPath]?.by || "",
           // Freigabe ändern: Ersteller/LtStb UND Schreibrecht im Ordner (sonst lehnt setAccess ab – Codex #837)
-          canManage: canManage(user, relPath) && canWrite(user, relPath),
+          canManage: !isProtectedEtbPath(relPath) && canManage(user, relPath) && canWrite(user, relPath),
           canEdit: canManage(user, relPath) && canWrite(user, r),
           access: own,                                     // eigene Freigabe (null = geerbt)
           restricted: !!eff && !(eff.others === "write" && !Object.keys(eff.roles).length),
@@ -313,9 +323,6 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
   // ETB attachments are written exclusively through the journal endpoint after
   // its scenario and edit permission checks. The storage folder belongs to S3,
   // even when the originating ETB editor belongs to another authorized role.
-  const etbFolder="ETB";
-  const etbAccess={others:"none",roles:{S3:"write"}};
-  const etbOwner={id:"ETB-SYSTEM",role:"S3",displayName:"Einsatztagebuch"};
   async function ensureEtbFolder() {
     await fsp.mkdir(ROOT,{recursive:true});
     await checkedPath("","dir");
@@ -325,10 +332,18 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       await checkedPath(etbFolder,"dir");
       // Never silently expose ETB attachments in a pre-existing shared folder.
       const ownerRoles=String(meta[etbFolder]?.role||"").split(",").map(r=>r.trim().toLowerCase()).filter(Boolean);
-      if(!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess)||
+      const protectedFolder=isProtectedEtbPath(etbFolder);
+      if((!protectedFolder&&!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess))||
          ownerRoles.some(r=>!["s3","admin","ltstb","ltstbstv"].includes(r))||
          (!ownerRoles.length&&meta[etbFolder]?.byId!=null))
         throw Object.assign(new Error("Ordner ETB muss für S3 freigegeben und für übrige Stabsstellen gesperrt sein"),{status:409});
+      // Alte, über setAccess veränderte Freigaben dauerhaft korrigieren.
+      if(protectedFolder&&!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess)){
+        const previous=meta[etbFolder];
+        meta[etbFolder]={...previous,folder:true,access:etbAccess};
+        try{await saveMeta();}catch(e){if(previous)meta[etbFolder]=previous;else delete meta[etbFolder];throw e;}
+        emit("files:changed",{path:"",aclChanged:true});
+      }
       return folder;
     }
     await fsp.mkdir(folder.abs);
@@ -603,6 +618,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       assertWrite(user, e.rel); // Ersteller mit nur Leserecht darf sich nicht selbst wieder Schreibrecht geben (Codex #835)
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
+      if (isProtectedEtbPath(e.rel)) throw Object.assign(new Error("Die Freigabe der ETB-Ablage ist fest vorgegeben (S3)"), { status: 409 });
       const clean = ownAccess(e.rel, desiredAccess(user, e.parent, access));
       meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
       if (clean) meta[e.rel].access = clean; else delete meta[e.rel].access;
