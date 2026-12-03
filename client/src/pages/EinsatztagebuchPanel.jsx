@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from "react";
+import React,{useEffect,useId,useRef,useState} from "react";
 import DatePicker,{registerLocale} from "react-datepicker";
 import deAT from "date-fns/locale/de-AT";
 import format from "date-fns/format";
@@ -13,32 +13,144 @@ const proposalLabels={
 const formatDateTime=value=>new Date(value).toLocaleString("de-AT",{timeZone:"Europe/Vienna"});
 const compactButton="rounded border px-2 py-1 text-xs font-medium leading-tight disabled:opacity-40";
 const fieldClass="block w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-sm";
+const summaryCell="px-2 py-1 truncate align-middle";
+const detailLabel="text-xs font-semibold text-slate-600";
+const senderAddress=(direction,sender,address)=>direction==="aus"?sender+" → "+address:sender;
+const entryNotes=row=>[row.source_mode==="auto"?"Automatik":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ");
+function RowToggle({expanded,onToggle,detailId,label,children}){
+  return <button type="button" aria-label={label} aria-expanded={expanded} aria-controls={expanded?detailId:undefined}
+    className="flex max-w-full items-center gap-1 text-left hover:underline focus-visible:outline-blue-600"
+    onClick={e=>{e.stopPropagation();onToggle();}}>
+    <span aria-hidden="true" className="shrink-0">{expanded?"▾":"▸"}</span>
+    <span className="truncate">{children}</span>
+  </button>;
+}
 function Proposal({candidate,onDecision,busy,canEdit}){
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
-  return <tr className="border-t border-amber-100 align-top bg-white hover:bg-amber-50/40">
-    <td className="px-2 py-1.5 text-xs break-words">
-      <div className="font-medium text-slate-800">{formatDateTime(event.eventTime)}</div>
-      <div className="text-slate-600">{proposalLabels[event.rule]||event.rule}{event.gz?" · GZ "+event.gz:""}</div>
-      <div className="mt-0.5 font-medium">Absender: {event.sender}</div>
-      {event.direction==="aus"&&<div>Empfänger: {event.address}</div>}
-      {event.notes&&<div className="mt-0.5 text-[11px] text-slate-500">{event.notes}</div>}
-    </td>
-    <td className="px-2 py-1.5">
-      {canEdit?<textarea aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y"} rows={2}/>:<div className="whitespace-pre-wrap break-words">{information}</div>}
-    </td>
-    {canEdit&&<>
-      <td className="px-2 py-1.5">
-        <textarea aria-label="Ergänzung / Begründung" value={notes} onChange={e=>setNotes(e.target.value)} className={fieldClass+" resize-y"} rows={2} placeholder="Grund bei Nicht relevant"/>
+  const [expanded,setExpanded]=useState(false),detailId=useId();
+  const toggle=()=>setExpanded(value=>!value);
+  return <>
+    <tr onClick={toggle} className="cursor-pointer border-t border-amber-100 bg-white hover:bg-amber-100/60">
+      <td className={summaryCell}>
+        <RowToggle expanded={expanded} onToggle={toggle} detailId={detailId} label={"Vorschlagsdetails: "+information.replace(/\s+/g," ").slice(0,100)}>{formatDateTime(event.eventTime)}</RowToggle>
       </td>
-      <td className="px-2 py-1.5">
-        <div className="flex flex-wrap gap-1">
+      <td className={summaryCell}>{senderAddress(event.direction,event.sender,event.address)}</td>
+      <td className={summaryCell}>{information.replace(/\s+/g," ")}</td>
+      {canEdit&&<td className="px-2 py-0.5 whitespace-nowrap" onClick={e=>e.stopPropagation()}>
+        <div className="flex items-center gap-1">
           <button type="button" className={compactButton+" border-blue-700 bg-blue-700 text-white"} disabled={busy||!information.trim()} onClick={()=>onDecision(candidate,"accept",information,notes)}>Übernehmen</button>
-          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} title="Begründung erforderlich" disabled={busy||!notes.trim()} onClick={()=>onDecision(candidate,"reject",information,notes)}>Nicht relevant</button>
+          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} disabled={busy} onClick={()=>onDecision(candidate,"reject",information,notes.trim()||"Nicht relevant")}>Nicht relevant</button>
+        </div>
+      </td>}
+    </tr>
+    {expanded&&<tr id={detailId} className="border-t border-amber-100 bg-amber-50">
+      <td colSpan={canEdit?4:3} className="px-3 py-2">
+        <div className="grid gap-2 md:grid-cols-[1fr_2fr_1fr]">
+          <div className="min-w-0 break-words text-xs">
+            <div className={detailLabel}>Quelle / Ereignis</div>
+            <div>{formatDateTime(event.eventTime)}</div>
+            <div>{proposalLabels[event.rule]||event.rule}{event.gz?" · GZ "+event.gz:""}</div>
+            <div>Absender: {event.sender}</div>
+            {event.direction==="aus"&&<div>Empfänger: {event.address}</div>}
+            {event.notes&&<div className="mt-1 text-slate-600 whitespace-pre-wrap">{event.notes}</div>}
+          </div>
+          {canEdit?<label className={detailLabel}>Information
+            <textarea aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3}/>
+          </label>:<div className="min-w-0"><div className={detailLabel}>Information</div><div className="whitespace-pre-wrap break-words">{information}</div></div>}
+          {canEdit&&<label className={detailLabel}>Ergänzung / Begründung (optional)
+            <textarea aria-label="Ergänzung / Begründung" value={notes} onChange={e=>setNotes(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3} placeholder="Optionaler Grund"/>
+          </label>}
         </div>
       </td>
-    </>}
-  </tr>;
+    </tr>}
+  </>;
+}
+function RevisionHistory({row}){
+  const history=row.revision_history||[];
+  if(!history.length)return null;
+  return <details className="mt-2 border-t border-slate-200 pt-1">
+    <summary className="cursor-pointer font-medium">Änderungsverlauf ({history.length})</summary>
+    <div className="mt-1 space-y-2">
+      {[...history].reverse().map(change=><div key={change.revision} className="rounded border border-slate-200 bg-white p-2">
+        <div className="font-medium">{formatDateTime(change.at)} · {change.actor_name} · Revision {change.revision}</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {[[ "Vorher",change.before],["Nachher",change.after]].map(([label,value])=><div key={label} className="min-w-0 whitespace-pre-wrap break-words">
+            <div className={detailLabel}>{label}</div>
+            <div>{value.direction} · {senderAddress(value.direction,value.sender,value.address)}</div>
+            {value.event_time&&<div>Ereigniszeit: {formatDateTime(value.event_time)}</div>}
+            <div>{value.information}</div>
+            {value.notes&&<div className="text-slate-600">Anmerkungen: {value.notes}</div>}
+          </div>)}
+        </div>
+      </div>)}
+    </div>
+  </details>;
+}
+function ExistingEntry({row,canEdit,busy,onEdit}){
+  const [expanded,setExpanded]=useState(false),detailId=useId(),eventTimeId=useId();
+  const [draft,setDraft]=useState(null),[editError,setEditError]=useState("");
+  const toggle=()=>setExpanded(value=>!value);
+  const notes=entryNotes(row);
+  const beginEdit=()=>{setEditError("");setDraft({revision:row.revision??0,direction:row.direction,sender:row.sender,address:row.direction==="aus"?row.address:"",
+    information:row.information,notes:row.notes||"",eventTime:row.event_time?new Date(row.event_time):null});};
+  const set=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
+  const save=async e=>{
+    e.preventDefault();setEditError("");
+    const enteredTime=e.currentTarget.querySelector('input[name="eventTime"]')?.value.trim()||"";
+    if(enteredTime&&(!draft.eventTime||format(draft.eventTime,"dd.MM.yyyy HH:mm",{locale:deAT})!==enteredTime)){
+      setEditError("Ereigniszeit bitte im Format TT.MM.JJJJ HH:MM eingeben.");return;
+    }
+    const patch={...draft,address:draft.direction==="aus"?draft.address:draft.direction==="ein"?draft.sender:"",
+      eventTime:enteredTime?draft.eventTime.toISOString():null};
+    if(await onEdit(row,patch))setDraft(null);
+  };
+  return <>
+    <tr onClick={toggle} className="cursor-pointer border-t border-slate-200 hover:bg-slate-100">
+      <td className={summaryCell}><RowToggle expanded={expanded} onToggle={toggle} detailId={detailId} label={"Details zu ETB-Eintrag "+row.nr}>{row.nr}</RowToggle></td>
+      {[formatDateTime(row.registered_at),row.direction,senderAddress(row.direction,row.sender,row.address),row.information.replace(/\s+/g," "),notes.replace(/\s+/g," ")].map((value,i)=><td key={i} className={summaryCell}>{value}</td>)}
+    </tr>
+    {expanded&&<tr id={detailId} className="border-t border-slate-200 bg-slate-50">
+      <td colSpan={6} className="px-3 py-2">
+        {draft&&canEdit?<form aria-label={"ETB-Eintrag "+row.nr+" bearbeiten"} onSubmit={save} className="grid gap-2">
+          {editError&&<p role="alert" className="text-red-700">{editError}</p>}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className={detailLabel}>Richtung<select className={fieldClass} value={draft.direction} onChange={e=>set("direction",e.target.value)}><option value="intern">Intern</option><option value="ein">Eingang</option><option value="aus">Ausgang</option></select></label>
+            <label className={detailLabel}>Absender<input className={fieldClass} required value={draft.sender} onChange={e=>set("sender",e.target.value)}/></label>
+            {draft.direction==="aus"&&<label className={detailLabel}>Empfänger<input className={fieldClass} required value={draft.address} onChange={e=>set("address",e.target.value)}/></label>}
+            <div className={detailLabel}><label htmlFor={eventTimeId}>Ereigniszeit (optional)</label>
+              <DatePicker id={eventTimeId} name="eventTime" selected={draft.eventTime} onChange={date=>set("eventTime",date)} locale="de-AT" showTimeSelect
+                timeFormat="HH:mm" timeIntervals={5} timeCaption="Uhrzeit" dateFormat="dd.MM.yyyy HH:mm" placeholderText="TT.MM.JJJJ HH:MM"
+                className={fieldClass+" pr-7"} wrapperClassName="w-full" isClearable strictParsing clearButtonTitle="Ereigniszeit löschen"
+                previousMonthButtonLabel="Vorheriger Monat" nextMonthButtonLabel="Nächster Monat" popperClassName="!z-30" popperProps={{strategy:"fixed"}}/>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+            <label className={detailLabel}>Information<textarea className={fieldClass+" resize-y"} rows={3} required value={draft.information} onChange={e=>set("information",e.target.value)}/></label>
+            <label className={detailLabel}>Anmerkungen<textarea className={fieldClass+" resize-y"} rows={3} value={draft.notes} onChange={e=>set("notes",e.target.value)}/></label>
+          </div>
+          <div className="flex gap-2">
+            <button className={compactButton+" border-blue-700 bg-blue-700 text-white"} disabled={busy||!draft.information.trim()||!draft.sender.trim()||(draft.direction==="aus"&&!draft.address.trim())}>Änderungen speichern</button>
+            <button type="button" className={compactButton+" border-slate-300 bg-white"} disabled={busy} onClick={()=>setDraft(null)}>Abbrechen</button>
+          </div>
+        </form>:<>
+          <div className="grid gap-2 md:grid-cols-[1fr_2fr_1fr]">
+            <div className="min-w-0 break-words">
+              <div className={detailLabel}>ETB {row.nr} · {row.direction}</div>
+              <div>Registriert: {formatDateTime(row.registered_at)}</div>
+              {row.event_time&&<div>Ereigniszeit: {formatDateTime(row.event_time)}</div>}
+              <div>Absender: {row.sender}</div>
+              {row.direction==="aus"&&<div>Empfänger: {row.address}</div>}
+            </div>
+            <div className="min-w-0"><div className={detailLabel}>Information</div><div className="whitespace-pre-wrap break-words">{row.information}</div></div>
+            <div className="min-w-0"><div className={detailLabel}>Anmerkungen</div><div className="whitespace-pre-wrap break-words">{notes||"–"}</div></div>
+          </div>
+          {canEdit&&<button type="button" className={compactButton+" mt-2 border-blue-700 bg-white text-blue-700"} disabled={busy} onClick={beginEdit}>Bearbeiten</button>}
+        </>}
+        <RevisionHistory row={row}/>
+      </td>
+    </tr>}
+  </>;
 }
 const empty=()=>({direction:"intern",address:"",information:"",notes:"",gz:"",eventTime:null,correctionOf:""});
 const requestId=()=>crypto.randomUUID?.() || "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
@@ -54,6 +166,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
   const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
+  const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
   const refresh=async()=>{
     // Synchronize the source events first; automatic ETB entries produced
     // by that request must already be visible in the subsequent table load.
@@ -80,6 +193,16 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
+  async function editEntry(row,patch){
+    setBusy(true);setError("");
+    try{
+      const r=await fetch("/api/protokolle/etb/entries/"+encodeURIComponent(row.id),{method:"PUT",credentials:"include",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({...patch,scenarioId:data.context.scenarioId})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||"Bearbeitung fehlgeschlagen");
+      setData(prev=>({...prev,entries:prev.entries.map(entry=>entry.id===row.id?j.entry:entry)}));
+      onSaved?.();return true;
+    }catch(e){setError(e.message);return false;}finally{setBusy(false);}
+  }
   const set=(k,v)=>setForm(prev=>({...prev,[k]:v}));
   const submit=async e=>{
     e.preventDefault();setError("");
@@ -98,8 +221,8 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
   return <dialog ref={dialogRef} aria-labelledby="etb-dialog-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}
-    className="fixed inset-0 m-auto w-[96vw] max-w-7xl max-h-[94vh] overflow-y-auto rounded-xl bg-white text-gray-900 p-2 sm:p-3 shadow-2xl backdrop:bg-black/40 space-y-2 text-sm">
-    <div className="flex items-center justify-between gap-2 pb-1">
+    className="fixed inset-0 m-auto w-[98vw] h-[96dvh] max-w-none max-h-none open:flex flex-col overflow-y-auto rounded-xl bg-white text-gray-900 p-2 sm:p-3 shadow-2xl backdrop:bg-black/40 space-y-2 text-sm">
+    <div className="flex shrink-0 items-center justify-between gap-2 pb-1">
       <div className="min-w-0">
         <h2 id="etb-dialog-title" className="text-base font-semibold">Einsatztagebuch – Einträge</h2>
         {data?.context?.scenarioId&&<p className="text-xs text-slate-600 break-words">{[data.context.stab,data.context.einsatztitel].filter(Boolean).join(" · ")}</p>}
@@ -110,49 +233,51 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
     {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
     {data?.context?.scenarioId&&<>
-      <section aria-labelledby="etb-proposals-title" className="rounded-md border border-amber-200 bg-amber-50">
-        <div className="flex flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
-          <h3 id="etb-proposals-title" className="font-semibold text-amber-950">Offene Übernahmevorschläge ({proposals.length})</h3>
+      <section aria-labelledby="etb-proposals-title" className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex min-h-[120px] flex-1 flex-col":"shrink-0")}>
+        <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
+          <h3 id="etb-proposals-title" className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls="etb-proposals-content" onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
           <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
         </div>
-        {automationStatus==="existing-scenario"&&<p className="px-2 py-1 text-xs text-slate-600">Bestehender Einsatz: Automatik verwendet die gespeicherte Ereignis-ID als Zeitgrenze.</p>}
+        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
         {automationStatus==="messages-only"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Kein verlässlicher Stabsbeginn vorhanden. Nur eindeutig diesem Einsatz zugeordnete Meldungen werden berücksichtigt, keine Lage-/Aufgabenjournale.</p>}
         {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
-        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
+        <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
+        {automationStatus==="existing-scenario"&&<p className="px-2 py-1 text-xs text-slate-600">Bestehender Einsatz: Automatik verwendet die gespeicherte Ereignis-ID als Zeitgrenze.</p>}
         {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
-        {proposals.length>0&&<div className="max-h-[30vh] overflow-auto rounded-b-md">
-          <table className="w-full table-fixed border-collapse text-sm" style={{minWidth:data.canEdit?760:420}} aria-labelledby="etb-proposals-title">
+        {proposals.length>0&&<div className="min-h-0 flex-1 overflow-auto rounded-b-md">
+          <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
             <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
-              <th scope="col" className="w-[24%] px-2 py-1 text-left">Zeit / Absender / Quelle</th>
+              <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
+              <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
               <th scope="col" className="px-2 py-1 text-left">Information</th>
-              {data.canEdit&&<>
-                <th scope="col" className="w-[24%] px-2 py-1 text-left">Ergänzung / Begründung</th>
-                <th scope="col" className="w-[172px] px-2 py-1 text-left">Aktion</th>
-              </>}
+              {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
             </tr></thead>
             <tbody>{proposals.map(candidate=><Proposal key={candidate.source_key} candidate={candidate} canEdit={data.canEdit} busy={busy} onDecision={decide}/>)}</tbody>
           </table>
         </div>}
-      </section>
-      <section aria-labelledby="etb-list-title" className="rounded-md border border-slate-300 bg-white">
-        <div className="flex items-center justify-between gap-2 rounded-t-md bg-slate-100 px-2 py-1.5">
-          <h3 id="etb-list-title" className="font-semibold text-slate-900">Vorhandene Einträge ({data.entries.length})</h3>
         </div>
-        {data.entries.length>0?<div className="max-h-[35vh] overflow-auto rounded-b-md">
+      </section>
+      <section aria-labelledby="etb-list-title" className={"rounded-md border border-slate-300 bg-white "+(entriesOpen&&data.entries.length?"flex min-h-[120px] flex-1 flex-col":"shrink-0")}>
+        <div className="flex shrink-0 items-center justify-between gap-2 rounded-t-md bg-slate-100 px-2 py-1.5">
+          <h3 id="etb-list-title" className="flex-1 font-semibold text-slate-900"><button type="button" aria-expanded={entriesOpen} aria-controls="etb-entries-content" onClick={()=>setEntriesOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{entriesOpen?"▾":"▸"}</span>Vorhandene Einträge ({data.entries.length})</button></h3>
+        </div>
+        <div id="etb-entries-content" hidden={!entriesOpen} className={entriesOpen&&data.entries.length?"flex min-h-0 flex-1 flex-col":""}>
+        {data.entries.length>0?<div className="min-h-0 flex-1 overflow-auto rounded-b-md">
           <table className="w-full min-w-[730px] table-fixed border-collapse text-xs" aria-labelledby="etb-list-title">
             <thead className="sticky top-0 z-10 bg-slate-50"><tr>
-              <th scope="col" className="w-12 px-2 py-1 text-left">Lfd. Nr.</th>
+              <th scope="col" className="w-[64px] px-2 py-1 text-left">Lfd. Nr.</th>
               <th scope="col" className="w-[145px] px-2 py-1 text-left">Datum/Uhrzeit</th>
               <th scope="col" className="w-[65px] px-2 py-1 text-left">Richtung</th>
               <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
               <th scope="col" className="px-2 py-1 text-left">Information</th>
               <th scope="col" className="w-[23%] px-2 py-1 text-left">Anmerkungen</th>
             </tr></thead>
-            <tbody>{data.entries.map(row=><tr key={row.id} className="border-t border-slate-200 align-top even:bg-slate-50">{[row.nr,formatDateTime(row.registered_at),row.direction,row.direction==="aus"?row.sender+" → "+row.address:row.sender,row.information,[row.source_mode==="auto"?"Automatik":row.source_mode==="proposal"?"Bestätigter Vorschlag":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ")].map((v,i)=><td key={i} className="px-2 py-1.5 whitespace-pre-wrap break-words">{v}</td>)}</tr>)}</tbody>
+            <tbody>{data.entries.map(row=><ExistingEntry key={row.id} row={row} canEdit={data.canEdit} busy={busy} onEdit={editEntry}/>)}</tbody>
           </table>
         </div>:<p className="px-2 py-1.5 text-xs text-slate-600">Keine ETB-Einträge vorhanden.</p>}
+        </div>
       </section>
-      {data.canEdit&&<form aria-labelledby="etb-entry-title" onSubmit={submit} className="rounded-md border border-blue-200 bg-blue-50">
+      {data.canEdit&&<form aria-labelledby="etb-entry-title" onSubmit={submit} className="shrink-0 rounded-md border border-blue-200 bg-blue-50">
         <h3 id="etb-entry-title" className="rounded-t-md bg-blue-100 px-2 py-1.5 font-semibold text-blue-950">Neuer ETB-Eintrag</h3>
         <div className="grid gap-2 p-2">
           {initialReference&&<p className="text-xs text-blue-900 break-words">Bezug: {initialReference.label}. Information und Grund eigenständig erfassen.</p>}
