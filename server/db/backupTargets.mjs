@@ -18,7 +18,7 @@ export function backupDatabaseTarget(target,kind,env=process.env){
 
 export function backupWorkerEnvironment(cfg,source=process.env){
   const allowed=["PATH","SystemRoot","WINDIR","EINFO_PG_BIN_DIR","EINFO_BACKUP_MAX_BYTES","EINFO_BACKUP_RESERVE_BYTES",
-    "EINFO_BACKUP_TIMEOUT_MS"];
+    "EINFO_BACKUP_TIMEOUT_MS","EINFO_BACKUP_MIN_RAM_MIB","EINFO_BACKUP_MAX_LOAD_PER_CPU","EINFO_BACKUP_MAX_IO_PSI","EINFO_BACKUP_MAX_LOOP_P99_MS","EINFO_BACKUP_MAX_HTTP_P95_MS","EINFO_BACKUP_MAX_ERROR_RATE","EINFO_BACKUP_MAX_DB_CONNECTIONS"];
   const env=Object.fromEntries(allowed.filter(k=>source[k]!==undefined).map(k=>[k,source[k]]));
   return {...env,EINFO_DB_INSTALLATION_ID:cfg.installationId,EINFO_DB_HOST:cfg.host,EINFO_DB_PORT:String(cfg.port),
     EINFO_DB_SSL_MODE:cfg.sslMode,[`EINFO_DB_${cfg.role.toUpperCase()}_USER`]:cfg.user,

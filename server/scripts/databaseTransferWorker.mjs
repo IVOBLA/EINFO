@@ -6,7 +6,8 @@ import {createHash} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import path from "node:path";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {checkBackupPressure} from "../services/backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 const exec=promisify(execFile);
 const controller=new AbortController();
 const cleanEnv=Object.fromEntries(["PATH","HOME","GNUPGHOME","LANG","LC_ALL","SystemRoot","WINDIR"].filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]]));
@@ -15,6 +16,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
   const guard=async()=>{
     if(!process.connected||(await readStabStatus(dataDir)).active!==false)controller.abort();
     if(controller.signal.aborted)throw Error("deferred");
+    try{await checkBackupPressure(dataDir);}catch{controller.abort();throw Error("deferred");}
     const st=await fs.statfs(directory);
     if([0x01021994,0x858458f6].includes(Number(st.type)>>>0)||Number(st.bavail)*Number(st.bsize)<512*1024**2)throw Error("space");
   };

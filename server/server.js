@@ -1,3 +1,4 @@
+import {monitorBackupPressure} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
@@ -1827,6 +1828,8 @@ app.get("/api/chatbot/available", async (_req, res) => {
   res.json({ ok: true, ready: chatbotAvailCache.ready, aiEnabled: true });
 });
 
+const backupPressure = monitorBackupPressure(DATA_DIR);
+app.use(backupPressure.middleware);
 app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.

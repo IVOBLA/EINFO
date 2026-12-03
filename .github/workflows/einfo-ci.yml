@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +26,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test && node --test test/database*.test.mjs test/typedRestoreTargets.test.mjs test/postgresRestoreSwap.test.mjs test/backupService.test.mjs test/etbAutomation.test.mjs test/einsatztagebuch.test.mjs test/stabStartTransition.test.mjs; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test && node --test test/database*.test.mjs test/typedRestoreTargets.test.mjs test/postgresRestoreSwap.test.mjs test/backupService.test.mjs test/backupPressure.test.mjs test/etbAutomation.test.mjs test/einsatztagebuch.test.mjs test/stabStartTransition.test.mjs; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04
@@ -113,9 +113,20 @@ jobs:
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE einfo_restore_ci LOGIN SUPERUSER PASSWORD 'einfo_restore_ci_only'"
           sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 EINFO_RUN_DB_RESTORE_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'
 
+  encrypted-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update -q && sudo apt-get install -y openssh-server gnupg
+      - run: bash script/test/isolatedTransferFixture.sh
+
   isolated-load:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     services:
       postgres:
@@ -183,7 +194,7 @@ jobs:
 
   active-backup-load:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false

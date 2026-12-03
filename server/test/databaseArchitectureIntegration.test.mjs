@@ -33,6 +33,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     for(const role of DATABASE_ROLES){
       const owner=await connectOwner(databaseName(role));
       try {
+        if(role==="core"){
+          assert.equal((await owner.query("SELECT active FROM public.scenario_state")).rows[0].active,false);
+          assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.board_columns")).rows[0].n,3);
+          assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.incidents")).rows[0].n,0);
+        }
+        if(role==="config")assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.users")).rows[0].n,0);
         await assert.rejects(applyDatabaseMigrations(owner,{role,installationId:randomUUID(),migrations:migrationsForRole(role)}),/Inkompatible/);
       }finally{await owner.end();}
     }

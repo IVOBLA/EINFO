@@ -8,7 +8,7 @@ import {promisify} from "node:util";
 const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});

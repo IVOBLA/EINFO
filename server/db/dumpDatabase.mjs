@@ -9,7 +9,8 @@ import os from "node:os";
 import pg from "pg";
 import {verifyDatabaseIdentity} from "./registry.mjs";
 import {workerDatabaseTarget} from "./backupTargets.mjs";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {checkBackupPressure} from "../services/backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 const exec=promisify(execFile);
 const TMPFS=0x01021994,RAMFS=0x858458f6;
 const limit=(env,key,fallback,min,max)=>{
@@ -45,6 +46,7 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
   const guard=async()=>{
     if(Date.now()>deadline)throw new Error("Backup-Zeitlimit überschritten");
     if(process.send && !process.connected)throw new Error("Backup-Auftrag wurde unterbrochen");
+    await checkBackupPressure(dataDir);
     await assertBackupIdle(dataDir); // Conservative until active-stab load qualification succeeds.
     await ensureSpace(dir,reserve);
     const st=await fs.stat(staged).catch(e=>e.code==="ENOENT"?null:Promise.reject(e));
@@ -57,6 +59,8 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
     try{
       await client.connect();
       schemaVersion=await verifyDatabaseIdentity(client,cfg);
+      const load=(await client.query("SELECT sum(numbackends)::int AS n FROM pg_stat_database")).rows[0]?.n;
+      if(load>Number(env.EINFO_BACKUP_MAX_DB_CONNECTIONS||80))throw Object.assign(Error("DB-Verbindungen ausgelastet"),{code:"EINFO_BACKUP_DEFERRED",status:409});
       const serverMajor=Math.floor(Number((await client.query("SHOW server_version_num")).rows[0]?.server_version_num)/10000);
       for(const command of ["pg_dump","pg_restore"]){
         const {stdout}=await exec(tool(command,env),["--version"],{env:pgEnv,maxBuffer:8192,timeout:5000});

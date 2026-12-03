@@ -157,7 +157,7 @@ elif [[ -n "$RESTORE_OPERATOR_FILE" ]] && { $ONLY_HYDRO || $ONLY_MODELS || $ONLY
   die "Restore-Operator-Nachrüstung nicht mit anderen Nachrüstmodi kombinieren"
 fi
 if $RESTORE_OPERATOR_OFF && [[ -n "$RESTORE_OPERATOR_FILE" ]]; then die "Operator-Datei und Deaktivierung schließen einander aus"; fi
-if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then die "Ein-DB-Restore-Operator ist in dieser Architektur nicht freigegeben."; fi
+
 if [[ -n "$TOKEN_FILE" ]]; then
   [[ -r "$TOKEN_FILE" ]] || die "Token-Datei nicht lesbar: $TOKEN_FILE"
   # erste Zeile, ohne Leerzeichen/CR (z. B. aus Windows-Editor kopiert)
@@ -444,68 +444,8 @@ setup_postgres() {
     die "Alte Datenbankkonfiguration gefunden. Keine automatische Umstellung."
   systemctl enable --now postgresql
   bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
+  if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."; fi
   ok "Core, Config und Geo initialisiert und geprüft"
-}
-
-# Separate authorization explicitly provided by the DB administrator. No role DDL,
-# no privilege grants, no password in the repository, data backup or command line.
-setup_restore_operator() {
-  local private_dir=/etc/einfo/restore-operator
-  local env_file="$private_dir/operator.env"
-  local unit_dir=/etc/systemd/system/kanban-server.service.d
-  local dropin="$unit_dir/90-postgres-restore.conf"
-  local restore_data_root
-  if $RESTORE_OPERATOR_OFF || [[ -n "$RESTORE_OPERATOR_FILE" ]]; then
-    # Use the running service's environment and actual path resolver, never an
-    # assumed server/data or config from a different installation.
-    # shellcheck source=script/restoreOperatorDataRoot.sh
-    source "$APP_DIR/script/restoreOperatorDataRoot.sh" || die "Restore-Datenpfad-Helfer fehlt."
-    restore_data_root="$(resolve_restore_data_root)" || die "Aktiven Datenpfad von kanban-server nicht eindeutig ermittelbar; Dienst und Konfiguration prüfen, ggf. kontrolliert neu starten."
-    [[ ! -e "$restore_data_root/conf/postgres-restore-recovery.json" ]] || die "Restore-Recovery aktiv; zuerst Datenbankzustand prüfen."
-  fi
-  if $RESTORE_OPERATOR_OFF; then
-    rm -f -- "$dropin" "$env_file"
-    ok "Vom Fullsetup verwalteter Restore-Operator deaktiviert; DB-Rechte unverändert."
-    return
-  fi
-  if [[ -z "$RESTORE_OPERATOR_FILE" ]]; then
-    if [[ -f "$env_file" && -f "$dropin" ]]; then
-      info "Vorhandene Restore-Operator-Konfiguration bleibt erhalten; Rechte beim Restore erneut geprüft."
-    else
-      warn "PostgreSQL-Restore benötigt einen bereits autorisierten separaten Operator (CREATEDB, Eigentümer-/Extension-Rechte)."
-      warn "Nachrüstung: sudo bash script/fullinstall.sh --nur-restore-operator --restore-operator-file DATEI"
-    fi
-    return
-  fi
-  local source="$RESTORE_OPERATOR_FILE" owner mode tmp tmp_unit source_fd
-  [[ -f "$source" && ! -L "$source" ]] || die "Operator-Datei muss eine reguläre Datei sein."
-  exec {source_fd}< "$source"
-  read -r owner mode < <(stat -Lc '%u %a' "/proc/$$/fd/$source_fd")
-  [[ -f "/proc/$$/fd/$source_fd" && "$owner" == 0 && ( "$mode" == 600 || "$mode" == 400 ) ]] || die "Operator-Datei muss root gehören (Modus 400 oder 600)."
-  [[ ! -L "$private_dir" && ! -L "$unit_dir" ]] || die "Unsicherer Operator-Konfigurationspfad."
-  install -d -o root -g root -m 700 "$private_dir"
-  install -d -o root -g root -m 755 "$unit_dir"
-  tmp="$(mktemp "$private_dir/operator.XXXXXX")"
-  if ! sudo -u "$APP_USER" -H node "$APP_DIR/server/scripts/checkRestoreOperator.mjs" \
-      "$restore_data_root/conf/postgis.json" <&"$source_fd" > "$tmp"; then
-    exec {source_fd}<&-
-    rm -f -- "$tmp"
-    die "Restore-Operator nicht übernommen; bestehende Konfiguration unverändert."
-  fi
-  exec {source_fd}<&-
-  tmp_unit="$(mktemp "$unit_dir/.restore.XXXXXX")"
-  printf '[Service]\nEnvironmentFile=%s\n' "$env_file" > "$tmp_unit"
-  chmod 644 "$tmp_unit"
-  mv -fT -- "$tmp" "$env_file"
-  mv -fT -- "$tmp_unit" "$dropin"
-  ok "Separater PostgreSQL-Restore-Operator geprüft und nur für kanban-server konfiguriert."
-}
-
-# Reload unit definitions after the managed drop-in is created or removed.
-# Both installation modes must use the same activation sequence.
-activate_restore_operator() {
-  systemctl daemon-reload || return 1
-  systemctl restart kanban-server
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
@@ -905,7 +845,13 @@ GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
 if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
-  die "Ein-DB-Restore-Operator ist für die Drei-Datenbank-Architektur noch nicht freigegeben."
+  if $RESTORE_OPERATOR_OFF; then
+    rm -f /etc/einfo/database/restore.env
+    ok "Restore-Operator deaktiviert; wirksam nach gesondert freigegebenem Dienstneustart."
+  else
+    bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE"
+  fi
+  exit 0
 fi
 if $ONLY_MODELS; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-modelle braucht eine bestehende Installation in $APP_DIR"

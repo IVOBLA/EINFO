@@ -2,7 +2,7 @@ import {spawn} from "node:child_process";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseTransferWorker.mjs",import.meta.url));
 export async function runProtectedTransfer({dataDir,directory,job,config:e,sourceFile,kind="manual",keep=30,env=process.env}){
@@ -22,7 +22,7 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
   if(!input.isFile()||input.isSymbolicLink())throw fail("Sicherungsartefakt ungültig",503);
   const linux=process.platform==="linux";
   const child=spawn(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15",process.execPath,worker]:[worker],
-    {env:Object.fromEntries(["PATH","HOME","GNUPGHOME","SystemRoot","WINDIR"].filter(k=>env[k]).map(k=>[k,env[k]])),
+    {env:Object.fromEntries(["PATH","HOME","GNUPGHOME","SystemRoot","WINDIR","EINFO_BACKUP_MIN_RAM_MIB","EINFO_BACKUP_MAX_LOAD_PER_CPU","EINFO_BACKUP_MAX_IO_PSI","EINFO_BACKUP_MAX_LOOP_P99_MS","EINFO_BACKUP_MAX_HTTP_P95_MS","EINFO_BACKUP_MAX_ERROR_RATE"].filter(k=>env[k]).map(k=>[k,env[k]])),
       stdio:["ignore","ignore","ignore","ipc"],shell:false});
   return new Promise((resolve,reject)=>{
     let value;

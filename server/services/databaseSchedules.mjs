@@ -3,7 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
