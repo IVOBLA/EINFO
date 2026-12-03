@@ -31,7 +31,10 @@ VERSION_TAG_PATTERNS="${VERSION_TAG_PATTERNS:-ESASV* ELIS_*}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BACKUP_DIR="/tmp/einfo-backup-$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR="${BACKUP_DIR:-${HOME}/einfo-backups/deploy-$(date +%Y%m%d-%H%M%S)}"
+# /tmp kann ein tmpfs mit eigener Quota sein. Auch Git-Askpass benötigt daher
+# einen kleinen, privaten Arbeitsordner auf dem persistenten Dateisystem.
+DEPLOY_TMP_DIR="${DEPLOY_TMP_DIR:-${HOME}/.cache/einfo-deploy-tmp}"
 CONFIG_FILE="${CONFIG_FILE:-/home/bfkdo/deploy.conf}"
 
 SKIP_GIT=false
@@ -68,15 +71,30 @@ git_with_creds() {
     auth="${auth%%@*}"
     local user pass rc=0 dir
     if [[ "$auth" == *:* ]]; then user="${auth%%:*}"; pass="${auth#*:}"; else user="x-access-token"; pass="$auth"; fi
-    dir="$(mktemp -d)"; chmod 700 "$dir"
-    cat > "$dir/askpass" <<'ASKPASS'
+    if ! (umask 077; mkdir -p -- "$DEPLOY_TMP_DIR"); then
+        log_error "Deployment-Tempverzeichnis nicht beschreibbar: $DEPLOY_TMP_DIR"
+        return 1
+    fi
+    if ! dir="$(mktemp -d "$DEPLOY_TMP_DIR/askpass.XXXXXXXX")"; then
+        log_error "Git-Authentifizierungsverzeichnis konnte nicht erstellt werden: $DEPLOY_TMP_DIR"
+        return 1
+    fi
+    if ! cat > "$dir/askpass" <<'ASKPASS'
 #!/bin/sh
 case "$1" in *[Uu]sername*) printf '%s\n' "$GIT_CRED_USER" ;; *) printf '%s\n' "$GIT_CRED_PASS" ;; esac
 ASKPASS
-    chmod 700 "$dir/askpass"
+    then
+        rm -rf -- "$dir"
+        log_error "Git-Authentifizierungsdatei konnte nicht geschrieben werden: $DEPLOY_TMP_DIR"
+        return 1
+    fi
+    if ! chmod 700 "$dir/askpass"; then
+        rm -rf -- "$dir"
+        return 1
+    fi
     GIT_ASKPASS="$dir/askpass" GIT_CRED_USER="$user" GIT_CRED_PASS="$pass" GIT_TERMINAL_PROMPT=0 \
         git -c credential.helper= "$@" || rc=$?
-    rm -rf "$dir"
+    rm -rf -- "$dir"
     return $rc
 }
 
@@ -151,6 +169,8 @@ Umgebungsvariablen:
     PORT                Server Port (Standard: $PORT)
     NGINX_CONF_PATH     Nginx Config (Standard: $NGINX_CONF_PATH)
     NGINX_DOMAIN        Domain (Standard: $NGINX_DOMAIN)
+    BACKUP_DIR          Datenbackup (Standard: $BACKUP_DIR)
+    DEPLOY_TMP_DIR      Git-Authentifizierung (Standard: $DEPLOY_TMP_DIR)
 
 Konfigurationsdatei:
     $CONFIG_FILE
@@ -198,8 +218,11 @@ backup_data() {
     log_info "Erstelle Backup der Daten..."
 
     if [[ -d "$PROJECT_DIR/server/data" ]]; then
-        mkdir -p "$BACKUP_DIR"
-        cp -r "$PROJECT_DIR/server/data" "$BACKUP_DIR/"
+        # Ein eigenes Verzeichnis je Deployment; keine vorhandene Sicherung überschreiben.
+        if ! (umask 077; mkdir -p -- "$(dirname "$BACKUP_DIR")" && mkdir -- "$BACKUP_DIR" && cp -r -- "$PROJECT_DIR/server/data" "$BACKUP_DIR/"); then
+            log_error "Datensicherung fehlgeschlagen (Pfad: $BACKUP_DIR). Git-Update abgebrochen; ggf. unvollständiges Backup prüfen."
+            return 1
+        fi
         log_success "Backup erstellt: $BACKUP_DIR"
     else
         log_warn "Kein data-Verzeichnis gefunden, überspringe Backup"
@@ -731,11 +754,13 @@ if [[ "$DRY_RUN" == true ]]; then
     echo "  Branch:        $GIT_BRANCH"
     echo "  Service:       $SERVICE_NAME"
     echo "  Port:          $PORT"
+    echo "  Datenbackup:   $BACKUP_DIR"
+    echo "  Git-Temp:      $DEPLOY_TMP_DIR"
     echo ""
     echo "Geplante Aktionen:"
     echo "  1. Voraussetzungen prüfen"
-    [[ "$SKIP_GIT" != true ]]    && echo "  2. Git pull (Branch: $GIT_BRANCH)"
-    echo "  3. Backup der Daten"
+    echo "  2. Backup der Daten"
+    [[ "$SKIP_GIT" != true ]]    && echo "  3. Git pull (Branch: $GIT_BRANCH)"
     echo "  4. npm ci --workspaces"
     [[ "$SKIP_BUILD" != true ]]  && echo "  5. Client bauen"
     case "$HYDRO_MODE" in
@@ -752,8 +777,8 @@ fi
 # Deployment
 ensure_git_repo
 check_prerequisites
-git_pull
 backup_data
+git_pull
 install_dependencies
 build_client
 fix_permissions
