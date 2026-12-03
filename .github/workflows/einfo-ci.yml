@@ -71,7 +71,22 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
+      E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
       E2E_PERF_FIXTURE: "1"
       E2E_PERF_N: "3000"
@@ -91,6 +106,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Configure installed Chrome for server PDF printing
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          test -x "$chrome"
+          echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
       - name: Bestehende Performance-Budgets unverändert prüfen
         run: npm run test:perf --prefix e2e
       - name: Realistischen Normalbetrieb fünf Minuten ausführen
