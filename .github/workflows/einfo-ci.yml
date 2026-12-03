@@ -94,6 +94,7 @@ jobs:
       - name: Bestehende Performance-Budgets unverändert prüfen
         run: npm run test:perf --prefix e2e
       - name: Realistischen Normalbetrieb fünf Minuten ausführen
+        if: always()
         run: npm run test:realistic --prefix e2e
       - uses: actions/upload-artifact@v4
         if: always()
