@@ -148,11 +148,24 @@ function _readUsers(fn){
 }
 
 // ---------- Master / Setup ----------
+async function existingSetupFile(file){
+  try { await fs.lstat(file); return true; }
+  catch(e){if(e.code==="ENOENT")return false;throw e;}
+}
 export async function User_setupMaster(password, admin = null){
   return withJsonFileLock(_paths.master, async () => {
   if (await User_hasMaster()) throw new Error("MASTER_EXISTS");
   // Ein Journal ohne Master gehört nicht zu einem regulären Setup: nicht überschreiben.
   if (await _readJournal()) throw new Error("USER_TRANSACTION_WITHOUT_MASTER");
+  // Existing secret files may belong to a prior installation with a lost master marker.
+  for(const file of [_paths.users,_paths.authIdx,_paths.fetcher]){
+    if(await existingSetupFile(file))throw Object.assign(new Error("MASTER_SETUP_EXISTING_DATA"),{status:409});
+  }
+  const keepRoles=await existingSetupFile(_paths.roles);
+  if(keepRoles){
+    const existing=JSON.parse(await fs.readFile(_paths.roles,"utf8"));
+    if(!Array.isArray(existing)&&!Array.isArray(existing?.roles))throw Object.assign(new Error("MASTER_SETUP_INVALID_ROLES"),{status:409});
+  }
   const {key, salt, params} = await User_deriveKey(password);
   const verify = User_hmacVerifyBlob(key);
   // Admin vor jeglicher Veröffentlichung vorbereiten; Master-Datei ist Commit-Marker.
@@ -178,7 +191,7 @@ export async function User_setupMaster(password, admin = null){
     { id: "Mitarbeiter8", label: "Mitarbeiter8", capabilities: ["einsatz:read"] },
     { id: "Mitarbeiter9", label: "Mitarbeiter9", capabilities: ["einsatz:read"] }
   ];
-  await writeFileAtomic(_paths.roles, JSON.stringify({v:1, roles}, null, 2), "utf8", { mode: 0o600 });
+  if(!keepRoles)await writeFileAtomic(_paths.roles, JSON.stringify({v:1, roles}, null, 2), "utf8", { mode: 0o600 });
 
   await _saveAuthIndex({ v:1, users:empty.users.map(({id, username, displayName, role, roles, pass}) => ({id, username, displayName, role, roles, pass})) });
   await writeFileAtomic(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2), "utf8", { mode: 0o600 });

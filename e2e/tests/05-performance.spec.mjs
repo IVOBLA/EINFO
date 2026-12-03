@@ -21,13 +21,19 @@ const stat = (a) => ({ n: a.length, median: Math.round(percentile(a, 50)), p95: 
 const timed = async (fn) => { const t = performance.now(); const r = await fn(); return [performance.now() - t, r]; };
 const rows = (page) => page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" });
 
-test.describe.configure({ mode: "serial" });
+// One worker shares the server; independent measurements continue after a failed budget.
+test.describe.configure({ mode: "default" });
 let ms, lt;
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000);
   ms = await asRole(browser, "MS"); lt = await asRole(browser, "LTSTB");
   const have = (await listProtocols(ms.api)).length;
-  if (have < N) await seedProtocols(ms.api, N - have, { concurrency: 6 });
+  if(process.env.E2E_PERF_FIXTURE==="1") expect(have,"isolierter Testbestand").toBeGreaterThanOrEqual(N);
+  else if (have < N) {
+    const created=await seedProtocols(ms.api,N-have,{concurrency:6});
+    expect(created.filter(x=>!x.ok).map(x=>({status:x.status,error:x.error}))).toEqual([]);
+    expect((await listProtocols(ms.api)).length).toBeGreaterThanOrEqual(N);
+  }
 });
 test.afterAll(async () => { await ms?.close(); await lt?.close(); });
 

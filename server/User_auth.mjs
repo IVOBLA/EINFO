@@ -221,7 +221,7 @@ export function User_createRouter({ dataDir, secureCookies=false }){
   // --- Master-Zustand (für UI) ---
   r.get("/master/state", async (_req,res)=>{
     try{ res.json({ hasMaster: await User_hasMaster() }); }
-    catch{ res.json({ hasMaster:false }); }
+    catch{ res.status(503).json({error:"MASTER_STORAGE_UNAVAILABLE"}); }
   });
 
   // --- Master initial/entsperren ---
@@ -231,7 +231,13 @@ export function User_createRouter({ dataDir, secureCookies=false }){
       if(!password || !adminPass) return res.status(400).json({error:"MISSING"});
       await User_setupMaster(password, { username: adminUser, password: adminPass });
       res.json({ ok:true });
-    }catch(e){ res.status(e.message==="MASTER_EXISTS"?409:500).json({error:e.message}); }
+    }catch(e){
+      if(e.message==="MASTER_EXISTS" || e.message==="USER_TRANSACTION_WITHOUT_MASTER" || e.status===409)
+        return res.status(409).json({error:e.message});
+      if(e.message==="MISSING")return res.status(400).json({error:"MISSING"});
+      console.error("[User_auth] Master-Setup:",e.code||e.name);
+      res.status(503).json({error:"MASTER_STORAGE_UNAVAILABLE"});
+    }
   });
   r.post("/master/recover-empty", async (req,res)=>{
     if(process.env.EINFO_ALLOW_EMPTY_MASTER_RECOVERY!=="1") return res.status(403).json({error:"RECOVERY_DISABLED"});

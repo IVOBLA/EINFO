@@ -81,6 +81,7 @@ jobs:
             clients: 50
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
+      E2E_PERF_FIXTURE: "1"
       E2E_PERF_N: ${{ matrix.records }}
       E2E_PERF_CLIENTS: ${{ matrix.clients }}
       EINFO_AI_ENABLED: "0"
@@ -105,3 +106,5 @@ jobs:
             e2e/test-results/
             e2e/ergebnis/
             e2e/playwright-report/
+            e2e/perf-report.json
+

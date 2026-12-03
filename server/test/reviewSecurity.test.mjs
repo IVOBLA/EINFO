@@ -137,3 +137,33 @@ test("Alt-Master-Recovery nur bei korrektem Schlüssel und nachweislich leerem V
     await assert.rejects(User_recoverEmptyMaster("master",admin),{status:409});
   }finally{User_lockMaster();await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("Fehlender Master-Marker darf bestehende Benutzerdateien nicht überschreiben",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-master-existing-"));
+  const userDir=path.join(dir,"user");
+  await fs.mkdir(userDir);
+  try{
+    User_initStore(dir);
+    await User_setupMaster("old",{username:"admin",password:"pass"});
+    User_lockMaster();
+    await fs.unlink(path.join(userDir,"User_master.json"));
+    const names=await fs.readdir(userDir);
+    const before=await Promise.all(names.map(n=>fs.readFile(path.join(userDir,n))));
+    await assert.rejects(User_setupMaster("new",{username:"new",password:"pass"}),{message:"MASTER_SETUP_EXISTING_DATA",status:409});
+    assert.equal(await User_hasMaster(),false);
+    assert.deepEqual(await Promise.all(names.map(n=>fs.readFile(path.join(userDir,n)))),before);
+  }finally{User_lockMaster();await fs.rm(dir,{recursive:true,force:true});}
+});
+test("Initialsetup behält vorhandene Rollen V2 bytegenau",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-master-roles-"));
+  const userDir=path.join(dir,"user");
+  await fs.mkdir(userDir);
+  const roles=path.join(userDir,"User_roles.json");
+  const original=JSON.stringify({v:2,roles:[{id:"Admin",label:"Admin",apps:{}},{id:"S2",label:"Lage",apps:{einsatzboard:"edit"}}]});
+  try{
+    await fs.writeFile(roles,original);
+    User_initStore(dir);
+    await User_setupMaster("master",{username:"admin",password:"pass"});
+    assert.equal(await fs.readFile(roles,"utf8"),original);
+  }finally{User_lockMaster();await fs.rm(dir,{recursive:true,force:true});}
+});
