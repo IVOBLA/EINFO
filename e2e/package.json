@@ -5,6 +5,7 @@
   "description": "Playwright-Tests für ESAS/EINFO (verkürzter Testlauf, Protokolle, Übersichten, Performance)",
   "scripts": {
     "test": "playwright test",
+    "test:functional": "playwright test --grep-invert \"@perf|@realistic\"",
     "test:prio1": "playwright test --grep @prio1",
     "test:perf": "playwright test --grep @perf",
     "test:remote": "playwright test -c playwright.remote.config.mjs --grep-invert @perf",

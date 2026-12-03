@@ -1,0 +1,61 @@
+name: EINFO Playwright Funktionstests
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 1 * * *'
+permissions:
+  contents: read
+jobs:
+  functional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_CI_CONTACTS_DB: "1"
+      E2E_PERF_FIXTURE: "0"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      EINFO_AI_ENABLED: "0"
+      BACKUP_AUTO: "off"
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Configure Chrome for PDF printing
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          test -x "$chrome"
+          echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Verify isolated data directory safety
+        run: node --test e2e/support/start-server-safety.test.mjs
+      - name: Functional browser tests (without load tests)
+        run: npm run test:functional --prefix e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-functional
+          path: |
+            e2e/test-results/
+            e2e/ergebnis/
+            e2e/playwright-report/
+          retention-days: 14
