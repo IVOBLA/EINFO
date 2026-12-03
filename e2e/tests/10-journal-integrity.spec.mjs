@@ -293,10 +293,39 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     expect(started.scenarioId).not.toBe(scenarioId);
     const startRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Start")).text(),"Einsatztagebuch.csv");
     expect(startRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"]]);
+    // Real PostgreSQL rules, automatic inserts and a shared proposal inbox.
+    const ruleUrl="/api/admin/etb-rules", inbox="/api/protokolle/etb/proposals";
+    const ruleSet=(await (await ok(await admin.get(ruleUrl),"ETB-Regeln lesen")).json()).rules;
+    try{
+      await ok(await admin.put("/api/user/roles",{data:{roles:configured}}),"ETB-Rechte für Vorschläge");
+      expect((await s3.get(ruleUrl)).status()).toBe(403);
+      await ok(await admin.put(ruleUrl,{data:{rules:{...ruleSet,"incident.created":"auto","incident.status":"proposal"}}}),"Regelwerk ändern");
+      const autoTitle=suffix+" Automatik";
+      const {card: autoCard}=await (await ok(await s2.post("/api/cards",{data:{title:autoTitle,columnId:"neu",ort:"Feldkirchen",typ:"Sonstiges"}}),"Automatische ETB-Einsatzstelle")).json();
+      await ok(await admin.get(inbox),"ETB-Quellen synchronisieren");
+      const autoEntries=(await (await ok(await admin.get(etbUrl),"ETB-Automatik lesen")).json()).entries;
+      expect(autoEntries.filter(r=>r.incident_id===autoCard.id&&r.source_mode==="auto")).toHaveLength(1);
+      await ok(await admin.put(ruleUrl,{data:{rules:{...ruleSet,"incident.created":"proposal"}}}),"Vorschlagsmodus");
+      const {card: proposalCard}=await (await ok(await s2.post("/api/cards",{data:{title:suffix+" Vorschlag",columnId:"neu",ort:"Feldkirchen",typ:"Sonstiges"}}),"ETB-Vorschlagsquelle")).json();
+      const list=await (await ok(await s3.get(inbox),"ETB-Vorschläge lesen")).json();
+      const proposal=list.proposals.find(r=>r.payload.incidentId===proposalCard.id);
+      expect(proposal).toBeTruthy();
+      const decision={scenarioId:started.scenarioId,sourceKey:proposal.source_key,decision:"accept",information:"Lage von S3 bestätigt",notes:"Wesentliche Lageänderung"};
+      expect((await admin.post(inbox+"/decision",{data:decision})).status()).toBe(403);
+      const pair=await Promise.all([s3.post(inbox+"/decision",{data:decision}),s3.post(inbox+"/decision",{data:decision})]);
+      expect(pair.map(r=>r.status()).sort()).toEqual([200,409]);
+      const last=(await (await ok(await admin.get(etbUrl),"ETB nach Bestätigung")).json()).entries;
+      expect(last.filter(r=>r.source_key===proposal.source_key)).toHaveLength(1);
+      expect(last.find(r=>r.source_key===proposal.source_key).information).toBe(decision.information);
+    }finally{
+      await admin.put(ruleUrl,{data:{rules:ruleSet}});
+      await admin.put("/api/user/roles",{data:{roles:rolePolicy}});
+    }
     await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden");
     await ok(await chief.post("/api/protocol/einsatz/beenden"),"Stab beenden wiederholen");
     const endRows=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"ETB nach Ende")).text(),"Einsatztagebuch.csv");
-    expect(endRows.map(r=>[r[0],r[6]])).toEqual([["1","Stabsarbeit aufgenommen"],["2","Stabsarbeit beendet"]]);
+    expect(endRows.map(r=>r[0])).toEqual(["1","2","3","4"]);
+    expect(endRows.at(-1)[6]).toBe("Stabsarbeit beendet");
     const lifecycleDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_ci",user:"einfo_ci",password:"einfo_ci_only"});
     await lifecycleDb.connect();
     try{expect((await lifecycleDb.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[scenarioId])).rows[0].n).toBe(4);}finally{await lifecycleDb.end();}
