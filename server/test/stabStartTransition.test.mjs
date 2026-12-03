@@ -22,8 +22,8 @@ test("DB-Fehler nach Reset: Neustart setzt ursprüngliches Szenario ohne erneute
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:rows.length+1}]};
     if(sql.includes("INSERT INTO public.einfo_etb")){
       if(failInsert)throw Error("Verbindung nach Preflight verloren");
-      const [id,scenario_id,nr,information,,,,,,request_id,,lifecycle_key,sender,event_time]=args;
-      const row={id,scenario_id,nr,information,request_id,lifecycle_key,sender,event_time};rows.push(row);return {rows:[row]};
+      const [id,scenario_id,nr,information,,,,,,request_id,requestPayload,lifecycle_key,sender,event_time]=args;
+      const row={id,scenario_id,nr,information,request_id,lifecycle_key,sender,event_time,request_payload:JSON.parse(requestPayload)};rows.push(row);return {rows:[row]};
     }
     return {rows:[]};
   }};
@@ -56,6 +56,7 @@ test("DB-Fehler nach Reset: Neustart setzt ursprüngliches Szenario ohne erneute
   assert.equal(await readPendingStabStart(dataDir),null);
   assert.equal(resets,1);assert.equal(creates,1);assert.equal(rows.length,1);
   assert.equal(rows[0].event_time,pending.startedAt);
+  assert.equal(rows[0].request_payload.lifecycleStartedAt,pending.startedAt);
   assert.equal(await fs.readFile(csv,"utf8"),csvBefore);
   assert.equal(parseCsvRecords(csvBefore).length,2);
 }));
