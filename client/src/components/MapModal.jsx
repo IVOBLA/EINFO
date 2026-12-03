@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "../utils/maplibre.js"; // MapLibre 6 inkl. Worker-Pfad
 import "maplibre-gl/dist/maplibre-gl.css";
 import { setVehiclePosition, updateCard } from "../api";
+import { saveCardMarkerPosition } from "../utils/cardMarkerPosition.js";
 
 const getAssignedVehicles = (card) => {
   if (Array.isArray(card?.assignedVehicles)) return card.assignedVehicles;
@@ -201,13 +202,16 @@ const ICON_GRAY_URL = "/vehicle-gray.png";
 const ICON_DRIVE_URL = "/vehicle-drive.gif"; // Fahr-Icon, wenn >100 m vom Einsatz weg
 
 /* ---------------- Component ---------------- */
-export function MapModal({ context, address, onClose }) {
+export function MapModal({ context, address, onClose, canEdit = false, onCardPositionSaved }) {
   const fallbackAddr = address || context?.card?.ort || context?.address || "";
 
   const mapRef = useRef(null);
   const persistedGeocodeRef = useRef(false);
+  const onCardPositionSavedRef = useRef(onCardPositionSaved);
+  onCardPositionSavedRef.current = onCardPositionSaved;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [positionMessage, setPositionMessage] = useState("");
 
   const centerFromCard = useMemo(() => {
     const c = context?.card;
@@ -232,14 +236,15 @@ export function MapModal({ context, address, onClose }) {
     let boardSnapshot = context?.board;
 
     const persistGeocodeResult = async (coords, formattedAddress) => {
-      if (!contextCardId || persistedGeocodeRef.current) return;
+      if (!canEdit || context.card.isEditable === false || !contextCardId || persistedGeocodeRef.current) return;
       if (!Number.isFinite(coords?.lat) || !Number.isFinite(coords?.lng)) return;
       try {
         const payload = { latitude: coords.lat, longitude: coords.lng };
         if (formattedAddress && !context?.card?.location) {
           payload.location = formattedAddress;
         }
-        await updateCard(contextCardId, payload);
+        const result = await updateCard(contextCardId, payload);
+        if (!cancelled) onCardPositionSavedRef.current?.(result?.card);
         persistedGeocodeRef.current = true;
       } catch (e) {
         console.error("Geocoding-Persistierung fehlgeschlagen:", e);
@@ -250,6 +255,7 @@ export function MapModal({ context, address, onClose }) {
       try {
         setBusy(true);
         setError("");
+        setPositionMessage("");
 
         if (!boardSnapshot || typeof boardSnapshot !== "object" || !boardSnapshot.columns) {
           const fetchedBoard = await loadBoardData();
@@ -266,7 +272,8 @@ export function MapModal({ context, address, onClose }) {
           if (cancelled) return;
           if (geo) {
             center = { lat: geo.lat, lng: geo.lng };
-            persistGeocodeResult(center, geo.formatted);
+            await persistGeocodeResult(center, geo.formatted);
+            if (cancelled) return;
           }
         }
         if (!center) {
@@ -290,33 +297,56 @@ export function MapModal({ context, address, onClose }) {
         });
         if (cancelled) { map.remove(); return; }
 
-        // 3) Marker-Helfer (Pins für Einsätze)
-        const addPin = (pos, color, title, html, { hover = false } = {}) => {
+        // 3) Marker für alle Kachelarten. Positionsänderungen nur mit Board-Bearbeitungsrecht.
+        const incidentPositions = new Map();
+        const addPin = (pos, color, card, { hover = false } = {}) => {
           const el = document.createElement("div");
-          el.style.cursor = "pointer";
+          const editable = canEdit && card.isEditable !== false;
+          el.style.cursor = editable ? "grab" : "pointer";
+          el.title = editable ? "Position verschieben: " + (card.content || "Kachel") : (card.content || "Kachel");
+          el.setAttribute("aria-label", el.title);
           el.innerHTML = `<svg viewBox="0 0 24 24" width="28" height="28" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5))">
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
                   fill="${color}" stroke="#333" stroke-width="0.8"/>
           </svg>`;
-          const marker = new maplibregl.Marker({ element: el })
+          const marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: editable })
             .setLngLat([pos.lng, pos.lat])
             .addTo(map);
-          if (hover && html) {
-            const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 }).setHTML(html);
-            el.addEventListener("mouseenter", () => popup.setLngLat([pos.lng, pos.lat]).addTo(map));
+          let previousPosition = { ...pos };
+          let currentCard = card;
+          let popup;
+          if (hover) {
+            popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 });
+            el.addEventListener("mouseenter", () => popup.setHTML(buildIncidentHtml(currentCard)).setLngLat(marker.getLngLat()).addTo(map));
             el.addEventListener("mouseleave", () => popup.remove());
+          }
+          if (editable) {
+            marker.on("dragstart", () => popup?.remove());
+            marker.on("dragend", async () => {
+              marker.setDraggable(false);
+              popup?.remove();
+              setPositionMessage("Position wird gespeichert …");
+              try {
+                const { result, position } = await saveCardMarkerPosition({
+                  cardId: card.id, marker, previousPosition, updateCard,
+                });
+                previousPosition = position;
+                currentCard = { ...currentCard, ...result.card };
+                incidentPositions.set(String(card.id), position);
+                if (!cancelled) {
+                  onCardPositionSavedRef.current?.(result.card);
+                  if (String(card.id) === contextCardId) setError("");
+                  setPositionMessage("Position gespeichert.");
+                }
+              } catch (e) {
+                if (!cancelled) setPositionMessage("Position konnte nicht gespeichert werden: " + (e.message || "Unbekannter Fehler"));
+              } finally {
+                if (!cancelled) marker.setDraggable(true);
+              }
+            });
           }
           return marker;
         };
-
-        // 4) Aktueller Einsatz (rot)
-        addPin(
-          center,
-          context.card.isArea ? context.card.areaColor || "#2563eb" : "#d11a1a",
-          context.card.content || "Einsatz",
-          buildIncidentHtml(context.card),
-          { hover: true }
-        );
 
         // 5) Einsätze (Nur Neu & In Bearbeitung)
         const incidents = [];
@@ -338,13 +368,14 @@ export function MapModal({ context, address, onClose }) {
         if (contextCardId) pushIncident(context?.card);
 
         // Positionen der Einsätze
-        const incidentPositions = new Map();
         for (const inc of incidents) {
           const incKey = String(inc.id);
+          if (incKey === contextCardId) continue; // already resolved, including the manual fallback
           if (Number.isFinite(inc.latitude) && Number.isFinite(inc.longitude)) {
             incidentPositions.set(incKey, { lat: Number(inc.latitude), lng: Number(inc.longitude) });
           } else if (inc.ort) {
             const geo = await geocode(inc.ort);
+            if (cancelled) return;
             if (geo) incidentPositions.set(incKey, { lat: geo.lat, lng: geo.lng });
           }
         }
@@ -352,13 +383,15 @@ export function MapModal({ context, address, onClose }) {
           incidentPositions.set(contextCardId, center);
         }
 
-        // 6) Weitere Einsätze (blau)
+        // 6) Aktuelle Kachel und weitere Einsätze/Abschnitte/Bereiche
+        addPin(center, context.card.isArea ? context.card.areaColor || "#2563eb" : "#d11a1a",
+          context.card, { hover: true });
         for (const inc of incidents) {
           const incKey = String(inc.id);
           if (contextCardId && incKey === contextCardId) continue;
           const pos = incidentPositions.get(incKey);
           if (!pos) continue;
-          addPin(pos, inc.isArea ? inc.areaColor || "#2563eb" : "#1e63d1", inc.content || "Einsatz", buildIncidentHtml(inc), { hover: true });
+          addPin(pos, inc.isArea ? inc.areaColor || "#2563eb" : "#1e63d1", inc, { hover: true });
         }
 
         // 7) Zuweisungen ermitteln
@@ -371,6 +404,7 @@ export function MapModal({ context, address, onClose }) {
 
         // 8) GPS laden & indizieren
         const gpsList = await loadGpsList();
+        if (cancelled) return;
         const gpsByName = new Map(
           gpsList
             .filter((g) => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
@@ -379,6 +413,7 @@ export function MapModal({ context, address, onClose }) {
 
         // 9a) Gemergte Fahrzeuge laden
         const mergedVehicles = await loadMergedVehicles();
+        if (cancelled) return;
         const manualPosById = new Map(
           mergedVehicles
             .filter((v) =>
@@ -674,7 +709,7 @@ export function MapModal({ context, address, onClose }) {
       vehicleMarkers.clear();
       map?.remove?.();
     };
-  }, [context, centerFromCard]);
+  }, [context, centerFromCard, canEdit]);
 
   if (!context?.card) return null;
 
@@ -701,6 +736,9 @@ export function MapModal({ context, address, onClose }) {
             </button>
           </div>
         </div>
+        {canEdit && <div className="text-xs text-gray-700 mb-1" role="status">
+          Kartenmarkierung an die genaue Position ziehen. {positionMessage || "Änderungen werden automatisch gespeichert."}
+        </div>}
         <div ref={mapRef} className="flex-1 min-h-0 rounded-lg border" />
         {busy && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
