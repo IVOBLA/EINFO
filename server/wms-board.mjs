@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import "./utils/loadEnv.mjs";
+import { installTechnicalConsole, technicalHttpErrors } from "./utils/technicalLogger.mjs";
 import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
 
 /**
@@ -184,7 +185,9 @@ function capabilities(baseUrl) {
 }
 
 /* ---------- Server ---------- */
+installTechnicalConsole("wms");
 const app = express();
+app.use(technicalHttpErrors("wms"));
 app.disable("x-powered-by");
 app.use((_,res,next)=>{ res.setHeader("Access-Control-Allow-Origin","*"); next(); });
 app.use(wmsLogMiddleware);

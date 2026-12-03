@@ -1,4 +1,5 @@
 import "./utils/loadEnv.mjs";
+import { installTechnicalConsole, technicalHttpErrors } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
 import express from "express";
 import http from "http";
@@ -109,7 +110,9 @@ const __dirname = path.dirname(__filename);
 
 // Vom Runner gestartete Chatbot-Prozesse erben dieses Geheimnis; externe Dienste explizit konfigurieren.
 process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
+installTechnicalConsole("server");
 const app  = protectAsyncHandlers(express());
+app.use(technicalHttpErrors("server"));
 const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async recovered => {
   const version = await boardFileVersion(BOARD_FILE);
   if (recovered || version !== boardDiskVersion) invalidateBoardCache();
@@ -1835,6 +1838,8 @@ const RESTORE_GATE_STREAMS = new Set([
 ]);
 app.use((req, res, next) => {
   const p = req.path;
+  // Read-only admin diagnostics must also be available after an uncertain restore.
+  if (req.method === "GET" && p === "/api/user/admin/logs/download") return next();
   if (restoreGate.active && p.startsWith("/api/admin/backup") &&
       !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});

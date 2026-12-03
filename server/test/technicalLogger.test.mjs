@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createTechnicalLogger, technicalErrorFields } from "../utils/technicalLogger.mjs";
+
+function fixture(t, options={}) {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-technical-log-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return {dir, log:createTechnicalLogger({directory:dir,...options}), file:name=>path.join(dir,"technical",name)};
+}
+test("structured diagnostics never write arbitrary fields, message, SQL, stack or secret",t=>{
+  const {log,file}=fixture(t);
+  const error=Object.assign(Error("password=secret"),{code:"ENOSPC",status:500});
+  log.record("restore","failed",{phase:"upload",bytes:378672020,...technicalErrorFields(error),secret:"secret",tag:"secret",message:error.message,stack:error.stack});
+  const raw=fs.readFileSync(file("POSTGRES_RESTORE.log"),"utf8");
+  assert.doesNotMatch(raw,/secret|password|stack/);
+  const row=JSON.parse(raw);
+  assert.equal(row.phase,"upload"); assert.equal(row.bytes,378672020); assert.equal(row.code,"ENOSPC");
+  assert.equal(row.status,500);
+  if(process.platform!=="win32") assert.equal(fs.statSync(file("POSTGRES_RESTORE.log")).mode&0o777,0o600);
+});
+test("bounded log rotation survives a new logger instance",t=>{
+  const {dir,log,file}=fixture(t,{maxBytes:240,generations:2});
+  for(let i=0;i<30;i++)log.record("server","http-error",{status:503,durationMs:i});
+  createTechnicalLogger({directory:dir,maxBytes:240,generations:2}).record("server","startup");
+  const entries=fs.readdirSync(file(""));
+  assert.ok(entries.length<=3);
+  assert.ok(entries.includes("server.log.2"));
+  for(const e of entries) {
+    assert.ok(fs.statSync(file(e)).size<=240);
+    for(const line of fs.readFileSync(file(e),"utf8").trim().split("\n"))JSON.parse(line);
+  }
+});
+test("failed write does not block EINFO, symlink is not followed",t=>{
+  const {dir,log,file}=fixture(t);
+  if(process.platform==="win32")return;
+  fs.mkdirSync(file(""));
+  const target=path.join(dir,"secret");fs.writeFileSync(target,"unchanged");
+  fs.symlinkSync(target,file("server.log"));
+  assert.doesNotThrow(()=>log.record("server","startup"));
+  assert.equal(fs.readFileSync(target,"utf8"),"unchanged");
+});
+test("invalid source, tags and codes are not persisted",t=>{
+  const {log,file}=fixture(t);
+  log.record("../secret","start");
+  log.record("backup","manual",{code:"my-secret",tag:"my-secret"});
+  assert.doesNotMatch(fs.readFileSync(file("BACKUP.log"),"utf8"),/my-secret/);
+  assert.deepEqual(fs.readdirSync(file("")),["BACKUP.log"]);
+});

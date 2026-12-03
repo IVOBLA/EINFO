@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { collectTechnicalLogFiles, technicalLogManifest } from "../utils/technicalLogExport.mjs";
+test("admin export includes sources, rotations and legacy file with diagnostic manifest",async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-log-export-"));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const logs=path.join(root,"logs"), data=path.join(root,"data"), nginx=path.join(root,"nginx");
+  for(const dir of [path.join(logs,"technical"),data,nginx])await fs.mkdir(dir,{recursive:true});
+  for(const name of ["server.log","server.log.1","POSTGRES_RESTORE.log"])await fs.writeFile(path.join(logs,"technical",name),"event");
+  await fs.writeFile(path.join(data,"Log.txt"),"old");
+  await fs.writeFile(path.join(data,"config.json"),"secret");
+  await fs.writeFile(path.join(nginx,"restore.log"),"413");
+  await fs.writeFile(path.join(nginx,"restore.log.1"),"502");
+  await fs.writeFile(path.join(nginx,"access.log"),"other domain");
+  if(process.platform!=="win32")await fs.symlink(path.join(data,"config.json"),path.join(logs,"secret.log"));
+  const files=await collectTechnicalLogFiles([logs,logs,path.join(root,"missing")],{dataDir:data,nginxDir:nginx});
+  const names=files.map(f=>f.rel).sort();
+  assert.deepEqual(names,["legacy/Log.txt","logs/technical/POSTGRES_RESTORE.log","logs/technical/server.log","logs/technical/server.log.1","nginx/restore.log","nginx/restore.log.1"].sort());
+  const manifest=technicalLogManifest(files);
+  assert.equal(manifest.sources["server.log"],true);
+  assert.equal(manifest.sources["wms.log"],false);
+  assert.equal(manifest.sources["nginx/restore.log"],true);
+  assert.doesNotMatch(JSON.stringify(manifest),new RegExp(root.replaceAll("\\","\\\\")));
+});
+test("empty export explains absent sources instead of failing",()=>{
+  assert.equal(technicalLogManifest([]).sources["server.log"],false);
+});

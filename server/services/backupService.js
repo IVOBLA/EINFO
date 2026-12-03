@@ -1,3 +1,4 @@
+import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // server/services/backupService.js
 // Automatische Sicherung der Betriebsdaten (server/data) mit Rotation, Rücksicherung
 // und optionalem externen Upload per SFTP/SSH (scp/ssh des Betriebssystems, Schlüssel-Login).
@@ -397,7 +398,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
   }
 
   // Externe Sperre ist unabhängig von der Archiv-/Restore-Sperre.
-  async function withExternalJob(select, cfgIn) {
+  async function withExternalJob(select,cfgIn) {
+    return traceBackup("external",()=>withExternalJobImpl(select,cfgIn));
+  }
+  async function withExternalJobImpl(select, cfgIn) {
     if (externalBusy) throw Object.assign(new Error("Externe Sicherung läuft bereits"), { status: 409 });
     externalBusy = true;
     let name = null;
@@ -457,7 +461,22 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     return busy;
   }
 
-  async function createBackupInner({ kind, protect = null }) {
+  async function traceBackup(phase, action) {
+    const started=Date.now();
+    technicalLog("backup","start",{phase});
+    try {
+      const result=await action();
+      technicalLog("backup","completed",{phase,durationMs:Date.now()-started,bytes:result?.size});
+      return result;
+    } catch (e) {
+      technicalLog("backup","failed",{phase,durationMs:Date.now()-started,...technicalErrorFields(e)});
+      throw e;
+    }
+  }
+  async function createBackupInner(options) {
+    return traceBackup(options.kind,()=>createBackupInnerImpl(options));
+  }
+  async function createBackupInnerImpl({ kind, protect = null }) {
     const cfg = await loadConfig();
     await fs.mkdir(BACKUP_DIR, { recursive: true });
     const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
@@ -582,7 +601,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, snaps
     });
   }
 
-  async function restoreArchive(archive, name, { uploaded = false } = {}) {
+  async function restoreArchive(archive,name,options={}) {
+    return traceBackup(options.uploaded?"file-upload":"file-restore",()=>restoreArchiveImpl(archive,name,options));
+  }
+  async function restoreArchiveImpl(archive, name, { uploaded = false } = {}) {
       const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
       let quiesced = false;
       try {

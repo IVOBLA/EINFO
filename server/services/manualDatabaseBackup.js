@@ -1,3 +1,4 @@
+import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // Nur manueller Admin-Download; keine periodische Ausführung, kein DB-Backup im Datenverzeichnis.
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -48,17 +49,17 @@ function databaseEnv(cfg) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("PG") && key.toUpperCase() !== "EINFO_DB_RESTORE_PASSWORD"));
   return {...env,PGPASSWORD:cfg.password||"",PGPASSFILE:os.devNull,PGSSLMODE:cfg.sslMode==="disabled"?"disable":cfg.sslMode,PGCONNECT_TIMEOUT:"10"};
 }
-function run(command, args, env) {
+function run(command, args, env, source="restore") {
   return new Promise((resolve, reject) => {
     const child = spawn(executable(command), args, { env, shell: false, stdio: ["ignore", "ignore", "pipe"] });
     // stderr kann vertrauliche Verbindungsdetails enthalten, nicht an den Browser geben.
     child.stderr.resume();
     const timer = setTimeout(() => child.kill("SIGKILL"), 3600000);
-    child.once("error", err => { clearTimeout(timer); reject(new Error(`${command} nicht verfügbar`, { cause: err })); });
+    child.once("error", err => { clearTimeout(timer); technicalLog(source,"failed",{tool:command,...technicalErrorFields(err)}); reject(new Error(`${command} nicht verfügbar`, { cause: err })); });
     child.once("close", code => {
       clearTimeout(timer);
       if (code === 0) resolve();
-      else reject(new Error(`${command} fehlgeschlagen (Berechtigungen, Speicherplatz, Dump-Format und Client-Version prüfen; Exit ${code ?? "Signal"})`));
+      else { technicalLog(source,"failed",{tool:command,exitCode:code}); reject(new Error(`${command} fehlgeschlagen (Berechtigungen, Speicherplatz, Dump-Format und Client-Version prüfen; Exit ${code ?? "Signal"})`)); }
     });
   });
 }
@@ -82,8 +83,8 @@ async function restoreSql(cfg, database, sql, env, freeze) {
     else if (output.length > 4096) readyReject(new Error("psql-Verbindungsprüfung fehlgeschlagen"));
   });
   const exit = new Promise(resolve => {
-    child.once("error",()=>{readyReject(new Error("psql nicht verfügbar"));resolve(false);});
-    child.once("close",code=>{readyReject(new Error("psql-Verbindung beendet"));resolve(code===0);});
+    child.once("error",err=>{technicalLog("restore","failed",{tool:"psql",...technicalErrorFields(err)});readyReject(new Error("psql nicht verfügbar"));resolve(false);});
+    child.once("close",code=>{if(code!==0)technicalLog("restore","failed",{tool:"psql",exitCode:code});readyReject(new Error("psql-Verbindung beendet"));resolve(code===0);});
   });
   const timer = setTimeout(()=>{readyReject(new Error("psql-Zeitlimit"));child.kill("SIGKILL");},3600000);
   try {
@@ -120,8 +121,8 @@ export async function createDatabaseDump() {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-db-manual-"));
     await fs.chmod(dir, 0o700);
     const file = path.join(dir, "database.dump");
-    await run("pg_dump", ["--no-password", "--host", String(cfg.host), "--port", String(cfg.port), "--username", String(cfg.user), "--dbname", cfg.database, "--format=custom", "--file", file], env);
-    await run("pg_restore", ["--list", file], env);
+    await run("pg_dump", ["--no-password", "--host", String(cfg.host), "--port", String(cfg.port), "--username", String(cfg.user), "--dbname", cfg.database, "--format=custom", "--file", file], env,"backup");
+    await run("pg_restore", ["--list", file], env,"backup");
     if (!(await fs.stat(file)).size) throw new Error("Datenbanksicherung ist leer");
     return { file, name: "einfo-db-" + new Date().toISOString().replace(/[:.]/g, "-") + ".dump", cleanup };
   } catch (err) { await cleanup(); throw err; }
@@ -145,8 +146,13 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
   if (busy) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
   if (trusted !== true) throw Object.assign(new Error("Vertrauenswürdige Herkunft des Dumps muss bestätigt werden"), {status:400});
   busy = true;
+  const started=Date.now();
+  let phase="start", completed=false, failed=false;
+  const step=(next,fields={})=>{phase=next;technicalLog("restore",next,fields);};
+  step("start",{bytes:contentLength});
   let entered = false, maintenance = false, dir, client, unlockConfig;
   try {
+    step("validation");
     const cfg = await loadConfig();
     const db = validateRestoreTarget(cfg, cfg.database);
     if (target !== db) throw Object.assign(new Error("Zieldatenbank wurde nicht bestätigt"), {status:400});
@@ -155,18 +161,21 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Ungültiges Restore-Uploadlimit");
     if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > limit))
       throw Object.assign(new Error("Ungültige oder zu große Dump-Datei"), {status:413});
+    step("maintenance");
     if (quiesce) { await quiesce.enter(); entered = true; }
     unlockConfig = lockDatabaseConfig();
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-db-restore-"));
     await fs.chmod(dir, 0o700);
     const file = path.join(dir, "database.dump");
     let bytes = 0;
+    step("upload");
     await pipeline(stream, new Transform({transform(chunk, enc, cb) {
       bytes += chunk.length;
       if (bytes > limit) return cb(Object.assign(new Error("Dump zu groß"), {status:413}));
       cb(null,chunk);
     }}), createWriteStream(file,{flags:"wx",mode:0o600}));
     if (!bytes || (contentLength != null && bytes !== contentLength)) throw new Error("Dump leer oder unvollständig");
+    step("format",{bytes});
     const handle = await fs.open(file,"r");
     try {
       const signature = Buffer.alloc(5);
@@ -176,11 +185,13 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
     const current = await loadConfig();
     if (JSON.stringify([current.host,current.port,current.database,current.user,current.password,current.sslMode]) !== JSON.stringify([cfg.host,cfg.port,cfg.database,cfg.user,cfg.password,cfg.sslMode]))
       throw Object.assign(new Error("Datenbank-Konfiguration wurde geändert; erneut starten"), {status:409});
+    step("tools");
     const env = databaseEnv(cfg);
     client = databaseClient(cfg,db);
     await client.connect();
     await verifyTools(client,env,true);
     await client.end(); client=null;
+    step("archive");
     let toc;
     try {
       toc = (await execFileAsync(executable("pg_restore"), ["--list",file], {env,timeout:60000,maxBuffer:64*1024**2,windowsHide:true})).stdout;
@@ -188,25 +199,32 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
     assertSupportedArchive(toc);
     // Runtime EINFO role is deliberately not elevated. An already-authorized
     // server-side operator can be configured separately (same host/database).
+    step("operator");
     const operatorUser = process.env.EINFO_DB_RESTORE_USER;
     const operatorPassword = process.env.EINFO_DB_RESTORE_PASSWORD;
     if ((operatorUser && operatorPassword === undefined) || (!operatorUser && operatorPassword !== undefined))
       throw Object.assign(new Error("Restore-Operator serverseitig vollständig konfigurieren"),{status:409});
     const operator = operatorUser ? {...cfg,user:operatorUser,password:operatorPassword} : cfg;
-    await replaceDatabase({cfg:operator,file,dir,env:databaseEnv(operator),run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal});
+    await replaceDatabase({cfg:operator,file,dir,env:databaseEnv(operator),run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal:async record=>{if(record) step(record.phase); await journal?.(record);}});
+    completed=true;
     return {ok:true,target:db,activationRequired:false};
   } catch(e) {
+    failed=true;
     maintenance = !!e.maintenanceRequired;
+    technicalLog("restore",maintenance?"recovery-required":"failed",{phase,durationMs:Date.now()-started,...technicalErrorFields(e)});
     // Only explicitly safe messages are forwarded.
     if (e.status) throw e;
     throw Object.assign(new Error("PostgreSQL-Rücksicherung fehlgeschlagen. Dump, Werkzeuge und Verbindung prüfen."), {status:500});
   } finally {
     try {
-      if(client) await client.end().catch(()=>{});
-      if(dir) await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
-    } finally {
-      try { if(entered && !maintenance) await quiesce.leave(); }
-      finally { if(!maintenance) unlockConfig?.(); busy = maintenance; }
-    }
+      try {
+        if(client) await client.end().catch(()=>{});
+        if(dir) await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+      } finally {
+        try { if(entered && !maintenance) await quiesce.leave(); }
+        finally { if(!maintenance) unlockConfig?.(); busy = maintenance; }
+      }
+    } catch(e) { technicalLog("restore","failed",{phase:"cleanup",...technicalErrorFields(e)}); throw e; }
+    if(completed && !failed) technicalLog("restore","completed",{durationMs:Date.now()-started});
   }
 }

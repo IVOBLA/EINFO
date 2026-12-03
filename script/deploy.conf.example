@@ -1,26 +1,11 @@
-#===============================================================================
-# EINFO Deployment Konfiguration
-#
-# Kopiere diese Datei nach /home/bfkdo/deploy.conf und passe sie an:
-#   cp deploy.conf.example /home/bfkdo/deploy.conf
-#   nano /home/bfkdo/deploy.conf
-#
-# Das Deployment erfolgt immer in das Verzeichnis, aus dem das Skript
-# gestartet wird (also das übergeordnete Verzeichnis von script/).
-#===============================================================================
-
-# Git Repository URL (HTTPS oder SSH)
-# Für private Repos mit SSH: git@github.com:IVOBLA/EINFO.git
-GIT_REPO_URL="https://github.com/IVOBLA/EINFO.git"
-
-# Git Branch (main, develop, etc.)
+# EINFO Deployment-Konfiguration; kopieren und bei Bedarf anpassen.
+# Ein vorhandener Checkout nutzt origin, sofern keine URL explizit gesetzt wird.
+GIT_REPO_URL=""
 GIT_BRANCH="main"
-
-# Systemd Service Name für die Hauptanwendung
 SERVICE_NAME="kanban-server"
-
-# Systemd Service Name für den Chatbot (optional)
 CHATBOT_SERVICE_NAME="chatbot"
-
-# Server Port (falls kein systemd Service verwendet wird)
 PORT="4040"
+# Optional: für mehrere vHosts explizit einstellen. Sonst wird anhand des
+# tatsächlich konfigurierten lokalen EINFO-Ports erkannt.
+# NGINX_CONF_PATH=""
+# NGINX_DOMAIN=""

@@ -62,15 +62,36 @@ function proxyTarget(node) {
   return unquote(entries[0].words[1]);
 }
 
-export function configureRestoreLocation(text, domain, maxBytes = DEFAULT_MAX) {
+export function configureRestoreLocation(text, domain, maxBytes = DEFAULT_MAX, {port, technicalLog=false, audioMB} = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw Error("Ungültiges NGINX_DB_RESTORE_MAX_BYTES");
   const top = parse(text);
   const servers = [...top, ...top.filter(n => n.words[0] === "http").flatMap(n => n.children || [])]
     .filter(n => n.words[0] === "server" && n.children &&
-      direct(n, "server_name").some(d => d.words.slice(1).map(unquote).includes(domain)));
-  const candidates = servers.filter(n => direct(n, "location").some(l => l.words.length === 2 && l.words[1] === "/"));
+      (!domain || direct(n, "server_name").some(d => d.words.slice(1).map(unquote).includes(domain))));
+  const candidates = servers.filter(n => direct(n, "location").some(l => {
+    if (l.words.length !== 2 || l.words[1] !== "/") return false;
+    if (!port) return !!domain;
+    try { return proxyTarget(l) === "http://127.0.0.1:"+port; } catch { return false; }
+  }));
   if (candidates.length !== 1) throw Error("EINFO-Serverblock mit location / nicht eindeutig; Restore-Location manuell prüfen");
   const server = candidates[0];
+  // General upload size belongs to the selected server only. Do not touch
+  // unrelated vhosts or explicit location-specific restrictions.
+  if (audioMB !== undefined) {
+    if (!Number.isSafeInteger(audioMB) || audioMB<1) throw Error("Ungültiges Audio-Uploadlimit");
+    const limits=direct(server,"client_max_body_size");
+    if(limits.length>1) throw Error("Mehrere Uploadlimits im EINFO-Serverblock");
+    const entry=limits[0];
+    const match=entry && /^(\d+)([kmg]?)$/i.exec(entry.words[1]);
+    if(entry && !match) throw Error("Unbekanntes EINFO-Uploadlimit");
+    const bytes=match && Number(match[1])*({k:1024,m:1024**2,g:1024**3}[match[2].toLowerCase()]||1);
+    if(!entry || (bytes!==0 && bytes<audioMB*1024**2)) {
+      const directive="client_max_body_size "+audioMB+"m;";
+      const changed=entry?text.slice(0,entry.start)+directive+text.slice(entry.end):
+        text.slice(0,server.open)+"\n    "+directive+text.slice(server.open);
+      return configureRestoreLocation(changed,domain,maxBytes,{port,technicalLog});
+    }
+  }
   const locations = direct(server, "location");
   const root = locations.find(l => l.words.length === 2 && l.words[1] === "/");
   const upstream = proxyTarget(root);
@@ -97,9 +118,13 @@ export function configureRestoreLocation(text, domain, maxBytes = DEFAULT_MAX) {
     throw Error("Verschachtelte oder eingebundene Location-Konfiguration; Restore-Location manuell prüfen");
 
   const settings = override(maxBytes);
+  const logDirective = "access_log /var/log/einfo-nginx/restore.log einfo_technical";
+  const hasLog = direct(source,"access_log").some(n=>n.words.join(" ")===logDirective);
+  if (technicalLog && direct(source,"access_log").some(n=>n.words[1]==="off"))
+    throw Error("Restore-Location mit access_log off; technische Protokollierung manuell prüfen");
   // On an existing location preserve everything else, including custom auth.
   // For a new location copy root settings, then replace only the six directives.
-  if (exact.length && Object.entries(settings).every(([key, value]) => {
+  if (exact.length && (!technicalLog || hasLog) && Object.entries(settings).every(([key, value]) => {
     const entries = direct(source, key);
     return entries.length === 1 && entries[0].words.join(" ") === key + " " + value;
   })) return text;
@@ -111,6 +136,7 @@ export function configureRestoreLocation(text, domain, maxBytes = DEFAULT_MAX) {
   }
   // Insert at the end of the block, after inherited/copyable directives.
   body = body.trimEnd() + "\n" + Object.entries(settings).map(([k, v]) => `        ${k} ${v};`).join("\n") + "\n    ";
+  if (technicalLog && !hasLog) body = body.trimEnd()+"\n        "+logDirective+";\n    ";
   if (exact.length) return text.slice(0, source.open) + body + text.slice(source.close);
   const block = `\n\n    # EINFO: großer PostgreSQL-Restore (andere Uploadlimits unverändert)\n    location = ${RESTORE_PATH} {${body}}`;
   return text.slice(0, root.end) + block + text.slice(root.end);
@@ -118,8 +144,8 @@ export function configureRestoreLocation(text, domain, maxBytes = DEFAULT_MAX) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [file, domain, limit] = process.argv.slice(2);
-    process.stdout.write(configureRestoreLocation(fs.readFileSync(file, "utf8"), domain, limit == null ? DEFAULT_MAX : Number(limit)));
+    const [file, domain, limit, port, logging, audioMB] = process.argv.slice(2);
+    process.stdout.write(configureRestoreLocation(fs.readFileSync(file, "utf8"), domain, limit == null ? DEFAULT_MAX : Number(limit), {port, technicalLog:logging==="1", audioMB:audioMB===undefined?undefined:Number(audioMB)}));
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;
