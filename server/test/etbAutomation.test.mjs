@@ -6,7 +6,7 @@ import os from "node:os";
 import {ETB_RULES,DEFAULT_ETB_RULES,validateRules,messageEvents,auditEvents,collectEtbEvents,scenarioStartTime} from "../utils/etbAutomation.mjs";
 import {createEtbService,etbCsv} from "../utils/einsatztagebuch.mjs";
 import { BOARD_LOG_HEADERS } from "../utils/boardTransaction.mjs";
-import {AUFG_HEADERS} from "../utils/aufgabenLog.mjs";
+import {AUFG_HEADERS,buildAufgabenLog} from "../utils/aufgabenLog.mjs";
 import {formatAuditRow} from "../auditLog.mjs";
 
 const start=Date.now()-10000;
@@ -227,4 +227,25 @@ test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereignisze
     candidates.clear();
     assert.equal((await service.sync()).processed,0);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Aufgabenabschluss per Drag-and-drop und Statusbutton, jedoch keine reine Umsortierung",()=>{
+  const row=(id,action,fromStatus,toStatus)=>formatAuditRow(AUFG_HEADERS,buildAufgabenLog({
+    role:"S3",action,item:{id,title:"Aufgabe "+id},fromStatus,toStatus
+  }),null);
+  const csv=AUFG_HEADERS.join(";")+"\n"+[
+    row("dnd","reorder","In Bearbeitung","Erledigt"),
+    row("dnd-neu","reorder","Neu","Erledigt"),
+    row("button","status","In Bearbeitung","Erledigt"),
+    row("same","reorder","Erledigt","Erledigt"),
+    row("reopen","reorder","Erledigt","In Bearbeitung"),
+    row("wip","reorder","Neu","In Bearbeitung"),
+    row("unknown","reorder","","Erledigt")
+  ].join("");
+  const events=auditEvents(csv,"Aufg_log_S3.csv",start);
+  assert.deepEqual(events.map(e=>[e.rule,e.sourceId]),[
+    ["task.completed","dnd"],["task.completed","dnd-neu"],["task.completed","button"]
+  ]);
+  assert.equal(new Set(events.map(e=>e.key)).size,3);
+  assert.deepEqual(auditEvents(csv,"Aufg_log_S3.csv",start),events);
 });
