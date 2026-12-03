@@ -30,10 +30,10 @@ async function assertNoWriters(cfg){
 export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,runDump=launchDatabaseDump,audit}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","packages"),active=new Set(),transfers=new Set();
   const dir=id=>{if(!ID.test(id||""))throw fail("Ungültige Paket-ID",400);return path.join(root,id);};
-  async function ensureRoot(){
+  async function ensureRoot(checkSpace=false){
     await fs.mkdir(root,{recursive:true,mode:0o700});
     const st=await fs.lstat(root),disk=await fs.statfs(root);
-    if(st.isSymbolicLink()||!st.isDirectory()||(st.mode&0o077)||[0x01021994,0x858458f6].includes(Number(disk.type)>>>0)||Number(disk.bavail)*Number(disk.bsize)<512*1024**2)
+    if(st.isSymbolicLink()||!st.isDirectory()||(st.mode&0o077)||[0x01021994,0x858458f6].includes(Number(disk.type)>>>0)||(checkSpace&&Number(disk.bavail)*Number(disk.bsize)<512*1024**2))
       throw fail("Geschützter persistenter Paketspeicher fehlt",503);
   }
   const save=(id,obj)=>writeFileAtomic(path.join(dir(id),"job.json"),JSON.stringify(obj,null,2),"utf8",{mode:0o600});
@@ -54,10 +54,10 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
       if(!envelope||!path.isAbsolute(envelope))throw fail("Systempaket verschoben: geschützter verschlüsselter Bootstrap fehlt",503);
       const st=await fs.lstat(envelope).catch(()=>null);
-      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o007))throw fail("Geschützter verschlüsselter Bootstrap fehlt",503);
+      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o027)||(process.platform==="linux"&&st.uid!==0))throw fail("Geschützter verschlüsselter Bootstrap fehlt",503);
     }
     const configs=TYPES[type].map(target=>backupDatabaseTarget(target,"manual",env));
-    await ensureRoot();
+    await ensureRoot(true);
     const release=reserve(),id=randomUUID();
     const job={id,type,status:"running",startedAt:new Date().toISOString()};
     try{

@@ -77,7 +77,10 @@ test("real custom dumps from separately provisioned read-only accounts",{
       try{
         const before=await oids();
         await assert.rejects(restore("webplaces","geo"),{status:400});
-        await assert.rejects(restore("geo","core"),{status:409});
+        for(const source of ["core","config","geo"])for(const target of ["core","config","geo"])if(source!==target){
+          await assert.rejects(restore(source,target),{status:409});
+          assert.deepEqual(await oids(),before);
+        }
         assert.deepEqual(await oids(),before);
         assert.equal(maintenance,false);
         for(const role of ["core","config","geo"]){

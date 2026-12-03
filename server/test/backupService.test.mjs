@@ -12,7 +12,7 @@ import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAp
 import { readStabStatus, setStabStatus } from "../utils/stabStatus.mjs";
 
 const quiet = { log() {}, warn() {}, error() {} };
-async function setup() {
+async function setup(audit) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
   await fs.mkdir(path.join(dir, "conf"), { recursive: true });
   await fs.mkdir(path.join(dir, "uploads"), { recursive: true });
@@ -20,7 +20,7 @@ async function setup() {
   await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
   await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
   let restored = 0;
-  const svc = createBackupService({ dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
+  const svc = createBackupService({ dataDir: dir, logger: quiet, audit, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
   return { dir, svc, restored: () => restored };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +70,33 @@ test("Rotation: nur automatische Stände, manuelle Sicherungen bleiben",async()=
   const all=await svc.listBackups();
   assert.equal(all.filter(x=>x.kind==="auto").length,2);
   assert.ok(all.some(x=>x.name===manual.name));
+});
+test("Rotation trennt lokale Automatik und externe Zwischenarchive",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await svc.saveConfig({keep:1,external:{keepLocal:1}});
+  const manual=await svc.createBackup({kind:"manual"});
+  await svc.createBackup({kind:"auto"});
+  await svc.createBackup({kind:"external"});
+  const auto=await svc.createBackup({kind:"auto"});
+  const external=await svc.createBackup({kind:"external"});
+  assert.deepEqual(new Set((await svc.listBackups()).map(x=>x.name)),new Set([manual.name,auto.name,external.name]));
+});
+test("Manuelle Dateirücksicherung auditiert korrekten Akteur; Löschen bei Stabsbetrieb gesperrt",async(t)=>{
+  const events=[];
+  const {dir,svc}=await setup({event:async event=>{events.push(event);}});
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const manual=await svc.createBackup({kind:"manual"});
+  await svc.restoreBackup(manual.name,"admin-42");
+  const restore=events.filter(e=>e.action==="restore");
+  assert.deepEqual(restore.map(e=>[e.actor,e.result]),[["admin-42","start"],["admin-42","completed"]]);
+  assert.equal(restore[0].id,restore[1].id);
+  await setStabStatus(dir,true);
+  await assert.rejects(svc.deleteBackup(manual.name),{status:409});
+  assert.ok((await svc.listBackups()).some(x=>x.name===manual.name));
+  await setStabStatus(dir,false);
+  await svc.deleteBackup(manual.name);
+  assert.equal((await svc.listBackups()).length,0);
 });
 test("Rücksicherung: stellt Stand ohne automatisches Vor-Backup wieder her, räumt .bak, ruft Hook", async () => {
   const { dir, svc, restored } = await setup();

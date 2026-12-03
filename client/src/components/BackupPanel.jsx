@@ -264,6 +264,7 @@ export default function BackupPanel({ locked = false }) {
             <label>Host<input className="border rounded px-2 py-1 w-full" value={cfg.external.host} onChange={(e) => setExt("host", e.target.value)} placeholder="nas.example.at" /></label>
             <label>Port<input type="number" className="border rounded px-2 py-1 w-full" value={cfg.external.port} onChange={(e) => setExt("port", e.target.value)} /></label>
             <label>Benutzer<input className="border rounded px-2 py-1 w-full" value={cfg.external.user} onChange={(e) => setExt("user", e.target.value)} /></label>
+            <label>Externe Zwischenarchive lokal behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepLocal ?? 10} onChange={(e) => setExt("keepLocal", e.target.value)} /></label>
             <label>Anzahl extern behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepRemote} onChange={(e) => setExt("keepRemote", e.target.value)} /></label>
             <label className="col-span-2">Private Schlüsseldatei (Pfad auf dem StabServer)
               <input className="border rounded px-2 py-1 w-full" value={cfg.external.keyFile} onChange={(e) => setExt("keyFile", e.target.value)} placeholder="/home/bfkdo/.ssh/esas_backup" /></label>

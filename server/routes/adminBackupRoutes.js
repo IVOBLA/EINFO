@@ -106,7 +106,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       const length=req.get("content-length");
       const result=await restoreDatabaseUpload(req,{role,target,trusted:true,contentLength:length==null?null:Number(length),
         quiesce:databaseQuiesce,journal:databaseJournal,dataDir});
-      if(auditId){await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"completed"});await audit.replay().catch(()=>{});}
+      if(auditId){await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"completed"}).catch(()=>technicalLog("backup","failed",{phase:"restore-audit-final",target:role}));await audit.replay().catch(()=>{});}
       res.json(result);
     }catch(e){if(auditId)await audit.event({id:auditId,action:"restore",target:req.query.role,actor:req.user?.id,result:"failed"}).catch(()=>{});if(!res.destroyed)fail(res,e);}
     finally{release?.();}
@@ -139,7 +139,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.post("/restore", async (req, res) => {
     try {
       if (req.body?.confirm !== true) return res.status(400).json({ ok: false, error: "Bestätigung fehlt" });
-      res.json(await service.restoreBackup(String(req.body?.name || "")));
+      res.json(await service.restoreBackup(String(req.body?.name || ""),req.user?.id));
     } catch (e) { fail(res, e); }
   });
 
@@ -150,7 +150,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if (!req.is("application/octet-stream"))
         return res.status(415).json({ ok: false, error: "Backup-Datei als application/octet-stream erforderlich" });
       const length = req.get("content-length");
-      res.json(await service.restoreUpload(req, { contentLength: length == null ? null : Number(length) }));
+      res.json(await service.restoreUpload(req, { contentLength: length == null ? null : Number(length),actor:req.user?.id }));
     } catch (e) { if (!res.destroyed) fail(res, e); }
   });
 

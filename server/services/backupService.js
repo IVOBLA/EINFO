@@ -58,6 +58,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     keyFile: "",
     remoteDir: "",
     keepRemote: 10,
+    keepLocal: 10,
     startAt:"",onStart:false,onEnd:false,
   }),
 });
@@ -118,7 +119,8 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
       user: str(ext.user, bext.user),
       keyFile: str(ext.keyFile, bext.keyFile),
       remoteDir: str(ext.remoteDir, bext.remoteDir),
-      keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote),
+      keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote ?? 10),
+      keepLocal: int(ext.keepLocal ?? bext.keepLocal, 1, 100, bext.keepLocal ?? 10),
       startAt:time(ext.startAt,bext.startAt??""),onStart:flag(ext.onStart,bext.onStart??false),onEnd:flag(ext.onEnd,bext.onEnd??false),
     },
   };
@@ -294,13 +296,21 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function rotate(cfg, protect = null) {
     const keepNames = new Set([protect].filter(Boolean));
     const all = await listBackups();
-    const regular = all.filter((b) => b.kind === "auto" || b.kind === "external");
-    
-    const drop = regular.slice(cfg.keep).filter((b) => !keepNames.has(b.name));
-    for (const b of drop) {
-      if (!uploading.has(b.name)) await fs.unlink(path.join(BACKUP_DIR, b.name)).catch(() => {});
+    const drop = [
+      ...all.filter(b=>b.kind==="auto").slice(cfg.keep),
+      ...all.filter(b=>b.kind==="external").slice(cfg.external.keepLocal),
+    ].filter(b=>!keepNames.has(b.name));
+    const removed=[];
+    for(const b of drop){
+      if(uploading.has(b.name))continue;
+      try{await requireIdle(DATA);}catch{break;}
+      try{
+        await fs.unlink(path.join(BACKUP_DIR,b.name));
+        removed.push(b.name);
+        await fs.rm(externalCacheDirectory(b.name),{recursive:true,force:true}).catch(()=>{});
+      }catch{}
     }
-    return drop.map((b) => b.name);
+    return removed;
   }
 
   async function checkDiskSpace(bytesNeeded) {
@@ -426,7 +436,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return { ok: true };
   }
 
-  async function uploadExternal(name, cfgIn) {
+  function externalCacheDirectory(name){
+    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
+    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    return path.join(BACKUP_DIR,".external-cache",id);
+  }
+
+  async function uploadExternal(name, cfgIn, transferKind) {
     const cfg = cfgIn || (await loadConfig());
     const e = cfg.external;
     await requireIdle(DATA);
@@ -437,18 +453,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     await fs.access(file);
     const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
     const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
-    const directory=path.join(BACKUP_DIR,".external-cache",id);
+    const directory=externalCacheDirectory(name);
     const st=await fs.stat(file);
     return transferArtifact({dataDir:DATA,directory,sourceFile:file,
       job:{id,target:"files",manifest:{name,scope:"files-only-independent",bytes:st.size,completedAt:st.mtime.toISOString()}},
-      config:e,kind:name.includes("-manual.")?"manual":"scheduled-external",keep:e.keepRemote});
+      config:e,kind:transferKind ?? (name.includes("-manual.")?"manual":"scheduled-external"),keep:e.keepRemote});
   }
 
   // Externe Sperre ist unabhängig von der Archiv-/Restore-Sperre.
-  async function withExternalJob(select,cfgIn,actor) {
-    return traceBackup("external",()=>withExternalJobImpl(select,cfgIn),actor);
+  async function withExternalJob(select,cfgIn,actor,transferKind) {
+    return traceBackup("external",()=>withExternalJobImpl(select,cfgIn,transferKind),actor);
   }
-  async function withExternalJobImpl(select, cfgIn) {
+  async function withExternalJobImpl(select, cfgIn, transferKind) {
     if (externalBusy) throw Object.assign(new Error("Externe Sicherung läuft bereits"), { status: 409 });
     if(busy||activeManual||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
     externalBusy = true;
@@ -466,7 +482,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         uploading.add(selected);
         return selected;
       });
-      await uploadExternal(name, cfg);
+      await uploadExternal(name, cfg, transferKind);
       status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
       status.lastExternalSuccess = status.lastExternal;
       await persistState();
@@ -486,19 +502,19 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     }
   }
 
-  async function sendExternal(name, cfg, actor) {
-    return withExternalJob(async () => name, cfg, actor);
+  async function sendExternal(name, cfg, actor, transferKind) {
+    return withExternalJob(async () => name, cfg, actor,transferKind);
   }
 
-  async function runExternalNow(cfgIn,actor) {
+  async function runExternalNow(cfgIn,actor,transferKind) {
     return withExternalJob(async (cfg) => {
       const latest = (await listBackups()).find((b) => b.kind !== "pre-restore");
       const fresh = latest && Date.now() - Date.parse(latest.createdAt) < cfg.external.intervalMinutes * 60_000;
       if (fresh && latest.name !== status.lastExternalSuccess?.name) return latest.name;
       // Falls extern häufiger als lokal gesichert wird: eigenes Archiv erzeugen,
       // ohne den Zeitplan der regulären lokalen Sicherungen zurückzusetzen.
-      return (await createBackupInner({ kind: "external" })).name;
-    }, cfgIn,actor);
+      return (await createBackupInner({ kind: transferKind==="manual"?"manual":"external",actor })).name;
+    }, cfgIn,actor,transferKind);
   }
 
   async function queueManualExternal(name,actor){
@@ -506,7 +522,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if(busy||externalBusy||activeManual||maintenance()||status.externalJob?.status==="running")throw Object.assign(Error("Andere Sicherung läuft"),{status:409});
     const job={id:randomUUID(),status:"running",startedAt:new Date().toISOString()};status.externalJob=job;
     await persistState();
-    void (name?sendExternal(name,undefined,actor):runExternalNow(undefined,actor)).then(result=>{status.externalJob={...job,status:"completed",result};},error=>{status.externalJob={...job,status:error.status===409?"deferred":"failed"};}).finally(()=>persistState().catch(()=>{}));
+    void (name?sendExternal(name,undefined,actor,"manual"):runExternalNow(undefined,actor,"manual")).then(result=>{status.externalJob={...job,status:"completed",result};},error=>{status.externalJob={...job,status:error.status===409?"deferred":"failed"};}).finally(()=>persistState().catch(()=>{}));
     return job;
   }
 
@@ -526,12 +542,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function traceBackup(phase, action, actor="scheduler") {
     const started=Date.now();
     technicalLog("backup","start",{phase});
-    const event={id:randomUUID(),target:"files",action:phase==="external"?"transfer":"backup",actor};
+    const event={id:randomUUID(),target:"files",action:phase==="external"?"transfer":phase==="file-upload"||phase==="file-restore"?"restore":"backup",actor};
     await audit?.event({...event,result:"start"});
     try {
       const result=await action();
       technicalLog("backup","completed",{phase,durationMs:Date.now()-started,bytes:result?.size});
-      await audit?.event({...event,result:"completed"});
+      await audit?.event({...event,result:"completed"}).catch(()=>{logger.error?.("[backup] Abschließendes Audit konnte nicht gespeichert werden");});
       return result;
     } catch (e) {
       technicalLog("backup","failed",{phase,durationMs:Date.now()-started,...technicalErrorFields(e)});
@@ -645,19 +661,19 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   /** Spielt eine ausdrücklich bestätigte Sicherung zurück. */
-  async function restoreBackup(name) {
+  async function restoreBackup(name,actor) {
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     if(externalBusy||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
     await requireIdle(DATA);
     const archive = path.join(BACKUP_DIR, name);
     if (!(await fs.stat(archive).catch(() => null))?.isFile()) throw Object.assign(new Error("Sicherung nicht gefunden"), { status: 404 });
 
-    return exclusive(() => restoreArchive(archive, name));
+    return exclusive(() => restoreArchive(archive, name,{actor}));
   }
 
   // PC-Dateien bleiben außerhalb der rotierenden Backup-Liste; niemals Client-Dateinamen
   // als Serverpfad übernehmen. Upload und Rücksicherung teilen dieselbe exklusive Sperre.
-  async function restoreUpload(stream, { contentLength = null } = {}) {
+  async function restoreUpload(stream, { contentLength = null,actor } = {}) {
     if(externalBusy||maintenance())throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
     await requireIdle(DATA);
     const limit = uploadLimit();
@@ -682,7 +698,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         await pipeline(stream, bounded, createWriteStream(archive, { flags: "wx", mode: 0o600 }));
         if (!received || (contentLength != null && received !== contentLength))
           throw uploadError("Backup-Datei leer oder unvollständig");
-        return await restoreArchive(archive, "PC-Upload", { uploaded: true });
+        return await restoreArchive(archive, "PC-Upload", { uploaded: true,actor });
       } finally {
         await fs.rm(dir, { recursive: true, force: true });
       }
@@ -690,7 +706,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   async function restoreArchive(archive,name,options={}) {
-    return traceBackup(options.uploaded?"file-upload":"file-restore",()=>restoreArchiveImpl(archive,name,options));
+    return traceBackup(options.uploaded?"file-upload":"file-restore",()=>restoreArchiveImpl(archive,name,options),options.actor);
   }
   async function restoreArchiveImpl(archive, name, { uploaded = false } = {}) {
       const staging = path.join(BACKUP_DIR, `.restore-${stamp()}-${process.pid}`);
@@ -832,7 +848,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     await exclusive(async () => {
       if (uploading.has(name)) throw Object.assign(new Error("Sicherung wird gerade extern übertragen"), { status: 409 });
+      await requireIdle(DATA);
       await fs.unlink(path.join(BACKUP_DIR, name));
+      await fs.rm(externalCacheDirectory(name),{recursive:true,force:true}).catch(()=>{});
     });
   }
 

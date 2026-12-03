@@ -1,346 +1,225 @@
-# EINFO3 Drei-Datenbank-Umstellung – Entwicklungsstand (AP 1–2, AP 3 offen)
+# EINFO3 – Drei-Datenbank-Architektur (PR A / AP 1–3)
 
-Basis: `0c62ded4cad04f9316200cc9f8164a057377167d` (main, PR #939).
-Dieser Branch ist **kein installationsfähiger Umstellungsstand und nicht zur
-Zusammenführung freigegeben**. Die SQL-Verbraucher werden bereits auf die neuen DB-Verbindungen umgestellt;
-Installer und Importer sind auf dem Entwicklungsbranch angeschlossen; Backup/Restore und die vollständige Installationsabnahme stehen aus. Dieser
-Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine Altdatenmigration durchgeführt.
+Basis: main `0c62ded4cad04f9316200cc9f8164a057377167d` (PR #939).
+Dieses Dokument beschreibt den Entwicklungsbranch. **Keine Installation auf
+einem bestehenden Stabsserver, keine Übernahme alter Daten, keine Freigabe
+vor erfolgreicher Abnahme und Review des tatsächlich aktuellen Commits.**
 
-## Implementiert
+## 1. Ziele, Datenhoheit und Grenzen
 
-- Explizite Ziele, feste Datenbanknamen, separate Runtime-Credentials,
-  installationsgebundene Datenbankidentität, begrenzte Poolgrößen und
-  Transaktionen in `server/db/registry.mjs`.
-- Transaktionale Schema-Versionierung mit Advisory Lock und Ablehnung
-  fremder/nichtleerer unmarkierter Datenbanken in `server/db/schema.mjs`.
-- Erster DDL-/Seed-Stand für bereits vorhandene SQL-Fachmodule in
-  `server/db/migrations/` (noch nicht alle operativen Tabellen).
-- Explizite minimale Runtime-Grants in `server/db/permissions.mjs`.
-  Schema-Owner, Rollenprovisionierung und Installer-Anbindung folgen.
-- Unit-Tests in `server/test/database{Registry,Schema,Migrations}.test.mjs`.
-  15 erfolgreich. Real-PG-Integrationstest vorbereitet; in der lokalen
-  Umgebung sind weder PostgreSQL noch PostgreSQL-Clienttools vorhanden.
-  CI-Nachweis ausständig.
-
-## Zweiter Entwicklungsstand
-
-- Server: Kontakte und Kontaktoptionen sowie Keywords/ETB-Regeln über Config;
-  ETB und Kandidaten über Core; Hydro, Wetter, Pegel, PostGIS und bestätigte
-  Web-Orte über Geo. Keine Tabellenanlage mehr in diesen Laufzeitpfaden.
-- ETB: Szenario allein reicht nicht. Persistierter Stabsstatus, Startmarker,
-  Lifecycle-Eintrag und Generation müssen zusammenpassen; eine Endmarke
-  sperrt auch bei fehlgeschlagener Dateiaktualisierung. Manuelles Anlegen,
-  Bearbeiten, Anhangsschreiben, Automatik und Vorschlagsentscheidung sind
-  abgesichert. Lesen/Export bleiben möglich.
-- Chatbot: eigene Config-/Geo-Registry, Config-Zugriff ohne Geo-Verbindung;
-  explizite Rollen und gefilterte Child-Umgebung. Keine Core- oder
-  Restore-Credentials für KI-Unterprozesse. Laufzeitoptionen noch dateibasiert.
-- Zentralisierte Pool-Wartung, Geo-Admin-Abfragen nur lesend und begrenzt.
-- 47 lokale Tests erfolgreich (inklusive sieben negativer ETB-Zustände).
-  Kein Echt-PostgreSQL-, Browser-/End-to-End- oder Lastnachweis.
-- Offen: vollständige Installer-Provisionierung (inkl. Chatbot-Rollen),
-  Geo-Importrollen und Zielprüfung, Admin-Bootstrap/Readiness, vollständige
-  Seed-Matrix, getrenntes Backup/Restore und dessen Integrations-/Lasttests.
-  Alte Backup- und E2E-Konfigurationen sind noch nicht angepasst.
-- Installer-Orchestrierung als Modul `server/db/provision.mjs`: Cluster-Lock,
-  PostgreSQL >= 15, keine automatische Alt-/Teilinstallation, getrennte
-  Runtime-/Chatbot-/Importer-Konten, SCRAM, Schema und Grants.
-  Fullinstall/deploy-Integration und root-geschützte Bootstrap-Datei folgen.
-  Fünf weitere negative Installer-Tests erfolgreich; der Real-PG-Test nutzt
-  denselben Orchestrierungseinstieg. Temporärer WIP-CI-Workflow nur für
-  diesen Entwicklungsbranch, vor PR A entfernen.
-- Echt-PG-CI auf Basiscommit fe17a87: erfolgreich (PostgreSQL 16 / PostGIS).
-- Geo-Import-Shell-/SQL-Einstiege auf feste Importer-Rolle und Installations-ID
-  begrenzt; kein DDL für lokale Web-Orte mehr in der Importpipeline.
-  Negativtest der Zielprüfung erfolgreich. Fullinstall/deploy-Aufrufer und
-  Geo-Import mit tatsächlichem PBF/GDAL bleiben ausständig.
-
-## Installer und Deployment (neuer Zwischenstand)
-
-- `script/fullinstall.sh` installiert PostGIS auch ohne OSM/Hydro, initialisiert
-  die drei Pflichtdatenbanken vor Service-Start und übergibt dem Server ausschließlich
-  `/etc/einfo/database/runtime.env`. Keine Zugangsdaten in `postgis.json`.
-- `script/databaseSetup.sh` nutzt den lokalen PostgreSQL-OS-Account per Peer,
-  eine geschützte kleine Installer-Staging-Kopie (auch bei privaten Home-Verzeichnissen),
-  Installations-Lock und atomar publizierte Root-Dateien mit Modus 0600.
-  `bootstrap.json` ist kanonisch; `runtime.env` und `import.env` sind getrennte Projektionen.
-- `--nur-hydro` und Geo-Rebuild verwenden nur die Importer-Rolle und prüfen
-  die Geo-Identität. Keine Passwörter als Kommandoargumente.
-- `script/deploy.sh` verweigert einen fehlenden Bootstrap und verwendet denselben
-  Schema-/Seed-Einstieg im Upgrade-Modus (keine Neuinstallation).
-- Der alte Ein-DB-Restore-Operator wird in diesem WIP nicht aktiviert. AP3 muss
-  die manuelle Rücksicherung für die drei Ziele neu anschließen.
-- Lokale Tests: 56 erfolgreich, 1 Real-PG-Test lokal übersprungen; die WIP-CI
-  enthält zusätzlich eine isolierte lokale PostgreSQL-/PostGIS-Installation
-  mit dem tatsächlichen Root-Installer-Adapter. Gesamtes Fullinstall inklusive
-  OSM-/Hydro-Download, vollständige Seeds, Admin-Status und Backup/Restore bleiben offen.
-- Vorheriger Real-PG-CI-Lauf b06b6e4: erfolgreich.
-
-## Bootstrap-Vertrag (Entwicklung, noch kein produktiver Installer)
-
-Die Umstellung verwendet `EINFO_DB_INSTALLATION_ID` (UUID), `EINFO_DB_HOST`,
-`EINFO_DB_PORT`, `EINFO_DB_SSL_MODE` (disabled/verify-full) sowie je
-`CORE|CONFIG|GEO` den Präfix `EINFO_DB_<ROLLE>_` mit `USER`, `PASSWORD`,
-optional `POOL_MAX`, `STATEMENT_TIMEOUT_MS`.
-Für den vom Server gestarteten Chatbot sind separate EINFO_DB_CHATBOT_GEO_*
-und EINFO_DB_CHATBOT_CONFIG_* Credentials vorzusehen; Config nur lesend.
-Namen der DBs sind fest. Die Werte werden ausschließlich in einem
-geschützten externen Service-Bootstrap gespeichert; keine produktiven
-Credentials im Repository oder in Backups/Logs. Kein Rückfall auf
-`PGDATABASE` oder `postgis.json` in der neuen Registry.
-
-## Zuordnung der aktuellen SQL-Leser/-Schreiber
-
-| Heute | Ziel | Anschlussarbeit |
+| PostgreSQL-Datenbank | Heute angebundene Fachmodule | Künftige AP4/5-Persistenz |
 |---|---|---|
-| contactsDb.js / contacts.js / contactsTransfer.js | Config | Pool und DDL aus Requests entfernen, Audit transaktional |
-| withEinfoDbClient in server.js, protocol.js, journalDownloads.js | Core | ETB-Verbindung entkoppeln; ETB/Lifecycle- und Kandidaten-Schreibsperre |
-| einfo_etb_rules in einsatztagebuch.mjs | Config | Regelversion und Snapshot im Core, keine Cross-DB-Transaktion |
-| postgisKeywordsStore.js, adminPostgis.js, chatbot/server/geo/postgis_geo.js | Config | Schlüsselwortabfragen auf eigene Config-Verbindung |
-| postgisClient.js, hydroCatchments.js, weather/weatherAreas.js, pegel/pegelAreas.js | Geo | gemeinsame Registry, Geo-Laufzeitoptionen getrennt |
-| chatbot/server/geo/local_places.js und postgis_geo.js | Geo | geprüfte Geo-Verbindung; eigene Grant-Policy je Worker |
-| feldkirchen-adressen/postgis_pipeline | Geo | Default, Import-Rolle, Zielschutz, Web-Orte erhalten |
-| manualDatabaseBackup.js, postgresRestoreSwap.js, adminBackupRoutes.js, BackupPanel.jsx | Core/Config/Geo | Allowlist, Restore-Marker, typgeprüfte Staging-DB, getrennte Jobs |
-| postgresRestoreMaintenance.js | alle | alle Pools einschließlich Worker drain; Caches/Sessions invalidieren |
-| script/fullinstall.sh, deploy.sh, backup.sh, checkRestoreOperator.mjs | alle | sicherer Bootstrap, Provisionierung, Upgrade, verifizierbare Backups |
+| `einfo_core` | ETB, Kandidaten, Lifecycle | Szenario, GZ, Meldungen, Geschäftsbuch, Aufgaben, Einsatzboard, Status/Zuordnungen, fachliche Journale und Dateireferenzen |
+| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | Benutzer/Rollen/Sessions, dauerhafte Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
+| `einfo_geo` | PostGIS, OSM-/Hydro-Referenzen, bestätigte Web-Orte, Geo-/Wetter-/Pegel-Leser | Nur geografische Referenzdaten und bestätigte Orte |
 
-## Erste geprüfte Seed-Bestände
+FKs, Constraints, Indizes und neutrale Startzustände werden durch
+versionierte SQL-Migrationen erstellt. Die strukturell vorbereiteten AP4/5
+Tabellen werden bis zum jeweiligen vollständigen Fachmodul-Cutover nicht
+von Runtime-Konten beschrieben. JSON/CSV der Übergangsmodule bleiben
+autoritativ; keine Dual-Writes, kein SQL-Fehler-Fallback. Historische und
+aktuelle Betriebsdaten werden nicht aus alten Dateien importiert.
+Einsatzarchivierung, vollständiger Initialsetup-SQL-Reset und operative
+Dateiversionierung folgen in AP4–6.
 
-| Quelle (Basiscommit) | Ziel | Zeilen |
-|---|---|---:|
-| server/data/conf/vehicles.json | config.unit_templates | 62 |
-| server/data/conf/types.json | config.incident_types | 6 |
-| server/data/initial/User_roles.json | config.roles + role_app_permissions | 6 Rollen |
-| server/data/conf/group_locations.json | config.group_locations | 4 |
-| postgisKeywordsStore.js | config.einfo_chatbot_config | 2 |
-| etbAutomation.mjs DEFAULT_ETB_RULES | config.einfo_etb_rules | 1 Regelwerk |
+### DDL, Rollen und Bootstrap
 
-Die SQL-Seed-Daten sind versioniert und werden nur bei der ersten
-Schema-Version eingespielt, nicht bei erneutem Aufruf.
-Alte Dateien sind erst bei tatsächlicher Umstellung aller Verbraucher
-nach AP 7 zu entfernen.
-Besondere Prüfung notwendig: Die aktuelle mail-schedule.json enthält
-aktivierte Beispiel-/Testsendungen. Diese dürfen bei einer Neuinstallation
-nicht ohne individuelle Aktivierung bzw. Zugangseinstellungen versendet
-werden. Verschlüsselte User-/Master-/Fetcher-Dateien nicht als Seed
-übernehmen. Modul-Defaults, Mailregeln, weitere Stammdaten sowie
-vollständiger Seed-Quell-/Zielvergleich noch ausständig.
+- `server/db/registry.mjs`: Rollen-Allowlist, fest vorgegebene DB-Namen,
+  drei begrenzte Pools, geprüfter Marker (`einfo_meta.database_identity`:
+  logische Rolle, Installations-UUID, Architektur- und Schema-Version).
+  Keine frei übergebbaren DSNs, `PGDATABASE`- oder `postgis.json`-Fallbacks.
+- `server/db/schema.mjs`: transaktionale Migrationen, Sperre,
+  Prüfsummen und strikte Versions-/Identitätsprüfung. Kein implizites
+  Zurücksetzen fremder oder unmarkierter nichtleerer Datenbanken.
+- `server/db/provision.mjs`: Installer/Schema-Owner, getrennte Runtime-
+  und Backup-Konten pro Rolle, separate Chatbot-Konten für Geo und Config
+  sowie Geo-Importer. Keine Core-Credentials für Chatbot, keine DDL im
+  fachlichen Request. Backup-Konten lesen ausschließlich ihr Ziel.
+- `server/db/seedData.mjs`: deterministische Ableitung aus den
+  mitgelieferten Standarddaten, Seed-Version, Manifest und Prüfsummen.
+  Initiale Fahrzeuge/Einheiten, Einsatztypen, Rollen, Gruppenstandorte,
+  Kontaktfelder, ETB-Regeln, Keywords/Chatbot-Defaults. Keine Benutzer,
+  Passwörter, Einsatzmeldungen, operativen Karten oder bestätigten Web-Orte.
+  Upgrade bewahrt geänderte Stammdaten, statt Defaults erneut einzuspielen.
 
-## Weitere Persistenzgruppen
+### ETB-Regel
 
-| Quelle | Ziel / Arbeit |
-|---|---|
-| scenario_config.json, stab_status.json, lifecycle-/start-marker | Core: Status/Generation und ETB-Schreibprüfung atomar |
-| board.json, list_filtered.json, group-alerted/availability, vehicles_gps.json | Core: Einsatzstellen, Abschnitte, Disposition/Import/GPS |
-| protocol.json, protocol.csv | Core: Meldungen + vollständige History, Geschäftsbuch-/CSV-/XLSX-Export |
-| Aufg_board_*.json, Aufg_log_*.csv | Core: Aufgaben + Historie, direkte und KI-Schreiber |
-| Lage_log.csv, Einsatz_upload_log.csv | Core: Lage-/Importhistorie |
-| contacts_audit.csv, technische Audit-Ereignisse | Config: Kontakte-/Systemaudit |
-| User_*.json/.enc.json, roles.json, Rollen-/Modulrechte | Config: Auth/Rollen; geschützter Master-Key extern |
-| conf/*.json, Modul-Defaults, Druck-/Mail-/Pegel-/Wetter-/KI-Einstellungen | Config: validierte modulbezogene Einstellungen und strukturierte Stammdaten |
-| Mailbox-/Dateiindizes, Upload-Referenzen | Core (einsatzbezogen) bzw. Config (allgemein), Payload-Dateien versioniert auf FS |
-| Exporte, Diagnose-Logs, Binärdateien, Cache, KI-Wissensdateien | Dateisystem; Exporte regenerierbar, kein autoritatives Fachjournal in CSV |
+Eine vorhandene Szenario-Datei genügt nicht. Ein bestätigter Stabsstatus,
+eine aktive Szenario-ID, persistierter Startzeitpunkt und zugehörige SQL-
+Startgeneration sind erforderlich. Ein Ende-Eintrag sperrt auch bei
+fehlgeschlagener Statusdatei-Aktualisierung. Schreibende Pfade (manuelle
+Einträge, Bearbeiten, Anhang, Vorschlagsentscheidung, Automatik) prüfen
+unter der gemeinsamen Lifecycle-Koordination; alte/inaktive Quellereignisse
+werden nicht nachgetragen. Lesen, Export und vorhandene Historien bleiben
+berechtigt verfügbar. Die Regeldaten in Config sind unabhängig editierbar.
 
-Diese Liste ist eine Gruppen-Zuordnung, noch keine abschließende Erhebung
-aller indirekten Referenzen, Runtime-Dateipfade und Verbraucher.
-Die nachstehenden aus dem aktuellen Code ermittelten Dateien dienen als
-Ausgangspunkt für die vollständige Referenz-/Löschmatrix.
+## 2. Neuinstallation und Betrieb
 
-## Offene Abnahmepunkte
+Nur auf einem leeren, isolierten Ubuntu-Testsystem: vorhandene
+`script/fullinstall.sh` Optionen verwenden. Der Installer ruft
+`script/databaseSetup.sh install` vor den Dienststarts auf; Geo-Schema
+und PostGIS existieren auch ohne optionale OSM-/Hydro-Daten.
+Der eigene Erstadministrator/Master-Key wird individuell erzeugt; es wird
+kein festes Anmeldepasswort verteilt.
 
-1. Vollständige Erhebung und Zuordnung aller Leser/Schreiber/Seeds.
-2. Sicherer Installer mit separaten Rollen und drei vollständigen
-   Schemata, alle SQL-Verbraucher einschließlich WMS/Worker/Chatbot,
-   ETB-Gates, Import-/Deployment-Schutz.
-3. Admin, Backup/Restore je Ziel, unabhängige Zeitpläne, Geo ausschließlich
-   manuell, lastabhängige Backup-Drosselung und Recovery.
-4. Abnahme AP 1–3; erst danach PR A (kein Dokumentations-/Teil-PR).
-5. AP 4–7 gemäß hochgeladener Arbeitsanweisung, vollständige Umstellung
-   der Dateipersistenz, Initialsetup/Archivierung, Repo-Bereinigung.
-6. CI und Codex-Review auf aktuellem Head; Korrekturschleife, kein
-   selbstständiger Merge.
+Root-protegierter Bootstrap:
+- `/etc/einfo/database/bootstrap.json` (kanonischer Installationsdatensatz)
+- `/etc/einfo/database/runtime.env` (Anwendung, separate Rollen)
+- `/etc/einfo/database/import.env` (ausschließlich Geo-Importer)
+- optional `/etc/einfo/database/restore.env` (gesondert autorisierte
+  permanente Restore-Operatoren)
 
-### Aktuelle direkte Referenzen: Core-Dateien, Journale und Lifecycle
+Verzeichnis 0700, Dateien 0600, Eigentümer root. Installer nutzt lokale
+Peer-Authentisierung und SCRAM; dient dem Neuaufbau, nicht der
+Altdatenmigration. `script/databaseSetup.sh upgrade` ist nur für bereits
+markierte drei DBs. `script/deploy.sh` prüft diesen Zustand vor Upgrade.
+Geo-/Hydro-Pipeline prüft vor jedem Import die feste Rolle und Marker,
+lässt `einfo_local.web_places` und die anderen DBs unberührt.
+Kein Auto-Backup bei Geo-Import. Tatsächliche PBF-/INSPIRE-Downloads und
+Importe müssen separat auf einem passenden Testsystem geprüft werden.
 
-- `chatbot/server/disaster_context.js`
-- `chatbot/server/einfo_io.js`
-- `chatbot/server/field_mapper.js`
-- `chatbot/server/rag/geo_scope.js`
-- `chatbot/server/sim_loop.js`
-- `chatbot/server/simulation_helpers.js`
-- `chatbot/server/situation_analyzer.js`
-- `chatbot/server/suggestion_filter.js`
-- `chatbot/test/aufgaben_board_io.test.js`
-- `e2e/support/helpers.mjs`
-- `e2e/support/journal-integrity.mjs`
-- `e2e/support/performance-fixture.mjs`
-- `e2e/support/start-server-safety.test.mjs`
-- `e2e/support/start-server.mjs`
-- `e2e/tests/01-protokolle-alle-stellen.spec.mjs`
-- `e2e/tests/03c-testlauf-auswertung.spec.mjs`
-- `e2e/tests/07-protokoll-integritaet.spec.mjs`
-- `e2e/tests/08-realistic-load.spec.mjs`
-- `e2e/tests/09-journal-downloads.spec.mjs`
-- `e2e/tests/10-journal-integrity.spec.mjs`
-- `e2e/tools/build-testlauf-fixture.mjs`
-- `script/backup.sh`
-- `server/auditLog.mjs`
-- `server/chatbot_worker.js`
-- `server/ffRunner.js`
-- `server/index.mjs`
-- `server/printRoutes.js`
-- `server/routes/admin_filtering.js`
-- `server/routes/aufgabenFilesRoutes.js`
-- `server/routes/aufgabenRoutes.js`
-- `server/routes/contacts.js`
-- `server/routes/incidentUploadsRoutes.js`
-- `server/routes/protocol.js`
-- `server/routes/protocolMarkDone.mjs`
-- `server/server.js`
-- `server/services/backupService.js`
-- `server/services/lagekarteStart.js`
-- `server/services/mailboxService.js`
-- `server/services/weather/weatherIncidents.js`
-- `server/services/weather/weatherService.js`
-- `server/test/atomicFile.test.mjs`
-- `server/test/backupService.test.mjs`
-- `server/test/boardRead.test.mjs`
-- `server/test/boardTransaction.test.mjs`
-- `server/test/consolidatedRemaining.test.mjs`
-- `server/test/einsatztagebuch.test.mjs`
-- `server/test/etbAutomation.test.mjs`
-- `server/test/filesService.test.mjs`
-- `server/test/initialSetupArchive.test.mjs`
-- `server/test/journalCoverage.test.mjs`
-- `server/test/journalDownloads.test.mjs`
-- `server/test/journalIntegrity.test.mjs`
-- `server/test/lagekarte/markerHover.test.mjs`
-- `server/test/lagekarteStart.test.mjs`
-- `server/test/mailboxService.test.mjs`
-- `server/test/protocolCsvRewrite.test.mjs`
-- `server/test/protocolNr.test.mjs`
-- `server/test/stabStartTransition.test.mjs`
-- `server/test/taskBoardFormat.test.mjs`
-- `server/test/versionedJson.test.mjs`
-- `server/test/weather_incidents.test.mjs`
-- `server/utils/atomicFile.mjs`
-- `server/utils/boardTransaction.mjs`
-- `server/utils/einsatztagebuch.mjs`
-- `server/utils/etbAutomation.mjs`
-- `server/utils/generateFeldkirchenSvg.mjs`
-- `server/utils/geschaeftsbuch.mjs`
-- `server/utils/initialsetup.mjs`
-- `server/utils/journalDownloads.mjs`
-- `server/utils/linePrinter.mjs`
-- `server/utils/protocolCsv.mjs`
-- `server/utils/scenarioLifecycle.mjs`
-- `server/utils/stabStatus.mjs`
-- `server/utils/tasksService.mjs`
-- `server/utils/wmsBoardFeatures.mjs`
-- `server/wms-board-lite.mjs`
-- `server/wms-board.mjs`
+Für Windows-Entwicklung: explizite EINFO_DB_* Umgebungswerte mit denselben
+festen DB-Namen/Markern; der Einstieg setzt zuvor provisionierte
+PostgreSQL-/PostGIS-Ziele voraus. Keine Klartextdaten in versionierten
+Dateien. Windows-spezifischer Vollstart wurde nicht als erfolgreich
+abgenommen.
 
-### Weitere Dateizugriffskandidaten (Prüfung ihrer Quellen/Ziele ausständig)
+## 3. Backup- und Restore-Strategie
 
-- `chatbot/prepare_addresses_for_rag.js`
-- `chatbot/server/audit_trail.js`
-- `chatbot/server/config.js`
-- `chatbot/server/disaster_context.js`
-- `chatbot/server/einfo_io.js`
-- `chatbot/server/experimental_szenariopack/api/sim_loop_szenariopack.js`
-- `chatbot/server/experimental_szenariopack/config/config_loader.js`
-- `chatbot/server/experimental_szenariopack/engine/loader.js`
-- `chatbot/server/filtering_engine.js`
-- `chatbot/server/geo/postgis_geo.js`
-- `chatbot/server/index.js`
-- `chatbot/server/llm_feedback.js`
-- `chatbot/server/logger.js`
-- `chatbot/server/memory_manager.js`
-- `chatbot/server/pegel/pegel_context.js`
-- `chatbot/server/prompts.js`
-- `chatbot/server/rag/geo_scope.js`
-- `chatbot/server/rag/geo_search.js`
-- `chatbot/server/rag/index_builder.js`
-- `chatbot/server/rag/rag_vector.js`
-- `chatbot/server/roles_sync.js`
-- `chatbot/server/sim_loop.js`
-- `chatbot/server/simulation_helpers.js`
-- `chatbot/server/situation_analyzer.js`
-- `chatbot/server/suggestion_filter.js`
-- `chatbot/server/template_manager.js`
-- `chatbot/server/test_integration.js`
-- `chatbot/server/test_jsonl_ingest.js`
-- `chatbot/server/weather/weather_context.js`
-- `chatbot/server/web/web_config.js`
-- `chatbot/server/web/web_knowledge.js`
-- `server/User_store.mjs`
-- `server/assetProxy.mjs`
-- `server/audioFileService.js`
-- `server/auditLog.mjs`
-- `server/chatbotRunner.js`
-- `server/chatbot_worker.js`
-- `server/db/migrations.mjs`
-- `server/fetch-ca.mjs`
-- `server/index.mjs`
-- `server/printRoutes.js`
-- `server/routes/adminPostgis.js`
-- `server/routes/admin_filtering.js`
-- `server/routes/aufgabenRoutes.js`
-- `server/routes/incidentUploadsRoutes.js`
-- `server/routes/mailboxRoutes.js`
-- `server/routes/protocol.js`
-- `server/routes/protocolMarkDone.mjs`
-- `server/routes/textInputRoutes.js`
-- `server/routes/thesaurus.js`
-- `server/routes/ui_theme.js`
-- `server/routes/userAdminMaintenanceRoutes.js`
-- `server/routes/userRoles.js`
-- `server/scripts/checkRestoreOperator.mjs`
-- `server/scripts/test_weather_incident_triggers_svg.js`
-- `server/server.js`
-- `server/services/assetProxyConfigStore.js`
-- `server/services/backupService.js`
-- `server/services/filesService.js`
-- `server/services/lagekarteStart.js`
-- `server/services/mailConfigStore.js`
-- `server/services/mailboxService.js`
-- `server/services/manualDatabaseBackup.js`
-- `server/services/pegel/pegelConfig.js`
-- `server/services/pegel/pegelService.js`
-- `server/services/postgisConfigStore.js`
-- `server/services/postgisLogger.js`
-- `server/services/postgresRestoreJournal.js`
-- `server/services/postgresRestoreSwap.js`
-- `server/services/weather/weatherConfig.js`
-- `server/services/weather/weatherIncidents.js`
-- `server/services/weather/weatherService.js`
-- `server/tileProxy.mjs`
-- `server/utils/apiSchedule.mjs`
-- `server/utils/atomicFile.mjs`
-- `server/utils/aufgabenLog.mjs`
-- `server/utils/boardRead.mjs`
-- `server/utils/boardTransaction.mjs`
-- `server/utils/einsatztagebuch.mjs`
-- `server/utils/etbAutomation.mjs`
-- `server/utils/fileMutex.mjs`
-- `server/utils/generateFeldkirchenSvg.mjs`
-- `server/utils/geschaeftsbuch.mjs`
-- `server/utils/initialsetup.mjs`
-- `server/utils/journalDownloads.mjs`
-- `server/utils/linePrinter.mjs`
-- `server/utils/mailEvaluator.mjs`
-- `server/utils/mailLogger.mjs`
-- `server/utils/mailSchedule.mjs`
-- `server/utils/printCopiesConfig.mjs`
-- `server/utils/protocolCsv.mjs`
-- `server/utils/stabStartTransition.mjs`
-- `server/utils/stabStatus.mjs`
-- `server/utils/taskBoardFile.mjs`
-- `server/utils/tasksService.mjs`
-- `server/utils/technicalLogger.mjs`
-- `server/utils/versionedJson.mjs`
-- `server/utils/weatherWarning.mjs`
-- `server/utils/wmsBoardFeatures.mjs`
-- `server/utils/wmsLogger.mjs`
-- `server/whisperService.js`
-- `server/wms-board-lite.mjs`
+| Bestand | Planbar intern/extern | Manuell | Typ |
+|---|---|---|---|
+| Core | ja, getrennt | ja | vollständige Custom-DB-Dumps, ohne Dateisnapshot |
+| Config | ja, getrennt | ja | vollständige Custom-DB-Dumps |
+| Dateien | ja, getrennt | ja | verifizierte Dateiarchive, kein DB-Gesamtstand |
+| System ohne Geo | terminierbar; verschoben bis passendes manuelles Paket existiert | ja | Core + Config + Dateien + verschlüsselter Bootstrap |
+| Geo | nein | ja | vollständiger Geo-Dump |
+| bestätigte Web-Orte | nein | ja | partieller Dump einer Tabelle, kein voller Restore |
+| Full inkl. Geo | nein | ja | alle drei DBs + Dateien + verschlüsselter Bootstrap |
+
+Alle schwereren Sicherungs-/Transferaufgaben laufen in eigenen niedrig
+priorisierten Prozessen, mit separatem Backup-Konto, Custom-Dump,
+Lock-Wartezeit (1 s), Zeit-/Größenlimit, persistentem Staging, Reserve,
+Prüfsumme und veröffentlichtem Manifest erst nach vollständigem Erfolg.
+Lokale Backups müssen auf einem zugriffsgeschützten, vorzugsweise
+verschlüsselten persistenten Datenträger liegen; keine RAM-Dateisysteme.
+Die Backups sind keine Cluster-/Rollenbackups. Logische DB-Identität und
+Ziel-ACLs werden separat geprüft.
+
+Zeitpläne in `conf/database-backup-schedule.json`, Datei-Plan separat
+in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
+Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
+Externe Fälligkeit nutzt passende verifizierte lokale Stände oder erzeugt
+einen eigenen Stand. Datei-Zwischenarchive haben eine separate lokale Aufbewahrung;
+für manuell ausgelöste externe Übertragungen gilt keine automatische Rotation.
+Kein Automatismus für Geo, Web-Orte oder Full-Paket.
+Fehlgeschlagene Laufstände sind nicht erfolgreich. Manuelle Bestände
+werden von der automatischen DB-Rotation nicht gelöscht.
+
+Extern: nur SSH/SFTP mit vorher unabhängig geprüftem Host-Key in
+`conf/backup_known_hosts`, festem GPG-Empfänger `EINFO_BACKUP_GPG_RECIPIENT`,
+privatem Schlüsselpfad, begrenzter Transferrate. Verschlüsselte Artefakte
+und Manifest werden auf dem Ziel gehasht, erst dann publiziert. Private
+GPG-Entschlüsselungsschlüssel gehören auf ein separates Recovery-System,
+nicht in die Anwendung. Sicherungs-/Datenzeitpunkt und Transferzeit
+unterscheiden. Root-Dateisicherung `script/backup.sh` nur manuell
+außerhalb aktiver Stabszeit im ausdrücklich bestätigten Wartungsfenster,
+ohne einen Dienst selbst anzuhalten.
+
+### Vorrang der Stabsarbeit
+
+Bis ein nonblocking zusammengehöriger Snapshot und Zielhardware-
+Lastnachweis verfügbar sind, werden **alle** Sicherungen und schweren
+Transfers bei aktivem, unbekanntem oder im Start befindlichem Stab
+verschoben. Keine Backup-Wartung, kein operativer Schreiblock, kein
+Anhalten fachlicher Worker. Laufende Worker überwachen den Status und
+brechen bei Übergang ab. Administrative Queue getrennt von operativen
+Operationen. Bei CPU-, RAM-, I/O- oder beobachteter HTTP/Event-Loop-
+Lastspitze sowie knappem Speicher verschiebt sich Backup; operationaler
+Request wird nie gedrosselt. Grenzwerte sind über EINFO_BACKUP_* anpassbar.
+Eine absolute Null-Latenzgarantie wird ausdrücklich nicht behauptet.
+Für konsistente AP4-DB-/Payload-Pakete sind unveränderliche Datei-
+Versionen/Backuppins erforderlich; bis dahin unabhängige Stände oder
+bestätigte Wartung außerhalb des Einsatzes.
+
+### Manuelle Pakete
+
+Vor einem zusammengehörigen Wartungspaket muss die Anwendung
+nach ausdrücklicher Wartungsbestätigung bei eindeutig inaktivem Stab
+alle eigenen Mutatoren drainen und externe DB-Verbindungen dürfen nicht
+vorhanden sein. Unabhängige Dumps ohne solche Koordination gelten nicht
+als zeitgleicher Gesamtstand. Paketmanifest enthält Zeitfenster und
+ausdrücklich keinen DB-übergreifenden ACID-Snapshot.
+Für System-/Full-Pakete verschlüsseltes Bootstrap-Envelope separat
+durch root vorbereiten:
+`sudo bash script/backupBootstrap.sh <öffentlicher-GPG-Fingerprint> <Dienstgruppe>`.
+Der öffentliche Schlüssel muss in der root-GPG-Konfiguration vorhanden
+sein. Ohne Envelope ist der Systempaketstart gesperrt.
+Private Recovery-Schlüssel und erforderliche Servicekonfiguration
+getrennt dokumentieren und schützen.
+
+### Rücksicherung
+
+Nur berechtigte Administratoren, explizite Verlust- und
+Vertrauensbestätigung, feste logische Rolle und exakter DB-Name.
+Keine automatische Vor-Restore-Sicherung, kein Scheduler-Restore.
+`postgresRestoreSwap.js` nutzt eine Staging-DB aus template0,
+transaktionalen Restore, Verifikation von Marker, Tabellen und
+Berechtigungen, kontrollierten Namenswechsel, Wiederanlaufprüfung und
+Recovery-Journal. Die zwei anderen DBs werden nicht umbenannt oder
+ersetzt. Bei unklarem Commit bleibt Wartung aktiv. Fremde Sessions
+werden nicht erzwungen beendet. Config-Restore invalidiert Sessions;
+Anmeldung anschließend mit den berechtigten Daten des wiederhergestellten
+Stands. Für unklare Recovery-Zustände lokalen DB-Administrator einschalten,
+nicht blind löschen oder neu starten.
+
+Restore-Operatoren sind **vorbestehende dauerhaft autorisierte** Logins
+mit erforderlicher Eigentümer-/CREATEDB-/Extension-Berechtigung, nicht
+Runtime- oder Backup-User. Bereitstellung in root-geschützter (0600)
+ENV-Datei mit genau je Rolle
+`EINFO_DB_RESTORE_CORE_USER/PASSWORD/HOST/PORT/DATABASE` (analog CONFIG,
+GEO). Physischer Datenbankname muss zur Rolle passen, Host/Port zur
+Installation. `sudo bash script/configureRestoreOperator.sh DATEI`
+prüft Identität und bestehende Rechte und publiziert die Konfiguration;
+keine automatische Rechtevergabe. Wirkung erst nach ausdrücklich
+freigegebenem Neustart. Ohne Operator bleibt dieser Restore gesperrt.
+Das Geheimnis gehört nicht ins Repo oder Admin-UI.
+
+Die gesonderte Teilwiederherstellung bestätigter Web-Orte findet im
+root-Wartungsfenster mit angehaltenen Diensten statt:
+`sudo EINFO_MAINTENANCE_CONFIRMED=yes bash script/reimportWebPlaces.sh DUMP SHA256 DATA_DIR`.
+Nur vertrauenswürdige eigene Dumps. Privater Staging-Dump, selektierter
+Daten-TOC, isolierte Geo-Staging-DB, Prüfung bestätigter Punkte/
+Koordinaten, transaktionales INSERT ohne Überschreiben vorhandener Orte.
+Kein Austausch der Geo-Datenbank, keine Core-/Config-Veränderung.
+Der Reimport muss bei aktiver Stabsarbeit ablehnen.
+
+Geschützter Backup-/Restore-Audit in `conf/backup-audit` bleibt bei
+Datei-/Config-Restore erhalten; Ereignisse schreiben in Config
+`system_audit` mit Korrelations-ID idempotent nach. Keine Passwörter,
+Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
+
+## 4. Prüfstand
+
+- Echte PostgreSQL-/PostGIS-Provisionierung auf isolierter GitHub-Runner-
+  Maschine, kein SQLite. Beispielsweise [Installations-/Restore- und
+  Serverchecks auf fbbc224](https://github.com/IVOBLA/EINFO/actions/runs/47202193254).
+  Diese früheren Ergebnisse ersetzen nicht die Abnahme neuer Commits.
+- Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
+- 38 lokale Datei-Backup-Tests erfolgreich; ergänzende Tests für Registry,
+  Berechtigungen, Seeds, ETB-Lifecycle, Typmatrix, Jobs, Zeitpläne,
+  Lastschutz, Audit und Recovery laufen über EINFO CI.
+- Zusätzliche echte SSH-/GPG- und Web-Orte-Reimport-Tests im CI.
+- Rollenlastprofile Normal (150 Ausgangsmeldungen, 10 Clients, 5 Minuten)
+  und Großeinsatz (500 Meldungen, 20 Clients, 10 Minuten), je ohne fällige
+  Sicherung, intern fällig, extern fällig und beide fällig. Lastprofil
+  bleibt identisch; gegenwärtig erwartete kontrollierte Verschiebung
+  während aktiver Stabsarbeit. P50/P95/P99 pro Operation/Rolle, Fehler,
+  Integrität und Hostdaten als CI-Artefakte. Keine Zielhardware-
+  Freigabe aus diesen Runner-Ergebnissen ableiten.
+- Reale vollständige Importdaten, Zielhardware-Baseline, wiederholte
+  Zielhardwaremessungen sowie finaler Codex-Review sind noch nicht
+  nachgewiesen. **Keinen Merge oder Produktionsstart daraus ableiten.**
+
+AP 4–7 werden anschließend als getrennte, kohärente Änderungsstände
+durchgeführt; keinen operativen Dateipfad vor vollständiger
+Fachmodul-Umstellung entfernen.
