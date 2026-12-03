@@ -259,9 +259,9 @@ useEffect(() => () => {
                  {card.cardKind === "area" ? "Bereich" : card.isArea ? "Abschnitt" : "Einsatz"}: {displayHumanId}
               </div>
             )}
-        {card.isArea && (
+        {card.isArea && card.cardKind !== "area" && (
           <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">
-            {card.cardKind === "area" ? "Freier Bereich" : "Abschnitt"}
+            Abschnitt
           </div>
         )}
             <div className="font-semibold text-sm leading-5 truncate">{card.content}</div>
