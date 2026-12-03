@@ -32,7 +32,22 @@ jobs:
     if: needs.window.outputs.run == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
+      E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
       EINFO_AI_ENABLED: "0"
       E2E_PERF_FIXTURE: "1"
@@ -52,6 +67,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Configure installed Chrome for server PDF printing
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          test -x "$chrome"
+          echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
       - name: Realistischer Großeinsatz (separater, isolierter Testserver)
         run: npm run test:realistic --prefix e2e
       - uses: actions/upload-artifact@v4
@@ -71,7 +91,22 @@ jobs:
     if: needs.window.outputs.run == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 345
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
+      E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
       EINFO_AI_ENABLED: "0"
       E2E_PERF_FIXTURE: "1"
@@ -91,6 +126,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Configure installed Chrome for server PDF printing
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          test -x "$chrome"
+          echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
       - name: Fünf Stunden durchgehender Lastbetrieb
         run: npm run test:realistic --prefix e2e
       - uses: actions/upload-artifact@v4
