@@ -141,8 +141,29 @@ test("Undatiertes Szenario: ausschließlich explizit zugeordnete Meldungen, kein
 
 test("Ausgehende Meldung: ursprünglicher Erfasser und Empfänger bleiben getrennt",()=>{
   const record=message();
-  record.history=[{...record.history[0],after:{...record.history[0].after,anvon:"Gemeinde",uebermittlungsart:{aus:true},meta:{createdByRole:"S3"}}}];
+  record.history=[{...record.history[0],after:{...record.history[0].after,anvon:"S3",ergehtAnText:"Gemeinde",uebermittlungsart:{aus:true},meta:{createdByRole:"S3"}}}];
   const [event]=messageEvents([record],"exercise",start);
   assert.equal(event.sender,"S3 – MS");
   assert.equal(event.address,"Gemeinde");
+});
+
+test("Ausgehende ETB-Ereignisse verwenden historische interne und externe Empfänger",()=>{
+  const after={infoTyp:"Auftrag", information:"Pumpen", anvon:"S3", createdBy:"Stab",
+    uebermittlungsart:{aus:true}, ergehtAn:["S2","S2"], ergehtAnText:"FF Feldkirchen"};
+  const h=(action,offset,state,changes=[])=>({action,ts:start+offset,by:"Stab",after:state,changes});
+  const record={id:"gz-out",nr:4,businessContext:{scenarioId:"exercise"},ergehtAn:["Heute"],history:[
+    h("create",1000,after),
+    h("update",2000,{...after,ergehtAn:["S4"],ergehtAnText:"Gemeinde"},[{path:"ergehtAnText"}]),
+    h("update",3000,{...after,ergehtAn:[],ergehtAnText:""},[{path:"ergehtAn"}]),
+    h("update",4000,{...after,anvon:"FF Gnesau",uebermittlungsart:{ein:true}},[{path:"uebermittlungsart.ein"}]),
+    h("update",5000,{...after,anvon:"FF Gnesau",uebermittlungsart:{ein:true},ergehtAn:["S1"]},[{path:"ergehtAn"}])
+  ]};
+  const events=messageEvents([record],"exercise",start);
+  assert.deepEqual(events.map(e=>[e.rule,e.direction,e.address]),[
+    ["message.out","aus","S2, FF Feldkirchen"],
+    ["message.changed","aus","S4, Gemeinde"],
+    ["message.changed","ein","FF Gnesau"]
+  ]);
+  assert.equal(events[0].sender,"Stab");
+  assert.equal(events[2].sender,"FF Gnesau");
 });
