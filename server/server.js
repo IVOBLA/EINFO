@@ -5032,7 +5032,7 @@ const backupService = createBackupService({
     }
   },
 });
-app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal }));
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
 if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)

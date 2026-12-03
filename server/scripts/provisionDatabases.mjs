@@ -4,6 +4,7 @@ import pg from "pg";
 import { provisionDatabaseArchitecture } from "../db/provision.mjs";
 import { installationEnvironment, renderInstallationEnvironment } from "../db/installBootstrap.mjs";
 import { DATABASE_ROLES, databaseName, readDatabaseBootstrap, verifyDatabaseIdentity } from "../db/registry.mjs";
+import { backupDatabaseTarget } from "../db/backupTargets.mjs";
 import { chatbotDatabaseEnvironment } from "../db/workerEnvironment.mjs";
 
 async function readBootstrap(){
@@ -32,7 +33,7 @@ try {
     const runtime=readDatabaseBootstrap(env);
     const chatbot=readDatabaseBootstrap(chatbotDatabaseEnvironment(env),["geo","config"]);
     const importer={...runtime.geo,user:env.EINFO_DB_IMPORT_USER,password:env.EINFO_DB_IMPORT_PASSWORD};
-    for(const target of [...DATABASE_ROLES.map(role=>runtime[role]),chatbot.geo,chatbot.config,importer]){
+    for(const target of [...DATABASE_ROLES.map(role=>runtime[role]),chatbot.geo,chatbot.config,importer,...DATABASE_ROLES.map(role=>backupDatabaseTarget(role,"manual",env))]){
       const client=new pg.Client({host:target.host,port:target.port,database:databaseName(target.role),
         user:target.user,password:target.password,connectionTimeoutMillis:5000});
       try{await client.connect();await verifyDatabaseIdentity(client,target);}

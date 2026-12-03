@@ -46,6 +46,8 @@ jobs:
           server/test/databaseWorkerEnvironment.test.mjs
           server/test/databaseProvision.test.mjs
           server/test/databaseInstallBootstrap.test.mjs
+          server/test/databaseBackupTargets.test.mjs
+          server/test/databaseBackupJobs.test.mjs
           server/test/geoImportTarget.test.mjs
           server/test/databaseArchitectureIntegration.test.mjs
           server/test/einsatztagebuch.test.mjs
@@ -93,3 +95,6 @@ jobs:
           test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
           sudo bash script/databaseSetup.sh geo rebuild auto
           test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
+      - name: Real read-only custom dumps for all allowed targets
+        run: |
+          sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'

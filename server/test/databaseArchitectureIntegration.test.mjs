@@ -104,7 +104,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     // provision invocation. A failed/partial cluster is disposable in CI.
     if(env){
       for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
-      for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT"]){
+      for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"]){
         await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);
       }
     }

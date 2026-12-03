@@ -35,6 +35,10 @@ export default function BackupPanel({ locked = false }) {
   const [uploadFile, setUploadFile] = useState(null);
   const uploadInput = useRef(null);
   const [dbTarget, setDbTarget] = useState(null);
+  const [dbBackupTarget,setDbBackupTarget]=useState("core");
+  const [dbJobs,setDbJobs]=useState([]);
+  const refreshDbJobs=useCallback(async()=>{try{setDbJobs((await call("GET","/database/jobs")).jobs||[]);}catch{}},[]);
+  useEffect(()=>{refreshDbJobs();const timer=setInterval(refreshDbJobs,3000);return()=>clearInterval(timer);},[refreshDbJobs]);
   const [dbDump, setDbDump] = useState(null);
   const [dbTrusted, setDbTrusted] = useState(false);
   const [dbConfirm, setDbConfirm] = useState("");
@@ -103,14 +107,25 @@ export default function BackupPanel({ locked = false }) {
         )}
 
         <section className="grid gap-2 border rounded p-3">
-          <div className="font-medium">PostgreSQL – gesamte Datenbank (nur manuell)</div>
-          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Die Rücksicherung ersetzt die aktuell konfigurierte Datenbank vollständig. Es wird kein automatisches PostgreSQL-Backup erzeugt.</div>
-          <div>
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy}
-              onClick={() => { if (window.confirm("Gesamte PostgreSQL-Datenbank jetzt manuell sichern?")) window.location.assign(API + "/database/download"); }}>
-              Gesamte DB herunterladen
-            </button>
+          <div className="font-medium">PostgreSQL – getrennte Datenbank-Sicherungen</div>
+          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Solange die Belastungsprüfung nicht abgeschlossen ist, werden Sicherungen bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump.</div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <label>Datenbestand
+              <select className="border rounded ml-2 px-2 py-1" value={dbBackupTarget} onChange={e=>setDbBackupTarget(e.target.value)} disabled={disabled}>
+                <option value="core">Core – operative SQL-Daten</option>
+                <option value="config">Config – Konfiguration und Stammdaten</option>
+                <option value="geo">Geo – Geodaten und Web-Orte (vollständig)</option>
+                <option value="webplaces">Bestätigte Web-Orte (Teil-Export)</option>
+              </select>
+            </label>
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy || dbJobs.some(j=>j.status==="running")}
+              onClick={()=>void act(async()=>{const r=await call("POST","/database/jobs",{target:dbBackupTarget});await refreshDbJobs();return r;},"Sicherungsauftrag gestartet. Status wird aktualisiert.")}>Sicherung starten</button>
           </div>
+          {dbJobs.length>0 && <div className="grid gap-1">{dbJobs.slice(0,20).map(job=><div key={job.id} className="flex flex-wrap gap-2 items-center">
+            <strong>{job.target}</strong><span>{fmtDate(job.startedAt)}</span>
+            <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
+            {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a></>}
+          </div>)}</div>}
           {dbTarget?.enabled ? <>
             <div>Aktive Zieldatenbank: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden. Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
@@ -134,7 +149,7 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>Gesamte DB rücksichern</button>
-          </> : <div className="text-gray-600">Keine gültige aktive PostgreSQL-Datenbank konfiguriert.</div>}
+          </> : <div className="text-gray-600">Rücksicherung der drei Datenbanken noch nicht freigegeben.</div>}
         </section>
 
         {/* Einstellungen */}

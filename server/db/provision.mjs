@@ -4,7 +4,7 @@ import { randomUUID, randomBytes, pbkdf2Sync, createHmac, createHash } from "nod
 import { DATABASE_ROLES, databaseName, readDatabaseBootstrap, verifyDatabaseIdentity } from "./registry.mjs";
 import { applyDatabaseMigrations } from "./schema.mjs";
 import { migrationsForRole } from "./migrations.mjs";
-import { grantRuntimePrivileges } from "./permissions.mjs";
+import { grantRuntimePrivileges, grantBackupPrivileges } from "./permissions.mjs";
 
 const accounts = Object.freeze([
   { role: "core", name: "einfo_core_runtime", prefix: "CORE" },
@@ -13,6 +13,7 @@ const accounts = Object.freeze([
   { role: "geo", name: "einfo_geo_chatbot", prefix: "CHATBOT_GEO", chatbot: true },
   { role: "config", name: "einfo_config_chatbot", prefix: "CHATBOT_CONFIG", chatbot: true },
   { role: "geo", name: "einfo_geo_importer", prefix: "IMPORT", importer: true },
+  ...DATABASE_ROLES.map(role=>({role,name:`einfo_${role}_backup`,prefix:`BACKUP_${role.toUpperCase()}`,backup:true})),
 ]);
 const id = value => {
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(value)) throw new Error("Ungültige Installationskennung");
@@ -55,7 +56,7 @@ function scramVerifier(password) {
 
 async function grantImporter(client, account) {
   const importer = id(account.name);
-  const readers = accounts.filter(a=>a.role==="geo" && !a.importer).map(a=>id(a.name)).join(", ");
+  const readers = accounts.filter(a=>a.role==="geo" && !a.importer && !a.backup).map(a=>id(a.name)).join(", ");
   await client.query(`GRANT CONNECT ON DATABASE einfo_geo TO ${importer};
     GRANT USAGE ON SCHEMA einfo_meta TO ${importer};
     GRANT SELECT ON TABLE einfo_meta.database_identity TO ${importer};
@@ -63,7 +64,11 @@ async function grantImporter(client, account) {
     GRANT SELECT ON public.spatial_ref_sys TO ${importer};
     GRANT USAGE ON SCHEMA public, einfo TO ${readers};
     ALTER DEFAULT PRIVILEGES FOR ROLE ${importer} IN SCHEMA public, einfo
-      GRANT SELECT ON TABLES TO ${readers}`);
+      GRANT SELECT ON TABLES TO ${readers};
+    ALTER DEFAULT PRIVILEGES FOR ROLE ${importer} IN SCHEMA public, einfo
+      GRANT SELECT ON TABLES TO einfo_geo_backup;
+    ALTER DEFAULT PRIVILEGES FOR ROLE ${importer} IN SCHEMA public, einfo
+      GRANT SELECT ON SEQUENCES TO einfo_geo_backup`);
 }
 
 /** admin: dedicated installer connection to maintenance DB
@@ -111,9 +116,10 @@ export async function provisionDatabaseArchitecture({admin, connectOwner, suppli
         await applyDatabaseMigrations(owner,{role,installationId:env.EINFO_DB_INSTALLATION_ID,migrations:migrationsForRole(role)});
         await owner.query("BEGIN");
         try {
-          for (const account of accounts.filter(a=>a.role===role && !a.importer)) {
+          for (const account of accounts.filter(a=>a.role===role && !a.importer && !a.backup)) {
             await grantRuntimePrivileges(owner,{role,user:account.name,chatbot:!!account.chatbot});
           }
+          await grantBackupPrivileges(owner,{role,user:accounts.find(a=>a.role===role&&a.backup).name});
           if(role==="geo") await grantImporter(owner,accounts.find(a=>a.importer));
           await owner.query("COMMIT");
         } catch(error) {

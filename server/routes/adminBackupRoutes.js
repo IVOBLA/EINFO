@@ -3,9 +3,9 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
-import { createDatabaseDump, databaseRestoreTarget, restoreDatabaseUpload } from "../services/manualDatabaseBackup.js";
+import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
-export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal }) {
+export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir }) {
   const router = express.Router();
   router.use(User_requireAdmin);
 
@@ -14,36 +14,36 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     res.status(status).json({ ok: false, error: e?.message || "Fehler" });
   };
 
-  // Absichtlich keine Scheduler-/SFTP-Verknüpfung: nur manuelle Admin-Aktion.
-  router.get("/database/download", async (_req, res) => {
-    let dump, release;
-    technicalLog("backup","start",{phase:"database-download"});
-    try {
-      release = service.reserveDatabaseOperation();
-      dump = await createDatabaseDump();
-      res.set("Cache-Control", "no-store");
-      res.download(dump.file, dump.name, (err) => {
-        technicalLog("backup",err?"failed":"completed",{phase:"database-download",...technicalErrorFields(err)});
-        void dump.cleanup().catch(()=>{}).finally(release);
-        if (err && !res.headersSent && !res.destroyed) fail(res, err);
-      });
-    } catch (e) { technicalLog("backup","failed",{phase:"database-download",...technicalErrorFields(e)}); try { if (dump) await dump.cleanup(); } finally { release?.(); } if (!res.destroyed) res.status(e.status || 500).json({ok:false,error:"Datenbank-Download fehlgeschlagen; Verbindung, Rechte und Werkzeuge prüfen."}); }
+  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,reserve:()=>service.reserveDatabaseOperation()}) : null;
+  router.get("/database/jobs", async (_req,res)=>{
+    try { res.json({ok:true,jobs:databaseJobs?await databaseJobs.list():[]}); } catch(e){fail(res,e);}
   });
-
-  router.get("/database/restore-target", async (_req,res) => {
-    try { res.json({...await databaseRestoreTarget(), maintenance:!!databaseQuiesce?.active}); } catch(e) { fail(res,e); }
+  router.post("/database/jobs", async (req,res)=>{
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      // The HTTP API can only request a manual job. Scheduler policy lives in the service.
+      if(req.body?.kind!==undefined&&req.body.kind!=="manual")throw Object.assign(new Error("Unzulässige Ausführungsart"),{status:400});
+      const job=await databaseJobs.start(req.body?.target,"manual");
+      technicalLog("backup","start",{phase:"database-job",target:job.target});
+      res.status(202).json({ok:true,job});
+    }catch(e){fail(res,e);}
   });
-  router.post("/database/restore", async (req,res) => {
+  router.get("/database/jobs/:id/download", async (req,res)=>{
     let release;
-    try {
-      if (req.query.confirm !== "true" || req.query.trusted !== "true" || typeof req.query.target !== "string") return res.status(400).json({ok:false,error:"Bestätigung fehlt"});
-      if (!req.is("application/octet-stream")) return res.status(415).json({ok:false,error:"Binärer PostgreSQL-Dump erforderlich"});
-      const length = req.get("content-length");
-      release = service.reserveDatabaseOperation();
-      res.json(await restoreDatabaseUpload(req,{target:req.query.target,trusted:true, contentLength:length==null?null:Number(length),quiesce:databaseQuiesce,journal:databaseJournal}));
-    } catch(e) { if(e.maintenanceRequired) release = null; if(!res.destroyed) fail(res,e); }
-    finally { release?.(); }
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      release=service.reserveDatabaseOperation();
+      const dump=await databaseJobs.openDownload(req.params.id);
+      res.set("Cache-Control","no-store");
+      res.set("X-EINFO-Backup-SHA256",dump.manifest.sha256);
+      res.download(dump.file,dump.name,err=>{release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
+    }catch(e){release?.();if(!res.destroyed)fail(res,e);}
   });
+  // Fail closed until AP3's role-specific restore and staging validation are connected.
+  // The old one-database configuration is never used by the new routes.
+  router.get("/database/restore-target", (_req,res)=>res.json({enabled:false,target:null,maintenance:!!databaseQuiesce?.active}));
+  router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
+  router.post("/database/restore",(_req,res)=>res.status(503).json({ok:false,error:"Drei-Datenbank-Rücksicherung noch nicht freigegeben."}));
 
   router.get("/", async (_req, res) => {
     try { res.json({ ok: true, ...(await service.getState()) }); } catch (e) { fail(res, e); }

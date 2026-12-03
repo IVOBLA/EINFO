@@ -2,7 +2,7 @@
 // Geo importer credentials in the systemd environment of the application.
 import { validateProvisionedBootstrap } from "./provision.mjs";
 const base=["INSTALLATION_ID","HOST","PORT","SSL_MODE"];
-const runtime=["CORE","CONFIG","GEO","CHATBOT_CONFIG","CHATBOT_GEO"];
+const runtime=["CORE","CONFIG","GEO","CHATBOT_CONFIG","CHATBOT_GEO","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"];
 export function installationEnvironment(env, kind) {
   validateProvisionedBootstrap(env);
   if (env.EINFO_DB_HOST!=="127.0.0.1" || env.EINFO_DB_PORT!=="5432" || env.EINFO_DB_SSL_MODE!=="disabled")

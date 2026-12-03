@@ -6,7 +6,7 @@ const bootstrap={
   EINFO_DB_HOST:"127.0.0.1",EINFO_DB_PORT:"5432",EINFO_DB_SSL_MODE:"disabled",
 };
 const users={CORE:"einfo_core_runtime",CONFIG:"einfo_config_runtime",GEO:"einfo_geo_runtime",
-  CHATBOT_CONFIG:"einfo_config_chatbot",CHATBOT_GEO:"einfo_geo_chatbot",IMPORT:"einfo_geo_importer"};
+  CHATBOT_CONFIG:"einfo_config_chatbot",CHATBOT_GEO:"einfo_geo_chatbot",IMPORT:"einfo_geo_importer",BACKUP_CORE:"einfo_core_backup",BACKUP_CONFIG:"einfo_config_backup",BACKUP_GEO:"einfo_geo_backup"};
 for(const [i,[role,user]] of Object.entries(Object.entries(users))){
   bootstrap[`EINFO_DB_${role}_USER`]=user;
   bootstrap[`EINFO_DB_${role}_PASSWORD`]=String(i).repeat(64);
@@ -14,7 +14,7 @@ for(const [i,[role,user]] of Object.entries(Object.entries(users))){
 test("root-protected bootstrap projection is limited to its exact consumer",()=>{
   const runtime=installationEnvironment({...bootstrap,EINFO_DB_RESTORE_PASSWORD:"other",OTHER:"other"},"runtime");
   const importer=installationEnvironment(bootstrap,"import");
-  assert.equal(Object.keys(runtime).length,14);
+  assert.equal(Object.keys(runtime).length,20);
   assert.equal(Object.keys(importer).length,6);
   assert.equal(runtime.EINFO_DB_IMPORT_PASSWORD,undefined);
   assert.equal(runtime.EINFO_DB_RESTORE_PASSWORD,undefined);
