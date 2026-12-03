@@ -204,8 +204,8 @@ Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
   Maschine, kein SQLite. Beispielsweise [Installations-/Restore- und
   Serverchecks auf fbbc224](https://github.com/IVOBLA/EINFO/actions/runs/47202193254).
   Diese früheren Ergebnisse ersetzen nicht die Abnahme neuer Commits.
-- Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
-- 38 lokale Datei-Backup-Tests erfolgreich; ergänzende Tests für Registry,
+- Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Auch [deb421a](https://github.com/IVOBLA/EINFO/actions/runs/47205757890) scheitert in allen CI-Jobs ohne ausgeführte Schritte. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
+- 44 lokale Tests (Dateisicherung, Lastgrenzen, Audit, Job- und Zeitplansteuerung) erfolgreich; ergänzende Tests für Registry,
   Berechtigungen, Seeds, ETB-Lifecycle, Typmatrix, Jobs, Zeitpläne,
   Lastschutz, Audit und Recovery laufen über EINFO CI.
 - Zusätzliche echte SSH-/GPG- und Web-Orte-Reimport-Tests im CI.

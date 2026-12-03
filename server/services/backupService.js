@@ -716,13 +716,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         try { ({ totalBytes: archiveBytes } = await assertSafeArchive(archive)); }
         catch (e) { if (uploaded) throw uploadError(`Ungültige Backup-Datei: ${e.message}`); throw e; }
         // Schreibende Anfragen anhalten (503 "Rücksicherung läuft"), laufende kurz abwarten – damit weder die
-        // Sicherheitssicherung noch das Zurückspielen mit parallelen Speichervorgängen kollidiert.
+        // das Zurückspielen nicht mit parallelen Speichervorgängen kollidiert.
         await requireIdle(DATA);
         if (quiesce) { await quiesce.enter(); quiesced = true; }
         await requireIdle(DATA);
         // No automatic pre-restore backup. The rollback working copies below
         // are private transactional implementation details, not a backup.
-        // Gleichzeitig vorhanden: Sicherheitssicherung (schon geschrieben), entpackte Kopie (1x) und
+        // Gleichzeitig vorhanden: entpackte Kopie (1x) und
         // bereitgestellte .restore-tmp-Dateien (1x) -> vor dem Entpacken prüfen
         await checkDiskSpace(archiveBytes * 2 + 20e6);
         // 2) entpacken + prüfen (noch ohne Betriebsdaten anzufassen)
