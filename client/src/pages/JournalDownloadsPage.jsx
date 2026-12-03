@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import EinsatztagebuchPanel from "./EinsatztagebuchPanel.jsx";
 
+function periodLabel(period) {
+  if (!period || period.status === "unavailable") return "Zeitraum nicht verfügbar";
+  if (period.status === "empty") return "Noch keine Einträge";
+  if (period.status === "unknown") return "Zeitraum unbekannt";
+  const range = period.from === period.to ? period.from : period.from + " – " + period.to;
+  return "Zeitraum: " + range + (period.status === "partial" ? " (nicht alle Einträge datiert)" : "");
+}
+
 export default function JournalDownloadsPage() {
   const [journals, setJournals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -8,8 +16,8 @@ export default function JournalDownloadsPage() {
   const [denied, setDenied] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [etbOpen, setEtbOpen] = useState(false);
-  const refresh = useCallback(async signal => {
-    setLoading(true);
+  const refresh = useCallback(async (signal, silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     setDenied(false);
     try {
@@ -21,7 +29,7 @@ export default function JournalDownloadsPage() {
       setJournals(data.journals.filter(j => j.id !== "kontakte" && j.id !== "einsatzimport" && !/^Aufg_log_/.test(j.filename)));
     } catch (e) {
       if (e.name !== "AbortError") { setJournals([]); setError(e.message); }
-    } finally { if (!signal?.aborted) setLoading(false); }
+    } finally { if (!signal?.aborted && !silent) setLoading(false); }
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -59,14 +67,14 @@ export default function JournalDownloadsPage() {
       {error && <p role="alert" className="text-red-700 mb-3">{error}</p>}
       {!loading && !denied && <div className="grid gap-3">
         {journals.map(j => <article key={j.id} className="bg-white border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p></div>
+          <div><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p><p className="text-xs text-gray-700" data-testid={"journal-period-"+j.id}>{periodLabel(j.period)}</p></div>
           {j.id === "etb" && <button type="button" className="border rounded px-4 py-2" onClick={()=>setEtbOpen(v=>!v)}>{etbOpen?"ETB schließen":"ETB öffnen"}</button>}
           <button type="button" disabled={!j.available || !!downloading} onClick={() => download(j)}
             className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-40"
             aria-label={j.title + " herunterladen"}>{downloading === j.id ? "Download …" : "CSV herunterladen"}</button>
           <button type="button" disabled={!j.available || !!downloading} onClick={()=>download(j,"xlsx")} className="rounded bg-green-700 text-white px-4 py-2 disabled:opacity-40" aria-label={j.title+" als Excel-Datei herunterladen"} title="Excel-Datei herunterladen und anschließend in Excel öffnen">Excel (.xlsx)</button>
         </article>)}
-        {etbOpen && <EinsatztagebuchPanel />}
+        {etbOpen && <EinsatztagebuchPanel onSaved={()=>refresh(undefined,true)} />}
       </div>}
     </main>
   );

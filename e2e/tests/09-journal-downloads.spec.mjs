@@ -49,6 +49,11 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(ms.page.getByRole("heading", { name: "Geschäftsbuch – Übersicht" })).toBeVisible();
     await expect(ms.page.getByRole("heading", { name: "Lagejournal" })).toBeVisible();
     await expect(ms.page.getByRole("heading", { name: "Einsatztagebuch (ETB)" })).toBeVisible();
+    for (const id of ["etb","geschaeftsbuch","meldungsverlauf","lage"]) {
+      await expect(ms.page.getByTestId("journal-period-"+id)).toBeVisible();
+    }
+    await expect(ms.page.getByTestId("journal-period-geschaeftsbuch")).toContainText(/Zeitraum: \d{2}\.\d{2}\.\d{4}/);
+    await expect(ms.page.getByTestId("journal-period-meldungsverlauf")).toContainText(/Zeitraum: \d{2}\.\d{2}\.\d{4}/);
     const [excel] = await Promise.all([
       ms.page.waitForEvent("download"),
       ms.page.getByRole("button", { name: "Geschäftsbuch – Übersicht als Excel-Datei herunterladen" }).click(),

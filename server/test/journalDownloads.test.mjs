@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext } from "../utils/geschaeftsbuch.mjs";
 import { parseCsvRecords, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
-import { mayDownloadJournals, hasJournalPermission, listJournals, downloadJournal } from "../utils/journalDownloads.mjs";
+import { mayDownloadJournals, hasJournalPermission, listJournals, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
 const first = {
   nr: 1, id: "uuid-1", datum: "2026-12-03", zeit: "10:15", createdBy: "Meldestelle",
@@ -107,4 +107,32 @@ test("Upgrade von protocol.csv: jede bisherige Zeile bleibt erhalten; neue Ände
     assert.deepEqual(after.slice(0,2), before);
     assert.deepEqual(after.slice(2).map(r => [r[1], r[2], ...r.slice(-2)]), [["create", "1", "Alt", ""], ["update", "1", "Neu", "S3"]]);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("ETB und Geschäftsbuch: unabhängige Daten, Spalten, Nummern, Zeiträume und kein Fallback", async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-separate-"));
+  const read=fn=>fn(), original={...first, nr:42, betreff:"Nur Geschäftsbuch"};
+  let entries=[];
+  const etb={list:async()=>({entries})};
+  try {
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([original]));
+    await fs.writeFile(path.join(dir,"protocol.csv"),"ZEITPUNKT;AKTION\r\n03.12.2026, 08:00:00;create\r\n03.12.2026, 11:23:45;update\r\n");
+    const gz=await downloadJournal(dir,"geschaeftsbuch",read,etb);
+    const empty=await downloadJournal(dir,"etb",read,etb);
+    assert.equal(empty.filename,"Einsatztagebuch.csv");
+    assert.deepEqual(parseCsvRecords(empty.body.toString()),[["LFD. NR.","DATUM","UHRZEIT","EIN","AUS","ABSENDER / EMPFÄNGER DER INFORMATION","INFORMATION","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"]]);
+    entries=[{nr:1,registered_at:"2026-12-03T10:00:00Z",direction:"intern",information:"Nur ETB: Entscheidung",notes:"Grund",gz:42,stab:"Stab",event:"Hochwasser"}];
+    const filled=await downloadJournal(dir,"etb",read,etb);
+    assert.deepEqual(parseCsvRecords(filled.body.toString())[1],["1","03.12.2026","11:00:00","","","","Nur ETB: Entscheidung","siehe Ablage GZ 42; Grund","Stab","Hochwasser"]);
+    assert.ok(!filled.body.toString().includes("Nur Geschäftsbuch"));
+    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
+    assert.ok(!gz.body.toString().includes("Nur ETB"));
+    const periods=Object.fromEntries((await listJournalsWithPeriod(dir,read,etb)).map(j=>[j.id,j.period]));
+    assert.deepEqual(periods.etb,{status:"complete",from:"03.12.2026 11:00:00",to:"03.12.2026 11:00:00",entryCount:1});
+    assert.deepEqual(periods.geschaeftsbuch,{status:"complete",from:"01.01.1970 01:00:01",to:"01.01.1970 01:00:01",entryCount:1});
+    assert.deepEqual(periods.meldungsverlauf,{status:"complete",from:"03.12.2026 08:00:00",to:"03.12.2026 11:23:45",entryCount:2});
+    await assert.rejects(downloadJournal(dir,"etb",read,{list:async()=>({entries:[original]})}),/Ungültige Einsatztagebuch/);
+    await assert.rejects(downloadJournal(dir,"etb",read,{list:async()=>{throw new Error("DB unavailable")}}),/DB unavailable/);
+    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
 });
