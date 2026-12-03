@@ -19,7 +19,7 @@ GIT_REPO_URL="${GIT_REPO_URL:-}"
 SERVICE_NAME="${SERVICE_NAME:-kanban-server}"
 CHATBOT_SERVICE_NAME="${CHATBOT_SERVICE_NAME:-chatbot}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
-PORT="${PORT:-4000}"
+PORT="${PORT:-4040}"
 SERVICE_USER="${SERVICE_USER:-bfkdo}"
 
 NGINX_CONF_PATH="${NGINX_CONF_PATH:-}"
@@ -445,7 +445,7 @@ restart_service() {
         log_info "Versuche manuellen Start..."
         cd "$PROJECT_DIR"
         export NODE_ENV=production
-        export PORT="${PORT:-4000}"
+        export PORT="${PORT:-4040}"
         nohup npm run start > /tmp/kanban.log 2>&1 &
         log_success "Server manuell gestartet (Log: /tmp/kanban.log)"
     fi
@@ -479,17 +479,23 @@ restart_chatbot() {
     fi
 }
 
+# Der gleiche Loader wie server.js berücksichtigt .env/.ENV/dot.env,
+# Anführungszeichen, Kommentare und deren tatsächliche Priorität.
+resolve_nginx_port() {
+    local port
+    port=$(cd "$PROJECT_DIR/server" && PORT="$PORT" node "$SCRIPT_DIR/resolveNginxPort.mjs") || return 1
+    [[ "$port" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "$port"
+}
+
 # Keine projektspezifische Domain oder Site-Datei voraussetzen. Nur eine
 # eindeutige Datei mit dem konfigurierten EINFO-Loopback-Upstream auswählen.
 resolve_nginx_config() {
     command -v nginx &> /dev/null || return 0
     [[ -n "$NGINX_CONF_PATH" ]] && return 0
-    local port="$PORT" env_port file resolved
+    local port file resolved
     local -a matches=()
-    if [[ -f "$PROJECT_DIR/server/.env" ]]; then
-        env_port=$(sed -nE 's/^PORT=([0-9]+)[[:space:]]*$/\1/p' "$PROJECT_DIR/server/.env" | head -1)
-        [[ -z "$env_port" ]] || port="$env_port"
-    fi
+    port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
     for file in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
         [[ -f "$file" && -r "$file" ]] || continue
         if node "$SCRIPT_DIR/nginxRestoreConfig.mjs" "$file" "$NGINX_DOMAIN" "$NGINX_DB_RESTORE_MAX_BYTES" "$port" >/dev/null 2>&1; then
@@ -524,12 +530,8 @@ ensure_nginx_db_restore_location() {
         log_error "nginx: $conf fehlt; bei abweichendem Standort NGINX_CONF_PATH setzen."
         return 1
     fi
-    local work upstream_port="$PORT"
-    if [[ -f "$PROJECT_DIR/server/.env" ]]; then
-        local env_port
-        env_port=$(sed -nE 's/^PORT=([0-9]+)[[:space:]]*$/\1/p' "$PROJECT_DIR/server/.env" | head -1)
-        [[ -z "$env_port" ]] || upstream_port="$env_port"
-    fi
+    local work upstream_port
+    upstream_port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
     if ! mkdir -p -m 700 "$DEPLOY_TMP_DIR" ||
         ! work=$(mktemp -d "$DEPLOY_TMP_DIR/nginx-db-restore.XXXXXXXX"); then
         log_warn "nginx: privater Arbeitsordner für Restore-Konfiguration nicht verfügbar."
@@ -542,8 +544,9 @@ ensure_nginx_db_restore_location() {
         return 1
     fi
     # Nur die EINFO-Restore-Statistik, keine URL, IP, Header oder Request-Daten.
-    # Das Verzeichnis ist root-owned; der App-Dienst erhält ausschließlich Leserechte.
-    if ! sudo install -d -o root -g "$SERVICE_USER" -m 0750 /var/log/einfo-nginx ||
+    # Root verwaltet Dateien; die App-Gruppe darf lesen. Andere (insbesondere
+    # nginx-Worker nach Reopen) dürfen nur traversieren, nicht listen, lesen oder schreiben.
+    if ! sudo install -d -o root -g "$SERVICE_USER" -m 0751 /var/log/einfo-nginx ||
        ! sudo touch /var/log/einfo-nginx/restore.log ||
        ! sudo chown "root:$SERVICE_USER" /var/log/einfo-nginx/restore.log ||
        ! sudo chmod 0640 /var/log/einfo-nginx/restore.log ||
@@ -591,17 +594,8 @@ setup_nginx() {
     local domain="$NGINX_DOMAIN"
     [[ -n "$conf" ]] || { log_error "nginx: NGINX_CONF_PATH oder NGINX_DOMAIN setzen."; return 1; }
 
-    # Port: Priorität: .env-Datei > deploy.conf > Standardwert
-    local upstream_port="$PORT"
-    local env_file="$PROJECT_DIR/server/.env"
-    if [[ -f "$env_file" ]]; then
-        local env_port
-        env_port=$(grep -E "^PORT=" "$env_file" 2>/dev/null | cut -d= -f2 | tr -d ' ' | head -1)
-        if [[ -n "$env_port" && "$env_port" =~ ^[0-9]+$ ]]; then
-            upstream_port="$env_port"
-            log_info "Port aus server/.env: $upstream_port"
-        fi
-    fi
+    local upstream_port
+    upstream_port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
 
     # Prüfen ob Nginx verfügbar
     if ! command -v nginx &> /dev/null; then
