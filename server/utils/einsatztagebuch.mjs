@@ -1,4 +1,4 @@
-import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents, scenarioStartTime } from "./etbAutomation.mjs";
+import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents, scenarioStartTime, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -14,6 +14,21 @@ function csvCell(value) {
   if (/^[\x00-\x20]*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) s="'"+s;
   return /[;"\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
 }
+// Preserve the recorded source for historic entries without mutating their original rows.
+export function etbSender(row) {
+  if(String(row.sender??"").trim())return String(row.sender).trim();
+  if(row.direction==="ein"&&String(row.address??"").trim())return String(row.address).trim();
+  if(row.source_mode&&row.request_payload?.rule)return etbSourceSender(row.request_payload);
+  if(row.direction==="intern"&&String(row.address??"").trim())return String(row.address).trim();
+  return etbActorLabel(row.actor_name,row.actor_roles,row.actor_id);
+}
+function withSender(row) {
+  const sender=etbSender(row);
+  return {...row,sender,address:row.direction==="intern"?sender:row.address};
+}
+export function etbActorSender(user) {
+  return etbActorLabel(user?.displayName||user?.username,[user?.role,...(Array.isArray(user?.roles)?user.roles:[])],user?.id);
+}
 export function etbCsv(rows) {
   // Fail closed if a caller supplies business-book records rather than ETB entries.
   if (!Array.isArray(rows) || rows.some((r,i)=>!Number.isSafeInteger(r?.nr)||r.nr<=0||(i>0&&r.nr<=rows[i-1].nr)||
@@ -24,7 +39,7 @@ export function etbCsv(rows) {
     const notes=[r.gz!=null?"siehe Ablage GZ "+r.gz:"",r.event_time?"Ereigniszeit: "+dateFormat.format(new Date(r.event_time))+" "+timeFormat.format(new Date(r.event_time)):"",
       r.source_mode==="auto"?"Automatischer ETB-Eintrag":r.source_mode==="proposal"?"Bestätigter ETB-Vorschlag":"",r.incident_id?"Einsatzstelle "+(r.incident_label||r.incident_id):"",r.correction_of?"Korrektur zu ETB "+r.correction_of:"",r.notes].filter(Boolean).join("; ");
     return [r.nr,dateFormat.format(time),timeFormat.format(time),r.direction==="ein"?"x":"",r.direction==="aus"?"x":"",
-      r.direction==="intern"?"":r.address,r.information,notes,r.stab,r.event];
+      r.direction==="aus"?etbSender(r)+" → "+(r.address||"Empfänger nicht erfasst"):etbSender(r),r.information,notes,r.stab,r.event];
   })].map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n";
 }
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -77,7 +92,12 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
         request_id UUID NOT NULL, request_payload JSONB NOT NULL,
         UNIQUE(scenario_id,nr), UNIQUE(scenario_id,actor_id,request_id)
       )`);
-      await db.query("ALTER TABLE public.einfo_etb ADD COLUMN IF NOT EXISTS incident_id TEXT, ADD COLUMN IF NOT EXISTS incident_label TEXT, ADD COLUMN IF NOT EXISTS lifecycle_key TEXT, ADD COLUMN IF NOT EXISTS source_key TEXT, ADD COLUMN IF NOT EXISTS source_mode TEXT");
+      await db.query("ALTER TABLE public.einfo_etb ADD COLUMN IF NOT EXISTS incident_id TEXT, ADD COLUMN IF NOT EXISTS incident_label TEXT, ADD COLUMN IF NOT EXISTS lifecycle_key TEXT, ADD COLUMN IF NOT EXISTS source_key TEXT, ADD COLUMN IF NOT EXISTS source_mode TEXT, ADD COLUMN IF NOT EXISTS sender TEXT");
+      await db.query(`DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.einfo_etb'::regclass AND conname='einfo_etb_sender_required') THEN
+          ALTER TABLE public.einfo_etb ADD CONSTRAINT einfo_etb_sender_required CHECK(sender IS NOT NULL AND btrim(sender) <> '') NOT VALID;
+        END IF;
+      END; $$`);
       await db.query("CREATE UNIQUE INDEX IF NOT EXISTS einfo_etb_lifecycle_unique ON public.einfo_etb(scenario_id,lifecycle_key) WHERE lifecycle_key IS NOT NULL");
       await db.query("CREATE UNIQUE INDEX IF NOT EXISTS einfo_etb_source_unique ON public.einfo_etb(scenario_id,source_key) WHERE source_key IS NOT NULL");
       await db.query(`CREATE TABLE IF NOT EXISTS public.einfo_etb_rules (
@@ -99,8 +119,8 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     const context=await captureBusinessContext(dataDir);
     if(!context.scenarioId)return {context,entries:[]};
     const entries=await transaction(async db=>(await db.query(
-      "SELECT id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,incident_id,incident_label,lifecycle_key,source_key,source_mode FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[context.scenarioId])).rows);
-    return {context,entries};
+      "SELECT id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,request_payload FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[context.scenarioId])).rows);
+    return {context,entries:entries.map(row=>{const {request_payload,...entry}=withSender(row);return entry;})};
   }
   async function add(body,user) {
     const input=validateEtbInput(body);
@@ -134,7 +154,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
         // jsonb field comparison is structural in SQL (not dependent on object key order).
         const same=(await db.query("SELECT jsonb_strip_nulls(request_payload)=jsonb_strip_nulls($2::jsonb) AS same FROM public.einfo_etb WHERE id=$1",[replay.id,JSON.stringify(input)])).rows[0]?.same;
         if(!same)throw fail("Vorgangs-ID bereits verwendet",409);
-        return {entry:replay,replay:true};
+        return {entry:withSender(replay),replay:true};
       }
       if(input.incidentId&&!incident)throw fail("Einsatzstelle nicht gefunden",404);
       let source=null;
@@ -149,12 +169,13 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
         if(!r.rowCount)throw fail("ETB-Eintrag für Korrektur nicht gefunden",404);
       }
       const information=input.information;
+      const sender=input.direction==="ein"?input.address:etbActorSender(user);
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
-        (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20) RETURNING *`,
-        [randomUUID(),context.scenarioId,nr,input.eventTime,input.direction,input.address,information,input.notes,input.gz,source?.id??null,input.correctionOf,
-          context.stab??"",context.einsatztitel??"",actorId,String(user.displayName||user.username||actorId),roles,input.requestId,JSON.stringify(input),incident?.id??null,incident?.label??null]);
+        (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,sender)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21) RETURNING *`,
+        [randomUUID(),context.scenarioId,nr,input.eventTime,input.direction,input.direction==="intern"?sender:input.address,information,input.notes,input.gz,source?.id??null,input.correctionOf,
+          context.stab??"",context.einsatztitel??"",actorId,String(user.displayName||user.username||actorId),roles,input.requestId,JSON.stringify(input),incident?.id??null,incident?.label??null,sender]);
       return {entry:result.rows[0],replay:false};
     }));
   }
@@ -166,12 +187,12 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     const information=kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet";
     return transaction(async db=>{
       const existing=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key=$2",[context.scenarioId,kind])).rows[0];
-      if(existing)return {entry:existing,replay:true};
+      if(existing)return {entry:withSender(existing),replay:true};
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
-        (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key)
-        VALUES($1,$2,$3,'intern','',$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12) RETURNING *`,
-        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify({kind}),kind]);
+        (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender)
+        VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13) RETURNING *`,
+        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify({kind}),kind,etbActorSender(user)]);
       return {entry:result.rows[0],replay:false};
     });
   }
@@ -196,13 +217,14 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     });
   }
   async function insertSourceEntry(db,context,event,mode,user,information,notes) {
+    const sender=etbSourceSender(event);
     const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
     const row=(await db.query(`INSERT INTO public.einfo_etb
-      (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,source_key,source_mode)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21) RETURNING *`,
-      [randomUUID(),context.scenarioId,nr,event.eventTime,event.direction,event.address,information,notes,event.gz??null,event.gzId??null,
+      (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,source_key,source_mode,sender)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22) RETURNING *`,
+      [randomUUID(),context.scenarioId,nr,event.eventTime,event.direction,event.direction==="intern"?sender:event.address,information,notes,event.gz??null,event.gzId??null,
         context.stab??"",context.einsatztitel??"",mode==="auto"?"ETB-AUTOMATION":String(user.id),mode==="auto"?"ETB-Automatik":actorName(user),
-        mode==="auto"?[]:actorRoles(user),randomUUID(),JSON.stringify(event),event.incidentId??null,event.incidentLabel??null,event.key,mode])).rows[0];
+        mode==="auto"?[]:actorRoles(user),randomUUID(),JSON.stringify(event),event.incidentId??null,event.incidentLabel??null,event.key,mode,sender])).rows[0];
     return row;
   }
   async function syncLocked() {
@@ -248,7 +270,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       const context=await captureBusinessContext(dataDir);
       if(!context.scenarioId)return {scenarioId:null,proposals:[]};
       return transaction(async db=>({scenarioId:context.scenarioId,proposals:(await db.query(
-        "SELECT source_key,payload,created_at FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND status='pending' ORDER BY payload->>'eventTime',source_key",[context.scenarioId])).rows}));
+        "SELECT source_key,payload,created_at FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND status='pending' ORDER BY payload->>'eventTime',source_key",[context.scenarioId])).rows.map(row=>({...row,payload:{...row.payload,sender:etbSourceSender(row.payload)}}))}));
     });
   }
   async function decide(body,user) {
