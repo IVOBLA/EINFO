@@ -382,6 +382,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
+      if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
@@ -397,6 +398,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
+      if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
@@ -414,6 +416,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
+      if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
@@ -432,6 +435,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
+      if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
@@ -456,6 +460,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const config = await loadConfig();
       const { tableName } = req.params;
+      if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
         return res.status(400).json({ ok: false, error: "Ungültiger Tabellenname." });
       }
