@@ -135,6 +135,16 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       "SELECT id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,request_payload,revision,revision_history FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[context.scenarioId])).rows);
     return {context,entries:entries.map(publicEntry)};
   }
+  async function withAttachmentEntry(id,scenarioId,fn) {
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!scenarioId||typeof scenarioId!=="string")throw fail("Ungültiger ETB-Anhangsbezug");
+    return withScenarioLifecycleLock(dataDir,async()=>{
+      const context=await captureBusinessContext(dataDir);
+      if(context.scenarioId!==scenarioId)throw fail("Einsatz wurde gewechselt",409);
+      const row=await transaction(async db=>(await db.query("SELECT id,scenario_id,nr FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rows[0]);
+      if(!row)throw fail("ETB-Eintrag nicht gefunden",404);
+      return fn(row);
+    });
+  }
   async function add(body,user) {
     const input=validateEtbInput(body);
     return withScenarioLifecycleLock(dataDir,()=>addLocked(input,user));
@@ -346,5 +356,5 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       });
     });
   }
-  return {list,add,edit,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
+  return {list,add,edit,withAttachmentEntry,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
 }

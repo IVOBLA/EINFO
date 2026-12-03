@@ -1919,7 +1919,7 @@ app.use((req,res,next)=>{
 });
 app.use("/api/protocol", protocolRouter);
 const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock});
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation }));
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.

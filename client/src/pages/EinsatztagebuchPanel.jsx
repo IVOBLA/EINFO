@@ -1,5 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from "react";
 import DatePicker,{registerLocale} from "react-datepicker";
+import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import deAT from "date-fns/locale/de-AT";
 import format from "date-fns/format";
 import "react-datepicker/dist/react-datepicker.css";
@@ -26,6 +27,7 @@ function RowToggle({expanded,onToggle,detailId,label,children}){
   </button>;
 }
 function Proposal({candidate,onDecision,busy,canEdit}){
+  const informationId=useId();
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
   const [expanded,setExpanded]=useState(false),detailId=useId();
@@ -55,9 +57,9 @@ function Proposal({candidate,onDecision,busy,canEdit}){
             {event.direction==="aus"&&<div>Empfänger: {event.address}</div>}
             {event.notes&&<div className="mt-1 text-slate-600 whitespace-pre-wrap">{event.notes}</div>}
           </div>
-          {canEdit?<label className={detailLabel}>Information
-            <textarea aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3}/>
-          </label>:<div className="min-w-0"><div className={detailLabel}>Information</div><div className="whitespace-pre-wrap break-words">{information}</div></div>}
+          {canEdit?<div className="min-w-0"><label htmlFor={informationId} className={detailLabel+" block h-7"}>Information</label>
+            <ThesaurusTextarea id={informationId} speech aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3}/>
+          </div>:<div className="min-w-0"><div className={detailLabel}>Information</div><div className="whitespace-pre-wrap break-words">{information}</div></div>}
           {canEdit&&<label className={detailLabel}>Ergänzung / Begründung (optional)
             <textarea aria-label="Ergänzung / Begründung" value={notes} onChange={e=>setNotes(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3} placeholder="Optionaler Grund"/>
           </label>}
@@ -87,7 +89,8 @@ function RevisionHistory({row}){
     </div>
   </details>;
 }
-function ExistingEntry({row,canEdit,busy,onEdit}){
+function ExistingEntry({row,scenarioId,canEdit,busy,onEdit,onUpload}){
+  const informationId=useId();
   const [expanded,setExpanded]=useState(false),detailId=useId(),eventTimeId=useId();
   const [draft,setDraft]=useState(null),[editError,setEditError]=useState("");
   const toggle=()=>setExpanded(value=>!value);
@@ -126,7 +129,7 @@ function ExistingEntry({row,canEdit,busy,onEdit}){
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
-            <label className={detailLabel}>Information<textarea className={fieldClass+" resize-y"} rows={3} required value={draft.information} onChange={e=>set("information",e.target.value)}/></label>
+            <div className="min-w-0"><label htmlFor={informationId} className={detailLabel+" block h-7"}>Information</label><ThesaurusTextarea id={informationId} speech className={fieldClass+" resize-y"} rows={3} required value={draft.information} onChange={e=>set("information",e.target.value)}/></div>
             <label className={detailLabel}>Anmerkungen<textarea className={fieldClass+" resize-y"} rows={3} value={draft.notes} onChange={e=>set("notes",e.target.value)}/></label>
           </div>
           <div className="flex gap-2">
@@ -147,6 +150,7 @@ function ExistingEntry({row,canEdit,busy,onEdit}){
           </div>
           {canEdit&&<button type="button" className={compactButton+" mt-2 border-blue-700 bg-white text-blue-700"} disabled={busy} onClick={beginEdit}>Bearbeiten</button>}
         </>}
+        <EntryAttachments row={row} scenarioId={scenarioId} canEdit={canEdit} busy={busy} onUpload={onUpload}/>
         <RevisionHistory row={row}/>
       </td>
     </tr>}
@@ -154,6 +158,64 @@ function ExistingEntry({row,canEdit,busy,onEdit}){
 }
 const empty=()=>({direction:"intern",address:"",information:"",notes:"",gz:"",eventTime:null,correctionOf:""});
 const requestId=()=>crypto.randomUUID?.() || "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
+
+const attachmentUrl=(entryId,scenarioId,attachmentId="")=>"/api/protokolle/etb/entries/"+encodeURIComponent(entryId)+"/attachments"+(attachmentId?"/"+encodeURIComponent(attachmentId):"")+"?scenarioId="+encodeURIComponent(scenarioId);
+async function uploadAttachments({entryId,scenarioId,files,uploadId}){
+  const form=new FormData();
+  files.forEach(file=>form.append("files",file));
+  const r=await fetch(attachmentUrl(entryId,scenarioId)+"&uploadId="+encodeURIComponent(uploadId),{method:"POST",credentials:"include",body:form});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||"Anhänge konnten nicht hochgeladen werden");
+  return j.files;
+}
+function AttachmentPicker({files,onChange,disabled=false}){
+  const inputId=useId();
+  const [error,setError]=useState("");
+  const select=e=>{
+    const selected=Array.from(e.target.files||[]),next=[...files,...selected];
+    e.target.value="";
+    if(next.length>20||next.reduce((sum,file)=>sum+file.size,0)>200*1024*1024){setError("Maximal 20 Dateien und insgesamt 200 MB pro Upload.");return;}
+    setError("");onChange(next);
+  };
+  return <div className="flex flex-wrap items-center gap-1 text-xs">
+    <label htmlFor={inputId} className={compactButton+" cursor-pointer bg-white border-slate-300 "+(disabled?"opacity-40":"")}>Anhänge auswählen</label>
+    <input id={inputId} type="file" multiple disabled={disabled} className="sr-only" onChange={select}/>
+    {files.map((file,i)=><span key={i} className="inline-flex max-w-full items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5">
+      <span className="truncate">{file.name}</span>
+      <button type="button" disabled={disabled} aria-label={"Auswahl entfernen: "+file.name} onClick={()=>onChange(files.filter((_,n)=>n!==i))}>×</button>
+    </span>)}
+    {error&&<span role="alert" className="text-red-700">{error}</span>}
+  </div>;
+}
+function EntryAttachments({row,scenarioId,canEdit,busy,onUpload}){
+  const [attachments,setAttachments]=useState([]),[files,setFiles]=useState([]),[error,setError]=useState("");
+  const [uploadId,setUploadId]=useState(requestId);
+  const [loading,setLoading]=useState(true);
+  const load=async()=>{
+    const r=await fetch(attachmentUrl(row.id,scenarioId),{credentials:"include",cache:"no-store"});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||"Anhänge konnten nicht geladen werden");return j.files;
+  };
+  useEffect(()=>{let active=true;setLoading(true);
+    load().then(value=>{if(active){setAttachments(value);setError("");}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[row.id,scenarioId]);
+  const upload=async()=>{
+    setError("");
+    const result=await onUpload({entryId:row.id,scenarioId,files,uploadId});
+    if(result){setFiles([]);setUploadId(requestId());try{setAttachments(await load());}catch(e){setError(e.message);}}
+  };
+  return <div className="mt-2 border-t border-slate-200 pt-2 text-xs space-y-1">
+    <div className="font-semibold">Anhänge · Dateiablage S3 / ETB</div>
+    {loading?<span>Anhänge werden geladen …</span>:attachments.length?<ul className="flex flex-wrap gap-x-3 gap-y-1">
+      {attachments.map(file=><li key={file.id}><a className="text-blue-700 underline break-all" href={attachmentUrl(row.id,scenarioId,file.id)}>{file.name}</a></li>)}
+    </ul>:<span className="text-slate-500">Keine Anhänge</span>}
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {canEdit&&<div className="flex flex-wrap items-center gap-2">
+      <AttachmentPicker files={files} disabled={busy} onChange={next=>{setFiles(next);setUploadId(requestId());}}/>
+      <button type="button" disabled={busy||!files.length} className={compactButton+" border-blue-700 bg-blue-700 text-white"} onClick={upload}>Anhänge hinzufügen</button>
+    </div>}
+  </div>;
+}
 
 export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null}){
   const dialogRef=useRef(null);
@@ -166,6 +228,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
   const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
+  const [newFiles,setNewFiles]=useState([]),[pendingUpload,setPendingUpload]=useState(null);
   const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
   const refresh=async()=>{
     // Synchronize the source events first; automatic ETB entries produced
@@ -203,9 +266,22 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       onSaved?.();return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
+  async function uploadExisting(batch){
+    setBusy(true);setError("");
+    try{await uploadAttachments(batch);onSaved?.();return true;}
+    catch(e){setError(e.message);return false;}finally{setBusy(false);}
+  }
+  async function retryUpload(){
+    if(!pendingUpload)return;
+    setBusy(true);setError("");
+    try{await uploadAttachments(pendingUpload);setPendingUpload(null);await refresh();onSaved?.();}
+    catch(e){setError("ETB-Eintrag gespeichert. "+e.message+" – Upload erneut versuchen.");}
+    finally{setBusy(false);}
+  }
   const set=(k,v)=>setForm(prev=>({...prev,[k]:v}));
   const submit=async e=>{
     e.preventDefault();setError("");
+    if(busy||pendingUpload)return;
     const enteredTime=e.currentTarget.querySelector("#etb-event-time")?.value.trim()||"";
     if(enteredTime&&(!form.eventTime||format(form.eventTime,"dd.MM.yyyy HH:mm",{locale:deAT})!==enteredTime)){
       setError("Ereigniszeit bitte im Format TT.MM.JJJJ HH:MM eingeben.");return;
@@ -216,7 +292,14 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       const r=await fetch("/api/protokolle/etb/entries",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const j=await r.json();
       if(!r.ok)throw new Error(j.error||"Speichern fehlgeschlagen.");
-      setForm(createForm());setId(requestId());await refresh();onSaved?.();
+      const batch=newFiles.length?{entryId:j.entry.id,scenarioId:data.context.scenarioId,files:newFiles,uploadId:requestId()}:null;
+      setForm(createForm());setId(requestId());setNewFiles([]);
+      if(batch){
+        setPendingUpload(batch);
+        try{await uploadAttachments(batch);setPendingUpload(null);}
+        catch(e){setError("ETB-Eintrag gespeichert. "+e.message+" – Upload erneut versuchen.");}
+      }
+      await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
@@ -272,7 +355,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
               <th scope="col" className="px-2 py-1 text-left">Information</th>
               <th scope="col" className="w-[23%] px-2 py-1 text-left">Anmerkungen</th>
             </tr></thead>
-            <tbody>{data.entries.map(row=><ExistingEntry key={row.id} row={row} canEdit={data.canEdit} busy={busy} onEdit={editEntry}/>)}</tbody>
+            <tbody>{data.entries.map(row=><ExistingEntry key={row.id} row={row} scenarioId={data.context.scenarioId} canEdit={data.canEdit} busy={busy} onEdit={editEntry} onUpload={uploadExisting}/>)}</tbody>
           </table>
         </div>:<p className="px-2 py-1.5 text-xs text-slate-600">Keine ETB-Einträge vorhanden.</p>}
         </div>
@@ -301,13 +384,18 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
             </div>
           </div>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr]">
-            <label className="min-w-0 text-xs font-medium">Information
-              <textarea className={fieldClass+" resize-y"} rows={3} required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme"/>
-            </label>
+            <div className="min-w-0"><label htmlFor="etb-new-information" className="block h-7 text-xs font-medium">Information</label>
+              <ThesaurusTextarea id="etb-new-information" speech className={fieldClass+" resize-y"} rows={3} required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme"/>
+            </div>
             <label className="min-w-0 text-xs font-medium">Anmerkungen / Gründe
               <textarea className={fieldClass+" resize-y"} rows={3} value={form.notes} onChange={e=>set("notes",e.target.value)}/>
             </label>
           </div>
+          {pendingUpload?<div className="flex flex-wrap items-center gap-2 rounded border border-amber-300 bg-amber-50 p-1 text-xs">
+            <span>ETB-Eintrag gespeichert; ausstehende Anhänge: {pendingUpload.files.map(file=>file.name).join(", ")}</span>
+            <button type="button" disabled={busy} className={compactButton+" bg-white"} onClick={retryUpload}>Upload erneut versuchen</button>
+            <button type="button" disabled={busy} className={compactButton+" bg-white"} onClick={()=>setPendingUpload(null)}>Auswahl verwerfen</button>
+          </div>:<AttachmentPicker files={newFiles} disabled={busy} onChange={setNewFiles}/>}
           <div className="flex flex-wrap items-end gap-2">
             <label className="w-36 text-xs font-medium">GZ (optional)
               <input type="number" min="1" step="1" title="Verweis auf bestehende Meldung" className={fieldClass} value={form.gz} readOnly={Boolean(initialReference?.gz)} onChange={e=>set("gz",e.target.value)}/>
@@ -315,7 +403,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
             <label className="w-40 text-xs font-medium">Korrektur zu ETB-Nr. (optional)
               <input type="number" min="1" step="1" className={fieldClass} value={form.correctionOf} onChange={e=>set("correctionOf",e.target.value)}/>
             </label>
-            <button disabled={busy} className="ml-auto rounded border border-blue-700 bg-blue-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40">{busy?"Speichern …":"ETB-Eintrag speichern"}</button>
+            <button disabled={busy||Boolean(pendingUpload)} className="ml-auto rounded border border-blue-700 bg-blue-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40">{busy?"Speichern …":"ETB-Eintrag speichern"}</button>
           </div>
         </div>
       </form>}

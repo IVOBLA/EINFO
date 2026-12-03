@@ -292,6 +292,22 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         expect(editedCsv).toHaveLength(4);
         expect(editedCsv[0][6]).toBe(patch.information);
         expect(editedCsv[0][7]).toBe(patch.notes);
+        const attachments=editUrl+"/attachments?scenarioId="+encodeURIComponent(scenarioId);
+        const uploadUrl=attachments+"&uploadId="+randomUUID();
+        const multipart={files:{name:"Lageplan.txt",mimeType:"text/plain",buffer:Buffer.from("Test-Anhang")}};
+        expect((await admin.post(uploadUrl,{multipart})).status()).toBe(403);
+        const uploaded=(await (await ok(await s3.post(uploadUrl,{multipart}),"ETB-Anhang speichern")).json()).files;
+        expect(uploaded).toHaveLength(1);
+        expect(uploaded[0].name).toBe("ETB-1 - Lageplan.txt");
+        const repeatUpload=(await (await ok(await s3.post(uploadUrl,{multipart}),"ETB-Anhang wiederholen")).json()).files;
+        expect(repeatUpload.map(f=>f.id)).toEqual(uploaded.map(f=>f.id));
+        expect((await (await ok(await s3.get(attachments),"ETB-Anhänge lesen")).json()).files).toHaveLength(1);
+        const fileUrl=editUrl+"/attachments/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId);
+        expect(await (await ok(await s3.get(fileUrl),"ETB-Anhang herunterladen")).text()).toBe("Test-Anhang");
+        expect((await s3.get(etbUrl+"/"+pair[0].id+"/attachments/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId))).status()).toBe(404);
+        const folder=(await (await ok(await s3.get("/api/files?path=ETB"),"S3-Dateiablage ETB")).json());
+        expect(folder.files.some(f=>f.name===uploaded[0].name)).toBe(true);
+        expect((await s2.get("/api/files?path=ETB")).status()).toBe(403);
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
       // ETB does not create additional GZ or change protocol.csv.

@@ -303,6 +303,87 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     };
   }
 
+  // ETB attachments are written exclusively through the journal endpoint after
+  // its scenario and edit permission checks. The storage folder belongs to S3,
+  // even when the originating ETB editor belongs to another authorized role.
+  const etbFolder="ETB";
+  const etbAccess={others:"none",roles:{S3:"write"}};
+  const etbOwner={id:"ETB-SYSTEM",role:"S3",displayName:"Einsatztagebuch"};
+  async function ensureEtbFolder() {
+    await fsp.mkdir(ROOT,{recursive:true});
+    await checkedPath("","dir");
+    const folder=resolveDir(etbFolder);
+    const st=await fsp.lstat(folder.abs).catch(e=>{if(e.code==="ENOENT")return null;throw e;});
+    if(st) {
+      await checkedPath(etbFolder,"dir");
+      // Never silently expose ETB attachments in a pre-existing shared folder.
+      const ownerRoles=String(meta[etbFolder]?.role||"").split(",").map(r=>r.trim().toLowerCase()).filter(Boolean);
+      if(!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess)||
+         ownerRoles.some(r=>!["s3","admin","ltstb","ltstbstv"].includes(r))||
+         (!ownerRoles.length&&meta[etbFolder]?.byId!=null))
+        throw Object.assign(new Error("Ordner ETB muss für S3 freigegeben und für übrige Stabsstellen gesperrt sein"),{status:409});
+      return folder;
+    }
+    await fsp.mkdir(folder.abs);
+    meta[etbFolder]={by:etbOwner.displayName,byId:etbOwner.id,role:"S3",at:new Date().toISOString(),folder:true,access:etbAccess};
+    try{await saveMeta();}catch(e){delete meta[etbFolder];await fsp.rmdir(folder.abs).catch(()=>{});throw e;}
+    emit("files:changed",{path:""});
+    return folder;
+  }
+  async function listEtbAttachmentsLocked(entry) {
+    const result=[];
+    for(const [rel,m] of Object.entries(meta)){
+      if(m.etbEntryId!==entry.id||m.etbScenarioId!==entry.scenario_id||!m.etbAttachmentId||!rel.startsWith(etbFolder+"/"))continue;
+      try{
+        const file=await checkedPath(rel,"file"),st=await fsp.stat(file.abs);
+        result.push({id:m.etbAttachmentId,name:path.basename(rel),size:st.size,by:m.by||"",at:m.at||"",uploadId:m.etbUploadId});
+      }catch(e){if(e.status!==404)throw e;}
+    }
+    return result.sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  }
+  async function listEtbAttachments(entry){
+    return serial(async()=>{await loadMeta();return listEtbAttachmentsLocked(entry);});
+  }
+  async function addEtbAttachments(entry,uploads,user,uploadId){
+    return serial(async()=>{
+      await loadMeta();
+      const existing=(await listEtbAttachmentsLocked(entry)).filter(f=>f.uploadId===uploadId);
+      if(existing.length){
+        if(existing.length!==uploads.length)throw Object.assign(new Error("Upload-ID bereits verwendet"),{status:409});
+        return existing; // retry after a lost response must never duplicate files
+      }
+      const folder=await ensureEtbFolder(),saved=[];
+      try{
+        for(const upload of uploads){
+          const clean=cleanName(upload.name)||"Datei";
+          const prefix="ETB-"+entry.nr+" - ",ext=path.extname(clean).slice(0,30);
+          const name=await uniqueName(folder.abs,prefix+clean.slice(0,clean.length-path.extname(clean).length).slice(0,150-prefix.length-ext.length)+ext);
+          const rel=etbFolder+"/"+name,dest=path.join(folder.abs,name);
+          await fsp.copyFile(upload.path,dest,fs.constants.COPYFILE_EXCL);
+          const attachmentId=crypto.randomUUID();
+          saved.push({rel,dest,id:attachmentId,name,size:upload.size,by:user?.displayName||user?.username||"",at:new Date().toISOString(),uploadId});
+          meta[rel]={by:saved.at(-1).by,byId:user?.id??user?.username??null,role:roleText(user),at:saved.at(-1).at,
+            etbEntryId:entry.id,etbScenarioId:entry.scenario_id,etbAttachmentId:attachmentId,etbUploadId:uploadId};
+        }
+        await saveMeta();
+      }catch(e){
+        for(const file of saved){delete meta[file.rel];await fsp.rm(file.dest,{force:true}).catch(()=>{});}
+        throw e;
+      }
+      emit("files:changed",{path:etbFolder});
+      return saved.map(({rel,dest,...file})=>file);
+    });
+  }
+  async function etbAttachmentFor(entry,id){
+    return serial(async()=>{
+      await loadMeta();
+      const match=Object.entries(meta).find(([rel,m])=>rel.startsWith(etbFolder+"/")&&m.etbEntryId===entry.id&&m.etbScenarioId===entry.scenario_id&&m.etbAttachmentId===id);
+      if(!match)throw Object.assign(new Error("ETB-Anhang nicht gefunden"),{status:404});
+      const file=await checkedPath(match[0],"file");
+      return {abs:file.abs,name:path.basename(file.rel)};
+    });
+  }
+
   /** Datei aus einer temporären Datei übernehmen (Upload, Mail-Anhang) */
   async function addFile(rel, originalName, tmpPath, user, { move = true } = {}) {
     return serial(async () => {
@@ -362,6 +443,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       await loadMeta();
       assertSee(user, e.rel);
       assertWrite(user, e.parent);
+      if (meta[e.rel]?.etbAttachmentId) throw Object.assign(new Error("ETB-Anhänge dürfen nicht gelöscht werden"),{status:409});
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf löschen"), { status: 403 });
       const st = await fsp.stat(e.abs).catch(() => null);
       if (!st) throw Object.assign(new Error("Nicht gefunden"), { status: 404 });
@@ -383,6 +465,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       assertSee(user, e.rel);
       assertWrite(user, e.parent);
       if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf umbenennen"), { status: 403 });
+      if(e.rel==="ETB"&&Object.keys(meta).some(k=>k.startsWith("ETB/")&&meta[k].etbAttachmentId))throw Object.assign(new Error("ETB-Ordner kann nicht umbenannt werden"),{status:409});
       const clean = cleanName(newName);
       if (!clean) throw Object.assign(new Error("Ungültiger Name"), { status: 400 });
       const dest = path.join(path.dirname(e.abs), clean);
@@ -426,6 +509,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       await checkedPath(e.rel, "file");
       await checkedPath(target.rel, "dir");
       if (e.parent === target.rel) return {path:e.rel};
+      if(meta[e.rel]?.etbAttachmentId)throw Object.assign(new Error("ETB-Anhänge müssen im Ordner ETB bleiben"),{status:409});
       const next = target.rel ? target.rel + "/" + e.name : e.name;
       const dest = path.join(target.abs, e.name);
       const exists = await fsp.lstat(dest).then(() => true, err => { if (err.code === "ENOENT") return false; throw err; });
@@ -526,5 +610,5 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     if (!user || !meta || typeof rel !== "string") return false;
     try { return canSee(user, resolveDir(rel).rel); } catch { return false; }
   };
-  return { list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, canNotify, root: ROOT };
+  return { listEtbAttachments, addEtbAttachments, etbAttachmentFor, list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, canNotify, root: ROOT };
 }
