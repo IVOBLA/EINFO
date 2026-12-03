@@ -167,3 +167,64 @@ test("Ausgehende ETB-Ereignisse verwenden historische interne und externe Empfä
   assert.equal(events[0].sender,"Stab");
   assert.equal(events[2].sender,"FF Gnesau");
 });
+
+test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereigniszeit unverändert",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-immutable-start-"));
+  const candidates=new Map(), scenarioId="exercise";
+  const original=new Date(start).toISOString();
+  const registered=new Date(start+8000).toISOString();
+  let row;
+  const db={query:async(sql,args=[])=>{
+    if(sql.includes("lifecycle_key=$2"))return {rows:row?[row]:[]};
+    if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:1}]};
+    if(sql.includes("INSERT INTO public.einfo_etb\n")){
+      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,payload,lifecycle_key,sender,event_time]=args;
+      row={id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload:JSON.parse(payload),lifecycle_key,sender,
+        event_time,registered_at:registered,direction:"intern",address:sender,notes:"",revision:0,revision_history:[]};
+      return {rows:[row]};
+    }
+    if(sql.includes("WHERE scenario_id=$1 AND id=$2 FOR UPDATE"))return {rows:[row]};
+    if(sql.startsWith("UPDATE public.einfo_etb\n")){
+      row={...row,direction:args[2],sender:args[3],address:args[4],information:args[5],notes:args[6],event_time:args[7],revision:row.revision+1,
+        revision_history:[...row.revision_history,...JSON.parse(args[8])]};
+      return {rows:[row]};
+    }
+    if(sql.startsWith("SELECT lifecycle_key"))return {rows:[row]};
+    if(sql.startsWith("SELECT rules"))return {rows:[]};
+    if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
+    if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
+      candidates.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
+    }
+    return {rows:[]};
+  }};
+  try{
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId}));
+    // One pre-start record; two valid messages were written before delayed DB registration.
+    const old=message(scenarioId);old.id="old";old.nr=2;old.history=[{...old.history[0],ts:start-2000}];
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([old,message(scenarioId)]));
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    const user={id:"chief",displayName:"Stab",roles:["LTSTB"]};
+    await service.recordLifecycleLocked("start",user,{scenarioId},original);
+    assert.equal(row.request_payload.lifecycleStartedAt,original);
+    const input={scenarioId,direction:"intern",sender:row.sender,information:row.information,notes:""};
+    for(const eventTime of [new Date(start+6000).toISOString(),new Date(start-6000).toISOString(),null]){
+      await service.edit(row.id,{...input,revision:row.revision,eventTime},user);
+      assert.equal(row.event_time,eventTime);
+      assert.equal(row.request_payload.lifecycleStartedAt,original);
+      candidates.clear();
+      assert.equal((await service.sync()).processed,2);
+      assert.ok([...candidates.values()].every(c=>c.gzId==="gz-1"));
+    }
+    // Rows produced by #931 before immutable metadata was introduced: use first
+    // revision, never the latest edited time or the later registration time.
+    row.request_payload={kind:"start"};
+    candidates.clear();
+    assert.equal((await service.sync()).processed,2);
+    // Even older lifecycle records had no event_time at creation; a later edit
+    // must not move their immutable registration boundary back.
+    row.revision_history=[{before:{event_time:null}}];
+    row.event_time=new Date(start-6000).toISOString();
+    candidates.clear();
+    assert.equal((await service.sync()).processed,0);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
