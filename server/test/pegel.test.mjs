@@ -203,6 +203,8 @@ test("Zusammenfassung: Hinweise, Kennwerte, Gebietsniederschlag, Quellenhinweis"
 });
 
 test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fehler je Quelle", async (t) => {
+  // Freeze only Date; real timers and network mocks remain unchanged.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-02T12:25:00Z") });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pegel-"));
   await fs.mkdir(path.join(dir, "conf"), { recursive: true });
   await fs.writeFile(path.join(dir, "conf", "pegel.json"), JSON.stringify({
