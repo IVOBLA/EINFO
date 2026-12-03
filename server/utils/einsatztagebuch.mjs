@@ -39,6 +39,17 @@ export function etbDisplayNotes(row) {
   if(notes===source)return "";
   return notes.startsWith(source+"; ")?notes.slice(source.length+2):notes;
 }
+// The synchronization boundary is technical lifecycle metadata, not the
+// editable Ereigniszeit shown in the journal. For rows created before this
+// change, the first revision records the original event_time (including null).
+function lifecycleStartBoundary(row) {
+  const revisions = Array.isArray(row.revision_history) ? row.revision_history : [];
+  const originalEventTime = revisions.length ? revisions[0]?.before?.event_time : row.event_time;
+  const original = row.request_payload?.lifecycleStartedAt ?? originalEventTime ?? row.registered_at;
+  const start = new Date(original).getTime();
+  if (!Number.isFinite(start)) throw new Error("Ungültiger gespeicherter ETB-Stabsbeginn");
+  return start;
+}
 function publicEntry(row) {
   const {request_payload,...entry}=withSender(row);
   return {...entry,notes:etbDisplayNotes(row)};
@@ -252,7 +263,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       const result=await db.query(`INSERT INTO public.einfo_etb
         (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
         VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14) RETURNING *`,
-        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify({kind}),kind,etbActorSender(user),kind==="start"?startedAt:null]);
+        [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify(kind==="start"?{kind,lifecycleStartedAt:startedAt}:{kind}),kind,etbActorSender(user),kind==="start"?startedAt:null]);
       return {entry:result.rows[0],replay:false};
     });
   }
@@ -294,10 +305,10 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     if(pending?.config.scenarioId===context.scenarioId)
       return {processed:0,scenarioId:context.scenarioId,status:"start-pending"};
     const window=await transaction(async db=>{
-      const rows=(await db.query("SELECT lifecycle_key,registered_at,event_time FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
+      const rows=(await db.query("SELECT lifecycle_key,registered_at,event_time,request_payload,revision_history FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
       if(rows.some(r=>r.lifecycle_key==="end"))return {status:"ended",start:null};
       const row=rows.find(r=>r.lifecycle_key==="start");
-      if(row)return {status:"active",start:new Date(row.event_time||row.registered_at).getTime()};
+      if(row)return {status:"active",start:lifecycleStartBoundary(row)};
       // Upgrade/old scenario: its immutable timestamp is a valid boundary
       // even when no ETB lifecycle entry exists. Do not invent a lifecycle entry.
       const start=scenarioStartTime(context.scenarioId);
