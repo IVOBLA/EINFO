@@ -77,11 +77,18 @@ export function messageEvents(records,scenarioId,start) {
       if(!["create","update"].includes(h.action)||!h.after||!h.ts)continue;
       const s=h.after, type=text(s.infoTyp||s.TYP);
       if(!/^(lage|lagemeldung|auftrag)$/i.test(type))continue;
-      if(h.action==="update"&&!h.changes?.some(c=>/^(information|infoTyp|TYP|anvon|uebermittlungsart)(\.|\[|$)/.test(c.path)))continue;
       const eventTime=iso(h.ts); if(!eventTime||(start!==null&&Date.parse(eventTime)<start))continue;
-      const address=bounded(s.anvon,1000), information=bounded(s.information,9500);
+      const information=bounded(s.information,9500);
       if(!information)continue;
       const direction=truth(s.uebermittlungsart?.ein)?"ein":truth(s.uebermittlungsart?.aus)?"aus":"intern";
+      if(h.action==="update"&&!h.changes?.some(c=>
+        /^(information|infoTyp|TYP|anvon|uebermittlungsart)(\.|\[|$)/.test(c.path)||
+        (direction==="aus"&&/^(ergehtAn|ergehtAnText)(\.|\[|$)/.test(c.path))))continue;
+      // "Von" is the sender for both directions. Outgoing messages use the
+      // actual internal/external recipients recorded in the historical state.
+      const recipients=[...(Array.isArray(s.ergehtAn)?s.ergehtAn:[]),s.ergehtAnText]
+        .map(text).filter(Boolean);
+      const address=bounded(direction==="aus"?[...new Set(recipients)].join(", "):s.anvon,1000);
       if(direction==="intern"||!address)continue;
       const rule=h.action==="update"?"message.changed":direction==="ein"?"message.in":"message.out";
       const sender=direction==="ein"?address:etbActorLabel(h.by||s.createdBy,h.action==="create"?[s.meta?.createdByRole]:[]);
