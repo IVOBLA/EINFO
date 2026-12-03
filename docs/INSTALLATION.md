@@ -870,3 +870,57 @@ Server, verwalteter Chatbot-Worker und S2-Simulation verwenden dieselbe Dateispe
 
 ### Vollständige manuelle PostgreSQL-Rücksicherung
 Für Berechtigungen, Werkzeugversionen, Upload-/Proxy-Limits, Wartungsmodus und sichere Fehlerbehandlung siehe [PostgreSQL-Rücksicherung](postgresql-full-restore.md). Das separate Restore-Ziel entfällt; die aktive konfigurierte Datenbank wird vollständig ersetzt. Keine automatischen PostgreSQL-Backups oder automatischen GRANTs.
+
+### Zentrale technische Diagnose
+
+EINFO schreibt unabhängig von der PostgreSQL-Datenbank strukturierte JSON-Zeilen in
+`server/logs/technical/` (bei explizitem `KANBAN_LOG_DIR` darunter). Die neuen
+Dateien sind nur für den Dienstbenutzer lesbar und werden jeweils bei ca. 5 MiB
+rotiert (vier Generationen zusätzlich zur aktiven Datei):
+
+- `server.log` und `wms.log`: Prozessstart/-ende, bekannte technische Komponenten,
+  Warnungen, Fehler, HTTP-Fehlerstatus und Laufzeit. Keine Request-Pfade, Nutzdaten,
+  freien Konsolenargumente, Stacktraces oder Zugangsdaten.
+- `BACKUP.log`: lokale, automatische und externe Sicherung, Datei-Restore und
+  manueller DB-Download mit Start, Ergebnis, Laufzeit und gegebenenfalls Größe.
+- `POSTGRES_RESTORE.log`: Validierung, Wartung, Upload, Größe, Werkzeuge,
+  Inhaltsverzeichnis, Operatorprüfung, Freeze, temporäre DB, Restore, Umschalten,
+  Bereinigung, Wiederaufnahme; Fehlerphase, Status, zulässige Fehlercodes und
+  nötige manuelle Wiederherstellung. Kein Dump-Inhalt, SQL oder Passwort.
+
+Der Admin-Download enthält diese Dateien samt Rotationen, bestehende Logdateien
+(einschließlich Mail/WMS/Chatbot), das alte `data/Log.txt` sofern vorhanden und
+`log-status.json` mit der Übersicht auch dann, wenn noch keine Logs existieren.
+Der technische Download darf auch bei aktivem DB-Wartungsmodus erfolgen, bleibt
+aber ausschließlich Admins vorbehalten. Die bestehenden optionalen Debug-Logs
+können personenbezogene Daten enthalten; ZIP daher vertraulich behandeln.
+Ungefilterte Konsolenausgaben bleiben unverändert im Systemjournal für die
+Serveradministration (`journalctl -u kanban-server`, `journalctl -u kanban-wms`).
+
+Das Deployment legt für die exakte PostgreSQL-Restore-Location einen eigenen,
+root-verwalteten nginx-Diagnosekanal unter `/var/log/einfo-nginx/restore.log`
+an (mit logrotate: täglich bzw. bei Erreichen des Größenlimits beim nächsten
+logrotate-Lauf, vier Generationen). Er erfasst auch HTTP 413/502/504 vor EINFO,
+ohne IP, URL/Query, Header oder Request-Inhalt zu speichern. Nur dieser Kanal
+wird exportiert, nicht die allgemeinen Logs anderer nginx-vHosts.
+
+**Deployment ohne fest hinterlegte URL:** Bestehende Checkouts nutzen `origin`
+oder eine ausdrücklich konfigurierte `GIT_REPO_URL`. Ein neuer Checkout benötigt
+`--repo` bzw. `GIT_REPO_URL`. Für nginx sucht `deploy.sh` in `sites-enabled`
+und `conf.d` nach genau einer passenden Konfigurationsdatei mit dem tatsächlichen
+lokalen EINFO-Port (aus `server/.env` bzw. der Deployment-Konfiguration).
+Bei Mehrdeutigkeit `NGINX_CONF_PATH` und ggf. `NGINX_DOMAIN` explizit setzen.
+Für eine neue TLS-Konfiguration (`-x`) ist eine explizite Domain erforderlich.
+Das Uploadlimit wird nur in diesem Serverblock bzw. der exakten Restore-Location
+angepasst. nginx-Konfigurationen mit nicht eindeutig erkennbarer Struktur werden
+nicht automatisch überschrieben. Der Befehl `sudo nginx -T` zeigt die wirksame
+Konfiguration. Nach einem Deployment die Meldung zur Restore-Location sowie
+das Limit dieser Location prüfen, bevor ein bereits fehlgeschlagener Restore
+wiederholt wird.
+
+Bei `fullinstall.sh --domain <domain>` wird nach erfolgreich eingerichtetem
+nginx die tatsächlich gewählte Domain zusammen mit dem Konfigurationspfad
+in der privaten `deploy.conf` des Dienstbenutzers gespeichert. Spätere Updates
+verwenden diese Werte automatisch; explizite Umgebungswerte haben Vorrang.
+Bei älteren Installationen ohne gespeicherte Werte greift die sichere
+automatische Erkennung. Ohne Domain (LAN-Betrieb) werden keine Werte erfunden.

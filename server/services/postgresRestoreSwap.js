@@ -1,3 +1,4 @@
+import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // Restore into a pristine database, then publish it under the configured name.
 // Never run DROP DATABASE against the configured name. Only the temporary names
 // generated here may be dropped. The old database remains intact until cutover.
@@ -160,11 +161,13 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     unknown = false; frozen = false;
     await clear();
   } catch (e) {
+    technicalLog("restore","failed",technicalErrorFields(e));
     if (unknown || swapped || oldRemoved) throw uncertain();
     try {
       if (created) await admin.query(`DROP DATABASE ${s}`);
       if (frozen) await admin.query(`ALTER DATABASE ${q} ALLOW_CONNECTIONS true`);
       if (locked) await clear();
+      technicalLog("restore","rollback");
     } catch { throw uncertain(); }
     // Do not disclose server SQL/errors, credentials, or dump data.
     if (e.status) throw e;

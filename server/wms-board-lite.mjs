@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import "./utils/loadEnv.mjs";
+import { installTechnicalConsole, technicalHttpErrors } from "./utils/technicalLogger.mjs";
 import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
 /**
  * wms-board-lite.mjs — WMS/GeoJSON/XYZ-Lite
@@ -181,7 +182,9 @@ function bboxFilter(crs, bbox) {
 }
 
 /* ---------- Server ---------- */
+installTechnicalConsole("wms");
 const app = express();
+app.use(technicalHttpErrors("wms"));
 app.disable("x-powered-by");
 
 app.use(wmsLogMiddleware);

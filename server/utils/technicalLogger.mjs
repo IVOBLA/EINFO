@@ -1,0 +1,93 @@
+// Technical diagnostics: only bounded, structured metadata, never arbitrary
+// console arguments, SQL, request bodies, URLs, credentials or stack traces.
+import fs from "node:fs";
+import path from "node:path";
+import { getLogDirCandidates } from "./logDirectories.mjs";
+
+const names = { server:"server.log", wms:"wms.log", backup:"BACKUP.log", restore:"POSTGRES_RESTORE.log" };
+const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite"]);
+const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download"]);
+const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNREFUSED","ECONNRESET","ETIMEDOUT","EPIPE","ERR_STREAM_PREMATURE_CLOSE","ERR_STREAM_DESTROYED","ERR_STREAM_WRITE_AFTER_END"]);
+export function technicalErrorFields(error) {
+  const code = error?.code;
+  return {
+    ...(codes.has(code) || (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) && /^\d/.test(code)) ? { code } : {}),
+    ...(Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? { status:error.status } : {}),
+    ...(error?.maintenanceRequired === true ? { maintenanceRequired:true } : {}),
+  };
+}
+export function createTechnicalLogger({ directory = getLogDirCandidates()[0], maxBytes = 5*1024**2, generations = 4, onFailure = () => {} } = {}) {
+  // Directory is separate from application data and database restore staging.
+  const dir = path.join(directory, "technical");
+  if (!Number.isSafeInteger(maxBytes) || maxBytes<1 || !Number.isSafeInteger(generations) || generations<1) throw Error("Invalid log rotation settings");
+  let warned = false;
+  function size(file) {
+    try {
+      const st = fs.lstatSync(file);
+      if (!st.isFile() || st.nlink !== 1) throw Error("Not a private regular log file");
+      return st.size;
+    } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
+  }
+  function record(source, event, fields = {}) {
+    if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown"].includes(event)) return;
+    const row = { at:new Date().toISOString(), source, event };
+    for (const key of ["bytes","durationMs","status","exitCode"])
+      if (Number.isSafeInteger(fields[key]) && fields[key] >= 0) row[key] = fields[key];
+    if (["log","info","warn","error"].includes(fields.level)) row.level=fields.level;
+    if (tags.has(fields.tag)) row.tag=fields.tag;
+    if (phases.has(fields.phase)) row.phase=fields.phase;
+    if (codes.has(fields.code) || (typeof fields.code === "string" && /^\d[0-9A-Z]{4}$/.test(fields.code))) row.code=fields.code;
+    if (fields.maintenanceRequired === true) row.maintenanceRequired=true;
+    if (["pg_dump","pg_restore","psql"].includes(fields.tool)) row.tool=fields.tool;
+    if (["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"].includes(fields.method)) row.method=fields.method;
+    const line = JSON.stringify(row)+"\n";
+    try {
+      fs.mkdirSync(dir,{recursive:true,mode:0o700});
+      if (!fs.lstatSync(dir).isDirectory()) throw Error("Invalid log directory");
+      const file = path.join(dir,names[source]);
+      if (size(file)+Buffer.byteLength(line)>maxBytes) {
+        for (let i=generations;i>=1;i--) {
+          const from=i===1?file:file+"."+(i-1);
+          if(size(from)>0) fs.renameSync(from,file+"."+i);
+        }
+      }
+      const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_APPEND|fs.constants.O_CREAT|(fs.constants.O_NOFOLLOW||0),0o600);
+      try {
+        const st=fs.fstatSync(fd);
+        if(!st.isFile() || st.nlink!==1) throw Error("Invalid log file");
+        fs.fchmodSync(fd,0o600);
+        fs.writeFileSync(fd,line);
+      } finally { fs.closeSync(fd); }
+      warned=false;
+    } catch {
+      if(!warned) { warned=true; try { onFailure(); } catch {} }
+    }
+  }
+  return { record };
+}
+const rawError = console.error.bind(console);
+const logger=createTechnicalLogger({onFailure:()=>rawError("[technical-logs] Logdatei nicht beschreibbar; Journal prüfen.")});
+export const technicalLog = logger.record;
+export function installTechnicalConsole(source) {
+  technicalLog(source,"startup");
+  for(const level of ["log","info","warn","error"]) {
+    const original=console[level].bind(console);
+    console[level]=(...args)=>{
+      original(...args);
+      const tag=typeof args[0]==="string" ? /^\[([^\]]{1,32})\]/.exec(args[0])?.[1] : undefined;
+      // Only tagged informational messages and warnings/errors; no payloads.
+      if(level==="warn" || level==="error" || (tags.has(tag) && tag!=="mail-poll"))
+        technicalLog(source,"console",{level,tag,...technicalErrorFields(args.find(a=>a instanceof Error))});
+    };
+  }
+  process.once("exit",()=>technicalLog(source,"shutdown"));
+}
+export function technicalHttpErrors(source) {
+  return (req,res,next)=>{
+    const start=Date.now();
+    res.once("finish",()=>{
+      if(res.statusCode>=400) technicalLog(source,"http-error",{status:res.statusCode,method:req.method,durationMs:Date.now()-start});
+    });
+    next();
+  };
+}

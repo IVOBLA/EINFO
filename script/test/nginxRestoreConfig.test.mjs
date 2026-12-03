@@ -76,3 +76,28 @@ test("reject ambiguous, more specific, or unsupported configurations instead of 
   assert.throws(() => configureRestoreLocation(site, "unknown.example.test"));
   assert.throws(() => configureRestoreLocation(site, domain, 0));
 });
+
+test("automatic discovery matches arbitrary domain by actual EINFO port, not a hardcoded name",()=>{
+  const result=configureRestoreLocation(site,"",undefined,{port:"4040",technicalLog:true});
+  assert.ok(result.includes("client_max_body_size 20g;"));
+  assert.equal(result.match(/access_log \/var\/log\/einfo-nginx\/restore.log einfo_technical;/g)?.length,1);
+  assert.equal(configureRestoreLocation(result,"",undefined,{port:"4040",technicalLog:true}),result);
+  assert.throws(()=>configureRestoreLocation(site,"",undefined,{port:"4000"}));
+  assert.throws(()=>configureRestoreLocation(site.replace("127.0.0.1:1234","127.0.0.1:4040"),"",undefined,{port:"4040"}));
+});
+test("explicit domain must also match requested port when provided",()=>{
+  assert.throws(()=>configureRestoreLocation(site,domain,undefined,{port:"1234"}));
+});
+test("technical logs preserve existing location access log and reject explicit off",()=>{
+  const custom=site.replace(root,root.replace("proxy_http_version 1.1;","access_log /var/log/nginx/custom.log combined;\n        proxy_http_version 1.1;"));
+  const result=configureRestoreLocation(custom,domain,undefined,{technicalLog:true});
+  assert.ok(result.includes("access_log /var/log/nginx/custom.log combined;"));
+  assert.throws(()=>configureRestoreLocation(custom.replace("access_log /var/log/nginx/custom.log combined;","access_log off;"),domain,undefined,{technicalLog:true}));
+});
+test("general audio limit changes only the selected server and not the unrelated host",()=>{
+  const input=site.replace("client_max_body_size 210m;","client_max_body_size 5m;");
+  const result=configureRestoreLocation(input,"",undefined,{port:"4040",technicalLog:true,audioMB:210});
+  assert.ok(result.includes("client_max_body_size 210m;"));
+  assert.ok(result.endsWith(site.slice(site.indexOf("server {\n    listen 443 ssl;\n    server_name unrelated"))));
+  assert.equal(configureRestoreLocation(result,"",undefined,{port:"4040",technicalLog:true,audioMB:210}),result);
+});

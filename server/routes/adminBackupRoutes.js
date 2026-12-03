@@ -1,3 +1,4 @@
+import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // server/routes/adminBackupRoutes.js
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
@@ -16,15 +17,17 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   // Absichtlich keine Scheduler-/SFTP-Verknüpfung: nur manuelle Admin-Aktion.
   router.get("/database/download", async (_req, res) => {
     let dump, release;
+    technicalLog("backup","start",{phase:"database-download"});
     try {
       release = service.reserveDatabaseOperation();
       dump = await createDatabaseDump();
       res.set("Cache-Control", "no-store");
       res.download(dump.file, dump.name, (err) => {
+        technicalLog("backup",err?"failed":"completed",{phase:"database-download",...technicalErrorFields(err)});
         void dump.cleanup().catch(()=>{}).finally(release);
         if (err && !res.headersSent && !res.destroyed) fail(res, err);
       });
-    } catch (e) { try { if (dump) await dump.cleanup(); } finally { release?.(); } if (!res.destroyed) res.status(e.status || 500).json({ok:false,error:"Datenbank-Download fehlgeschlagen; Verbindung, Rechte und Werkzeuge prüfen."}); }
+    } catch (e) { technicalLog("backup","failed",{phase:"database-download",...technicalErrorFields(e)}); try { if (dump) await dump.cleanup(); } finally { release?.(); } if (!res.destroyed) res.status(e.status || 500).json({ok:false,error:"Datenbank-Download fehlgeschlagen; Verbindung, Rechte und Werkzeuge prüfen."}); }
   });
 
   router.get("/database/restore-target", async (_req,res) => {

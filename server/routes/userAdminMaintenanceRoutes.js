@@ -27,6 +27,7 @@ import {
   KNOWLEDGE_DIR,
 } from "../chatbotRunner.js";
 import { getLogDirCandidates } from "../utils/logDirectories.mjs";
+import { collectTechnicalLogFiles, technicalLogManifest } from "../utils/technicalLogExport.mjs";
 
 const pipe = promisify(pipeline);
 
@@ -43,7 +44,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   const BASE_DIR    = path.resolve(baseDir);
   const INITIAL_DIR = path.join(BASE_DIR, "initial");
   const ARCHIVE_DIR = path.join(BASE_DIR, "archive");
-  const CHATBOT_LOG_DIR = path.resolve(BASE_DIR, "..", "..", "chatbot", "logs");
+  const CHATBOT_LOG_DIR = fileURLToPath(new URL("../../chatbot/logs/", import.meta.url));
 
   const router = express.Router();
 
@@ -73,39 +74,6 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
       }
     }
     await walk(root, "");
-    return result;
-  }
-
-  async function collectLogFiles(logDirs) {
-    const result = [];
-    const existing = [];
-    for (const dir of logDirs) {
-      if (!dir) continue;
-      try {
-        const st = await fs.stat(dir);
-        if (st.isDirectory()) existing.push(dir);
-      } catch {}
-    }
-    const nameCounts = new Map();
-    for (const dir of existing) {
-      const baseName = path.basename(dir);
-      const count = (nameCounts.get(baseName) ?? 0) + 1;
-      nameCounts.set(baseName, count);
-      const uniqueName = count === 1 ? baseName : `${baseName}_${count}`;
-      const walk = async (current, rel = "") => {
-        const entries = await fs.readdir(current, { withFileTypes: true }).catch(() => []);
-        for (const e of entries) {
-          const abs = path.join(current, e.name);
-          const relPath = path.join(rel, e.name);
-          if (e.isDirectory()) {
-            await walk(abs, relPath);
-          } else if (e.isFile()) {
-            result.push({ abs, rel: path.join(uniqueName, relPath) });
-          }
-        }
-      };
-      await walk(dir, "");
-    }
     return result;
   }
 
@@ -266,14 +234,11 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   // ---- Download all logs (ZIP stream) ------------------------------
   router.get("/logs/download", async (_req, res) => {
     try {
-      const logDirs = [...getLogDirCandidates(), CHATBOT_LOG_DIR];
-      const files = await collectLogFiles(logDirs);
-      if (!files.length) {
-        return res.status(404).json({ ok: false, error: "Keine Logfiles gefunden" });
-      }
-
+      const logDirs = [...getLogDirCandidates(), path.join(BASE_DIR,"logs"), CHATBOT_LOG_DIR];
+      const files = await collectTechnicalLogFiles(logDirs,{dataDir:BASE_DIR});
       const zipName = `logs_${ts()}.zip`;
       setZipHeaders(res, zipName);
+      res.set("Cache-Control","no-store");
 
       const zip = archiver("zip", { zlib: { level: 9 } });
       zip.on("warning", (w) => console.warn("archiver warning:", w?.message || w));
@@ -283,6 +248,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
       });
 
       zip.pipe(res);
+      zip.append(JSON.stringify(technicalLogManifest(files),null,2),{name:"log-status.json"});
       for (const f of files) zip.file(f.abs, { name: f.rel });
       await zip.finalize();
     } catch (err) {

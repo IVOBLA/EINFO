@@ -15,15 +15,15 @@ NC='\033[0m'
 # KONFIGURATION
 #===============================================================================
 
-GIT_REPO_URL="${GIT_REPO_URL:-https://github.com/IVOBLA/EINFO.git}"
+GIT_REPO_URL="${GIT_REPO_URL:-}"
 SERVICE_NAME="${SERVICE_NAME:-kanban-server}"
 CHATBOT_SERVICE_NAME="${CHATBOT_SERVICE_NAME:-chatbot}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
-PORT="${PORT:-4000}"
+PORT="${PORT:-4040}"
 SERVICE_USER="${SERVICE_USER:-bfkdo}"
 
-NGINX_CONF_PATH="${NGINX_CONF_PATH:-/etc/nginx/sites-enabled/einsatz.conf}"
-NGINX_DOMAIN="${NGINX_DOMAIN:-einsatz.bfkdo-fe.at}"
+NGINX_CONF_PATH="${NGINX_CONF_PATH:-}"
+NGINX_DOMAIN="${NGINX_DOMAIN:-}"
 WMS_SERVICE_NAME="${WMS_SERVICE_NAME:-kanban-wms}"
 # Versions-Tags für die Anzeige (Login-Seite): Muster in Reihenfolge, der nächstgelegene Tag gewinnt.
 # Neue Versionen heißen ESASV1.x, ältere ELIS_V1.x. Überschreibbar in deploy.conf.
@@ -120,6 +120,7 @@ ensure_git_repo() {
         return
     fi
 
+    [[ -n "$GIT_REPO_URL" ]] || { log_error "Erstinstallation benötigt GIT_REPO_URL oder --repo."; return 1; }
     log_warn "Kein Git-Repository in $PROJECT_DIR gefunden, führe Erstinstallation durch..."
 
     local target_dir="${HOME}/kanban"
@@ -165,12 +166,12 @@ Optionen:
     -d, --dry-run       Nur anzeigen, was gemacht würde
 
 Umgebungsvariablen:
-    GIT_REPO_URL        Repository URL (Standard: $GIT_REPO_URL)
+    GIT_REPO_URL        Repository URL (Standard: Git origin bei vorhandenem Repository)
     GIT_BRANCH          Git Branch (Standard: $GIT_BRANCH)
     SERVICE_NAME        Systemd Service Name (Standard: $SERVICE_NAME)
     PORT                Server Port (Standard: $PORT)
-    NGINX_CONF_PATH     Nginx Config (Standard: $NGINX_CONF_PATH)
-    NGINX_DOMAIN        Domain (Standard: $NGINX_DOMAIN)
+    NGINX_CONF_PATH     Nginx Config (optional; sonst automatische Erkennung)
+    NGINX_DOMAIN        Domain (optional; sonst eindeutiger lokaler EINFO-Upstream in der Konfigurationsdatei)
     NGINX_DB_RESTORE_MAX_BYTES  PostgreSQL-Restore-Limit (Standard: $NGINX_DB_RESTORE_MAX_BYTES)
     BACKUP_DIR          Datenbackup (Standard: $BACKUP_DIR)
     DEPLOY_TMP_DIR      Git-Authentifizierung (Standard: $DEPLOY_TMP_DIR)
@@ -444,7 +445,7 @@ restart_service() {
         log_info "Versuche manuellen Start..."
         cd "$PROJECT_DIR"
         export NODE_ENV=production
-        export PORT="${PORT:-4000}"
+        export PORT="${PORT:-4040}"
         nohup npm run start > /tmp/kanban.log 2>&1 &
         log_success "Server manuell gestartet (Log: /tmp/kanban.log)"
     fi
@@ -478,56 +479,44 @@ restart_chatbot() {
     fi
 }
 
-# Hebt client_max_body_size in einer bestehenden nginx-Konfiguration auf NGINX_UPLOAD_MB an (läuft bei JEDEM
-# Deployment, nicht nur mit -x; sudo nur, wenn wirklich etwas zu ändern ist). Ohne passenden Wert weist nginx
-# Audiodateien über der alten Grenze (früher 1 bzw. 12 MB) mit 413 ab, bevor sie den Server erreichen.
-ensure_nginx_upload_limit() {
-    local conf="$NGINX_CONF_PATH"
-    [[ -f "$conf" ]] && command -v nginx &> /dev/null || return 0
-    grep -q 'proxy_pass' "$conf" 2>/dev/null || return 0
+# Der gleiche Loader wie server.js berücksichtigt .env/.ENV/dot.env,
+# Anführungszeichen, Kommentare und deren tatsächliche Priorität.
+resolve_nginx_port() {
+    local port
+    port=$(cd "$PROJECT_DIR/server" && PORT="$PORT" node "$SCRIPT_DIR/resolveNginxPort.mjs") || return 1
+    [[ "$port" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "$port"
+}
 
-    # kleinsten gesetzten Wert in MB ermitteln (k/m/g, ohne Einheit = Bytes)
-    local cur_mb="" val num unit mb
-    while read -r val; do
-        num="${val%%[kKmMgG]}"; unit="${val:${#num}}"
-        case "$unit" in
-            k|K) mb=$(( num / 1024 )) ;;
-            m|M) mb=$num ;;
-            g|G) mb=$(( num * 1024 )) ;;
-            *)   mb=$(( num / 1048576 )) ;;
-        esac
-        [[ -z "$cur_mb" || $mb -lt $cur_mb ]] && cur_mb=$mb
-    done < <(grep -E '^[^#]*client_max_body_size' "$conf" | sed 's/#.*//' \
-               | grep -oE 'client_max_body_size[[:space:]]+[0-9]+[kKmMgG]?' | awk '{print $2}')   # Kommentare ignorieren
-
-    if [[ -n "$cur_mb" && $cur_mb -ge $NGINX_UPLOAD_MB ]]; then
-        return 0
-    fi
-    log_info "nginx: Upload-Grenze ${cur_mb:-1 (Standard)} MB -> ${NGINX_UPLOAD_MB} MB (Audiodateien)"
-    local backup="${conf}.bak-$(date +%Y%m%d-%H%M%S)"
-    sudo cp "$conf" "$backup"
-    if [[ -n "$cur_mb" ]]; then
-        # nur zu kleine Werte anheben, größere (z. B. in einem location-Block) bleiben
-        sudo env N="$NGINX_UPLOAD_MB" perl -pi -e '
-            next if /^\s*#/;   # auskommentierte Beispiele nicht anfassen
-            s{(client_max_body_size\s+)(\d+)([kKmMgG]?)(\s*;)}{
-                my %f = (k => 1/1024, m => 1, g => 1024, "" => 1/1048576);
-                ($2 * $f{lc $3} < $ENV{N}) ? "$1$ENV{N}m$4" : "$1$2$3$4"
-            }ge' "$conf"
-    else
-        # im HTTPS-Block (bzw. im einzigen server-Block) nach der listen-Zeile einfügen
-        if grep -qE 'listen[[:space:]]+443' "$conf"; then
-            sudo sed -i -E "0,/listen[[:space:]]+443[^;]*;/s//&\n    client_max_body_size ${NGINX_UPLOAD_MB}m;/" "$conf"
-        else
-            sudo sed -i -E "0,/listen[[:space:]]+[0-9]+[^;]*;/s//&\n    client_max_body_size ${NGINX_UPLOAD_MB}m;/" "$conf"
+# Keine projektspezifische Domain oder Site-Datei voraussetzen. Nur eine
+# eindeutige Datei mit dem konfigurierten EINFO-Loopback-Upstream auswählen.
+resolve_nginx_config() {
+    command -v nginx &> /dev/null || return 0
+    [[ -n "$NGINX_CONF_PATH" ]] && return 0
+    local port file resolved
+    local -a matches=()
+    port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
+    for file in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+        [[ -f "$file" && -r "$file" ]] || continue
+        if node "$SCRIPT_DIR/nginxRestoreConfig.mjs" "$file" "$NGINX_DOMAIN" "$NGINX_DB_RESTORE_MAX_BYTES" "$port" >/dev/null 2>&1; then
+            resolved=$(realpath "$file")
+            [[ " ${matches[*]} " == *" $resolved "* ]] || matches+=("$resolved")
         fi
-    fi
-    if sudo nginx -t 2>/dev/null; then
-        sudo nginx -s reload
-        log_success "nginx: client_max_body_size ${NGINX_UPLOAD_MB}m"
+    done
+    if (( ${#matches[@]} == 1 )); then
+        NGINX_CONF_PATH="${matches[0]}"
+        log_info "nginx: EINFO-Konfiguration erkannt: $NGINX_CONF_PATH"
+    elif (( ${#matches[@]} > 1 )); then
+        log_error "nginx: mehrere mögliche EINFO-Konfigurationen; NGINX_CONF_PATH oder NGINX_DOMAIN setzen."
+        return 1
+    elif [[ "$SETUP_NGINX" == true && -n "$NGINX_DOMAIN" ]]; then
+        NGINX_CONF_PATH="/etc/nginx/sites-enabled/einfo.conf"
+        [[ ! -e "$NGINX_CONF_PATH" ]] || { log_error "nginx: bestehende Konfiguration nicht eindeutig; NGINX_CONF_PATH setzen."; return 1; }
+    elif [[ -n "$NGINX_DOMAIN" ]]; then
+        log_error "nginx: kein EINFO-Upstream für NGINX_DOMAIN gefunden; NGINX_CONF_PATH prüfen."
+        return 1
     else
-        sudo cp "$backup" "$conf"
-        log_warn "nginx-Konfiguration nach Anpassung ungültig – zurückgesetzt ($backup). Bitte manuell: client_max_body_size ${NGINX_UPLOAD_MB}m;"
+        log_warn "nginx: kein eindeutiger EINFO-Upstream gefunden. Bei Reverse-Proxy-Betrieb NGINX_CONF_PATH/NGINX_DOMAIN setzen."
     fi
 }
 
@@ -535,29 +524,49 @@ ensure_nginx_upload_limit() {
 # Keine globale Anhebung auf 20 GiB und keine Änderungen fremder vHosts.
 ensure_nginx_db_restore_location() {
     local conf="$NGINX_CONF_PATH"
-    [[ -f "$conf" ]] && command -v nginx &> /dev/null || return 0
-    local work
+    command -v nginx &> /dev/null || return 0
+    [[ -n "$conf" ]] || return 0
+    if [[ ! -f "$conf" ]]; then
+        log_error "nginx: $conf fehlt; bei abweichendem Standort NGINX_CONF_PATH setzen."
+        return 1
+    fi
+    local work upstream_port
+    upstream_port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
     if ! mkdir -p -m 700 "$DEPLOY_TMP_DIR" ||
         ! work=$(mktemp -d "$DEPLOY_TMP_DIR/nginx-db-restore.XXXXXXXX"); then
         log_warn "nginx: privater Arbeitsordner für Restore-Konfiguration nicht verfügbar."
         return 0
     fi
     if ! cp -- "$conf" "$work/original.conf" ||
-        ! node "$SCRIPT_DIR/nginxRestoreConfig.mjs" "$work/original.conf" "$NGINX_DOMAIN" "$NGINX_DB_RESTORE_MAX_BYTES" > "$work/candidate.conf"; then
+        ! node "$SCRIPT_DIR/nginxRestoreConfig.mjs" "$work/original.conf" "$NGINX_DOMAIN" "$NGINX_DB_RESTORE_MAX_BYTES" "$upstream_port" 1 "$NGINX_UPLOAD_MB" > "$work/candidate.conf"; then
         rm -rf -- "$work"
-        log_warn "nginx: PostgreSQL-Restore-Location nicht automatisch änderbar; bitte manuell prüfen."
-        return 0
+        log_error "nginx: PostgreSQL-Restore-Location nicht automatisch änderbar; NGINX_CONF_PATH, NGINX_DOMAIN und Server-Port prüfen."
+        return 1
     fi
+    # Nur die EINFO-Restore-Statistik, keine URL, IP, Header oder Request-Daten.
+    # Root verwaltet Dateien; die App-Gruppe darf lesen. Andere (insbesondere
+    # nginx-Worker nach Reopen) dürfen nur traversieren, nicht listen, lesen oder schreiben.
+    if ! sudo install -d -o root -g "$SERVICE_USER" -m 0751 /var/log/einfo-nginx ||
+       ! sudo touch /var/log/einfo-nginx/restore.log ||
+       ! sudo chown "root:$SERVICE_USER" /var/log/einfo-nginx/restore.log ||
+       ! sudo chmod 0640 /var/log/einfo-nginx/restore.log ||
+       ! sudo install -o root -g root -m 0644 "$SCRIPT_DIR/nginxTechnicalLog.conf" /etc/nginx/conf.d/einfo-technical-log.conf; then
+        log_error "nginx: technische Protokollierung konnte nicht eingerichtet werden."
+        return 1
+    fi
+    printf '%s\n' '/var/log/einfo-nginx/restore.log {' '    daily' '    maxsize 5M' '    rotate 4' '    missingok' '    notifempty' "    create 0640 root $SERVICE_USER" '    postrotate' '        /usr/sbin/nginx -s reopen' '    endscript' '}' > "$work/logrotate"
+    sudo install -o root -g root -m 0644 "$work/logrotate" /etc/logrotate.d/einfo-nginx || return 1
     if cmp -s "$work/original.conf" "$work/candidate.conf"; then
+        sudo nginx -t && sudo nginx -s reload || return 1
         rm -rf -- "$work"
         return 0
     fi
     # Nicht in sites-enabled sichern: nginx lädt dort ggf. sämtliche Dateien.
     # Unveränderte Ausgangsdatei als Backup behalten; Symlinks nicht ersetzen.
     if ! cmp -s "$conf" "$work/original.conf"; then
-        log_warn "nginx-Konfiguration wurde zwischenzeitlich geändert – Restore-Location nicht angepasst."
+        log_error "nginx-Konfiguration wurde zwischenzeitlich geändert – Restore-Location nicht angepasst."
         rm -rf -- "$work"
-        return 0
+        return 1
     fi
     if sudo tee "$conf" < "$work/candidate.conf" > /dev/null &&
         sudo nginx -t && sudo nginx -s reload; then
@@ -565,7 +574,8 @@ ensure_nginx_db_restore_location() {
         log_success "nginx: PostgreSQL-Restore-Location eingerichtet (Backup: $work/original.conf)"
     else
         if sudo tee "$conf" < "$work/original.conf" > /dev/null && sudo nginx -t && sudo nginx -s reload; then
-            log_warn "nginx: Restore-Location konnte nicht aktiviert werden; ursprüngliche Konfiguration wiederhergestellt."
+            log_error "nginx: Restore-Location konnte nicht aktiviert werden; ursprüngliche Konfiguration wiederhergestellt."
+            return 1
         else
             log_error "nginx: Konfiguration konnte nicht sicher wiederhergestellt werden. Backup: $work/original.conf"
             return 1
@@ -582,18 +592,10 @@ setup_nginx() {
 
     local conf="$NGINX_CONF_PATH"
     local domain="$NGINX_DOMAIN"
+    [[ -n "$conf" ]] || { log_error "nginx: NGINX_CONF_PATH oder NGINX_DOMAIN setzen."; return 1; }
 
-    # Port: Priorität: .env-Datei > deploy.conf > Standardwert
-    local upstream_port="$PORT"
-    local env_file="$PROJECT_DIR/server/.env"
-    if [[ -f "$env_file" ]]; then
-        local env_port
-        env_port=$(grep -E "^PORT=" "$env_file" 2>/dev/null | cut -d= -f2 | tr -d ' ' | head -1)
-        if [[ -n "$env_port" && "$env_port" =~ ^[0-9]+$ ]]; then
-            upstream_port="$env_port"
-            log_info "Port aus server/.env: $upstream_port"
-        fi
-    fi
+    local upstream_port
+    upstream_port=$(resolve_nginx_port) || { log_error "nginx: effektiven EINFO-Port nicht ermittelt."; return 1; }
 
     # Prüfen ob Nginx verfügbar
     if ! command -v nginx &> /dev/null; then
@@ -651,6 +653,7 @@ setup_nginx() {
     fi
 
     # ── Vollständige Config neu schreiben ─────────────────────────────────
+    [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { log_error "Für neue nginx-Konfiguration NGINX_DOMAIN ausdrücklich setzen."; return 1; }
     log_info "Schreibe vollständige Nginx-Konfiguration..."
 
     # Backup
@@ -661,7 +664,7 @@ setup_nginx() {
     fi
 
     sudo tee "$conf" > /dev/null << EOF
-# /etc/nginx/sites-enabled/einsatz.conf
+# EINFO nginx-Konfiguration
 # Generiert von deploy.sh am $(date)
 
 # 1) HTTP -> HTTPS
@@ -762,11 +765,17 @@ show_status() {
 # Hauptprogramm
 #-------------------------------------------------------------------------------
 
+# Explicit environment values and CLI options must win over saved defaults,
+# especially during fullinstall or when moving to another domain.
+repo_override="$GIT_REPO_URL"
+branch_override=""
+domain_override="$NGINX_DOMAIN"
+path_override="$NGINX_CONF_PATH"
 while [[ $# -gt 0 ]]; do
     case $1 in
         -h|--help)      show_help; exit 0 ;;
-        -r|--repo)      GIT_REPO_URL="$2"; shift 2 ;;
-        -b|--branch)    GIT_BRANCH="$2"; shift 2 ;;
+        -r|--repo)      repo_override="$2"; shift 2 ;;
+        -b|--branch)    branch_override="$2"; shift 2 ;;
         -s|--skip-git)  SKIP_GIT=true; shift ;;
         -n|--skip-build) SKIP_BUILD=true; shift ;;
         -c|--chatbot)   RESTART_CHATBOT=true; shift ;;
@@ -782,8 +791,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Config laden (nach Argument-Parsing → CLI hat Vorrang)
+# Gespeicherte Werte laden, anschließend explizite Overrides anwenden.
 load_config
+[[ -z "$repo_override" ]] || GIT_REPO_URL="$repo_override"
+[[ -z "$branch_override" ]] || GIT_BRANCH="$branch_override"
+[[ -z "$domain_override" ]] || NGINX_DOMAIN="$domain_override"
+[[ -z "$path_override" ]] || NGINX_CONF_PATH="$path_override"
 
 echo ""
 echo "==============================================="
@@ -831,7 +844,7 @@ fix_permissions
 rebuild_hydro
 restart_service
 restart_chatbot
-ensure_nginx_upload_limit
+resolve_nginx_config
 setup_nginx
 ensure_nginx_db_restore_location
 show_status

@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const script=fileURLToPath(new URL("../persistNginxDeployment.sh",import.meta.url));
+const deploy=fileURLToPath(new URL("../deploy.sh",import.meta.url));
+const bash=spawnSync("bash",["--version"]).status===0;
+test("fullinstall persists supplied domain and site idempotently without changing credentials",{skip:!bash},t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-conf-")), conf=path.join(root,"deploy.conf");
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const original='GIT_REPO_URL="https://user:secret@example.invalid/repo"\nPORT="4040"\n';
+  fs.writeFileSync(conf,original+'NGINX_DOMAIN=old.example\nexport NGINX_CONF_PATH=/old/path\n');
+  const args=[script,conf,"new.example.test","/etc/nginx/sites-enabled/new.conf"];
+  for(let i=0;i<2;i++)assert.equal(spawnSync("bash",args).status,0);
+  const result=fs.readFileSync(conf,"utf8");
+  assert.equal(result,original+"NGINX_DOMAIN=new.example.test\nNGINX_CONF_PATH=/etc/nginx/sites-enabled/new.conf\n");
+  if(process.platform!=="win32")assert.equal(fs.statSync(conf).mode&0o777,0o600);
+  assert.notEqual(spawnSync("bash",[script,conf,"bad;command","/etc/valid"]).status,0);
+  assert.equal(fs.readFileSync(conf,"utf8"),result);
+});
+test("deploy CLI overrides saved branch for dry run",{skip:!bash},t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-deploy-")),conf=path.join(dir,"deploy.conf");
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.writeFileSync(conf,'GIT_BRANCH="saved"\n');
+  const result=spawnSync("bash",[deploy,"-d","--branch","explicit"],{env:{...process.env,CONFIG_FILE:conf},encoding:"utf8"});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/Branch:\s+explicit/);
+});
