@@ -86,10 +86,17 @@ test("Journal bleibt nach Index-Schreibfehler maßgeblich und wird bei Unlock na
     const u = await User_create({username:"new",password:"pass",role:"S2"});
     User_lockMaster();
     assert.equal((await User_authenticateLoose("new","pass")).id,u.id);
-    await fs.access(path.join(userDir,"User_transaction.json"));
+    const journalFile=path.join(userDir,"User_transaction.json");
+    const journal=JSON.parse(await fs.readFile(journalFile,"utf8"));
+    assert.equal(journal.v,1);
+    assert.deepEqual(journal.index.users.map(user=>user.username).sort(),["admin","new"]);
+    assert.equal(journal.index.users.find(user=>user.username==="new").id,u.id);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(userDir,"User_users.enc.json"),"utf8")),journal.vault);
     t.mock.restoreAll();
     await User_unlockMaster("master");
-    await assert.rejects(fs.access(path.join(userDir,"User_transaction.json")));
+    await assert.rejects(fs.access(journalFile),{code:"ENOENT"});
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(userDir,"User_authIndex.json"),"utf8")),journal.index);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(userDir,"User_users.enc.json"),"utf8")),journal.vault);
     User_lockMaster();
     assert.equal((await User_authenticateLoose("new","pass")).id,u.id);
   } finally { t.mock.restoreAll(); User_lockMaster(); await fs.rm(dir,{recursive:true,force:true}); }
