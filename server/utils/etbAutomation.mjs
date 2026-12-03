@@ -123,7 +123,10 @@ export function auditEvents(csv,source,start) {
       sourceId=r.ID;
       if(!sourceId||!text(r.Titel))continue;
       if(r.Aktion==="Angelegt")rule="task.created";
-      else if(r.Aktion==="Status geändert"&&r["Nach Status"]==="Erledigt"&&r["Von Status"]!=="Erledigt")rule="task.completed";
+      // Both the status button and drag-and-drop persist a real status transition.
+      // Reordering inside Erledigt must not generate an additional completion.
+      else if(["Status geändert","Position geändert"].includes(r.Aktion)&&r["Nach Status"]==="Erledigt"&&
+        ["Neu","In Bearbeitung"].includes(r["Von Status"]))rule="task.completed";
       else continue;
       information=[rule==="task.created"?"Aufgabe angelegt":"Aufgabe als erledigt gemeldet",r.Titel,r.Verantwortlich,r.Einsatz,r.Notiz].filter(Boolean).join(" – ");
     }
