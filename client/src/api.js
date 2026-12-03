@@ -140,8 +140,12 @@ export async function transitionCard({cardId,from,to,toIndex=0}){
   return j("POST",`/api/cards/${encodeURIComponent(cardId)}/move`,{ from,to,toIndex });
 }
 
-export async function assignVehicle(cardId,vehicleId){
-  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/assign`,{ vehicleId });
+export async function assignVehicle(cardId,vehicleId,expectedSources = {}){
+  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/assign`,{ vehicleId, expectedSources });
+}
+
+export async function assignFireBrigade(cardId, groupName, expectedSources = {}) {
+  return j("POST", `/api/cards/${encodeURIComponent(cardId)}/assign-fire-brigade`, { groupName, expectedSources });
 }
 
 export async function unassignVehicle(cardId,vehicleId){
