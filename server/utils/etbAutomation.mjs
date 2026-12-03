@@ -1,0 +1,122 @@
+import fs from "node:fs/promises";
+import { constants } from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { parseCsvRecords } from "./protocolCsv.mjs";
+import { readJsonArrayStrict, withProtocolLock } from "./atomicFile.mjs";
+import { fileMutex } from "./fileMutex.mjs";
+
+// Lifecycle events are mandatory and remain handled by the existing ETB service.
+export const ETB_RULES = Object.freeze({
+  "message.in": "Vorschlag bei eingehender Lagemeldung / Auftrag",
+  "message.out": "Erfasster ausgehender Auftrag / Lagemeldung",
+  "message.changed": "Inhaltlich geänderte Lagemeldung / Auftrag",
+  "incident.created": "Einsatzstelle angelegt",
+  "incident.status": "Status einer Einsatzstelle geändert",
+  "incident.unit": "Einheit zugewiesen / entfernt",
+  "task.created": "Aufgabe angelegt",
+  "task.completed": "Aufgabe als erledigt gemeldet",
+});
+export const DEFAULT_ETB_RULES = Object.freeze(Object.fromEntries(Object.keys(ETB_RULES).map(k=>[k,"proposal"])));
+const modes = new Set(["off","proposal","auto"]);
+export function validateRules(value) {
+  if(!value || typeof value !== "object" || Array.isArray(value) ||
+    Object.keys(value).length !== Object.keys(ETB_RULES).length ||
+    Object.keys(value).some(k=>!Object.hasOwn(ETB_RULES,k)||!modes.has(value[k])))
+    throw Object.assign(new Error("Ungültiges ETB-Regelwerk"),{status:400});
+  return Object.fromEntries(Object.keys(ETB_RULES).map(k=>[k,value[k]]));
+}
+const text = value => String(value??"").trim();
+const digest = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const truth = v => /^(true|1|x|eingang|ausgang)$/i.test(text(v));
+const bounded = (v,max=10000)=>text(v).slice(0,max);
+function iso(value) {
+  const date=new Date(value);
+  return Number.isFinite(date.getTime())?date.toISOString():null;
+}
+// The existing audit writer uses the server's local wall clock.
+function auditTime(value) {
+  const m=/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2}):(\d{2})$/.exec(text(value));
+  if(!m)return null;
+  return iso(new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5],+m[6]));
+}
+export function messageEvents(records,scenarioId,start) {
+  const out=[];
+  for(const record of records) {
+    if(!record.id||!Number.isSafeInteger(Number(record.nr))||Number(record.nr)<=0||Number(record.nr)>2147483647||
+      record.businessContext?.scenarioId!==scenarioId)continue;
+    for(const [index,h] of (record.history||[]).entries()){
+      if(!["create","update"].includes(h.action)||!h.after||!h.ts)continue;
+      const s=h.after, type=text(s.infoTyp||s.TYP);
+      if(!/^(lage|lagemeldung|auftrag)$/i.test(type))continue;
+      if(h.action==="update"&&!h.changes?.some(c=>/^(information|infoTyp|TYP|anvon|uebermittlungsart)(\.|\[|$)/.test(c.path)))continue;
+      const eventTime=iso(h.ts); if(!eventTime||Date.parse(eventTime)<start)continue;
+      const address=bounded(s.anvon,1000), information=bounded(s.information,9500);
+      if(!information)continue;
+      const direction=truth(s.uebermittlungsart?.ein)?"ein":truth(s.uebermittlungsart?.aus)?"aus":"intern";
+      if(direction==="intern"||!address)continue;
+      const rule=h.action==="update"?"message.changed":direction==="ein"?"message.in":"message.out";
+      out.push({key:"message:"+digest([record.id,index,h.ts,h.action]),rule,eventTime,direction,address,
+        information:(h.action==="update"?"Meldungsinhalt geändert: ":direction==="aus"?"Ausgang erfasst: ":"Eingang erfasst: ")+information,
+        notes:"Quelle: Meldestelle; erfasst von "+bounded(h.by,200),gz:Number(record.nr),gzId:text(record.id),sourceId:text(record.id)});
+    }
+  }
+  return out;
+}
+export function auditEvents(csv,source,start) {
+  const [headers,...rows]=parseCsvRecords(csv);
+  if(!headers)return [];
+  if(!headers.includes("Zeitpunkt")||!headers.includes("Aktion"))throw new Error("Unbekannter ETB-Quelljournal-Header: "+source);
+  const counts=new Map(),out=[];
+  for(const row of rows){
+    const r=Object.fromEntries(headers.map((h,i)=>[h,row[i]||""]));
+    const hash=digest([source,row]), occurrence=(counts.get(hash)||0)+1;counts.set(hash,occurrence);
+    const eventTime=auditTime(r.Zeitpunkt);
+    if(!eventTime||Date.parse(eventTime)<Math.floor(start/1000)*1000)continue;
+    let rule, information, incidentId=null,incidentLabel=null,sourceId;
+    if(source==="Lage_log.csv"){
+      sourceId=r.InternID;
+      if(!sourceId||!text(r.Einsatz))continue;
+      incidentId=sourceId;incidentLabel=r.EinsatzID||sourceId;
+      if(r.Aktion==="Einsatz erstellt")rule="incident.created";
+      else if(r.Aktion==="Status gewechselt"&&r.Von!==r.Nach)rule="incident.status";
+      else if(["Einheit zugewiesen","Einheit entfernt"].includes(r.Aktion))rule="incident.unit";
+      else continue;
+      information=[r.Aktion,r.Einsatz,r.Von&&r.Nach?r.Von+" → "+r.Nach:r.Nach,r.Einheit,r.Bemerkung].filter(Boolean).join(" – ");
+    }else{
+      sourceId=r.ID;
+      if(!sourceId||!text(r.Titel))continue;
+      if(r.Aktion==="Angelegt")rule="task.created";
+      else if(r.Aktion==="Status geändert"&&r["Nach Status"]==="Erledigt"&&r["Von Status"]!=="Erledigt")rule="task.completed";
+      else continue;
+      information=[rule==="task.created"?"Aufgabe angelegt":"Aufgabe als erledigt gemeldet",r.Titel,r.Verantwortlich,r.Einsatz,r.Notiz].filter(Boolean).join(" – ");
+    }
+    out.push({key:"audit:"+hash+":"+occurrence,rule,eventTime,direction:"intern",address:"",
+      information:bounded(information),notes:"Quelle: "+source+"; erfasst von "+bounded(r.Benutzer,200),sourceId,incidentId,incidentLabel});
+  }
+  return out;
+}
+async function readOptional(file) {
+  let handle;
+  try{
+    handle=await fs.open(file,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
+    if(!(await handle.stat()).isFile())throw new Error("Keine reguläre ETB-Quelldatei");
+    return await handle.readFile("utf8");
+  }catch(e){if(e.code==="ENOENT")return "";throw e;}
+  finally{await handle?.close();}
+}
+// Replay from committed source records, not transient UI events. A DB outage cannot
+// acknowledge/discard a source event; the next cycle retries with the same key.
+export async function collectEtbEvents(dataDir,context,start,withBoardLock) {
+  const protocol=path.join(dataDir,"protocol.json");
+  const messages=await withProtocolLock(protocol,()=>readJsonArrayStrict(protocol));
+  const boardFile=path.join(dataDir,"Lage_log.csv");
+  const board=await withBoardLock(()=>readOptional(boardFile));
+  const events=[...messageEvents(messages,context.scenarioId,start),...auditEvents(board,"Lage_log.csv",start)];
+  for(const file of (await fs.readdir(dataDir,{withFileTypes:true})).filter(x=>x.isFile()&&/^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(x.name)).map(x=>x.name).sort()){
+    const p=path.join(dataDir,file);
+    const content=await fileMutex.withLock("csv:"+path.resolve(p),()=>readOptional(p));
+    events.push(...auditEvents(content,file,start));
+  }
+  return events.sort((a,b)=>a.eventTime.localeCompare(b.eventTime)||a.key.localeCompare(b.key));
+}
