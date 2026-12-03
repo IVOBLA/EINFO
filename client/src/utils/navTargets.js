@@ -13,6 +13,7 @@ export const NAV_TARGETS = [
   { key: "kontakte", label: "K", title: "Zu Kontakte", onClick: go("/#/kontakte") },
   { key: "postfach", label: "@", title: "Zum Postfach (E-Mail)", onClick: go("/#/postfach") },
   { key: "dateien", label: "D", title: "Zur Dateiablage", onClick: go("/#/dateien") },
+  { key: "protokolle", label: "P", title: "Zu Protokolle", permission: "protokolle", onClick: go("/#/protokolle") },
 ];
 
 export function getNavButtons(currentKey, isAdmin = false) {

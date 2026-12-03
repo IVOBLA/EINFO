@@ -26,6 +26,7 @@ import ProtokollPage from "./pages/ProtokollPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
 import MailboxPage from "./pages/MailboxPage.jsx";
 import FilesPage from "./pages/FilesPage.jsx";
+import JournalDownloadsPage from "./pages/JournalDownloadsPage.jsx";
 import { getNavButtons } from "./utils/navTargets.js";
 import { useUserAuth } from "./components/User_AuthProvider.jsx";
 import useOnlineRoles from "./hooks/useOnlineRoles.js";
@@ -2182,6 +2183,16 @@ if (route.startsWith("/kontakte")) {
   );
 }
 
+// Protokolle (Downloads) – vor dem Meldestellen-Prefix prüfen.
+if (route.split("?")[0] === "/protokolle") {
+  return (
+    <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
+      <CornerHelpLogout navButtons={getNavButtons("protokolle", hasRole("Admin", user))} />
+      <div className="flex-1 min-h-0 overflow-hidden"><JournalDownloadsPage /></div>
+    </div>
+  );
+}
+
 // Übersicht: #/protokoll
 if (route.startsWith("/protokoll")) {
   return (
@@ -2209,13 +2220,6 @@ if (route.startsWith("/protokoll")) {
     aria-label="Suche Meldungen"
   />
   <div className="flex items-center gap-2">
-    <a
-      href="/api/protocol/csv/file"
-      className="px-3 py-1.5 rounded-md border bg-white"
-      title="protocol.csv herunterladen"
-    >
-      CSV
-    </a>
     <button
       onClick={() => {
         if (!protocolCanEdit || protocolS3Blocked) return;
@@ -2346,13 +2350,6 @@ if (route.startsWith("/protokoll")) {
           <WeatherAlertIndicator className="mr-1" />
           <button onClick={onPdf} className="header-btn">PDF</button>
 
-          <button
-            onClick={() => window.open("/api/log.csv", "_blank")}
-            className="header-btn"
-            title="log.csv herunterladen"
-          >
-            Log (CSV)
-          </button>
 
           <button
             onClick={doManualImport}

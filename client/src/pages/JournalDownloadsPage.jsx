@@ -1,0 +1,67 @@
+import React, { useCallback, useEffect, useState } from "react";
+
+export default function JournalDownloadsPage() {
+  const [journals, setJournals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [denied, setDenied] = useState(false);
+  const [downloading, setDownloading] = useState(null);
+  const refresh = useCallback(async signal => {
+    setLoading(true);
+    setError("");
+    setDenied(false);
+    try {
+      const r = await fetch("/api/protokolle", { credentials: "include", cache: "no-store", signal });
+      if (r.status === 401 || r.status === 403) { setDenied(true); setJournals([]); return; }
+      if (!r.ok) throw new Error("Protokolle konnten nicht geladen werden.");
+      const data = await r.json();
+      setJournals(data.journals);
+    } catch (e) {
+      if (e.name !== "AbortError") { setJournals([]); setError(e.message); }
+    } finally { if (!signal?.aborted) setLoading(false); }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  const download = async j => {
+    setDownloading(j.id);
+    setError("");
+    try {
+      const r = await fetch("/api/protokolle/" + encodeURIComponent(j.id) + "/download", { credentials: "include", cache: "no-store" });
+      if (r.status === 401 || r.status === 403) { setDenied(true); setJournals([]); return; }
+      if (!r.ok) throw new Error("Download fehlgeschlagen. Bitte aktualisieren und erneut versuchen.");
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = j.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setError(e.message); }
+    finally { setDownloading(null); }
+  };
+
+  return (
+    <main className="h-full overflow-y-auto p-3 md:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div><h1 className="text-2xl font-bold">Protokolle</h1><p className="text-gray-600">Geschäftsbuch und vorhandene Journale einzeln als CSV herunterladen.</p></div>
+        <button type="button" className="border rounded bg-white px-3 py-2" disabled={loading || !!downloading} onClick={() => refresh()}>Aktualisieren</button>
+      </header>
+      {loading && <p role="status">Protokolle werden geladen …</p>}
+      {denied && <p role="alert" className="text-red-700">Keine Berechtigung für Protokolle. Bitte an den Administrator wenden.</p>}
+      {error && <p role="alert" className="text-red-700 mb-3">{error}</p>}
+      {!loading && !denied && <div className="grid gap-3">
+        {journals.map(j => <article key={j.id} className="bg-white border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">{j.title}</h2><p className="text-sm text-gray-600">{j.description}</p><p className="text-xs text-gray-500">{j.filename}{!j.available && " – noch nicht vorhanden"}</p></div>
+          <button type="button" disabled={!j.available || !!downloading} onClick={() => download(j)}
+            className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-40"
+            aria-label={j.title + " herunterladen"}>{downloading === j.id ? "Download …" : "CSV herunterladen"}</button>
+        </article>)}
+      </div>}
+    </main>
+  );
+}

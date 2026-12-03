@@ -12,6 +12,7 @@ import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
 import protocolRouter from "./routes/protocol.js";
+import journalDownloadsRouter, { requireJournalPermission } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
 import aufgabenRoutes from "./routes/aufgabenRoutes.js";
@@ -1906,6 +1907,7 @@ app.use((req, _res, next) => {
 });
 
 app.use("/api/protocol", protocolRouter);
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock }));
 
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 
@@ -1944,7 +1946,7 @@ function isInternalAutoPrintRequest(req) {
 // ===================================================================
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
-app.get("/api/log.csv", User_requireAuth, async (_req, res) => {
+app.get("/api/log.csv", User_requireAuth, requireJournalPermission(DATA_DIR), async (_req, res) => {
   const snapshot = await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');

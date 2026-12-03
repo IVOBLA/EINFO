@@ -2,7 +2,7 @@
 // Regeln, wann die Meldestelle die Inhaltsfelder einer gespeicherten Meldung noch ändern darf.
 
 // Inhaltsfelder einer Meldung, die nach dem Speichern nur noch die Meldestelle ändern darf
-const PROTOCOL_CORE_FIELDS = new Set(["datum", "zeit", "infoTyp", "anvon", "information", "uebermittlungsart"]);
+const PROTOCOL_CORE_FIELDS = new Set(["datum", "zeit", "infoTyp", "anvon", "information", "betreff", "uebermittlungsart"]);
 export function isProtocolCoreFieldPath(pathStr) {
   const root = String(pathStr || "").split(".")[0];
   return PROTOCOL_CORE_FIELDS.has(root);

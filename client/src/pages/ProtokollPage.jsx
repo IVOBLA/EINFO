@@ -204,6 +204,8 @@ const initialForm = () => ({
   anvon: { richtung: "von", name: "" },
   infoTyp: "",
   information: "",
+  betreff: "",
+  anmerkungen: "",
   rueckmeldung1: "",
   ergehtAn: [],
   ergehtAnText: "",
@@ -882,10 +884,12 @@ export default function ProtokollPage({
           setForm({
             datum: it.datum || "",
             zeit: it.zeit || "",
-            uebermittlungsart: { richtung: u.ein ? "ein" : u.aus ? "aus" : "", kanalNr: u.kanalNr || "" },
+            uebermittlungsart: { richtung: u.ein ? "ein" : u.aus ? "aus" : u.intern ? "intern" : "", kanalNr: u.kanalNr || "" },
             anvon: { richtung: anvonDir || "an", name: anvonName },
             infoTyp: it.infoTyp || "Information",
             information: it.information || "",
+            betreff: it.betreff || "",
+            anmerkungen: it.anmerkungen || "",
             rueckmeldung1: it.rueckmeldung1 || "",
             ergehtAn: Array.isArray(it.ergehtAn) ? it.ergehtAn : [],
             ergehtAnText: it.ergehtAnText || "",
@@ -1378,6 +1382,8 @@ const startPdfPrint = (fileUrl) => {
     snapshot.uebermittlungsart.kanalNr  = (fd?.get("kanalNr") || form.uebermittlungsart.kanalNr || "").toString();
 
     // Texte
+    snapshot.betreff = String(fd?.get("betreff") ?? form.betreff ?? "").trim();
+    snapshot.anmerkungen = String(fd?.get("anmerkungen") ?? form.anmerkungen ?? "").trim();
     snapshot.information   = (fd?.get("information")   || form.information   || "").toString();
     snapshot.rueckmeldung1 = (fd?.get("rueckmeldung1") || form.rueckmeldung1 || "").toString();
     snapshot.ergehtAnText  = (fd?.get("ergehtAnText")  || form.ergehtAnText  || "").toString();
@@ -1443,12 +1449,12 @@ const startPdfPrint = (fileUrl) => {
     if (!snapshot.datum) validationErrors.datum = true;
     if (!snapshot.zeit) validationErrors.zeit = true;
     if (!snapshot.infoTyp) validationErrors.infoTyp = true;
-    if (!snapshot.anvon.name) validationErrors.anvonName = true;
+    if (!snapshot.anvon.name && snapshot.uebermittlungsart.richtung !== "intern") validationErrors.anvonName = true;
     if (!snapshot.uebermittlungsart.richtung) validationErrors.richtung = true;
     if (!String(snapshot.information || "").trim()) validationErrors.information = true;
     const recipientsCheck = [...snapshot.ergehtAn];
     if (snapshot.ergehtAnText) recipientsCheck.push(snapshot.ergehtAnText);
-    if (!recipientsCheck.length) validationErrors.ergehtAn = true;
+    if (!recipientsCheck.length && snapshot.uebermittlungsart.richtung !== "intern") validationErrors.ergehtAn = true;
     if (snapshot.uebermittlungsart.richtung === "aus" && !String(snapshot.ergehtAnText || "").trim()) {
       validationErrors.ergehtAnText = true;
     }
@@ -1487,8 +1493,9 @@ const startPdfPrint = (fileUrl) => {
         kanalNr: (snapshot.uebermittlungsart.kanalNr || "").trim(),
         ein: snapshot.uebermittlungsart.richtung === "ein",
         aus: snapshot.uebermittlungsart.richtung === "aus",
+        ...(snapshot.uebermittlungsart.richtung === "intern" ? { intern: true } : {}),
       },
-      anvon: snapshot.anvon.richtung
+      anvon: !snapshot.anvon.name.trim() ? "" : snapshot.anvon.richtung
         ? `${snapshot.anvon.richtung === "an" ? "An" : "Von"}: ${snapshot.anvon.name}`.trim()
         : snapshot.anvon.name.trim(),
     };
@@ -2026,7 +2033,7 @@ const startPdfPrint = (fileUrl) => {
               {/* Richtung → exakt unter „Typ“ */}
               <div className="col-span-3 p-2">
                 <div className="text-[11px] text-gray-600 mb-1">Richtung</div>
-                <div className={`grid grid-cols-2 gap-x-4 h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}${fieldsLocked ? " opacity-60" : ""}`}>
+                <div className={`grid grid-cols-3 gap-x-2 min-h-6 items-center text-[13px] ${errors.richtung ? "outline outline-2 outline-red-500 rounded-md" : ""}${fieldsLocked ? " opacity-60" : ""}`}>
                   <label className="inline-flex items-center gap-1.5" title={fieldsLocked ? "Richtung nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Meldung wurde empfangen"}>
                     <input
                       ref={richtungEinRef}
@@ -2046,11 +2053,24 @@ const startPdfPrint = (fileUrl) => {
                     />
                     <span>Ausgang</span>
                   </label>
+                  <label className="inline-flex items-center gap-1.5">
+                    <input type="radio" name="richtung" value="intern" checked={form.uebermittlungsart.richtung === "intern"} disabled={fieldsLocked}
+                      onChange={() => { if (!fieldsLocked) { clearError("richtung"); set(["uebermittlungsart","richtung"], "intern"); } }} />
+                    <span>Intern</span>
+                  </label>
                 </div>
               </div>
             </div>
           </div>
 
+          <div className="col-span-12 p-2 border-t-2">
+            <label className="block text-xs text-gray-600" htmlFor="gz-betreff">Betreff (Geschäftsbuch)</label>
+            <input id="gz-betreff" name="betreff" className="border rounded px-2 h-9 w-full" value={form.betreff || ""} readOnly={fieldsLocked}
+              onChange={e => set("betreff", e.target.value)} placeholder="Kurze Bezeichnung; sonst wird der Beginn des Meldungstextes verwendet" />
+            <label className="block text-xs text-gray-600 mt-2" htmlFor="gz-anmerkungen">Anmerkungen / Auszeichnung (z. B. S3 / S1, S4 (S5))</label>
+            <input id="gz-anmerkungen" name="anmerkungen" className="border rounded px-2 h-9 w-full" value={form.anmerkungen || ""} readOnly={!canModify}
+              onChange={e => set("anmerkungen", e.target.value)} />
+          </div>
           {/* Information/Auftrag */}
           <div className="col-span-12 border-y-2 p-2">
             <div className="text-[11px] text-gray-600 mb-1">Information/Auftrag</div>
