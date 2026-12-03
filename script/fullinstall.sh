@@ -74,8 +74,6 @@ ASSUME_YES=false
 RESTORE_OPERATOR_FILE=""
 ONLY_RESTORE_OPERATOR=false
 RESTORE_OPERATOR_OFF=false
-DB_NAME="einfo_osm"
-DB_USER="einfo"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
 info() { echo -e "${BLUE}[INFO]${NC} $*"; }
@@ -159,6 +157,7 @@ elif [[ -n "$RESTORE_OPERATOR_FILE" ]] && { $ONLY_HYDRO || $ONLY_MODELS || $ONLY
   die "Restore-Operator-Nachrüstung nicht mit anderen Nachrüstmodi kombinieren"
 fi
 if $RESTORE_OPERATOR_OFF && [[ -n "$RESTORE_OPERATOR_FILE" ]]; then die "Operator-Datei und Deaktivierung schließen einander aus"; fi
+if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then die "Ein-DB-Restore-Operator ist in dieser Architektur nicht freigegeben."; fi
 if [[ -n "$TOKEN_FILE" ]]; then
   [[ -r "$TOKEN_FILE" ]] || die "Token-Datei nicht lesbar: $TOKEN_FILE"
   # erste Zeile, ohne Leerzeichen/CR (z. B. aus Windows-Editor kopiert)
@@ -309,7 +308,7 @@ install_base() {
     nginx certbot python3-certbot-nginx ufw \
     libreoffice-writer fonts-dejavu fonts-liberation \
     cups cups-client openssh-client ffmpeg \
-    postgresql postgresql-contrib \
+    postgresql postgresql-contrib postgresql-postgis postgis \
     libnss3 libatk-bridge2.0-0t64 libxkbcommon0 libgbm1 libasound2t64 libxcomposite1 \
     libxdamage1 libxrandr2 libpango-1.0-0 libcups2t64 libdrm2 \
     pciutils sudo
@@ -439,35 +438,13 @@ setup_env() {
   ok "server/.env: PORT=$APP_PORT, EINFO_AI_ENABLED=$WITH_AI"
 }
 
-# ------------------------------------------------- 4. PostgreSQL (Kontakte) --
+# -------------------------------------- 4. Drei PostgreSQL-Datenbanken --
 setup_postgres() {
+  [[ ! -e "$APP_HOME/.einfo_db_pass" && ! -e "$APP_DIR/server/data/conf/postgis.json" || -s /etc/einfo/database/bootstrap.json ]] ||
+    die "Alte Datenbankkonfiguration gefunden. Keine automatische Umstellung."
   systemctl enable --now postgresql
-  local pass_file="$APP_HOME/.einfo_db_pass"
-  local pass
-  if [[ -s "$pass_file" ]]; then
-    pass="$(cat "$pass_file")"
-  else
-    pass="$(openssl rand -hex 24)"
-    echo -n "$pass" > "$pass_file"
-    chown "$APP_USER:$APP_USER" "$pass_file"; chmod 600 "$pass_file"
-  fi
-  sudo -u postgres psql -P pager=off -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 \
-    || sudo -u postgres psql -P pager=off -c "CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${pass}';"
-  sudo -u postgres psql -P pager=off -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 \
-    || sudo -u postgres psql -P pager=off -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
-
-  # Verbindung für Server (Kontakte, Hydro) und Chatbot (Geo): server/data/conf/postgis.json
-  local conf="$APP_DIR/server/data/conf/postgis.json"
-  if [[ ! -f "$conf" ]]; then
-    mkdir -p "$(dirname "$conf")"
-    jq -n --arg p "$pass" --arg d "$DB_NAME" --arg u "$DB_USER" \
-      '{host:"127.0.0.1", port:5432, database:$d, user:$u, password:$p, schema:"public", sslMode:"disabled"}' > "$conf"
-    chown "$APP_USER:$APP_USER" "$conf"; chmod 600 "$conf"
-    ok "PostgreSQL-Verbindung in server/data/conf/postgis.json eingetragen"
-  else
-    ok "postgis.json vorhanden – nicht verändert"
-  fi
-  DB_PASS="$pass"
+  bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
+  ok "Core, Config und Geo initialisiert und geprüft"
 }
 
 # Separate authorization explicitly provided by the DB administrator. No role DDL,
@@ -588,8 +565,7 @@ setup_geo() {
     fi
   fi
   info "PostGIS-Pipeline (Import dauert 5–15 min) ..."
-  if (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
-        WITH_HYDRO="$WITH_HYDRO" bash ./run_all.sh --pbf "$pbf"); then
+  if WITH_HYDRO="$WITH_HYDRO" bash "$APP_DIR/script/databaseSetup.sh" geo osm --pbf "$pbf"; then
     GEO_STATUS="installiert"
   else
     GEO_STATUS="FEHLER – Pipeline abgebrochen (Log oben prüfen, Kernsystem läuft trotzdem)"
@@ -605,53 +581,31 @@ setup_geo() {
 # ------------------------------- 5b. Einzugsgebiete ohne OSM-Import (INSPIRE) --
 # Läuft, wenn Geo abgewählt ist (sonst erledigt run_all.sh das mit WITH_HYDRO=1).
 # Braucht nur PostGIS + gdal-bin, keine KI, kein OSM. Download ca. 100 MB, 2–5 min.
-# Skripte laufen als $APP_USER, damit tmp/hydro nicht root gehört (sonst scheitert
-# ein späterer Neuimport an "Permission denied").
+# Geo credentials are root-only and never passed as process arguments.
 setup_hydro() {
   local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
-  local log="/tmp/einfo_hydro.log"
+  local log
+  log="$(mktemp /var/tmp/einfo-hydro.XXXXXXXX)"
+  chmod 600 "$log"
   info "Einzugsgebiete (INSPIRE) laden ..."
-  apt-get install -y -q postgis postgresql-postgis >/dev/null \
-    || { HYDRO_STATUS="FEHLER – PostGIS-Paket nicht installierbar"; warn "$HYDRO_STATUS"; return 0; }
-  # Erweiterung postgis + Schema einfo (idempotent; nutzt sudo -u postgres)
-  if ! (cd "$pipe" && EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
-        bash ./02_init_db.sh) >"$log" 2>&1; then
-    HYDRO_STATUS="FEHLER – Datenbank nicht vorbereitet (Log: $log)"; warn "$HYDRO_STATUS"; return 0
-  fi
-  chown -R "$APP_USER:$APP_USER" "$pipe"
-  if runuser -u "$APP_USER" -- env EINFO_DB_PASS="$DB_PASS" EINFO_DB_NAME="$DB_NAME" EINFO_DB_USER="$DB_USER" \
-       bash -c 'cd "$1" && bash ./09_load_hydro_static.sh \
-         && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
-              --single-transaction -v ON_ERROR_STOP=1 -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" -f 10_build_hydro_catchments.sql \
-         && PGPASSWORD="$EINFO_DB_PASS" psql -h 127.0.0.1 -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
-              -f 11_check_hydro.sql' _ "$pipe" >>"$log" 2>&1; then
+  if bash "$APP_DIR/script/databaseSetup.sh" geo hydro >"$log" 2>&1; then
     record_hydro_build_hash
   else
     warn "Einzugsgebiete: Import mit Fehler beendet (Log: $log)"
   fi
+  chown -R "$APP_USER:$APP_USER" "$pipe"
   check_hydro_status
 }
 
-# Angewendeten Stand der Pipeline merken (sha256 von 10_build…sql in einfo.hydro_meta),
-# damit deploy.sh nach der Installation nicht gleich erneut aufbaut. Für BEIDE Wege
-# (setup_hydro und setup_geo/run_all.sh). Fehler sind unkritisch: dann baut der
-# nächste Deploy einmal neu auf.
 record_hydro_build_hash() {
-  local sha
-  sha="$(sha256sum "$APP_DIR/feldkirchen-adressen/postgis_pipeline/10_build_hydro_catchments.sql" | cut -d' ' -f1)" || return 0
-  PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -q -v ON_ERROR_STOP=1 -c "
-    CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
-    INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
-    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >/dev/null 2>&1 || true
+  bash "$APP_DIR/script/databaseSetup.sh" geo record >/dev/null 2>&1 ||
+    warn "Hydro-Buildstand konnte nicht gespeichert werden."
 }
 
-# Tatsächlichen Stand prüfen statt nur den Exit-Code zu melden
 check_hydro_status() {
-  if PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
-       "SELECT count(*) > 0 FROM einfo.hydro_basins" 2>/dev/null | grep -q t; then
-    local n
-    n="$(PGPASSWORD="$DB_PASS" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atc \
-       "SELECT count(*) FROM einfo.hydro_waters" 2>/dev/null || echo "?")"
+  local n
+  n="$(bash "$APP_DIR/script/databaseSetup.sh" geo status 2>/dev/null || true)"
+  if [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
     HYDRO_STATUS="geladen ($n Gewässer)"
   else
     HYDRO_STATUS="FEHLT – Lagekarte-Layer/KI-Einzugsgebiete nicht verfügbar (nachholen: --nur-hydro)"
@@ -751,6 +705,7 @@ User=${APP_USER}
 Group=${APP_USER}
 WorkingDirectory=${APP_DIR}/server
 EnvironmentFile=${APP_DIR}/server/.env
+EnvironmentFile=/etc/einfo/database/runtime.env
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node ${APP_DIR}/server/server.js
 Restart=on-failure
@@ -944,14 +899,11 @@ setup_whisper() {
 # -------------------------------------------------------------- Ablauf --
 NEED_REBOOT=false
 WHISPER_STATUS="nicht installiert (nachrüsten: --nur-whisper)"
-DB_PASS=""
 GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
 if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
-  setup_restore_operator
-  activate_restore_operator
-  exit 0
+  die "Ein-DB-Restore-Operator ist für die Drei-Datenbank-Architektur noch nicht freigegeben."
 fi
 if $ONLY_MODELS; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-modelle braucht eine bestehende Installation in $APP_DIR"
@@ -965,13 +917,7 @@ fi
 if $ONLY_HYDRO; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-hydro braucht eine bestehende Installation in $APP_DIR"
   apt-get install -y -q gdal-bin unzip jq curl postgresql-client >/dev/null
-  if [[ -s "$APP_HOME/.einfo_db_pass" ]]; then
-    setup_postgres                       # idempotent, liest das vorhandene Passwort
-  elif [[ -n "${EINFO_DB_PASS:-}" ]]; then
-    DB_PASS="$EINFO_DB_PASS"             # ältere Installation ohne Passwortdatei
-  else
-    die "Kein DB-Passwort: $APP_HOME/.einfo_db_pass fehlt – Aufruf mit EINFO_DB_PASS=... sudo -E bash $0 --nur-hydro"
-  fi
+  [[ -s /etc/einfo/database/import.env ]] || die "Keine neue Geo-Installation vorhanden. Keine Altdatenmigration."
   setup_hydro
   systemctl restart kanban-server || true
   ok "Einzugsgebiete: $HYDRO_STATUS"
@@ -987,15 +933,14 @@ fi
 install_base
 install_node
 setup_app
-setup_env
 setup_postgres
+setup_env
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
-setup_restore_operator
-if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator; fi
+warn "Drei-Datenbank-Restore ist erst nach abgeschlossenem AP 3 freigegeben."
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web
 
@@ -1017,7 +962,7 @@ if [[ -n "$DOMAIN" ]]; then
 else
   echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
 fi
-echo "  DB-Passwort:     $APP_HOME/.einfo_db_pass"
+echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"

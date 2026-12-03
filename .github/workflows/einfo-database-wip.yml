@@ -45,8 +45,51 @@ jobs:
           server/test/databaseMigrations.test.mjs
           server/test/databaseWorkerEnvironment.test.mjs
           server/test/databaseProvision.test.mjs
+          server/test/databaseInstallBootstrap.test.mjs
           server/test/geoImportTarget.test.mjs
           server/test/databaseArchitectureIntegration.test.mjs
           server/test/einsatztagebuch.test.mjs
           server/test/etbAutomation.test.mjs
           server/test/stabStartTransition.test.mjs
+
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Local PostgreSQL cluster and PostGIS
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql postgresql-postgis
+          sudo systemctl start postgresql
+          sudo -u postgres psql -X -Atc 'SELECT current_database()'
+      - name: Production installer adapter and protected bootstrap
+        run: |
+          set -euo pipefail
+          chmod 700 "$GITHUB_WORKSPACE"
+          # Upgrade must never initialize an empty cluster.
+          if sudo bash script/databaseSetup.sh upgrade; then exit 1; fi
+          sudo bash script/databaseSetup.sh install
+          for file in bootstrap.json runtime.env import.env; do
+            test "$(sudo stat -c '%u:%a' "/etc/einfo/database/$file")" = 0:600
+          done
+          ! sudo grep -q 'IMPORT_PASSWORD' /etc/einfo/database/runtime.env
+          ! sudo grep -q 'CORE_PASSWORD' /etc/einfo/database/import.env
+          ! test -r /etc/einfo/database/bootstrap.json
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT count(*) FROM public.unit_templates')" = 62
+          test "$(sudo -u postgres psql -X -Atd einfo_core -c 'SELECT count(*) FROM public.einfo_etb')" = 0
+          test "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo_local.web_places')" = 0
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_config -c "UPDATE public.unit_templates SET crew=0 WHERE id='KLFA-1'"
+          before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
+          sudo bash script/databaseSetup.sh upgrade
+          test "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" = "$before"
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
+          sudo bash script/databaseSetup.sh geo rebuild auto
+          test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0

@@ -32,3 +32,8 @@ test("Installer rejects a bootstrap without its databases",async()=>{
   await assert.rejects(provisionDatabaseArchitecture({...f,suppliedBootstrap:{}}),/Bootstrap ohne/);
   assert.ok(!f.statements.some(s=>s.startsWith("CREATE")));
 });
+test("deployment refuses to initialize a new or empty cluster",async()=>{
+  const f=fixture();
+  await assert.rejects(provisionDatabaseArchitecture({...f,allowFresh:false}),/Upgrade benötigt/);
+  assert.ok(!f.statements.some(s=>s.startsWith("CREATE")));
+});

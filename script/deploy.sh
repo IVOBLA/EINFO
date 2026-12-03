@@ -286,70 +286,19 @@ git_pull() {
 # Pipeline geändert hat. Kein Download (Rohdaten bleiben in einfo.hydro_*_raw). Ein Fehler
 # bricht das Deployment NICHT ab – die alten Tabellen bleiben dann bis zum nächsten Versuch.
 rebuild_hydro() {
-    local pipe="$PROJECT_DIR/feldkirchen-adressen/postgis_pipeline"
-    local sql="feldkirchen-adressen/postgis_pipeline/10_build_hydro_catchments.sql"
-    local conf="$PROJECT_DIR/server/data/conf/postgis.json"
-
     [[ "$HYDRO_MODE" == skip ]] && { log_info "Einzugsgebiete: übersprungen (--skip-hydro)"; return 0; }
-    [[ -r "$PROJECT_DIR/$sql" ]] || return 0
-
-    if ! command -v psql >/dev/null || ! command -v jq >/dev/null; then
-        log_warn "Einzugsgebiete: psql/jq fehlen – manuell: sudo apt-get install postgresql-client jq"
-        return 0
-    fi
-    if [[ ! -r "$conf" ]]; then
-        log_warn "Einzugsgebiete: $conf nicht lesbar – übersprungen"
-        return 0
-    fi
-
-    # Zugang wie der Server (server/data/conf/postgis.json); Passwort nur über die Umgebung
-    local host port db user
-    host="$(jq -r '.host // "127.0.0.1"' "$conf")"; port="$(jq -r '.port // 5432' "$conf")"
-    db="$(jq -r '.database // ""' "$conf")";       user="$(jq -r '.user // ""' "$conf")"
-    local -a PSQL=(psql -h "$host" -p "$port" -U "$user" -d "$db" -X -q)
-    export PGPASSWORD; PGPASSWORD="$(jq -r '.password // ""' "$conf")"
-
-    local raw
-    raw="$("${PSQL[@]}" -Atc "SELECT to_regclass('einfo.hydro_basins_raw') IS NOT NULL AND to_regclass('einfo.hydro_flowlines_raw') IS NOT NULL" 2>/dev/null || true)"
-    if [[ "$raw" != "t" ]]; then
-        [[ "$HYDRO_MODE" == force ]] && \
-            log_warn "Einzugsgebiete: keine Rohdaten in der Datenbank – erstmalig laden mit: sudo bash script/fullinstall.sh --nur-hydro"
-        unset PGPASSWORD
-        return 0
-    fi
-
-    # Welcher Stand der Pipeline wurde zuletzt erfolgreich angewendet? (sha256 von 10_build…sql,
-    # gespeichert in einfo.hydro_meta). Vergleich mit dem DB-Stand statt mit dem git-Bereich
-    # dieses Pulls: so holt auch eine Installation nach, deren Tabellen älter sind als das
-    # Deployment-Skript (z. B. erster Lauf nach Einführung dieser Funktion).
-    local sha applied
-    sha="$(sha256sum "$PROJECT_DIR/$sql" | cut -d' ' -f1)"
-    applied="$("${PSQL[@]}" -Atc "SELECT value FROM einfo.hydro_meta WHERE key = 'build_sql_sha256'" 2>/dev/null || true)"
-    if [[ "$HYDRO_MODE" == auto ]]; then
-        [[ "$applied" == "$sha" ]] && { unset PGPASSWORD; return 0; }
-        log_info "Hydro-Pipeline neuer als die Tabellen – Einzugsgebiete werden neu aufgebaut..."
+    if sudo bash "$PROJECT_DIR/script/databaseSetup.sh" geo rebuild "$HYDRO_MODE"; then
+        log_success "Einzugsgebiete: Geo-Ziel geprüft, Aufbau aktuell."
     else
-        log_info "Einzugsgebiete werden neu aufgebaut (--hydro)..."
+        log_warn "Einzugsgebiete: Neuaufbau fehlgeschlagen – bisherige Tabellen bleiben erhalten."
     fi
+}
 
-    # --single-transaction + ON_ERROR_STOP: bei einem Fehler wird das GANZE Skript
-    # zurückgerollt -> die bisherigen Tabellen bleiben vollständig erhalten.
-    if (cd "$pipe" && "${PSQL[@]}" --single-transaction -v ON_ERROR_STOP=1 \
-            -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
-            -f 10_build_hydro_catchments.sql) >"$HYDRO_LOG" 2>&1; then
-        "${PSQL[@]}" -v ON_ERROR_STOP=1 -c "
-            CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
-            INSERT INTO einfo.hydro_meta (key, value) VALUES ('build_sql_sha256', '$sha')
-            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >>"$HYDRO_LOG" 2>&1 \
-            || log_warn "Einzugsgebiete: Stand konnte nicht gespeichert werden (nächstes Deployment baut erneut auf)"
-        local n
-        n="$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_basins" 2>/dev/null || echo "?")/$("${PSQL[@]}" -Atc "SELECT count(*) FROM einfo.hydro_waters" 2>/dev/null || echo "?")"
-        log_success "Einzugsgebiete neu aufgebaut (Teilgebiete/Gewässer: $n). Prüfen: psql ... -f $pipe/11_check_hydro.sql"
-    else
-        log_warn "Einzugsgebiete: Neuaufbau fehlgeschlagen – zurückgerollt, alte Tabellen bleiben. Log: $HYDRO_LOG"
-        tail -n 5 "$HYDRO_LOG" || true
-    fi
-    unset PGPASSWORD
+verify_database_architecture() {
+    log_info "Drei-Datenbank-Schema auf dem eindeutig identifizierten lokalen Cluster prüfen..."
+    sudo bash "$PROJECT_DIR/script/databaseSetup.sh" upgrade ||
+        { log_error "Datenbank-Upgrade abgebrochen – keine Altmigration oder Service-Neustarts."; return 1; }
+    log_success "Core, Config und Geo geprüft."
 }
 
 install_dependencies() {
@@ -812,7 +761,7 @@ if [[ "$DRY_RUN" == true ]]; then
     echo "  1. Voraussetzungen prüfen"
     echo "  2. Backup der Daten"
     [[ "$SKIP_GIT" != true ]]    && echo "  3. Git pull (Branch: $GIT_BRANCH)"
-    echo "  4. npm ci --workspaces"
+    echo "  4. npm ci --workspaces und Drei-Datenbank-Schema prüfen"
     [[ "$SKIP_BUILD" != true ]]  && echo "  5. Client bauen"
     case "$HYDRO_MODE" in
         force) echo "  5b. Einzugsgebiete neu aufbauen (--hydro)" ;;
@@ -829,9 +778,14 @@ fi
 # Deployment
 ensure_git_repo
 check_prerequisites
+if ! sudo test -s /etc/einfo/database/bootstrap.json; then
+    log_error "Keine Drei-Datenbank-Installation. Neue Architektur benötigt Neuinstallation; kein automatischer Altimport."
+    exit 1
+fi
 backup_data
 git_pull
 install_dependencies
+verify_database_architecture
 build_client
 fix_permissions
 rebuild_hydro

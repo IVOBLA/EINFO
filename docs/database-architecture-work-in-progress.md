@@ -3,7 +3,7 @@
 Basis: `0c62ded4cad04f9316200cc9f8164a057377167d` (main, PR #939).
 Dieser Branch ist **kein installationsfähiger Umstellungsstand und nicht zur
 Zusammenführung freigegeben**. Die SQL-Verbraucher werden bereits auf die neuen DB-Verbindungen umgestellt;
-Installer, Importer und Backup/Restore sind noch nicht angeschlossen. Dieser
+Installer und Importer sind auf dem Entwicklungsbranch angeschlossen; Backup/Restore und die vollständige Installationsabnahme stehen aus. Dieser
 Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine Altdatenmigration durchgeführt.
 
 ## Implementiert
@@ -54,6 +54,27 @@ Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine 
   begrenzt; kein DDL für lokale Web-Orte mehr in der Importpipeline.
   Negativtest der Zielprüfung erfolgreich. Fullinstall/deploy-Aufrufer und
   Geo-Import mit tatsächlichem PBF/GDAL bleiben ausständig.
+
+## Installer und Deployment (neuer Zwischenstand)
+
+- `script/fullinstall.sh` installiert PostGIS auch ohne OSM/Hydro, initialisiert
+  die drei Pflichtdatenbanken vor Service-Start und übergibt dem Server ausschließlich
+  `/etc/einfo/database/runtime.env`. Keine Zugangsdaten in `postgis.json`.
+- `script/databaseSetup.sh` nutzt den lokalen PostgreSQL-OS-Account per Peer,
+  eine geschützte kleine Installer-Staging-Kopie (auch bei privaten Home-Verzeichnissen),
+  Installations-Lock und atomar publizierte Root-Dateien mit Modus 0600.
+  `bootstrap.json` ist kanonisch; `runtime.env` und `import.env` sind getrennte Projektionen.
+- `--nur-hydro` und Geo-Rebuild verwenden nur die Importer-Rolle und prüfen
+  die Geo-Identität. Keine Passwörter als Kommandoargumente.
+- `script/deploy.sh` verweigert einen fehlenden Bootstrap und verwendet denselben
+  Schema-/Seed-Einstieg im Upgrade-Modus (keine Neuinstallation).
+- Der alte Ein-DB-Restore-Operator wird in diesem WIP nicht aktiviert. AP3 muss
+  die manuelle Rücksicherung für die drei Ziele neu anschließen.
+- Lokale Tests: 56 erfolgreich, 1 Real-PG-Test lokal übersprungen; die WIP-CI
+  enthält zusätzlich eine isolierte lokale PostgreSQL-/PostGIS-Installation
+  mit dem tatsächlichen Root-Installer-Adapter. Gesamtes Fullinstall inklusive
+  OSM-/Hydro-Download, vollständige Seeds, Admin-Status und Backup/Restore bleiben offen.
+- Vorheriger Real-PG-CI-Lauf b06b6e4: erfolgreich.
 
 ## Bootstrap-Vertrag (Entwicklung, noch kein produktiver Installer)
 
