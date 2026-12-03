@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { SortableCard } from "./components/SortableCard";
+import { sectionResourceTotals, sectionDirectPersonnel } from "./utils/sectionResourceTotals.js";
 import { DraggableVehicle } from "./components/DraggableVehicle";
 import { MapModal } from "./components/MapModal";
 import NewVehicleModal from "./components/NewVehicleModal";
@@ -1529,6 +1530,11 @@ try {
     return clones;
   }, [vehicles]);
   const isCloneId = (id) => cloneIdSet.has(String(id));
+  // Always aggregate from the unfiltered board, even in Stab view or search.
+  const sectionTotalsById = useMemo(
+    () => sectionResourceTotals(safeBoard, vehiclesById, cloneIdSet),
+    [safeBoard, vehiclesById, cloneIdSet]
+  );
 
   const [nearbyDistById, setNearbyDistById] = useState(new Map()); // unitId -> distanceKm|null
   const vehiclesByIdObj = useMemo(() => {
@@ -2642,6 +2648,7 @@ if (route.startsWith("/protokoll")) {
                         key={c.id}
                         card={c}
                         colId={id}
+                        sectionTotals={sectionTotalsById.get(String(c.id))}
                         vehiclesById={vehiclesById}
 						areaOptions={areaOptions}
                         areaLabelById={areaLabelById}
@@ -2694,8 +2701,18 @@ if (route.startsWith("/protokoll")) {
                         editingValue={editingValue}
                         setEditingValue={setEditingValue}
                         onEditPersonnelSave={canEdit ? async (cardToSave) => {
+                          const sectionTotal = sectionTotalsById.get(String(cardToSave.id));
+                          let manualPersonnel;
                           try {
-                            await setCardPersonnel(cardToSave.id, editingValue === "" ? null : Number(editingValue));
+                            manualPersonnel = sectionTotal && id !== "erledigt"
+                              ? sectionDirectPersonnel(editingValue, sectionTotal)
+                              : editingValue === "" ? null : Number(editingValue);
+                          } catch (error) {
+                            alert(error.message);
+                            return;
+                          }
+                          try {
+                            await setCardPersonnel(cardToSave.id, manualPersonnel);
                             markLocalChange(cardToSave.id);
                             const nextBoard = await fetchBoard();
                             setBoard(nextBoard);
@@ -2742,10 +2759,10 @@ if (route.startsWith("/protokoll")) {
                 <div className="rounded-lg bg-white shadow-xl border p-3">
                   <div className="font-semibold text-sm mb-1 truncate">{c.content}</div>
                   <div className="text-xs text-gray-600">
-                    {(c.assignedVehicles?.length || 0)} Einheiten •{" "}
-                    👥 {Number.isFinite(c?.manualPersonnel)
+                    {sectionTotalsById.get(String(c.id))?.vehicles ?? (c.assignedVehicles?.length || 0)} Einheiten •{" "}
+                    👥 {sectionTotalsById.get(String(c.id))?.persons ?? (Number.isFinite(c?.manualPersonnel)
                       ? c.manualPersonnel
-                      : (c.assignedVehicles || []).reduce((p, id) => p + (vehiclesById.get(id)?.mannschaft ?? 0), 0)}
+                      : (c.assignedVehicles || []).reduce((p, id) => p + (vehiclesById.get(id)?.mannschaft ?? 0), 0))}
                   </div>
                 </div>
               </div>
