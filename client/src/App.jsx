@@ -2756,7 +2756,7 @@ if (route.startsWith("/protokoll")) {
         />
       )}
 
-      {mapCtx && <MapModal context={mapCtx} onClose={() => setMapCtx(null)} />}
+      {mapCtx && <MapModal context={mapCtx} canEdit={canEdit} onCardPositionSaved={(card) => syncBoardAndInfo(card)} onClose={() => setMapCtx(null)} />}
       <IncidentInfoModal
         open={infoOpen}
         info={infoCard || {}}
