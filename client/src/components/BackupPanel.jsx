@@ -190,7 +190,7 @@ export default function BackupPanel({ locked = false }) {
             onClick={()=>{if(window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))void act(async()=>{const r=await call("POST","/database/packages",{type:packType,confirmMaintenance:true});await refreshPacks();return r;},"Paketauftrag gestartet.");}}>Paket starten</button>
           {packs.map(p=><div key={p.id} className="flex flex-wrap gap-2"><strong>{p.type}</strong><span>{fmtDate(p.startedAt)} – {p.status}</span>
             {p.status==="completed"&&<><a className="underline" href={API+"/database/packages/"+p.id+"/download"}>Paket herunterladen ({fmtSize(p.bytes)})</a>
-              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/packages/"+p.id+"/external"),"Paket extern übertragen und geprüft.",true)}>Extern übertragen</button></>}</div>)}
+              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/packages/"+p.id+"/external"),"Paketübertragung beauftragt; Status siehe Paket.",true)}>Extern übertragen</button></>}</div>)}
         </section>
         {dbScheduleDraft&&<section className="border rounded grid gap-3 p-3">
           <div className="font-medium">Datenbank-Zeitpläne (Core, Config, System ohne Geo)</div>
@@ -202,6 +202,8 @@ export default function BackupPanel({ locked = false }) {
               <label>Stab (Min.) <input type="number" min="1" max="43200" className="border rounded w-20" value={value.activeMinutes} onChange={e=>editSchedule(k,"activeMinutes",Number(e.target.value))}/></label>
               <label>Startzeit <input type="time" className="border rounded" value={value.at} onChange={e=>editSchedule(k,"at",e.target.value)}/></label>
               <label>Aufbewahren <input type="number" min="1" max="365" className="border rounded w-16" value={value.keep} onChange={e=>editSchedule(k,"keep",Number(e.target.value))}/></label>
+              <label><input type="checkbox" checked={value.onStart??false} onChange={e=>editSchedule(k,"onStart",e.target.checked)}/> bei Stabsbeginn</label>
+              <label><input type="checkbox" checked={value.onEnd??false} onChange={e=>editSchedule(k,"onEnd",e.target.checked)}/> bei Stabsende</label>
             </div>
             <div className="text-gray-600">Letzter Erfolg: {fmtDate(dbSchedule?.state?.[k]?.lastSuccess?.at)} · Nächster Lauf: {fmtDate(dbSchedule?.next?.[k])} · {dbSchedule?.state?.[k]?.reason||dbSchedule?.state?.[k]?.status||"Noch kein Lauf"}</div>
           </fieldset>)}
@@ -231,6 +233,9 @@ export default function BackupPanel({ locked = false }) {
                 value={cfg.keep} onChange={(e) => setCfg({ ...cfg, keep: e.target.value })} />
             </label>
           </div>
+          <label>Startzeit Normalbetrieb <input type="time" value={cfg.startAt||""} onChange={e=>setCfg({...cfg,startAt:e.target.value})}/></label>
+          <label><input type="checkbox" checked={cfg.onStart??true} onChange={e=>setCfg({...cfg,onStart:e.target.checked})}/> bei Stabsbeginn</label>
+          <label><input type="checkbox" checked={cfg.onEnd??false} onChange={e=>setCfg({...cfg,onEnd:e.target.checked})}/> bei Stabsende</label>
           <div className="text-gray-600">
             <div className={state?.stabStatus?.active === false ? "text-gray-600" : "text-amber-700"}>
               {state?.stabStatus?.active === true ? "Stab hochgefahren" : state?.stabStatus?.active === false ? "Normalbetrieb" : "Stabsstatus unbekannt – vorsorglich kurzes Intervall"}
@@ -252,6 +257,10 @@ export default function BackupPanel({ locked = false }) {
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label>Intervall extern (Minuten)<input type="number" min="5" max="10080" className="border rounded px-2 py-1 w-full" value={cfg.external.intervalMinutes} onChange={(e) => setExt("intervalMinutes", e.target.value)} /></label>
+            <label>Intervall Stab extern (Min.)<input type="number" min="1" max="10080" className="border rounded px-2 py-1 w-full" value={cfg.external.activeStabIntervalMinutes} onChange={e=>setExt("activeStabIntervalMinutes",e.target.value)}/></label>
+            <label>Startzeit Normalbetrieb extern<input type="time" value={cfg.external.startAt||""} onChange={e=>setExt("startAt",e.target.value)}/></label>
+            <label><input type="checkbox" checked={cfg.external.onStart??false} onChange={e=>setExt("onStart",e.target.checked)}/> bei Stabsbeginn</label>
+            <label><input type="checkbox" checked={cfg.external.onEnd??false} onChange={e=>setExt("onEnd",e.target.checked)}/> bei Stabsende</label>
             <label>Host<input className="border rounded px-2 py-1 w-full" value={cfg.external.host} onChange={(e) => setExt("host", e.target.value)} placeholder="nas.example.at" /></label>
             <label>Port<input type="number" className="border rounded px-2 py-1 w-full" value={cfg.external.port} onChange={(e) => setExt("port", e.target.value)} /></label>
             <label>Benutzer<input className="border rounded px-2 py-1 w-full" value={cfg.external.user} onChange={(e) => setExt("user", e.target.value)} /></label>
@@ -279,7 +288,7 @@ export default function BackupPanel({ locked = false }) {
             Jetzt intern sichern
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !state?.config?.external?.enabled}
-            onClick={() => act(() => call("POST", "/external/run"), (r) => `Extern abgelegt: ${r.result?.name}`, true)}>
+            onClick={() => act(() => call("POST", "/external/run"), "Externe Sicherung beauftragt; Status siehe letzte Übertragung.", true)}>
             Jetzt extern sichern
           </button>
         </div>
@@ -324,7 +333,7 @@ export default function BackupPanel({ locked = false }) {
               <a className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
               {cfg.external.enabled && (
                 <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
-                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.", true)}>Extern senden</button>
+                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Externe Übertragung beauftragt.", true)}>Extern senden</button>
               )}
               <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {

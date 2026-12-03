@@ -2,7 +2,8 @@
 // A trusted dump is staged in an isolated database; only validated rows are
 // merged into the designated Geo table. Existing confirmed places stay intact.
 import fs from "node:fs/promises";
-import {createReadStream} from "node:fs";
+import {createReadStream,createWriteStream,constants} from "node:fs";
+import {pipeline} from "node:stream/promises";
 import {createHash,randomUUID} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
@@ -27,14 +28,12 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
   const {cfg,operator}=resolveTypedRestore("geo","einfo_geo",env);
   const location=path.resolve(file),st=await fs.lstat(location);
   if(!st.isFile()||st.isSymbolicLink()||st.size<5||st.size>2*1024**3)throw fail("Ungültige Teilsicherung",400);
-  const hash=createHash("sha256");for await(const b of createReadStream(location))hash.update(b);
-  if(hash.digest("hex")!==sha256)throw fail("Prüfsumme stimmt nicht",400);
   const tool=env.EINFO_PG_BIN_DIR?path.join(env.EINFO_PG_BIN_DIR,"pg_restore"):"pg_restore";
   const cleanEnv={PATH:env.PATH,PGPASSWORD:operator.password,PGPASSFILE:"/dev/null",PGCONNECT_TIMEOUT:"5",PGSSLMODE:cfg.sslMode==="disabled"?"disable":"verify-full"};
-  const {stdout:toc}=await run(tool,["--list",location],{env:cleanEnv,timeout:60000,maxBuffer:8*1024**2});
-  const selection=selectWebPlacesData(toc);
   const backupRoot=path.join(path.resolve(dataDir),"backups");
   await fs.mkdir(backupRoot,{recursive:true,mode:0o700});
+  const rootStat=await fs.lstat(backupRoot);
+  if(!rootStat.isDirectory()||rootStat.isSymbolicLink()||(rootStat.mode&0o077))throw fail("Geschützter Sicherungspfad fehlt",503);
   const dir=await fs.mkdtemp(path.join(backupRoot,".webplaces-"));
   const stage="einfo_webplaces_stage_"+randomUUID().replaceAll("-","");
   const connect=async database=>{
@@ -44,7 +43,16 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
   let admin,source,dest,created=false,transaction=false;
   try{
     const stat=await fs.statfs(dir);
-    if([0x01021994,0x858458f6].includes(Number(stat.type)>>>0)||Number(stat.bavail)*Number(stat.bsize)<512*1024**2)throw fail("Persistenter Staging-Speicher fehlt",503);
+    if([0x01021994,0x858458f6].includes(Number(stat.type)>>>0)||Number(stat.bavail)*Number(stat.bsize)<st.size+512*1024**2)throw fail("Persistenter Staging-Speicher fehlt",503);
+    const copied=path.join(dir,"trusted.dump");
+    const handle=await fs.open(location,constants.O_RDONLY|constants.O_NOFOLLOW);
+    try{const current=await handle.stat();if(!current.isFile()||current.size!==st.size)throw fail("Teilsicherung verändert",400);
+      await pipeline(handle.createReadStream({autoClose:false}),createWriteStream(copied,{flags:"wx",mode:0o600}));
+    }finally{await handle.close();}
+    const hash=createHash("sha256");for await(const b of createReadStream(copied))hash.update(b);
+    if(hash.digest("hex")!==sha256)throw fail("Prüfsumme stimmt nicht",400);
+    const {stdout:toc}=await run(tool,["--list",copied],{env:cleanEnv,timeout:60000,maxBuffer:8*1024**2});
+    const selection=selectWebPlacesData(toc);
     const list=path.join(dir,"toc.list");await fs.writeFile(list,selection,{mode:0o600});
     admin=await connect("postgres");dest=await connect(cfg.database);await verifyDatabaseIdentity(dest,cfg);
     const sessions=await dest.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()");
@@ -53,7 +61,7 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
     source=await connect(stage);
     const ddl=await fs.readFile(new URL("../db/migrations/geo-001.sql",import.meta.url),"utf8");
     await source.query(ddl);
-    await run(tool,["--host",cfg.host,"--port",String(cfg.port),"--username",operator.user,"--dbname",stage,"--no-password","--data-only","--single-transaction","--exit-on-error","--use-list",list,location],{env:cleanEnv,timeout:600000,maxBuffer:8192});
+    await run(tool,["--host",cfg.host,"--port",String(cfg.port),"--username",operator.user,"--dbname",stage,"--no-password","--data-only","--single-transaction","--exit-on-error","--use-list",list,copied],{env:cleanEnv,timeout:600000,maxBuffer:8192});
     const n=(await source.query("SELECT count(*)::int AS n FROM einfo_local.web_places")).rows[0].n;
     if(n>1000000)throw fail("Zu viele Web-Orte");
     const invalid=(await source.query(`SELECT count(*)::int AS n FROM einfo_local.web_places WHERE id<=0 OR btrim(street)='' OR confirmed_by IS NULL OR btrim(confirmed_by)='' OR NOT public.ST_IsValid(geom)

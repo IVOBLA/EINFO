@@ -7,7 +7,7 @@ import {monitorEventLoopDelay,performance} from "node:perf_hooks";
 import {readStabStatus} from "../utils/stabStatus.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 const threshold=(key,fallback)=>{const n=Number(process.env[key]??fallback);return Number.isFinite(n)&&n>0?n:fallback;};
-const delayed=reason=>Object.assign(Error("Sicherung verschoben: "+reason),{status:409,code:"EINFO_BACKUP_DEFERRED"});
+const delayed=reason=>Object.assign(Error("Sicherung verschoben: "+reason),{status:409,code:"EINFO_BACKUP_DEFERRED",reason});
 const cache=new Map();
 export const PRESSURE_REL="conf/backup-pressure.json";
 export async function readBackupStabStatus(dataDir){

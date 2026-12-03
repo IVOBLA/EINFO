@@ -9,11 +9,12 @@ import path from "node:path";
 import pg from "pg";
 import {createDatabaseBackupJobs} from "../services/databaseBackupJobs.mjs";
 import {backupDatabaseTarget} from "../db/backupTargets.mjs";
+import {checkBackupPressure} from "../services/backupPressure.mjs";
 import {reimportWebPlaces} from "../services/webPlacesReimport.mjs";
 import {setStabStatus} from "../utils/stabStatus.mjs";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 test("real custom dumps from separately provisioned read-only accounts",{
-  skip:process.env.EINFO_RUN_DB_DUMP_TEST!=="1",timeout:120000
+  skip:process.env.EINFO_RUN_DB_DUMP_TEST!=="1",timeout:300000
 },async()=>{
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.EINFO_DB_HOST,"127.0.0.1");
@@ -24,6 +25,11 @@ test("real custom dumps from separately provisioned read-only accounts",{
     const jobs=createDatabaseBackupJobs({dataDir:dir,reserve:()=>{
       assert.equal(reserved,false);reserved=true;return()=>{reserved=false;};
     }});
+    // Do not disable resource guards for the real test. Allow CI provisioning
+    // I/O/CPU pressure to subside before attempting the read-only dump.
+    for(let i=0;;i++){
+      try{await checkBackupPressure(dir);break;}catch(e){if(i>=90)throw e;await sleep(2000);}
+    }
     const dumps={};
     const fixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
     if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
@@ -43,7 +49,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
       for(let i=0;i<300&&reserved;i++)await sleep(100);
       assert.equal(reserved,false);
       const done=await jobs.read(initial.id);
-      assert.equal(done.status,"completed",`Backup ${target}: ${done.status}`);
+      assert.equal(done.status,"completed",`Backup ${target}: ${done.status} ${done.reason||""}`);
       assert.equal(done.manifest.target,target);
       assert.equal(done.manifest.scope,target==="webplaces"?"confirmed-webplaces-only":"database-only");
       const {file}=await jobs.openDownload(done.id);

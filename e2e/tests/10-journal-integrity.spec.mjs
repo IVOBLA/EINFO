@@ -244,7 +244,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         if(previousImport===null)fs.rmSync(importFile,{force:true});else fs.writeFileSync(importFile,previousImport);
         await ok(await admin.post("/api/import/auto-config",{data:{enabled:importCfg.enabled,demoMode:importCfg.demoMode,intervalSec:importCfg.intervalSec}}),"Import-Einstellungen wiederherstellen");
       }
-      const entryData={direction:"intern",information:"Lagebesprechung über Brückensperre",notes:"Entscheidung EL",requestId:randomUUID()};
+      const entryData={scenarioId,direction:"intern",information:"Lagebesprechung über Brückensperre",notes:"Entscheidung EL",requestId:randomUUID()};
       const posted=await ok(await s3.post(etbUrl,{data:entryData}),"ETB manuell anlegen");
       expect(posted.status()).toBe(201);
       const first=(await posted.json()).entry;
@@ -252,9 +252,9 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
       const replay=await ok(await s3.post(etbUrl,{data:entryData}),"ETB Wiederholung");
       expect((await replay.json()).entry.id).toBe(first.id);
       expect((await s3.post(etbUrl,{data:{...entryData,information:"anderer Inhalt"}})).status()).toBe(409);
-      expect((await s3.post(etbUrl,{data:{direction:"intern",gz:entries[0].nr,requestId:randomUUID()}})).status()).toBe(400);
-      const related={direction:"ein",address:"FF Poitschach",information:"Sperre beurteilt",notes:"Bezug",gz:entries[0].nr,eventTime:"2026-07-01T22:10:01Z",requestId:randomUUID()};
-      const correction={direction:"intern",information:"Korrektur der Lagebeurteilung",notes:"Nachtrag",correctionOf:2,requestId:randomUUID()};
+      expect((await s3.post(etbUrl,{data:{scenarioId,direction:"intern",gz:entries[0].nr,requestId:randomUUID()}})).status()).toBe(400);
+      const related={scenarioId,direction:"ein",address:"FF Poitschach",information:"Sperre beurteilt",notes:"Bezug",gz:entries[0].nr,eventTime:"2026-07-01T22:10:01Z",requestId:randomUUID()};
+      const correction={scenarioId,direction:"intern",information:"Korrektur der Lagebeurteilung",notes:"Nachtrag",correctionOf:2,requestId:randomUUID()};
       const pair=await Promise.all([related,correction].map(async data=>(await (await ok(await s3.post(etbUrl,{data}),"ETB parallel")).json()).entry));
       expect(pair.map(x=>x.nr).sort((a,b)=>a-b)).toEqual([3,4]);
       expect((await s3.post(etbUrl,{data:{...related,requestId:randomUUID(),gz:999999999}})).status()).toBe(404);

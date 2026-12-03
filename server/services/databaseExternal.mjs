@@ -32,9 +32,9 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
     child.send({directory,dataDir,job,config:e,sourceFile,recipient,knownHosts,kind,keep});
   });
 }
-export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=process.env,packageMode=false}){
+export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=process.env,packageMode=false,audit}){
   const root=path.resolve(dataDir);
-  return async function sendExternal(id,kind="manual",keep=30){
+  return async function sendExternal(id,kind="manual",keep=30,actor="scheduler"){
     const job=await jobs.read(id);
     if(job.status!=="completed")throw fail("Keine vollständige Sicherung");
     const target=packageMode?"package-"+job.type:job.target;
@@ -43,11 +43,14 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
     if((await readStabStatus(root)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
     const {external:config}=await loadConfig();
     const release=reserve();
+    const event={id:audit?.newId(),action:"transfer",target:packageMode?"system":target,actor};
     try{
+      await audit?.event({...event,result:"start"});
       const directory=path.join(root,"backups",packageMode?"packages":"database",id);
       const sourceFile=path.join(directory,packageMode?"package.tar":"database.dump");
-      return await runProtectedTransfer({dataDir:root,directory,sourceFile,job:{...job,target,
+      const result=await runProtectedTransfer({dataDir:root,directory,sourceFile,job:{...job,target,
         manifest:packageMode?{...job.manifest,sha256:job.sha256,bytes:job.bytes}:job.manifest},config,kind,keep,env});
-    }finally{release();}
+      await audit?.event({...event,result:"completed"});return result;
+    }catch(e){await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});throw e;}finally{release();}
   };
 }

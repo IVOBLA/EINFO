@@ -46,6 +46,7 @@ export default defineConfig({
         url: `${BASE_URL}/api/user/master/state`,
         reuseExistingServer: process.env.E2E_REUSE === "1",
         timeout: 240_000,
+        ...(process.platform!=="win32"?{gracefulShutdown:{signal:"SIGTERM",timeout:45000}}:{}),
         stdout: "pipe",
         stderr: "pipe",
         env: { E2E_PORT: String(PORT) },

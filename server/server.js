@@ -1,3 +1,4 @@
+import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
@@ -4997,6 +4998,7 @@ const databaseQuiesce = {
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
+  audit:createDatabaseAudit(DATA_DIR),
   maintenance:()=>restoreGate.active,
   quiesce: {
     enter: async () => {

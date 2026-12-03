@@ -8,14 +8,14 @@ const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
 const initial=(role,dest)=>({enabled:dest==="internal",normalMinutes:role==="system"?10080:1440,activeMinutes:role==="system"?10080:role==="core"&&dest==="internal"?15:60,
-  keep:30,at:"02:00"});
+  keep:30,at:"02:00",onStart:false,onEnd:role==="system"});
 const bad=()=>Object.assign(new Error("Ungültiger Datenbank-Sicherungszeitplan"),{status:400});
 function schedule(input,defaultValue){
   const value={...defaultValue,...input};
-  if(typeof value.enabled!=="boolean"||![value.normalMinutes,value.activeMinutes,value.keep].every(Number.isSafeInteger)||
+  if(typeof value.enabled!=="boolean"||typeof value.onStart!=="boolean"||typeof value.onEnd!=="boolean"||![value.normalMinutes,value.activeMinutes,value.keep].every(Number.isSafeInteger)||
       value.normalMinutes<1||value.normalMinutes>43200||value.activeMinutes<1||value.activeMinutes>43200||
       value.keep<1||value.keep>365||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.at))throw bad();
-  return {enabled:value.enabled,normalMinutes:value.normalMinutes,activeMinutes:value.activeMinutes,keep:value.keep,at:value.at};
+  return {enabled:value.enabled,normalMinutes:value.normalMinutes,activeMinutes:value.activeMinutes,keep:value.keep,at:value.at,onStart:value.onStart,onEnd:value.onEnd};
 }
 export function sanitizeDatabaseSchedules(input={}){
   if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k)))throw bad();
@@ -23,7 +23,8 @@ export function sanitizeDatabaseSchedules(input={}){
     const k=key(role,dest);return [k,schedule(input[k],initial(role,dest))];
   })));
 }
-function dueAt(config,state,active,now){
+function dueAt(config,state,stab,now){
+  const active=stab.active!==false;
   if(!config.enabled)return null;
   const minutes=active?config.activeMinutes:config.normalMinutes;
   const previous=Date.parse(state?.lastSuccess?.at||"");
@@ -34,6 +35,8 @@ function dueAt(config,state,active,now){
     if(date.getTime()<due&&Number.isFinite(previous))date.setDate(date.getDate()+1);
     due=date.getTime();
   }
+  const lifecycle=Math.max(config.onStart?Date.parse(stab.startedAt||"")||0:0,config.onEnd?Date.parse(stab.endedAt||"")||0:0);
+  if(lifecycle>(Number.isFinite(previous)?previous:0))due=Math.min(due,lifecycle);
   const retry=Date.parse(state?.retryAt||"");
   return Number.isFinite(retry)?Math.max(due,retry):due;
 }
@@ -52,7 +55,7 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
   }
   async function getState(){
     const value=await read(),now=clock(),stab=await readStabStatus(dataDir);
-    return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.config[k],value.state[k],stab.active!==false,now);
+    return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.config[k],value.state[k],stab,now);
       return [k,due==null?null:new Date(due).toISOString()];}))};
   }
   async function saveConfig(input){
@@ -66,7 +69,7 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
     running=true;
     try{
       const current=await read(),now=clock(),stab=await readStabStatus(dataDir);
-      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab.active!==false,now)<=now);
+      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab,now)<=now);
       if(!due.length)return;
       const k=due[0],[target,dest]=k.split(":");
       const state=current.state[k]||{},timestamp=new Date(now).toISOString();

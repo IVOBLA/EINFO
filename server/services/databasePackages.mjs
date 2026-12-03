@@ -28,7 +28,7 @@ async function assertNoWriters(cfg){
   }finally{await db.end();}
 }
 export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,runDump=launchDatabaseDump,audit}){
-  const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","packages"),active=new Set();
+  const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","packages"),active=new Set(),transfers=new Set();
   const dir=id=>{if(!ID.test(id||""))throw fail("Ungültige Paket-ID",400);return path.join(root,id);};
   async function ensureRoot(){
     await fs.mkdir(root,{recursive:true,mode:0o700});
@@ -40,7 +40,9 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
   async function read(id){
     const value=JSON.parse(await fs.readFile(path.join(dir(id),"job.json"),"utf8"));
     if(value.id!==id)throw fail("Paketidentität ungültig");
-    return value.status==="running"&&!active.has(id)?{...value,status:"interrupted"}:value;
+    if(value.status==="running"&&!active.has(id))return {...value,status:"interrupted"};
+    if(value.external?.status==="running"&&!transfers.has(id))return {...value,external:{...value.external,status:"interrupted"}};
+    return value;
   }
   async function list(){await ensureRoot();return (await Promise.all((await fs.readdir(root)).filter(n=>ID.test(n)).map(n=>read(n).catch(()=>null)))).filter(Boolean).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));}
   async function start(type,confirmed,actor="scheduler"){
@@ -115,5 +117,6 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       throw fail("Paket nicht vollständig oder Prüfsumme ungültig");
     return {file,name:"einfo-"+job.type+"-"+id+".tar",sha256:job.sha256};
   }
-  return {start,list,read,openDownload};
+  async function externalState(id,external){const item=await read(id);if(item.status!=="completed")throw fail("Paket nicht vollständig");if(external.status==="running")transfers.add(id);else transfers.delete(id);await save(id,{...item,external});}
+  return {start,list,read,openDownload,externalState};
 }

@@ -24,7 +24,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
 
   const audit=dataDir?createDatabaseAudit(dataDir):null;
   const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,reserve:()=>service.reserveDatabaseOperation()}) : null;
-  const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
+  const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,audit,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
   const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
   router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
   router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}catch(e){fail(res,e);}});
@@ -38,10 +38,16 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       res.download(item.file,item.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();fail(res,e);}
   });
-  const sendPackageExternal=packages?createDatabaseExternal({dataDir,jobs:packages,reserve:()=>service.reserveDatabaseOperation(),
+  const sendPackageExternal=packages?createDatabaseExternal({dataDir,audit,jobs:packages,reserve:()=>service.reserveDatabaseOperation(),
     loadConfig:()=>service.loadConfig(),packageMode:true}):null;
   router.post("/database/packages/:id/external",async(req,res)=>{
-    try{await sendPackageExternal(req.params.id,"manual");res.json({ok:true});}catch(e){fail(res,e);}
+    try{
+      const id=req.params.id,item=await packages.read(id);
+      if(item.external?.status==="running")throw Object.assign(Error("Übertragung läuft"),{status:409});
+      await packages.externalState(id,{status:"running",at:new Date().toISOString()});
+      void sendPackageExternal(id,"manual",30,req.user?.id).then(()=>packages.externalState(id,{status:"completed",at:new Date().toISOString()}),e=>packages.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
+      res.status(202).json({ok:true,id});
+    }catch(e){fail(res,e);}
   });
   const schedules=databaseJobs?createDatabaseSchedules({dataDir,jobs:databaseJobs,sendExternal:sendDatabaseExternal,packages,sendPackageExternal,
     reserve:()=>service.reserveDatabaseOperation(),maintenance:()=>!!databaseQuiesce?.active}):null;
@@ -53,7 +59,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       const id=req.params.id,job=await databaseJobs.read(id);
       if(job.external?.status==="running")throw Object.assign(new Error("Übertragung läuft bereits"),{status:409});
       await databaseJobs.externalState(id,{status:"running",at:new Date().toISOString()});
-      void sendDatabaseExternal(id,"manual").then(()=>databaseJobs.externalState(id,{status:"completed",at:new Date().toISOString()}),
+      void sendDatabaseExternal(id,"manual",30,req.user?.id).then(()=>databaseJobs.externalState(id,{status:"completed",at:new Date().toISOString()}),
         e=>databaseJobs.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
       res.status(202).json({ok:true,id});
     }catch(e){fail(res,e);}
@@ -115,7 +121,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.post("/run", async (_req, res) => {
-    try { res.status(202).json({ok:true,job:await service.queueManualBackup()}); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ok:true,job:await service.queueManualBackup(_req.user?.id)}); } catch (e) { fail(res, e); }
   });
 
   router.get("/download/:name", async (req, res) => {
@@ -162,11 +168,11 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.post("/external/run", async (_req, res) => {
-    try { res.json({ ok: true, result: await service.runExternalNow() }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ ok: true, job: await service.queueManualExternal(null,_req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   router.post("/external/send", async (req, res) => {
-    try { await service.sendExternal(String(req.body?.name || "")); res.json({ ok: true }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ ok: true,job:await service.queueManualExternal(String(req.body?.name||""),req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   return router;

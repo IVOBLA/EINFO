@@ -316,7 +316,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
     {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
     {data?.context?.scenarioId&&<>
-      <section aria-labelledby="etb-proposals-title" className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex min-h-[120px] flex-1 flex-col":"shrink-0")}>
+      <section aria-labelledby="etb-proposals-title" className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
         <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
           <h3 id="etb-proposals-title" className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls="etb-proposals-content" onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
           <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
@@ -327,7 +327,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
         <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
         {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
-        {proposals.length>0&&<div className="min-h-0 flex-1 overflow-auto rounded-b-md">
+        {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
           <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
             <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
               <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
@@ -340,12 +340,12 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         </div>}
         </div>
       </section>
-      <section aria-labelledby="etb-list-title" className={"rounded-md border border-slate-300 bg-white "+(entriesOpen&&data.entries.length?"flex min-h-[120px] flex-1 flex-col":"shrink-0")}>
+      <section aria-labelledby="etb-list-title" className={"rounded-md border border-slate-300 bg-white "+(entriesOpen&&data.entries.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
         <div className="flex shrink-0 items-center justify-between gap-2 rounded-t-md bg-slate-100 px-2 py-1.5">
           <h3 id="etb-list-title" className="flex-1 font-semibold text-slate-900"><button type="button" aria-expanded={entriesOpen} aria-controls="etb-entries-content" onClick={()=>setEntriesOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{entriesOpen?"▾":"▸"}</span>Vorhandene Einträge ({data.entries.length})</button></h3>
         </div>
         <div id="etb-entries-content" hidden={!entriesOpen} className={entriesOpen&&data.entries.length?"flex min-h-0 flex-1 flex-col":""}>
-        {data.entries.length>0?<div className="min-h-0 flex-1 overflow-auto rounded-b-md">
+        {data.entries.length>0?<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
           <table className="w-full min-w-[730px] table-fixed border-collapse text-xs" aria-labelledby="etb-list-title">
             <thead className="sticky top-0 z-10 bg-slate-50"><tr>
               <th scope="col" className="w-[64px] px-2 py-1 text-left">Lfd. Nr.</th>

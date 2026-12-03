@@ -102,6 +102,8 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     const {createDatabaseBackupJobs}=await import("../../server/services/databaseBackupJobs.mjs");
     const {backupDatabaseTarget}=await import("../../server/db/backupTargets.mjs");
     const jobs=createDatabaseBackupJobs({dataDir:data,resolveTarget:(target,kind)=>backupDatabaseTarget(target,kind,databaseEnv),reserve:()=>()=>{}});
+    const {checkBackupPressure}=await import("../../server/services/backupPressure.mjs");
+    for(let i=0;;i++){try{await checkBackupPressure(data);break;}catch(e){if(i>=60)throw e;await new Promise(r=>setTimeout(r,2000));}}
     const job=await jobs.start("core","manual");
     if((await jobs.wait(job.id)).status!=="completed")throw Error("Isolierter echter Ausgangsdump fehlgeschlagen");
     const scenarioId="load-"+randomUUID(),generation=randomUUID(),startedAt=new Date().toISOString();

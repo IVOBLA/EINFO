@@ -26,7 +26,7 @@ export function launchDatabaseDump({cfg,dataDir,dir}){
     child.once("error",()=>reject(fail("Backup-Hintergrundprozess konnte nicht gestartet werden",503)));
     child.once("close",code=>{
       if(code===0&&result?.ok===true)return resolve(result.manifest);
-      if(result?.deferred)return reject(Object.assign(fail("Sicherung verschoben: Stabsbetrieb hat Vorrang"),{code:"EINFO_BACKUP_DEFERRED"}));
+      if(result?.deferred)return reject(Object.assign(fail("Sicherung verschoben: "+(result.reason||"Stabsbetrieb oder Ressourcenlast hat Vorrang")),{code:"EINFO_BACKUP_DEFERRED"}));
       reject(fail("Datenbanksicherung fehlgeschlagen",503));
     });
   });
@@ -78,7 +78,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
           await audit?.event({id,target,actor,action:"backup",result:"completed"});
         }catch(error){
           await save(dir,{...state,status:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed",
-            completedAt:new Date().toISOString()}).catch(()=>{});
+            completedAt:new Date().toISOString(),reason:error.code==="EINFO_BACKUP_DEFERRED"?error.message:"Sicherungsauftrag nicht abgeschlossen"}).catch(()=>{});
           await audit?.event({id,target,actor,action:"backup",result:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed"}).catch(()=>{});
         }finally{active.delete(id);release();}
       })();

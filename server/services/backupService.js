@@ -47,6 +47,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   intervalMinutes: 1440,
   activeStabIntervalMinutes: 15,
   keep: 5,
+  startAt:"",onStart:true,onEnd:false,
   external: Object.freeze({
     enabled: false,
     intervalMinutes: 1440,
@@ -57,6 +58,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     keyFile: "",
     remoteDir: "",
     keepRemote: 10,
+    startAt:"",onStart:false,onEnd:false,
   }),
 });
 
@@ -98,12 +100,15 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
   };
   const str = (v, dflt) => (typeof v === "string" ? v.trim() : dflt);
+  const time=(v,dflt)=>typeof v==="string"&&(v===""||/^([01]\d|2[0-3]):[0-5]\d$/.test(v))?v:dflt;
+  const flag=(v,dflt)=>typeof v==="boolean"?v:dflt;
   const intervalMinutes = int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, DEFAULT_CONFIG.intervalMinutes);
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
     intervalMinutes,
     activeStabIntervalMinutes: Math.min(intervalMinutes - 1, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
     keep: int(src.keep ?? base.keep, 1, 30, base.keep),
+    startAt:time(src.startAt,base.startAt??""),onStart:flag(src.onStart,base.onStart??true),onEnd:flag(src.onEnd,base.onEnd??false),
     external: {
       enabled: typeof ext.enabled === "boolean" ? ext.enabled : !!bext.enabled,
       intervalMinutes: int(ext.intervalMinutes ?? bext.intervalMinutes, 5, 10080, DEFAULT_CONFIG.external.intervalMinutes),
@@ -114,6 +119,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
       keyFile: str(ext.keyFile, bext.keyFile),
       remoteDir: str(ext.remoteDir, bext.remoteDir),
       keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote),
+      startAt:time(ext.startAt,bext.startAt??""),onStart:flag(ext.onStart,bext.onStart??false),onEnd:flag(ext.onEnd,bext.onEnd??false),
     },
   };
 }
@@ -209,7 +215,7 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
@@ -234,7 +240,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   async function ensureState(){
     if(!stateLoaded)stateLoaded=(async()=>{
-      try{const saved=JSON.parse(await fs.readFile(STATE_FILE,"utf8"));Object.assign(status,saved.status||{});lastAutoAt=Number(saved.lastAutoAt)||0;failures=Number(saved.failures)||0;}
+      try{const saved=JSON.parse(await fs.readFile(STATE_FILE,"utf8"));Object.assign(status,saved.status||{});if(status.externalJob?.status==="running")status.externalJob={...status.externalJob,status:"interrupted"};lastAutoAt=Number(saved.lastAutoAt)||0;failures=Number(saved.failures)||0;}
       catch(e){if(e.code!=="ENOENT")throw Error("Sicherungsstatus nicht lesbar");}
     })();
     return stateLoaded;
@@ -439,8 +445,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   // Externe Sperre ist unabhängig von der Archiv-/Restore-Sperre.
-  async function withExternalJob(select,cfgIn) {
-    return traceBackup("external",()=>withExternalJobImpl(select,cfgIn));
+  async function withExternalJob(select,cfgIn,actor) {
+    return traceBackup("external",()=>withExternalJobImpl(select,cfgIn),actor);
   }
   async function withExternalJobImpl(select, cfgIn) {
     if (externalBusy) throw Object.assign(new Error("Externe Sicherung läuft bereits"), { status: 409 });
@@ -480,11 +486,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     }
   }
 
-  async function sendExternal(name, cfg) {
-    return withExternalJob(async () => name, cfg);
+  async function sendExternal(name, cfg, actor) {
+    return withExternalJob(async () => name, cfg, actor);
   }
 
-  async function runExternalNow(cfgIn) {
+  async function runExternalNow(cfgIn,actor) {
     return withExternalJob(async (cfg) => {
       const latest = (await listBackups()).find((b) => b.kind !== "pre-restore");
       const fresh = latest && Date.now() - Date.parse(latest.createdAt) < cfg.external.intervalMinutes * 60_000;
@@ -492,7 +498,16 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       // Falls extern häufiger als lokal gesichert wird: eigenes Archiv erzeugen,
       // ohne den Zeitplan der regulären lokalen Sicherungen zurückzusetzen.
       return (await createBackupInner({ kind: "external" })).name;
-    }, cfgIn);
+    }, cfgIn,actor);
+  }
+
+  async function queueManualExternal(name,actor){
+    await ensureState();await requireIdle(DATA);
+    if(busy||externalBusy||activeManual||maintenance()||status.externalJob?.status==="running")throw Object.assign(Error("Andere Sicherung läuft"),{status:409});
+    const job={id:randomUUID(),status:"running",startedAt:new Date().toISOString()};status.externalJob=job;
+    await persistState();
+    void (name?sendExternal(name,undefined,actor):runExternalNow(undefined,actor)).then(result=>{status.externalJob={...job,status:"completed",result};},error=>{status.externalJob={...job,status:error.status===409?"deferred":"failed"};}).finally(()=>persistState().catch(()=>{}));
+    return job;
   }
 
   function reserveDatabaseOperation() {
@@ -508,20 +523,24 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return busy;
   }
 
-  async function traceBackup(phase, action) {
+  async function traceBackup(phase, action, actor="scheduler") {
     const started=Date.now();
     technicalLog("backup","start",{phase});
+    const event={id:randomUUID(),target:"files",action:phase==="external"?"transfer":"backup",actor};
+    await audit?.event({...event,result:"start"});
     try {
       const result=await action();
       technicalLog("backup","completed",{phase,durationMs:Date.now()-started,bytes:result?.size});
+      await audit?.event({...event,result:"completed"});
       return result;
     } catch (e) {
       technicalLog("backup","failed",{phase,durationMs:Date.now()-started,...technicalErrorFields(e)});
+      await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});
       throw e;
     }
   }
   async function createBackupInner(options) {
-    return traceBackup(options.kind,()=>createBackupInnerImpl(options));
+    return traceBackup(options.kind,()=>createBackupInnerImpl(options),options.actor);
   }
   async function createBackupInnerImpl({ kind, protect = null }) {
     await ensureState();
@@ -572,9 +591,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   /** Erstellt eine Sicherung; externer Upload (falls aktiv) läuft danach, ohne die Sicherung zu gefährden. */
-  async function createBackup({ kind = "manual", external = false } = {}) {
+  async function createBackup({ kind = "manual", external = false, actor = "scheduler" } = {}) {
     if(externalBusy)throw Object.assign(new Error("Externe Sicherung läuft bereits"),{status:409});
-    const result = await exclusive(() => createBackupInner({ kind }));
+    const result = await exclusive(() => createBackupInner({ kind, actor }));
     if (external && kind !== "pre-restore") {
       const cfg = await loadConfig();
       if (cfg.external.enabled) {
@@ -585,7 +604,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return result;
   }
 
-  async function queueManualBackup(){
+  async function queueManualBackup(actor){
     if(busy||externalBusy||maintenance()||activeManual)throw Object.assign(new Error("Andere Sicherung/Wartung läuft"),{status:409});
     await requireIdle(DATA);
     if(busy||externalBusy||activeManual)throw Object.assign(new Error("Andere Sicherung läuft"),{status:409});
@@ -594,7 +613,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     try{
       await fs.mkdir(BACKUP_DIR,{recursive:true,mode:0o700});
       await writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify(job),"utf8",{mode:0o600});
-      void createBackup({kind:"manual"}).then(
+      void createBackup({kind:"manual",actor}).then(
         result=>writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify({...job,status:"completed",result}),"utf8",{mode:0o600}),
         error=>writeFileAtomic(MANUAL_JOB_FILE,JSON.stringify({...job,status:error.status===409?"deferred":"failed"}),"utf8",{mode:0o600})
       ).catch(()=>{}).finally(()=>{activeManual=null;});
@@ -832,6 +851,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return stab.active === false ? cfg.intervalMinutes : cfg.activeStabIntervalMinutes;
   }
 
+  function alignSchedule(due,minutes,time,stab){
+    if(stab.active!==false||minutes<1440||!time)return due;
+    const date=new Date(due),[h,m]=time.split(":").map(Number);date.setHours(h,m,0,0);
+    if(date.getTime()<due)date.setDate(date.getDate()+1);
+    return date.getTime();
+  }
+  function lifecycleDue(due,cfg,stab,last){
+    const activation=cfg.onStart?Date.parse(stab.startedAt):NaN,ending=cfg.onEnd?Date.parse(stab.endedAt):NaN;
+    if(Number.isFinite(activation)&&activation>last)due=Math.min(due,activation);
+    if(Number.isFinite(ending)&&ending>last)due=Math.min(due,ending);
+    return due;
+  }
   async function nextRunAt(cfgIn, stabIn) {
     await ensureState();
     const cfg = cfgIn || await loadConfig();
@@ -842,8 +873,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const lastAt = Math.max(lastAutoAt, last ? Date.parse(last.createdAt) : 0);
     lastAutoAt = lastAt;
     let due = lastAt ? lastAt + intervalMs : firstDue;
-    const activation = stab.active === true ? Date.parse(stab.startedAt) : NaN;
-    if (Number.isFinite(activation) && activation > lastAt) due = Math.min(due, activation);
+    due=alignSchedule(due,cfg.intervalMinutes,cfg.startAt,stab);
+    due=lifecycleDue(due,cfg,stab,lastAt);
     if (failures > 0 && status.lastRun && !status.lastRun.ok) {
       const wait = Math.min(intervalMs, 60_000 * 2 ** Math.min(failures - 1, 10));
       due = Math.max(due, Date.parse(status.lastRun.at) + wait);
@@ -854,7 +885,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   function nextExternalAt(cfg,stab) {
     if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
     const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
-    return status.lastExternal ? Date.parse(status.lastExternal.at) + intervalMs : firstDue;
+    const last=status.lastExternal?Date.parse(status.lastExternal.at):0;
+    const due=alignSchedule(last?last+intervalMs:firstDue,cfg.external.intervalMinutes,cfg.external.startAt,stab);
+    return lifecycleDue(due,cfg.external,stab,last);
   }
 
   async function localTick() {
@@ -921,7 +954,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       autoDisabledByEnv: process.env.BACKUP_AUTO === "off",
       stabStatus, effectiveIntervalMinutes: effectiveInterval(cfg, stabStatus),
       busy: !!busy, externalBusy,
-      lastRun: status.lastRun, lastExternal: status.lastExternal,
+      lastRun: status.lastRun, lastExternal: status.lastExternal, externalJob:status.externalJob,
       lastExternalSuccess: status.lastExternalSuccess,
       externalPaused: cfg.external.enabled && status.lastExternal?.ok === false,
     };
@@ -929,6 +962,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   return {
     loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup,
-    openDownload, testExternal, sendExternal, runExternalNow, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
+    openDownload, testExternal, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }
