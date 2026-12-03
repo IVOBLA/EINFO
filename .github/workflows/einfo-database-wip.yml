@@ -1,0 +1,51 @@
+# Temporary WIP-only verification. Remove this workflow before PR A.
+name: EINFO three database WIP
+on:
+  push:
+    branches: [codex/drei-datenbanken-wip-20261203]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      EINFO_DB_INTEGRATION: "1"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: einfo_ci
+      PGPASSWORD: einfo_ci_only
+      PGDATABASE: einfo_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Three-database setup, privileges, lifecycle and registry checks
+        run: >-
+          node --test server/test/databaseRegistry.test.mjs
+          server/test/databaseSchema.test.mjs
+          server/test/databaseMigrations.test.mjs
+          server/test/databaseWorkerEnvironment.test.mjs
+          server/test/databaseProvision.test.mjs
+          server/test/databaseArchitectureIntegration.test.mjs
+          server/test/einsatztagebuch.test.mjs
+          server/test/etbAutomation.test.mjs
+          server/test/stabStartTransition.test.mjs

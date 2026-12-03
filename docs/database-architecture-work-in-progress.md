@@ -42,6 +42,13 @@ Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine 
   Geo-Importrollen und Zielprüfung, Admin-Bootstrap/Readiness, vollständige
   Seed-Matrix, getrenntes Backup/Restore und dessen Integrations-/Lasttests.
   Alte Backup- und E2E-Konfigurationen sind noch nicht angepasst.
+- Installer-Orchestrierung als Modul `server/db/provision.mjs`: Cluster-Lock,
+  PostgreSQL >= 15, keine automatische Alt-/Teilinstallation, getrennte
+  Runtime-/Chatbot-/Importer-Konten, SCRAM, Schema und Grants.
+  Fullinstall/deploy-Integration und root-geschützte Bootstrap-Datei folgen.
+  Fünf weitere negative Installer-Tests erfolgreich; der Real-PG-Test nutzt
+  denselben Orchestrierungseinstieg. Temporärer WIP-CI-Workflow nur für
+  diesen Entwicklungsbranch, vor PR A entfernen.
 
 ## Bootstrap-Vertrag (Entwicklung, noch kein produktiver Installer)
 

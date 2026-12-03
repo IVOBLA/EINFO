@@ -1,11 +1,12 @@
 // Run exclusively against the disposable CI PostgreSQL/PostGIS service.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID, randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { DATABASE_ROLES, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
 import { applyDatabaseMigrations } from "../db/schema.mjs";
 import { migrationsForRole } from "../db/migrations.mjs";
-import { grantRuntimePrivileges } from "../db/permissions.mjs";
+import { provisionDatabaseArchitecture } from "../db/provision.mjs";
+import { chatbotDatabaseEnvironment } from "../db/workerEnvironment.mjs";
 
 test("three real PostgreSQL databases: schema/seed repeatability, isolation and runtime grants", {
   skip: process.env.EINFO_DB_INTEGRATION !== "1",
@@ -19,47 +20,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
   const adminConfig = { host: "127.0.0.1", port: Number(process.env.PGPORT || 5432),
     user: "einfo_ci", database: "einfo_ci", password: process.env.PGPASSWORD };
   const admin = new pg.Client(adminConfig);
-  const createdDbs = [], createdUsers = [];
-  const installationId = randomUUID();
-  const env = {
-    EINFO_DB_HOST: adminConfig.host, EINFO_DB_PORT: String(adminConfig.port),
-    EINFO_DB_INSTALLATION_ID: installationId,
+  let env, registry, chatbot;
+  const connectOwner=async database=>{
+    const owner=new pg.Client({...adminConfig,database});
+    await owner.connect();
+    return owner;
   };
-  let registry;
   await admin.connect();
   try {
-    for (const role of DATABASE_ROLES) {
-      const db = databaseName(role);
-      const exists = await admin.query("SELECT 1 FROM pg_database WHERE datname=$1",[db]);
-      assert.equal(exists.rowCount,0,`Refusing to touch existing ${db}`);
-    }
-    for (const role of DATABASE_ROLES) {
-      const db = databaseName(role);
-      const user = `einfo_arch_${role}_${randomBytes(6).toString("hex")}`;
-      const password = randomBytes(24).toString("hex");
-      env[`EINFO_DB_${role.toUpperCase()}_USER`] = user;
-      env[`EINFO_DB_${role.toUpperCase()}_PASSWORD`] = password;
-      // Generated lower-case alphanumeric identifiers and hex secrets only.
-      await admin.query(`CREATE ROLE "${user}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
-      createdUsers.push(user);
-      await admin.query(`CREATE DATABASE "${db}" TEMPLATE template0`);
-      createdDbs.push(db);
-      const owner = new pg.Client({...adminConfig,database:db});
+    env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
+    const installationId=env.EINFO_DB_INSTALLATION_ID;
+    for(const role of DATABASE_ROLES){
+      const owner=await connectOwner(databaseName(role));
       try {
-        await owner.connect();
-        const options = {role,installationId,migrations:migrationsForRole(role)};
-        assert.equal(await applyDatabaseMigrations(owner,options),1);
-        await owner.query("BEGIN");
-        try {
-          await grantRuntimePrivileges(owner,{role,user});
-          await owner.query("COMMIT");
-        } catch(error) {
-          await owner.query("ROLLBACK");
-          throw error;
-        }
-        assert.equal(await applyDatabaseMigrations(owner,options),1);
-        await assert.rejects(applyDatabaseMigrations(owner,{...options,installationId:randomUUID()}), /Inkompatible/);
-      } finally { await owner.end(); }
+        await assert.rejects(applyDatabaseMigrations(owner,{role,installationId:randomUUID(),migrations:migrationsForRole(role)}),/Inkompatible/);
+      }finally{await owner.end();}
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
@@ -93,19 +68,34 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         finally { await cross.end().catch(()=>{}); }
       }
     }
-    // Reinstall must not overwrite changed defaults.
-    const owner = new pg.Client({...adminConfig,database:"einfo_config"});
-    try {
-      await owner.connect();
-      await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrationsForRole("config")});
-    } finally { await owner.end(); }
+    chatbot=createDatabaseRegistry({Pool:pg.Pool,roles:["geo","config"],
+      loadTargets:()=>readDatabaseBootstrap(chatbotDatabaseEnvironment(env),["geo","config"])});
+    await chatbot.withConfigDbClient(async c=>{
+      assert.equal(await count(c,"public.einfo_chatbot_config"),2);
+      await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
+      await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+    });
+    await chatbot.withGeoDbClient(async c=>{
+      assert.equal(await count(c,"einfo_local.web_places"),0);
+      await assert.rejects(c.query("CREATE TABLE public.unauthorized(id int)"),{code:"42501"});
+    });
+    await assert.rejects(chatbot.withCoreDbClient(()=>assert.fail("no Core access")),/nicht freigegeben/);
+    // The same installer entry point must preserve changed defaults.
+    assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{
       assert.equal((await c.query("SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")).rows[0].crew,0);
     });
   } finally {
     await registry?.pauseAndDrain();
-    for (const db of createdDbs.reverse()) await admin.query(`DROP DATABASE "${db}"`);
-    for (const user of createdUsers.reverse()) await admin.query(`DROP ROLE "${user}"`);
+    await chatbot?.pauseAndDrain();
+    // Only clean up objects proven to have been created by a successful
+    // provision invocation. A failed/partial cluster is disposable in CI.
+    if(env){
+      for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
+      for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT"]){
+        await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);
+      }
+    }
     await admin.end();
   }
 });
