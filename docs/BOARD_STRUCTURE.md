@@ -386,3 +386,28 @@ const HUMAN_ID_PREFIX_IMPORT = "I";   // Importierte Einsätze: I-1, I-2, ...
 ---
 
 **Status:** Datenstruktur dokumentiert, bereit für Regel-Implementierung
+
+## Kachelarten und Sammelzuordnung
+
+`cardKind` unterscheidet `incident` (Einsatzstelle), `section` (Abschnitt)
+und `area` (frei benannter Bereich, beispielsweise Bereitstellungsraum).
+Alte Kacheln ohne dieses Feld werden anhand von `isArea` normalisiert.
+`isArea` bleibt für Nicht-Einsatzstellen als Kompatibilitätsmerkmal bestehen.
+Abschnitte und freie Bereiche behalten die vorhandene B-ID-Systematik.
+Nur Abschnitte können als übergeordnete Abschnittskacheln ausgewählt werden.
+Freie Bereiche können einem Abschnitt zugeordnet werden und behalten ihre eigene Farbe.
+
+Das Gruppensymbol in der Einheitenliste wird auf die gewünschte Kachel gezogen.
+Der Server ermittelt alle registrierten, nicht geklonten Fahrzeuge der Feuerwehr
+(`ort`), unabhängig von Suchfiltern bzw. bisherigen Zuordnungen.
+Die tatsächliche Zuordnung bleibt ausschließlich in `assignedVehicles`.
+Fahrzeuge können anschließend einzeln auf eine andere Kachel verschoben werden.
+
+`POST /api/cards/:id/assign-fire-brigade` erwartet
+`{"groupName":"FF Musterstadt","expectedSources":{"vehicle-id":"source-card-id"}}`.
+Bei anderweitiger Zuordnung muss die Quellkachel nach Benutzerbestätigung
+explizit angegeben werden. Unverfügbare oder inzwischen anderweitig zugeordnete
+Fahrzeuge führen zum Abbruch der gesamten Zuordnung. Erledigte Zielkacheln sind
+nicht zulässig. Dieselbe Quellprüfung gilt für einzelne Fahrzeugverschiebungen
+über `POST /api/cards/:id/assign` mit `vehicleId` und `expectedSources`.
+Sämtliche Änderungen werden zusammen mit ihren Journalzeilen gespeichert.
