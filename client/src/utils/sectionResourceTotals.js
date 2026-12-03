@@ -30,6 +30,7 @@ export function sectionResourceTotals(board, vehiclesById, cloneIds = new Set())
     if (!isSection(card)) continue;
     const total = {done, vehicleIds: new Set(), countedCrew: new Set(), persons: 0};
     add(total, card, done);
+    total.directPersons = total.persons;
     sections.set(String(card.id), total);
   }
   for (const {card, done} of entries) {
@@ -40,6 +41,21 @@ export function sectionResourceTotals(board, vehiclesById, cloneIds = new Set())
     if (total && total.done === done) add(total, card, done);
   }
   return new Map([...sections].map(([id, total]) => [id, {
-    vehicles: total.vehicleIds.size, persons: total.persons
+    vehicles: total.vehicleIds.size, persons: total.persons,
+    directPersons: total.directPersons, childPersons: total.persons - total.directPersons
   }]));
+}
+
+
+// The entered section total includes its children. Store only the direct
+// contribution, so child personnel stays counted exactly once in column KPIs.
+// Empty restores automatic calculation of direct personnel from vehicles.
+export function sectionDirectPersonnel(value, sectionTotal) {
+  if (value === "") return null;
+  const total = Number(value);
+  const children = sectionTotal.childPersons;
+  if (!Number.isFinite(total) || total < children) {
+    throw new Error(`Die Abschnittsstärke muss mindestens ${children} betragen (zugeordnete Kacheln).`);
+  }
+  return total - children;
 }
