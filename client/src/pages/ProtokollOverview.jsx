@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import BBoxPickerModal from "../components/BBoxPickerModal.jsx";
 import {
@@ -525,6 +525,184 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
 }
 
 const OVERVIEW_FILTER_LS_KEY = "prot.overview.filter.show";
+// Stable row props avoid recomputing change details and cell trees on sort-only updates.
+const ProtocolOverviewRow = memo(function ProtocolOverviewRow({ r, seenToken, seenStorageKey, userNameVariants, handleRowClick }) {
+              const u = r?.uebermittlungsart || {};
+              const kanal = u.kanal ?? u.kanalNr ?? u.art ?? "";
+              const richtungen = []
+                .concat(u.ein ? "Eingang" : [])
+                .concat(u.aus ? "Ausgang" : []);
+              const richtung = richtungen.join(" / ");
+              const printCount = resolvePrintCount(r);
+              const printed = printCount > 0;
+              const massnahmen = Array.isArray(r?.massnahmen) ? r.massnahmen : [];
+              const relevantMeasures = massnahmen.filter((m) => {
+                const text = `${m?.massnahme ?? ""} ${m?.verantwortlich ?? ""}`.trim();
+                return text.length > 0;
+              });
+              const openTasks = relevantMeasures.some((m) => !m?.done);
+              const confirmation = r?.otherRecipientConfirmation || {};
+              const confirmedRole = String(confirmation?.byRole || "").toUpperCase();
+              const confirmedByLtStbOrS3 = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "S3");
+              const requiresConfirmation = requiresOtherRecipientConfirmation(r);
+              const awaitingConfirmation = requiresConfirmation && !confirmation?.confirmed;
+              const changeInfo = getLastChangeInfo(r);
+              const entryToken = changeInfo.token;
+              
+              
+              const hasSeenStorage = !!seenStorageKey;
+              const tokenChanged = hasSeenStorage && entryToken && seenToken !== entryToken;
+              const entryTokenInfo = parseHighlightToken(entryToken);
+              const seenTokenInfo = parseHighlightToken(seenToken);
+              const entryHasDoneSignature = !!entryTokenInfo.doneSignature;
+              const seenHasDoneSignature = !!seenTokenInfo.doneSignature;
+              const doneAcknowledged =
+                entryHasDoneSignature &&
+                seenHasDoneSignature &&
+                entryTokenInfo.doneSignature === seenTokenInfo.doneSignature;
+              const actorRawName = typeof changeInfo.by === "string" ? changeInfo.by : null;
+              let changeByCurrentUser = false;
+              if (actorRawName && userNameVariants.size) {
+                const variants = collectNameVariants(actorRawName);
+                for (const variant of variants) {
+                  if (userNameVariants.has(variant)) {
+                    changeByCurrentUser = true;
+                    break;
+                  }
+                }
+              }
+              const highlightDueToDone = entryHasDoneSignature && (!hasSeenStorage || !doneAcknowledged);
+              const highlightByOthers = tokenChanged && !changeByCurrentUser;
+              const isHighlighted = highlightDueToDone || highlightByOthers;
+ const fallbackActor = actorRawName && actorRawName.trim() ? actorRawName.trim() : "Unbekannt";
+ const rawDoneSig = entryTokenInfo.doneSignature && String(entryTokenInfo.doneSignature).trim();
+ // NUR den *letzten* Bearbeiter aus der Done-Signatur nehmen, "#<index>" entfernen
+ const lastDoneActor = rawDoneSig
+   ? (() => {
+       const parts = rawDoneSig.split(",").map(p => p.trim()).filter(Boolean);
+       const last = parts[parts.length - 1] || "";
+       return last.replace(/\s*#\d+\s*$/, "").trim() || null;
+     })()
+   : null;
+
+const lastActor = lastDoneActor || fallbackActor;
+
+// Nur bei markierten (gelben) Einträgen die Detail-Änderungen anhängen
+const changeDetails = isHighlighted ? buildLastUpdateChangeDetails(r) : null;
+
+const hoverBase = isHighlighted
+  ? `Erstellt/geändert durch ${lastActor}`
+  : `Geändert durch ${lastActor}`;
+
+const hoverTitle = changeDetails
+  ? `${hoverBase}\n${changeDetails}`
+  : hoverBase;
+   
+   
+   
+              // --- Anzeige-Logik Druckanzeige ---
+              const showPrintCircle = !!confirmation?.confirmed; // Kreis nur bei bestätigten Einträgen
+              const printTitleParts = [`${printCount}× gedruckt`];
+
+              if (openTasks) {
+                printTitleParts.push("Offene Aufgaben vorhanden");
+              }
+              if (awaitingConfirmation) {
+                printTitleParts.push("Bestätigung ausstehend");
+              }
+              if (confirmation?.confirmed) {
+                const label = confirmedRole || "Bestätigt";
+                printTitleParts.push(`Bestätigt durch ${label}`);
+              } else if (directCommunicationText(r)) {
+                printTitleParts.push(directCommunicationText(r));
+              }
+
+              const printTitle = printTitleParts.join(" • ");
+
+              // Farbe abhängig vom Zustand
+              const printCircleClass = openTasks
+                ? "border-red-500 text-red-600"
+                : "border-emerald-500 text-emerald-600";
+              // auch ohne Kreis rot färben, wenn offene Aufgaben existieren
+              const printPlainTextClass = awaitingConfirmation
+                ? "text-gray-400"
+                : openTasks
+                  ? "text-red-600"
+                  : "";
+              const confirmedByLtStb = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "LTSTBSTV");
+              const isPriority = !!r?.prioritaet;
+              const rowClasses = [
+                "border-b cursor-pointer",
+                isPriority && isHighlighted
+                  ? "bg-red-50 hover:bg-red-100"
+                  : isHighlighted
+                    ? "bg-yellow-50 hover:bg-yellow-100"
+                    : "hover:bg-gray-50",
+                awaitingConfirmation ? "text-gray-400 [&>td]:text-gray-400" : "",
+              ].join(" ");
+              return (
+                <tr
+                  key={r.nr}
+                  className={rowClasses}
+                  onClick={() => handleRowClick(r, entryToken)}
+                  title={hoverTitle}
+                  aria-label={hoverTitle}
+                >
+                  <td className="align-middle text-center">
+  {r.DuMeBest === true ? (
+    <span
+      className="inline-flex items-center justify-center text-emerald-600 text-lg font-semibold"
+      title="Durch Meldestelle erledigt"
+    >
+      ✓
+    </span>
+  ) : confirmedByLtStb ? (
+    <span
+      className="inline-flex items-center justify-center text-amber-600 text-lg font-semibold"
+      title="Durch LtStb bestätigt"
+    >
+      ★
+    </span>
+  ) : null}
+                  </td>
+                  <td className="align-middle text-center font-semibold whitespace-nowrap">
+                    {(() => {
+                      const nrLabel = r.nr ?? "—";
+                      const hasZu = r.zu !== null && r.zu !== undefined && String(r.zu).trim() !== "";
+                      const zuLabel = hasZu ? String(r.zu) : "";
+                      const display = hasZu ? `${nrLabel}/${zuLabel}` : `${nrLabel}`;
+                      return showPrintCircle ? (
+                        <span
+                          className={`inline-flex items-center justify-center px-3 h-8 rounded-full border-2 text-sm font-semibold ${printCircleClass}`}
+                          title={printTitle}
+                          aria-label={printTitle}
+                        >
+                          {display}
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-block text-sm font-semibold ${printPlainTextClass}`}
+                          title={printTitle}
+                          aria-label={printTitle}
+                        >
+                          {display}
+                        </span>
+                      );
+                    })()}
+                  </td>
+ <td className="font-semibold whitespace-nowrap">{printCount}</td>
+ <td className="whitespace-nowrap">{r.datum}</td>
+ <td className="whitespace-nowrap">{r.zeit}</td>
+ <td className="whitespace-nowrap" title={kanal}>{kanal}</td>
+ <td className="whitespace-nowrap" title={richtung}>{richtung}</td>
+ <td className="whitespace-nowrap">{r.anvon}</td>
+ <td className="whitespace-pre-wrap">{short200NoBreak(r.information)}</td>
+ <td className="whitespace-nowrap">{r.infoTyp || "—"}</td>
+                </tr>
+              );
+
+});
+
 const OVERVIEW_SORT_LS_KEY = "prot.overview.sort";
 
 export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
@@ -708,181 +886,9 @@ return (
             </tr>
           </thead>
           <tbody className="[&>tr>td]:px-2 [&>tr>td]:py-2 [&>tr>td]:align-middle">
-            {rows.map((r) => {
-              const u = r?.uebermittlungsart || {};
-              const kanal = u.kanal ?? u.kanalNr ?? u.art ?? "";
-              const richtungen = []
-                .concat(u.ein ? "Eingang" : [])
-                .concat(u.aus ? "Ausgang" : []);
-              const richtung = richtungen.join(" / ");
-              const printCount = resolvePrintCount(r);
-              const printed = printCount > 0;
-              const massnahmen = Array.isArray(r?.massnahmen) ? r.massnahmen : [];
-              const relevantMeasures = massnahmen.filter((m) => {
-                const text = `${m?.massnahme ?? ""} ${m?.verantwortlich ?? ""}`.trim();
-                return text.length > 0;
-              });
-              const openTasks = relevantMeasures.some((m) => !m?.done);
-              const confirmation = r?.otherRecipientConfirmation || {};
-              const confirmedRole = String(confirmation?.byRole || "").toUpperCase();
-              const confirmedByLtStbOrS3 = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "S3");
-              const requiresConfirmation = requiresOtherRecipientConfirmation(r);
-              const awaitingConfirmation = requiresConfirmation && !confirmation?.confirmed;
-              const changeInfo = getLastChangeInfo(r);
-              const entryToken = changeInfo.token;
-              const entryKey = String(r?.nr ?? "");
-              const seenToken = entryKey && seenEntries ? seenEntries[entryKey] : null;
-              const hasSeenStorage = !!seenStorageKey;
-              const tokenChanged = hasSeenStorage && entryToken && seenToken !== entryToken;
-              const entryTokenInfo = parseHighlightToken(entryToken);
-              const seenTokenInfo = parseHighlightToken(seenToken);
-              const entryHasDoneSignature = !!entryTokenInfo.doneSignature;
-              const seenHasDoneSignature = !!seenTokenInfo.doneSignature;
-              const doneAcknowledged =
-                entryHasDoneSignature &&
-                seenHasDoneSignature &&
-                entryTokenInfo.doneSignature === seenTokenInfo.doneSignature;
-              const actorRawName = typeof changeInfo.by === "string" ? changeInfo.by : null;
-              let changeByCurrentUser = false;
-              if (actorRawName && userNameVariants.size) {
-                const variants = collectNameVariants(actorRawName);
-                for (const variant of variants) {
-                  if (userNameVariants.has(variant)) {
-                    changeByCurrentUser = true;
-                    break;
-                  }
-                }
-              }
-              const highlightDueToDone = entryHasDoneSignature && (!hasSeenStorage || !doneAcknowledged);
-              const highlightByOthers = tokenChanged && !changeByCurrentUser;
-              const isHighlighted = highlightDueToDone || highlightByOthers;
- const fallbackActor = actorRawName && actorRawName.trim() ? actorRawName.trim() : "Unbekannt";
- const rawDoneSig = entryTokenInfo.doneSignature && String(entryTokenInfo.doneSignature).trim();
- // NUR den *letzten* Bearbeiter aus der Done-Signatur nehmen, "#<index>" entfernen
- const lastDoneActor = rawDoneSig
-   ? (() => {
-       const parts = rawDoneSig.split(",").map(p => p.trim()).filter(Boolean);
-       const last = parts[parts.length - 1] || "";
-       return last.replace(/\s*#\d+\s*$/, "").trim() || null;
-     })()
-   : null;
-
-const lastActor = lastDoneActor || fallbackActor;
-
-// Nur bei markierten (gelben) Einträgen die Detail-Änderungen anhängen
-const changeDetails = isHighlighted ? buildLastUpdateChangeDetails(r) : null;
-
-const hoverBase = isHighlighted
-  ? `Erstellt/geändert durch ${lastActor}`
-  : `Geändert durch ${lastActor}`;
-
-const hoverTitle = changeDetails
-  ? `${hoverBase}\n${changeDetails}`
-  : hoverBase;
-   
-   
-   
-              // --- Anzeige-Logik Druckanzeige ---
-              const showPrintCircle = !!confirmation?.confirmed; // Kreis nur bei bestätigten Einträgen
-              const printTitleParts = [`${printCount}× gedruckt`];
-
-              if (openTasks) {
-                printTitleParts.push("Offene Aufgaben vorhanden");
-              }
-              if (awaitingConfirmation) {
-                printTitleParts.push("Bestätigung ausstehend");
-              }
-              if (confirmation?.confirmed) {
-                const label = confirmedRole || "Bestätigt";
-                printTitleParts.push(`Bestätigt durch ${label}`);
-              } else if (directCommunicationText(r)) {
-                printTitleParts.push(directCommunicationText(r));
-              }
-
-              const printTitle = printTitleParts.join(" • ");
-
-              // Farbe abhängig vom Zustand
-              const printCircleClass = openTasks
-                ? "border-red-500 text-red-600"
-                : "border-emerald-500 text-emerald-600";
-              // auch ohne Kreis rot färben, wenn offene Aufgaben existieren
-              const printPlainTextClass = awaitingConfirmation
-                ? "text-gray-400"
-                : openTasks
-                  ? "text-red-600"
-                  : "";
-              const confirmedByLtStb = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "LTSTBSTV");
-              const isPriority = !!r?.prioritaet;
-              const rowClasses = [
-                "border-b cursor-pointer",
-                isPriority && isHighlighted
-                  ? "bg-red-50 hover:bg-red-100"
-                  : isHighlighted
-                    ? "bg-yellow-50 hover:bg-yellow-100"
-                    : "hover:bg-gray-50",
-                awaitingConfirmation ? "text-gray-400 [&>td]:text-gray-400" : "",
-              ].join(" ");
-              return (
-                <tr
-                  key={r.nr}
-                  className={rowClasses}
-                  onClick={() => handleRowClick(r, entryToken)}
-                  title={hoverTitle}
-                  aria-label={hoverTitle}
-                >
-                  <td className="align-middle text-center">
-  {r.DuMeBest === true ? (
-    <span
-      className="inline-flex items-center justify-center text-emerald-600 text-lg font-semibold"
-      title="Durch Meldestelle erledigt"
-    >
-      ✓
-    </span>
-  ) : confirmedByLtStb ? (
-    <span
-      className="inline-flex items-center justify-center text-amber-600 text-lg font-semibold"
-      title="Durch LtStb bestätigt"
-    >
-      ★
-    </span>
-  ) : null}
-                  </td>
-                  <td className="align-middle text-center font-semibold whitespace-nowrap">
-                    {(() => {
-                      const nrLabel = r.nr ?? "—";
-                      const hasZu = r.zu !== null && r.zu !== undefined && String(r.zu).trim() !== "";
-                      const zuLabel = hasZu ? String(r.zu) : "";
-                      const display = hasZu ? `${nrLabel}/${zuLabel}` : `${nrLabel}`;
-                      return showPrintCircle ? (
-                        <span
-                          className={`inline-flex items-center justify-center px-3 h-8 rounded-full border-2 text-sm font-semibold ${printCircleClass}`}
-                          title={printTitle}
-                          aria-label={printTitle}
-                        >
-                          {display}
-                        </span>
-                      ) : (
-                        <span
-                          className={`inline-block text-sm font-semibold ${printPlainTextClass}`}
-                          title={printTitle}
-                          aria-label={printTitle}
-                        >
-                          {display}
-                        </span>
-                      );
-                    })()}
-                  </td>
- <td className="font-semibold whitespace-nowrap">{printCount}</td>
- <td className="whitespace-nowrap">{r.datum}</td>
- <td className="whitespace-nowrap">{r.zeit}</td>
- <td className="whitespace-nowrap" title={kanal}>{kanal}</td>
- <td className="whitespace-nowrap" title={richtung}>{richtung}</td>
- <td className="whitespace-nowrap">{r.anvon}</td>
- <td className="whitespace-pre-wrap">{short200NoBreak(r.information)}</td>
- <td className="whitespace-nowrap">{r.infoTyp || "—"}</td>
-                </tr>
-              );
-            })}
+            {rows.map((r) => (
+              <ProtocolOverviewRow key={r.nr} r={r} seenToken={seenEntries?.[String(r?.nr ?? "")]} seenStorageKey={seenStorageKey} userNameVariants={userNameVariants} handleRowClick={handleRowClick} />
+            ))}
             {!rows.length && (
               <tr>
                 <td colSpan={10} className="p-4 text-gray-500 italic">— keine Einträge —</td>

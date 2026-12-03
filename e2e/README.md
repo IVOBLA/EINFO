@@ -58,3 +58,53 @@ Verhalten gegen Fremdsysteme:
 - **Bericht:** Nach jedem Lauf – auch bei Fehlern/Timeouts – entsteht `ergebnis/letzter-lauf.html` und `.md` (remote: `ergebnis-remote/`) mit Status, Fehlertext, Zeiten je Stelle und Anhängen.
 - **Auswertung (`03c`):** jede Meldung genau einmal, alle Felder/Bezüge/Bestätigungen wie im Original, Aufgaben-Endstatus, Übersichten vollständig.
 - **Rollen im Zielsystem:** Hat eine Stelle dort kein Protokoll-Schreibrecht (Formular gesperrt), legt sie ihre Meldungen wie im Übungslauf (S2/S4/S5) über das Aufgabenboard an (`x-protocol-task-override`). Fehlt auch dieses Recht, bricht der Test mit klarer Meldung ab. Fehlende Rollen S1–S6 ergänzt `E2E_PROVISION=1` (ohne bestehende zu ändern).
+
+## CI-Lastprofile und E-Mail-Berichte (Dezember 2026)
+
+Die bisherigen künstlichen 45 fast gleichzeitigen Protokollanlagen aller Stabsstellen
+sind **kein** realistisches Arbeitsprofil. Als Grundlage dienen die Aktionen des
+manuellen Übungslaufs vom November 2026: 475 Protokollaktionen, 155
+Aufgabenaktionen und 137 Kontaktaktionen, Spitze 14 protokollierte Aktionen/Minute.
+Die 23 bzw. 45 Gesamtaktionen/Minute orientieren sich am Protokollanteil von 62 % und den Zielwerten 14 bzw. 28 Protokollaktionen/min
+und keine direkt gemessene reale Dauerlast. Leserate und HTTP-Polling sind
+im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch modelliert.
+
+| Profil | Trigger | Bestand | Simulierte Sitzungen | Browser | Intensität | Dauer |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Normal | Pull Request | 150 | 10 | 4 | 23 Aktionen/min | 5 Minuten |
+| Großeinsatz | täglich 00:00 Europe/Vienna auf main | 500 | 20 | 8 | 45 Aktionen/min | 10 Minuten |
+| Langzeit | täglich 00:00 Europe/Vienna auf main | 250 | 10 | 4 | 23 Aktionen/min | 5 Stunden |
+
+* Zwei Nachtjobs laufen unabhängig und parallel auf eigenen GitHub-Runnern.
+* Schreibaktionen am Protokoll erfolgen über die **Meldestelle**.
+  Andere Rollen lesen überwiegend Protokolle oder Kontakte; sie bearbeiten
+  Aufgaben in ihren eigenen Rollen. Der Test erfasst auch MS-Abschluss,
+  serverseitigen PDF-Druck und Aufgaben-Statusänderungen.
+* Der Test prüft fehlgeschlagene Requests, verlorene Datensätze, doppelte
+  IDs/Protokollnummern, fehlende Abschlüsse, GET-P95 400 ms,
+  POST-Anlage-P95 500 ms und Polling-P95 800 ms.
+  Die älteren UI- und Parallelitätsbudgets bleiben in `05-performance.spec.mjs`
+  unverändert: 600 ms Sortieren, 700 ms Suchen, 1.500 ms für moderierte
+  parallele Anlage, 500 ms Long Task, 3.500 ms Übersichts-Laden.
+* **Kein Produktivzugriff:** `E2E_PERF_FIXTURE=1` erzwingt einen frischen,
+  ausschließlich lokalen temporären Server mit synthetischen Testdaten.
+  Die Tests verweigern externe Basis-URLs und fremde Datenordner.
+* Der 5-Stunden-Test ist nur auf einem geeigneten GitHub-gehosteten Runner
+  mit einer Job-Grenze von sechs Stunden möglich; Vor-/Nachbereitung bleibt
+  innerhalb von 345 Minuten Job-Zeitbudget. Bei Ressourcenproblemen
+  sind Runs als fehlgeschlagen auszuweisen, nicht Messgrenzen lockern.
+* Ergebnisdateien: `e2e/realistic-report.json`, Browser-Report und Artifacts.
+  Host-Free-RAM/Loadaverage sind **keine isolierten Server-Prozessmetriken**.
+* SMTP-Versand: `.github/workflows/einfo-nightload.yml` sendet nach
+  beiden Jobs einen gemeinsamen Statusbericht, auch bei Testfehlern.
+  `.github/workflows/einfo-smtp-test.yml` testet den Versand gesondert.
+  Die Secrets `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+  `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` bleiben ausschließlich
+  in GitHub Actions. SMTP-Akzeptanz beweist noch keine Zustellung.
+
+Lokaler Kurztest nur auf isoliertem System:
+```bash
+E2E_PERF_FIXTURE=1 E2E_PERF_N=300 E2E_PERF_CLIENTS=10 \
+E2E_REALISTIC_MODE=normal E2E_REALISTIC_DURATION_SEC=30 \
+npm run test:realistic --prefix e2e
+```

@@ -1,0 +1,231 @@
+// Rollenbasierte Nachtlast auf einem frischen, isolierten EINFO-Testserver.
+// Nicht gegen ein produktives oder externes System ausführen.
+import { test, expect, request } from "@playwright/test";
+import fs from "node:fs";
+import os from "node:os";
+import { performance } from "node:perf_hooks";
+import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq } from "../support/helpers.mjs";
+import { user } from "../support/credentials.mjs";
+
+const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
+const MODE = process.env.E2E_REALISTIC_MODE || "normal";
+const PROFILES = {
+  normal: { seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4 },
+  large: { seconds: 600, records: 500, rate: 45, clients: 20, browsers: 8 },
+  endurance: { seconds: 18000, records: 250, rate: 23, clients: 10, browsers: 4 },
+};
+if (!PROFILES[MODE]) throw new Error("Unbekanntes E2E_REALISTIC_MODE: " + MODE);
+const profile = PROFILES[MODE];
+const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds);
+const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
+const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
+const records = Number(process.env.E2E_PERF_N || profile.records);
+if (ENABLED && (process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
+    process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
+  throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
+}
+if (!(seconds >= 15 && seconds <= 18000) || !(rate > 0 && rate <= 120) ||
+    !(clients >= 10 && clients <= 50)) throw new Error("Ungültiges Lastprofil (mindestens 10 Rollen-Sitzungen)");
+
+const roleOrder = ["MS", "MS", "MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
+const taskRoles = ["S1", "S2", "S3", "S4", "S5"];
+const p95 = (values) => values.length ? Math.round(percentile(values, 95)) : null;
+const reportFile = "realistic-report.json";
+const save = (data) => fs.writeFileSync(reportFile, JSON.stringify(data, null, 2));
+const route = (role) => "/api/aufgaben?role=" + encodeURIComponent(role);
+const isOk = async (response, label) => {
+  if (response.ok()) return response;
+  throw new Error(label + ": HTTP " + response.status() + " " + (await response.text()).slice(0, 160));
+};
+const now = () => performance.now();
+
+test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => {
+  test.skip(!ENABLED, "Nachtlasttest nur mit E2E_REALISTIC_MODE=normal|large|endurance");
+  test.setTimeout((seconds + 1800) * 1000);
+  let started = 0;
+  let end = 0;
+  const planned = Math.floor(seconds * rate / 60);
+  const result = {
+    mode: MODE, durationSeconds: seconds, requestedClients: clients,
+    browserClients: Math.min(profile.browsers, clients), records, actionsPlanned: planned,
+    actionsCompleted: 0, actionsFailed: 0, integrityErrors: [],
+    errors: [], sampledHost: [], operationCounts: {}, testedAt: new Date().toISOString(),
+  };
+  const sessions = [], viewers = [], getLat = [], postLat = [], pollLat = [];
+  const originalIds = new Set(), createdIds = new Set(), finalizedNrs = new Set();
+  const pendingFinalize = [], pendingPrint = [], taskQueues = new Map(taskRoles.map((key) => [key, []]));
+  let polling = true;
+  let pollingJobs = [];
+  let ticker;
+
+  function tick() {
+    const freeMiB = Math.round(os.freemem() / (1024 * 1024));
+    result.sampledHost.push({ at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0] });
+    result.hostMinFreeMiB = Math.min(result.hostMinFreeMiB ?? freeMiB, freeMiB);
+    result.getP95Ms = p95(getLat);
+    result.postP95Ms = p95(postLat);
+    result.pollP95Ms = p95(pollLat);
+    save(result);
+  }
+  async function createTask(role) {
+    const api = sessions.find((session) => session.role === role).api;
+    const response = await isOk(await api.post(route(role), {
+      data: { title: uniq("Last-Aufgabe"), desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" },
+    }), "Aufgabe anlegen " + role);
+    const item = (await response.json()).item;
+    if (!item?.id) throw new Error("Aufgabe ohne ID angelegt");
+    taskQueues.get(role).push(item.id);
+  }
+  async function operate(index) {
+    // Multiplikation mit 37 streut die 100er-Aktionsverteilung reproduzierbar über die Zeit.
+    // 62 % Protokoll, 20 % Aufgaben, 18 % Kontakte (manueller Übungslauf).
+    const slot = (index * 37) % 100;
+    const ms = sessions.find((session) => session.role === "MS").api;
+    const general = sessions[index % sessions.length].api;
+    const role = taskRoles[index % taskRoles.length];
+    let name;
+    if (slot < 14) {
+      name = "protocol_create_MS";
+      const t0 = now();
+      const entry = await createProtocolApi(ms, { information: uniq("EINFO-Nachtlast") });
+      postLat.push(now() - t0);
+      if (!entry.ok || !entry.id || !Number.isInteger(Number(entry.nr))) {
+        throw new Error("Protokollanlage fehlgeschlagen: " + entry.status + " " + entry.error);
+      }
+      createdIds.add(entry.id);
+      pendingFinalize.push(Number(entry.nr));
+    } else if (slot < 34) {
+      name = "protocol_finalize_MS";
+      if (!pendingFinalize.length) return await operateRead(general, "protocol_read_fallback");
+      const nr = pendingFinalize.shift();
+      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", { data: { manualLtStbConfirm: true } }), "Protokoll finalisieren " + nr);
+      finalizedNrs.add(nr);
+      pendingPrint.push(nr);
+    } else if (slot < 49) {
+      name = "protocol_pdf_MS";
+      if (!pendingPrint.length) return await operateRead(general, "protocol_read_fallback");
+      const nr = pendingPrint.shift();
+      const response = await isOk(await ms.post("/api/protocol/" + nr + "/print", {
+        data: { recipients: ["S2"], data: { nr } },
+        timeout: 60000,
+      }), "PDF-Druck " + nr);
+      if (!(await response.json()).file) throw new Error("PDF-Dateiname fehlt");
+    } else if (slot < 62) {
+      return await operateRead(general, "protocol_read");
+    } else if (slot < 71) {
+      name = "task_create";
+      await createTask(role);
+    } else if (slot < 82) {
+      name = "task_status";
+      if (!taskQueues.get(role).length) await createTask(role);
+      const id = taskQueues.get(role).shift();
+      const api = sessions.find((session) => session.role === role).api;
+      await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, {
+        data: { status: "In Bearbeitung" },
+      }), "Aufgabenstatus " + role);
+    } else {
+      return await operateRead(general, "contacts_read");
+    }
+    result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
+  }
+  async function operateRead(api, name) {
+    const endpoint = name.startsWith("contacts") ? "/api/contacts?limit=25" : "/api/protocol";
+    const t0 = now();
+    const response = await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
+    await response.dispose(); // Playwright hält sonst bei vielen Einträgen jede Antwort im RAM
+    if (endpoint === "/api/protocol") getLat.push(now() - t0);
+    result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
+  }
+  try {
+    const count = clients;
+    for (let i = 0; i < count; i++) {
+      const role = roleOrder[i % roleOrder.length];
+      const account = user(role);
+      const api = await request.newContext({ baseURL: BASE_URL });
+      const login = await api.post("/api/user/login", {
+        data: { username: account.username, password: account.password },
+      });
+      await isOk(login, "Login " + role);
+      sessions.push({ role, api });
+    }
+    const before = await listProtocols(sessions[0].api);
+    expect(before.length, "Isolierter Startbestand").toBeGreaterThanOrEqual(records);
+    for (const entry of before) {
+      originalIds.add(entry.id);
+      if (entry.DuMeBest !== true) pendingFinalize.push(Number(entry.nr));
+    }
+    const browsedRoles = ["MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
+    for (let i = 0; i < Math.min(profile.browsers, clients); i++) {
+      const viewer = await asRole(browser, browsedRoles[i]);
+      viewers.push(viewer);
+      await viewer.page.goto("/#/protokoll", { timeout: 60000 });
+      await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
+    }
+    // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
+    started = Date.now();
+    end = started + seconds * 1000;
+    tick();
+    ticker = setInterval(tick, 60000);
+    // Neben den sichtbaren Browsern simulieren API-Sitzungen laufendes Lesen.
+    pollingJobs = sessions.map(async (session, i) => {
+      await sleep((i % 20) * 600);
+      while (polling && Date.now() < end) {
+        try {
+          const t0 = now();
+          const response = await isOk(await session.api.get("/api/protocol", { timeout: 30000 }), "GET Polling");
+          await response.dispose();
+          pollLat.push(now() - t0);
+        } catch (error) {
+          if (result.errors.length < 50) result.errors.push("Polling " + session.role + ": " + error.message);
+          result.actionsFailed++;
+        }
+        // 45 Sekunden pro Sitzung; auch während fünf Stunden ein stabiler Lesestrom.
+        for (let waited = 0; waited < 45000 && polling && Date.now() < end; waited += 1000) await sleep(1000);
+      }
+    });
+    let nextAt = Date.now();
+    for (let i = 0; i < planned && Date.now() < end; i++) {
+      await sleep(Math.max(0, nextAt - Date.now()));
+      if (Date.now() >= end) break;
+      try {
+        await operate(i);
+        result.actionsCompleted++;
+      } catch (error) {
+        result.actionsFailed++;
+        if (result.errors.length < 50) result.errors.push("Aktion " + i + ": " + error.message);
+      }
+      // Kein Catch-up-Burst bei langsamer Anwendung.
+      nextAt = Math.max(nextAt + 60000 / rate, Date.now());
+    }
+    polling = false;
+    await Promise.all(pollingJobs);
+    const after = await listProtocols(sessions[0].api);
+    const ids = new Set(after.map((entry) => entry.id));
+    const numbers = after.map((entry) => Number(entry.nr));
+    if (ids.size !== after.length) result.integrityErrors.push("Doppelte Datensatz-IDs");
+    if (new Set(numbers).size !== after.length) result.integrityErrors.push("Doppelte Protokollnummern");
+    if (after.some((entry) => !Number.isSafeInteger(Number(entry.nr)))) result.integrityErrors.push("Ungültige Protokollnummern");
+    for (const id of originalIds) if (!ids.has(id)) { result.integrityErrors.push("Ursprünglicher Eintrag verschwunden: " + id); break; }
+    for (const id of createdIds) if (!ids.has(id)) result.integrityErrors.push("Neuanlage verschwunden: " + id);
+    for (const nr of finalizedNrs) if (!after.some((item) => Number(item.nr) === nr && item.DuMeBest === true)) {
+      result.integrityErrors.push("Abschluss verloren: " + nr);
+    }
+    result.finalRecords = after.length;
+    result.createdRecords = createdIds.size;
+    result.finalizedRecords = finalizedNrs.size;
+    result.actualDurationSeconds = Math.round((Date.now() - started) / 1000);
+    tick();
+    expect(result.integrityErrors, "Datenverlust, doppelte IDs oder Protokollnummern").toEqual([]);
+    expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
+    expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
+    expect(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
+    expect(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
+    if (pollLat.length) expect(p95(pollLat), "Polling P95 < 800 ms").toBeLessThan(800);
+  } finally {
+    polling = false;
+    if (ticker) clearInterval(ticker);
+    tick();
+    // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
+    await Promise.allSettled([...viewers.map((viewer) => viewer.close()), ...sessions.map((session) => session.api.dispose())]);
+  }
+});
