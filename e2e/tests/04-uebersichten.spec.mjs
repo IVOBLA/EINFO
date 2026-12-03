@@ -149,18 +149,34 @@ test.describe("Einsatzstellen-Übersicht (Board)", () => {
       expect(r.ok(), await r.text()).toBeTruthy();
       ids[col] = (await r.json()).card.id;
     }
+    const kinds = { section: uniq("EST-Abschnitt"), area: uniq("EST-Bereich") };
+    for (const [cardKind, title] of Object.entries(kinds)) {
+      const r = await s2.api.post("/api/cards", { data: { title, cardKind, columnId: "neu" } });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    }
     const serverCounts = async () => {
       const b = await (await s2.api.get("/api/board")).json();
-      return Object.fromEntries(["neu", "in-bearbeitung", "erledigt"].map((c) => [c, (b.columns[c]?.items || []).length]));
+      return Object.fromEntries(["neu", "in-bearbeitung", "erledigt"].map((c) => [c, (b.columns[c]?.items || []).filter(card => card.cardKind === "incident" || (card.cardKind == null && !card.isArea)).length]));
     };
     const uiCounts = async () => {
       const heads = await s2.page.locator("section h2").allInnerTexts();
       return heads.map((h) => parseInt((h.match(/⬛\s*(\d+)/) || [])[1], 10));
     };
     await s2.page.goto("/");
-    for (const t of Object.values(titel)) await expect(s2.page.getByText(t)).toBeVisible({ timeout: 15_000 });
+    const modeSwitch = s2.page.getByRole("switch", { name: "Ansicht Stab / BAWZ" });
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+    for (const t of Object.values(kinds)) await expect(s2.page.getByText(t, { exact: true })).toBeVisible({ timeout: 15_000 });
+    for (const t of Object.values(titel)) await expect(s2.page.getByText(t, { exact: true })).toHaveCount(0);
     let sc = await serverCounts();
     await expect.poll(uiCounts).toEqual([sc.neu, sc["in-bearbeitung"], sc.erledigt]);
+    const beforeBadges = await s2.page.locator("section h2 .kpi-badge").allInnerTexts();
+    await modeSwitch.click();
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+    for (const t of [...Object.values(titel), ...Object.values(kinds)]) await expect(s2.page.getByText(t, { exact: true })).toBeVisible();
+    expect(await s2.page.locator("section h2 .kpi-badge").allInnerTexts()).toEqual(beforeBadges);
+    await s2.page.reload();
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+    for (const t of Object.values(titel)) await expect(s2.page.getByText(t, { exact: true })).toBeVisible({ timeout: 15_000 });
 
     // verschieben: neu → in-bearbeitung
     const mv = await s2.api.post(`/api/cards/${ids.neu}/move`, { data: { from: "neu", to: "in-bearbeitung", toIndex: 0 } });
@@ -169,6 +185,12 @@ test.describe("Einsatzstellen-Übersicht (Board)", () => {
     await s2.page.reload();
     await expect.poll(uiCounts, { timeout: 15_000 }).toEqual([sc.neu, sc["in-bearbeitung"], sc.erledigt]);
     expect(await s2.page.locator("body").innerText()).not.toMatch(SCHLECHT);
+    await modeSwitch.click();
+    await s2.page.reload();
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+    for (const t of Object.values(kinds)) await expect(s2.page.getByText(t, { exact: true })).toBeVisible({ timeout: 15_000 });
+    for (const t of Object.values(titel)) await expect(s2.page.getByText(t, { exact: true })).toHaveCount(0);
+    await expect.poll(uiCounts).toEqual([sc.neu, sc["in-bearbeitung"], sc.erledigt]);
     await s2.close();
   });
 });
