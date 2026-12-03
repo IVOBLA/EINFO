@@ -27,18 +27,24 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   },[]);
   const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
-  const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState("");
+  const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
   const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
   const refresh=async()=>{
-    const r=await fetch("/api/protokolle/etb/entries",{credentials:"include",cache:"no-store"});
-    if(!r.ok)throw new Error("Einsatztagebuch konnte nicht geladen werden.");
-    const j=await r.json();setData(j);
+    // Synchronize the source events first; automatic ETB entries produced
+    // by that request must already be visible in the subsequent table load.
+    let list=null;
     try {
       const p=await fetch("/api/protokolle/etb/proposals",{credentials:"include",cache:"no-store"});
       if(!p.ok)throw new Error("ETB-Vorschläge konnten nicht geladen werden.");
-      const list=await p.json();setProposals(list.scenarioId===j.context.scenarioId?list.proposals:[]);setProposalError("");
+      list=await p.json();setProposalError("");
     }catch(e){setProposalError(e.message);}
-
+    const r=await fetch("/api/protokolle/etb/entries",{credentials:"include",cache:"no-store"});
+    if(!r.ok)throw new Error("Einsatztagebuch konnte nicht geladen werden.");
+    const j=await r.json();setData(j);
+    const same=list&&list.scenarioId===j.context.scenarioId;
+    setProposals(same?list.proposals:[]);
+    setAutomationStatus(same?list.automationStatus:null);
+    if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
   };
   useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   async function decide(candidate,decision,information,notes){
@@ -79,6 +85,9 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
           <h3 id="etb-proposals-title" className="font-semibold">Offene Übernahmevorschläge ({proposals.length})</h3>
           <button type="button" disabled={busy} className="rounded border px-3 py-1" onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
         </div>
+        {automationStatus==="existing-scenario"&&<p className="text-xs text-gray-600">Bestehender Einsatz: Automatik verwendet die gespeicherte Ereignis-ID als Zeitgrenze.</p>}
+        {automationStatus==="messages-only"&&<p role="status" className="text-amber-800 text-sm">Kein verlässlicher Stabsbeginn vorhanden. Nur eindeutig diesem Einsatz zugeordnete Meldungen werden berücksichtigt, keine Lage-/Aufgabenjournale.</p>}
+        {automationStatus==="ended"&&<p role="status" className="text-gray-600 text-sm">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
         {proposalError&&<p role="alert" className="text-red-700">{proposalError}</p>}
         {!proposals.length&&!proposalError&&<p>Keine offenen Vorschläge.</p>}
         <div className="max-h-[35vh] overflow-auto space-y-2">
