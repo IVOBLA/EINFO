@@ -89,6 +89,7 @@ function CardCompact({ c, vehiclesById, showBottomCounts = true, headerRight, ki
         <span className="font-semibold">{headerRight}</span>
       </div>
 
+      {c.isArea && <div className="text-xs font-semibold" style={{color: c.areaColor || "#2563eb"}}>{c.cardKind === "area" ? "Freier Bereich" : "Abschnitt"}</div>}
       <div className="font-semibold">{c.content /* Titel */}</div>
 
       {(c.humanId || c.typ || c.ort || c.alerted) && (
@@ -138,13 +139,15 @@ function StatusColumn({ title, cards, vehiclesById, kind, viewportH }) {
   const totals = useMemo(() => {
     let cardCount = 0;
     let areaCount = 0;
+    let freeAreaCount = 0;
     let incidentCount = 0;
     let unitSum = 0;
     let personSum = 0;
 
     for (const c of cards) {
       cardCount += 1;
-      if (c?.isArea) areaCount += 1;
+      if (c?.cardKind === "area") freeAreaCount += 1;
+      else if (c?.isArea) areaCount += 1;
       else incidentCount += 1;
 
       if (kind === "erledigt") {
@@ -160,7 +163,7 @@ function StatusColumn({ title, cards, vehiclesById, kind, viewportH }) {
       }
     }
 
-    return { cardCount, areaCount, incidentCount, unitSum, personSum };
+    return { cardCount, areaCount, freeAreaCount, incidentCount, unitSum, personSum };
   }, [cards, kind, vehiclesById]);
 
   const colBg =
@@ -169,7 +172,7 @@ function StatusColumn({ title, cards, vehiclesById, kind, viewportH }) {
   return (
     <section className={`${colBg} rounded-xl shadow p-3 h-full flex flex-col min-h-0`}>
       <h3 className="text-sm font-semibold mb-2">
-        {title} — ⬛ {totals.incidentCount} | 🗺️ {totals.areaCount} | 🚒 {totals.unitSum} | 👥 {totals.personSum}
+        {title} — ⬛ {totals.incidentCount} | 🗺️ {totals.areaCount} | 📍 {totals.freeAreaCount} | 🚒 {totals.unitSum} | 👥 {totals.personSum}
       </h3>
 
       <div className={`grid ${gridColsClass} gap-2 overflow-auto pr-1 flex-1 min-h-0 place-content-start`}>
@@ -288,7 +291,7 @@ export default function StatusPage() {
     const allAreaCards = [];
     for (const key of ["neu", "in-bearbeitung", "erledigt"]) {
       for (const card of baseCols[key]?.items || []) {
-        if (card?.isArea) allAreaCards.push(card);
+        if (card?.isArea && card.cardKind !== "area") allAreaCards.push(card);
       }
     }
 
@@ -325,7 +328,7 @@ export default function StatusPage() {
         safeCols[key] = {
           ...safeCols[key],
           items: items.filter((card) => {
-            if (card?.isArea) return String(card.id) === matchId;
+            if (card?.isArea && card.cardKind !== "area") return String(card.id) === matchId;
             const ref = card?.areaCardId != null ? String(card.areaCardId) : "";
             return ref === matchId;
           })
