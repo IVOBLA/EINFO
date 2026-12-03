@@ -39,6 +39,25 @@ const text = value => String(value??"").trim();
 const digest = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const truth = v => /^(true|1|x|eingang|ausgang)$/i.test(text(v));
 const bounded = (v,max=10000)=>text(v).slice(0,max);
+// Sender is the origin of the information, not the person who later accepts the proposal.
+export function etbActorLabel(name,roles=[],id="") {
+  const who=text(name)||text(id);
+  const roleNames=[...new Set((Array.isArray(roles)?roles:[]).map(r=>text(typeof r==="string"?r:r?.id)).filter(Boolean))];
+  const roleLabel=roleNames.join(" / ");
+  return bounded([roleLabel,who].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" – ")||"Absender nicht erfasst",1000);
+}
+export function etbSourceSender(event) {
+  const explicit=text(event?.sender);
+  if(explicit)return bounded(explicit,1000);
+  if(event?.direction==="ein"&&text(event.address))return bounded(event.address,1000);
+  // Legacy pending proposals already carry the original source actor in their notes.
+  const recorded=text(event?.notes).match(/; erfasst von (.+)$/u)?.[1]?.trim();
+  if(recorded)return bounded(recorded,1000);
+  if(event?.rule?.startsWith("incident."))return /Auto-Import/i.test(event.information||"")?"Auto-Import":"Einsatzboard (Absender nicht erfasst)";
+  if(event?.rule?.startsWith("task."))return "Aufgabenboard (Absender nicht erfasst)";
+  if(event?.rule?.startsWith("message."))return "Meldestelle (Absender nicht erfasst)";
+  return "Absender nicht erfasst";
+}
 function iso(value) {
   const date=new Date(value);
   return Number.isFinite(date.getTime())?date.toISOString():null;
@@ -65,7 +84,8 @@ export function messageEvents(records,scenarioId,start) {
       const direction=truth(s.uebermittlungsart?.ein)?"ein":truth(s.uebermittlungsart?.aus)?"aus":"intern";
       if(direction==="intern"||!address)continue;
       const rule=h.action==="update"?"message.changed":direction==="ein"?"message.in":"message.out";
-      out.push({key:"message:"+digest([record.id,index,h.ts,h.action]),rule,eventTime,direction,address,
+      const sender=direction==="ein"?address:etbActorLabel(h.by||s.createdBy,h.action==="create"?[s.meta?.createdByRole]:[]);
+      out.push({key:"message:"+digest([record.id,index,h.ts,h.action]),rule,eventTime,direction,address,sender,
         information:(h.action==="update"?"Meldungsinhalt geändert: ":direction==="aus"?"Ausgang erfasst: ":"Eingang erfasst: ")+information,
         notes:"Quelle: Meldestelle; erfasst von "+bounded(h.by,200),gz:Number(record.nr),gzId:text(record.id),sourceId:text(record.id)});
     }
@@ -100,8 +120,10 @@ export function auditEvents(csv,source,start) {
       else continue;
       information=[rule==="task.created"?"Aufgabe angelegt":"Aufgabe als erledigt gemeldet",r.Titel,r.Verantwortlich,r.Einsatz,r.Notiz].filter(Boolean).join(" – ");
     }
-    out.push({key:"audit:"+hash+":"+occurrence,rule,eventTime,direction:"intern",address:"",
-      information:bounded(information),notes:"Quelle: "+source+"; erfasst von "+bounded(r.Benutzer,200),sourceId,incidentId,incidentLabel});
+    const notes="Quelle: "+source+"; erfasst von "+bounded(r.Benutzer,200);
+    const sender=etbSourceSender({rule,information,notes,sender:r.Benutzer});
+    out.push({key:"audit:"+hash+":"+occurrence,rule,eventTime,direction:"intern",address:"",sender,
+      information:bounded(information),notes,sourceId,incidentId,incidentLabel});
   }
   return out;
 }
