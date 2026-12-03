@@ -10,6 +10,7 @@ import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
+import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
@@ -26,7 +27,7 @@ const ADMIN_AREAS = [
     ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
     ["import", "Import-Einstellungen"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
-  { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"]] },
+  { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
     ["mailboxes", "Postfächer je Stabsstelle"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
@@ -2187,6 +2188,7 @@ export default function User_AdminPanel() {
 
           {area === "protokoll" && (
             <>
+              <AdminSection id={sectionDomId("etb-rules")} title="ETB-Regelwerk"><EtbRulesAdminPanel locked={locked}/></AdminSection>
               <div id={sectionDomId("printcopies")} className="scroll-mt-20"><PrintCopiesAdminPanel locked={locked} /></div>
               <AdminSection id={sectionDomId("autoprint")} title="Auto-Druck (Protokoll)">
                 <SaveSlot id="autoprint" label="Auto-Druck" value={autoPrintDraft} setValue={setAutoPrintDraft} baseKey={autoPrintConfig} save={onSaveAutoPrintConfig} />
