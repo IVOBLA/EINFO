@@ -46,6 +46,8 @@ jobs:
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
           test -x "$chrome"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Verify isolated data directory safety
+        run: node --test e2e/support/start-server-safety.test.mjs
       - name: Functional browser tests (without load tests)
         run: npm run test:functional --prefix e2e
       - uses: actions/upload-artifact@v4
