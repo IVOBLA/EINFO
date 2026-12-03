@@ -98,7 +98,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       name = "protocol_finalize_MS";
       if (!pendingFinalize.length) return await operateRead(general, "protocol_read_fallback");
       const nr = pendingFinalize.shift();
-      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", { data: {} }), "Protokoll finalisieren " + nr);
+      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", { data: { manualLtStbConfirm: true } }), "Protokoll finalisieren " + nr);
       finalizedNrs.add(nr);
       pendingPrint.push(nr);
     } else if (slot < 49) {
