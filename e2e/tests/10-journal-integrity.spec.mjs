@@ -199,7 +199,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     expect(validateJournalCsv(await emptyEtb.text(),"Einsatztagebuch.csv")).toEqual([]);
     expect(validateJournalCsv(businessText,"Geschaeftsbuch.csv").length).toBeGreaterThan(0);
     const rolePolicy=(await (await ok(await admin.get("/api/user/roles"),"Rollen lesen")).json()).roles;
-    const configured=rolePolicy.map(r=>String(r.id).toUpperCase()==="S3"?{...r,apps:{...r.apps,protokolle:"edit"}}:String(r.id).toUpperCase()==="ADMIN"?{...r,apps:{...r.apps,protokolle:"view"}}:r);
+    const configured=rolePolicy.map(r=>["S2","S3"].includes(String(r.id).toUpperCase())?{...r,apps:{...r.apps,protokolle:"edit"}}:String(r.id).toUpperCase()==="ADMIN"?{...r,apps:{...r.apps,protokolle:"view"}}:r);
     const s3=await login("S3");
     try {
       await ok(await admin.put("/api/user/roles",{data:{roles:configured}}),"ETB-Rechte setzen");
@@ -296,17 +296,17 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const uploadUrl=attachments+"&uploadId="+randomUUID();
         const multipart={files:{name:"Lageplan.txt",mimeType:"text/plain",buffer:Buffer.from("Test-Anhang")}};
         expect((await admin.post(uploadUrl,{multipart})).status()).toBe(403);
-        const uploaded=(await (await ok(await s3.post(uploadUrl,{multipart}),"ETB-Anhang speichern")).json()).files;
+        const uploaded=(await (await ok(await s2.post(uploadUrl,{multipart}),"ETB-Anhang speichern")).json()).files;
         expect(uploaded).toHaveLength(1);
         expect(uploaded[0].name).toBe("ETB-1 - Lageplan.txt");
-        const repeatUpload=(await (await ok(await s3.post(uploadUrl,{multipart}),"ETB-Anhang wiederholen")).json()).files;
+        const repeatUpload=(await (await ok(await s2.post(uploadUrl,{multipart}),"ETB-Anhang wiederholen")).json()).files;
         expect(repeatUpload.map(f=>f.id)).toEqual(uploaded.map(f=>f.id));
         expect((await (await ok(await s3.get(attachments),"ETB-Anhänge lesen")).json()).files).toHaveLength(1);
         const fileUrl=editUrl+"/attachments/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId);
         expect(await (await ok(await s3.get(fileUrl),"ETB-Anhang herunterladen")).text()).toBe("Test-Anhang");
         expect((await s3.get(etbUrl+"/"+pair[0].id+"/attachments/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId))).status()).toBe(404);
         const folder=(await (await ok(await s3.get("/api/files?path=ETB"),"S3-Dateiablage ETB")).json());
-        expect(folder.files.some(f=>f.name===uploaded[0].name)).toBe(true);
+        expect(folder.files.find(f=>f.name===uploaded[0].name)).toMatchObject({mine:true,role:"S2"});
         expect((await s2.get("/api/files?path=ETB")).status()).toBe(403);
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
