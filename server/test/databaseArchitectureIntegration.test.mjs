@@ -80,6 +80,18 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(c.query("CREATE TABLE public.unauthorized(id int)"),{code:"42501"});
     });
     await assert.rejects(chatbot.withCoreDbClient(()=>assert.fail("no Core access")),/nicht freigegeben/);
+    const importer = new pg.Client({host:targets.geo.host,port:targets.geo.port,
+      database:"einfo_geo",user:env.EINFO_DB_IMPORT_USER,password:env.EINFO_DB_IMPORT_PASSWORD});
+    try{
+      await importer.connect();
+      assert.equal((await importer.query("SELECT logical_role FROM einfo_meta.database_identity")).rows[0].logical_role,"geo");
+      await importer.query("CREATE TABLE einfo.architecture_ci_import(id int)");
+      await importer.query("INSERT INTO einfo.architecture_ci_import VALUES(1)");
+      await assert.rejects(importer.query("DROP TABLE einfo_local.web_places"),{code:"42501"});
+      await assert.rejects(importer.query("UPDATE einfo_meta.database_identity SET schema_version=2"),{code:"42501"});
+      await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
+      await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
+    }finally{await importer.end();}
     // The same installer entry point must preserve changed defaults.
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{

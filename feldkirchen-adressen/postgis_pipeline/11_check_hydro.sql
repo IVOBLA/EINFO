@@ -1,6 +1,7 @@
+\ir geo_target.sql
 -- 11_check_hydro.sql
 -- Prüfungen nach jedem Hydro-Import (09 + 10).
--- psql -h 127.0.0.1 -U einfo -d einfo_osm -f 11_check_hydro.sql
+-- psql -h 127.0.0.1 -U einfo_geo_importer -d einfo_geo -f 11_check_hydro.sql
 
 -- 1) Daten vorhanden  (Erwartung: alle > 0; edges = 0 -> Fließrichtung/Spaltenmapping prüfen)
 SELECT 'basins' AS tabelle, count(*) FROM einfo.hydro_basins

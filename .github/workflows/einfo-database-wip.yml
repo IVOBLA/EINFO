@@ -45,6 +45,7 @@ jobs:
           server/test/databaseMigrations.test.mjs
           server/test/databaseWorkerEnvironment.test.mjs
           server/test/databaseProvision.test.mjs
+          server/test/geoImportTarget.test.mjs
           server/test/databaseArchitectureIntegration.test.mjs
           server/test/einsatztagebuch.test.mjs
           server/test/etbAutomation.test.mjs

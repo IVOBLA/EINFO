@@ -49,6 +49,11 @@ Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine 
   Fünf weitere negative Installer-Tests erfolgreich; der Real-PG-Test nutzt
   denselben Orchestrierungseinstieg. Temporärer WIP-CI-Workflow nur für
   diesen Entwicklungsbranch, vor PR A entfernen.
+- Echt-PG-CI auf Basiscommit fe17a87: erfolgreich (PostgreSQL 16 / PostGIS).
+- Geo-Import-Shell-/SQL-Einstiege auf feste Importer-Rolle und Installations-ID
+  begrenzt; kein DDL für lokale Web-Orte mehr in der Importpipeline.
+  Negativtest der Zielprüfung erfolgreich. Fullinstall/deploy-Aufrufer und
+  Geo-Import mit tatsächlichem PBF/GDAL bleiben ausständig.
 
 ## Bootstrap-Vertrag (Entwicklung, noch kein produktiver Installer)
 

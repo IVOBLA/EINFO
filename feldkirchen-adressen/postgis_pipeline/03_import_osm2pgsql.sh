@@ -24,20 +24,15 @@ if [ -z "$PBF" ] || [ ! -f "$PBF" ]; then
   exit 1
 fi
 
-EINFO_DB_NAME="${EINFO_DB_NAME:-einfo_osm}"
-EINFO_DB_USER="${EINFO_DB_USER:-einfo}"
-
-if [ -z "${EINFO_DB_PASS:-}" ]; then
-  echo "FEHLER: EINFO_DB_PASS muss gesetzt sein."
-  exit 1
-fi
+source "$(dirname "${BASH_SOURCE[0]}")/geo_target.sh"
+geo_target
 
 export PGPASSWORD="$EINFO_DB_PASS"
 
 # Prüfe ob bereits importiert
-TABLE_EXISTS=$(psql -h "${EINFO_DB_HOST:-localhost}" -p "${EINFO_DB_PORT:-5432}" \
+TABLE_EXISTS=$(psql -X -v ON_ERROR_STOP=1 -h "${EINFO_DB_HOST:-localhost}" -p "${EINFO_DB_PORT:-5432}" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -tAc \
-  "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name='planet_osm_point');" 2>/dev/null || echo "f")
+  "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='planet_osm_point');")
 
 if [ "$TABLE_EXISTS" = "t" ] && [ "$REIMPORT" = false ]; then
   echo "  planet_osm_point existiert bereits. Verwende --reimport zum Überschreiben."
@@ -48,8 +43,8 @@ fi
 if [ "$TABLE_EXISTS" = "t" ] && [ "$REIMPORT" = true ]; then
   echo "  --reimport: Lösche bestehende osm2pgsql-Tabellen..."
   for TBL in planet_osm_point planet_osm_line planet_osm_polygon planet_osm_roads planet_osm_rels planet_osm_ways planet_osm_nodes; do
-    psql -h "${EINFO_DB_HOST:-localhost}" -p "${EINFO_DB_PORT:-5432}" \
-      -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -c "DROP TABLE IF EXISTS ${TBL} CASCADE;" 2>/dev/null || true
+    psql -X -v ON_ERROR_STOP=1 -h "${EINFO_DB_HOST:-localhost}" -p "${EINFO_DB_PORT:-5432}" \
+      -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -c "DROP TABLE IF EXISTS ${TBL} CASCADE;"
   done
 fi
 

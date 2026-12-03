@@ -1,3 +1,4 @@
+\ir geo_target.sql
 -- 06_create_views.sql
 -- Erstellt Views im Schema einfo aus osm2pgsql-Tabellen + municipalities
 -- Ausführung: psql -d $EINFO_DB_NAME -U $EINFO_DB_USER -f 06_create_views.sql
