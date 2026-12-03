@@ -30,7 +30,7 @@ test("ETB-Regelwerk ist vollständig, strikt und standardmäßig bestätigungspf
 test("Nur relevante Meldungsereignisse des aktuellen Einsatzes, stabile Schlüssel und GZ",()=>{
   const events=messageEvents([message(),message("other")],"exercise",start);
   assert.deepEqual(events.map(e=>e.rule),["message.in","message.changed"]);
-  assert.equal(events[0].gzId,"gz-1");assert.equal(events[0].gz,1);
+  assert.equal(events[0].sender,"FF Himmelberg");assert.equal(events[1].sender,"FF Himmelberg");assert.equal(events[0].gzId,"gz-1");assert.equal(events[0].gz,1);
   assert.notEqual(events[0].key,events[1].key);
   assert.deepEqual(messageEvents([message()],"exercise",start),events);
 });
@@ -60,7 +60,7 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     }
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
     if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
-      const entry={nr:args[2],information:args[6],gz:args[8],gz_id:args[9],actor_id:args[12],source_key:args[19],source_mode:args[20]};
+      const entry={nr:args[2],information:args[6],gz:args[8],gz_id:args[9],actor_id:args[12],source_key:args[19],source_mode:args[20],sender:args[21]};
       entries.push(entry);return {rows:[entry]};
     }
     if(sql.startsWith("UPDATE public.einfo_etb_candidates SET etb_nr")){proposals.get(args[1]).etb_nr=args[2];return {rows:[]};}
@@ -76,13 +76,13 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     unavailable=false;
     assert.equal((await service.sync()).processed,2);
     assert.equal((await service.sync()).processed,0);
-    assert.equal(entries.length,1);assert.equal(entries[0].source_mode,"auto");
+    assert.equal(entries.length,1);assert.equal(entries[0].source_mode,"auto");assert.equal(entries[0].sender,"FF Himmelberg");
     const candidate=[...proposals.values()].find(p=>p.status==="pending");
     const decision={scenarioId:"exercise",sourceKey:candidate.source_key,decision:"accept",information:"S3: Lage bestätigt",notes:"Grund"};
     await assert.rejects(service.decide({...decision,scenarioId:"old"},user),{status:409});
     await service.decide(decision,user);
     await assert.rejects(service.decide(decision,user),{status:409});
-    assert.equal(entries.length,2);assert.equal(entries[1].actor_id,"s3");assert.equal(entries[1].information,"S3: Lage bestätigt");
+    assert.equal(entries.length,2);assert.equal(entries[1].actor_id,"s3");assert.equal(entries[1].sender,"FF Himmelberg");assert.equal(entries[1].information,"S3: Lage bestätigt");
     assert.match(etbCsv([{...entries[1],registered_at:new Date(),direction:"ein",address:"FF"}]),/Bestätigter ETB-Vorschlag/);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
@@ -118,7 +118,7 @@ test("Altereignis ohne Startzeile: importierte Einsatzstelle und Meldung werden 
     assert.equal(first.status,"existing-scenario");assert.equal(first.processed,3);
     const all=[...records.values()];
     assert.equal(all.filter(e=>e.rule==="incident.created").length,1);
-    assert.equal(all.find(e=>e.rule==="incident.created").incidentId,"new");
+    assert.equal(all.find(e=>e.rule==="incident.created").incidentId,"new");assert.equal(all.find(e=>e.rule==="incident.created").sender,"Auto-Import");
     assert.equal(all.filter(e=>e.rule==="message.in").length,1);
     assert.equal((await service.sync()).processed,0);
     lifecycle=[{lifecycle_key:"end",registered_at:new Date()}];
@@ -136,4 +136,12 @@ test("Undatiertes Szenario: ausschließlich explizit zugeordnete Meldungen, kein
     const events=await collectEtbEvents(dir,{scenarioId:"opaque"},null,()=>assert.fail("Keine ungebundenen Journale lesen"));
     assert.equal(events.length,2);assert.ok(events.every(e=>e.rule.startsWith("message.")));
   }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Ausgehende Meldung: ursprünglicher Erfasser und Empfänger bleiben getrennt",()=>{
+  const record=message();
+  record.history=[{...record.history[0],after:{...record.history[0].after,anvon:"Gemeinde",uebermittlungsart:{aus:true},meta:{createdByRole:"S3"}}}];
+  const [event]=messageEvents([record],"exercise",start);
+  assert.equal(event.sender,"S3 – MS");
+  assert.equal(event.address,"Gemeinde");
 });
