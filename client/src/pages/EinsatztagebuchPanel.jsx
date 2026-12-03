@@ -3,7 +3,7 @@ function Proposal({candidate,onDecision,busy,canEdit}){
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
   return <article className="border rounded p-2 space-y-2">
-    <div className="text-xs text-gray-600">{new Date(event.eventTime).toLocaleString("de-AT",{timeZone:"Europe/Vienna"})} · {event.rule} {event.gz?" · GZ "+event.gz:""} · {event.address}</div>
+    <div className="text-xs text-gray-600">{new Date(event.eventTime).toLocaleString("de-AT",{timeZone:"Europe/Vienna"})} · {event.rule} {event.gz?" · GZ "+event.gz:""} · Absender: {event.sender} {event.direction==="aus"?" · Empfänger: "+event.address:""}</div>
     <label className="block">Information<textarea aria-label="Vorschlag Information" value={information} readOnly={!canEdit} onChange={e=>setInformation(e.target.value)} className="border rounded p-2 w-full" rows={2}/></label>
     <p className="text-xs text-gray-600">{event.notes}</p>
     {canEdit&&<>
@@ -97,7 +97,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       <section aria-labelledby="etb-list-title" className="space-y-2">
         <h3 id="etb-list-title" className="font-semibold">Vorhandene Einträge</h3>
         <div className="max-h-[35vh] overflow-auto"><table className="w-full text-sm border-collapse"><thead className="sticky top-0 bg-gray-50"><tr>{["Lfd. Nr.","Datum/Uhrzeit","Richtung","Absender/Empfänger","Information","Anmerkungen"].map(h=><th key={h} className="border p-2 text-left">{h}</th>)}</tr></thead>
-          <tbody>{data.entries.map(row=><tr key={row.id}>{[row.nr,new Date(row.registered_at).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}),row.direction,row.address,row.information,[row.source_mode==="auto"?"Automatik":row.source_mode==="proposal"?"Bestätigter Vorschlag":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ")].map((v,i)=><td key={i} className="border p-2 whitespace-pre-wrap">{v}</td>)}</tr>)}</tbody></table></div>
+          <tbody>{data.entries.map(row=><tr key={row.id}>{[row.nr,new Date(row.registered_at).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}),row.direction,row.direction==="aus"?row.sender+" → "+row.address:row.sender,row.information,[row.source_mode==="auto"?"Automatik":row.source_mode==="proposal"?"Bestätigter Vorschlag":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ")].map((v,i)=><td key={i} className="border p-2 whitespace-pre-wrap">{v}</td>)}</tr>)}</tbody></table></div>
         {!data.entries.length&&<p>Keine ETB-Einträge vorhanden.</p>}
       </section>
       {data.canEdit&&<form aria-labelledby="etb-entry-title" onSubmit={submit} className="grid gap-2 border-t pt-3">
@@ -105,7 +105,8 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         <label>Richtung <select className="border rounded p-1" value={form.direction} onChange={e=>set("direction",e.target.value)}>
           <option value="intern">Intern</option><option value="ein">Eingang</option><option value="aus">Ausgang</option>
         </select></label>
-        {form.direction!=="intern"&&<label>Absender / Empfänger <input required className="border rounded p-1 w-full" value={form.address} onChange={e=>set("address",e.target.value)}/></label>}
+        {form.direction!=="ein"&&<p className="text-sm">Absender: <strong>{data.defaultSender}</strong> (automatisch)</p>}
+        {form.direction!=="intern"&&<label>{form.direction==="ein"?"Absender":"Empfänger"} <input required className="border rounded p-1 w-full" value={form.address} onChange={e=>set("address",e.target.value)}/></label>}
         <label>Ereigniszeit (optional, abweichend von der Registrierung) <input type="datetime-local" className="border rounded p-1" value={form.eventTime} onChange={e=>set("eventTime",e.target.value)}/></label>
         <label>Information <textarea className="border rounded p-2 w-full" required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme eigenständig festhalten"/></label>
         <label>Anmerkungen / Gründe <textarea className="border rounded p-2 w-full" value={form.notes} onChange={e=>set("notes",e.target.value)}/></label>
