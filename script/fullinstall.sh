@@ -524,6 +524,13 @@ setup_restore_operator() {
   ok "Separater PostgreSQL-Restore-Operator geprüft und nur für kanban-server konfiguriert."
 }
 
+# Reload unit definitions after the managed drop-in is created or removed.
+# Both installation modes must use the same activation sequence.
+activate_restore_operator() {
+  systemctl daemon-reload || return 1
+  systemctl restart kanban-server
+}
+
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
 # Lädt Österreich (Geofabrik) und schneidet Kärnten aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
 # Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
@@ -943,8 +950,7 @@ HYDRO_STATUS="nicht geladen"
 if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
   setup_restore_operator
-  systemctl daemon-reload
-  systemctl restart kanban-server
+  activate_restore_operator
   exit 0
 fi
 if $ONLY_MODELS; then
@@ -989,7 +995,7 @@ setup_postgres
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
 setup_restore_operator
-if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then systemctl restart kanban-server; fi
+if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web
 
