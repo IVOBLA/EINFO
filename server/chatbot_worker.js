@@ -1056,7 +1056,7 @@ async function applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles)
           ts: now.getTime(),
           action: "create",
           by: op.originRole || "LTSTB",
-          after: {} // nicht nötig, kann leer bleiben oder minimal
+          after: null // vollständigen Zustand nach Anlage unten erfassen
         }
       ],
       lastBy: op.originRole || "LTSTB",
@@ -1064,6 +1064,8 @@ async function applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles)
       zu: ""
     };
 
+    const { history, ...snapshot } = entry;
+    history[0].after = structuredClone(snapshot);
     prot.push(entry);
     if (Number.isFinite(op.bezugNr)) {
       markAnsweredByBezugNr(prot, op.bezugNr);
