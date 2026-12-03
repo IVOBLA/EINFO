@@ -17,7 +17,7 @@ import AufgSortableCard from "../components/AufgSortableCard.jsx";
 import TaskProtocolModal from "../components/TaskProtocolModal.jsx";
 import SituationAnalysisPanel from "../components/SituationAnalysisPanel.jsx";
 import AnalysisStatusProvider from "../context/AnalysisStatusContext.jsx";
-import { initRolePolicy, canEditApp, getAllRoles, hasRole } from "../auth/roleUtils.js";
+import { initRolePolicy, canEditAppForRole, getAllRoles, hasRole } from "../auth/roleUtils.js";
 import { playGong } from "../sound"; // gleicher Sound wie im Einsatz-Kanban
 import { userIdentifiers, isCreatedByUser, newForeignIds } from "../utils/soundRules.js";
 import { fetchBoard } from "../api.js";
@@ -231,7 +231,6 @@ export default function AufgApp() {
   const [protocolEditNr, setProtocolEditNr] = useState(null);
   const [protocolPrefillPayload, setProtocolPrefillPayload] = useState(null);
   const [activeItem, setActiveItem] = useState(null);
-  const [allowEdit, setAllowEdit] = useState(false);
   const [aufgabenConfig, setAufgabenConfig] = useState(() => ({
     defaultDueOffsetMinutes: FALLBACK_DUE_OFFSET_MINUTES,
   }));
@@ -247,6 +246,9 @@ export default function AufgApp() {
   const roleSelectionManualRef = useRef(false);
   const prevPrimaryRoleRef = useRef(primaryRoleId);
   const [roleOptions, setRoleOptions] = useState([]);
+  // Kein verzögertes Edit-Flag beim Rollenwechsel: dieselbe Rolle wie in den API-Aufrufen.
+  const allowEdit = roleOptions.some(opt => opt.id === roleId) &&
+    canEditAppForRole("aufgabenboard", roleId, user);
   const { roles: onlineRoles } = useOnlineRoles();
   const ltStbOnline = useMemo(
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
@@ -367,13 +369,12 @@ export default function AufgApp() {
     }
   }, [roleId]);
 
-  // Rollen-Policy einmal laden und Edit-Flag setzen
+  // Rollen-Policy laden und zulässige Rollen bestimmen
   useEffect(() => {
     let alive = true;
     (async () => {
       await initRolePolicy();
       if (!alive) return;
-      setAllowEdit(canEditApp("aufgabenboard", user));
       const opts = getAllRoles();
       const filtered = (opts || [])
         .filter((opt) => userRoleIdSet.has(opt.id))
@@ -582,6 +583,7 @@ export default function AufgApp() {
   }, [roleId, mapTaskItem]);
 
   const saveItemDetails = useCallback(async (patch) => {
+    if (!allowEdit) throw forbiddenError();
     try {
       const updated = await updateItemOnServer(patch);
       let normalizedResult = updated;
@@ -600,7 +602,7 @@ export default function AufgApp() {
       setError(String(e?.message || e));
       throw e;
     }
-  }, [updateItemOnServer, mapTaskItem]);
+  }, [updateItemOnServer, mapTaskItem, allowEdit]);
 
   // ---- Persist-Helper: Reorder (DnD) & Status (Pfeil)
   async function persistReorder({ id, toStatus, beforeId }) {
@@ -839,7 +841,7 @@ export default function AufgApp() {
     }
     setItems(prev => prev.map(x => x.id === item.id ? { ...x, status: to } : x));
     void persistStatus({ id: item.id, toStatus: to }); // <<— HIER die Änderung
-   }, [allowEdit, confirmDoneTransition]);
+   }, [allowEdit, confirmDoneTransition, roleId]);
 
   // ---- DnD (wie _old)
   const onDragStart = useCallback(({ active }) => {
@@ -898,7 +900,7 @@ export default function AufgApp() {
       void persistReorder({ id: activeId, toStatus: toCol, beforeId });
     }
     originColRef.current = null; lastOverRef.current = null;
-  }, [getColByItemId, lists, allowEdit, confirmDoneTransition]);
+  }, [getColByItemId, lists, allowEdit, confirmDoneTransition, roleId]);
 
   return (
     <div className="p-5 floating-actions-safe-area">
@@ -999,7 +1001,7 @@ export default function AufgApp() {
       )}
 
       <DndContext
-        sensors={sensors}
+        sensors={allowEdit ? sensors : []}
         collisionDetection={closestCenter}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
