@@ -1,4 +1,4 @@
-import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents } from "./etbAutomation.mjs";
+import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents, scenarioStartTime } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -207,16 +207,21 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   }
   async function syncLocked() {
     const context=await captureBusinessContext(dataDir);
-    if(!context.scenarioId)return {processed:0};
-    const start=await transaction(async db=>{
+    if(!context.scenarioId)return {processed:0,scenarioId:null,status:"no-scenario"};
+    const window=await transaction(async db=>{
       const rows=(await db.query("SELECT lifecycle_key,registered_at FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
-      if(rows.some(r=>r.lifecycle_key==="end"))return null;
+      if(rows.some(r=>r.lifecycle_key==="end"))return {status:"ended",start:null};
       const row=rows.find(r=>r.lifecycle_key==="start");
-      return row?new Date(row.registered_at).getTime():null;
+      if(row)return {status:"active",start:new Date(row.registered_at).getTime()};
+      // Upgrade/old scenario: its immutable timestamp is a valid boundary
+      // even when no ETB lifecycle entry exists. Do not invent a lifecycle entry.
+      const start=scenarioStartTime(context.scenarioId);
+      return {status:start===null?"messages-only":"existing-scenario",start};
     });
-    if(start===null)return {processed:0};
-    const events=await collectEtbEvents(dataDir,context,start,withBoardLock);
-    if(!events.length)return {processed:0};
+    const result={processed:0,scenarioId:context.scenarioId,status:window.status};
+    if(window.status==="ended")return result;
+    const events=await collectEtbEvents(dataDir,context,window.start,withBoardLock);
+    if(!events.length)return result;
     return transaction(async db=>{
       const policy=await getRulesDb(db);
       // Read processed keys once; no write or numbering for already observed events.
@@ -234,7 +239,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
         }
         processed++;
       }
-      return {processed};
+      return {...result,processed};
     });
   }
   const sync=()=>withScenarioLifecycleLock(dataDir,syncLocked);
