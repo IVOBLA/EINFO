@@ -3,9 +3,11 @@
 import { test, expect, request } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
+import { loadJournalDirectory, readJournal, PROTOCOL_COLUMNS, TASK_COLUMNS, CONTACT_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow } from "../support/journal-integrity.mjs";
 
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const MODE = process.env.E2E_REALISTIC_MODE || "normal";
@@ -53,6 +55,11 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   };
   const sessions = [], viewers = [], getLat = [], postLat = [], pollLat = [];
   const originalIds = new Set(), createdIds = new Set(), finalizedNrs = new Set();
+  let journalData;
+  const originalByNr = new Map();
+  const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
+  const expectedContacts = [];
+  const taskItems = new Map();
   const pendingFinalize = [], pendingPrint = [], taskQueues = new Map(taskRoles.map((key) => [key, []]));
   let polling = true;
   let pollingJobs = [];
@@ -69,11 +76,16 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   }
   async function createTask(role) {
     const api = sessions.find((session) => session.role === role).api;
+    const title = uniq("Last-Aufgabe");
     const response = await isOk(await api.post(route(role), {
-      data: { title: uniq("Last-Aufgabe"), desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" },
+      data: { title, desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" },
     }), "Aufgabe anlegen " + role);
     const item = (await response.json()).item;
     if (!item?.id) throw new Error("Aufgabe ohne ID angelegt");
+    if (item.title !== title || item.desc !== "Isolierter Nachtlasttest" || item.status !== "Neu" || item.type !== "Auftrag")
+      throw new Error("Aufgabe mit falschem Inhalt angelegt: " + item.id);
+    taskItems.set(item.id, item);
+    expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Angelegt", item, "", "Neu"));
     taskQueues.get(role).push(item.id);
   }
   async function operate(index) {
@@ -87,12 +99,14 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     if (slot < 14) {
       name = "protocol_create_MS";
       const t0 = now();
-      const entry = await createProtocolApi(ms, { information: uniq("EINFO-Nachtlast") });
+      const information = uniq("EINFO-Nachtlast") + ' – "Änderung"; Journal';
+      const entry = await createProtocolApi(ms, { information });
       postLat.push(now() - t0);
       if (!entry.ok || !entry.id || !Number.isInteger(Number(entry.nr))) {
         throw new Error("Protokollanlage fehlgeschlagen: " + entry.status + " " + entry.error);
       }
       createdIds.add(entry.id);
+      expectedProtocolActions.push({ id: entry.id, nr: Number(entry.nr), action: "create", information });
       pendingFinalize.push(Number(entry.nr));
     } else if (slot < 34) {
       name = "protocol_finalize_MS";
@@ -100,6 +114,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       const nr = pendingFinalize.shift();
       await isOk(await ms.post("/api/protocol/" + nr + "/finalize", { data: { manualLtStbConfirm: true } }), "Protokoll finalisieren " + nr);
       finalizedNrs.add(nr);
+      const original = originalByNr.get(nr);
+      if (original?.uebermittlungsart?.aus && original.ergehtAnText && !original.otherRecipientConfirmation?.confirmed)
+        expectedProtocolActions.push({ nr, action: "ms_manual_ltstb_confirm" });
+      expectedProtocolActions.push({ nr, action: "ms_done" });
       pendingPrint.push(nr);
     } else if (slot < 49) {
       name = "protocol_pdf_MS";
@@ -110,6 +128,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         timeout: 60000,
       }), "PDF-Druck " + nr);
       if (!(await response.json()).file) throw new Error("PDF-Dateiname fehlt");
+      expectedProtocolActions.push({ nr, action: "print" });
     } else if (slot < 62) {
       return await operateRead(general, "protocol_read");
     } else if (slot < 71) {
@@ -123,6 +142,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, {
         data: { status: "In Bearbeitung" },
       }), "Aufgabenstatus " + role);
+      expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Status geändert", taskItems.get(id), "Neu", "In Bearbeitung"));
     } else {
       return await operateRead(general, "contacts_read");
     }
@@ -132,11 +152,18 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const endpoint = name.startsWith("contacts") ? "/api/contacts?limit=25" : "/api/protocol";
     const t0 = now();
     const response = await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
+    if (endpoint.startsWith("/api/contacts")) {
+      const data = await response.json();
+      const session = sessions.find(session => session.api === api);
+      expectedContacts.push([user(session.role).displayName, session.role, "read_list", "", "ok",
+        "count=" + (data.hasMore ? 26 : data.items.length) + ";activeOnly=false;q=empty"]);
+    }
     await response.dispose(); // Playwright hält sonst bei vielen Einträgen jede Antwort im RAM
     if (endpoint === "/api/protocol") getLat.push(now() - t0);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
   try {
+    journalData = loadJournalDirectory();
     const count = clients;
     for (let i = 0; i < count; i++) {
       const role = roleOrder[i % roleOrder.length];
@@ -152,6 +179,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     expect(before.length, "Isolierter Startbestand").toBeGreaterThanOrEqual(records);
     for (const entry of before) {
       originalIds.add(entry.id);
+      originalByNr.set(Number(entry.nr), entry);
       if (entry.DuMeBest !== true) pendingFinalize.push(Number(entry.nr));
     }
     const browsedRoles = ["MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
@@ -161,6 +189,9 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       await viewer.page.goto("/#/protokoll", { timeout: 60000 });
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }
+    const protocolBefore = readJournal(journalData, "protocol.csv", PROTOCOL_COLUMNS);
+    const tasksBefore = new Map(taskRoles.map(role => [role, readJournal(journalData, "Aufg_log_" + role + ".csv", TASK_COLUMNS, true)]));
+    const contactsBefore = readJournal(journalData, "contacts_audit.csv", CONTACT_COLUMNS, true);
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
     started = Date.now();
     end = started + seconds * 1000;
@@ -210,12 +241,41 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     for (const nr of finalizedNrs) if (!after.some((item) => Number(item.nr) === nr && item.DuMeBest === true)) {
       result.integrityErrors.push("Abschluss verloren: " + nr);
     }
+    // Verify the actual files, not a newly generated export. No repair/rewrite here.
+    try {
+      const protocolAfter = readJournal(journalData, "protocol.csv", PROTOCOL_COLUMNS);
+      const persisted = JSON.parse(fs.readFileSync(path.join(journalData, "protocol.json"), "utf8"));
+      result.integrityErrors.push(...compareRows("protocol.json ↔ API-Historie", protocolRows(after), protocolRows(persisted)));
+      result.integrityErrors.push(...compareRows("protocol.csv ↔ vollständige JSON-Historie", protocolRows(persisted), protocolAfter));
+      result.integrityErrors.push(...checkUnchangedPrefix("protocol.csv", protocolBefore, protocolAfter));
+      const written = protocolAfter.slice(protocolBefore.length);
+      for (const event of expectedProtocolActions) {
+        const matches = written.filter(row => row[1] === event.action && Number(row[2]) === event.nr &&
+          (!event.id || row.at(-1) === event.id) && (!event.information || row[13] === event.information));
+        if (matches.length !== 1 || matches[0][7] !== user("MS").displayName)
+          result.integrityErrors.push("protocol.csv: erwartete Aktion " + event.action + " für Nr. " + event.nr + " fehlt, ist falsch oder doppelt");
+      }
+      result.journals = { protocol: { before: protocolBefore.length, after: protocolAfter.length, expectedActions: expectedProtocolActions.length }, tasks: {} };
+      for (const role of taskRoles) {
+        const name = "Aufg_log_" + role + ".csv";
+        const prior = tasksBefore.get(role), rows = readJournal(journalData, name, TASK_COLUMNS, true);
+        result.integrityErrors.push(...checkUnchangedPrefix(name, prior, rows));
+        result.integrityErrors.push(...compareRows(name, expectedTasks.get(role), withoutTimestamp(rows.slice(prior.length))));
+        result.journals.tasks[role] = { expected: expectedTasks.get(role).length, actual: rows.length - prior.length };
+      }
+      const contactsAfter = readJournal(journalData, "contacts_audit.csv", CONTACT_COLUMNS, true);
+      result.integrityErrors.push(...checkUnchangedPrefix("contacts_audit.csv", contactsBefore, contactsAfter));
+      result.integrityErrors.push(...compareRows("contacts_audit.csv", expectedContacts, withoutTimestamp(contactsAfter.slice(contactsBefore.length))));
+      result.journals.contacts = { expected: expectedContacts.length, actual: contactsAfter.length - contactsBefore.length };
+    } catch (error) {
+      result.integrityErrors.push("Journalprüfung: " + error.message);
+    }
     result.finalRecords = after.length;
     result.createdRecords = createdIds.size;
     result.finalizedRecords = finalizedNrs.size;
     result.actualDurationSeconds = Math.round((Date.now() - started) / 1000);
     tick();
-    expect(result.integrityErrors, "Datenverlust, doppelte IDs oder Protokollnummern").toEqual([]);
+    expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
     expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
     expect(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);

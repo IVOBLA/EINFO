@@ -86,6 +86,17 @@ im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch model
   Die älteren UI- und Parallelitätsbudgets bleiben in `05-performance.spec.mjs`
   unverändert: 600 ms Sortieren, 700 ms Suchen, 1.500 ms für moderierte
   parallele Anlage, 500 ms Long Task, 3.500 ms Übersichts-Laden.
+* **Journale als harte Abnahmekriterien:** Nach Ende von Normal-, Groß- und Langzeitlast
+  werden die tatsächlich geschriebenen Dateien im isolierten Testordner gelesen.
+  `protocol.csv` muss vollständig mit jeder JSON-Historienaktion und deren Feldern
+  übereinstimmen (einschließlich Anlage, Abschluss, Bestätigung und Druck);
+  zusätzlich werden die erfolgreich ausgeführten Aktionen unabhängig erfasst.
+  `Aufg_log_<ROLLE>.csv` und `contacts_audit.csv` werden mit den erwarteten
+  Anlagen, Statuswechseln und Lesezugriffen abgeglichen. Bereits vorhandene
+  Zeilen müssen unverändert bleiben. Falsche Inhalte, fehlende/doppelte
+  Zeilen oder fehlerhafte CSV-Struktur lassen den Test fehlschlagen.
+  Soll-/Ist-Zahlen und Integritätsfehler stehen in `realistic-report.json`.
+  Die Prüfungen erfolgen nach der Messdauer; Rollenverteilung und Latenzbudgets bleiben unverändert.
 * **Kein Produktivzugriff:** `E2E_PERF_FIXTURE=1` erzwingt einen frischen,
   ausschließlich lokalen temporären Server mit synthetischen Testdaten.
   Die Tests verweigern externe Basis-URLs und fremde Datenordner.

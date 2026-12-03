@@ -8,12 +8,14 @@ test("recovery marker is private, replaces phase and is removed only explicitly"
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-journal-"));
   const file=path.join(dir,"restore.json");
   try {
-    await writeRestoreJournal(file,{target:"einfo",phase:"freeze"});
+    const record={target:"einfo",staging:"einfo_restore_test",previous:"einfo_old_test",targetOid:101,phase:"freeze"};
+    await writeRestoreJournal(file,record);
     assert.equal((await fs.stat(file)).mode&0o777,0o600);
-    assert.deepEqual(JSON.parse(await fs.readFile(file)),{target:"einfo",phase:"freeze"});
-    await writeRestoreJournal(file,{target:"einfo",phase:"cutover"});
+    assert.deepEqual(JSON.parse(await fs.readFile(file)),record);
+    const cutover={...record,stagingOid:202,phase:"cutover"};
+    await writeRestoreJournal(file,cutover);
     assert.deepEqual(await fs.readdir(dir),["restore.json"]);
-    assert.equal(JSON.parse(await fs.readFile(file)).phase,"cutover");
+    assert.deepEqual(JSON.parse(await fs.readFile(file)),cutover);
     await writeRestoreJournal(file,null);
     assert.deepEqual(await fs.readdir(dir),[]);
   } finally {await fs.rm(dir,{recursive:true,force:true});}

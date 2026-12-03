@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {replaceDatabase,assertSupportedArchive} from "../services/postgresRestoreSwap.js";
 
-async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false}={}) {
+async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
   const statements=[], journal=[], tools=[];
   const meta={default_acl:true,settings:[],no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
@@ -15,12 +15,13 @@ async function simulate({failRename=false,failRestore=false,external=false,missi
     async query(sql,args){
       statements.push(sql);
       if(sql.includes("pg_try_advisory_lock"))return {rows:[{locked:true}]};
-      if(sql.includes("to_jsonb(d)"))return {rows:[{...meta,datallowconn:++infoCount<3}]};
+      if(sql.includes("to_jsonb(d)"))return {rows:[{...meta,oid:args[0]==="einfo"?101:202,datallowconn:++infoCount<3}]};
       if(sql.includes("AS can_create"))return {rows:[{can_create:true,can_own:true}]};
       if(sql.includes("AS idle"))return {rows:[{idle:!(external && ++idleCount===1)}]};
       if(sql.includes("AS present"))return {rows:[{present:true}]};
       if(sql.startsWith("CREATE DATABASE")&&missingRights)throw Object.assign(new Error("internal"),{code:"42501"});
       if(sql.includes("RENAME TO")&&++renameCount===2&&failRename)throw Object.assign(new Error("second rename"),{code:"55006"});
+      if(sql==="COMMIT"&&ambiguousCommit)throw Object.assign(new Error("network"),{code:"08006"});
       if(sql.startsWith('DROP DATABASE "einfo_old_')&&failDrop)throw Object.assign(new Error("drop"),{code:"55006"});
       return {rows:[]};
     }
@@ -42,6 +43,10 @@ test("complete replacement publishes both renames in one transaction; only tempo
   assert.ok(s[commit+1].startsWith('DROP DATABASE "einfo_old_'));
   assert.ok(s.at(-1).includes('ALTER DATABASE "einfo" ALLOW_CONNECTIONS true'));
   assert.deepEqual(r.tools,["pg_restore"]);assert.equal(r.journal.at(-1),null);
+  const {staging,previous}=r.journal[0];
+  assert.match(staging,/^einfo_restore_[0-9a-f]{24}$/);
+  assert.equal(previous,staging.replace("restore","old"));
+  assert.deepEqual(r.journal.slice(0,-1),["freeze","create","restore","cutover","cleanup","resume"].map((phase,i)=>({target:"einfo",staging,previous,targetOid:101,stagingOid:i<2?undefined:202,phase})));
 });
 test("SQL failure, second rename failure and missing CREATE privilege leave original target intact",async()=>{
   for(const opts of [{failRestore:true},{failRename:true},{missingRights:true}]){
@@ -62,4 +67,13 @@ test("replication and database archive definitions are rejected",()=>{
   assert.throws(()=>assertSupportedArchive("12; 0 0 SUBSCRIPTION - repl owner"));
   assert.throws(()=>assertSupportedArchive("13; 0 0 DATABASE - db owner"));
   assert.doesNotThrow(()=>assertSupportedArchive("14; 0 5 TABLE public test owner"));
+});
+
+test("Mehrdeutiger Commit behält vollständiges Cutover-Journal für die Wiederaufnahme",async()=>{
+  const r=await simulate({ambiguousCommit:true});
+  assert.equal(r.error.maintenanceRequired,true);
+  assert.deepEqual(r.journal.map(entry=>entry?.phase),["freeze","create","restore","cutover"]);
+  const {staging,previous}=r.journal[0];
+  assert.deepEqual(r.journal.at(-1),{target:"einfo",staging,previous,targetOid:101,stagingOid:202,phase:"cutover"});
+  assert.ok(!r.statements.some(q=>q.startsWith("DROP DATABASE")));
 });
