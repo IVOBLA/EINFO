@@ -142,7 +142,7 @@ useEffect(() => () => {
   const startEditPersonnel = () => {
     if (!editable) return;
     if (typeof onEditPersonnelStart === "function") {
-      onEditPersonnelStart(card, persons);
+      onEditPersonnelStart(card, sectionTotals && colId !== "erledigt" ? sectionTotals.persons : persons);
     }
   };
 
@@ -308,7 +308,7 @@ useEffect(() => () => {
             <button
               type="button"
 className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
-              title={sectionTotals ? "Mannschaft des Abschnitts inkl. zugeordneter Kacheln – direktes Personal bearbeiten" : "Personalzahl bearbeiten"}
+              title={sectionTotals ? "Mannschaft des Abschnitts inkl. zugeordneter Kacheln – Gesamtstärke bearbeiten" : "Personalzahl bearbeiten"}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -422,7 +422,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
 
     {sectionTotals && (
       <div className="text-[12px] text-gray-600">
-        Direkt zugeordnet: 🚒 {vehicleCount} · 👥 {persons}
+        Direkt zugeordnet: 🚒 {vehicleCount} · 👥 {sectionTotals.directPersons} · Über Kacheln: 👥 {sectionTotals.childPersons}
       </div>
     )}
     {/* Inline-Edit Personen */}
@@ -430,10 +430,12 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               <div className="flex items-center gap-2">
                 <input
                   type="number"
+                  min={sectionTotals && colId !== "erledigt" ? sectionTotals.childPersons : 0}
                   className="w-20 border rounded px-2 py-1 text-sm"
                   value={editingValue}
                   onChange={(e) => setEditingValue(e.target.value)}
-                  placeholder="Personen"
+                  placeholder={sectionTotals && colId !== "erledigt" ? "Auto" : "Personen"}
+                  aria-label={sectionTotals && colId !== "erledigt" ? "Abschnittsstärke gesamt" : "Personalzahl"}
                 />
                 <button
                   className="px-2 py-1 text-sm rounded bg-emerald-600 text-white"
@@ -447,6 +449,11 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                 >
                   Abbrechen
                 </button>
+                {sectionTotals && colId !== "erledigt" && (
+                  <span className="text-[11px] text-gray-600">
+                    Gesamtstärke (mind. {sectionTotals.childPersons}); leer = automatisch.
+                  </span>
+                )}
               </div>
             )}
 
