@@ -1,43 +1,14 @@
 /**
  * Hydro-Einzugsgebiete: Datenzugriff (PostGIS, Tabellen einfo.hydro_*).
  * Eigenständig – Daten stammen direkt aus dem INSPIRE-Download (Pipeline 09–11).
- * Nutzt dieselbe Verbindung wie Kontakte/PostGIS (server/data/conf/postgis.json).
+ * Nutzt ausschließlich die Geo-Datenbank.
  * Gehört NICHT zur KI: die Lagekarte nutzt diese API auch bei EINFO_AI_ENABLED=0.
  */
-import pg from "pg";
-import { initConfigStore, loadConfig } from "./postgisConfigStore.js";
+import { geoPool } from "../db/runtime.mjs";
+import { readDatabaseBootstrap } from "../db/registry.mjs";
 
-const { Pool } = pg;
-let pool = null;
-let poolKey = "";
+export function initHydro() {}
 
-export function initHydro(dataDir) {
-  if (dataDir) initConfigStore(dataDir);
-}
-
-async function getPool() {
-  const cfg = await loadConfig();
-  const key = JSON.stringify([cfg.host, cfg.port, cfg.database, cfg.user, cfg.password, cfg.sslMode]);
-  if (pool && key === poolKey) return pool;
-  if (pool) pool.end().catch(() => {});
-  const ssl = cfg.sslMode === "require" ? { rejectUnauthorized: false }
-    : cfg.sslMode === "verify-full" ? { rejectUnauthorized: true } : undefined;
-  pool = new Pool({
-    host: cfg.host || "127.0.0.1",
-    port: Number(cfg.port) || 5432,
-    database: cfg.database || undefined,
-    user: cfg.user || undefined,
-    password: cfg.password || undefined,
-    ssl,
-    max: 2,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: 20000, // ST_Union großer Gebiete (Drau) darf länger dauern
-  });
-  pool.on("error", () => {});
-  poolKey = key;
-  return pool;
-}
 
 // Einfacher LRU-Cache: Einzugsgebiete ändern sich nur beim Neuimport
 const cache = new Map();
@@ -78,7 +49,7 @@ export function parseLonLat(lon, lat) {
 let availability = { at: 0, ok: false, names: false };
 export async function hydroAvailable() {
   if (Date.now() - availability.at < 60000) return availability.ok;
-  const p = await getPool();
+  const p = geoPool;
   // names: Gewässer-Zuordnung vorhanden (Import ab dieser Version). Ältere Importe laufen ohne Namen weiter.
   const r = await p.query(`
     SELECT to_regclass('einfo.hydro_basins') IS NOT NULL AS ok,
@@ -109,7 +80,7 @@ export async function basinsInBbox(bbox, { limit = 500, tolerance = 0.0005 } = {
   const hit = cacheGet(key);
   if (hit) return hit;
 
-  const p = await getPool();
+  const p = geoPool;
   const r = await p.query(
     `SELECT basin_id, area_km2, ${nameCols()},
             ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, $5), 5)::json AS geometry
@@ -144,7 +115,7 @@ export async function catchmentAtPoint({ lon, lat }, { withGeometry = true, tole
   const hit = cacheGet(key);
   if (hit) return hit;
 
-  const p = await getPool();
+  const p = geoPool;
   const b = await p.query("SELECT einfo.hydro_basin_at($1,$2) AS basin_id", [lon, lat]);
   const basinId = b.rows[0]?.basin_id || null;
   if (!basinId) {
@@ -186,7 +157,7 @@ export async function catchmentAtPoint({ lon, lat }, { withGeometry = true, tole
 
 /** Gesamtes oberliegendes Einzugsgebiet eines bekannten Teilgebiets. */
 export async function upstreamOfBasin(basinId, { tolerance = 0.0003 } = {}) {
-  const p = await getPool();
+  const p = geoPool;
   const r = await p.query(
     `SELECT s.basin_count, s.area_km2, n.water_name, n.basin_name, n.water_key,
             ST_AsGeoJSON(ST_SimplifyPreserveTopology(einfo.hydro_catchment_geom($1), $2), 5)::json AS geometry
@@ -216,7 +187,7 @@ export async function searchWaters(q, { limit = 20 } = {}) {
   const term = String(q || "").trim();
   if (term.length < 2 || !hydroHasNames()) return [];
   const lim = Math.min(Math.max(Number(limit) || 20, 1), 50);
-  const p = await getPool();
+  const p = geoPool;
   const like = term.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const r = await p.query(
     `SELECT w.water_key, w.water_name, w.own_basin_count, w.own_area_km2,
@@ -248,7 +219,7 @@ export async function searchWaters(q, { limit = 20 } = {}) {
  */
 export async function resolveWater({ key, name, bbox } = {}) {
   if (!hydroHasNames()) return null;
-  const p = await getPool();
+  const p = geoPool;
   if (key) {
     const r = await p.query("SELECT * FROM einfo.hydro_waters WHERE water_key = $1", [String(key)]);
     return r.rows[0] || null;
@@ -273,7 +244,7 @@ export async function basinsOfWater({ key, name } = {}, { tolerance = 0.0005 } =
   const ck = `w:${w.water_key}:${tolerance}`;
   const hit = cacheGet(ck);
   if (hit) return hit;
-  const p = await getPool();
+  const p = geoPool;
   const r = await p.query(
     `SELECT basin_id, area_km2, water_name, basin_name,
             ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, $2), 5)::json AS geometry
@@ -328,7 +299,7 @@ export async function catchmentOfWater({ key, name, bbox } = {}) {
 
 /** Kennzahlen zur Datenlage (Status / Admin). */
 export async function hydroStatus() {
-  const p = await getPool();
+  const p = geoPool;
   const r = await p.query(`
     SELECT (SELECT count(*) FROM einfo.hydro_basins)::int                    AS basins,
            (SELECT count(*) FROM einfo.hydro_flowlines)::int                 AS flowlines,
@@ -340,7 +311,7 @@ export async function hydroStatus() {
 
 /** Diagnose ohne 503-Filter: Verbindung, Schema, Tabelle, Anzahl (ohne Passwort). */
 export async function hydroDiagnose() {
-  const cfg = await loadConfig();
+  const cfg = readDatabaseBootstrap(process.env,["geo"]).geo;
   const out = {
     host: cfg.host || "127.0.0.1",
     database: cfg.database || "(leer)",
@@ -348,7 +319,7 @@ export async function hydroDiagnose() {
     connected: false, schema: false, table: false, basins: null, water_names: false, error: null,
   };
   try {
-    const p = await getPool();
+    const p = geoPool;
     const r = await p.query(`SELECT to_regnamespace('einfo') IS NOT NULL AS schema,
                                     to_regclass('einfo.hydro_basins') IS NOT NULL AS tbl`);
     out.connected = true;
@@ -365,10 +336,3 @@ export async function hydroDiagnose() {
   return out;
 }
 
-export async function closeHydroDb() {
-  const old = pool;
-  pool = null; poolKey = "";
-  clearHydroCache();
-  availability = { at: 0, ok: false, names: false };
-  if (old) await old.end();
-}

@@ -4,7 +4,7 @@ import path from "node:path";
 import multer from "multer";
 import { journalXlsx } from "../utils/journalXlsx.mjs";
 import { createEtbService, etbActorSender } from "../utils/einsatztagebuch.mjs";
-import { withEinfoDbClient } from "../services/contactsDb.js";
+import { withCoreDbClient, withConfigDbClient, coreTransaction } from "../db/runtime.mjs";
 import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
 import { hasJournalPermission, hasJournalEditPermission, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
@@ -21,7 +21,7 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock}) }) {
+export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, etb = createEtbService({dataDir,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock}) }) {
   const router = Router();
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
@@ -36,7 +36,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
     }
   });
   router.get("/etb/access", async (req,res) => {
-    try { res.json({canEdit:await hasJournalEditPermission(req.user,dataDir)}); }
+    try { res.json({canEdit:(await hasJournalEditPermission(req.user,dataDir))&&await etb.writable()}); }
     catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
   });
   router.get("/etb/proposals", async (_req,res)=>{
@@ -54,7 +54,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
   router.get("/etb/entries", async (req,res) => {
-    try { res.json({ ...(await etb.list()), defaultSender:etbActorSender(req.user), canEdit: await hasJournalEditPermission(req.user,dataDir) }); }
+    try { const result=await etb.list(); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user,dataDir) }); }
     catch (error) { console.error("[etb]", error); res.status(503).json({error:"Einsatztagebuch-Datenbank nicht verfügbar"}); }
   });
   router.post("/etb/entries", async (req,res) => {
@@ -110,7 +110,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
       const uploads=(req.files||[]).map(f=>({name:Buffer.from(f.originalname,"latin1").toString("utf8"),path:f.path,size:f.size}));
       if(!uploads.length)return res.status(400).json({error:"Keine Datei ausgewählt"});
       if(uploads.reduce((total,f)=>total+f.size,0)>maxBytes)return res.status(413).json({error:"Anhänge insgesamt zu groß (max. 200 MB)"});
-      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().addEtbAttachments(entry,uploads,req.user,uploadId));
+      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().addEtbAttachments(entry,uploads,req.user,uploadId),{write:true});
       res.status(201).json({files});
     }catch(error){attachmentError(res,error);}
     finally{if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});}

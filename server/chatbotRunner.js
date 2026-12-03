@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs";
 import fsp from "fs/promises";
 import { fileURLToPath } from "url";
+import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -150,7 +151,7 @@ export async function chatbotServerStart() {
   chatbotStarting = true;
   try {
     const childEnv = {
-      ...process.env,
+      ...chatbotDatabaseEnvironment(),
       OLLAMA_NUM_GPU: process.env.OLLAMA_NUM_GPU || "99",
       CUDA_VISIBLE_DEVICES: process.env.CUDA_VISIBLE_DEVICES || "0",
       LLM_BASE_URL: process.env.LLM_BASE_URL || "http://127.0.0.1:11434",
@@ -260,7 +261,7 @@ export async function workerStart() {
 
   workerStarting = true;
   try {
-    const childEnv = { ...process.env };
+    const childEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
 
     workerProcess = spawn(process.execPath, [WORKER_SCRIPT], {
       env: childEnv,
@@ -418,6 +419,7 @@ export async function runIngest() {
 
     const ingestProcess = spawn(process.execPath, [INGEST_SCRIPT], {
       cwd: path.join(CHATBOT_DIR, "server", "rag"),
+      env: chatbotDatabaseEnvironment(process.env, { geoAccess: false }),
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

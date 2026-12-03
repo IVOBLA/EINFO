@@ -1,32 +1,7 @@
 import { selectVisiblePage } from "../utils/contactPaging.mjs";
-import pg from "pg";
 import { normalizeChannelMetadata } from "./contactsTransfer.js";
 import { planContactImport } from "./contactsImportPlan.js";
-import { initConfigStore, loadConfig } from "./postgisConfigStore.js";
-
-const { Pool } = pg;
-
-let pool = null;
-let poolKey = "";
-let ensurePromise = null;
-
-function configToPoolKey(config) {
-  return JSON.stringify({
-    host: config.host || "",
-    port: Number(config.port) || 5432,
-    database: config.database || "",
-    user: config.user || "",
-    password: config.password || "",
-    sslMode: config.sslMode || "disabled",
-    statementTimeoutMs: Number(config.statementTimeoutMs) || 5000,
-  });
-}
-
-function sslForMode(mode) {
-  if (mode === "require") return { rejectUnauthorized: false };
-  if (mode === "verify-full") return { rejectUnauthorized: true };
-  return false;
-}
+import { configPool } from "../db/runtime.mjs";
 
 function normalizeRoleList(values) {
   if (!Array.isArray(values)) return [];
@@ -88,129 +63,6 @@ function mapContactRow(row) {
   };
 }
 
-async function getPool() {
-  const config = await loadConfig();
-  const key = configToPoolKey(config);
-  if (pool && key === poolKey) {
-    return pool;
-  }
-  if (pool) {
-    pool.end().catch(() => {});
-  }
-  pool = new Pool({
-    host: config.host || "127.0.0.1",
-    port: Number(config.port) || 5432,
-    database: config.database || undefined,
-    user: config.user || undefined,
-    password: config.password || undefined,
-    ssl: sslForMode(config.sslMode),
-    max: 4,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: Number(config.statementTimeoutMs) || 5000,
-  });
-  poolKey = key;
-  return pool;
-}
-
-// Shared app database pool, also closed by the PostgreSQL restore maintenance.
-export async function withEinfoDbClient(fn) {
-  const client = await (await getPool()).connect();
-  try { return await fn(client); } finally { client.release(); }
-}
-
-async function ensureSchema() {
-  const targetPool = await getPool();
-  await targetPool.query(`
-    CREATE TABLE IF NOT EXISTS contacts (
-      id BIGSERIAL PRIMARY KEY,
-      display_name TEXT NOT NULL,
-      role_function TEXT,
-      organization TEXT,
-      notes TEXT,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      unmasked_roles JSONB NOT NULL DEFAULT '[]'::jsonb,
-      masked_roles JSONB NOT NULL DEFAULT '[]'::jsonb,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-  // Migration "Sichtbar für" (ersetzt unmaskierte/maskierte Rollen):
-  // neue Spalte mit Default [] -> alle bestehenden Kontakte sind danach für alle sichtbar.
-  // Die alten Spalten bleiben unverändert in der Tabelle (werden nicht mehr gelesen),
-  // damit ein Rollback auf eine ältere Version ohne Datenverlust möglich ist.
-  await targetPool.query(`
-    ALTER TABLE contacts ADD COLUMN IF NOT EXISTS visible_roles JSONB NOT NULL DEFAULT '[]'::jsonb;
-  `);
-  await targetPool.query(`
-    CREATE TABLE IF NOT EXISTS contact_channels (
-      id BIGSERIAL PRIMARY KEY,
-      contact_id BIGINT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-      type TEXT NOT NULL,
-      value TEXT NOT NULL,
-      label TEXT,
-      priority INTEGER NOT NULL DEFAULT 1,
-      is_primary BOOLEAN NOT NULL DEFAULT FALSE
-    );
-  `);
-  await targetPool.query(`
-    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS availability TEXT NOT NULL DEFAULT 'unknown';
-    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS verified_at DATE;
-    ALTER TABLE contact_channels ADD COLUMN IF NOT EXISTS verification_source TEXT;
-  `);
-  await targetPool.query(`
-    CREATE TABLE IF NOT EXISTS contact_field_options (
-      id BIGSERIAL PRIMARY KEY,
-      field_name TEXT NOT NULL,
-      value TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (field_name, value)
-    );
-  `);
-  await targetPool.query(`
-    INSERT INTO contact_field_options (field_name, value)
-    SELECT 'role_function', TRIM(role_function)
-    FROM contacts
-    WHERE COALESCE(TRIM(role_function), '') <> ''
-    ON CONFLICT (field_name, value) DO NOTHING;
-  `);
-  await targetPool.query(`
-    INSERT INTO contact_field_options (field_name, value)
-    SELECT 'organization', TRIM(organization)
-    FROM contacts
-    WHERE COALESCE(TRIM(organization), '') <> ''
-    ON CONFLICT (field_name, value) DO NOTHING;
-  `);
-  await targetPool.query(`
-    CREATE INDEX IF NOT EXISTS idx_contacts_active ON contacts(is_active);
-    CREATE INDEX IF NOT EXISTS idx_contacts_display_id ON contacts(display_name,id);
-  `);
-  await targetPool.query(`
-    CREATE INDEX IF NOT EXISTS idx_contact_channels_contact_id ON contact_channels(contact_id);
-  `);
-  await targetPool.query(`
-    CREATE INDEX IF NOT EXISTS idx_contact_field_options_field_name ON contact_field_options(field_name);
-  `);
-  await targetPool.query(`
-    CREATE OR REPLACE FUNCTION set_contacts_updated_at()
-    RETURNS TRIGGER AS $$
-    BEGIN
-      NEW.updated_at = NOW();
-      RETURN NEW;
-    END;
-    $$ LANGUAGE plpgsql;
-  `);
-  await targetPool.query(`
-    DROP TRIGGER IF EXISTS trg_contacts_updated_at ON contacts;
-  `);
-  await targetPool.query(`
-    CREATE TRIGGER trg_contacts_updated_at
-    BEFORE UPDATE ON contacts
-    FOR EACH ROW
-    EXECUTE FUNCTION set_contacts_updated_at();
-  `);
-}
-
 function normalizeOptionValue(value) {
   return String(value ?? "").trim();
 }
@@ -230,20 +82,6 @@ async function upsertContactFieldOption(client, fieldName, value) {
 async function persistOptionsForPayload(client, payload) {
   await upsertContactFieldOption(client, "role_function", payload.role_function);
   await upsertContactFieldOption(client, "organization", payload.organization);
-}
-
-async function ensureInitialized() {
-  if (!ensurePromise) {
-    ensurePromise = ensureSchema().catch((err) => {
-      ensurePromise = null;
-      throw err;
-    });
-  }
-  return ensurePromise;
-}
-
-export function initContactsDb(dataDir) {
-  initConfigStore(dataDir);
 }
 
 /**
@@ -303,8 +141,7 @@ async function fetchChannelsByContactIds(client, contactIds) {
 }
 
 export async function listContacts({ q = "", activeOnly = false, roleIds = [], filterFunction = "", filterOrganization = "", limit = null, offset = 0 } = {}) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const query = `%${String(q ?? "").trim().toLowerCase()}%`;
   const funcFilter = String(filterFunction ?? "").trim().toLowerCase();
   const orgFilter = String(filterOrganization ?? "").trim().toLowerCase();
@@ -359,8 +196,7 @@ export async function listContacts({ q = "", activeOnly = false, roleIds = [], f
 }
 
 export async function getContactById(id, { roleIds = [] } = {}) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const client=await targetPool.connect();
   try{
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -455,8 +291,7 @@ async function replaceChannels(client, contactId, channels) {
 }
 
 export async function createContact(input, { creatorRoleIds = [] } = {}) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
 
@@ -471,22 +306,22 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
   };
 
   const client = await targetPool.connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const id = await insertContactRow(client, payload);
     await client.query("COMMIT");
     return id;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try { await client.query("ROLLBACK"); } catch { discard = true; }
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 
 export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
 
@@ -501,6 +336,7 @@ export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
   };
 
   const client = await targetPool.connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const ok = await updateContactRow(client, id, payload);
@@ -511,16 +347,15 @@ export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
     await client.query("COMMIT");
     return true;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try { await client.query("ROLLBACK"); } catch { discard = true; }
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 
 export async function setContactActive(id, isActive) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const result = await targetPool.query(
     `UPDATE contacts SET is_active = $2 WHERE id = $1 RETURNING id`,
     [id, !!isActive]
@@ -529,15 +364,13 @@ export async function setContactActive(id, isActive) {
 }
 
 export async function deleteContact(id) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const result = await targetPool.query("DELETE FROM contacts WHERE id = $1 RETURNING id", [id]);
   return result.rows.length > 0;
 }
 
 export async function listContactFieldOptions() {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const { rows } = await targetPool.query(
     // Nur Werte, die noch von mindestens einem Kontakt verwendet werden – so verschwinden
     // alte Funktionen/Organisationen aus der Auswahl, nachdem sie umbenannt oder zusammengefasst wurden.
@@ -572,9 +405,9 @@ export async function exportContacts({ roleIds = [] } = {}) {
 
 /** Ein gemeinsamer Abgleich für Vorschau und Import; Konflikte werden nicht automatisch verändert. */
 export async function importContacts(records, { mode = "upsert", dryRun = false } = {}) {
-  await ensureInitialized();
-  const targetPool = await getPool();
+  const targetPool = configPool;
   const client = await targetPool.connect();
+  let discard = false;
   try {
     await client.query(dryRun ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
     if (!dryRun) await client.query("LOCK TABLE contacts, contact_channels IN SHARE ROW EXCLUSIVE MODE");
@@ -607,14 +440,8 @@ export async function importContacts(records, { mode = "upsert", dryRun = false 
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try { await client.query("ROLLBACK"); } catch { discard = true; }
     throw error;
-  } finally { client.release(); }
+  } finally { client.release(discard); }
 }
 
-// Called only after the restore gate drained all HTTP/background operations.
-export async function closeContactsDb() {
-  const old = pool;
-  pool = null; poolKey = ""; ensurePromise = null;
-  if (old) await old.end();
-}

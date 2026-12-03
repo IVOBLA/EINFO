@@ -40,6 +40,7 @@ CREATE TABLE public.einfo_chatbot_config (
 CREATE TABLE public.einfo_etb_rules (
   singleton boolean PRIMARY KEY CHECK(singleton),
   rules jsonb NOT NULL CHECK(jsonb_typeof(rules)='object'),
+  version integer NOT NULL DEFAULT 1 CHECK(version>0),
   updated_by text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );

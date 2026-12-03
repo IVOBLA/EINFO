@@ -30,8 +30,8 @@ import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
 import { readPendingStabStart, resumeStabStart } from "../utils/stabStartTransition.mjs";
 import { withBoardFiles } from "../utils/boardTransaction.mjs";
 import { createEtbService } from "../utils/einsatztagebuch.mjs";
-import { withEinfoDbClient } from "../services/contactsDb.js";
-import { setStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction } from "../db/runtime.mjs";
+import { setStabStatus } from "../utils/stabStatus.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
 import { sanitizeDirectCommunication, hasDirectCommunication } from "../utils/directCommunication.mjs";
@@ -1574,19 +1574,17 @@ function createSystemProtocolEntry({ information, identity, actorRole }) {
   return { payload, histEntry };
 }
 
-// Filesystem status and PostgreSQL are distinct stores. If the ETB write fails,
-// restore the previous marker and surface failure; never claim a successful transition.
-async function setStatusWithEtb(etb,active,actor,startedAt){
-  const file=path.join(DATA_DIR,STAB_STATUS_REL);
-  const previous=await fsp.readFile(file).catch(e=>{if(e.code==="ENOENT")return null;throw e;});
-  await setStabStatus(DATA_DIR,active);
-  try{
-    return await etb.recordLifecycleLocked(active?"start":"end",actor,await captureBusinessContext(DATA_DIR),startedAt);
-  }catch(err){
-    try{if(previous===null)await fsp.unlink(file).catch(e=>{if(e.code!=="ENOENT")throw e;});else await writeFileAtomic(file,previous);}
-    catch(rollbackError){console.error("[etb] Stabsstatus konnte nicht zurückgesetzt werden",rollbackError);throw new Error("ETB-Schreibfehler und Rücksetzen des Stabsstatus fehlgeschlagen",{cause:err});}
-    throw err;
-  }
+// Lifecycle lock is held by the caller. SQL records the transition first;
+ // only then publish the file status. A crash during startup leaves the pending
+ // marker (fail-closed); a crash during shutdown leaves an ETB end row, which
+ // blocks subsequent writes even if the file still reports active.
+async function setStatusWithEtb(etb,active,actor,_preparedAt){
+  const context=await captureBusinessContext(DATA_DIR);
+  const result=await etb.recordLifecycleLocked(active?"start":"end",actor,context,
+    active?new Date().toISOString():null);
+  if(active)await setStabStatus(DATA_DIR,true,{scenarioId:context.scenarioId,generation:String(result.entry.id),startedAt:new Date().toISOString()});
+  else await setStabStatus(DATA_DIR,false);
+  return result;
 }
 
 router.post("/stab/hochfahren", express.json(), async (req, res) => {
@@ -1603,7 +1601,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     const { einsatztitel = "", ausgangslage = "", wetter = "", dienststelle } = req.body || {};
 
     const newScenarioId = await withScenarioLifecycleLock(DATA_DIR,async()=>{
-      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
       return resumeStabStart({
         dataDir: DATA_DIR,
         create: () => {
@@ -1650,7 +1648,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     }
 
     await withScenarioLifecycleLock(DATA_DIR,async()=>{
-      const etb=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
+      const etb=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock:fn=>withBoardFiles(path.join(DATA_DIR,"board.json"),fn)});
     if (await readPendingStabStart(DATA_DIR)) throw new Error("Stabsstart noch nicht abgeschlossen. Bitte zuerst hochfahren fortsetzen.");
     // Read current scenarioId for informational purposes
     let scenarioId = "";

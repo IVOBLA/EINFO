@@ -7,6 +7,8 @@ import fs from "node:fs/promises";
 import {withScenarioLifecycleLock} from "../utils/scenarioLifecycle.mjs";
 import os from "node:os";
 import path from "node:path";
+import {activeFixture,prepareStart,activateFixture,isLifecycleQuery} from "./fixtures/etbLifecycle.mjs";
+import {setStabStatus} from "../utils/stabStatus.mjs";
 
 test("ETB S3: exakte Reihenfolge, Registrierungszeit, Ein/Aus, GZ, Ereigniszeit und Korrektur",()=>{
   const base={registered_at:"2026-07-01T22:10:01Z",stab:"Bezirk",event:"Sturm",actor_name:"Testperson",actor_roles:["S3"]};
@@ -25,9 +27,9 @@ test("ETB DB-Fehler führt zu Rollback, niemals Erfolg ohne dauerhafte Speicheru
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-rollback-"));
   const sql=[];
   try{
-    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"test"}));
-    const service=createEtbService({dataDir:dir,withClient:async fn=>fn({query:async q=>{sql.push(q);if(q.includes("CREATE TABLE"))throw new Error("disk full");return {rows:[]}}})});
-    await assert.rejects(service.add({requestId:randomUUID(),information:"Lage"},{id:1,role:"S3"}),/disk full/);
+    const start=await activeFixture(dir,"test");
+    const service=createEtbService({dataDir:dir,withClient:async fn=>fn({query:async q=>{sql.push(q);if(isLifecycleQuery(q))return {rows:[start]};if(q.includes("INSERT INTO public.einfo_etb"))throw new Error("disk full");if(q.includes("COALESCE(MAX(nr)"))return {rows:[{nr:2}]};return {rows:[]}}})});
+    await assert.rejects(service.add({scenarioId:"test",requestId:randomUUID(),information:"Lage"},{id:1,role:"S3"}),/disk full/);
     assert.equal(sql.at(-1),"ROLLBACK");assert.ok(!sql.includes("COMMIT"));
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
@@ -54,22 +56,28 @@ test("Automatische Stabsbeginn/-ende-Einträge sind pro Ereignis eindeutig und h
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-lifecycle-"));
   const rows=[];
   const db={query:async(sql,args)=>{
+    if(isLifecycleQuery(sql))return {rows:rows.filter(r=>r.scenario_id===args[0])};
     if(sql.includes("lifecycle_key=$2"))return {rows:rows.filter(r=>r.scenario_id===args[0]&&r.lifecycle_key===args[1])};
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:rows.filter(r=>r.scenario_id===args[0]).length+1}]};
     if(sql.includes("INSERT INTO public.einfo_etb")){
-      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,,lifecycle_key,sender]=args;
-      const row={id,scenario_id,nr,direction:"intern",address:sender,sender,information,registered_at:new Date(),stab,event,actor_id,actor_name,actor_roles,request_id,lifecycle_key};rows.push(row);return {rows:[row]};
+      const [id,scenario_id,nr,information,stab,event,actor_id,actor_name,actor_roles,request_id,payload,lifecycle_key,sender]=args;
+      const row={id,scenario_id,nr,direction:"intern",address:sender,sender,information,registered_at:new Date(),stab,event,actor_id,actor_name,actor_roles,request_id,lifecycle_key,request_payload:JSON.parse(payload)};rows.push(row);return {rows:[row]};
     }
     return {rows:[]};
   }};
   try{
     const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
     const actor={id:"chief",displayName:"Stabsleiter",roles:["LtStb"]},context={scenarioId:"einsatz-a",stab:"Bezirk",einsatztitel:"Sturm"};
-    const a=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));
+    const at=new Date(Date.now()-1000).toISOString();
+    await prepareStart(dir,context.scenarioId,actor,at);
+    const a=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context,at));
     assert.equal(a.entry.sender,"LtStb – Stabsleiter");assert.equal(a.entry.nr,1);assert.equal(a.entry.information,"Stabsarbeit aufgenommen");
-    const replay=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context));assert.equal(replay.entry.id,a.entry.id);assert.equal(replay.replay,true);
+    const replay=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,context,at));assert.equal(replay.entry.id,a.entry.id);assert.equal(replay.replay,true);
+    await activateFixture(dir,context.scenarioId,a.entry,at);
     const b=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("end",actor,context));assert.equal(b.entry.sender,"LtStb – Stabsleiter");assert.equal(b.entry.nr,2);assert.equal(b.entry.information,"Stabsarbeit beendet");
-    const c=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,{...context,scenarioId:"einsatz-b"}));assert.equal(c.entry.nr,1);
+    await setStabStatus(dir,false);
+    await prepareStart(dir,"einsatz-b",actor,at);
+    const c=await withScenarioLifecycleLock(dir,()=>service.recordLifecycleLocked("start",actor,{...context,scenarioId:"einsatz-b"},at));assert.equal(c.entry.nr,1);
     assert.equal(rows.length,3);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
@@ -77,11 +85,12 @@ test("Automatische Stabsbeginn/-ende-Einträge sind pro Ereignis eindeutig und h
 test("Gezielte Übernahme bindet die stabile Einsatzstellen-ID und GZ-ID, ohne Meldungstext zu kopieren",async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-source-reference-"));
   try{
-    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"current"}));
+    const start=await activeFixture(dir,"current");
     await fs.writeFile(path.join(dir,"board.json"),JSON.stringify({columns:{neu:{items:[{id:"card-1",humanId:"E-01",content:"Quelltext Einsatzstelle"}]}}}));
     await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([{id:"gz-uuid",nr:42,betreff:"Quell-Betreff",information:"Quelltext Meldung",businessContext:{scenarioId:"current"}}]));
     let saved;
     const service=createEtbService({dataDir:dir,withBoardLock:fn=>fn(),withClient:fn=>fn({query:async(sql,args)=>{
+      if(isLifecycleQuery(sql))return {rows:[start]};
       if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:1}]};
       if(sql.includes("INSERT INTO public.einfo_etb")){
         saved=args;
@@ -126,12 +135,13 @@ test("ETB: technische Quellenhinweise bleiben intern; fachliche Anmerkungen blei
 test("ETB: Bearbeitung behält Nummer und Urheberschaft, historisiert Änderungen und schützt vor veralteter Revision",async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-edit-"));
   try{
-    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"exercise"}));
+    const start=await activeFixture(dir,"exercise");
     const id=randomUUID();
     let row={id,scenario_id:"exercise",revision:0,revision_history:[],nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",sender:"S2",address:"S2",
       information:"Alt",notes:"Quelle: Lage_log.csv; erfasst von S2; Notiz",request_payload:{notes:"Quelle: Lage_log.csv; erfasst von S2"},source_mode:"proposal",actor_id:"original",gz:42};
     let writes=0;
     const db={query:async(sql,args=[])=>{
+      if(isLifecycleQuery(sql))return {rows:[start]};
       if(sql.includes("WHERE scenario_id=$1 AND id=$2 FOR UPDATE"))return {rows:args[1]===id?[row]:[]};
       if(sql.startsWith("UPDATE public.einfo_etb\n")){
         writes++;
@@ -153,4 +163,39 @@ test("ETB: Bearbeitung behält Nummer und Urheberschaft, historisiert Änderunge
     await assert.rejects(service.edit(id,{...input,revision:1,scenarioId:"other"},editor),{status:409});
     await service.edit(id,{...input,revision:1},editor);assert.equal(writes,1);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("ETB: alle normalen Schreibpfade bei fehlendem/ungültigem Status, Pending, Ende und falscher Generation gesperrt", async t => {
+  const user={id:"s3",role:"S3"};
+  for (const state of ["missing","invalid","inactive","pending","ended-file","ended-core","wrong-generation"]) {
+    await t.test(state, async()=>{
+      const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-closed-"));
+      try {
+        const start=await activeFixture(dir,"exercise");
+        const status=path.join(dir,"conf","stab_status.json");
+        if(state==="missing")await fs.unlink(status);
+        if(state==="invalid")await fs.writeFile(status,"{");
+        if(state==="inactive")await fs.writeFile(status,JSON.stringify({active:false}));
+        if(state==="pending")await prepareStart(dir,"exercise",user);
+        if(state==="ended-file")await setStabStatus(dir,false);
+        if(state==="wrong-generation")await setStabStatus(dir,true,{scenarioId:"exercise",generation:randomUUID(),startedAt:start.registered_at});
+        const rows=state==="ended-core"?[start,{id:randomUUID(),lifecycle_key:"end"}]:[start];
+        const db={query:async(q)=>{
+          assert.doesNotMatch(q,/\b(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i);
+          if(isLifecycleQuery(q))return {rows};
+          if(q.includes("SELECT id,scenario_id,nr"))return {rows:[{id:start.id,scenario_id:"exercise",nr:1}]};
+          return {rows:[]};
+        }};
+        const service=createEtbService({dataDir:dir,withClient:async fn=>fn(db),withConfigClient:async()=>assert.fail("Inaktive Automatik braucht keinen Config-Zugriff")});
+        const input={scenarioId:"exercise",information:"test",requestId:randomUUID(),sender:"S3",revision:0};
+        assert.equal(await service.writable(),false);
+        await assert.rejects(service.add(input,user),{status:409});
+        await assert.rejects(service.edit(start.id,input,user),{status:409});
+        for (const decision of ["accept","reject"])await assert.rejects(service.decide({scenarioId:"exercise",sourceKey:"test",decision,notes:"test"},user),{status:409});
+        await assert.rejects(service.withAttachmentEntry(start.id,"exercise",()=>assert.fail("Kein Anhangsschreiben"),{write:true}),{status:409});
+        assert.equal(await service.withAttachmentEntry(start.id,"exercise",row=>row.nr),1);
+        assert.equal((await service.sync()).processed,0);
+      }finally{await fs.rm(dir,{recursive:true,force:true});}
+    });
+  }
 });

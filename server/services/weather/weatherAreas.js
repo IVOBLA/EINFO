@@ -4,43 +4,12 @@
  *  - Rasterpunkte je Gewässer-Einzugsgebiet (einfo.hydro_*, aus dem INSPIRE-Import)
  * Fehlen die Tabellen oder ist PostGIS nicht erreichbar, liefern die Funktionen
  * leere Ergebnisse – Warnungen und Raster funktionieren dann trotzdem.
- * Eigene, kleine Verbindung (gleiche Zugangsdaten wie server/data/conf/postgis.json).
+ * Gemeinsamer, rollengetrennter Geo-Pool.
  */
-import pg from "pg";
-import { initConfigStore, loadConfig } from "../postgisConfigStore.js";
+import { geoPool } from "../../db/runtime.mjs";
 
-const { Pool } = pg;
-let pool = null;
-let poolKey = "";
+export function initWeatherAreas() {}
 
-export function initWeatherAreas(dataDir) {
-  if (dataDir) initConfigStore(dataDir);
-}
-
-async function getPool() {
-  const cfg = await loadConfig();
-  if (!cfg.database) throw new Error("PostGIS nicht konfiguriert");
-  const key = JSON.stringify([cfg.host, cfg.port, cfg.database, cfg.user, cfg.password, cfg.sslMode]);
-  if (pool && key === poolKey) return pool;
-  if (pool) pool.end().catch(() => {});
-  const ssl = cfg.sslMode === "require" ? { rejectUnauthorized: false }
-    : cfg.sslMode === "verify-full" ? { rejectUnauthorized: true } : undefined;
-  pool = new Pool({
-    host: cfg.host || "127.0.0.1",
-    port: Number(cfg.port) || 5432,
-    database: cfg.database,
-    user: cfg.user || undefined,
-    password: cfg.password || undefined,
-    ssl,
-    max: 1,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: 120000, // einmalige Zuordnung vieler Einzugsgebiete
-  });
-  pool.on("error", () => {});
-  poolKey = key;
-  return pool;
-}
 
 async function tableExists(p, name) {
   const r = await p.query("SELECT to_regclass($1) IS NOT NULL AS ok", [name]);
@@ -50,7 +19,7 @@ async function tableExists(p, name) {
 /** Gemeinden im Bereich: [{ name, lat, lon, geometry }] (leer, wenn nicht verfügbar). */
 export async function municipalitiesInBbox(bbox) {
   try {
-    const p = await getPool();
+    const p = geoPool;
     if (!(await tableExists(p, "einfo.municipalities"))) return [];
     const [w, s, e, n] = bbox;
     // Nur Gemeinden, deren Fläche überwiegend im Bereich liegt (Randgemeinden der Nachbarbezirke weg)
@@ -75,7 +44,7 @@ export async function municipalitiesInBbox(bbox) {
 /** Wetter-Admin: alle Gemeindenamen (für die Gebietsauswahl). null = PostGIS/Tabelle nicht verfügbar. */
 export async function listMunicipalityNames() {
   try {
-    const p = await getPool();
+    const p = geoPool;
     if (!(await tableExists(p, "einfo.municipalities"))) return null;
     const r = await p.query("SELECT DISTINCT name FROM einfo.municipalities WHERE name IS NOT NULL ORDER BY name");
     return r.rows.map((x) => x.name);
@@ -90,7 +59,7 @@ export async function listMunicipalityNames() {
  * Rückgabe: { bbox: [W,S,O,N], found: [Name] } oder null (PostGIS nicht verfügbar).
  */
 export async function municipalitiesExtent(names, marginKm = 0) {
-  const p = await getPool();
+  const p = geoPool;
   if (!(await tableExists(p, "einfo.municipalities"))) return null;
   const r = await p.query(
     `SELECT ST_XMin(e) AS w, ST_YMin(e) AS s, ST_XMax(e) AS e, ST_YMax(e) AS n, found
@@ -116,7 +85,7 @@ export async function municipalitiesExtent(names, marginKm = 0) {
  */
 export async function waterMemberships(points, bbox, wcfg) {
   try {
-    const p = await getPool();
+    const p = geoPool;
     if (!(await tableExists(p, "einfo.hydro_waters"))) return [];
     const [w, s, e, n] = bbox;
     const r = await p.query(
@@ -155,6 +124,3 @@ export async function waterMemberships(points, bbox, wcfg) {
   }
 }
 
-export async function closeWeatherAreas() {
-  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end(); }
-}

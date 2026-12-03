@@ -1,10 +1,10 @@
-# EINFO3 Drei-Datenbank-Umstellung – Entwicklungsstand (AP 1 / AP 2 Anfang)
+# EINFO3 Drei-Datenbank-Umstellung – Entwicklungsstand (AP 1–2, AP 3 offen)
 
 Basis: `0c62ded4cad04f9316200cc9f8164a057377167d` (main, PR #939).
 Dieser Branch ist **kein installationsfähiger Umstellungsstand und nicht zur
-Zusammenführung freigegeben**. Die neuen Komponenten sind noch nicht mit
-den produktiven Lesern/Schreibern verbunden. Die bisherige Installation
-bleibt unverändert. Es wird keine Altdatenmigration durchgeführt.
+Zusammenführung freigegeben**. Die SQL-Verbraucher werden bereits auf die neuen DB-Verbindungen umgestellt;
+Installer, Importer und Backup/Restore sind noch nicht angeschlossen. Dieser
+Branch darf daher nicht installiert oder zusammengeführt werden. Es wird keine Altdatenmigration durchgeführt.
 
 ## Implementiert
 
@@ -22,12 +22,35 @@ bleibt unverändert. Es wird keine Altdatenmigration durchgeführt.
   Umgebung sind weder PostgreSQL noch PostgreSQL-Clienttools vorhanden.
   CI-Nachweis ausständig.
 
+## Zweiter Entwicklungsstand
+
+- Server: Kontakte und Kontaktoptionen sowie Keywords/ETB-Regeln über Config;
+  ETB und Kandidaten über Core; Hydro, Wetter, Pegel, PostGIS und bestätigte
+  Web-Orte über Geo. Keine Tabellenanlage mehr in diesen Laufzeitpfaden.
+- ETB: Szenario allein reicht nicht. Persistierter Stabsstatus, Startmarker,
+  Lifecycle-Eintrag und Generation müssen zusammenpassen; eine Endmarke
+  sperrt auch bei fehlgeschlagener Dateiaktualisierung. Manuelles Anlegen,
+  Bearbeiten, Anhangsschreiben, Automatik und Vorschlagsentscheidung sind
+  abgesichert. Lesen/Export bleiben möglich.
+- Chatbot: eigene Config-/Geo-Registry, Config-Zugriff ohne Geo-Verbindung;
+  explizite Rollen und gefilterte Child-Umgebung. Keine Core- oder
+  Restore-Credentials für KI-Unterprozesse. Laufzeitoptionen noch dateibasiert.
+- Zentralisierte Pool-Wartung, Geo-Admin-Abfragen nur lesend und begrenzt.
+- 47 lokale Tests erfolgreich (inklusive sieben negativer ETB-Zustände).
+  Kein Echt-PostgreSQL-, Browser-/End-to-End- oder Lastnachweis.
+- Offen: vollständige Installer-Provisionierung (inkl. Chatbot-Rollen),
+  Geo-Importrollen und Zielprüfung, Admin-Bootstrap/Readiness, vollständige
+  Seed-Matrix, getrenntes Backup/Restore und dessen Integrations-/Lasttests.
+  Alte Backup- und E2E-Konfigurationen sind noch nicht angepasst.
+
 ## Bootstrap-Vertrag (Entwicklung, noch kein produktiver Installer)
 
 Die Umstellung verwendet `EINFO_DB_INSTALLATION_ID` (UUID), `EINFO_DB_HOST`,
 `EINFO_DB_PORT`, `EINFO_DB_SSL_MODE` (disabled/verify-full) sowie je
 `CORE|CONFIG|GEO` den Präfix `EINFO_DB_<ROLLE>_` mit `USER`, `PASSWORD`,
 optional `POOL_MAX`, `STATEMENT_TIMEOUT_MS`.
+Für den vom Server gestarteten Chatbot sind separate EINFO_DB_CHATBOT_GEO_*
+und EINFO_DB_CHATBOT_CONFIG_* Credentials vorzusehen; Config nur lesend.
 Namen der DBs sind fest. Die Werte werden ausschließlich in einem
 geschützten externen Service-Bootstrap gespeichert; keine produktiven
 Credentials im Repository oder in Backups/Logs. Kein Rückfall auf

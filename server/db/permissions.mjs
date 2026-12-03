@@ -28,8 +28,9 @@ const grants = {
  * CREATE, TRUNCATE, schema DDL or marker write permission is granted.
  * Geo reference-table grants/import role are handled by their import pipeline.
  */
-export async function grantRuntimePrivileges(client, { role, user }) {
+export async function grantRuntimePrivileges(client, { role, user, chatbot = false }) {
   assertDatabaseRole(role);
+  if (chatbot && role === "core") throw new Error("Chatbot darf Core nicht direkt öffnen");
   const target = identifier(user);
   const db = identifier(databaseName(role));
   const pgRole = (await client.query(`SELECT current_database() AS database, r.rolcanlogin, r.rolsuper,
@@ -50,9 +51,13 @@ export async function grantRuntimePrivileges(client, { role, user }) {
     await client.query(`GRANT USAGE ON SCHEMA einfo, einfo_local TO ${target};
       GRANT SELECT ON ALL TABLES IN SCHEMA einfo TO ${target};
       GRANT USAGE, SELECT ON SEQUENCE einfo_local.web_places_id_seq TO ${target}`);
-  } else if (role === "config") {
+  } else if (role === "config" && !chatbot) {
     await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.contacts_id_seq,
       public.contact_channels_id_seq, public.contact_field_options_id_seq TO ${target}`);
+  }
+  if (chatbot && role === "config") {
+    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config TO ${target}`);
+    return;
   }
   for (const [privileges, tables] of grants[role]) {
     await client.query(`GRANT ${privileges} ON TABLE ${tables} TO ${target}`);

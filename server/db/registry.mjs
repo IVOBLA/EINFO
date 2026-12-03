@@ -58,7 +58,7 @@ export function readDatabaseBootstrap(env = process.env, roles = DATABASE_ROLES)
       role, installationId: installationId.toLowerCase(), host, port,
       database: databaseName(role), user, password, sslMode,
       max: integer(env[prefix + "POOL_MAX"], role === "core" ? 8 : 4, 1, 16, `${role}-Poolgröße`),
-      statementTimeoutMs: integer(env[prefix + "STATEMENT_TIMEOUT_MS"], 5000, 100, 60000, `${role}-SQL-Timeout`),
+      statementTimeoutMs: integer(env[prefix + "STATEMENT_TIMEOUT_MS"], role === "geo" ? 120000 : 5000, 100, 120000, `${role}-SQL-Timeout`),
     });
   }
   return Object.freeze(targets);
@@ -159,7 +159,9 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     return entry;
   }
 
-  async function withClient(role, fn, transactional = false) {
+  // Explicit lease for existing services with multi-query transactions.
+  // It is never an unchecked pg.Pool and cannot select a target dynamically.
+  async function acquire(role) {
     const entry = getEntry(role);
     const epoch = generation;
     let client;
@@ -170,8 +172,6 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
       if (paused || generation !== epoch || active.get(role) !== entry) {
         throw fail("Datenbankverbindung wurde während der Anforderung gewechselt");
       }
-      // Verify on checkout, including after a failed request or an unexpected
-      // server-side database replacement. Never give the caller an unchecked client.
       const schemaVersion = schemaVersions[role] ?? 1;
       try {
         await verifyDatabaseIdentity(client, entry.target, {
@@ -181,12 +181,28 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
       if (paused || generation !== epoch || active.get(role) !== entry) {
         throw fail("Datenbankwartung aktiv");
       }
+      return client;
+    } catch (error) {
+      client?.release(discard);
+      throw error;
+    }
+  }
+
+  async function withClient(role, fn, transactional = false) {
+    const client = await acquire(role);
+    let discard = false;
+    try {
       return transactional
         ? await runTransaction(client, fn, () => { discard = true; })
         : await fn(client);
-    } finally {
-      if (client) client.release(discard);
-    }
+    } finally { client.release(discard); }
+  }
+
+  function facade(role) {
+    return Object.freeze({
+      connect: () => acquire(role),
+      query: (...args) => withClient(role, client => client.query(...args)),
+    });
   }
 
   let shutdown;
@@ -210,6 +226,9 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
   }
 
   return Object.freeze({
+    corePool: facade("core"),
+    geoPool: facade("geo"),
+    configPool: facade("config"),
     withCoreDbClient: fn => withClient("core", fn),
     withGeoDbClient: fn => withClient("geo", fn),
     withConfigDbClient: fn => withClient("config", fn),

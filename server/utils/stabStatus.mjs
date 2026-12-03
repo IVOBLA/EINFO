@@ -24,13 +24,14 @@ export async function readStabStatus(dataDir) {
   }
 }
 
-export async function setStabStatus(dataDir, active) {
+export async function setStabStatus(dataDir, active, { scenarioId = null, generation = null, startedAt = null } = {}) {
   const file = path.join(dataDir, STAB_STATUS_REL);
   await fs.mkdir(path.dirname(file), { recursive: true });
   const previous = await readStabStatus(dataDir);
   const at = new Date().toISOString();
-  const status = { active, startedAt: active ? at : previous.startedAt || null,
-    endedAt: active ? null : at };
+  const status = { active, scenarioId: active ? scenarioId : previous.scenarioId || null,
+    generation: active ? generation : previous.generation || null,
+    startedAt: active ? startedAt || at : previous.startedAt || null, endedAt: active ? null : at };
   await writeFileAtomic(file, JSON.stringify(status, null, 2));
   return status;
 }

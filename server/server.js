@@ -17,7 +17,7 @@ import protocolRouter from "./routes/protocol.js";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withEinfoDbClient } from "./services/contactsDb.js";
+import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
@@ -1925,7 +1925,7 @@ app.use((req,res,next)=>{
   next();
 });
 app.use("/api/protocol", protocolRouter);
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock});
+const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock});
 app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
@@ -4967,7 +4967,7 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
-import { closePostgresPoolsAndCaches } from "./services/postgresRestoreMaintenance.js";
+import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
@@ -4986,7 +4986,7 @@ const databaseQuiesce = {
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
   },
-  async leave() { restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({

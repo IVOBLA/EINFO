@@ -1,5 +1,6 @@
+import { readStabStatus } from "./stabStatus.mjs";
 import { readPendingStabStart } from "./stabStartTransition.mjs";
-import { DEFAULT_ETB_RULES, ETB_RULES, validateRules, collectEtbEvents, scenarioStartTime, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
+import { ETB_RULES, validateRules, collectEtbEvents, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -43,12 +44,8 @@ export function etbDisplayNotes(row) {
 // editable Ereigniszeit shown in the journal. For rows created before this
 // change, the first revision records the original event_time (including null).
 function lifecycleStartBoundary(row) {
-  const revisions = Array.isArray(row.revision_history) ? row.revision_history : [];
-  const originalEventTime = revisions.length ? revisions[0]?.before?.event_time : row.event_time;
-  const original = row.request_payload?.lifecycleStartedAt ?? originalEventTime ?? row.registered_at;
-  const start = new Date(original).getTime();
-  if (!Number.isFinite(start)) throw new Error("Ungültiger gespeicherter ETB-Stabsbeginn");
-  return start;
+  const start = Date.parse(row?.request_payload?.lifecycleStartedAt);
+  return Number.isFinite(start) ? start : null;
 }
 function publicEntry(row) {
   const {request_payload,...entry}=withSender(row);
@@ -100,59 +97,70 @@ export function validateEtbInput(body={}) {
     scenarioId:str(body.scenarioId,200,"Ereignis-ID")||null,gzId:str(body.gzId,200,"Meldungs-ID")||null,incidentId:str(body.incidentId,200,"Einsatzstellen-ID")||null};
 }
 
-export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
-  // Same pool as contacts; the existing restore gate counts these HTTP requests.
-  // Transaction advisory lock serializes table creation and number allocation.
-  const transaction=fn=>withClient(async db=>{
+export function createEtbService({dataDir,withClient,withConfigClient,withTransaction,withBoardLock=fn=>fn()}) {
+  // DDL is installer-only. All ETB modifications share the Core transaction
+  // advisory lock, in addition to the cross-process scenario lifecycle lock.
+  const transaction=fn=>withTransaction ? withTransaction(async db=>{
+    await db.query("SELECT pg_advisory_xact_lock(71356, 31)");
+    return fn(db);
+  }) : withClient(async db=>{
     await db.query("BEGIN");
     try {
       await db.query("SELECT pg_advisory_xact_lock(71356, 31)");
-      await db.query(`CREATE TABLE IF NOT EXISTS public.einfo_etb (
-        id UUID PRIMARY KEY, scenario_id TEXT NOT NULL, nr INTEGER NOT NULL CHECK(nr>0),
-        registered_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), event_time TIMESTAMPTZ,
-        direction TEXT NOT NULL CHECK(direction IN ('ein','aus','intern')), address TEXT NOT NULL,
-        information TEXT NOT NULL CHECK(length(information)>0), notes TEXT NOT NULL,
-        gz INTEGER, gz_id TEXT, correction_of INTEGER, stab TEXT NOT NULL, event TEXT NOT NULL,
-        actor_id TEXT NOT NULL, actor_name TEXT NOT NULL, actor_roles TEXT[] NOT NULL,
-        request_id UUID NOT NULL, request_payload JSONB NOT NULL,
-        UNIQUE(scenario_id,nr), UNIQUE(scenario_id,actor_id,request_id)
-      )`);
-      await db.query("ALTER TABLE public.einfo_etb ADD COLUMN IF NOT EXISTS incident_id TEXT, ADD COLUMN IF NOT EXISTS incident_label TEXT, ADD COLUMN IF NOT EXISTS lifecycle_key TEXT, ADD COLUMN IF NOT EXISTS source_key TEXT, ADD COLUMN IF NOT EXISTS source_mode TEXT, ADD COLUMN IF NOT EXISTS sender TEXT, ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS revision_history JSONB NOT NULL DEFAULT '[]'::jsonb");
-      await db.query(`DO $$ BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.einfo_etb'::regclass AND conname='einfo_etb_sender_required') THEN
-          ALTER TABLE public.einfo_etb ADD CONSTRAINT einfo_etb_sender_required CHECK(sender IS NOT NULL AND btrim(sender) <> '') NOT VALID;
-        END IF;
-      END; $$`);
-      await db.query("CREATE UNIQUE INDEX IF NOT EXISTS einfo_etb_lifecycle_unique ON public.einfo_etb(scenario_id,lifecycle_key) WHERE lifecycle_key IS NOT NULL");
-      await db.query("CREATE UNIQUE INDEX IF NOT EXISTS einfo_etb_source_unique ON public.einfo_etb(scenario_id,source_key) WHERE source_key IS NOT NULL");
-      await db.query(`CREATE TABLE IF NOT EXISTS public.einfo_etb_rules (
-        singleton BOOLEAN PRIMARY KEY CHECK(singleton), rules JSONB NOT NULL, updated_by TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
-      )`);
-      await db.query(`CREATE TABLE IF NOT EXISTS public.einfo_etb_candidates (
-        scenario_id TEXT NOT NULL, source_key TEXT NOT NULL, payload JSONB NOT NULL,
-        status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected','ignored','automatic')),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), decided_at TIMESTAMPTZ,
-        decided_by TEXT, decision_note TEXT, etb_nr INTEGER, PRIMARY KEY(scenario_id,source_key)
-      )`);
       const result=await fn(db);
       await db.query("COMMIT");
       return result;
     } catch(err) { await db.query("ROLLBACK").catch(()=>{}); throw err; }
   });
+
+  async function fileWindow(context) {
+    if (!context.scenarioId) return {status:"no-scenario"};
+    const pending=await readPendingStabStart(dataDir);
+    if (pending) return {status:"start-pending"};
+    const state=await readStabStatus(dataDir);
+    if (state.active!==true) return {status:state.active===false&&state.endedAt?"ended":"inactive"};
+    const start=Date.parse(state.startedAt);
+    if (state.scenarioId!==context.scenarioId || typeof state.generation!=="string" || !Number.isFinite(start) || start>Date.now()) {
+      return {status:"inactive"};
+    }
+    return {status:"active",start,generation:state.generation};
+  }
+  async function activeWindow(db, context) {
+    const state=await fileWindow(context);
+    if(state.status!=="active")return state;
+    const rows=(await db.query("SELECT id,lifecycle_key,request_payload FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
+    if(rows.some(row=>row.lifecycle_key==="end"))return {status:"ended"};
+    const start=rows.find(row=>row.lifecycle_key==="start");
+    const boundary=lifecycleStartBoundary(start);
+    if (!start||String(start.id)!==state.generation||boundary===null||boundary>state.start) return {status:"inactive"};
+    return state;
+  }
+  async function requireActive(db, context) {
+    const window=await activeWindow(db,context);
+    if(window.status!=="active")throw fail("Stab ist nicht hochgefahren",409);
+    return window;
+  }
+  async function writableLocked(context) {
+    if((await fileWindow(context)).status!=="active")return false;
+    return transaction(async db=>(await activeWindow(db,context)).status==="active");
+  }
   async function list() { return withScenarioLifecycleLock(dataDir,listLocked); }
   async function listLocked() {
     const context=await captureBusinessContext(dataDir);
-    if(!context.scenarioId)return {context,entries:[]};
+    if(!context.scenarioId)return {context,entries:[],writable:false};
     const entries=await transaction(async db=>(await db.query(
       "SELECT id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,request_payload,revision,revision_history FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[context.scenarioId])).rows);
-    return {context,entries:entries.map(publicEntry)};
+    return {context,entries:entries.map(publicEntry),writable:await writableLocked(context)};
   }
-  async function withAttachmentEntry(id,scenarioId,fn) {
+  async function withAttachmentEntry(id,scenarioId,fn,{write=false}={}) {
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!scenarioId||typeof scenarioId!=="string")throw fail("Ungültiger ETB-Anhangsbezug");
     return withScenarioLifecycleLock(dataDir,async()=>{
       const context=await captureBusinessContext(dataDir);
       if(context.scenarioId!==scenarioId)throw fail("Einsatz wurde gewechselt",409);
-      const row=await transaction(async db=>(await db.query("SELECT id,scenario_id,nr FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rows[0]);
+      const row=await transaction(async db=>{
+        if(write)await requireActive(db,context);
+        return (await db.query("SELECT id,scenario_id,nr FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rows[0];
+      });
       if(!row)throw fail("ETB-Eintrag nicht gefunden",404);
       return fn(row);
     });
@@ -163,10 +171,9 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   }
   async function addLocked(input,user) {
     const context=await captureBusinessContext(dataDir);
-    if((await readPendingStabStart(dataDir))?.config.scenarioId===context.scenarioId)
-      throw fail("Stabsstart noch nicht abgeschlossen",409);
     if(!context.scenarioId)throw fail("Zuerst einen Einsatz eröffnen",409);
-    if(input.scenarioId&&input.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt. Fenster neu öffnen.",409);
+    if(!input.scenarioId||input.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt. Fenster neu öffnen.",409);
+    if((await fileWindow(context)).status!=="active")throw fail("Stab ist nicht hochgefahren",409);
     const actorId=String(user?.id??"");
     if(!actorId)throw fail("Nicht angemeldet",401);
     const roleId=r=>typeof r==="string"?r:r?.id;
@@ -185,6 +192,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     // Lock the GZ snapshot against simultaneous edits or reset while resolving the reference.
     return withProtocolLock(protocolFile,()=>transaction(async db=>{
       if((await captureBusinessContext(dataDir)).scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
+      await requireActive(db,context);
       const replay=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND actor_id=$2 AND request_id=$3",
         [context.scenarioId,actorId,input.requestId])).rows[0];
       if(replay){
@@ -231,6 +239,7 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       const context=await captureBusinessContext(dataDir);
       if(context.scenarioId!==input.scenarioId)throw fail("Einsatz wurde gewechselt",409);
       return transaction(async db=>{
+        await requireActive(db,context);
         const row=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[input.scenarioId,id])).rows[0];
         if(!row)throw fail("ETB-Eintrag nicht gefunden",404);
         if(row.revision!==body.revision)throw fail("ETB-Eintrag wurde bereits bearbeitet. Bitte aktualisieren.",409);
@@ -255,10 +264,20 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   const preflight=()=>transaction(async()=>undefined);
   async function recordLifecycleLocked(kind,user,context,startedAt=null) {
     if(!["start","end"].includes(kind)||!context?.scenarioId)throw fail("Ungültiger ETB-Lebenszyklus",409);
+    const current=await captureBusinessContext(dataDir);
+    if(current.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
+    const pending=await readPendingStabStart(dataDir);
+    if(kind==="start") {
+      if(pending?.phase!=="logged"||pending.config.scenarioId!==context.scenarioId||
+        String(pending.actor.id)!==String(user?.id)||!Number.isFinite(Date.parse(startedAt))) {
+        throw fail("Kein bestätigter Stabsstart",409);
+      }
+    } else if(pending)throw fail("Stabsstart noch nicht abgeschlossen",409);
     const information=kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet";
     return transaction(async db=>{
       const existing=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key=$2",[context.scenarioId,kind])).rows[0];
       if(existing)return {entry:withSender(existing),replay:true};
+      if(kind==="end")await requireActive(db,context);
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
         (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
@@ -269,21 +288,25 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   }
   const actorName=user=>String(user?.displayName||user?.username||user?.id||"");
   const actorRoles=user=>[...new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(r=>typeof r==="string"?r:r?.id).filter(Boolean))];
-  async function getRulesDb(db) {
-    const row=(await db.query("SELECT rules FROM public.einfo_etb_rules WHERE singleton=TRUE")).rows[0];
-    return row?validateRules(row.rules):{...DEFAULT_ETB_RULES};
+  async function readRuleSet() {
+    return withConfigClient(async db=>{
+      const row=(await db.query("SELECT rules,version FROM public.einfo_etb_rules WHERE singleton=TRUE")).rows[0];
+      if(!row||!Number.isSafeInteger(row.version)||row.version<1)throw new Error("ETB-Regelwerk fehlt");
+      return {rules:validateRules(row.rules),version:row.version};
+    });
   }
-  async function rules() { return transaction(async db=>({rules:await getRulesDb(db),labels:ETB_RULES})); }
+  async function rules() { return {...await readRuleSet(),labels:ETB_RULES}; }
   async function saveRules(value,user) {
     const next=validateRules(value);
     return withScenarioLifecycleLock(dataDir,async()=>{
-      // Apply previous settings to already committed events before changing policy.
+      // Finish events with previous settings before changing the rule set.
       await syncLocked();
-      return transaction(async db=>{
-        await db.query(`INSERT INTO public.einfo_etb_rules(singleton,rules,updated_by) VALUES(TRUE,$1::jsonb,$2)
-          ON CONFLICT(singleton) DO UPDATE SET rules=EXCLUDED.rules,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()`,
-          [JSON.stringify(next),String(user.id)]);
-        return {rules:next,labels:ETB_RULES};
+      return withConfigClient(async db=>{
+        const row=(await db.query(`UPDATE public.einfo_etb_rules SET rules=$1::jsonb,updated_by=$2,
+          updated_at=clock_timestamp(),version=version+1 WHERE singleton=TRUE RETURNING version`,
+          [JSON.stringify(next),String(user.id)])).rows[0];
+        if(!row)throw new Error("ETB-Regelwerk fehlt");
+        return {rules:next,version:row.version,labels:ETB_RULES};
       });
     });
   }
@@ -300,31 +323,27 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
   }
   async function syncLocked() {
     const context=await captureBusinessContext(dataDir);
-    if(!context.scenarioId)return {processed:0,scenarioId:null,status:"no-scenario"};
-    const pending=await readPendingStabStart(dataDir);
-    if(pending?.config.scenarioId===context.scenarioId)
-      return {processed:0,scenarioId:context.scenarioId,status:"start-pending"};
-    const window=await transaction(async db=>{
-      const rows=(await db.query("SELECT lifecycle_key,registered_at,event_time,request_payload,revision_history FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
-      if(rows.some(r=>r.lifecycle_key==="end"))return {status:"ended",start:null};
-      const row=rows.find(r=>r.lifecycle_key==="start");
-      if(row)return {status:"active",start:lifecycleStartBoundary(row)};
-      // Upgrade/old scenario: its immutable timestamp is a valid boundary
-      // even when no ETB lifecycle entry exists. Do not invent a lifecycle entry.
-      const start=scenarioStartTime(context.scenarioId);
-      return {status:start===null?"messages-only":"existing-scenario",start};
-    });
+    const state=await fileWindow(context);
+    if(state.status!=="active")return {processed:0,scenarioId:context.scenarioId,status:state.status};
+    const window=await transaction(db=>activeWindow(db,context));
     const result={processed:0,scenarioId:context.scenarioId,status:window.status};
-    if(window.status==="ended")return result;
+    if(window.status!=="active")return result;
     const events=await collectEtbEvents(dataDir,context,window.start,withBoardLock);
-    if(!events.length)return result;
+    const now=Date.now();
+    const valid=events.filter(event=>{
+      const at=Date.parse(event.eventTime);
+      return Number.isFinite(at)&&at>=window.start&&at<=now;
+    });
+    if(!valid.length)return result;
+    const {rules:policy,version}=await readRuleSet();
     return transaction(async db=>{
-      const policy=await getRulesDb(db);
-      // Read processed keys once; no write or numbering for already observed events.
+      const current=await requireActive(db,context);
+      if(current.generation!==window.generation||current.start!==window.start)throw fail("Stabsbeginn wurde gewechselt",409);
       const seen=new Set((await db.query("SELECT source_key FROM public.einfo_etb_candidates WHERE scenario_id=$1",[context.scenarioId])).rows.map(r=>r.source_key));
       let processed=0;
-      for(const event of events){
-        if(seen.has(event.key))continue;
+      for(const source of valid){
+        if(seen.has(source.key))continue;
+        const event={...source,ruleVersion:version,generation:window.generation};
         const mode=policy[event.rule], status=mode==="auto"?"automatic":mode==="proposal"?"pending":"ignored";
         const inserted=await db.query(`INSERT INTO public.einfo_etb_candidates(scenario_id,source_key,payload,status)
           VALUES($1,$2,$3::jsonb,$4) ON CONFLICT DO NOTHING RETURNING source_key`,[context.scenarioId,event.key,JSON.stringify(event),status]);
@@ -356,12 +375,13 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
     return withScenarioLifecycleLock(dataDir,async()=>{
       const context=await captureBusinessContext(dataDir);
       if(context.scenarioId!==expected)throw fail("Einsatz wurde gewechselt",409);
-      if((await readPendingStabStart(dataDir))?.config.scenarioId===expected)
-        throw fail("Stabsstart noch nicht abgeschlossen",409);
       return transaction(async db=>{
+        const window=await requireActive(db,context);
         const candidate=(await db.query("SELECT * FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
         if(!candidate)throw fail("Vorschlag nicht gefunden",404);
         if(candidate.status!=="pending")throw fail("Vorschlag bereits bearbeitet",409);
+        const at=Date.parse(candidate.payload?.eventTime);
+        if(candidate.payload?.generation!==window.generation||!Number.isFinite(at)||at<window.start||at>Date.now())throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
         let entry=null;
         if(body.decision==="accept"){
           const event=candidate.payload;
@@ -375,5 +395,6 @@ export function createEtbService({dataDir,withClient,withBoardLock=fn=>fn()}) {
       });
     });
   }
-  return {list,add,edit,withAttachmentEntry,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
+  const writable=()=>withScenarioLifecycleLock(dataDir,async()=>writableLocked(await captureBusinessContext(dataDir)));
+  return {writable,list,add,edit,withAttachmentEntry,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
 }

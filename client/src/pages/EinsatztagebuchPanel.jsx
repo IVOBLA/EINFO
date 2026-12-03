@@ -322,11 +322,10 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
           <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
         </div>
         {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
-        {automationStatus==="messages-only"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Kein verlässlicher Stabsbeginn vorhanden. Nur eindeutig diesem Einsatz zugeordnete Meldungen werden berücksichtigt, keine Lage-/Aufgabenjournale.</p>}
         {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
+        {automationStatus==="inactive"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stab ist nicht hochgefahren: Einsatztagebuch und Vorschläge sind schreibgeschützt.</p>}
         {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
         <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
-        {automationStatus==="existing-scenario"&&<p className="px-2 py-1 text-xs text-slate-600">Bestehender Einsatz: Automatik verwendet die gespeicherte Ereignis-ID als Zeitgrenze.</p>}
         {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
         {proposals.length>0&&<div className="min-h-0 flex-1 overflow-auto rounded-b-md">
           <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
