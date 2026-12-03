@@ -232,9 +232,10 @@ async function recordPrintLocked(nr, recipients, pages, fileName, by, latestSnap
     all.push(it);
   } else {
     const ex = all[idx];
-    const latest = latestSnapshotFromClient && typeof latestSnapshotFromClient === "object" ? latestSnapshotFromClient : {};
     const baseHistory = Array.isArray(ex.history) ? [...ex.history] : [];
-    const merged = { ...ex, ...latest, nr: ex.nr, id: ex.id };
+    // PDF rendering can take seconds. Do not overwrite edits/status changes made
+    // while rendering with the earlier snapshot used to produce the PDF.
+    const merged = { ...ex };
     merged.zu = sanitizeZu(merged.zu);
     merged.history = baseHistory;
     const entry = {

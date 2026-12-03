@@ -192,3 +192,62 @@ export function taskRow(role, actor, action, item, fromStatus, toStatus) {
   return [role, actor, action, item.title, item.type, item.responsible, fromStatus, toStatus,
     "", item.desc, item.id].map(clean);
 }
+
+// Compare only this exercise's IDs (plus its marker so an incorrectly assigned ID
+// cannot hide a row). Rows must match the entire, ordered history per message.
+// The server and remote test client may use different time zones; the CSV
+// timestamp syntax is validated, while all other fields are compared exactly.
+export function verifyProtocolRunCsv(raw, expected, run) {
+  const rows = validateJournalCsv(raw, "protocol.csv");
+  const ids = new Set(expected.map(e => String(e.item.id)));
+  const tests = new Map();
+  const errors = [];
+  for (const row of rows) {
+    if (!ids.has(row[36]) && !row[13].includes(`[${run}#`)) continue;
+    if (!ids.has(row[36])) {
+      errors.push(`protocol.csv: unerwartete Meldungs-ID ${row[36]} (GZ ${row[2]})`);
+      continue;
+    }
+    const list = tests.get(row[36]) || [];
+    list.push(row);
+    tests.set(row[36], list);
+  }
+  for (const {item, expectDone, expectConfirmed, responsibleRoles = []} of expected) {
+    const label = `GZ ${item.nr} (${item.id})`;
+    const history = item.history || [];
+    const actual = tests.get(String(item.id)) || [];
+    // Independent exercise expectations: CSV and JSON could both omit an action.
+    if (history[0]?.action !== "create" || history.filter(h => h.action === "create").length !== 1)
+      errors.push(label + ": genau eine Anlage als erste Aktion erforderlich");
+    const done = history.filter(h => h.action === "ms_done");
+    if (done.length !== (expectDone ? 1 : 0) || done.some(h=>h.after?.DuMeBest!==true))
+      errors.push(label + ": fehlender oder zusätzlicher Erledigt-Historieneintrag");
+    if (expectConfirmed && !history.some(h => h.action === "update" &&
+      h.changes?.some(c => String(c.path).startsWith("otherRecipientConfirmation")) &&
+      h.after?.otherRecipientConfirmation?.confirmed === true &&
+      h.after.otherRecipientConfirmation.byRole === "LTSTB"))
+      errors.push(label + ": Bestätigungsänderung durch LtStb fehlt in Historie");
+    for (const role of new Set(responsibleRoles)) {
+      const matches = s => (s?.massnahmen || []).filter(m => String(m.verantwortlich).toUpperCase() === role);
+      const allDone = state => matches(state).length>0 && matches(state).every(m=>m.done===true);
+      if (!allDone(item) || !history.some((h,i) => i > 0 && h.action === "update" &&
+        matches(history[i-1].after).some(m => !m.done) && allDone(h.after)))
+        errors.push(label + ": Maßnahmenstatus " + role + " fehlt in Historie/Endstand");
+    }
+    if (Number(item.printCount) > 0 && !history.some(h => h.action === "print" && Number(h.printCount ?? h.pages) > 0))
+      errors.push(label + ": Druckaktion fehlt in Historie");
+    let want;
+    try { want = withoutTimestamp(protocolRows([item])); }
+    catch (error) { errors.push(label + ": " + error.message); continue; }
+    if (JSON.stringify(want) !== JSON.stringify(withoutTimestamp(actual))) {
+      errors.push(label + ": CSV-Historie Soll " + want.map(r=>r[0]).join(", ") +
+        " / Ist " + actual.map(r=>r[1]).join(", "));
+      const n = Math.min(want.length, actual.length);
+      for (let i=0; i<n; i++) {
+        const columns = want[i].map((v,j) => v===actual[i][j+1] ? null : PROTOCOL_COLUMNS[j+1]).filter(Boolean);
+        if (columns.length) errors.push(label + ": Zeile " + (i+1) + " abweichende Spalten: " + columns.join(", "));
+      }
+    }
+  }
+  return {errors, rowCount: [...tests.values()].reduce((sum,list)=>sum+list.length,0)};
+}

@@ -51,7 +51,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     const entries = [];
     for (const [direction,from,to] of [["ein","FF Poitschach",""],["aus","Stab","Gemeinde"],["intern","",""]]) {
       const input = suffix + "-" + direction;
-      const created = await createProtocolApi(ms,{richtung:direction,anvon:from,information:input,
+      const created = await createProtocolApi(ms,{richtung:direction,anvon:from,information:input,infoTyp:direction==="ein"?"Lagemeldung":"Information",
         ergehtAn:direction==="intern"?[]:["S2"],ergehtAnText:to,
         extra:{betreff:input,anmerkungen:"S3 / S1 (S5)",...(direction==="intern"?{uebermittlungsart:{ein:false,aus:false,intern:true,kanalNr:""}}:{})}});
       expect(created.ok,JSON.stringify(created)).toBe(true);
@@ -59,6 +59,42 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     }
     const changed = suffix + '; Korrektur "Österreich"';
     await ok(await ms.put("/api/protocol/"+entries[0].nr,{data:{betreff:changed,information:changed,anmerkungen:"Neue Auszeichnung"}}),"Meldung ändern");
+    // Every real change must append exactly one row; pre-existing rows may not
+    // be rewritten. Assert action and the affected CSV cells independently.
+    let lastRows=read("protocol.csv");
+    expect(lastRows.find(r=>r[36]===entries[0].id&&r[1]==="create")[21],"automatisch ergänzte S2-Maßnahme bereits bei Anlage").toBe("S2");
+    const appendAction=async (label, requestAction, entry, action, cells) => {
+      await ok(await requestAction(),label);
+      const rows=read("protocol.csv");
+      expect(checkUnchangedPrefix(label,lastRows,rows)).toEqual([]);
+      const added=rows.slice(lastRows.length);
+      expect(added,label+" exakt eine neue Journalzeile").toHaveLength(1);
+      expect([added[0][1],added[0][2],added[0][36]],label).toEqual([action,String(entry.nr),entry.id]);
+      for(const [column,value] of Object.entries(cells))expect(added[0][Number(column)],label+" Spalte "+column).toBe(value);
+      lastRows=rows;
+    };
+    const firstUrl="/api/protocol/"+entries[0].nr;
+    const outgoingUrl="/api/protocol/"+entries[1].nr;
+    await appendAction("Weitere Inhaltsänderung",()=>ms.put(firstUrl,{data:{prioritaet:true}}),entries[0],"update",
+      {7:user("MS").displayName,12:"x",13:changed});
+    await ok(await ms.put(firstUrl,{data:{prioritaet:true}}),"Unveränderte Meldung erneut speichern");
+    expect(read("protocol.csv"),"Keine zusätzliche Zeile ohne Änderung").toEqual(lastRows);
+    const chiefForJournal=await login("LTSTB");
+    await appendAction("LtStb bestätigt ausgehende Meldung",()=>chiefForJournal.put(outgoingUrl,{data:{otherRecipientConfirmation:{confirmed:true}}}),
+      entries[1],"update",{7:user("LTSTB").displayName,35:user("LTSTB").displayName,19:""});
+    await appendAction("Meldestelle schließt ausgehende Meldung ab",()=>ms.post(outgoingUrl+"/finalize",{data:{}}),
+      entries[1],"ms_done",{7:user("MS").displayName,19:"x"});
+    await appendAction("Meldestelle schließt eingehende Meldung ab",()=>ms.post(firstUrl+"/finalize",{data:{}}),
+      entries[0],"ms_done",{7:user("MS").displayName,19:"x",22:""});
+    const associated=(await (await ok(await s2.get("/api/aufgaben?role=S2"),"Automatische Lageaufgabe lesen")).json()).items.find(t=>Number(t.meta?.protoNr)===entries[0].nr);
+    expect(associated,"Automatisch zugehörige Aufgabe fehlt").toBeTruthy();
+    await appendAction("Aufgabe erledigt → Maßnahme in Meldung erledigt",()=>s2.post("/api/aufgaben/"+associated.id+"/status?role=S2",{data:{status:"Erledigt"}}),
+      entries[0],"update",{7:user("S2").displayName,19:"x",21:"S2",22:"x"});
+    await ok(await s2.post("/api/aufgaben/"+associated.id+"/status?role=S2",{data:{status:"Erledigt"}}),"Aufgabenstatus wiederholt");
+    expect(read("protocol.csv"),"Unveränderte Maßnahme darf keine neue Meldungszeile anlegen").toEqual(lastRows);
+    const printItem=(await listProtocols(ms)).find(x=>x.id===entries[0].id);
+    await appendAction("Meldung tatsächlich drucken",()=>ms.post(firstUrl+"/print",{data:{data:printItem,recipients:["S2"]}}),
+      entries[0],"print",{7:user("MS").displayName,4:"x",19:"x",22:"x"});
     const current = await listProtocols(ms);
     const stored = JSON.parse(fs.readFileSync(path.join(dir,"protocol.json"),"utf8"));
     expect(compareRows("persistierte Historie vs. API",protocolRows(stored),protocolRows(current))).toEqual([]);
@@ -66,9 +102,10 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     expect(checkUnchangedPrefix("protocol.csv",prior,actual)).toEqual([]);
     expect(compareRows("protocol.csv",protocolRows(stored),actual)).toEqual([]);
     const newRows = actual.slice(prior.length);
-    expect(newRows.map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([
+    expect(newRows.slice(0,4).map(r=>[r[1],r[2],r[7],r[13],r[36],r[37],r[38]])).toEqual([
       ...entries.map(x=>["create",String(x.nr),user("MS").displayName,x.input,x.id,x.input,"S3 / S1 (S5)"]),
       ["update",String(entries[0].nr),user("MS").displayName,changed,entries[0].id,changed,"Neue Auszeichnung"]]);
+    expect(newRows.map(r=>r[1])).toEqual(["create","create","create","update","update","update","ms_done","ms_done","update","print"]);
     covered.add("protocol.csv");
     const business = await ok(await admin.get("/api/protokolle/geschaeftsbuch/download"),"Geschäftsbuch");
     const businessText = await business.text();

@@ -1047,12 +1047,6 @@ router.post("/", express.json(), async (req, res) => {
       }
       const userBy = identity.displayName || req?.user?.displayName || req?.user?.username || resolveUserName(req) || "";
       payload.createdBy = userBy;
-      payload.history.push({
-        ts: Date.now(),
-        action: "create",
-        by: userBy,
-        after: snapshotForHistory(payload)
-      });
       payload.printCount = sumPrintHistory(payload.history);
       payload.lastBy = userBy;
       // Task-Override: insert task-responsible role into first free massnahme
@@ -1089,6 +1083,13 @@ router.post("/", express.json(), async (req, res) => {
         }
       }
       ensureS2InNextFreeRow(payload);
+      // The create row must contain the actually persisted, normalized state.
+      payload.history.push({
+        ts: Date.now(),
+        action: "create",
+        by: userBy,
+        after: snapshotForHistory(payload)
+      });
       all.push(payload);
 
       const latestEntry = payload.history?.[payload.history.length - 1];
@@ -1197,6 +1198,7 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
       next.createdBy = existingCreator;
 
       const userBy  = identity.displayName || req?.user?.displayName || req?.user?.username || resolveUserName(req) || "";
+      ensureS2InNextFreeRow(next);
       const changes = computeDiff(existing, next);
       if (changes.length) {
         const existingConfirm = normalizeConfirmation(existing.otherRecipientConfirmation);
@@ -1234,7 +1236,6 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
       }
       next.printCount = sumPrintHistory(next.history);
       next.lastBy = userBy;
-      ensureS2InNextFreeRow(next);
 
       all[idx] = next;
       await writeAllJson(all);

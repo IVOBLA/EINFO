@@ -2,6 +2,7 @@
 // Prüft gegen die Originaldaten: Jede Meldung genau einmal, alle Felder korrekt, Bezüge richtig, Bestätigungen, Aufgaben, Übersichten.
 import { test, expect } from "@playwright/test";
 import { asRole, assertProtocolShape } from "../support/helpers.mjs";
+import { verifyProtocolRunCsv } from "../support/journal-integrity.mjs";
 import { FX, RUN, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, taskTitle, text, empfaenger, laufEintraege } from "../support/testlauf.mjs";
 
 const canon = (k) => String(k).toUpperCase();
@@ -9,6 +10,8 @@ const canon = (k) => String(k).toUpperCase();
 test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @prio1", async ({ browser }) => {
   pruefeStart();
   const lt = await asRole(browser, "LTSTB");
+  try {
+  console.log("[Auswertung] Meldungen und Endzustände prüfen");
   const { all, map } = await laufEintraege(lt.api);
 
   // 1) jede Meldung genau einmal, keine doppelten Protokollnummern
@@ -46,7 +49,27 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
   }
   expect(fehler, `Abweichungen:\n${fehler.join("\n")}`).toEqual([]);
 
+  // Read the real exported protocol.csv, not the current-state Geschäftsbuch.
+  // Only an authorized account may download it; a missing permission is a
+  // test failure, not silently skipped. Do not modify roles on a remote server.
+  console.log("[Auswertung] Meldungshistorie (protocol.csv) herunterladen und prüfen");
+  const admin = await asRole(browser, "ADMIN");
+  try {
+    const csv = await admin.api.get("/api/protokolle/meldungsverlauf/download");
+    expect(csv.ok(), `protocol.csv Download: HTTP ${csv.status()} (Admin benötigt Protokolle-Leserecht)`).toBe(true);
+    const expected = FX.protokolle.map(e => {
+      const item = map.get(e.n);
+      return {item, expectDone: e.von === "MS", expectConfirmed: !!e.bestaetigt,
+        responsibleRoles: item.meta?.createdVia === "task-board" ? [] : e.massnahmen.map(m=>canon(m.verantwortlich))};
+    });
+    const result = verifyProtocolRunCsv(await csv.text(), expected, RUN);
+    console.log(`[Auswertung] ${expected.length} Meldungen, ${result.rowCount} Journalzeilen, ${result.errors.length} Abweichungen`);
+    expect(result.errors, result.errors.join("\n")).toEqual([]);
+    test.info().annotations.push({type:"info",description:`protocol.csv: ${result.rowCount} geprüfte Aktionszeilen für ${expected.length} Meldungen`});
+  } finally { await admin.close(); }
+
   // 3) Aufgaben: Eigene Aufgaben mit Endstatus wie im Übungslauf, automatische S2-Aufgaben erledigt
+  console.log("[Auswertung] Aufgaben und Übersichten prüfen");
   const nrSet = new Set([...map.values()].map((x) => x.nr));
   const rollen = [...new Set([...FX.aufgaben.map((a) => a.rolle), ...Object.keys(AUTO_AUFGABEN)])];
   for (const r of rollen) {
@@ -72,5 +95,5 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
   await expect(lt.page.getByText(new RegExp(`Alle Meldungen \\(${all.length}\\)`))).toBeVisible({ timeout: 20_000 });
   await lt.page.locator("#protocolSearch").fill(RUN);
   await expect.poll(() => lt.page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" }).count(), { timeout: 20_000 }).toBe(FX.protokolle.length);
-  await lt.close();
+  } finally { await lt.close(); }
 });
