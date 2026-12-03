@@ -289,7 +289,14 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
       }
       else if (e.isFile()) {
         const m = meta[relPath] || {};
-        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", mine: isOwnFolder(user, relPath),
+        // ETB-Anhänge gehören in die S3-Ablage, unabhängig von der
+        // erfassenden Stabsstelle. Die Rolle des Uploaders bleibt für die
+        // Herkunft unverändert (auch bei bereits gespeicherten Anhängen).
+        const isEtbAttachment = r === etbFolder && !!m.etbAttachmentId && !!m.etbEntryId && !!m.etbScenarioId;
+        const mine = isEtbAttachment
+          ? userRoleIds(user).some(role => role.toLowerCase() === "s3")
+          : isOwnFolder(user, relPath);
+        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", mine,
           canManage: canManage(user, relPath) && canWrite(user, r) });
       }
     }
