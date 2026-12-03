@@ -10,7 +10,7 @@ import { directCommunicationText, hasDirectCommunication } from "./utils/directC
 import { writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { resolveUserName } from "./auditLog.mjs";
 import { invalidateProtocolCache } from "./routes/protocol.js";
-import { User_authMiddleware } from "./User_auth.mjs";
+import { User_authMiddleware, User_requireAdmin } from "./User_auth.mjs";
 import {
   DATA_ROOT,
   MELDUNG_PDF_DIR,
@@ -521,12 +521,9 @@ async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_D
 // ---------- Routes ----------
 // WICHTIG: Spezifische Routen (/blank/...) MÜSSEN vor den parametrisierten (/:nr/...) stehen,
 // sonst wird "blank" als :nr interpretiert (-> NOT_FINALIZED).
-router.post("/blank/print", express.json(), async (req, res) => {
+router.post("/blank/print", User_requireAdmin, async (req, res) => {
   try {
-    const incoming = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
-    const recipients = incoming.length ? incoming.map((r) => String(r ?? "")) : [""];
-    const item = req.body?.data && typeof req.body.data === "object" ? req.body.data : {};
-    const { fileName, pageCount } = await renderBundlePdf(item, recipients, "blank", { outputDir: MELDUNG_PDF_DIR });
+    const { fileName, pageCount } = await renderBundlePdf({ infoTyp: "__blank__" }, [""], "blank", { outputDir: MELDUNG_PDF_DIR });
     res.json({
       ok: true,
       file: fileName,
@@ -539,8 +536,9 @@ router.post("/blank/print", express.json(), async (req, res) => {
   }
 });
 
-router.get("/blank/print/file/:file", async (req, res) => {
+router.get("/blank/print/file/:file", User_requireAdmin, async (req, res) => {
   try {
+    if (!/^protokoll_blank_[0-9]+\.pdf$/.test(req.params.file)) return res.status(404).end();
     sendPdf(res, req.params.file);
   } catch (e) {
     console.error("[print-file-blank] unexpected error", e);

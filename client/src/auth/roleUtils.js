@@ -90,6 +90,14 @@ export function canEditApp(appId, userLike) {
   return false;
 }
 
+// Aufgabenboards sind rollenbezogen: Schreibrechte gelten für die ausgewählte,
+// tatsächlich zugewiesene Rolle, nicht für die Summe aller Benutzerrollen.
+export function canEditAppForRole(appId, roleId, userLike) {
+  const id = String(roleId ?? "").trim().toUpperCase();
+  if (!id || !ROLE_MAP || !userRoleIds(userLike ?? currentUser()).includes(id)) return false;
+  return ROLE_MAP.get(id)?.apps?.[String(appId)] === "edit";
+}
+
 export function isReadOnlyApp(appId, userLike) {
   return !canEditApp(appId, userLike);
 }

@@ -3,40 +3,17 @@ import { Router } from "express";
 import fs from "fs/promises";
 import path from "path";
 import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
+import { roleApps, POLICY_APPS } from "../utils/roleApps.mjs";
 import { writeFileAtomic } from "../utils/atomicFile.mjs";
 
 export default function userRolesRouter({ dataDir }) {
   const router = Router();
   const ROLES_FILE = path.join(dataDir,"user", "User_roles.json");
 
-  const APP_LEVELS = new Set(["none", "view", "edit"]);
-
-  function parseCapToken(t) {
-    if (!t) return null;
-    const m = String(t).trim().match(/^([a-z0-9_-]+)[:.]([a-z]+)$/i);
-    if (!m) return null;
-    const app = m[1].toLowerCase();
-    const level = m[2].toLowerCase();
-    if (!APP_LEVELS.has(level)) return null;
-    return { app, level };
-  }
-  function capsToApps(caps = []) {
-    const out = {};
-    for (const c of caps) {
-      const p = parseCapToken(c);
-      if (!p) continue;
-      const cur = out[p.app];
-      out[p.app] = (cur === "edit" || p.level === "edit") ? "edit" : p.level;
-    }
-    return out;
-  }
   function toRoleObj(r) {
     if (typeof r === "string") return { id: r, label: r, apps: {} };
-    const id   = r?.id ?? r?.label ?? "";
-    const apps = r?.apps && Object.keys(r.apps).length ? { ...r.apps } : capsToApps(r?.capabilities || []);
-    // nur gültige Level
-    for (const k of Object.keys(apps)) if (!APP_LEVELS.has(apps[k])) delete apps[k];
-    return { id, label: r?.label ?? id, apps };
+    const id = r?.id ?? r?.label ?? "";
+    return { id, label: r?.label ?? id, apps: roleApps(r) };
   }
   async function readRolesVAny() {
     try {
@@ -72,15 +49,13 @@ export default function userRolesRouter({ dataDir }) {
       const incoming = req.body.roles;
       let roles = incoming.map(toRoleObj).filter(r => r.id);
 
-      // Admin-Schutz: Admin immer vorhanden, mindestens 'edit' auf allen bekannten Apps
+      // Admin darf nicht gelöscht werden. Fehlende Admin-Zeile bewahrt bestehende Rechte.
       if (!roles.some(r => r.id === "Admin")) {
-        const knownApps = new Set();
-        roles.forEach(r => Object.keys(r.apps || {}).forEach(a => knownApps.add(a)));
-        if (knownApps.size === 0) ["einsatzboard", "aufgabenboard", "protokoll"].forEach(a => knownApps.add(a));
-        roles.unshift({
+        const existing = (await readRolesVAny()).find(r => r.id === "Admin");
+        roles.unshift(existing || {
           id: "Admin",
           label: "Administrator",
-          apps: Object.fromEntries([...knownApps].map(a => [a, "edit"]))
+          apps: Object.fromEntries(POLICY_APPS.map(a => [a, "edit"]))
         });
       }
 

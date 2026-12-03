@@ -2442,7 +2442,7 @@ function findCardByCoordinates(board, lat, lng, columnKeys = ["neu", "in-bearbei
 const boardPermission = (allowS1 = false) => async (req, res, next) => {
   if (!req.user) return User_requireAuth(req, res, next);
   try {
-    if (User_hasRole(req.user, "Admin") || (allowS1 && User_hasRole(req.user, "S1")) ||
+    if ((allowS1 && User_hasRole(req.user, "S1")) ||
         await hasBoardEditPermission(req.user, path.join(DATA_DIR, "user", "User_roles.json"))) return next();
     return res.status(403).json({ ok: false, error: "FORBIDDEN" });
   } catch (e) {
