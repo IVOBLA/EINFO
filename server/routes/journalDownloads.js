@@ -1,4 +1,7 @@
 import { Router } from "express";
+import fs from "node:fs/promises";
+import path from "node:path";
+import multer from "multer";
 import { journalXlsx } from "../utils/journalXlsx.mjs";
 import { createEtbService, etbActorSender } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
@@ -18,7 +21,7 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock}) }) {
+export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, etb = createEtbService({dataDir,withClient:withEinfoDbClient,withBoardLock}) }) {
   const router = Router();
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
@@ -66,6 +69,51 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = c
       if (!(await hasJournalEditPermission(req.user,dataDir))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
       res.json(await etb.edit(req.params.id,req.body,req.user));
     } catch(error) { if(!error.status)console.error("[etb edit]",error); res.status(error.status||503).json({error:error.status?error.message:"ETB-Eintrag konnte nicht bearbeitet werden"}); }
+  });
+  // All attachment routes use the journal permission gate and a server-verified
+  // entry/scenario pair; callers cannot choose arbitrary storage paths.
+  const attachmentError=(res,error)=>{
+    if(!error.status)console.error("[etb attachments]",error);
+    res.status(error.status||503).json({error:error.status?error.message:"ETB-Anhänge konnten nicht verarbeitet werden"});
+  };
+  const fileService=()=>{
+    const service=getFiles?.();
+    if(!service)throw Object.assign(new Error("Dateiablage nicht verfügbar"),{status:503});
+    return service;
+  };
+  router.get("/etb/entries/:id/attachments",async(req,res)=>{
+    try{
+      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().listEtbAttachments(entry));
+      res.json({files});
+    }catch(error){attachmentError(res,error);}
+  });
+  router.get("/etb/entries/:id/attachments/:attachmentId",async(req,res)=>{
+    try{
+      const file=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().etbAttachmentFor(entry,req.params.attachmentId));
+      res.set("X-Content-Type-Options","nosniff");
+      res.attachment(file.name).type("application/octet-stream").sendFile(file.abs);
+    }catch(error){attachmentError(res,error);}
+  });
+  router.post("/etb/entries/:id/attachments",async(req,res)=>{
+    let temp;
+    try{
+      if(!(await hasJournalEditPermission(req.user,dataDir)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+      const uploadId=req.query.uploadId;
+      if(typeof uploadId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uploadId))return res.status(400).json({error:"Ungültige Upload-ID"});
+      // Disk-backed staging, not the server's RAM-backed /tmp.
+      const root=path.join(dataDir,".etb-upload");
+      await fs.mkdir(root,{recursive:true,mode:0o700});
+      temp=await fs.mkdtemp(path.join(root,"upload-"));
+      const maxBytes=200*1024*1024;
+      const upload=multer({dest:temp,limits:{fileSize:maxBytes,files:20,fields:0}}).array("files",20);
+      await new Promise((resolve,reject)=>upload(req,res,error=>error?reject(Object.assign(error,{status:error.code==="LIMIT_FILE_SIZE"?413:400})):resolve()));
+      const uploads=(req.files||[]).map(f=>({name:Buffer.from(f.originalname,"latin1").toString("utf8"),path:f.path,size:f.size}));
+      if(!uploads.length)return res.status(400).json({error:"Keine Datei ausgewählt"});
+      if(uploads.reduce((total,f)=>total+f.size,0)>maxBytes)return res.status(413).json({error:"Anhänge insgesamt zu groß (max. 200 MB)"});
+      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().addEtbAttachments(entry,uploads,req.user,uploadId));
+      res.status(201).json({files});
+    }catch(error){attachmentError(res,error);}
+    finally{if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});}
   });
   router.get("/:id/download", async (req, res) => {
     try {
