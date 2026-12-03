@@ -15,6 +15,7 @@ const FX = JSON.parse(fs.readFileSync(new URL("../fixtures/testlauf-v14.json", i
 export const ORIGINAL_MIN = Math.max(
   ...FX.protokolle.map((e) => e.t),
   ...FX.protokolle.filter((e) => e.bestaetigt).map((e) => e.t + 1.5),
+  ...FX.protokolle.filter((e) => e.von==="MS").map((e)=>e.t+(e.bestaetigt?3:0.2)),
   ...FX.aufgaben.map((a) => a.t),
 );
 
@@ -94,6 +95,11 @@ export const ANLAUF_MS = skaliert(60_000);
 export const WARTE_BEZUG_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 600_000)));
 /** Nach den eigenen Handlungen: warten, bis ALLE Meldungen des Laufs auf dem Server stehen (langsamste Stelle bestimmt das). */
 export const WARTE_ALLE_MS = skaliert(Math.max(90_000, Math.min(DAUER_S * 500, 600_000)));
+/** Alle Rollen erhalten dieselbe Frist: bis zum geplanten Laufende PLUS Nachfrist.
+ * Eine Rolle ohne eigene frühe/ späte Schreibaktion darf nicht nach zehn Minuten abbrechen. */
+export function restWartezeitBisLaufende(start, now = Date.now(), dauerS = DAUER_S, nachfristMs = WARTE_ALLE_MS) {
+  return Math.max(0, start + dauerS * 1000 + nachfristMs - now);
+}
 /** Nachlauf für automatisch erzeugte Aufgaben, nachdem alle Meldungen da sind. */
 export const NACHLAUF_AUFGABEN_MS = skaliert(60_000);
 /** Endansicht der Stelle (Übersicht prüfen) plus Puffer. */

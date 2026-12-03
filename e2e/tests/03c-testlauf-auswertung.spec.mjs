@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { asRole, assertProtocolShape } from "../support/helpers.mjs";
 import { verifyProtocolRunCsv } from "../support/journal-integrity.mjs";
-import { FX, RUN, AUTO_AUFGABEN, erwarteteAutoAufgaben, pruefeStart, taskTitle, text, empfaenger, laufEintraege } from "../support/testlauf.mjs";
+import { FX, RUN, AUTO_AUFGABEN, erwarteteAutoMeldungen, pruefeStart, taskTitle, text, empfaenger, laufEintraege } from "../support/testlauf.mjs";
 
 const canon = (k) => String(k).toUpperCase();
 
@@ -70,7 +70,7 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
 
   // 3) Aufgaben: Eigene Aufgaben mit Endstatus wie im Übungslauf, automatische S2-Aufgaben erledigt
   console.log("[Auswertung] Aufgaben und Übersichten prüfen");
-  const nrSet = new Set([...map.values()].map((x) => x.nr));
+  const nrSet = new Set([...map.values()].map((x) => String(x.nr)));
   const rollen = [...new Set([...FX.aufgaben.map((a) => a.rolle), ...Object.keys(AUTO_AUFGABEN)])];
   for (const r of rollen) {
     const s = await asRole(browser, r);
@@ -82,8 +82,13 @@ test("Übungslauf v1.4: Gesamtergebnis stimmt mit den Originaldaten überein @pr
       expect(t.status, `${r}: Aufgabe "${a.titel}"`).toBe(a.endStatus);
     });
     if (AUTO_AUFGABEN[r]) {
-      const auto = items.filter((t) => t.meta?.source === "protokoll" && nrSet.has(t.meta?.protoNr));
-      expect(auto.length, `${r}: Aufgaben aus Maßnahmen`).toBeGreaterThanOrEqual(erwarteteAutoAufgaben(map, r));
+      const auto = items.filter((t) => t.meta?.source === "protokoll" && nrSet.has(String(t.meta?.protoNr)));
+      for (const n of erwarteteAutoMeldungen(map,r)) {
+        const gz=String(map.get(n).nr);
+        const tasks=auto.filter(t=>String(t.meta?.protoNr)===gz);
+        expect(tasks.length,`${r}: genau eine automatische Aufgabe zu Meldung ${n} (GZ ${gz})`).toBe(1);
+        expect(tasks[0].status,`${r}: Aufgabe zu Meldung ${n} (GZ ${gz})`).toBe("Erledigt");
+      }
       expect(auto.filter((t) => t.status !== "Erledigt"), `${r}: offene automatische Aufgaben`).toEqual([]);
     }
     await s.close();
