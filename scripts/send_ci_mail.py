@@ -64,6 +64,9 @@ def format_report(smoke):
                     lines.append(f"  {key}: {result[key]}")
             if "report_error" in result:
                 lines.append(f"  Fehler: {result['report_error']}")
+            for field in ("errors", "integrityErrors"):
+                for detail in result.get(field, [])[:10]:
+                    lines.append(f"  {field}: {str(detail)[:240]}")
         body = "\n".join(lines)
     text = f"{title}\n\n{body}\n\nRepository: {repo}\nGetesteter SHA: {sha}\nGitHub Actions: {run_url}\n"
     return title, text
