@@ -40,6 +40,10 @@ export default function BackupPanel({ locked = false }) {
   const [dbBackupTarget,setDbBackupTarget]=useState("core");
   const [dbJobs,setDbJobs]=useState([]);
   const [dbStatus,setDbStatus]=useState([]);
+  const [packs,setPacks]=useState([]);
+  const [packType,setPackType]=useState("operational");
+  const refreshPacks=useCallback(async()=>{try{setPacks((await call("GET","/database/packages")).packages||[]);}catch{}},[]);
+  useEffect(()=>{refreshPacks();const timer=setInterval(refreshPacks,3000);return()=>clearInterval(timer);},[refreshPacks]);
   const [dbSchedule,setDbSchedule]=useState(null);
   const [dbScheduleDraft,setDbScheduleDraft]=useState(null);
   const refreshSchedules=useCallback(async()=>{try{const data=await call("GET","/database/schedules");setDbSchedule(data);setDbScheduleDraft(d=>d??data.config);}catch{}},[]);
@@ -174,8 +178,22 @@ export default function BackupPanel({ locked = false }) {
           </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
         </section>
 
+        <section className="border rounded p-3 grid gap-2">
+          <div className="font-medium">Zusammengehörige Sicherungspakete</div>
+          <p className="text-gray-600">Nur im ausdrücklich bestätigten Wartungsfenster außerhalb der Stabsarbeit. Das Systempaket enthält geschützten Bootstrap; für alle Pakete sind die einzelnen Datenbank- und Dateistände ausgewiesen.</p>
+          <select className="border rounded p-1" value={packType} onChange={e=>setPackType(e.target.value)} disabled={disabled}>
+            <option value="operational">Operativ (Core und Dateien)</option>
+            <option value="system">System ohne Geo (Core, Config, Dateien, Bootstrap)</option>
+            <option value="full">Vollständig inklusive Geo – ausschließlich manuell</option>
+          </select>
+          <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")}
+            onClick={()=>{if(window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))void act(async()=>{const r=await call("POST","/database/packages",{type:packType,confirmMaintenance:true});await refreshPacks();return r;},"Paketauftrag gestartet.");}}>Paket starten</button>
+          {packs.map(p=><div key={p.id} className="flex flex-wrap gap-2"><strong>{p.type}</strong><span>{fmtDate(p.startedAt)} – {p.status}</span>
+            {p.status==="completed"&&<><a className="underline" href={API+"/database/packages/"+p.id+"/download"}>Paket herunterladen ({fmtSize(p.bytes)})</a>
+              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/packages/"+p.id+"/external"),"Paket extern übertragen und geprüft.",true)}>Extern übertragen</button></>}</div>)}
+        </section>
         {dbScheduleDraft&&<section className="border rounded grid gap-3 p-3">
-          <div className="font-medium">Datenbank-Zeitpläne (Core, Config)</div>
+          <div className="font-medium">Datenbank-Zeitpläne (Core, Config, System ohne Geo)</div>
           {Object.entries(dbScheduleDraft).map(([k,value])=><fieldset key={k} className="border rounded p-2 grid gap-2">
             <legend className="font-semibold">{k.split(":")[0].toUpperCase()} · {k.endsWith(":internal")?"intern":"extern"}</legend>
             <label><input type="checkbox" checked={value.enabled} disabled={disabled} onChange={e=>editSchedule(k,"enabled",e.target.checked)}/> Aktiv</label>
@@ -188,7 +206,7 @@ export default function BackupPanel({ locked = false }) {
             <div className="text-gray-600">Letzter Erfolg: {fmtDate(dbSchedule?.state?.[k]?.lastSuccess?.at)} · Nächster Lauf: {fmtDate(dbSchedule?.next?.[k])} · {dbSchedule?.state?.[k]?.reason||dbSchedule?.state?.[k]?.status||"Noch kein Lauf"}</div>
           </fieldset>)}
           <button type="button" className="border rounded px-3 py-1" disabled={disabled} onClick={()=>void act(async()=>{const r=await call("PUT","/database/schedules",dbScheduleDraft);setDbSchedule(r);setDbScheduleDraft(r.config);return r;},"Datenbank-Zeitpläne gespeichert.")}>Zeitpläne speichern</button>
-          <div className="text-gray-600">Externe Datenbank-Sicherungen benötigen einen hinterlegten geprüften SSH-Hostschlüssel und einen geschützten Verschlüsselungsempfänger. Geo und Web-Orte bleiben manuell.</div>
+          <div className="text-gray-600">Externe Datenbank-Sicherungen benötigen einen hinterlegten geprüften SSH-Hostschlüssel und einen geschützten Verschlüsselungsempfänger. Geo und Web-Orte bleiben manuell. Systempaket-Termine werden ohne freigegebenes gemeinsames Wartungsfenster verschoben.</div>
         </section>}
 
         {state?.manualJob&&<div>Dateisicherungsauftrag: {state.manualJob.status}</div>}

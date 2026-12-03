@@ -13,7 +13,7 @@ import {readStabStatus} from "../utils/stabStatus.mjs";
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseDumpWorker.mjs",import.meta.url));
-function launch({cfg,dataDir,dir}){
+export function launchDatabaseDump({cfg,dataDir,dir}){
   const args=[worker,cfg.target,cfg.kind,dataDir,dir];
   // Child and its PostgreSQL tools inherit the background priority. No
   // credentials in argv; no standard output/error data forwarded or logged.
@@ -31,7 +31,7 @@ function launch({cfg,dataDir,dir}){
     });
   });
 }
-export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launch,resolveTarget=backupDatabaseTarget}){
+export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
   const active=new Set(),activeTransfers=new Set();
   async function ensureRoot(){

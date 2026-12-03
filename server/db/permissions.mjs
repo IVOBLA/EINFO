@@ -16,6 +16,7 @@ const grants = {
   config: [
     ["SELECT, INSERT, UPDATE, DELETE", "public.contacts, public.contact_channels, public.contact_field_options"],
     ["SELECT, INSERT, UPDATE", "public.einfo_chatbot_config, public.einfo_etb_rules"],
+    ["SELECT, INSERT", "public.system_audit"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations"],
   ],
   geo: [

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync,execFile } from "node:child_process";
+import {promisify} from "node:util";
+const shell=promisify(execFile);
 import { Readable } from "node:stream";
 import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
 
@@ -18,7 +20,7 @@ async function setup() {
   await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
   await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
   let restored = 0;
-  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async () => { restored++; } });
+  const svc = createBackupService({ dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
   return { dir, svc, restored: () => restored };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -532,7 +534,7 @@ test("Rücksicherung: erzwungener Rename-Fehler rollt bereits ersetzte Dateien z
 test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfade an Hook", async () => {
   const { dir } = await setup();
   const calls = [];
-  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async (info) => { calls.push(info); } });
+  const svc = createBackupService({ dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
   try {
     await fs.mkdir(path.join(dir, "user"));
     await fs.writeFile(path.join(dir, "user", "User_roles.json"), '{"roles":[]}');

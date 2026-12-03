@@ -311,14 +311,13 @@ export async function hydroStatus() {
 
 /** Diagnose ohne 503-Filter: Verbindung, Schema, Tabelle, Anzahl (ohne Passwort). */
 export async function hydroDiagnose() {
-  const cfg = readDatabaseBootstrap(process.env,["geo"]).geo;
   const out = {
-    host: cfg.host || "127.0.0.1",
-    database: cfg.database || "(leer)",
-    user: cfg.user || "(leer)",
+    host:null,database:"einfo_geo",user:null,
     connected: false, schema: false, table: false, basins: null, water_names: false, error: null,
   };
   try {
+    const cfg=readDatabaseBootstrap(process.env,["geo"]).geo;
+    out.host=cfg.host;out.user=cfg.user;
     const p = geoPool;
     const r = await p.query(`SELECT to_regnamespace('einfo') IS NOT NULL AS schema,
                                     to_regclass('einfo.hydro_basins') IS NOT NULL AS tbl`);
@@ -331,7 +330,7 @@ export async function hydroDiagnose() {
       out.water_names = hydroHasNames();
     }
   } catch (e) {
-    out.error = e?.code ? `${e.code}: ${e.message}` : String(e?.message || e);
+    out.error="Geo-Datenbank oder Hydro-Schema nicht verfügbar";
   }
   return out;
 }

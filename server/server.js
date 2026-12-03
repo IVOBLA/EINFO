@@ -1840,7 +1840,7 @@ app.use((req, res, next) => {
   // Read-only admin diagnostics must also be available after an uncertain restore.
   if (req.method === "GET" && p === "/api/user/admin/logs/download") return next();
   if (restoreGate.active && p.startsWith("/api/admin/backup") &&
-      !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target"].includes(p)))
+      !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target","/api/admin/backup/database/packages"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
   if (isRestoreReadOnlyStream(req.method,p)) return next(); // only verified read-only status streams

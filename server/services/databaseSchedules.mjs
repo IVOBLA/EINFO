@@ -4,10 +4,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readStabStatus} from "../utils/stabStatus.mjs";
-const TARGETS=["core","config"],DESTINATIONS=["internal","external"];
+const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
-const initial=(role,dest)=>({enabled:dest==="internal",normalMinutes:1440,activeMinutes:role==="core"&&dest==="internal"?15:60,
+const initial=(role,dest)=>({enabled:dest==="internal",normalMinutes:role==="system"?10080:1440,activeMinutes:role==="system"?10080:role==="core"&&dest==="internal"?15:60,
   keep:30,at:"02:00"});
 const bad=()=>Object.assign(new Error("Ungültiger Datenbank-Sicherungszeitplan"),{status:400});
 function schedule(input,defaultValue){
@@ -37,7 +37,7 @@ function dueAt(config,state,active,now){
   const retry=Date.parse(state?.retryAt||"");
   return Number.isFinite(retry)?Math.max(due,retry):due;
 }
-export function createDatabaseSchedules({dataDir,jobs,sendExternal,clock=Date.now,reserve,maintenance=()=>false}){
+export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,sendPackageExternal,clock=Date.now,reserve,maintenance=()=>false}){
   const file=path.join(dataDir,"conf","database-backup-schedule.json");
   let timer,running=false;
   async function read(){
@@ -70,6 +70,24 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,clock=Date.no
       if(!due.length)return;
       const k=due[0],[target,dest]=k.split(":");
       const state=current.state[k]||{},timestamp=new Date(now).toISOString();
+      if(target==="system"){
+        // A verified manual system package can satisfy a due independent
+        // schedule without opening a maintenance window automatically.
+        const recent=(await packages?.list()||[]).find(p=>p.type==="system"&&p.status==="completed"&&p.id!==state.lastSuccess?.jobId&&
+          now-Date.parse(p.completedAt)<=current.config[k].normalMinutes*60000);
+        if(stab.active===false&&recent){
+          try{
+            if(dest==="external")await sendPackageExternal(recent.id,"scheduled-external",current.config[k].keep);
+            current.state[k]={status:"completed",at:timestamp,lastSuccess:{at:timestamp,jobId:recent.id,dataAt:recent.completedAt}};
+            await write(current);return;
+          }catch(error){
+            current.state[k]={...state,status:"failed",at:timestamp,reason:"Paketübertragung fehlgeschlagen",retryAt:new Date(now+60000).toISOString()};
+            await write(current);return;
+          }
+        }
+        current.state[k]={...state,status:"deferred",at:timestamp,reason:"Kein gemeinsamer Snapshot ohne bestätigtes Wartungsfenster",retryAt:new Date(now+86400000).toISOString()};
+        await write(current);return;
+      }
       if(stab.active!==false){
         current.state[k]={...state,status:"deferred",at:timestamp,reason:"Stabsarbeit hat Vorrang",retryAt:new Date(now+60000).toISOString()};
         await write(current);return;

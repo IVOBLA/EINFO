@@ -3,6 +3,7 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
+import {createDatabasePackages} from "../services/databasePackages.mjs";
 import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
 import {createDatabaseExternal} from "../services/databaseExternal.mjs";
 import {readStabStatus} from "../utils/stabStatus.mjs";
@@ -22,7 +23,25 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
 
   const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,reserve:()=>service.reserveDatabaseOperation()}) : null;
   const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
-  const schedules=databaseJobs?createDatabaseSchedules({dataDir,jobs:databaseJobs,sendExternal:sendDatabaseExternal,
+  const packages=dataDir?createDatabasePackages({dataDir,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
+  router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
+  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance)});}catch(e){fail(res,e);}});
+  router.get("/database/packages/:id/download",async(req,res)=>{
+    let release;
+    try{
+      release=service.reserveDatabaseOperation();
+      const item=await packages.openDownload(req.params.id);
+      res.set("Cache-Control","no-store");res.set("X-EINFO-Backup-SHA256",item.sha256);
+      const monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
+      res.download(item.file,item.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
+    }catch(e){release?.();fail(res,e);}
+  });
+  const sendPackageExternal=packages?createDatabaseExternal({dataDir,jobs:packages,reserve:()=>service.reserveDatabaseOperation(),
+    loadConfig:()=>service.loadConfig(),packageMode:true}):null;
+  router.post("/database/packages/:id/external",async(req,res)=>{
+    try{await sendPackageExternal(req.params.id,"manual");res.json({ok:true});}catch(e){fail(res,e);}
+  });
+  const schedules=databaseJobs?createDatabaseSchedules({dataDir,jobs:databaseJobs,sendExternal:sendDatabaseExternal,packages,sendPackageExternal,
     reserve:()=>service.reserveDatabaseOperation(),maintenance:()=>!!databaseQuiesce?.active}):null;
   if(schedules&&process.env.BACKUP_AUTO!=="off"&&!databaseQuiesce?.active)schedules.start();
   router.get("/database/schedules",async(_req,res)=>{try{res.json({ok:true,...await schedules.getState()});}catch(e){fail(res,e);}});

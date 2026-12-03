@@ -7,8 +7,8 @@ export function databaseLoginNames(role){
   return ["einfo_"+role+"_runtime","einfo_"+role+"_backup",...(role==="geo"?["einfo_geo_chatbot","einfo_geo_importer"]:role==="config"?["einfo_config_chatbot"]:[])];
 }
 const tables={
-  core:["public.einfo_etb","public.einfo_etb_candidates"],
-  config:["public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.roles","public.role_app_permissions","public.group_locations"],
+  core:["public.einfo_etb","public.einfo_etb_candidates","public.scenarios","public.scenario_state","public.scenario_sequences","public.staff_assignments","public.board_columns","public.incidents","public.incident_sections","public.incident_assignments","public.protocol_entries","public.protocol_actions","public.protocol_recipients","public.protocol_history","public.protocol_print_history","public.business_journal","public.tasks","public.task_history","public.unit_status","public.unit_assignments","public.vehicle_positions","public.operational_audit","public.incident_history","public.attachment_references","public.attachment_backup_pins"],
+  config:["public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.roles","public.role_app_permissions","public.group_locations","public.module_defaults","einfo_meta.seed_manifest","public.users","public.user_roles","public.user_sessions","public.module_settings","public.encrypted_module_secrets","public.scenario_templates","public.system_audit","public.file_metadata","public.mailboxes","public.mailbox_messages"],
   geo:["einfo_local.web_places","public.spatial_ref_sys"],
 };
 // SQL appended within the existing isolated psql session after the dump's

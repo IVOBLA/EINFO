@@ -24,6 +24,7 @@ import path from "path";
 import { spawn } from "child_process";
 import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
+import {runProtectedTransfer} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import { readStabStatus, STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 
@@ -62,7 +63,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -207,11 +208,13 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, logger = console }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
   const CONFIG_FILE = path.join(DATA, "conf", "backup.json");
+  const STATE_FILE=path.join(DATA,"conf","backup-runtime-state.json");
+  let stateLoaded;
   const MANUAL_JOB_FILE=path.join(BACKUP_DIR,"file-job.json");
   let activeManual=null;
   const KNOWN_HOSTS = path.join(DATA, "conf", "backup_known_hosts");
@@ -227,6 +230,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   const status = { lastRun: null, lastExternal: null, lastExternalSuccess: null };
   const uploading = new Set(); // Archive, die gerade extern hochgeladen werden (von der Rotation ausgenommen)
   let failures = 0;         // aufeinanderfolgende Fehlschläge (für Wiederholungs-Backoff)
+
+  async function ensureState(){
+    if(!stateLoaded)stateLoaded=(async()=>{
+      try{const saved=JSON.parse(await fs.readFile(STATE_FILE,"utf8"));Object.assign(status,saved.status||{});lastAutoAt=Number(saved.lastAutoAt)||0;failures=Number(saved.failures)||0;}
+      catch(e){if(e.code!=="ENOENT")throw Error("Sicherungsstatus nicht lesbar");}
+    })();
+    return stateLoaded;
+  }
+  async function persistState(){
+    await fs.mkdir(path.dirname(STATE_FILE),{recursive:true});
+    await writeFileAtomic(STATE_FILE,JSON.stringify({status,lastAutoAt,failures}),"utf8",{mode:0o600});
+  }
 
   // Nur eine wirklich fehlende Datei ergibt die Standardwerte. Eine defekte/nicht lesbare Konfiguration
   // wird gemeldet (sonst liefen Sicherungen/Rotation mit Standardwerten statt mit der gewählten Einstellung).
@@ -413,23 +428,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     const file = path.join(BACKUP_DIR, name);
     await fs.access(file);
-    const base = await sshBase(cfg);
-    const target = `${e.user}@${e.host}`;
-    const controller=new AbortController();
-    const monitor=setInterval(()=>void requireIdle(DATA).catch(()=>controller.abort()),500);
-    try{
-    // zuerst als .part hochladen, dann auf der Gegenseite umbenennen (kein halbes Archiv als "fertig")
-    await run("ssh", [...base, "-p", String(e.port), "--", target, `mkdir -p ${e.remoteDir}`], { timeoutMs: 30_000,signal:controller.signal });
-    await run("scp", [...base, "-B", "-q","-l","8192", "-P", String(e.port), "--", file, `${target}:${e.remoteDir.replace(/\/$/, "")}/${name}.part`], { timeoutMs: 900_000, niceLevel: 15,signal:controller.signal });
-    await run("ssh", [...base, "-p", String(e.port), "--", target, `cd ${e.remoteDir} && mv ${name}.part ${name}`], { timeoutMs: 30_000,signal:controller.signal });
-    // Rotation auf der Gegenseite (best effort)
-    try {
-      await run("ssh", [...base, "-p", String(e.port), "--", target,
-        `cd ${e.remoteDir} && ls -1t ${BACKUP_PREFIX}*-auto${BACKUP_SUFFIX} ${BACKUP_PREFIX}*-external${BACKUP_SUFFIX} 2>/dev/null | tail -n +${e.keepRemote + 1} | xargs -r rm --`],
-        { timeoutMs: 30_000,signal:controller.signal });
-    } catch (re) { logger.warn?.("[backup] Remote-Rotation fehlgeschlagen:", re.message); }
-    }finally{clearInterval(monitor);}
-    return { ok: true };
+    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
+    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const directory=path.join(BACKUP_DIR,".external-cache",id);
+    const st=await fs.stat(file);
+    return transferArtifact({dataDir:DATA,directory,sourceFile:file,
+      job:{id,target:"files",manifest:{name,scope:"files-only-independent",bytes:st.size,completedAt:st.mtime.toISOString()}},
+      config:e,kind:name.includes("-manual.")?"manual":"scheduled-external",keep:e.keepRemote});
   }
 
   // Externe Sperre ist unabhängig von der Archiv-/Restore-Sperre.
@@ -442,6 +447,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     externalBusy = true;
     let name = null;
     try {
+      await ensureState();
       await requireIdle(DATA);
       const cfg = cfgIn || await loadConfig();
       if (!cfg.external.enabled) throw new Error("Externe Sicherung deaktiviert");
@@ -456,6 +462,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await uploadExternal(name, cfg);
       status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
       status.lastExternalSuccess = status.lastExternal;
+      await persistState();
       return { ok: true, name };
     } catch (e) {
       // Lokaler Lock-Konflikt ist kein Netzwerkfehler: später erneut versuchen.
@@ -463,6 +470,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         status.lastExternal = { at: new Date().toISOString(), name, ok: false, error: e.message };
         logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
       }
+      if(e?.status===409)status.lastExternal={at:new Date().toISOString(),name,ok:false,error:"Übertragung verschoben"};
+      await persistState().catch(()=>{});
       throw e;
     } finally {
       if (name) uploading.delete(name);
@@ -514,8 +523,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return traceBackup(options.kind,()=>createBackupInnerImpl(options));
   }
   async function createBackupInnerImpl({ kind, protect = null }) {
+    await ensureState();
     const cfg = await loadConfig();
-    try{await requireIdle(DATA);}catch(error){if(kind!=="external"){failures++;status.lastRun={at:new Date().toISOString(),ok:false,error:error.message,kind};}throw error;}
+    try{await requireIdle(DATA);}catch(error){if(kind!=="external"){failures++;status.lastRun={at:new Date().toISOString(),ok:false,error:error.message,kind};await persistState();}throw error;}
     if(maintenance())throw Object.assign(new Error("Wartung aktiv"),{status:409});
     await fs.mkdir(BACKUP_DIR, { recursive: true,mode:0o700 });
     const stage = path.join(BACKUP_DIR, `.stage-${stamp()}-${process.pid}`);
@@ -543,6 +553,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         failures = 0;
         status.lastRun = { at: new Date().toISOString(), ok: true, error: null, ...result };
       }
+      await persistState();
       logger.log?.(`[backup] ${name} (${fileCount} Dateien, ${Math.round(st.size / 1024)} KB)`);
       return result;
     } catch (e) {
@@ -550,6 +561,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         failures++;
         status.lastRun = { at: new Date().toISOString(), ok: false, error: e.message, kind };
       }
+      await persistState().catch(()=>{});
       logger.error?.("[backup] Sicherung fehlgeschlagen:", e.message);
       throw e;
     } finally {
@@ -820,6 +832,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   async function nextRunAt(cfgIn, stabIn) {
+    await ensureState();
     const cfg = cfgIn || await loadConfig();
     if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
     const stab = stabIn || await readStabStatus(DATA);
@@ -890,6 +903,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   async function getState() {
+    await ensureState();
     let cfg, configError = null;
     try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({}); configError = e.message; }
     const stabStatus = await readStabStatus(DATA);
