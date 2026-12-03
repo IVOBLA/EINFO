@@ -37,7 +37,11 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, etb = c
     catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
   });
   router.get("/etb/proposals", async (_req,res)=>{
-    try { await etb.sync(); res.json(await etb.proposals()); }
+    try {
+      const sync=await etb.sync();
+      const inbox=await etb.proposals();
+      res.json({...inbox,automationStatus:sync.scenarioId===inbox.scenarioId?sync.status:null});
+    }
     catch(error){console.error("[etb proposals]",error);res.status(503).json({error:"ETB-Vorschläge nicht verfügbar"});}
   });
   router.post("/etb/proposals/decision", async (req,res)=>{
