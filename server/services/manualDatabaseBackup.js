@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import pg from "pg";
 import { loadConfig, lockDatabaseConfig } from "./postgisConfigStore.js";
 import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.js";
+import { resolveRestoreOperator } from "./restoreOperatorConfig.mjs";
 
 let busy = false;
 const execFileAsync = promisify(execFile);
@@ -157,6 +158,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
     const db = validateRestoreTarget(cfg, cfg.database);
     if (target !== db) throw Object.assign(new Error("Zieldatenbank wurde nicht bestätigt"), {status:400});
     if (!cfg.host || !cfg.user) throw new Error("PostgreSQL-Verbindung nicht vollständig konfiguriert");
+    const operator = resolveRestoreOperator(cfg);
     const limit = Number(process.env.EINFO_DB_RESTORE_MAX_BYTES || 20 * 1024 ** 3);
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Ungültiges Restore-Uploadlimit");
     if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > limit))
@@ -200,11 +202,6 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
     // Runtime EINFO role is deliberately not elevated. An already-authorized
     // server-side operator can be configured separately (same host/database).
     step("operator");
-    const operatorUser = process.env.EINFO_DB_RESTORE_USER;
-    const operatorPassword = process.env.EINFO_DB_RESTORE_PASSWORD;
-    if ((operatorUser && operatorPassword === undefined) || (!operatorUser && operatorPassword !== undefined))
-      throw Object.assign(new Error("Restore-Operator serverseitig vollständig konfigurieren"),{status:409});
-    const operator = operatorUser ? {...cfg,user:operatorUser,password:operatorPassword} : cfg;
     await replaceDatabase({cfg:operator,file,dir,env:databaseEnv(operator),run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal:async record=>{if(record) step(record.phase); await journal?.(record);}});
     completed=true;
     return {ok:true,target:db,activationRequired:false};

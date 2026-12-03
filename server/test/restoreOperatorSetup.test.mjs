@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {operatorConfig,checkOperator,environmentFile} from "../scripts/checkRestoreOperator.mjs";
+import {resolveRestoreOperator} from "../services/restoreOperatorConfig.mjs";
+
+const cfg={host:"127.0.0.1",port:5432,database:"einfo_osm",user:"einfo",password:"runtime"};
+const input={user:"einfo_restore",password:"generated-Hex_123"};
+const op=operatorConfig(input,cfg);
+test("explicit operator is separate, local and bound to target; invalid input rejected",()=>{
+  assert.deepEqual(op,{...cfg,...input,sslMode:"disabled"});
+  for(const bad of [{...input,user:"einfo"},{...input,user:"postgres"},{...input,password:"a\nB=1"},{...input,password:"a;bad"},{...input,password:""}])
+    assert.throws(()=>operatorConfig(bad,cfg));
+  for(const change of [{host:"remote.example"},{database:"postgres"},{port:NaN}])
+    assert.throws(()=>operatorConfig(input,{...cfg,...change}));
+  assert.match(environmentFile(op),/^EINFO_DB_RESTORE_USER=einfo_restore\nEINFO_DB_RESTORE_PASSWORD=generated-Hex_123\nEINFO_DB_RESTORE_HOST=127.0.0.1\nEINFO_DB_RESTORE_PORT=5432\nEINFO_DB_RESTORE_DATABASE=einfo_osm\n$/);
+});
+function mock({can_create=true,can_own=true,can_set_owner=true,superuser=false,allowed=true,needs_superuser=false,missing_extension=false,connectFails=false}={}) {
+  const queries=[],ends=[];
+  const connect=(_cfg,db)=>({
+    async connect(){if(connectFails)throw new Error("secret driver detail");},
+    async query(sql,args){
+      queries.push({sql,args,db});
+      if(sql.includes("AS can_create"))return {rows:[{can_create,can_own,can_set_owner,superuser}]};
+      if(sql.includes("server_version_num"))return {rows:[{server_version_num:"160001"}]};
+      if(sql.includes("AS allowed"))return {rows:[{allowed}]};
+      return {rows:[{needs_superuser,missing_extension}]};
+    },
+    async end(){ends.push(db);}
+  });
+  return {connect,queries,ends};
+}
+test("read-only check accepts authorized role and closes all connections",async()=>{
+  const m=mock({superuser:true,needs_superuser:true});
+  assert.deepEqual(await checkOperator(op,m.connect),{superuser:true});
+  assert.deepEqual(m.ends,["einfo_osm","postgres"]);
+  assert.ok(m.queries.every(q=>/^(SELECT|SHOW)\b/.test(q.sql)));
+  assert.deepEqual(m.queries[0].args,["einfo_osm"]);
+});
+test("CREATEDB, ownership, SET and PostGIS permissions cannot be bypassed",async()=>{
+  for(const x of [{can_create:false},{can_own:false},{can_set_owner:false},{allowed:false},{needs_superuser:true},{missing_extension:true}]){
+    const m=mock(x);
+    await assert.rejects(checkOperator(op,m.connect));
+    assert.ok(m.ends.includes("postgres"));
+    assert.ok(m.queries.every(q=>/^(SELECT|SHOW)\b/.test(q.sql)));
+  }
+  const m=mock({connectFails:true});
+  await assert.rejects(checkOperator(op,m.connect));
+  assert.deepEqual(m.ends,["postgres"]);
+});
+test("runtime never reuses bound privileged credentials against another target",()=>{
+  const env=Object.fromEntries(environmentFile(op).trimEnd().split("\n").map(line=>line.split(/=(.*)/s).slice(0,2)));
+  assert.equal(resolveRestoreOperator(cfg,env).user,input.user);
+  for(const change of [{host:"remote.example"},{port:5433},{database:"different"}])
+    assert.throws(()=>resolveRestoreOperator({...cfg,...change},env),{status:409});
+  assert.throws(()=>resolveRestoreOperator(cfg,{...env,EINFO_DB_RESTORE_PORT:undefined}),{status:409});
+  assert.equal(resolveRestoreOperator(cfg,{}),cfg);
+  assert.equal(resolveRestoreOperator(cfg,{EINFO_DB_RESTORE_USER:input.user,EINFO_DB_RESTORE_PASSWORD:input.password}).user,input.user);
+});
+
+
+// Read-only against the explicitly named isolated PostGIS CI instance.
+test("operator check against PostgreSQL/PostGIS CI", {
+  skip:process.env.EINFO_DB_INTEGRATION!=="1"
+},async()=>{
+  assert.equal(process.env.PGHOST,"127.0.0.1");
+  assert.equal(process.env.PGUSER,"einfo_ci");
+  assert.equal(process.env.PGDATABASE,"einfo_ci");
+  const {default:pg}=await import("pg");
+  const config={host:"127.0.0.1",port:Number(process.env.PGPORT||5432),
+    database:"einfo_ci",user:"einfo_ci",password:process.env.PGPASSWORD};
+  assert.deepEqual(await checkOperator(config,(c,database)=>new pg.Client({...c,database})),{superuser:true});
+});
