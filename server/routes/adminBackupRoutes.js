@@ -3,6 +3,8 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
+import {typedRestoreTargets} from "../db/restoreTargets.mjs";
+import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
 export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir }) {
@@ -39,11 +41,24 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       res.download(dump.file,dump.name,err=>{release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();if(!res.destroyed)fail(res,e);}
   });
-  // Fail closed until AP3's role-specific restore and staging validation are connected.
-  // The old one-database configuration is never used by the new routes.
-  router.get("/database/restore-target", (_req,res)=>res.json({enabled:false,target:null,maintenance:!!databaseQuiesce?.active}));
+  router.get("/database/restore-target", (_req,res)=>res.json({targets:typedRestoreTargets(),maintenance:!!databaseQuiesce?.active}));
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
-  router.post("/database/restore",(_req,res)=>res.status(503).json({ok:false,error:"Drei-Datenbank-Rücksicherung noch nicht freigegeben."}));
+  router.post("/database/restore",async(req,res)=>{
+    let release;
+    try{
+      if(req.query.confirm!=="true"||req.query.trusted!=="true")throw Object.assign(new Error("Verlust- und Vertrauensbestätigung erforderlich"),{status:400});
+      const {role,target}=req.query;
+      if(!["core","config","geo"].includes(role)||target!=="einfo_"+role)
+        throw Object.assign(new Error("Logische Rolle und exakten Zielnamen bestätigen"),{status:400});
+      if(!req.is("application/octet-stream"))throw Object.assign(new Error("PostgreSQL-Custom-Dump erforderlich"),{status:415});
+      release=service.reserveDatabaseOperation();
+      const length=req.get("content-length");
+      const result=await restoreDatabaseUpload(req,{role,target,trusted:true,contentLength:length==null?null:Number(length),
+        quiesce:databaseQuiesce,journal:databaseJournal,dataDir});
+      res.json(result);
+    }catch(e){if(!res.destroyed)fail(res,e);}
+    finally{release?.();}
+  });
 
   router.get("/", async (_req, res) => {
     try { res.json({ ok: true, ...(await service.getState()) }); } catch (e) { fail(res, e); }

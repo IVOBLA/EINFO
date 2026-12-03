@@ -1,0 +1,34 @@
+import {ARCHITECTURE_VERSION,assertDatabaseRole} from "./registry.mjs";
+import {migrationsForRole} from "./migrations.mjs";
+const literal=v=>"'"+String(v).replaceAll("'","''")+"'";
+const ident=v=>'"'+String(v).replaceAll('"','""')+'"';
+export function databaseLoginNames(role){
+  assertDatabaseRole(role);
+  return ["einfo_"+role+"_runtime","einfo_"+role+"_backup",...(role==="geo"?["einfo_geo_chatbot","einfo_geo_importer"]:role==="config"?["einfo_config_chatbot"]:[])];
+}
+const tables={
+  core:["public.einfo_etb","public.einfo_etb_candidates"],
+  config:["public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.roles","public.role_app_permissions","public.group_locations"],
+  geo:["einfo_local.web_places","public.spatial_ref_sys"],
+};
+// SQL appended within the existing isolated psql session after the dump's
+// transaction commits, still before any database rename. ON_ERROR_STOP makes
+// absent/incompatible markers or incomplete schema a failed restore.
+export function restoredSchemaValidation(target){
+  const role=assertDatabaseRole(target.role),versions=migrationsForRole(role);
+  const expected=versions.map(v=>"("+v.version+","+literal(v.description)+")").join(",");
+  const checks=tables[role].map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL").join(" OR ");
+  const marker=`(SELECT count(*) FROM einfo_meta.database_identity)=1 AND EXISTS(
+    SELECT 1 FROM einfo_meta.database_identity WHERE singleton=true AND logical_role=${literal(role)}
+    AND installation_id=${literal(target.installationId)}::uuid AND architecture_version=${ARCHITECTURE_VERSION}
+    AND schema_version=${versions.length})`;
+  return `\nSET search_path=pg_catalog;
+DO $einfo_validation$ BEGIN
+  IF NOT (${marker}) OR (${checks}) OR
+    EXISTS((SELECT version,description FROM einfo_meta.schema_versions EXCEPT VALUES ${expected})
+      UNION ALL (VALUES ${expected} EXCEPT SELECT version,description FROM einfo_meta.schema_versions))
+  THEN RAISE EXCEPTION 'Inkompatibler EINFO-Dump'; END IF;
+END $einfo_validation$;
+${databaseLoginNames(role).map(user=>`SET ROLE ${ident(user)}; SELECT logical_role FROM einfo_meta.database_identity WHERE singleton; RESET ROLE;`).join("\n")}
+`;
+}

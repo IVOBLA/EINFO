@@ -34,7 +34,9 @@ export default function BackupPanel({ locked = false }) {
   const [err, setErr] = useState("");
   const [uploadFile, setUploadFile] = useState(null);
   const uploadInput = useRef(null);
-  const [dbTarget, setDbTarget] = useState(null);
+  const [dbTargetState, setDbTarget] = useState(null);
+  const [dbRestoreRole,setDbRestoreRole]=useState("core");
+  const dbTarget={...dbTargetState?.targets?.find(t=>t.role===dbRestoreRole),maintenance:dbTargetState?.maintenance};
   const [dbBackupTarget,setDbBackupTarget]=useState("core");
   const [dbJobs,setDbJobs]=useState([]);
   const refreshDbJobs=useCallback(async()=>{try{setDbJobs((await call("GET","/database/jobs")).jobs||[]);}catch{}},[]);
@@ -126,6 +128,11 @@ export default function BackupPanel({ locked = false }) {
             <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
             {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a></>}
           </div>)}</div>}
+          <label>Rücksicherungsziel
+            <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);}}>
+              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option>
+            </select>
+          </label>
           {dbTarget?.enabled ? <>
             <div>Aktive Zieldatenbank: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden. Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
@@ -141,7 +148,7 @@ export default function BackupPanel({ locked = false }) {
                 if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diesen Dump ersetzen?`)) return;
                 setDbRestoring(true);
                 void act(async () => {
-                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted);
+                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted, dbRestoreRole);
                   const response = await fetch(url, {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
                   const data = await databaseRestoreResult(response);
                   setDbDump(null); setDbTrusted(false); setDbConfirm("");
@@ -149,7 +156,7 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>Gesamte DB rücksichern</button>
-          </> : <div className="text-gray-600">Rücksicherung der drei Datenbanken noch nicht freigegeben.</div>}
+          </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
         </section>
 
         {/* Einstellungen */}

@@ -4986,6 +4986,9 @@ const databaseQuiesce = {
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
   },
+  async verify(role) {
+    if(role==="config")User_invalidateAllSessions();
+  },
   async leave() { await resumePostgresPools(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
