@@ -60,7 +60,7 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
-  var wms = { map: null, incidents: null, vehicles: null };
+  var wms = { map: null, incidents: null, vehicles: null, hover: null };
   function wmsVisible(key) { return lsGet(key) !== "0"; }   // Standard: sichtbar
 
   // Einsätze/Fahrzeuge ein- oder ausblenden (Layer entfernen statt transparent:
@@ -79,6 +79,7 @@
     if (wms.vehicles && wms.map.hasLayer(wms.vehicles)) {
       try { wms.vehicles.bringToFront(); } catch (e) {}
     }
+    if (wms.hover) wms.hover.refresh();
   }
 
   function addWmsOverlays(map) {
@@ -97,16 +98,26 @@
     wms.map = map;
     wms.incidents = incidents;
     wms.vehicles = vehicles;
+    var hover = typeof window.__esasCreateMarkerHover === "function"
+      ? window.__esasCreateMarkerHover(map, function (kind) {
+        return map.hasLayer(kind === "vehicle" ? vehicles : incidents);
+      }) : null;
+    wms.hover = hover;
     applyWmsState();
     log("WMS-Overlays Einsätze + Fahrzeuge eingebunden");
 
     // Periodisch neu laden, damit neue Einsätze/Fahrzeuge erscheinen (nur sichtbare Ebenen)
-    setInterval(function () {
+    var refreshTimer = setInterval(function () {
       var ts = Date.now();
       [incidents, vehicles].forEach(function (l) {
         try { if (map.hasLayer(l)) l.setParams({ _ts: ts }); } catch (e) {}
       });
+      if (hover) hover.refresh();
     }, WMS_REFRESH_MS);
+    map.on("unload", function () {
+      clearInterval(refreshTimer);
+      if (wms.map === map) wms = { map: null, incidents: null, vehicles: null, hover: null };
+    });
   }
 
   function hookMap() {
