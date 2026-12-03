@@ -8,7 +8,7 @@ import {replaceDatabase,assertSupportedArchive} from "../services/postgresRestor
 async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
   const statements=[], journal=[], tools=[];
-  const meta={supported:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
+  const meta={default_acl:true,default_settings:true,no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
   let renameCount=0, idleCount=0;
   const client={
     async connect(){},async end(){},

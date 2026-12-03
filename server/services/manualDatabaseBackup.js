@@ -90,9 +90,7 @@ async function restoreSql(cfg, database, sql, env, freeze) {
     child.stdin.write("SELECT 'EINFO_READY_' || pg_catalog.pg_backend_pid();\n");
     const pid = await ready;
     await freeze(pid);
-    child.stdin.write("BEGIN;\n");
-    await pipeline(createReadStream(sql),child.stdin,{end:false});
-    child.stdin.end("\nCOMMIT;\n");
+    await pipeline(createReadStream(sql),child.stdin);
     if (!await exit) throw new Error("psql-Restore fehlgeschlagen");
   } catch(e) {
     child.kill("SIGKILL");

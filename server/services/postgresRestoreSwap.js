@@ -17,11 +17,12 @@ const infoSql = `SELECT d.oid, d.datallowconn, d.datistemplate, d.datconnlimit,
   pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
   d.datcollate, d.datctype, t.spcname,
   to_jsonb(d) - ARRAY['oid','datname','datallowconn','datfrozenxid','datminmxid'] AS properties,
-  d.datacl IS NULL AND NOT EXISTS (SELECT 1 FROM pg_db_role_setting WHERE setdatabase=d.oid)
-    AND NOT EXISTS (SELECT 1 FROM pg_shdescription WHERE objoid=d.oid AND classoid='pg_database'::regclass)
-    AND NOT EXISTS (SELECT 1 FROM pg_shseclabel WHERE objoid=d.oid AND classoid='pg_database'::regclass)
-    AND NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE database=d.datname)
-    AND NOT EXISTS (SELECT 1 FROM pg_subscription WHERE subdbid=d.oid) AS supported
+  d.datacl IS NULL AS default_acl,
+  NOT EXISTS (SELECT 1 FROM pg_db_role_setting WHERE setdatabase=d.oid) AS default_settings,
+  NOT EXISTS (SELECT 1 FROM pg_shdescription WHERE objoid=d.oid AND classoid='pg_database'::regclass) AS no_comment,
+  NOT EXISTS (SELECT 1 FROM pg_shseclabel WHERE objoid=d.oid AND classoid='pg_database'::regclass) AS no_label,
+  NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE database=d.datname) AS no_slots,
+  NOT EXISTS (SELECT 1 FROM pg_subscription WHERE subdbid=d.oid) AS no_subscription
   FROM pg_database d JOIN pg_tablespace t ON t.oid=d.dattablespace WHERE d.datname=$1`;
 
 async function exclusiveCheck(client, db, exceptPid = 0) {
@@ -64,8 +65,11 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     locked = true;
     const original = (await admin.query(infoSql, [target])).rows[0];
     const who = (await admin.query("SELECT current_user AS name")).rows[0].name;
-    if (!original?.supported || original.owner !== who || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
-      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank im Eigentum des konfigurierten Benutzers sein; spezielle Datenbank-ACLs, Einstellungen oder Replikation werden nicht unterstützt.");
+    if (!original || original.owner !== who || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
+      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank im Eigentum des konfigurierten Benutzers sein.");
+    const checks = ["default_acl","default_settings","no_comment","no_label","no_slots","no_subscription"];
+    const unsupported = checks.filter(key=>original[key]!==true);
+    if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "));
     // A separate connection lock is necessary even with all EINFO pools drained.
     // ALLOW_CONNECTIONS blocks reconnects, including privileged clients.
     await exclusiveCheck(admin, target);
@@ -79,13 +83,13 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       TABLESPACE ${ident(original.spcname)} CONNECTION LIMIT ${original.datconnlimit}`);
     created = true;
     const fresh = (await admin.query(infoSql, [staging])).rows[0];
-    if (!fresh?.supported || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
+    if (!fresh || checks.some(key=>fresh[key]!==true) || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
       throw conflict("Zieldatenbank-Eigenschaften sind nicht exakt reproduzierbar (Locale, Provider, Tabellenbereich oder Eigentümer).");
     // Produce SQL from the trusted custom archive. This is not a backup of the target.
     // psql is needed to keep the same connection after closing the staging database.
     const sql = path.join(dir, "restore.sql");
     await fs.writeFile(sql, "", { mode: 0o600, flag: "wx" });
-    await run("pg_restore", ["--exit-on-error", "--file", sql, file], env);
+    await run("pg_restore", ["--single-transaction", "--exit-on-error", "--file", sql, file], env);
     await record("restore");
     await restoreSql(cfg, staging, sql, env, async pid => {
       await change(`ALTER DATABASE ${s} ALLOW_CONNECTIONS false`);

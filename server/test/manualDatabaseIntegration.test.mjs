@@ -67,7 +67,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     await assert.rejects(restore(),{status:409});
     assert.equal((await restored.query("SELECT v FROM extra.keep")).rows[0].v,"old");
     await close();
-    await assert.rejects(restore(rollbackDump,(await fs.stat(rollbackDump)).size));
+    await assert.rejects(restore(rollbackDump,(await fs.stat(rollbackDump)).size),{status:409,message:/Altbestand unverändert/});
     await open();
     assert.equal((await restored.query("SELECT v FROM extra.keep")).rows[0].v,"old");
     assert.equal((await restored.query("SELECT label FROM einfo_ci_roundtrip.entries WHERE id=1")).rows[0].label,"old");
