@@ -33,6 +33,9 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
   const covered = new Set();
   const delta = (name, before, expected) => {
     const rows = read(name); // missing file is NOT optional after a successful action
+    // Show actual and expected cells on failure; the independent integrity check also
+    // verifies the complete append-only prefix and detects missing/extra rows.
+    expect(rows.slice(before.length).map(row=>row.slice(1)),name+" — neue Journalzeilen").toEqual(expected);
     expect(verifyJournalDelta(name,before,rows,expected),name).toEqual([]);
     covered.add(/^Aufg_log_/.test(name) ? "Aufg_log_<ROLLE>.csv" : name);
   };
@@ -138,7 +141,11 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     await ok(await admin.post("/api/contacts/"+contact.id+"/active",{data:{is_active:false}}),"Kontakt deaktivieren");
     await ok(await admin.delete("/api/contacts/"+contact.id),"Kontakt löschen");
     expect((await admin.get("/api/contacts/"+contact.id)).status()).toBe(404);
-    const actor=user("ADMIN").displayName, roles=user("ADMIN").role.toUpperCase(), id=String(contact.id);
+    // Master setup creates the initial admin with the fixed name "Administrator";
+    // unlike the other test users, this account is not created via /api/user/users.
+    const actor="Administrator", roles="ADMIN", id=String(contact.id);
+    const adminSession=await (await ok(await admin.get("/api/user/me"),"Administrator-Identität")).json();
+    expect(adminSession).toMatchObject({username:user("ADMIN").username,displayName:actor,role:"Admin",roles:["Admin"]});
     delta(contactsName,contactsBefore,[
       [actor,roles,"create",id,"ok",""],[actor,roles,"update",id,"ok",""],
       [actor,roles,"read_detail",id,"ok","visibility=full"],[actor,roles,"set_active",id,"ok","is_active=false"],
