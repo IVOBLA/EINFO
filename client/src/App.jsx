@@ -22,6 +22,7 @@ import DroppableColumn from "./components/DroppableColumn.jsx";
 import IncidentInfoModal from "./components/IncidentInfoModal";
 import { initSound, playGong } from "./sound";
 import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
+import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
@@ -443,6 +444,7 @@ const readOnly = !canEdit;
     const entries = Object.entries(payload?.alerted || {});
     setGroupAlerted(new Map(entries.map(([name, value]) => [name, value === true])));
   }, []);
+  const [boardViewMode, setBoardViewMode] = useState(() => readBoardViewMode());
   const [areaFilter, setAreaFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [protocolSearch, setProtocolSearch] = useState("");
@@ -2359,6 +2361,25 @@ if (route.startsWith("/protokoll")) {
         )}
 
         <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
+          <button
+            type="button"
+            role="switch"
+            aria-label="Ansicht Stab / BAWZ"
+            aria-checked={boardViewMode === "bawz"}
+            title="Stab: nur Abschnitte und freie Bereiche · BAWZ: alle Kacheln"
+            onClick={() => {
+              const nextMode = boardViewMode === "stab" ? "bawz" : "stab";
+              setBoardViewMode(nextMode);
+              saveBoardViewMode(nextMode);
+            }}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border bg-white px-2.5 py-1.5 text-xs focus-visible:outline-blue-600"
+          >
+            <span className={boardViewMode === "stab" ? "font-bold text-blue-700" : "text-slate-500"}>Stab</span>
+            <span aria-hidden="true" className={`relative h-5 w-9 rounded-full transition-colors ${boardViewMode === "bawz" ? "bg-blue-600" : "bg-slate-400"}`}>
+              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${boardViewMode === "bawz" ? "translate-x-[18px]" : "translate-x-0.5"} left-0`} />
+            </span>
+            <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
+          </button>
           <div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
             <span className="filter-group-label">Abschnitt</span>
             <select
@@ -2577,6 +2598,8 @@ if (route.startsWith("/protokoll")) {
             { id: "erledigt", title: "Erledigt", bg: "bg-green-100",   totals: totalsDone },
 ].map(({ id, title, bg, totals }) => {
             const displayTitle = areaFilterLabel ? `${title}: ${areaFilterLabel}` : title;
+            // Display-only filter: totals, allocation, map and board state retain all cards.
+            const displayedCards = selectDisplayedCards(visibleBoard.columns[id].items || [], boardViewMode);
             return (
               <div key={id} className={overColId === id ? "drag-over" : ""}>
               <DroppableColumn editable={canEdit}
@@ -2611,10 +2634,10 @@ if (route.startsWith("/protokoll")) {
                   className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2.5 space-y-2.5"
                 >
                   <SortableContext
-                    items={(visibleBoard.columns[id].items || []).map((c) => CID(c.id))}
+                    items={displayedCards.map((c) => CID(c.id))}
                     strategy={verticalListSortingStrategy}
                   >
-                    {(visibleBoard.columns[id].items || []).map((c) => (
+                    {displayedCards.map((c) => (
                       <SortableCard editable={canEdit}
                         key={c.id}
                         card={c}
