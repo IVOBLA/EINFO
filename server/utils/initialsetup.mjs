@@ -8,6 +8,7 @@ import { writeFileAtomic, withProtocolLock } from "./atomicFile.mjs";
 import { runInitialSetupHooks } from "./initialSetupHooks.mjs";
 import { withScenarioLifecycleLock } from "./scenarioLifecycle.mjs";
 import { setStabStatus } from "./stabStatus.mjs";
+import { readPendingStabStart, clearPendingStabStart } from "./stabStartTransition.mjs";
 
 const isDataFile = (f) => /\.(csv|json)$/i.test(f);
 const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
@@ -65,10 +66,10 @@ async function deleteCsvFiles(root, skipDirs = SKIP_DIRS, managedFiles = new Set
  * @param {{ dataDir: string }} options
  * @returns {Promise<{ deletedCount: number, copiedCount: number, overwrittenCount: number, newCount: number, deletedImagesCount: number }>}
  */
-export async function runInitialSetup({ dataDir, preserveStabStatus = false, lifecycleLocked = false }) {
+export async function runInitialSetup({ dataDir, preserveStabStatus = false, lifecycleLocked = false, pendingStartId = null }) {
   if (!lifecycleLocked) {
     await ensureDir(dataDir);
-    return withScenarioLifecycleLock(dataDir,()=>runInitialSetup({dataDir,preserveStabStatus,lifecycleLocked:true}));
+    return withScenarioLifecycleLock(dataDir,()=>runInitialSetup({dataDir,preserveStabStatus,lifecycleLocked:true,pendingStartId}));
   }
   const baseDir = path.resolve(dataDir);
   const initialDir = path.join(baseDir, "initial");
@@ -76,6 +77,10 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false, lif
 
   await ensureDir(baseDir);
   await ensureDir(initialDir);
+
+  const pending = await readPendingStabStart(baseDir);
+  if (pendingStartId && pending?.config.scenarioId !== pendingStartId)
+    throw new Error("Stabsstart stimmt nicht mit dem geplanten Initialsetup überein.");
 
   // Kritische Archivierung vor Löschung von Log, Protokoll und Einsatzbildern.
   const managedFiles = new Set();
@@ -157,7 +162,12 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false, lif
 
   // Angemeldete Dienste (z. B. E-Mail-Postfächer: Protokoll-Verknüpfungen lösen)
   await runInitialSetupHooks({ dataDir: baseDir });
-  if (!preserveStabStatus) await setStabStatus(baseDir, false);
+  if (!preserveStabStatus) {
+    await setStabStatus(baseDir, false);
+    // A deliberate administrative reset cancels an incomplete start, but
+    // the automatic start's own reset must retain its recovery marker.
+    if (pending && !pendingStartId) await clearPendingStabStart(baseDir);
+  }
 
   return { deletedCount, copiedCount: files.length, overwrittenCount, newCount, deletedImagesCount };
 }
