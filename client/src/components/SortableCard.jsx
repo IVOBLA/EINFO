@@ -13,7 +13,7 @@ const ensureAreaHumanId = (value) => {
 
 export const SortableCard = React.memo(function SortableCard(props) {
   const {
-    card, colId, vehiclesById, pillWidthPx = 160,
+    card, colId, vehiclesById, sectionTotals, pillWidthPx = 160,
     onUnassign, onOpenMap, onAdvance,
     onEditPersonnelStart, editing, editingValue, setEditingValue, onEditPersonnelSave, onEditPersonnelCancel,
     onClone,
@@ -282,9 +282,12 @@ useEffect(() => () => {
             <button
               type="button"
               title={
-                colId === "neu"
-                  ? "Nahe Einheiten prüfen"
-                  : "Einheiten auf-/zuklappen"
+                sectionTotals
+                  ? "Fahrzeuge des Abschnitts inkl. zugeordneter Kacheln – " +
+                    (colId === "neu" ? "Nahe Einheiten prüfen" : "Direkt zugewiesene Einheiten auf-/zuklappen")
+                  : colId === "neu"
+                    ? "Nahe Einheiten prüfen"
+                    : "Einheiten auf-/zuklappen"
               }
            className={`px-2 py-1 rounded text-[12px] border flex items-center gap-1 ${
                 vehicleButtonBackgroundClass
@@ -296,7 +299,7 @@ useEffect(() => () => {
                 handleVehiclesIconClick();
               }}
             >
-              🚒 {vehicleCount}
+              🚒 {sectionTotals?.vehicles ?? vehicleCount}
               {(colId === "in-bearbeitung" || colId === "erledigt") && (
                 <span>{chipsOpen ? "▾" : "▸"}</span>
               )}
@@ -305,14 +308,14 @@ useEffect(() => () => {
             <button
               type="button"
 className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
-              title="Personalzahl bearbeiten"
+              title={sectionTotals ? "Mannschaft des Abschnitts inkl. zugeordneter Kacheln – direktes Personal bearbeiten" : "Personalzahl bearbeiten"}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 startEditPersonnel();
               }}
             >
-              👥 {persons}
+              👥 {sectionTotals?.persons ?? persons}
             </button>
 
             {editable && onAdvance && (
@@ -417,6 +420,11 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               </ul>
             )}
 
+    {sectionTotals && (
+      <div className="text-[12px] text-gray-600">
+        Direkt zugeordnet: 🚒 {vehicleCount} · 👥 {persons}
+      </div>
+    )}
     {/* Inline-Edit Personen */}
             {editable && editing?.cardId === card.id && (
               <div className="flex items-center gap-2">
