@@ -138,8 +138,14 @@ const io = new SocketIOServer(httpServer, {
 });
 app.set("io", io);
 io.use((socket, next) => {
+  if (restoreGate.active) return next(new Error("MAINTENANCE"));
+  // The current Socket.IO channels only publish data. Fence any future
+  // inbound application event without forcibly disconnecting existing clients
+  // (server-side disconnect would disable Socket.IO automatic reconnect).
+  socket.use((_packet, proceed) => restoreGate.active ? proceed(new Error("MAINTENANCE")) : proceed());
   Promise.resolve(User_authMiddleware()(socket.request, null, () => {
     if (!socket.request.user) return next(new Error("UNAUTHORIZED"));
+    if (restoreGate.active) return next(new Error("MAINTENANCE"));
     next();
   })).catch(next);
 });
@@ -4907,7 +4913,6 @@ const databaseQuiesce = {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
     } catch(e) { restoreGate.leave(); throw e; }
-    io.disconnectSockets(true);
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {

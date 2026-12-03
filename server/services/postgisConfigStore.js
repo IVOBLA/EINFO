@@ -39,7 +39,8 @@ let configWrites = 0;
 export function lockDatabaseConfig() {
   if (databaseOperation || configWrites) throw Object.assign(new Error("PostgreSQL-Konfiguration wird gerade verwendet/geändert"),{status:409});
   databaseOperation = true;
-  return () => { databaseOperation = false; };
+  let released = false;
+  return () => { if(!released) { released = true; databaseOperation = false; } };
 }
 
 export function initConfigStore(dataDir) {

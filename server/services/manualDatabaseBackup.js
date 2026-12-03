@@ -45,8 +45,8 @@ async function verifyTools(client, env, restore = false) {
 }
 function databaseEnv(cfg) {
   // Prevent inherited PG* variables (service, options, hostaddr etc.) from silently altering the connection.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PG")));
-  return {...env,PGPASSWORD:cfg.password||"",PGSSLMODE:cfg.sslMode==="disabled"?"disable":cfg.sslMode,PGCONNECT_TIMEOUT:"10"};
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("PG") && key.toUpperCase() !== "EINFO_DB_RESTORE_PASSWORD"));
+  return {...env,PGPASSWORD:cfg.password||"",PGPASSFILE:os.devNull,PGSSLMODE:cfg.sslMode==="disabled"?"disable":cfg.sslMode,PGCONNECT_TIMEOUT:"10"};
 }
 function run(command, args, env) {
   return new Promise((resolve, reject) => {
@@ -102,11 +102,11 @@ async function restoreSql(cfg, database, sql, env, freeze) {
 export async function createDatabaseDump() {
   if (busy) throw Object.assign(new Error("Eine Datenbanksicherung läuft bereits"), { status: 409 });
   busy = true;
-  let dir, unlockConfig;
-  const cleanup = async () => {
-    try { if (dir) await fs.rm(dir, { recursive: true, force: true }); }
+  let dir, unlockConfig, cleanupPromise;
+  const cleanup = () => cleanupPromise ||= (async () => {
+    try { if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries:3, retryDelay:100 }); }
     finally { unlockConfig?.(); busy = false; }
-  };
+  })();
   try {
     unlockConfig = lockDatabaseConfig();
     const cfg = await loadConfig();
@@ -203,7 +203,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
   } finally {
     try {
       if(client) await client.end().catch(()=>{});
-      if(dir) await fs.rm(dir,{recursive:true,force:true});
+      if(dir) await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
     } finally {
       try { if(entered && !maintenance) await quiesce.leave(); }
       finally { if(!maintenance) unlockConfig?.(); busy = maintenance; }
