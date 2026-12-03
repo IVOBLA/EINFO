@@ -8,14 +8,14 @@ import {replaceDatabase,assertSupportedArchive} from "../services/postgresRestor
 async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
   const statements=[], journal=[], tools=[];
-  const meta={default_acl:true,default_settings:true,no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
-  let renameCount=0, idleCount=0;
+  const meta={default_acl:true,settings:[],no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
+  let renameCount=0, idleCount=0, infoCount=0;
   const client={
     async connect(){},async end(){},
     async query(sql,args){
       statements.push(sql);
       if(sql.includes("pg_try_advisory_lock"))return {rows:[{locked:true}]};
-      if(sql.includes("to_jsonb(d)"))return {rows:[meta]};
+      if(sql.includes("to_jsonb(d)"))return {rows:[{...meta,datallowconn:++infoCount<3}]};
       if(sql.includes("current_user AS name"))return {rows:[{name:"admin"}]};
       if(sql.includes("AS idle"))return {rows:[{idle:!(external && ++idleCount===1)}]};
       if(sql.includes("AS present"))return {rows:[{present:true}]};

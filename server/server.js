@@ -84,6 +84,7 @@ import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { createRestoreGate } from "./utils/restoreGate.mjs";
+import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
@@ -117,11 +118,7 @@ try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
 if (databaseRecoveryRequired) await restoreGate.enter();
 async function databaseJournal(record) {
-  if (!record) { await fs.rm(databaseRecoveryFile, {force:true}); return; }
-  await fs.mkdir(path.dirname(databaseRecoveryFile), {recursive:true});
-  const tmp = databaseRecoveryFile + ".tmp";
-  await fs.writeFile(tmp, JSON.stringify(record), {mode:0o600});
-  await fs.rename(tmp, databaseRecoveryFile);
+  await writeRestoreJournal(databaseRecoveryFile, record);
 }
 
 const corsOrigins = new Set(String(process.env.EINFO_CORS_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));

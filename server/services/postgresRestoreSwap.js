@@ -18,7 +18,8 @@ const infoSql = `SELECT d.oid, d.datallowconn, d.datistemplate, d.datconnlimit,
   d.datcollate, d.datctype, t.spcname,
   to_jsonb(d) - ARRAY['oid','datname','datallowconn','datfrozenxid','datminmxid'] AS properties,
   d.datacl IS NULL AS default_acl,
-  NOT EXISTS (SELECT 1 FROM pg_db_role_setting WHERE setdatabase=d.oid) AS default_settings,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('role',setrole,'settings',setconfig) ORDER BY setrole)
+    FROM pg_db_role_setting WHERE setdatabase=d.oid),'[]'::jsonb) AS settings,
   NOT EXISTS (SELECT 1 FROM pg_shdescription WHERE objoid=d.oid AND classoid='pg_database'::regclass) AS no_comment,
   NOT EXISTS (SELECT 1 FROM pg_shseclabel WHERE objoid=d.oid AND classoid='pg_database'::regclass) AS no_label,
   NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE database=d.datname) AS no_slots,
@@ -46,7 +47,8 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
   const q = ident(target), s = ident(staging), o = ident(previous);
   const admin = connect(cfg, "postgres");
   let locked = false, created = false, frozen = false, swapped = false, oldRemoved = false, unknown = false;
-  const record = phase => journal?.({ target, staging, previous, phase });
+  let targetOid, stagingOid;
+  const record = phase => journal?.({target, staging, previous, targetOid, stagingOid, phase});
   const clear = () => journal?.(null);
   const definite = e => typeof e.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) &&
     !e.code.startsWith("08") && !e.code.startsWith("57");
@@ -64,10 +66,11 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     if (!lock.rows[0]?.locked) throw conflict("Eine PostgreSQL-Rücksicherung läuft bereits.");
     locked = true;
     const original = (await admin.query(infoSql, [target])).rows[0];
+    targetOid = original?.oid;
     const who = (await admin.query("SELECT current_user AS name")).rows[0].name;
     if (!original || original.owner !== who || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
       throw conflict("Ziel muss eine freigegebene EINFO-Datenbank im Eigentum des konfigurierten Benutzers sein.");
-    const checks = ["default_acl","default_settings","no_comment","no_label","no_slots","no_subscription"];
+    const checks = ["default_acl","no_comment","no_label","no_slots","no_subscription"];
     const unsupported = checks.filter(key=>original[key]!==true);
     if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "));
     // A separate connection lock is necessary even with all EINFO pools drained.
@@ -83,7 +86,8 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       TABLESPACE ${ident(original.spcname)} CONNECTION LIMIT ${original.datconnlimit}`);
     created = true;
     const fresh = (await admin.query(infoSql, [staging])).rows[0];
-    if (!fresh || checks.some(key=>fresh[key]!==true) || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
+    stagingOid = fresh?.oid;
+    if (!fresh || checks.some(key=>fresh[key]!==true) || fresh.settings.length !== 0 || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
       throw conflict("Zieldatenbank-Eigenschaften sind nicht exakt reproduzierbar (Locale, Provider, Tabellenbereich oder Eigentümer).");
     // Produce SQL from the trusted custom archive. This is not a backup of the target.
     // psql is needed to keep the same connection after closing the staging database.
@@ -97,6 +101,14 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       const active = await admin.query("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid=$2) AS present",[staging,pid]);
       if (!active.rows[0]?.present) throw conflict("Restore-Verbindung nicht nachweisbar.");
     });
+    const restored = (await admin.query(infoSql,[staging])).rows[0];
+    // Some extensions (e.g. PostGIS raster) create database-local GUCs on
+    // installation. They must be recreated by the dump, not copied blindly.
+    // Do not silently drop target-specific settings which a dump cannot encode.
+    if (!restored || restored.datallowconn || checks.some(key=>restored[key]!==true) ||
+      JSON.stringify(restored.properties)!==JSON.stringify(original.properties) ||
+      (original.settings.length && JSON.stringify(restored.settings)!==JSON.stringify(original.settings)))
+      throw conflict("Dump reproduziert die Datenbank-Eigenschaften oder DB-spezifischen Einstellungen nicht vollständig.");
     // Both DBs must be disconnected. RENAME itself acquires a database-exclusive
     // lock and refuses concurrent sessions; both renames commit together.
     await exclusiveCheck(admin, target);

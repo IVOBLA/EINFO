@@ -37,6 +37,16 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     oid=(await c.query("SELECT lo_from_bytea(0,decode('010203','hex')) AS oid")).rows[0].oid;
     await c.query("CREATE DATABASE einfo_ci_restore TEMPLATE template0");
     created=true;
+    // PostgreSQL supports transactional RENAME DATABASE (unlike CREATE or DROP).
+    // Verify against the actual CI server, not a mocked SQL executor.
+    const beforeRename=(await c.query("SELECT oid FROM pg_database WHERE datname=$1",[target])).rows[0].oid;
+    await c.query("BEGIN");
+    try {
+      await c.query("ALTER DATABASE einfo_ci_restore RENAME TO einfo_ci_transaction_probe");
+      assert.equal((await c.query("SELECT oid FROM pg_database WHERE datname='einfo_ci_transaction_probe'")).rows[0].oid,beforeRename);
+    } finally { await c.query("ROLLBACK"); }
+    assert.equal((await c.query("SELECT oid FROM pg_database WHERE datname=$1",[target])).rows[0].oid,beforeRename);
+
     initConfigStore(root);
     await saveConfig({...config,database:source});
     dump=await createDatabaseDump();
