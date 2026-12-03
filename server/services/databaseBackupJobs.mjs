@@ -75,7 +75,10 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
           const st=await fs.stat(path.join(dir,"database.dump"));
           if(st.size!==manifest.bytes)throw fail("Backup-Größe stimmt nicht");
           await save(dir,{...state,status:"completed",manifest});
-          await audit?.event({id,target,actor,action:"backup",result:"completed"});
+          await audit?.event({id,target,actor,action:"backup",result:"completed"}).catch(async()=>{
+            console.error("[backup] Abschluss-Audit konnte nicht gespeichert werden");
+            await save(dir,{...state,status:"completed",manifest,auditIncomplete:true}).catch(()=>{});
+          });
         }catch(error){
           await save(dir,{...state,status:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed",
             completedAt:new Date().toISOString(),reason:error.code==="EINFO_BACKUP_DEFERRED"?error.message:"Sicherungsauftrag nicht abgeschlossen"}).catch(()=>{});

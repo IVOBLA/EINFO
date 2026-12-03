@@ -39,3 +39,23 @@ test("database job returns immediately, shares the administrative reservation an
     assert.equal(locked,false);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("a completed and verified artifact is retained if the final audit write fails",async(t)=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-backup-audit-"));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await setStabStatus(dir,false);
+  let locked=false;
+  const jobs=createDatabaseBackupJobs({dataDir:dir,reserve:()=>{locked=true;return()=>{locked=false;}},
+    resolveTarget:(target,kind)=>({target,kind,database:"einfo_core",installationId:"test"}),
+    audit:{event:async record=>{if(record.result==="completed")throw Error("audit disk error");}},
+    runWorker:async({cfg,dir})=>{
+      const bytes=Buffer.from("PGDMP-test");await fs.writeFile(path.join(dir,"database.dump"),bytes);
+      return {...cfg,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
+    }});
+  const job=await jobs.start("core");
+  for(let i=0;i<100&&locked;i++)await sleep(10);
+  assert.equal(locked,false);
+  const final=await jobs.read(job.id);
+  assert.equal(final.status,"completed");assert.equal(final.auditIncomplete,true);
+  assert.match((await jobs.openDownload(job.id)).name,/^einfo-core-/);
+});

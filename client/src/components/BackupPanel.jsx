@@ -144,6 +144,7 @@ export default function BackupPanel({ locked = false }) {
             <strong>{job.target}</strong><span>{fmtDate(job.startedAt)}</span>
             <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
             {job.external&&<span>Extern: {job.external.status}</span>}
+            {job.auditIncomplete&&<span className="text-amber-700">Abschluss-Audit fehlt – Speicher prüfen</span>}
             {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)} · Datenstand {fmtDate(job.manifest.completedAt)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
               <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
           </div>)}</div>}

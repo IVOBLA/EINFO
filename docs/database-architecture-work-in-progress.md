@@ -108,11 +108,11 @@ Ziel-ACLs werden separat geprüft.
 Zeitpläne in `conf/database-backup-schedule.json`, Datei-Plan separat
 in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
 Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
-Externe Fälligkeit nutzt passende verifizierte lokale Stände oder erzeugt
+Externe Fälligkeit nutzt passende verifizierte lokale Stände (Datenzeitpunkt neuer als letzter erfolgreicher Stand; Wiederholung des ausgewählten Artefakts, solange frisch) oder erzeugt
 einen eigenen Stand. Datei-Zwischenarchive haben eine separate lokale Aufbewahrung;
 für manuell ausgelöste externe Übertragungen gilt keine automatische Rotation.
 Kein Automatismus für Geo, Web-Orte oder Full-Paket.
-Fehlgeschlagene Laufstände sind nicht erfolgreich. Manuelle Bestände
+Fehlgeschlagene Laufstände sind nicht erfolgreich. Ein vorhandenes Systempaket wird auch für einen internen Termin vor der Erfolgsmeldung per Prüfsumme verifiziert. Bei fehlgeschlagenem abschließenden Audit bleibt ein bereits vollständig verifizierter DB-Dump erhalten und die Admin-Oberfläche weist auf das fehlende Audit hin. Manuelle Bestände
 werden von der automatischen DB-Rotation nicht gelöscht.
 
 Extern: nur SSH/SFTP mit vorher unabhängig geprüftem Host-Key in
@@ -205,7 +205,7 @@ Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
   Serverchecks auf fbbc224](https://github.com/IVOBLA/EINFO/actions/runs/47202193254).
   Diese früheren Ergebnisse ersetzen nicht die Abnahme neuer Commits.
 - Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Auch [deb421a](https://github.com/IVOBLA/EINFO/actions/runs/47205757890) scheitert in allen CI-Jobs ohne ausgeführte Schritte. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
-- 44 lokale Tests (Dateisicherung, Lastgrenzen, Audit, Job- und Zeitplansteuerung) erfolgreich; ergänzende Tests für Registry,
+- 76 lokale Tests (Dateisicherung, Lastgrenzen, Audit, Job-/Zeitplansteuerung, Registry, Provisionierung, Schema und Restore-Recovery) erfolgreich; zusätzlicher Systempaket-Prüfsummentest erfolgreich; ergänzende Tests für Registry,
   Berechtigungen, Seeds, ETB-Lifecycle, Typmatrix, Jobs, Zeitpläne,
   Lastschutz, Audit und Recovery laufen über EINFO CI.
 - Zusätzliche echte SSH-/GPG- und Web-Orte-Reimport-Tests im CI.

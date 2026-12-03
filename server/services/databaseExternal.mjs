@@ -50,7 +50,7 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
       const sourceFile=path.join(directory,packageMode?"package.tar":"database.dump");
       const result=await runProtectedTransfer({dataDir:root,directory,sourceFile,job:{...job,target,
         manifest:packageMode?{...job.manifest,sha256:job.sha256,bytes:job.bytes}:job.manifest},config,kind,keep,env});
-      await audit?.event({...event,result:"completed"});return result;
+      await audit?.event({...event,result:"completed"}).catch(()=>{console.error("[backup] Transfer-Audit konnte nicht gespeichert werden");});return result;
     }catch(e){await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});throw e;}finally{release();}
   };
 }

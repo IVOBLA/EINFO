@@ -69,22 +69,26 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
     running=true;
     try{
       const current=await read(),now=clock(),stab=await readStabStatus(dataDir);
-      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab,now)<=now);
+      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab,now)<=now)
+        .sort((a,b)=>dueAt(current.config[a],current.state[a],stab,now)-dueAt(current.config[b],current.state[b],stab,now)
+          ||(Date.parse(current.state[a]?.at||"")||0)-(Date.parse(current.state[b]?.at||"")||0));
       if(!due.length)return;
       const k=due[0],[target,dest]=k.split(":");
       const state=current.state[k]||{},timestamp=new Date(now).toISOString();
       if(target==="system"){
         // A verified manual system package can satisfy a due independent
         // schedule without opening a maintenance window automatically.
-        const recent=(await packages?.list()||[]).find(p=>p.type==="system"&&p.status==="completed"&&p.id!==state.lastSuccess?.jobId&&
-          now-Date.parse(p.completedAt)<=current.config[k].normalMinutes*60000);
+        const minimum=Date.parse(state.lastSuccess?.dataAt||"")||0;
+        const recent=(await packages?.list()||[]).find(p=>p.type==="system"&&p.status==="completed"&&
+          Date.parse(p.completedAt)>minimum&&now-Date.parse(p.completedAt)<=current.config[k].normalMinutes*60000);
         if(stab.active===false&&recent){
           try{
             if(dest==="external")await sendPackageExternal(recent.id,"scheduled-external",current.config[k].keep);
+            else {const release=reserve();try{await packages.openDownload(recent.id);}finally{release();}}
             current.state[k]={status:"completed",at:timestamp,lastSuccess:{at:timestamp,jobId:recent.id,dataAt:recent.completedAt}};
             await write(current);return;
           }catch(error){
-            current.state[k]={...state,status:"failed",at:timestamp,reason:"Paketübertragung fehlgeschlagen",retryAt:new Date(now+60000).toISOString()};
+            current.state[k]={...state,status:"failed",at:timestamp,reason:"Paketprüfung oder Übertragung fehlgeschlagen",retryAt:new Date(now+60000).toISOString()};
             await write(current);return;
           }
         }
@@ -99,11 +103,13 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
       // created external snapshot never changes local schedule progress.
       try{
         const all=await jobs.list();
-        let job=state.status==="running"&&all.find(j=>j.id===state.jobId&&j.status==="completed"&&j.target===target)||null;
+        const lastData=Date.parse(state.lastSuccess?.dataAt||"")||0;
+        const age=current.config[k].normalMinutes*60000;
+        const eligible=j=>j.target===target&&j.status==="completed"&&Date.parse(j.manifest.completedAt)>lastData&&
+          now-Date.parse(j.manifest.completedAt)<=age;
+        let job=state.jobId&&all.find(j=>j.id===state.jobId&&eligible(j))||null;
         if(dest==="external"&&!job){
-          const age=current.config[k].normalMinutes*60000;
-          job=all.find(j=>j.target===target&&j.status==="completed"&&
-            now-Date.parse(j.manifest.completedAt)<=age&&j.id!==state.lastSuccess?.jobId);
+          job=all.find(eligible);
         }
         if(!job){
           const started=await jobs.start(target,"scheduled-"+dest);
@@ -112,14 +118,20 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
           job=await jobs.wait(started.id);
         }
         if(job.status!=="completed")throw Object.assign(new Error("Sicherung nicht vollständig"),{deferred:job.status==="deferred"});
-        if(dest==="external")await sendExternal(job.id,"scheduled-external",current.config[k].keep);
+        if(dest==="external"){
+          // Persist the selected artifact even when it comes from another
+          // schedule. Restart/retry must not silently create a new dump.
+          current.state[k]={...state,status:"running",jobId:job.id,at:timestamp};
+          await write(current);
+          await sendExternal(job.id,"scheduled-external",current.config[k].keep);
+        }
         current.state[k]={status:"completed",at:new Date(clock()).toISOString(),lastSuccess:{
           at:new Date(clock()).toISOString(),jobId:job.id,dataAt:job.manifest.completedAt}};
         await write(current);
         await jobs.rotate?.(target,"scheduled-"+dest,current.config[k].keep).catch(()=>{});
       }catch(error){
         const count=(state.failures||0)+1;
-        current.state[k]={...state,status:error.deferred||error.status===409?"deferred":"failed",
+        current.state[k]={...current.state[k],...state,jobId:current.state[k]?.jobId??state.jobId,status:error.deferred||error.status===409?"deferred":"failed",
           reason:error.deferred||error.status===409?"Sicherungsauftrag verschoben":"Sicherungsauftrag nicht abgeschlossen",
           at:timestamp,failures:count,retryAt:new Date(clock()+Math.min(3600000,60000*2**Math.min(count-1,6))).toISOString()};
         await write(current);
