@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {etbCsv,validateEtbInput,createEtbService,etbSender,etbActorSender} from "../utils/einsatztagebuch.mjs";
+import {etbCsv,validateEtbInput,createEtbService,etbSender,etbActorSender,etbDisplayNotes} from "../utils/einsatztagebuch.mjs";
 import {validateJournalCsv} from "../../e2e/support/journal-integrity.mjs";
 import fs from "node:fs/promises";
 import {withScenarioLifecycleLock} from "../utils/scenarioLifecycle.mjs";
@@ -111,4 +111,46 @@ test("ETB Absender: Altbestand und ursprüngliche Quelle statt bestätigendem Be
   assert.equal(etbSender({direction:"intern",source_mode:"proposal",actor_name:"S3",request_payload:{rule:"incident.created",notes:"Quelle: Lage_log.csv; erfasst von S2"}}),"S2");
   assert.equal(etbSender({direction:"intern",actor_name:"",actor_roles:[],actor_id:""}),"Absender nicht erfasst");
   assert.equal(etbSender({direction:"intern",sender:"EinsatzInfo",actor_name:"S3"}),"EinsatzInfo");
+});
+
+test("ETB: technische Quellenhinweise bleiben intern; fachliche Anmerkungen bleiben im Export",()=>{
+  const source="Quelle: Aufg_log_S2.csv; erfasst von MAIL-AUTO";
+  const row={nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",sender:"MAIL-AUTO",information:"Aufgabe",source_mode:"proposal",request_payload:{notes:source},notes:source+"; Fachlicher Grund"};
+  assert.equal(etbDisplayNotes(row),"Fachlicher Grund");
+  assert.equal(etbDisplayNotes({...row,notes:source}),"");
+  assert.match(etbCsv([row]),/Fachlicher Grund/);
+  assert.doesNotMatch(etbCsv([row]),/Bestätigter ETB-Vorschlag|Quelle: Aufg_log/);
+  assert.equal(etbDisplayNotes({...row,source_mode:null}),row.notes);
+  assert.equal(etbDisplayNotes({...row,revision:1,notes:"Neue Anmerkung"}),"Neue Anmerkung");
+});
+test("ETB: Bearbeitung behält Nummer und Urheberschaft, historisiert Änderungen und schützt vor veralteter Revision",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-edit-"));
+  try{
+    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"exercise"}));
+    const id=randomUUID();
+    let row={id,scenario_id:"exercise",revision:0,revision_history:[],nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",sender:"S2",address:"S2",
+      information:"Alt",notes:"Quelle: Lage_log.csv; erfasst von S2; Notiz",request_payload:{notes:"Quelle: Lage_log.csv; erfasst von S2"},source_mode:"proposal",actor_id:"original",gz:42};
+    let writes=0;
+    const db={query:async(sql,args=[])=>{
+      if(sql.includes("WHERE scenario_id=$1 AND id=$2 FOR UPDATE"))return {rows:args[1]===id?[row]:[]};
+      if(sql.startsWith("UPDATE public.einfo_etb\n")){
+        writes++;
+        row={...row,direction:args[2],sender:args[3],address:args[4],information:args[5],notes:args[6],event_time:args[7],revision:row.revision+1,
+          revision_history:[...row.revision_history,...JSON.parse(args[8])]};
+        return {rows:[row]};
+      }
+      return {rows:[]};
+    }};
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    const editor={id:"editor",displayName:"S3 Test",roles:["S3"]};
+    const input={scenarioId:"exercise",revision:0,direction:"aus",sender:"S3",address:"Gemeinde",information:"Neu",notes:"Anmerkung",eventTime:"2026-12-03T10:00:00Z"};
+    const {entry}=await service.edit(id,input,editor);
+    assert.equal(entry.nr,1);assert.equal(entry.actor_id,"original");assert.equal(entry.gz,42);assert.equal(entry.registered_at,"2026-12-03T08:00:00Z");
+    assert.equal(entry.revision,1);assert.equal(entry.information,"Neu");assert.equal(entry.revision_history[0].before.information,"Alt");assert.equal(entry.revision_history[0].before.notes,"Notiz");
+    assert.equal(entry.revision_history[0].actor_id,"editor");assert.equal(entry.revision_history[0].after.sender,"S3");
+    await assert.rejects(service.edit(id,input,editor),{status:409});
+    await assert.rejects(service.edit(id,{...input,revision:1,sender:""},editor),{status:400});
+    await assert.rejects(service.edit(id,{...input,revision:1,scenarioId:"other"},editor),{status:409});
+    await service.edit(id,{...input,revision:1},editor);assert.equal(writes,1);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
