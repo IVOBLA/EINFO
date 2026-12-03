@@ -42,7 +42,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
   try {
     const admin = await login("ADMIN"), ms = await login("MS"), s2 = await login("S2");
     const suffix = uniq("Journal-Integration");
-    const scenarioId=randomUUID();
+    const scenarioId="scenario_"+Date.now();
     const scenario=path.join(dir,"scenario_config.json");
     fs.writeFileSync(scenario+".testtmp",JSON.stringify({scenarioId,dienststelle:"Teststab",einsatztitel:suffix}));
     fs.renameSync(scenario+".testtmp",scenario);
@@ -203,6 +203,31 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     const s3=await login("S3");
     try {
       await ok(await admin.put("/api/user/roles",{data:{roles:configured}}),"ETB-Rechte setzen");
+      // Regression: an existing scenario from before ETB has no lifecycle row.
+      // Use the real import API (not /api/cards), then confirm both source types
+      // appear in the shared inbox without fabricating a Stabsbeginn.
+      const importCfg=(await (await ok(await admin.get("/api/import/auto-config"),"Import-Einstellungen")).json());
+      const importFile=path.join(dir,"list_filtered.json");
+      const previousImport=fs.existsSync(importFile)?fs.readFileSync(importFile):null;
+      try{
+        await ok(await admin.post("/api/import/auto-config",{data:{enabled:false,demoMode:true}}),"Import-Demomodus");
+        fs.writeFileSync(importFile,JSON.stringify([{externalId:suffix+"-import",type:"T1 "+suffix+" Import",additionalAddressInfo:"Feldkirchen",latitude:46.72129,longitude:14.09512}]));
+        const imported=await (await ok(await admin.post("/api/import/trigger"),"Einsatz importieren")).json();
+        expect(imported.created).toBe(1);
+        const checkInbox=async()=>{
+          const result=await (await ok(await s3.get("/api/protokolle/etb/proposals"),"ETB-Vorschläge aus bestehenden Ereignis")).json();
+          expect(result.automationStatus).toBe("existing-scenario");
+          expect(result.proposals.filter(p=>p.payload.rule==="message.in"&&p.payload.gzId===entries[0].id)).toHaveLength(1);
+          expect(result.proposals.filter(p=>p.payload.rule==="incident.created"&&p.payload.incidentId===imported.createdIds[0])).toHaveLength(1);
+        };
+        await checkInbox();
+        await ok(await admin.post("/api/import/trigger"),"Import wiederholen");
+        await checkInbox();
+        expect((await (await ok(await s3.get(etbUrl),"ETB ohne fiktiven Beginn")).json()).entries).toEqual([]);
+      }finally{
+        if(previousImport===null)fs.rmSync(importFile,{force:true});else fs.writeFileSync(importFile,previousImport);
+        await ok(await admin.post("/api/import/auto-config",{data:{enabled:importCfg.enabled,demoMode:importCfg.demoMode,intervalSec:importCfg.intervalSec}}),"Import-Einstellungen wiederherstellen");
+      }
       const entryData={direction:"intern",information:"Lagebesprechung über Brückensperre",notes:"Entscheidung EL",requestId:randomUUID()};
       const posted=await ok(await s3.post(etbUrl,{data:entryData}),"ETB manuell anlegen");
       expect(posted.status()).toBe(201);
