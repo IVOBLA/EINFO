@@ -48,6 +48,8 @@ NEW_HEAD=""
 HYDRO_LOG="/tmp/einfo-hydro-rebuild.log"
 # nginx-Upload-Grenze: Audiodateien sind im Adminpanel bis 200 MB einstellbar (+ Reserve für den Formular-Rahmen)
 NGINX_UPLOAD_MB=210
+# Nur für den exakten PostgreSQL-Restore-Endpunkt, passend zum EINFO-Standard (20 GiB).
+NGINX_DB_RESTORE_MAX_BYTES="${NGINX_DB_RESTORE_MAX_BYTES:-21474836480}"
 
 #-------------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -169,6 +171,7 @@ Umgebungsvariablen:
     PORT                Server Port (Standard: $PORT)
     NGINX_CONF_PATH     Nginx Config (Standard: $NGINX_CONF_PATH)
     NGINX_DOMAIN        Domain (Standard: $NGINX_DOMAIN)
+    NGINX_DB_RESTORE_MAX_BYTES  PostgreSQL-Restore-Limit (Standard: $NGINX_DB_RESTORE_MAX_BYTES)
     BACKUP_DIR          Datenbackup (Standard: $BACKUP_DIR)
     DEPLOY_TMP_DIR      Git-Authentifizierung (Standard: $DEPLOY_TMP_DIR)
 
@@ -528,6 +531,48 @@ ensure_nginx_upload_limit() {
     fi
 }
 
+# Auch bei normalen Updates und nach dem optionalen nginx-Setup ausführen.
+# Keine globale Anhebung auf 20 GiB und keine Änderungen fremder vHosts.
+ensure_nginx_db_restore_location() {
+    local conf="$NGINX_CONF_PATH"
+    [[ -f "$conf" ]] && command -v nginx &> /dev/null || return 0
+    local work
+    if ! mkdir -p -m 700 "$DEPLOY_TMP_DIR" ||
+        ! work=$(mktemp -d "$DEPLOY_TMP_DIR/nginx-db-restore.XXXXXXXX"); then
+        log_warn "nginx: privater Arbeitsordner für Restore-Konfiguration nicht verfügbar."
+        return 0
+    fi
+    if ! cp -- "$conf" "$work/original.conf" ||
+        ! node "$SCRIPT_DIR/nginxRestoreConfig.mjs" "$work/original.conf" "$NGINX_DOMAIN" "$NGINX_DB_RESTORE_MAX_BYTES" > "$work/candidate.conf"; then
+        rm -rf -- "$work"
+        log_warn "nginx: PostgreSQL-Restore-Location nicht automatisch änderbar; bitte manuell prüfen."
+        return 0
+    fi
+    if cmp -s "$work/original.conf" "$work/candidate.conf"; then
+        rm -rf -- "$work"
+        return 0
+    fi
+    # Nicht in sites-enabled sichern: nginx lädt dort ggf. sämtliche Dateien.
+    # Unveränderte Ausgangsdatei als Backup behalten; Symlinks nicht ersetzen.
+    if ! cmp -s "$conf" "$work/original.conf"; then
+        log_warn "nginx-Konfiguration wurde zwischenzeitlich geändert – Restore-Location nicht angepasst."
+        rm -rf -- "$work"
+        return 0
+    fi
+    if sudo tee "$conf" < "$work/candidate.conf" > /dev/null &&
+        sudo nginx -t && sudo nginx -s reload; then
+        rm -f -- "$work/candidate.conf"
+        log_success "nginx: PostgreSQL-Restore-Location eingerichtet (Backup: $work/original.conf)"
+    else
+        if sudo tee "$conf" < "$work/original.conf" > /dev/null && sudo nginx -t && sudo nginx -s reload; then
+            log_warn "nginx: Restore-Location konnte nicht aktiviert werden; ursprüngliche Konfiguration wiederhergestellt."
+        else
+            log_error "nginx: Konfiguration konnte nicht sicher wiederhergestellt werden. Backup: $work/original.conf"
+            return 1
+        fi
+    fi
+}
+
 setup_nginx() {
     if [[ "$SETUP_NGINX" != true ]]; then
         return
@@ -770,6 +815,7 @@ if [[ "$DRY_RUN" == true ]]; then
     echo "  6. $SERVICE_NAME Service neu starten"
     [[ "$RESTART_CHATBOT" == true ]] && echo "  7. Chatbot Service neu starten"
     [[ "$SETUP_NGINX" == true ]]     && echo "  8. Nginx prüfen/konfigurieren ($NGINX_CONF_PATH)"
+    echo "  9. PostgreSQL-Restore-Location in nginx prüfen ($NGINX_CONF_PATH)"
     echo ""
     exit 0
 fi
@@ -787,4 +833,5 @@ restart_service
 restart_chatbot
 ensure_nginx_upload_limit
 setup_nginx
+ensure_nginx_db_restore_location
 show_status
