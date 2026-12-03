@@ -279,7 +279,7 @@ function countAreas(board) {
   for (const columnKey of ["neu", "in-bearbeitung", "erledigt"]) {
     const column = board.columns[columnKey];
     if (!column?.items) continue;
-    count += column.items.filter(card => card?.isArea).length;
+    count += column.items.filter(card => card?.isArea && card.cardKind !== "area").length;
   }
   return count;
 }
@@ -617,7 +617,7 @@ function getAreas(board) {
     if (!column || !column.items) continue;
 
     for (const card of column.items) {
-      if (card?.isArea) {
+      if (card?.isArea && card.cardKind !== "area") {
         areas.push(card);
       }
     }
