@@ -91,6 +91,15 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   }));
 }
 
+// Private, unique handoff of the actual isolated data directory to load-test workers.
+const manifest = process.env.E2E_PERF_FIXTURE === "1" && process.env.E2E_REALISTIC_MODE
+  ? process.env.E2E_JOURNAL_MANIFEST : null;
+if (manifest) {
+  if (path.dirname(manifest) !== os.tmpdir() || !/^einfo-journal-[0-9a-f-]{36}\.txt$/i.test(path.basename(manifest)))
+    throw new Error("Ungültiger Journal-Manifestpfad");
+  fs.writeFileSync(manifest, data, { mode: 0o600, flag: "wx" });
+  process.on("exit", () => { try { fs.unlinkSync(manifest); } catch {} });
+}
 console.log(`[e2e] Datenordner: ${data}`);
 
 const env = {
