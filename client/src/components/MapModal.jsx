@@ -166,7 +166,7 @@ async function loadGpsList() {
 }
 
 function buildIncidentHtml(card) {
-  const typ = card?.typ || card?.type || "—";
+  const typ = card?.cardKind === "area" ? "Freier Bereich" : card?.isArea ? "Abschnitt" : card?.typ || card?.type || "—";
   const alarmzeitSource = card?.createdAt || card?.timestamp;
   const alarmzeit = alarmzeitSource
     ? new Date(alarmzeitSource).toLocaleString("de-AT", { hour12: false })
@@ -312,7 +312,7 @@ export function MapModal({ context, address, onClose }) {
         // 4) Aktueller Einsatz (rot)
         addPin(
           center,
-          "#d11a1a",
+          context.card.isArea ? context.card.areaColor || "#2563eb" : "#d11a1a",
           context.card.content || "Einsatz",
           buildIncidentHtml(context.card),
           { hover: true }
@@ -358,7 +358,7 @@ export function MapModal({ context, address, onClose }) {
           if (contextCardId && incKey === contextCardId) continue;
           const pos = incidentPositions.get(incKey);
           if (!pos) continue;
-          addPin(pos, "#1e63d1", inc.content || "Einsatz", buildIncidentHtml(inc), { hover: true });
+          addPin(pos, inc.isArea ? inc.areaColor || "#2563eb" : "#1e63d1", inc.content || "Einsatz", buildIncidentHtml(inc), { hover: true });
         }
 
         // 7) Zuweisungen ermitteln
