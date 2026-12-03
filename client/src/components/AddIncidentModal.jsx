@@ -7,7 +7,8 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
   const [title, setTitle] = useState("");
   const [typ, setTyp] = useState("");
   const [busy, setBusy] = useState(false);
-  const [isArea, setIsArea] = useState(false);
+  const [cardKind, setCardKind] = useState("incident");
+  const isArea = cardKind !== "incident";
   const [areaCardId, setAreaCardId] = useState("");
   const [areaColor, setAreaColor] = useState(DEFAULT_AREA_COLOR);
   const [notes, setNotes] = useState("");
@@ -42,14 +43,14 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
 
   useEffect(() => {
     if (isArea) {
-      setAreaCardId("");
+      if (cardKind === "section") setAreaCardId("");
       setAreaColor((prev) => prev || DEFAULT_AREA_COLOR);
     }
-  }, [isArea]);
+  }, [isArea, cardKind]);
 
   const submit = async (e) => {
     e?.preventDefault?.();
-    const cleanType = (typ || "").replace(/^T\d+\s*,?\s*/i, "").trim();
+    const cleanType = (isArea ? "" : typ || "").replace(/^T\d+\s*,?\s*/i, "").trim();
     const finalTitle = (title || cleanType).trim();
     if (!finalTitle) return;
 
@@ -79,9 +80,10 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
       await onCreate({
         title: finalTitle,
         ort: (ortQuery || "").trim(),
-        typ: (typ || "").trim(),
+        typ: isArea ? "" : (typ || "").trim(),
+        cardKind,
         isArea,
-        areaCardId: isArea ? null : areaCardId || null,
+        areaCardId: cardKind === "section" ? null : areaCardId || null,
         areaColor: isArea ? areaColor : undefined,
         coordinates: coords,
         location: locationLabel,
@@ -90,7 +92,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
       setTitle("");
       setOrtQuery("");
       setTyp("");
-      setIsArea(false);
+      setCardKind("incident");
       setAreaCardId("");
       setAreaColor(DEFAULT_AREA_COLOR);
       setNotes("");
@@ -126,7 +128,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
   const handlePrint = async () => {
     if (printing) return;
 
-    const cleanType = (typ || "").replace(/^T\d+\s*,?\s*/i, "").trim();
+    const cleanType = (isArea ? "" : typ || "").replace(/^T\d+\s*,?\s*/i, "").trim();
     const finalTitle = (title || cleanType).trim();
     const enteredOrt = (ortQuery || "").trim();
     const cleanNotes = (notes || "").trim();
@@ -152,8 +154,9 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
         locationLabel,
         notes: cleanNotes,
         isArea,
+        cardKind,
         areaColor: isArea ? areaColor : undefined,
-        areaLabel: !isArea && selectedArea ? selectedArea.label : undefined,
+        areaLabel: cardKind !== "section" && selectedArea ? selectedArea.label : undefined,
         coordinates: coords,
         incidentId: finalTitle || cleanType || undefined,
       });
@@ -168,12 +171,20 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3">
       <form onSubmit={submit} className="bg-white rounded-xl shadow-lg w-[520px] max-w-full p-4 space-y-3">
-        <h3 className="text-lg font-semibold">Einsatz anlegen</h3>
+        <h3 className="text-lg font-semibold">Einsatzkachel anlegen</h3>
 
         {/* ⬇️ Reihenfolge: Typ → Titel → Ort */}
         <div className="grid grid-cols-1 gap-2">
+          <label className="text-sm font-medium">Kachelart
+            <select className="border rounded px-2 py-1 w-full" value={cardKind} disabled={busy}
+              onChange={e => { setCardKind(e.target.value); if (e.target.value !== "incident") setTyp(""); if (e.target.value === "area") setAreaColor("#9333ea"); }}>
+              <option value="incident">Einsatz</option>
+              <option value="section">Abschnitt</option>
+              <option value="area">Freier Bereich</option>
+            </select>
+          </label>
           {/* Typ */}
-          <select
+          {!isArea && <select
             ref={typRef}
             className="border rounded px-2 py-1"
             value={typ}
@@ -183,12 +194,12 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
             {(types || []).map((t) => (
               <option key={t} value={t}>{t}</option>
             ))}
-          </select>
+          </select>}
 
           {/* Titel */}
           <input
             className="border rounded px-2 py-1"
-            placeholder="Titel (wird aus Typ übernommen)"
+            placeholder={isArea ? "Freie Bezeichnung" : "Titel (wird aus Typ übernommen)"}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -241,16 +252,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
           </label>
 
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isArea}
-                onChange={(e) => setIsArea(e.target.checked)}
-                disabled={busy}
-              />
-              Abschnitt
-            </label>
-            {!isArea && (
+            {cardKind !== "section" && (
               <select
                 className="border rounded px-2 py-1 text-sm"
                 value={areaCardId}
@@ -266,7 +268,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
           </div>
           {isArea && (
             <div className="flex items-center justify-between gap-3 text-sm text-gray-700">
-              <span>Abschnittsfarbe</span>
+              <span>{cardKind === "area" ? "Bereichsfarbe" : "Abschnittsfarbe"}</span>
               <input
                 type="color"
                 className="h-9 w-16 border rounded cursor-pointer"
@@ -276,7 +278,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
               />
             </div>
           )}
-          {!isArea && areaOptions.length === 0 && (
+          {cardKind !== "section" && areaOptions.length === 0 && (
             <p className="text-xs text-gray-500">Noch keine Abschnitte vorhanden.</p>
           )}
         </div>
