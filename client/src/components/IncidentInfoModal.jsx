@@ -17,8 +17,9 @@ function initForm(info = {}) {
     typ: info?.typ || info?.type || "",
     ort: info?.additionalAddressInfo || info?.ort || "",
     description: info?.description || "",
+    cardKind: info?.cardKind || (info?.isArea ? "section" : "incident"),
     isArea: !!info?.isArea,
-    areaCardId: info?.isArea ? "" : info?.areaCardId || "",
+    areaCardId: info?.isArea && info.cardKind !== "area" ? "" : info?.areaCardId || "",
     areaColor: info?.isArea
       ? info?.areaColor || DEFAULT_AREA_COLOR
       : info?.areaColor || "",
@@ -78,7 +79,7 @@ export default function IncidentInfoModal({
   );
 
   const areaDisplayLabel = useMemo(() => {
-    if (info?.isArea) {
+    if (info?.isArea && info.cardKind !== "area") {
       return formatAreaLabel(info);
     }
     if (!info?.areaCardId) return "—";
@@ -252,7 +253,7 @@ export default function IncidentInfoModal({
       lat: info?.latitude ?? info?.lat,
       lng: info?.longitude ?? info?.lng,
     });
-    const areaLabelForPrint = !info?.isArea && areaDisplayLabel && areaDisplayLabel !== "—"
+    const areaLabelForPrint = info?.cardKind !== "section" && areaDisplayLabel && areaDisplayLabel !== "—"
       ? areaDisplayLabel
       : "";
     const incidentIdForPrint = [info?.humanId, info?.content, info?.id]
@@ -266,6 +267,7 @@ export default function IncidentInfoModal({
         type,
         locationLabel,
         notes,
+        cardKind: info?.cardKind,
         isArea: !!info?.isArea,
         areaColor: info?.isArea ? info?.areaColor || DEFAULT_AREA_COLOR : undefined,
         areaLabel: areaLabelForPrint || undefined,
@@ -296,11 +298,12 @@ export default function IncidentInfoModal({
     try {
       await onSave(info.id, {
         title: nextTitle,
-        typ: (form.typ || "").trim(),
+        typ: form.isArea ? "" : (form.typ || "").trim(),
+        cardKind: form.cardKind,
         ort: (form.ort || "").trim(),
         description: (form.description || "").trim(),
         isArea: !!form.isArea,
-        areaCardId: form.isArea ? null : form.areaCardId || null,
+        areaCardId: form.cardKind === "section" ? null : form.areaCardId || null,
         areaColor: form.isArea ? form.areaColor || DEFAULT_AREA_COLOR : undefined,
       });
       setEditing(false);
@@ -334,7 +337,7 @@ export default function IncidentInfoModal({
             />
           </label>
 
-          <label className="text-sm font-medium text-gray-700">
+          {!form.isArea && <label className="text-sm font-medium text-gray-700">
             Typ
             <input
               className="mt-1 w-full border rounded px-2 py-1"
@@ -348,7 +351,7 @@ export default function IncidentInfoModal({
                 <option key={t} value={t} />
               ))}
             </datalist>
-          </label>
+          </label>}
 
           <label className="text-sm font-medium text-gray-700">
             Ort
@@ -381,25 +384,20 @@ export default function IncidentInfoModal({
           </label>
 
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={form.isArea}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    isArea: e.target.checked,
-                    areaCardId: e.target.checked ? "" : prev.areaCardId,
-                    areaColor: e.target.checked
-                      ? prev.areaColor || DEFAULT_AREA_COLOR
-                      : prev.areaColor,
-                  }))
-                }
-                disabled={busy}
-              />
-              Abschnitt
+            <label className="text-sm font-medium">
+              Kachelart
+              <select className="border rounded px-2 py-1 ml-2" value={form.cardKind} disabled={busy}
+                onChange={e => { const kind = e.target.value; setForm(prev => ({
+                  ...prev, cardKind: kind, isArea: kind !== "incident",
+                  areaCardId: kind === "section" ? "" : prev.areaCardId,
+                  areaColor: kind === "area" ? prev.areaColor || "#9333ea" : prev.areaColor || DEFAULT_AREA_COLOR
+                })); }}>
+                <option value="incident">Einsatz</option>
+                <option value="section">Abschnitt</option>
+                <option value="area">Freier Bereich</option>
+              </select>
             </label>
-            {!form.isArea && (
+            {form.cardKind !== "section" && (
               <select
                 className="border rounded px-2 py-1 text-sm"
                 value={form.areaCardId}
@@ -413,7 +411,7 @@ export default function IncidentInfoModal({
               </select>
             )}
           </div>
-          {!form.isArea && areaSelectOptions.length === 0 && (
+          {form.cardKind !== "section" && areaSelectOptions.length === 0 && (
             <p className="text-xs text-gray-500">Noch keine Abschnitte vorhanden.</p>
           )}
 		  {form.isArea && (
@@ -532,7 +530,8 @@ type="button"
           <>
             <div className="space-y-1">
               <Row label="Titel" value={info.content} />
-              <Row label="Typ" value={info.typ || info.type} />
+              <Row label="Kachelart" value={info.cardKind === "area" ? "Freier Bereich" : info.isArea ? "Abschnitt" : "Einsatz"} />
+              {!info.isArea && <Row label="Typ" value={info.typ || info.type} />}
               <Row label="Einsatz ID" value={info.humanId} />
               <Row label="Alarmzeit" value={alarmzeit} />
               <Row label="Alarmiert" value={info.alerted} />
@@ -542,7 +541,7 @@ type="button"
               <Row
                 label="Abschnitt"
                 value={
-                  info.isArea && info.areaColor
+                  info.isArea && info.cardKind !== "area" && info.areaColor
                     ? (
                         <span className="inline-flex items-center gap-2">
                           <span
@@ -586,7 +585,7 @@ type="button"
                   </div>
                 )}
               </div>
-              {!info.isArea && info.areaColor && (
+              {(!info.isArea || info.cardKind === "area") && info.areaColor && (
                 <Row
                   label="Farbe"
                   value={

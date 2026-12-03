@@ -1,4 +1,5 @@
 import "./utils/loadEnv.mjs";
+import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
 import express from "express";
 import http from "http";
 import https from "https";
@@ -740,7 +741,7 @@ function areaLabel(card = {}, board = null) {
     const composed = [idPart, titlePart].filter(Boolean).join(" – ");
     return composed || idPart || titlePart || "";
   };
-  if (card.isArea) return format(card) || "Bereich";
+  if (cardKind(card) === "section") return format(card) || "Abschnitt";
   const targetId = card.areaCardId;
   if (!targetId || !board) return "";
   const area = findCardById(board, targetId);
@@ -1363,14 +1364,15 @@ function normalizeBoardStructure(inputBoard) {
       if (!("description" in card)) card.description = "";
       if (!("timestamp" in card)) card.timestamp = null;
       if (!("updated" in card)) card.updated = null;
-      if (!("isArea" in card)) card.isArea = false;
+      card.cardKind = cardKind(card);
+      card.isArea = card.cardKind !== "incident";
       if (!("areaCardId" in card)) card.areaCardId = null;
       if (!("areaColor" in card)) card.areaColor = null;
 
       if (card.isArea) {
-        card.areaCardId = null;
+        if (card.cardKind === "section") card.areaCardId = null;
         card.areaColor = normalizeAreaColor(card.areaColor || DEFAULT_AREA_COLOR, DEFAULT_AREA_COLOR);
-        if (card.id) {
+        if (card.id && card.cardKind === "section") {
           const idStr = String(card.id);
           areaIds.add(idStr);
           areaColorById.set(idStr, card.areaColor);
@@ -1402,18 +1404,18 @@ function normalizeBoardStructure(inputBoard) {
   if (areaIds.size) {
     for (const col of Object.values(board.columns)) {
       for (const card of col.items) {
-        if (!card || typeof card !== "object" || card.isArea) continue;
+        if (!card || typeof card !== "object" || card.cardKind === "section") continue;
         if (!card.areaCardId) {
           card.areaCardId = null;
-          card.areaColor = null;
+          if (!card.isArea) card.areaColor = null;
           continue;
         }
         const refId = String(card.areaCardId);
         if (!areaIds.has(refId)) {
           card.areaCardId = null;
-          card.areaColor = null;
+          if (!card.isArea) card.areaColor = null;
         } else {
-          card.areaColor = areaColorById.get(refId) || null;
+          if (!card.isArea) card.areaColor = areaColorById.get(refId) || null;
         }
       }
     }
@@ -1422,7 +1424,7 @@ function normalizeBoardStructure(inputBoard) {
       for (const card of col.items) {
         if (!card || typeof card !== "object") continue;
         card.areaCardId = null;
-        card.areaColor = null;
+        if (!card.isArea) card.areaColor = null;
       }
     }
   }
@@ -2433,7 +2435,7 @@ function listAreaCards(board){
   const out=[];
   for(const k of ["neu","in-bearbeitung","erledigt"]){
     for(const c of (board.columns[k].items||[])){
-      if(c?.isArea && !c?.archived) out.push(c);
+      if(cardKind(c) === "section" && !c?.archived) out.push(c);
     }
   }
   return out;
@@ -2638,12 +2640,17 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     description = "",
     timestamp = null,
 	isArea = false,
+    cardKind: requestedKind,
     areaCardId = null,
 	areaColor = null
   } = req.body || {};
 
   if (!title || typeof title !== "string") {
     return res.status(400).json({ error: "title erforderlich" });
+  }
+
+  if (requestedKind !== undefined && !["incident", "section", "area"].includes(requestedKind)) {
+    return res.status(400).json({error: "Ungültige Kachelart"});
   }
 
   const { board, card, key } = await withBoardMutation(async tx => {
@@ -2660,7 +2667,8 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     const latIn = latitude ?? req.body?.lat;
     const lngIn = longitude ?? req.body?.lng;
 
-    const isAreaBool = !!isArea;
+    const kind = cardKind({cardKind: requestedKind, isArea});
+    const isAreaBool = kind !== "incident";
     const areaIdStr = areaCardId ? String(areaCardId) : null;
     const requestedAreaColor = areaColor;
 
@@ -2674,7 +2682,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
       everVehicleLabels: {},
       everPersonnel: 0,
       ort,
-      typ,
+      typ: kind === "incident" ? typ : "",
       externalId,
       alerted,
       humanId: isAreaBool ? areaHumanId : manualHumanId,
@@ -2683,6 +2691,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
       location: String(location || ""),
       description: String(description || "").trim(),
       timestamp: timestamp ? new Date(timestamp).toISOString() : null,
+      cardKind: kind,
       isArea: isAreaBool,
       areaCardId: null,
       areaColor: null,
@@ -2692,9 +2701,9 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
       createdBy: req.user?.displayName || req.user?.username || null,
     };
 
-    if (!card.isArea && areaIdStr) {
+    if (kind !== "section" && areaIdStr) {
       const area = findCardById(board, areaIdStr);
-      if (area?.isArea) card.areaCardId = String(area.id);
+      if (area && cardKind(area) === "section") card.areaCardId = String(area.id);
     }
 
     if (card.isArea) {
@@ -2706,17 +2715,17 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     const arr = board.columns[key].items;
     arr.splice(Math.max(0, Math.min(Number(toIndex) || 0, arr.length)), 0, card);
 
-    await ensureTypeKnown(card.typ);
+    if (kind === "incident") await ensureTypeKnown(card.typ);
     await tx.saveBoard(board);
     await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:card.ort || "", board }),
+      buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:[kind === "area" ? "Freier Bereich" : kind === "section" ? "Abschnitt" : "", card.ort].filter(Boolean).join(" – "), board }),
       req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
     );
     return { board, card, key };
   });
 
-  await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" });
+  if (cardKind(card) === "incident") await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" });
   markActivity("card:create");
   res.json({ ok: true, card, column: key });
 }));
@@ -2840,74 +2849,75 @@ app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
   res.json({ ok:true, card, from, to });
 }));
 
-app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute(async (req,res)=>{
-  const { id }=req.params; const { vehicleId }=req.body||{};
-  if(!vehicleId) return res.status(400).json({ error:"vehicleId fehlt" });
-
-  const result = await withBoardMutation(async tx => {
-    const board=await ensureBoard();
-    const ref=findCardRef(board,id);
-    if(!ref) return { notFound: true };
-
-    const vmap=vehiclesByIdMap(await getAllVehicles());
-    const veh=vmap.get(vehicleId);
-    if (!veh) return { vehicleNotFound: true };
-
-    if(!ref.card.assignedVehicles.includes(vehicleId)) ref.card.assignedVehicles.push(vehicleId);
-    ref.card.everVehicles=Array.from(new Set([...(ref.card.everVehicles||[]), vehicleId]));
-    const labelStore = { ...(ref.card.everVehicleLabels || {}) };
-    const vehicleIdStr = String(vehicleId);
-    const prev = labelStore[vehicleIdStr];
-    const prevLabel = typeof prev === "string" ? prev : prev?.label;
-    const prevOrt = typeof prev === "object" && prev ? prev.ort : null;
-    const snapshotLabel = veh?.label || prevLabel || veh?.id || vehicleIdStr;
-    const snapshotOrt = typeof veh?.ort === "string" ? veh.ort : prevOrt;
-    labelStore[vehicleIdStr] = { label: snapshotLabel, ort: snapshotOrt };
-    ref.card.everVehicleLabels = labelStore;
-
-    const einheitsLabel = formatVehicleDisplay(veh, labelStore[vehicleIdStr], vehicleIdStr);
-    await tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({ action:"Einheit zugewiesen", card: ref.card, einheit: einheitsLabel, board }),
-      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-    );
-
-    if(ref.col==="neu"){
-      const [c]=ref.arr.splice(ref.i,1);
-      c.statusSince=new Date().toISOString();
-      board.columns["in-bearbeitung"].items.unshift(c);
-      await tx.append(
-        LOG_FILE, EINSATZ_HEADERS,
-        buildEinsatzLog({
-          action:"Status gewechselt", card:c,
-          from:board.columns["neu"].name, to:board.columns["in-bearbeitung"].name,
-          note:"durch Zuweisung",
-          board,
-        }),
-        req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-      );
-    }
-    await tx.saveBoard(board);
-    return { card: ref.card, snapshotOrt, vehicleId };
-  });
-  if (result.notFound) return res.status(404).json({ error:"card not found" });
-  if (result.vehicleNotFound) return res.status(404).json({ error: "vehicle not found" });
-  const { card: assignedCard, snapshotOrt } = result;
-  if (snapshotOrt) {
-    await markGroupAlertedResolved(snapshotOrt);
+// Group and individual transfers use the same atomic board/audit transaction.
+async function assignBoardResources(req, res, group = false) {
+  const { id } = req.params;
+  const { vehicleId, groupName, expectedSources = {} } = req.body || {};
+  if ((group ? typeof groupName !== "string" || !groupName.trim() : !vehicleId) ||
+      !expectedSources || typeof expectedSources !== "object" || Array.isArray(expectedSources)) {
+    return res.status(400).json({error: "Ungültige Zuweisung"});
   }
-  markActivity("vehicle:assign");
-  res.json({ ok:true, card:assignedCard });
-
-  // Manuelle Koordinaten verwerfen, wenn das Fahrzeug neu zugeordnet wird
-  try {
-    const ov = await readOverrides();
-    if (ov[vehicleId]) {
-      delete ov[vehicleId];
-      await writeOverrides(ov);
+  const result = await withBoardMutation(async tx => {
+    const board = await ensureBoard();
+    const all = await getAllVehicles();
+    const selected = group
+      ? all.filter(v => isBrigadeVehicle(v) && v.ort === groupName)
+      : all.filter(v => String(v?.id) === String(vehicleId));
+    const plan = planAssignment(board, selected, id, expectedSources);
+    if (plan.error) return plan;
+    const { target, changes } = plan;
+    const card = target.card;
+    const log = (action, changedCard, vehicle, note = "") => tx.append(
+      LOG_FILE, EINSATZ_HEADERS,
+      buildEinsatzLog({action, card: changedCard, einheit: formatVehicleDisplay(vehicle, null, String(vehicle.id)), note, board}),
+      req, AUTO_IMPORT_LOG_OPTIONS
+    );
+    for (const {vehicle, source, already} of changes) {
+      if (source) {
+        source.card.assignedVehicles = source.card.assignedVehicles.filter(v => String(v) !== String(vehicle.id));
+        await log("Einheit entfernt", source.card, vehicle, "Verschoben zu " + card.humanId);
+      }
+      if (!already) {
+        card.assignedVehicles.push(vehicle.id);
+        card.everVehicles = [...new Set([...(card.everVehicles || []), vehicle.id])];
+        card.everVehicleLabels = {...card.everVehicleLabels, [String(vehicle.id)]: {
+          label: vehicle.label || String(vehicle.id), ort: vehicle.ort
+        }};
+        await log("Einheit zugewiesen", card, vehicle,
+          group ? "Sammelzuordnung " + groupName : source ? "Verschoben von " + source.card.humanId : "");
+      }
     }
-  } catch {}
-}));
+    if (changes.length && target.col === "neu") {
+      target.arr.splice(target.i, 1);
+      card.statusSince = new Date().toISOString();
+      board.columns["in-bearbeitung"].items.unshift(card);
+      await tx.append(LOG_FILE, EINSATZ_HEADERS, buildEinsatzLog({
+        action: "Status gewechselt", card, from: board.columns.neu.name,
+        to: board.columns["in-bearbeitung"].name, note: "durch Zuweisung", board
+      }), req, AUTO_IMPORT_LOG_OPTIONS);
+    }
+    if (changes.length) await tx.saveBoard(board);
+    return {card, changes, changedIds: [...new Set([card.id, ...changes.map(c => c.source?.card.id).filter(Boolean)])]};
+  });
+  if (result.error) return res.status(result.status).json({error: result.error});
+  for (const name of new Set(result.changes.map(c => c.vehicle.ort).filter(Boolean))) {
+    await markGroupAlertedResolved(name);
+  }
+  if (result.changes.length) {
+    markActivity("vehicle:assign");
+    try {
+      const ov = await readOverrides();
+      let changed = false;
+      for (const {vehicle} of result.changes) if (Object.hasOwn(ov, vehicle.id)) {
+        delete ov[vehicle.id]; changed = true;
+      }
+      if (changed) await writeOverrides(ov);
+    } catch {}
+  }
+  res.json({ok: true, card: result.card, changedIds: result.changedIds});
+}
+app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute((req,res) => assignBoardResources(req,res)));
+app.post("/api/cards/:id/assign-fire-brigade", requireBoardEdit, asyncRoute((req,res) => assignBoardResources(req,res,true)));
 
 app.post("/api/cards/:id/unassign", requireBoardEdit, asyncRoute(async (req,res)=>{
   const { id }=req.params; const { vehicleId }=req.body||{};
@@ -2993,6 +3003,9 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
   const { id } = req.params;
   const updates = req.body || {};
 
+  if (Object.hasOwn(updates, "cardKind") && !["incident", "section", "area"].includes(updates.cardKind)) {
+    return res.status(400).json({error: "Ungültige Kachelart"});
+  }
   // Pre-validate title outside lock to allow early return
   if (Object.prototype.hasOwnProperty.call(updates, "title")) {
     const nextTitle = String(updates.title || "").trim();
@@ -3009,6 +3022,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
       humanId: ref.card.humanId,
       ort: ref.card.ort,
       typ: ref.card.typ,
+      cardKind: cardKind(ref.card),
       isArea: !!ref.card.isArea,
       areaCardId: ref.card.areaCardId ? String(ref.card.areaCardId) : null,
       areaColor: ref.card.areaColor || null,
@@ -3107,8 +3121,16 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
 
     let areaChanged = false;
     let becameArea = null;
-    if (Object.prototype.hasOwnProperty.call(updates, "isArea")) {
-      const nextIsArea = !!updates.isArea;
+    if (Object.hasOwn(updates, "cardKind") || Object.hasOwn(updates, "isArea")) {
+      const nextKind = Object.hasOwn(updates, "cardKind") ? updates.cardKind :
+        (!!updates.isArea === ref.card.isArea ? cardKind(ref.card) : updates.isArea ? "section" : "incident");
+      if (nextKind !== cardKind(ref.card)) {
+        notes.push(`Kachelart: ${cardKind(ref.card)}→${nextKind}`);
+        ref.card.cardKind = nextKind;
+        changed = true;
+        areaChanged = true;
+      }
+      const nextIsArea = nextKind !== "incident";
       if (nextIsArea !== ref.card.isArea) {
         ref.card.isArea = nextIsArea;
         changed = true;
@@ -3120,7 +3142,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
       }
     }
 
-    if (!ref.card.isArea && Object.prototype.hasOwnProperty.call(updates, "areaCardId")) {
+    if (cardKind(ref.card) !== "section" && Object.prototype.hasOwnProperty.call(updates, "areaCardId")) {
       const raw = updates.areaCardId;
       let nextArea = null;
       if (raw) {
@@ -3136,13 +3158,13 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
         areaChanged = true;
       }
       const desiredColor = nextArea ? (areaColorMap.get(nextArea) || null) : null;
-      if (desiredColor !== (ref.card.areaColor || null)) {
+      if (!ref.card.isArea && desiredColor !== (ref.card.areaColor || null)) {
         ref.card.areaColor = desiredColor;
         changed = true;
       }
     }
 
-    if (ref.card.isArea) {
+    if (cardKind(ref.card) === "section") {
       ref.card.areaCardId = null;
     }
 
@@ -3182,8 +3204,8 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
     }
 
     const cleared = [];
-    if (prevSnapshot.isArea && !ref.card.isArea) {
-      if (ref.card.areaColor) {
+    if (prevSnapshot.cardKind === "section" && cardKind(ref.card) !== "section") {
+      if (!ref.card.isArea && ref.card.areaColor) {
         ref.card.areaColor = null;
         changed = true;
       }
@@ -3192,7 +3214,7 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
           if (c.id === ref.card.id) continue;
           if (c.areaCardId && String(c.areaCardId) === String(ref.card.id)) {
             c.areaCardId = null;
-            if (c.areaColor) {
+            if (!c.isArea && c.areaColor) {
               c.areaColor = null;
             }
             cleared.push(c);
@@ -3202,12 +3224,12 @@ app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
       if (cleared.length) changed = true;
     }
 
-    if (ref.card.isArea && (areaColorChanged || areaChanged)) {
+    if (cardKind(ref.card) === "section" && (areaColorChanged || areaChanged)) {
       for (const colKey of Object.keys(board.columns || {})) {
         for (const c of board.columns[colKey]?.items || []) {
           if (!c || c.id === ref.card.id) continue;
           if (c.areaCardId && String(c.areaCardId) === String(ref.card.id)) {
-            if (c.areaColor !== ref.card.areaColor) {
+            if (!c.isArea && c.areaColor !== ref.card.areaColor) {
               c.areaColor = ref.card.areaColor;
               changed = true;
             }

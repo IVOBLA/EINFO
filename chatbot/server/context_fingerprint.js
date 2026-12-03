@@ -180,7 +180,7 @@ function countAllSections(board) {
   let count = 0;
   for (const col of Object.values(board.columns)) {
     if (col.items) {
-      count += col.items.filter(item => item?.isArea).length;
+      count += col.items.filter(item => item?.isArea && item.cardKind !== "area").length;
     }
   }
   return count;
@@ -192,7 +192,7 @@ function countActiveSections(board) {
   for (const colKey of ["neu", "in-bearbeitung"]) {
     const col = board.columns[colKey];
     if (col?.items) {
-      count += col.items.filter(item => item?.isArea).length;
+      count += col.items.filter(item => item?.isArea && item.cardKind !== "area").length;
     }
   }
   return count;
@@ -205,7 +205,7 @@ function countCriticalSections(board) {
     if (col?.items) {
       // Ein Abschnitt ist kritisch wenn er kritische Einsätze enthält
       for (const item of col.items) {
-        if (item?.isArea) {
+        if (item?.isArea && item.cardKind !== "area") {
           const hasCriticalIncidents = hasAreaCriticalIncidents(board, item.id);
           if (hasCriticalIncidents) count++;
         }
