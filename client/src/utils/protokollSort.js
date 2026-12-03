@@ -172,10 +172,18 @@ export function compareProtocols(a, b, sort, options) {
 export function sortProtocols(items, sort, options) {
   const list = Array.isArray(items) ? [...items] : [];
   const s = normalizeSort(sort);
-  return list.sort((a, b) => {
-    const pa = isPinnedPriority(a) ? 1 : 0;
-    const pb = isPinnedPriority(b) ? 1 : 0;
-    if (pa !== pb) return pb - pa;
-    return compareProtocols(a, b, s, options);
-  });
+  const sign = s.dir === "asc" ? 1 : -1;
+  return list.map(item => ({
+    item, priority: Number(isPinnedPriority(item)),
+    key: keyOf(item, s.key, options), nr: nrOf(item) ?? 0,
+  })).sort((a, b) => {
+    if (a.priority !== b.priority) return b.priority - a.priority;
+    if (a.key == null && b.key != null) return 1;
+    if (a.key != null && b.key == null) return -1;
+    if (a.key != null && b.key != null) {
+      const cmp = compareKeys(a.key, b.key);
+      if (cmp !== 0) return cmp * sign;
+    }
+    return b.nr - a.nr;
+  }).map(entry => entry.item);
 }
