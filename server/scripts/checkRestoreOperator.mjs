@@ -102,4 +102,9 @@ async function main() {
     process.exitCode=1;
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === "--data-root") {
+    const {DATA_ROOT}=await import("../utils/pdfPaths.mjs");
+    process.stdout.write(DATA_ROOT+"\n");
+  } else await main();
+}

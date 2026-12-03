@@ -42,7 +42,11 @@ auch alle Eigentümer- und ACL-Anforderungen des Dumps erfüllen.
 
    Beim Fullsetup kann `--restore-operator-file DATEI` auch direkt mitgegeben werden,
    wenn der autorisierte Login bereits existiert. Der Nachrüstmodus baut nichts
-   neu, lädt keine Geo-Daten und startet nur den Serverdienst neu.
+   neu, lädt keine Geo-Daten und startet nur den Serverdienst neu. Dazu muss
+   kanban-server laufen; sein tatsächlicher Datenpfad (DATA_DIR, KANBAN_DATA_DIR
+   und dotenv-Priorität) wird für Rechte- und Recovery-Prüfung verwendet.
+   Änderungen an Dienst-/dotenv-Konfiguration vorab durch kontrollierten
+   Neustart übernehmen; bei nicht eindeutig ermittelbarem Pfad wird abgebrochen.
 3. Das Skript prüft den Login auf der tatsächlich konfigurierten lokalen DB,
    CONNECT auf postgres und Ziel, CREATEDB, Eigentümerrechte/SET ROLE und die
    auf dem Ziel vorhandenen Erweiterungsversionen. Es führt nur SELECT/SHOW aus.

@@ -477,6 +477,15 @@ setup_restore_operator() {
   local env_file="$private_dir/operator.env"
   local unit_dir=/etc/systemd/system/kanban-server.service.d
   local dropin="$unit_dir/90-postgres-restore.conf"
+  local restore_data_root
+  if $RESTORE_OPERATOR_OFF || [[ -n "$RESTORE_OPERATOR_FILE" ]]; then
+    # Use the running service's environment and actual path resolver, never an
+    # assumed server/data or config from a different installation.
+    # shellcheck source=script/restoreOperatorDataRoot.sh
+    source "$APP_DIR/script/restoreOperatorDataRoot.sh" || die "Restore-Datenpfad-Helfer fehlt."
+    restore_data_root="$(resolve_restore_data_root)" || die "Aktiven Datenpfad von kanban-server nicht eindeutig ermittelbar; Dienst und Konfiguration prüfen, ggf. kontrolliert neu starten."
+    [[ ! -e "$restore_data_root/conf/postgres-restore-recovery.json" ]] || die "Restore-Recovery aktiv; zuerst Datenbankzustand prüfen."
+  fi
   if $RESTORE_OPERATOR_OFF; then
     rm -f -- "$dropin" "$env_file"
     ok "Vom Fullsetup verwalteter Restore-Operator deaktiviert; DB-Rechte unverändert."
@@ -501,7 +510,7 @@ setup_restore_operator() {
   install -d -o root -g root -m 755 "$unit_dir"
   tmp="$(mktemp "$private_dir/operator.XXXXXX")"
   if ! sudo -u "$APP_USER" -H node "$APP_DIR/server/scripts/checkRestoreOperator.mjs" \
-      "$APP_DIR/server/data/conf/postgis.json" <&"$source_fd" > "$tmp"; then
+      "$restore_data_root/conf/postgis.json" <&"$source_fd" > "$tmp"; then
     exec {source_fd}<&-
     rm -f -- "$tmp"
     die "Restore-Operator nicht übernommen; bestehende Konfiguration unverändert."
@@ -927,7 +936,6 @@ GEO_STATUS="nicht installiert (Kontakte laufen mit PostgreSQL)"
 HYDRO_STATUS="nicht geladen"
 if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
-  [[ ! -e "$APP_DIR/server/data/conf/postgres-restore-recovery.json" ]] || die "Restore-Recovery aktiv; zuerst Datenbankzustand prüfen."
   setup_restore_operator
   systemctl daemon-reload
   systemctl restart kanban-server
@@ -973,8 +981,8 @@ setup_postgres
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
-setup_restore_operator
 setup_service
+setup_restore_operator
 if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then systemctl restart kanban-server; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web

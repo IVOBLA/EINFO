@@ -70,3 +70,47 @@ test("operator check against PostgreSQL/PostGIS CI", {
     database:"einfo_ci",user:"einfo_ci",password:process.env.PGPASSWORD};
   assert.deepEqual(await checkOperator(config,(c,database)=>new pg.Client({...c,database})),{superuser:true});
 });
+
+// Exercise the NUL-separated /proc reader with a realistic, secret-bearing fixture.
+test("service data path environment forwards only DATA_DIR, legacy path and HOME",{skip:process.platform!=="linux"},async()=>{
+  const {mkdtemp,writeFile,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {execFileSync}=await import("node:child_process");
+  const {fileURLToPath}=await import("node:url");
+  const dir=await mkdtemp(join(tmpdir(),"einfo-operator-path-"));
+  try {
+    const envFile=join(dir,"environ");
+    await writeFile(envFile,"DATA_DIR=/srv/einfo data\0EINFO_DB_RESTORE_PASSWORD=secret\0KANBAN_DATA_DIR=~/legacy\0HOME=/home/service\0");
+    const script=fileURLToPath(new URL("../../script/restoreOperatorDataRoot.sh",import.meta.url));
+    const output=execFileSync("bash",["-c",'source "$1"; read_restore_data_environment "$2"; printf "%s\\n" "${RESTORE_DATA_ENV[@]}"',"bash",script,envFile],{encoding:"utf8"});
+    assert.deepEqual(output.trimEnd().split("\n"),["DATA_DIR=/srv/einfo data","KANBAN_DATA_DIR=~/legacy","HOME=/home/service"]);
+    assert.ok(!output.includes("secret"));
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("actual DATA_ROOT resolver honors custom, legacy and dotenv paths; managed operator wins over dotenv",{
+  skip:process.env.EINFO_DB_INTEGRATION!=="1"
+},async()=>{
+  const {mkdtemp,mkdir,copyFile,writeFile,rm}=await import("node:fs/promises");
+  const {join,resolve}=await import("node:path");
+  const {fileURLToPath,pathToFileURL}=await import("node:url");
+  const {execFileSync}=await import("node:child_process");
+  const serverRoot=fileURLToPath(new URL("../",import.meta.url));
+  // Fixture below server/ so that copied loadEnv can resolve workspace dotenv.
+  const dir=await mkdtemp(join(serverRoot,".restore-path-test-"));
+  try {
+    await mkdir(join(dir,"utils"));
+    for(const name of ["pdfPaths.mjs","loadEnv.mjs"])
+      await copyFile(join(serverRoot,"utils",name),join(dir,"utils",name));
+    const moduleUrl=pathToFileURL(join(dir,"utils/pdfPaths.mjs")).href;
+    const code=`import {DATA_ROOT} from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify([DATA_ROOT,process.env.EINFO_DB_RESTORE_USER,process.env.EINFO_DB_RESTORE_HOST]));`;
+    const env={...process.env};
+    for(const key of ["DATA_DIR","KANBAN_DATA_DIR","EINFO_DB_RESTORE_USER","EINFO_DB_RESTORE_PASSWORD","EINFO_DB_RESTORE_HOST","EINFO_DB_RESTORE_PORT","EINFO_DB_RESTORE_DATABASE"])delete env[key];
+    const run=extra=>JSON.parse(execFileSync(process.execPath,["--input-type=module","-e",code],{cwd:dir,env:{...env,...extra},encoding:"utf8"}).trim());
+    assert.equal(run({DATA_DIR:"/srv/custom",KANBAN_DATA_DIR:"/legacy"})[0],"/srv/custom");
+    assert.equal(run({KANBAN_DATA_DIR:"~/legacy",HOME:"/home/service"})[0],"/home/service/legacy");
+    await writeFile(join(dir,".env"),"DATA_DIR=relative-data\nEINFO_DB_RESTORE_USER=stale\nEINFO_DB_RESTORE_HOST=remote.example\n");
+    assert.deepEqual(run({DATA_DIR:"/srv/custom",EINFO_DB_RESTORE_USER:"managed",EINFO_DB_RESTORE_HOST:"127.0.0.1"}),[resolve(dir,"relative-data"),"managed","127.0.0.1"]);
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
