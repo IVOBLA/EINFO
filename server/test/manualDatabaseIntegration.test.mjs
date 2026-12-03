@@ -66,6 +66,8 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
 
     initConfigStore(root);
     await saveConfig({...config,database:source});
+    await saveKeywordsToDb({...config,database:source},{geoKeywords:["restored keyword"]});
+    await closePostgresPoolsAndCaches();
     dump=await createDatabaseDump();
     bytes=(await fs.stat(dump.file)).size;
     await fs.copyFile(dump.file,upload);await dump.cleanup();dump=null;
@@ -115,7 +117,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     assert.deepEqual((await getKeywordsFromDb(appConfig)).geoKeywords,["old only"]);
     assert.equal((await restore()).ok,true); await check();
     assert.equal((await listContacts({roleIds:["Admin"]})).length,0);
-    assert.equal((await getKeywordsFromDb(appConfig)).geoKeywords,null);
+    assert.deepEqual((await getKeywordsFromDb(appConfig)).geoKeywords,["restored keyword"]);
     assert.equal((await testConnection(appConfig)).ok,true);
     await closePostgresPoolsAndCaches();
     assert.equal((await restore()).ok,true); await check();
