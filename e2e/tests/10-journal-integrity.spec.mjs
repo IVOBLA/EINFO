@@ -278,6 +278,20 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
         const journalList=await (await ok(await admin.get("/api/protokolle"),"Zeiträume")).json();
         const etbPeriod=journalList.journals.find(j=>j.id==="etb").period;
         expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:4});
+        const patch={scenarioId,revision:0,direction:"intern",sender:persisted[0].sender,information:"Bearbeitete Lageentscheidung",notes:"Präzisiert",eventTime:null};
+        const editUrl=etbUrl+"/"+first.id;
+        expect((await admin.put(editUrl,{data:patch})).status()).toBe(403);
+        expect((await s3.put(editUrl,{data:{...patch,sender:""}})).status()).toBe(400);
+        const edited=(await (await ok(await s3.put(editUrl,{data:patch}),"ETB bearbeiten")).json()).entry;
+        expect(edited).toMatchObject({nr:1,revision:1,information:patch.information,notes:patch.notes,actor_name:persisted[0].actor_name});
+        expect((await s3.put(editUrl,{data:patch})).status()).toBe(409);
+        const storedEdit=(await db.query("SELECT * FROM public.einfo_etb WHERE id=$1",[first.id])).rows[0];
+        expect(storedEdit.registered_at).toEqual(persisted[0].registered_at);
+        expect(storedEdit.revision_history[0]).toMatchObject({actor_name:user("S3").displayName,before:{information:entryData.information,notes:entryData.notes},after:{information:patch.information,notes:patch.notes}});
+        const editedCsv=validateJournalCsv(await (await ok(await admin.get("/api/protokolle/etb/download"),"Bearbeitetes ETB exportieren")).text(),"Einsatztagebuch.csv");
+        expect(editedCsv).toHaveLength(4);
+        expect(editedCsv[0][6]).toBe(patch.information);
+        expect(editedCsv[0][7]).toBe(patch.notes);
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
       // ETB does not create additional GZ or change protocol.csv.
