@@ -305,7 +305,14 @@ test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rech
     const saved=await svc.addEtbAttachments(entry,files,S2,"upload-1");
     assert.equal(saved[0].name,"ETB-7 - Lageplan.pdf");
     assert.deepEqual(await svc.addEtbAttachments(entry,files,S2,"upload-1"),saved);
-    assert.equal((await svc.list("ETB",S3)).files.length,1);
+    const listed=(await svc.list("ETB",S3)).files;
+    assert.equal(listed.length,1);
+    assert.equal(listed[0].mine,true); // sichtbar im Standardfilter "Meine (S3)" trotz Upload durch S2
+    assert.equal(listed[0].role,"S2");
+    assert.equal(listed[0].by,"Maier");
+    assert.equal((await svc.list("ETB",LTSTB)).files[0].mine,false);
+    const persisted=JSON.parse(fs.readFileSync(path.join(dataDir,"files-meta.json"),"utf8"));
+    assert.equal(persisted["ETB/"+saved[0].name].role,"S2");
     assert.equal((await svc.list("",S3)).folders.find(f=>f.name==="ETB").createdRole,"S3");
     assert.ok(!(await svc.list("",S2)).folders.some(f=>f.name==="ETB"));
     await assert.rejects(svc.list("ETB",S2),{status:403});
@@ -319,6 +326,10 @@ test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rech
     await assert.rejects(svc.rename("ETB","Andere",LTSTB),{status:409});
     svc.invalidate();
     assert.equal((await svc.listEtbAttachments(entry))[0].id,saved[0].id);
+    // Auch ein neuer Dienst nach dem Deployment muss bestehende S2-Anhänge anzeigen.
+    const reopened=createFilesService({dataDir,hasRole});
+    assert.equal((await reopened.list("ETB",S3)).files[0].mine,true);
+    assert.equal((await reopened.list("ETB",S3)).files[0].role,"S2");
   }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
 test("ETB-Anhänge: bestehende öffentliche Ablage wird nicht unbemerkt verwendet; Fehler hinterlässt keine Teiluploads",async()=>{
