@@ -108,6 +108,22 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
         revision_history:[{revision:1,at:"2026-12-03T10:00:00Z",actor_name:"S3",before,after:payload}]});
       await route.fulfill({json:{entry:etbEntries[0]}});
     });
+    const storedFiles=new Map();let firstNewUpload=true;
+    await ms.page.route(/\/api\/protokolle\/etb\/entries\/[^/]+\/attachments(?:\?|$)/,async route=>{
+      const url=new URL(route.request().url()),id=url.pathname.split("/").at(-2);
+      expect(url.searchParams.get("scenarioId")).toBe("modal-fixture");
+      if(route.request().method()==="POST"){
+        expect(canEdit).toBe(true);
+        expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+        if(id==="new"&&firstNewUpload){firstNewUpload=false;return route.fulfill({status:503,json:{error:"Test-Ausfall"}});}
+        const name=id==="new"?"ETB-3 - Lageplan.txt":"ETB-1 - Foto.txt";
+        const files=[{id:"file-"+id,name,size:4}];storedFiles.set(id,files);
+        return route.fulfill({status:201,json:{files}});
+      }
+      await route.fulfill({json:{files:storedFiles.get(id)||[]}});
+    });
+    await ms.page.route("**/api/speech/config",route=>route.fulfill({json:{ok:true,browser:true,browserRequireLocal:false,lang:"de-AT"}}));
+    await ms.page.evaluate(()=>{window.SpeechRecognition=class {};});
     const openEtb=ms.page.getByRole("button",{name:"ETB öffnen"});
     await openEtb.click();
     const modal=ms.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"});
@@ -134,6 +150,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     const inbox=proposalsRegion,list=entriesRegion;
     const form=modal.getByRole("form",{name:"Neuer ETB-Eintrag"});
     await expect(form).toBeVisible();
+    await expect(form.getByRole("button",{name:"Sprechen",exact:true})).toBeVisible();
     await expect(proposalsToggle).toHaveAttribute("aria-expanded","false");
     await expect(entriesToggle).toHaveAttribute("aria-expanded","false");
     const modalBox=await modal.boundingBox();
@@ -152,6 +169,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     expect(decisions[0]).toMatchObject({sourceKey:"proposal-reject",decision:"reject",notes:"Nicht relevant"});
     await inbox.getByText("Vorschlag 2",{exact:true}).click();
     await expect(inbox.getByRole("textbox",{name:"Vorschlag Information"})).toBeVisible();
+    await expect(inbox.getByRole("button",{name:"Sprechen",exact:true})).toBeVisible();
     await inbox.getByRole("textbox",{name:"Vorschlag Information"}).fill("Überarbeiteter Vorschlag");
     await inbox.getByRole("button",{name:"Übernehmen",exact:true}).click();
     await expect(inbox.getByRole("button",{name:"Offene Übernahmevorschläge (0)",exact:true})).toBeVisible();
@@ -161,6 +179,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await list.getByText("Bestehender ETB-Eintrag",{exact:true}).click();
     await list.getByRole("button",{name:"Bearbeiten",exact:true}).click();
     const editForm=list.getByRole("form",{name:"ETB-Eintrag 1 bearbeiten"});
+    await expect(editForm.getByRole("button",{name:"Sprechen",exact:true})).toBeVisible();
     await editForm.getByLabel("Information",{exact:true}).fill("Bearbeiteter Eintrag");
     await editForm.getByRole("button",{name:"Änderungen speichern"}).click();
     await expect(editForm).toHaveCount(0);
@@ -168,6 +187,9 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(list.getByText("Änderungsverlauf (1)",{exact:true})).toBeVisible();
     await list.getByText("Änderungsverlauf (1)",{exact:true}).click();
     await expect(list.getByText("Vorher",{exact:true})).toBeVisible();
+    await list.getByLabel("Anhänge auswählen").setInputFiles({name:"Foto.txt",mimeType:"text/plain",buffer:Buffer.from("Foto")});
+    await list.getByRole("button",{name:"Anhänge hinzufügen",exact:true}).click();
+    await expect(list.getByRole("link",{name:"ETB-1 - Foto.txt"})).toBeVisible();
     await list.getByRole("button",{name:"Details zu ETB-Eintrag 1"}).click();
     await expect(list.getByRole("row")).toHaveCount(3);
     const eventTime=form.getByLabel("Ereigniszeit (optional)",{exact:true});
@@ -178,8 +200,14 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(modal.getByText("Uhrzeit",{exact:true})).toBeVisible();
     await expect(modal.getByText("13:05",{exact:true})).toBeAttached();
     await form.getByLabel("Information",{exact:true}).fill("Neue Entscheidung");
+    await form.getByLabel("Anhänge auswählen").setInputFiles({name:"Lageplan.txt",mimeType:"text/plain",buffer:Buffer.from("Plan")});
     await form.getByRole("button",{name:"ETB-Eintrag speichern"}).click();
+    await expect(form.getByRole("button",{name:"Upload erneut versuchen"})).toBeVisible();
+    await form.getByRole("button",{name:"Upload erneut versuchen"}).click();
+    await expect(form.getByRole("button",{name:"Upload erneut versuchen"})).toHaveCount(0);
     await expect(list.getByText("Neue Entscheidung")).toBeVisible();
+    await list.getByText("Neue Entscheidung",{exact:true}).click();
+    await expect(list.getByRole("link",{name:"ETB-3 - Lageplan.txt"})).toBeVisible();
     expect(submittedEventTime).toBe(await ms.page.evaluate(()=>new Date(2026,11,3,13,5).toISOString()));
     await expect(eventTime).toHaveValue("");
     await expect(form.getByLabel("Information",{exact:true})).toHaveValue("");
