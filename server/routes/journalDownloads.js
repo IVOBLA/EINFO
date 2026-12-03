@@ -3,7 +3,7 @@ import { journalXlsx } from "../utils/journalXlsx.mjs";
 import { createEtbService } from "../utils/einsatztagebuch.mjs";
 import { withEinfoDbClient } from "../services/contactsDb.js";
 import { User_requireAuth } from "../User_auth.mjs";
-import { hasJournalPermission, hasJournalEditPermission, listJournals, downloadJournal } from "../utils/journalDownloads.mjs";
+import { hasJournalPermission, hasJournalEditPermission, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
 export function requireJournalPermission(dataDir) {
   return async (req, res, next) => {
@@ -26,7 +26,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock }) {
   router.get("/access", (_req, res) => res.sendStatus(204));
   router.get("/", async (_req, res) => {
     try {
-      const journals = (await listJournals(dataDir)).map(({ source, ...j }) => j);
+      const journals = (await listJournalsWithPeriod(dataDir, withBoardLock, etb)).map(({ source, ...j }) => j);
       res.json({ journals });
     } catch (error) {
       console.error("[protokolle] Liste fehlgeschlagen", error);

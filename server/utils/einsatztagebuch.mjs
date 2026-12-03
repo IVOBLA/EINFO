@@ -12,6 +12,10 @@ function csvCell(value) {
   return /[;"\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
 }
 export function etbCsv(rows) {
+  // Fail closed if a caller supplies business-book records rather than ETB entries.
+  if (!Array.isArray(rows) || rows.some((r,i)=>!Number.isSafeInteger(r?.nr)||r.nr<=0||(i>0&&r.nr<=rows[i-1].nr)||
+    r.registered_at==null||!Number.isFinite(new Date(r.registered_at).getTime())||!["ein","aus","intern"].includes(r.direction)||
+    typeof r.information!=="string"||!r.information.trim())) throw new Error("Ungültige Einsatztagebuch-Einträge");
   return "\uFEFF"+[ETB_COLUMNS,...rows.map(r=>{
     const time = new Date(r.registered_at);
     const notes=[r.gz!=null?"siehe Ablage GZ "+r.gz:"",r.event_time?"Ereigniszeit: "+dateFormat.format(new Date(r.event_time))+" "+timeFormat.format(new Date(r.event_time)):"",
@@ -40,7 +44,7 @@ export function validateEtbInput(body={}) {
   if(direction!=="intern"&&!address)throw fail("Absender/Empfänger erforderlich");
   const information=str(body.information,10000,"Information");
   const gz=positive(body.gz,"GZ");
-  if(!information&&!gz)throw fail("Information oder GZ erforderlich");
+  if(!information)throw fail("Eigenständige ETB-Information erforderlich; GZ ist nur ein Verweis");
   let eventTime=null;
   if(body.eventTime){
     if(typeof body.eventTime!=="string"||!/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(body.eventTime)||!Number.isFinite(Date.parse(body.eventTime)))throw fail("Ereigniszeit ungültig");
@@ -112,8 +116,7 @@ export function createEtbService({dataDir,withClient}) {
         const r=await db.query("SELECT 1 FROM public.einfo_etb WHERE scenario_id=$1 AND nr=$2",[context.scenarioId,input.correctionOf]);
         if(!r.rowCount)throw fail("ETB-Eintrag für Korrektur nicht gefunden",404);
       }
-      const information=input.information||String(source?.betreff||source?.information||"").trim();
-      if(!information)throw fail("Information erforderlich");
+      const information=input.information;
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
         (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload)
@@ -123,5 +126,5 @@ export function createEtbService({dataDir,withClient}) {
       return {entry:result.rows[0],replay:false};
     }));
   }
-  return {list,add,download:async()=>etbCsv((await list()).entries)};
+  return {list,add};
 }

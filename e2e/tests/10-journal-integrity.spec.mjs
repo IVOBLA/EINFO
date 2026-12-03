@@ -148,6 +148,9 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     // ETB: genuine PostgreSQL transaction, own numbering, relationship to GZ,
     // correction (append-only), parallel requests and idempotent retries.
     const etbUrl="/api/protokolle/etb/entries";
+    const emptyEtb=await ok(await admin.get("/api/protokolle/etb/download"),"ETB vor eigener Erfassung");
+    expect(validateJournalCsv(await emptyEtb.text(),"Einsatztagebuch.csv")).toEqual([]);
+    expect(validateJournalCsv(businessText,"Geschaeftsbuch.csv").length).toBeGreaterThan(0);
     const rolePolicy=(await (await ok(await admin.get("/api/user/roles"),"Rollen lesen")).json()).roles;
     const configured=rolePolicy.map(r=>String(r.id).toUpperCase()==="S3"?{...r,apps:{...r.apps,protokolle:"edit"}}:String(r.id).toUpperCase()==="ADMIN"?{...r,apps:{...r.apps,protokolle:"view"}}:r);
     const s3=await login("S3");
@@ -161,6 +164,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
       const replay=await ok(await s3.post(etbUrl,{data:entryData}),"ETB Wiederholung");
       expect((await replay.json()).entry.id).toBe(first.id);
       expect((await s3.post(etbUrl,{data:{...entryData,information:"anderer Inhalt"}})).status()).toBe(409);
+      expect((await s3.post(etbUrl,{data:{direction:"intern",gz:entries[0].nr,requestId:randomUUID()}})).status()).toBe(400);
       const related={direction:"ein",address:"FF Poitschach",information:"Sperre beurteilt",notes:"Bezug",gz:entries[0].nr,eventTime:"2026-07-01T22:10:01Z",requestId:randomUUID()};
       const correction={direction:"intern",information:"Korrektur der Lagebeurteilung",notes:"Nachtrag",correctionOf:1,requestId:randomUUID()};
       const pair=await Promise.all([related,correction].map(async data=>(await (await ok(await s3.post(etbUrl,{data}),"ETB parallel")).json()).entry));
@@ -189,6 +193,10 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
           row.gz!==null?"siehe Ablage GZ "+entries[0].nr+"; Ereigniszeit: 02.07.2026 00:10:01; Bezug":
             row.correction_of!==null?"Korrektur zu ETB 1; Nachtrag":"Entscheidung EL","Teststab",suffix]);
         expect(etbRows).toEqual(expected);
+        expect(etbRows.map(row=>row[6])).not.toContain(changed);
+        const journalList=await (await ok(await admin.get("/api/protokolle"),"Zeiträume")).json();
+        const etbPeriod=journalList.journals.find(j=>j.id==="etb").period;
+        expect(etbPeriod).toEqual({status:"complete",from:etbRows[0][1]+" "+etbRows[0][2],to:etbRows.at(-1)[1]+" "+etbRows.at(-1)[2],entryCount:3});
         covered.add("Einsatztagebuch.csv");
       } finally { await db.end(); }
       // ETB does not create additional GZ or change protocol.csv.

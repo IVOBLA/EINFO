@@ -6,6 +6,8 @@ import { readVersionedJson } from "./versionedJson.mjs";
 import { withProtocolLock } from "./atomicFile.mjs";
 import { fileMutex } from "./fileMutex.mjs";
 import { readBusinessCsv } from "./geschaeftsbuch.mjs";
+import { etbCsv } from "./einsatztagebuch.mjs";
+import { journalPeriod } from "./journalPeriod.mjs";
 
 const roleId = v => String(typeof v === "string" ? v : v?.id ?? "").trim().toUpperCase();
 export function mayDownloadJournals(user, raw) {
@@ -31,7 +33,7 @@ export async function hasJournalPermission(user, dataDir) {
   return mayDownloadJournals(user, roles);
 }
 const fixed = [
-  { id: "etb", title: "Einsatztagebuch (ETB)", filename: "Einsatztagebuch.csv", source: null, description: "Chronologie des Einsatzes nach E-31 (S3)." },
+  { id: "etb", title: "Einsatztagebuch (ETB)", filename: "Einsatztagebuch.csv", source: null, description: "Eigenständige Chronologie wesentlicher Ereignisse, Entscheidungen und Maßnahmen (S3)." },
   { id: "geschaeftsbuch", title: "Geschäftsbuch – Übersicht", filename: "Geschaeftsbuch.csv", source: "protocol.json", description: "Eine Zeile je Geschäftszahl; aktueller Bearbeitungsstand." },
   { id: "meldungsverlauf", title: "Geschäftsbuch – Meldungshistorie", filename: "protocol.csv", source: "protocol.csv", description: "Fortlaufendes Meldungsjournal: eine Zeile je Anlage oder Änderung." },
   { id: "lage", title: "Lagejournal", filename: "Lage_log.csv", source: "Lage_log.csv", description: "Änderungen an Lage und Einsatzstellen." },
@@ -58,9 +60,12 @@ async function readRegularFile(file) {
 export async function downloadJournal(dataDir, id, withBoardLock, etb = null) {
   const j = (await listJournals(dataDir)).find(item => item.id === id && item.available);
   if (!j) return null;
+  return readJournalEntry(dataDir, j, withBoardLock, etb);
+}
+async function readJournalEntry(dataDir, j, withBoardLock, etb) {
   if (j.id === "etb") {
     if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
-    return { filename: j.filename, body: Buffer.from(await etb.download(),"utf8") };
+    return { filename: j.filename, body: Buffer.from(etbCsv((await etb.list()).entries),"utf8") };
   }
   const file = path.join(dataDir, j.source);
   let body;
@@ -70,4 +75,23 @@ export async function downloadJournal(dataDir, id, withBoardLock, etb = null) {
   else if (j.id === "lage") body = await withBoardLock(() => readRegularFile(file));
   else body = await fileMutex.withLock("csv:" + path.resolve(file), () => readRegularFile(file));
   return { filename: j.filename, body };
+}
+
+// Same snapshots and locks as the downloads; per-journal failure must not hide other cards.
+export async function listJournalsWithPeriod(dataDir, withBoardLock, etb) {
+  const journals = await listJournals(dataDir);
+  const result = [];
+  for (const j of journals) {
+    let period = { status: "unavailable" };
+    if (j.available) {
+      try {
+        const snapshot = await readJournalEntry(dataDir, j, withBoardLock, etb);
+        period = journalPeriod(snapshot.body.toString("utf8"));
+      } catch (error) {
+        console.error("[protokolle] Zeitraum nicht verfügbar:", j.id, error.message);
+      }
+    }
+    result.push({ ...j, period });
+  }
+  return result;
 }
