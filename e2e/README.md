@@ -65,15 +65,15 @@ Die bisherigen künstlichen 45 fast gleichzeitigen Protokollanlagen aller Stabss
 sind **kein** realistisches Arbeitsprofil. Als Grundlage dienen die Aktionen des
 manuellen Übungslaufs vom November 2026: 475 Protokollaktionen, 155
 Aufgabenaktionen und 137 Kontaktaktionen, Spitze 14 protokollierte Aktionen/Minute.
-Die 42 bzw. 70 Aktionen/Minute sind bewusst gewählte 3×/5×-Sicherheitslast
+Die 23 bzw. 45 Gesamtaktionen/Minute orientieren sich am Protokollanteil von 62 % und den Zielwerten 14 bzw. 28 Protokollaktionen/min
 und keine direkt gemessene reale Dauerlast. Leserate und HTTP-Polling sind
 im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch modelliert.
 
 | Profil | Trigger | Bestand | Simulierte Sitzungen | Browser | Intensität | Dauer |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Normal | Pull Request | 3.000 | 20 | 4 | 42 Aktionen/min | 5 Minuten |
-| Großeinsatz | täglich 00:00 Europe/Vienna auf main | 10.000 | 50 | 8 | 70 Aktionen/min | 10 Minuten |
-| Langzeit | täglich 00:00 Europe/Vienna auf main | 3.000 | 20 | 4 | 42 Aktionen/min | 5 Stunden |
+| Normal | Pull Request | 150 | 10 | 4 | 23 Aktionen/min | 5 Minuten |
+| Großeinsatz | täglich 00:00 Europe/Vienna auf main | 500 | 20 | 8 | 45 Aktionen/min | 10 Minuten |
+| Langzeit | täglich 00:00 Europe/Vienna auf main | 250 | 10 | 4 | 23 Aktionen/min | 5 Stunden |
 
 * Zwei Nachtjobs laufen unabhängig und parallel auf eigenen GitHub-Runnern.
 * Schreibaktionen am Protokoll erfolgen über die **Meldestelle**.
