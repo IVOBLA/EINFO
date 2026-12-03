@@ -67,9 +67,13 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     locked = true;
     const original = (await admin.query(infoSql, [target])).rows[0];
     targetOid = original?.oid;
-    const who = (await admin.query("SELECT current_user AS name")).rows[0].name;
-    if (!original || original.owner !== who || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
-      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank im Eigentum des konfigurierten Benutzers sein.");
+    if (!original || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
+      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank sein.");
+    const rights = (await admin.query(`SELECT (rolsuper OR rolcreatedb) AS can_create,
+      (rolsuper OR pg_has_role(current_user,$1,'USAGE')) AS can_own
+      FROM pg_roles WHERE rolname=current_user`,[original.owner])).rows[0];
+    if (!rights?.can_create || !rights.can_own)
+      throw conflict("Restore-Operator benötigt vorhandenes CREATEDB und Eigentümerrechte der Ziel-DB; keine Rechte werden automatisch vergeben.");
     const checks = ["default_acl","no_comment","no_label","no_slots","no_subscription"];
     const unsupported = checks.filter(key=>original[key]!==true);
     if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "));
@@ -81,7 +85,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     frozen = true;
     await exclusiveCheck(admin, target);
     await record("create");
-    await change(`CREATE DATABASE ${s} TEMPLATE template0 ENCODING ${literal(original.encoding)}
+    await change(`CREATE DATABASE ${s} OWNER ${ident(original.owner)} TEMPLATE template0 ENCODING ${literal(original.encoding)}
       LC_COLLATE ${literal(original.datcollate)} LC_CTYPE ${literal(original.datctype)}
       TABLESPACE ${ident(original.spcname)} CONNECTION LIMIT ${original.datconnlimit}`);
     created = true;

@@ -16,7 +16,7 @@ async function simulate({failRename=false,failRestore=false,external=false,missi
       statements.push(sql);
       if(sql.includes("pg_try_advisory_lock"))return {rows:[{locked:true}]};
       if(sql.includes("to_jsonb(d)"))return {rows:[{...meta,datallowconn:++infoCount<3}]};
-      if(sql.includes("current_user AS name"))return {rows:[{name:"admin"}]};
+      if(sql.includes("AS can_create"))return {rows:[{can_create:true,can_own:true}]};
       if(sql.includes("AS idle"))return {rows:[{idle:!(external && ++idleCount===1)}]};
       if(sql.includes("AS present"))return {rows:[{present:true}]};
       if(sql.startsWith("CREATE DATABASE")&&missingRights)throw Object.assign(new Error("internal"),{code:"42501"});

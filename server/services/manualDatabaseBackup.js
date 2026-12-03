@@ -186,7 +186,14 @@ export async function restoreDatabaseUpload(stream, { contentLength, target, tru
       toc = (await execFileAsync(executable("pg_restore"), ["--list",file], {env,timeout:60000,maxBuffer:64*1024**2,windowsHide:true})).stdout;
     } catch { throw Object.assign(new Error("Dump-Inhaltsverzeichnis ungültig oder zu groß"), {status:400}); }
     assertSupportedArchive(toc);
-    await replaceDatabase({cfg,file,dir,env,run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal});
+    // Runtime EINFO role is deliberately not elevated. An already-authorized
+    // server-side operator can be configured separately (same host/database).
+    const operatorUser = process.env.EINFO_DB_RESTORE_USER;
+    const operatorPassword = process.env.EINFO_DB_RESTORE_PASSWORD;
+    if ((operatorUser && operatorPassword === undefined) || (!operatorUser && operatorPassword !== undefined))
+      throw Object.assign(new Error("Restore-Operator serverseitig vollständig konfigurieren"),{status:409});
+    const operator = operatorUser ? {...cfg,user:operatorUser,password:operatorPassword} : cfg;
+    await replaceDatabase({cfg:operator,file,dir,env:databaseEnv(operator),run,restoreSql,connect:(config,database)=>databaseClient(config,database,3600000),journal});
     return {ok:true,target:db,activationRequired:false};
   } catch(e) {
     maintenance = !!e.maintenanceRequired;

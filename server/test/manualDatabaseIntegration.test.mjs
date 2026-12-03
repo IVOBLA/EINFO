@@ -25,7 +25,17 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
   let bytes, oid;
   const open=async()=>{restored=new pg.Client({...config,database:target});await restored.connect();return restored;};
   const close=async()=>{if(restored){await restored.end();restored=null;}};
-  const restore=(file=upload, length=bytes)=>restoreDatabaseUpload(createReadStream(file),{contentLength:length,target,trusted:true});
+  let quiesced=false, releaseCount=0, attemptedReconnect=false;
+  const quiesce={async enter(){assert.equal(quiesced,false);quiesced=true;},async leave(){quiesced=false;releaseCount++;}};
+  const journal=async entry=>{
+    if(entry?.phase==="restore"&&!attemptedReconnect){
+      attemptedReconnect=true;
+      const observer=new pg.Client({...config,database:target});
+      try{await assert.rejects(observer.connect(),/not currently accepting connections/i);}
+      finally{await observer.end().catch(()=>{});}
+    }
+  };
+  const restore=(file=upload, length=bytes)=>restoreDatabaseUpload(createReadStream(file),{contentLength:length,target,trusted:true,quiesce,journal});
   try{
     await c.connect();
     await c.query("CREATE EXTENSION IF NOT EXISTS postgis");
@@ -61,6 +71,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     await c.query("DROP TABLE einfo_ci_second.bad; DROP ROLE einfo_ci_missing_owner");
     await saveConfig({...config,database:target});
     assert.equal((await restore()).ok,true);
+    assert.equal(attemptedReconnect,true);assert.equal(quiesced,false);assert.equal(releaseCount,1);
     const check=async()=>{
       await open();
       assert.deepEqual((await restored.query("SELECT id,label,ST_AsText(pos) AS pos FROM einfo_ci_second.entries")).rows,[{id:1,label:"Test",pos:"POINT(14 46)"}]);
@@ -84,13 +95,39 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     await close();
     assert.equal((await restore()).ok,true); await check();
     assert.equal((await restore()).ok,true); await check();
+    assert.equal(quiesced,false);
+    const beforeFailure=releaseCount;
     const invalid=path.join(root,"bad.dump");await fs.writeFile(invalid,"PGDMPbad");
     await assert.rejects(restore(invalid,8));
+    const truncated=path.join(root,"truncated.dump");
+    await fs.copyFile(upload,truncated);await fs.truncate(truncated,Math.floor(bytes/2));
+    await assert.rejects(restore(truncated,Math.floor(bytes/2)));
+    assert.equal(quiesced,false);assert.ok(releaseCount>beforeFailure);
+    // Existing manual download reservation blocks a competing restore.
+    dump=await createDatabaseDump();
+    await assert.rejects(restore(),{status:409});
+    await dump.cleanup();dump=null;
     await assert.rejects(restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target:source,trusted:true}),{status:400});
     await assert.rejects(restoreDatabaseUpload(createReadStream(upload),{contentLength:bytes,target}),{status:400});
     const oldLimit=process.env.EINFO_DB_RESTORE_MAX_BYTES;
     try {process.env.EINFO_DB_RESTORE_MAX_BYTES="5";await assert.rejects(restore(),{status:413});}
     finally {if(oldLimit===undefined)delete process.env.EINFO_DB_RESTORE_MAX_BYTES;else process.env.EINFO_DB_RESTORE_MAX_BYTES=oldLimit;}
+    // Production-style role separation: the ordinary application role is
+    // not elevated and cannot create databases. Existing CI operator can.
+    await c.query("CREATE ROLE einfo_ci_app LOGIN PASSWORD 'einfo_ci_app_only'");
+    await c.query("ALTER DATABASE einfo_ci_restore OWNER TO einfo_ci_app");
+    await saveConfig({...config,database:target,user:"einfo_ci_app",password:"einfo_ci_app_only"});
+    await assert.rejects(restore(),{status:409,message:/vorhandenes CREATEDB/});
+    process.env.EINFO_DB_RESTORE_USER="einfo_ci";
+    process.env.EINFO_DB_RESTORE_PASSWORD=config.password;
+    try {
+      assert.equal((await restore()).ok,true);
+      assert.equal((await c.query("SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=$1",[target])).rows[0].owner,"einfo_ci_app");
+      assert.equal((await c.query("SELECT rolcreatedb OR rolsuper AS elevated FROM pg_roles WHERE rolname='einfo_ci_app'")).rows[0].elevated,false);
+    } finally {
+      delete process.env.EINFO_DB_RESTORE_USER;delete process.env.EINFO_DB_RESTORE_PASSWORD;
+      await saveConfig({...config,database:target});
+    }
     const extras=await c.query("SELECT datname FROM pg_database WHERE datname LIKE 'einfo_old_%' OR (datname LIKE 'einfo_restore_%' AND datname<>$1)",[target]);
     assert.deepEqual(extras.rows,[]);
   }finally{
@@ -98,6 +135,7 @@ test("Full active database replacement, repeated restore, PostGIS, LO, failure a
     if(dump)await dump.cleanup();
     if(created)await c.query("DROP DATABASE einfo_ci_restore").catch(()=>{});
     await c.query("DROP SCHEMA IF EXISTS einfo_ci_roundtrip CASCADE; DROP SCHEMA IF EXISTS einfo_ci_second CASCADE").catch(()=>{});
+    await c.query("DROP ROLE IF EXISTS einfo_ci_app").catch(()=>{});
     await c.query("DROP ROLE IF EXISTS einfo_ci_missing_owner").catch(()=>{});
     await c.end().catch(()=>{});
     await fs.rm(root,{recursive:true,force:true});
