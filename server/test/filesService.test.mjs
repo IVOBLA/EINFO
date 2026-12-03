@@ -344,3 +344,32 @@ test("ETB-Anhänge: bestehende öffentliche Ablage wird nicht unbemerkt verwende
     assert.deepEqual(await svc.listEtbAttachments(entry),[]);
   }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
+
+test("ETB-Freigabe ist unveränderlich; auch alte aufgeweitete Freigaben werden nicht wirksam",async()=>{
+  const {dataDir,svc,tmp}=setup();
+  try{
+    const entry={id:"entry-1",scenario_id:"scenario-a",nr:1};
+    const [saved]=await svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp("abc"),size:3}],S2,"u1");
+    const p="ETB/"+saved.name;
+    for(const user of [LTSTB,{id:"admin",role:"Admin"},{id:"stv",role:"LtStbStv"}]){
+      assert.equal((await svc.list("",user)).folders.find(f=>f.name==="ETB").canManage,false);
+      await assert.rejects(svc.setAccess("ETB",{others:"read",roles:{S3:"write"}},user),{status:409});
+      await assert.rejects(svc.setAccess("ETB",null,user),{status:409});
+    }
+    await assert.rejects(svc.fileFor(p,S2),{status:403});
+    assert.equal((await svc.fileFor(p,S3)).name,saved.name);
+    const metaPath=path.join(dataDir,"files-meta.json");
+    const old=JSON.parse(fs.readFileSync(metaPath,"utf8"));
+    old.ETB.access={others:"write",roles:{}};
+    fs.writeFileSync(metaPath,JSON.stringify(old));
+    const reopened=createFilesService({dataDir,hasRole});
+    assert.ok(!(await reopened.list("",S2)).folders.some(f=>f.name==="ETB"));
+    await assert.rejects(reopened.list("ETB",S2),{status:403});
+    await assert.rejects(reopened.fileFor(p,S2),{status:403});
+    await assert.rejects(reopened.readMailAttachments([p],S2,100),{status:403});
+    assert.equal(reopened.canNotify(S2,"ETB"),false);
+    assert.equal((await reopened.list("ETB",S3)).files[0].mine,true);
+    assert.equal((await reopened.addEtbAttachments(entry,[{name:"b.txt",path:tmp("def"),size:3}],S2,"u2")).length,1);
+    assert.deepEqual(JSON.parse(fs.readFileSync(metaPath,"utf8")).ETB.access,{others:"none",roles:{S3:"write"}});
+  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
