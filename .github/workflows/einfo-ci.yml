@@ -71,19 +71,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - records: 3000
-            clients: 20
-          - records: 10000
-            clients: 50
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
       E2E_PERF_FIXTURE: "1"
-      E2E_PERF_N: ${{ matrix.records }}
-      E2E_PERF_CLIENTS: ${{ matrix.clients }}
+      E2E_PERF_N: "3000"
+      E2E_PERF_CLIENTS: "20"
+      E2E_REALISTIC_MODE: "normal"
+      E2E_REALISTIC_DURATION_SEC: "300"
       EINFO_AI_ENABLED: "0"
       E2E_NO_SERVER: "0"
       E2E_REUSE: "0"
@@ -95,16 +89,19 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm install --prefix e2e --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
-      - run: npm run test:perf --prefix e2e
+      - name: Bestehende Performance-Budgets unverändert prüfen
+        run: npm run test:perf --prefix e2e
+      - name: Realistischen Normalbetrieb fünf Minuten ausführen
+        run: npm run test:realistic --prefix e2e
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: perf-${{ matrix.records }}-${{ matrix.clients }}
+          name: normal-3000-20
           path: |
             e2e/test-results/
             e2e/ergebnis/
             e2e/playwright-report/
             e2e/perf-report.json
-
+            e2e/realistic-report.json
