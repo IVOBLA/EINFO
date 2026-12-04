@@ -78,6 +78,7 @@ export default function AufgAddModal({
       type: type?.trim(),
       responsible: responsible?.trim(),
       desc: desc?.trim(),
+      useDefaultDueAt: !dueTouchedRef.current,
       dueAt: ensuredDueAt ? ensuredDueAt.toISOString() : null,  // Speichere dueAt im ISO-Format
       relatedIncidentId: incidentId || null,
       incidentTitle: selectedIncident?.label || null,

@@ -231,7 +231,8 @@ function normalizeItem(x) {
 // ========== API-Endpunkte ==========
 router.get("/config", async (req, res) => {
   const role = await targetRoleOrSend(req, res); if (!role) return;
-  res.json({ defaultDueOffsetMinutes: getDefaultDueOffsetMinutes() });
+  try {res.json({ defaultDueOffsetMinutes: await getDefaultDueOffsetMinutes() });}
+  catch(e){res.status(e.status||503).json({error:e.message});}
 });
 
 router.get("/protocols", async (req, res) => {
@@ -493,7 +494,8 @@ router.post("/", express.json(), async (req,res)=>{
         if (ex) return { dedup: ex };
       }
 
-      const item = normalizeItem({ ...req.body, clientId });
+      const dueAt=req.body?.useDefaultDueAt===true?new Date(Date.now()+(await getDefaultDueOffsetMinutes())*60000).toISOString():req.body?.dueAt;
+      const item = normalizeItem({ ...req.body, dueAt, clientId });
       const creator = resolveUserName(req);
       item.createdBy = creator || item.createdBy || null;
 
@@ -519,7 +521,7 @@ router.post("/", express.json(), async (req,res)=>{
     await appendCsvRow(LOG_FILE, AUFG_HEADERS, buildAufgabenLog({ role, action: "create", item, toStatus: item.status }), req);
     res.json({ ok: true, item });
   } catch (e) {
-    safeJson(res, 500, { error: e.message });
+    safeJson(res, e.status||500, { error: e.message });
   }
 });
 

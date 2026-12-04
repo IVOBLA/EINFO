@@ -467,3 +467,9 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Adminpanel E-Mail → Automatische Mail-Auswertung: Aktivierung, Quelle, Intervall, Abruflimit, erlaubte Absender, Löschoption, Ruhe-Log, Zugangsdaten und TLS.
 - Rohmails werden vor Entfernen aus der Quelle in SQL aufgenommen. Erfolgreiche Verarbeitung quittiert die Queue und erhält den letzten Abrufstand sowie den Rohinhalt in Config. Wiederanläufe verwenden eine stabile Quell-ID.
 - Der operative Protokolladapter arbeitet noch mit dem bisherigen Protokoll/CSV und wird in AP4 abgelöst. Mail-Abrufstand ohne `.processed.json`; Wechsel einer Quelle bei nicht quittierten Nachrichten wird abgelehnt.
+
+### Config v26 – operative Fachparameter
+- Umkreissuchradius (Minimum, Standard, Maximum), Standard-Aufgabenfrist und optionaler Fetcher-Auto-Stopp werden in `module_defaults`/ `module_settings` gespeichert. Adminpanel: Einsatzdaten & Import → Einsatzparameter.
+- SQL-Validierung und Audit über den vorhandenen Module-Store. Alle Serververbraucher laden die aktuelle Konfiguration; die Aufgabenmaske lädt sie erneut beim Öffnen. Unveränderte Standardfrist wird serverseitig vergeben; ausdrücklich gewählte Fristen bleiben erhalten.
+- Keine fachliche .env-Konfiguration dieser Werte. Bei SQL-Ausfall scheitern die betroffenen Operationen kontrolliert; keine automatische Abschaltung aufgrund veralteter Werte.
+- Die fachlichen Aufgaben-, Board- und Protokolldaten selbst bleiben bis zum gemeinsamen AP4-Cutover offen.

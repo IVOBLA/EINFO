@@ -666,7 +666,7 @@ Lauf erhalten. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS
 | `DATA_DIR` | `/home/bfkdo/kanban/server/data` | Laufzeitdaten (Abschnitt 13) |
 | `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
 | Adminpanel → Zugang & Benutzer → Sitzungseinstellungen | 15 Minuten | automatische Abmeldung nach Inaktivität; Bereinigungsintervall standardmäßig 60 Sekunden |
-| `NEARBY_RADIUS_KM` | `1` | Standardradius der Umkreissuche (Grenzen `NEARBY_RADIUS_MIN_KM`/`_MAX_KM`) |
+| Adminpanel → Einsatzdaten & Import → Einsatzparameter | 1 km / 10 Min. / aus | Umkreissuchradius (0,1–50 km standardmäßig), Aufgabenfrist und optionaler Fetcher-Auto-Stopp |
 | `PUPPETEER_EXECUTABLE_PATH` | leer | eigener Chrome/Chromium für Drucke; leer = von Puppeteer mitgeliefert |
 | `KANBAN_*_PRINT_DIR` | `server/data/prints/…` | Ablage der Meldungs-, Einsatz- und Protokolldrucke |
 | `KANBAN_LOG_DIR` | `./logs` | optionaler Ordner für Server-Logdateien |

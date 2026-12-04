@@ -1396,10 +1396,7 @@ def generate_admin_help():
         "FF_LOCK_FILE \u2013 Optionaler Pfad zur Lock-Datei, um "
         "parallele Fetcher-Instanzen zu verhindern."
     )
-    pdf.bullet(
-        "FF_AUTO_STOP_MIN \u2013 Minuten bis zur automatischen Abschaltung "
-        "eines Einsatzes ohne neue Ereignisse (optional)."
-    )
+    pdf.bullet("Fetcher-Auto-Stopp: Adminpanel, Einsatzdaten & Import, Einsatzparameter.")
     pdf.bullet(
         "FF_USERNAME \u2013 Optionaler HTTP-Basic-Auth-Benutzername "
         "fuer den Feed-Zugriff."
@@ -1419,9 +1416,7 @@ def generate_admin_help():
 
     # -- 16.5 Naehe-Suche --
     pdf.section_title("16.5 Naehe-Suche (Nearby)")
-    pdf.bullet("NEARBY_RADIUS_KM \u2013 Standard-Suchradius in km (Standard: 10).")
-    pdf.bullet("NEARBY_RADIUS_MIN_KM \u2013 Minimaler Radius in km (Standard: 0.1).")
-    pdf.bullet("NEARBY_RADIUS_MAX_KM \u2013 Maximaler Radius in km (Standard: 50).")
+    pdf.bullet("Standard-Suchradius und Grenzen: Adminpanel, Einsatzparameter.")
 
     # -- 16.6 WMS/Karte --
     pdf.add_page()
@@ -1482,16 +1477,7 @@ def generate_admin_help():
 
     # -- 16.9 Aufgaben / Frist --
     pdf.section_title("16.9 Aufgaben / Frist-Konfiguration")
-    pdf.bullet(
-        "DEFAULT_DUE_OFFSET_MINUTES \u2013 Standard-Vorlaufzeit fuer "
-        "Aufgabenfristen in Minuten (Standard: 10)."
-    )
-    pdf.bullet(
-        "TASK_DEFAULT_DUE_OFFSET_MINUTES \u2013 Alias fuer obigen Wert."
-    )
-    pdf.bullet(
-        "AUFG_DEFAULT_DUE_MINUTES \u2013 Deutscher Alias fuer obigen Wert."
-    )
+    pdf.bullet("Standard-Vorlaufzeit fuer Aufgabenfristen: Adminpanel, Einsatzparameter.")
 
     # -- 16.10 Auto-Import --
     pdf.section_title("16.10 Auto-Import & Auto-Druck")

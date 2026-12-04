@@ -125,3 +125,26 @@ test("Automatischer Mailabruf ist Admin-konfigurierbar, Secrets bleiben verborge
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Einsatzparameter im Adminpanel ändern und fachlich sofort anwenden",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/operational-policy";
+  let original;
+  try{
+    original=(await (await admin.api.get(url)).json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,nearbyMinKm:501}})).status()).toBe(400);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("spinbutton",{name:"Standard-Aufgabenfrist (Minuten)"}).fill("25");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).config.taskDueMinutes).toBe(25);
+    const taskConfig=await s2.api.get("/api/aufgaben/config?role=S2");
+    expect(taskConfig.ok()).toBeTruthy();
+    expect((await taskConfig.json()).defaultDueOffsetMinutes).toBe(25);
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

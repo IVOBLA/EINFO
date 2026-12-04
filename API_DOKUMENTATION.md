@@ -505,7 +505,7 @@ Sucht Fahrzeuge in der Nähe.
 **Query-Parameter:**
 - `lat`: Breitengrad (erforderlich)
 - `lng`: Längengrad (erforderlich)
-- `radiusKm`: Suchradius in Kilometern (Standard: aus `NEARBY_RADIUS_KM`)
+- `radiusKm`: Suchradius in Kilometern (Standard: Adminpanel → Einsatzparameter)
 
 **Beispiel:**
 ```
@@ -2223,7 +2223,7 @@ FF_CA_FILE=./feuerwehr_fullchain.pem
 FF_LOCK_FILE=""
 
 # Auto-Stop nach Inaktivität (Minuten)
-FF_AUTO_STOP_MIN=30
+# Fetcher-Auto-Stopp: Adminpanel / Einsatzparameter
 
 # Basic-Auth-Benutzername
 FF_USERNAME=""
@@ -2232,9 +2232,7 @@ FF_USERNAME=""
 FF_PASSWORD=""
 
 # Näherungssuche Standard-Radius (km)
-NEARBY_RADIUS_KM=1
-NEARBY_RADIUS_MIN_KM=0.1
-NEARBY_RADIUS_MAX_KM=50
+# Suchradius und Grenzen: Adminpanel / Einsatzparameter
 ```
 
 ---
@@ -2323,9 +2321,7 @@ Inaktivität, 60 Sekunden Bereinigungsintervall.
 
 ```bash
 # Standard-Fälligkeitsversatz (Minuten)
-DEFAULT_DUE_OFFSET_MINUTES=10
-TASK_DEFAULT_DUE_OFFSET_MINUTES=10
-AUFG_DEFAULT_DUE_MINUTES=10
+# Standard-Aufgabenfrist: Adminpanel / Einsatzparameter
 ```
 
 ---

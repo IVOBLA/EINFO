@@ -26,6 +26,7 @@ import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore} from "./services/configModuleStore.mjs";
+import {operationalPolicy,resolveNearbyRadius} from "./services/configOperationalPolicy.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
@@ -796,22 +797,13 @@ function markActivity(reason=""){
   lastActivityMs = Date.now();
   if (reason) console.log(`[activity] ${reason} @ ${new Date().toISOString()}`);
 }
-const rawAutoStop = process.env.FF_AUTO_STOP_MIN;
-const AUTO_STOP_MIN = (() => {
-  if (rawAutoStop === undefined || rawAutoStop === "") return null;
-  const parsed = Number(rawAutoStop);
-  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  return 60;
-})();
-// Ohne FF_AUTO_STOP_MIN (oder leerem Wert) bleibt der Fetcher dauerhaft aktiv.
-// Bei ungültigen Werten greifen wir auf 60 Minuten zurück, um bestehendes Verhalten zu erhalten.
-const AUTO_STOP_ENABLED = AUTO_STOP_MIN !== null;
 let autoStopTimer = null;
 autoStopTimer = setInterval(() => restoreGate.run(async () => {
   try{
-    if (!AUTO_STOP_ENABLED) return;
+    const {fetcherIdleMinutes}=await operationalPolicy.get();
+    if (fetcherIdleMinutes===null) return;
     const idleMin = (Date.now() - lastActivityMs) / 60000;
-    if (idleMin >= AUTO_STOP_MIN) {
+    if (idleMin >= fetcherIdleMinutes) {
       const st = ffStatus();
       if (st.running) {
         console.log(`[auto-stop] ${idleMin.toFixed(1)} min idle → Fetcher stoppen`);
@@ -1024,16 +1016,7 @@ async function getAllVehiclesMerged(){
   });
 }
 
-// --- Near-Radius aus .env ---
-const NEAR_MIN = Number(process.env.NEARBY_RADIUS_MIN_KM) || 0.1;
-const NEAR_MAX = Number(process.env.NEARBY_RADIUS_MAX_KM) || 50;
-const NEAR_DEFAULT = Number(process.env.NEARBY_RADIUS_KM) || 10;
-function resolveRadiusKm(q) {
-  const n = Number(q);
-  const wanted = (Number.isFinite(n) && n > 0) ? n : NEAR_DEFAULT;
-  return Math.max(NEAR_MIN, Math.min(NEAR_MAX, wanted));
-}
-
+// --- Zeitformatierung ---
 const pad=n=>String(n).padStart(2,"0");
 function tsFile(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`; }
 function tsHuman(){ return new Intl.DateTimeFormat("de-AT",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date()); }
@@ -1872,6 +1855,14 @@ import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRou
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
 import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 const llmTaskStore=createConfigModuleStore("llmTasks");
+app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,config:await operationalPolicy.get()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.put("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try{res.json({ok:true,config:await operationalPolicy.update(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
 app.get("/api/admin/llm-tasks",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{
     const config=normalizeTaskConfig(await llmTaskStore.get());
@@ -2024,13 +2015,13 @@ app.get("/api/activity/status", async (_req,res)=>{
   const idleMin = (now - lastActivityMs) / 60000;
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
-  let autoCfg;
-  try {autoCfg=await readAutoCfg();}catch(e){return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
+  let autoCfg,policy;
+  try {[autoCfg,policy]=await Promise.all([readAutoCfg(),operationalPolicy.get()]);}catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),
-    autoStopEnabled: AUTO_STOP_ENABLED,
-    autoStopMin: AUTO_STOP_ENABLED ? AUTO_STOP_MIN : null,
+    autoStopEnabled: policy.fetcherIdleMinutes!==null,
+    autoStopMin: policy.fetcherIdleMinutes,
     fetcher,
     auto: { enabled: !!autoCfg.enabled },
     import: { file: importLastFile || AUTO_DEFAULT_FILENAME, lastLoadedIso: lastIso }
@@ -3465,9 +3456,9 @@ app.post("/api/reset", User_requireAdmin, async (_req,res,next)=>{
 // ===================================================================
 app.get("/api/nearby", async (req, res) => {
   const cardId   = String(req.query.cardId || "");
-  const radiusKm = resolveRadiusKm(
-    req.query.radiusKm || process.env.NEARBY_RADIUS_KM || NEAR_DEFAULT
-  );
+  let radiusKm;
+  try{radiusKm=resolveNearbyRadius(req.query.radiusKm,await operationalPolicy.get());}
+  catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
 
   const board = await ensureBoard();
   const ref   = findCardRef(board, cardId);

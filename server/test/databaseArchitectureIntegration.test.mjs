@@ -209,6 +209,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(r=>r.actor_id),["42"]);
       });
       await autoInbox.save({...inboxDefault,imap:{...inboxDefault.imap,clearPassword:true}},42);
+      const {createOperationalPolicyStore}=await import("../services/configOperationalPolicy.mjs");
+      const policy=createOperationalPolicyStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction});
+      const policyDefault=await policy.get();assert.equal(policyDefault.taskDueMinutes,10);
+      await policy.update({...policyDefault,taskDueMinutes:25,nearbyDefaultKm:3},42);
+      assert.equal((await policy.get()).taskDueMinutes,25);assert.equal((await policy.get()).nearbyDefaultKm,3);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='operationalPolicy.update'")).rows;
+        assert.deepEqual(audit.map(r=>r.actor_id),["42"]);
+      });
+      await policy.update(policyDefault,42);
       const autoImport=createConfigModuleStore("autoImport");
       const autoPrint=createConfigModuleStore("autoPrint");
       assert.equal((await autoImport.get()).enabled,false);
