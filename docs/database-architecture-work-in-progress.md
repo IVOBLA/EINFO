@@ -699,3 +699,15 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   bei einer Aufgabenrevision erhalten. Die GZ-Auflösung erfolgt innerhalb
   der Rollenboard-Transaktion und ausschließlich im aktiven Scope;
   vom Client gelieferte Metadaten können keine festen Verweise erfinden.
+
+### AP4 – Aufgabenboard-Schreibadapter
+
+- Der HTTP-kompatible Aufgabenadapter kapselt Create/Edit/Status/Reorder/Delete
+  und Ensure. Geschäftsnummern werden gesammelt innerhalb der verifizierten
+  Core-Transaktion aufgelöst; die sichtbaren Meldungsdetails werden aus SQL
+  projiziert. Keine Übernahme vom Client behaupteter Meldungsinhalte.
+- Client-IDs für manuelle Aufgaben werden unter der Rollenboard-Sperre gegen
+  die ursprüngliche Historie geprüft. Wiederholungen erhalten dasselbe
+  Ergebnis einschließlich ursprünglicher Frist; ein fremder Akteur oder
+  gelöschter Datensatz kann nicht durch Replay übernommen werden.
+- Der Router bleibt bis zur durchgängigen operativen Umschaltung unverändert.

@@ -200,10 +200,19 @@ export function createOperationalProtocol({scenarios,transaction}){
     str(scenarioId,"Ereignis-ID",{max:200});
     return transaction(client=>snapshots(client,scenarioId));
   }
-  async function listByGz({scenarioId,numbers}){
+  function validatedGz(scenarioId,numbers){
     str(scenarioId,"Ereignis-ID",{max:200});
     if(!Array.isArray(numbers)||numbers.length>500||numbers.some(n=>!Number.isSafeInteger(n)||n<=0))throw fail("Geschäftszahlen ungültig");
-    const gz=[...new Set(numbers)];
+    return [...new Set(numbers)];
+  }
+  async function resolveGz({scenarioId,numbers}){
+    const gz=validatedGz(scenarioId,numbers);
+    if(!gz.length)return [];
+    return transaction(async client=>(await prepared(client,"core-protocol-resolve-gz-v12",
+      "SELECT id,gz FROM public.protocol_entries WHERE scenario_id=$1 AND gz=ANY($2::bigint[]) ORDER BY gz",[scenarioId,gz])).rows.map(row=>({...row,gz:Number(row.gz)})));
+  }
+  async function listByGz({scenarioId,numbers}){
+    const gz=validatedGz(scenarioId,numbers);
     if(!gz.length)return [];
     return transaction(client=>snapshots(client,scenarioId,null,gz));
   }
@@ -258,5 +267,5 @@ export function createOperationalProtocol({scenarios,transaction}){
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,createIntake,revise,history,list,listByGz,journal,printHistory,printJournal,recordPrint});
+  return Object.freeze({create,createIntake,revise,history,list,listByGz,resolveGz,journal,printHistory,printJournal,recordPrint});
 }

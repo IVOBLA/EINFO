@@ -131,8 +131,19 @@ export function createOperationalDomain({transaction,dataDir}){
           incidents:methods(bound.incidents,["create","revise","move","archive"],requireBoard,invoke),
           units:methods(bound.units,["register","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
-          tasks:methods(bound.tasks,["create","ensureFromProtocol","get","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
-          protocol:methods(bound.protocol,["create","createIntake","revise","recordPrint"],adapt,invoke),
+          tasks:Object.freeze({
+            ...methods(bound.tasks,["create","ensureFromProtocol","get","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            item:async({roleId,taskId})=>invoke(async()=>{
+              requireRole({roleId});
+              const rows=await bound.tasks.listByRoles({scenarioId:expected.id,roleIds:[roleId],taskId});
+              if(rows.length!==1)throw Object.assign(Error("Aufgabe nicht gefunden"),{status:404});
+              return projectOperationalTaskBoards(rows,[roleId],expected.id)[roleId].items[0];
+            }),
+          }),
+          protocol:Object.freeze({
+            ...methods(bound.protocol,["create","createIntake","revise","recordPrint"],adapt,invoke),
+            ...methods(bound.protocol,["resolveGz"],args=>({...args,scenarioId:expected.id}),invoke),
+          }),
           payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
         });
         try{

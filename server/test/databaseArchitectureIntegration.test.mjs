@@ -1107,6 +1107,34 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         input:{...ensureInput,originProtocolId:null}});
       assert.equal(originEdit.protocol_id,taskLinked.id,"origin cannot be removed by edit");
 
+      const {createOperationalTaskCommands}=await import("../services/operationalTaskCommands.mjs");
+      const taskCommands=createOperationalTaskCommands({domain,getDefaultDueMinutes:async()=>60});
+      const manualCommand={scope:active,roleId:"S1",actor,payload:{clientId:randomUUID(),title:"API Aufgabe",responsible:"S1",
+        linkedProtocolNrs:[String(entry.gz),String(taskLinked.gz)],useDefaultDueAt:true,relatedIncidentId:incidentCreate.id}};
+      rollbackNext=true;
+      await assert.rejects(taskCommands.create(manualCommand),/injected before commit/);
+      const manualCreates=await Promise.all([taskCommands.create(manualCommand),taskCommands.create(manualCommand)]);
+      assert.equal(manualCreates.filter(x=>x.dedup).length,1);
+      const manual=manualCreates[0].item;
+      assert.equal(manual.id,manualCreates[1].item.id);assert.equal(manual.dueAt,manualCreates[1].item.dueAt);
+      assert.deepEqual(manual.linkedProtocolNrs,[String(entry.gz),String(taskLinked.gz)]);
+      assert.equal(manual.relatedIncidentId,incidentCreate.id);
+      await assert.rejects(taskCommands.create({...manualCommand,actor:{id:999,label:"Fremd"}}),{status:403});
+      const editManual={scope:active,roleId:"S1",actor,taskId:manual.id,expectedRevision:0,payload:{title:"API Aufgabe bearbeitet",linkedProtocolNrs:[]}};
+      await assert.rejects(taskCommands.edit({...editManual,payload:{linkedProtocolNrs:[999999]}}),{status:404});
+      const editedManual=(await taskCommands.edit(editManual)).item;
+      assert.equal(editedManual.revision,1);assert.deepEqual(editedManual.linkedProtocolNrs,[]);
+      await assert.rejects(taskCommands.edit(editManual),{status:409});
+      await taskCommands.changeStatus({...editManual,expectedRevision:1,toStatus:"in-bearbeitung"});
+      await taskCommands.reorder({...editManual,expectedRevision:2,toStatus:"Erledigt"});
+      await taskCommands.remove({...editManual,expectedRevision:3});
+      await assert.rejects(taskCommands.create(manualCommand),{status:409});
+      const ensureApi={scope:active,roleId:"S1",actor,payload:{protoNr:taskLinked.gz,text:"Maßnahme"}};
+      const firstEnsure=await taskCommands.ensure(ensureApi);
+      assert.equal(firstEnsure.created,true);
+      assert.equal(firstEnsure.item.originProtocolNr,taskLinked.gz);
+      assert.deepEqual(await taskCommands.ensure(ensureApi),{ok:true,created:false,item:null});
+
       // The future Core ETB worker can consume committed SQL sources with
       // no file access, even if the old JSON journals are entirely absent.
       const {DEFAULT_ETB_RULES}=await import("../utils/etbAutomation.mjs");

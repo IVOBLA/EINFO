@@ -223,7 +223,8 @@ export function createOperationalTasks({scenarios,transaction}){
       return task;
     });
   }
-  async function listByRoles({scenarioId,roleIds}){
+  async function listByRoles({scenarioId,roleIds,taskId=null}){
+    id(taskId,true);
     text(scenarioId,"Ereignis-ID",{max:200});
     if(!Array.isArray(roleIds)||roleIds.length>200)throw fail("Rollen-IDs ungültig");
     const roles=[...new Set(roleIds.map(role=>text(role,"Rollen-ID",{max:200})))].sort();
@@ -238,11 +239,26 @@ export function createOperationalTasks({scenarios,transaction}){
       LEFT JOIN public.incidents i ON i.scenario_id=t.scenario_id AND i.id=t.incident_id
       LEFT JOIN public.protocol_entries origin ON origin.scenario_id=t.scenario_id AND origin.id=t.protocol_id
       LEFT JOIN public.task_history creator ON creator.task_id=t.id AND creator.revision=0
-      WHERE t.scenario_id=$1 AND t.role_id=ANY($2::text[]) AND t.deleted_at IS NULL
-      ORDER BY t.role_id,CASE t.status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,t.sort_order,t.id`,[scenarioId,roles])).rows.map(row=>rowValue({...row,protocol_ids:row.linked_protocols.map(p=>p.id).sort()})));
+      WHERE t.scenario_id=$1 AND t.role_id=ANY($2::text[]) AND t.deleted_at IS NULL AND ($3::uuid IS NULL OR t.id=$3)
+      ORDER BY t.role_id,CASE t.status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,t.sort_order,t.id`,[scenarioId,roles,taskId])).rows.map(row=>rowValue({...row,protocol_ids:row.linked_protocols.map(p=>p.id).sort()})));
   }
   async function list({scenarioId,roleId}){
     return listByRoles({scenarioId,roleIds:[roleId]});
+  }
+  async function findByClientId({scope,roleId,clientId,actor}){
+    text(roleId,"Rollen-ID",{max:200});text(clientId,"Client-ID",{max:80});
+    const by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=(await client.query(`SELECT t.id,t.deleted_at,h.actor_id FROM public.tasks t
+        JOIN public.task_history h ON h.task_id=t.id AND h.revision=0
+        WHERE t.scenario_id=$1 AND t.role_id=$2 AND h.snapshot->'details'->>'clientId'=$3
+        ORDER BY t.created_at,t.id LIMIT 1`,[scope.id,roleId,clientId])).rows[0];
+      if(!row)return null;
+      if(row.actor_id!==by[0])throw fail("Anfrage gehört anderem Benutzer",403);
+      if(row.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
+      return row.id;
+    });
   }
   async function history({scenarioId,roleId,taskId}){
     text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});id(taskId);
@@ -252,5 +268,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,get,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,get,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

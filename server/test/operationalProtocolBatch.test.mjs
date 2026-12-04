@@ -41,7 +41,7 @@ test("multiple role boards use one parameterized query and do not read unrestric
   const repository=createOperationalTasks({scenarios:{withOperational(){throw Error("read only");}},transaction:fn=>fn(client)});
   assert.deepEqual(await repository.listByRoles({scenarioId:"workspace",roleIds:["S3","S2","S3"]}),[]);
   assert.equal(calls.length,1);
-  assert.deepEqual(calls[0].args,["workspace",["S2","S3"]]);
+  assert.deepEqual(calls[0].args,["workspace",["S2","S3"],null]);
   assert.match(calls[0].sql,/role_id=ANY\(\$2::text\[\]\)/);
   assert.deepEqual(await repository.listByRoles({scenarioId:"workspace",roleIds:[]}),[]);
   assert.equal(calls.length,1);
