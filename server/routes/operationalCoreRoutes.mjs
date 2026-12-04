@@ -1,4 +1,5 @@
 import express from "express";
+import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
 import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
 import {isWorkerConfigRequest} from "../utils/workerConfig.mjs";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
@@ -13,11 +14,25 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted}){
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,onChatbotCommitted=onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const fetcher=createOperationalFetcher({domain});
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
     next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  const chatbot=createOperationalChatbot({domain,getOnlineRoles});
+  router.get("/internal/chatbot-snapshot",worker,operationalRead(domain,chatbot.read));
+  router.post("/internal/chatbot-scenario",worker,async(req,res)=>{
+    const scope=expectedScope(req);
+    const result=await domain.lifecycle.updateSettings({scope,actor:{id:"system:simulation",label:"Chatbot"},patch:req.body?.patch});
+    try{await onChatbotCommitted?.({scope,result,kind:"chatbot-scenario",req});}catch(e){console.warn("[core chatbot notification]",e.message);}
+    res.json({ok:true});
+  });
+  router.post("/internal/chatbot-step",worker,async(req,res)=>{
+    const scope=expectedScope(req);
+    const result=await chatbot.apply({scope,context:req.body?.context,operations:req.body?.operations});
+    try{await onChatbotCommitted?.({scope,result,kind:"chatbot",req});}catch(e){console.warn("[core chatbot notification]",e.message);}
+    res.json(result);
+  });
   router.get("/internal/fetcher-scope",worker,operationalRead(domain,(_read,state)=>({scope:scopeOf(state),recordedAt:new Date().toISOString()})));
   for(const kind of ["incidents","gps"])router.post("/internal/fetcher-"+kind,worker,async(req,res)=>{
     const scope=expectedScope(req);

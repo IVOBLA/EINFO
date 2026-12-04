@@ -1,6 +1,6 @@
 // The worker never connects directly to Core or persists a second copy.
-export function createOperationalFetcherLink({port=process.env.PORT||4040,token=process.env.EINFO_INTERNAL_SERVICE_TOKEN,fetchImpl=globalThis.fetch}={}){
-  if(!token||!Number.isInteger(Number(port))||Number(port)<1||Number(port)>65535)throw Error("Fetcher-Autorisierung oder Port fehlt");
+export function createOperationalWorkerLink({port=process.env.PORT||4040,token=process.env.EINFO_INTERNAL_SERVICE_TOKEN,fetchImpl=globalThis.fetch}={}){
+  if(!token||!Number.isInteger(Number(port))||Number(port)<1||Number(port)>65535)throw Error("Worker-Autorisierung oder Port fehlt");
   async function request(path,payload,scope){
     const headers={"x-einfo-service-token":token};
     if(scope)headers["X-EINFO-Operational-Scope"]=JSON.stringify(scope);
@@ -9,9 +9,13 @@ export function createOperationalFetcherLink({port=process.env.PORT||4040,token=
       headers,method:payload?"POST":"GET",...(payload?{body:JSON.stringify(payload)}:{}),
       signal:AbortSignal.timeout(30000),redirect:"error"
     });
-    if(!response.ok)throw Error("Core-Fetcher: HTTP "+response.status);
+    if(!response.ok)throw Object.assign(Error("Core-Worker: HTTP "+response.status),{status:response.status});
     return response.json();
   }
+  return request;
+}
+export function createOperationalFetcherLink(options){
+  const request=createOperationalWorkerLink(options);
   async function capture(){
     const context=await request("fetcher-scope");
     if(!context?.scope?.id||!Number.isFinite(Date.parse(context.recordedAt)))throw Error("Core-Arbeitsbereich fehlt");

@@ -184,7 +184,7 @@ export function createOperationalDomain({transaction,dataDir}){
           protocolLocks:methods(bound.protocolLocks,["acquire","release","releaseForActor"],adapt,invoke),
           protocol:Object.freeze({
             ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint"],adapt,invoke),
-            ...methods(bound.protocol,["resolveGz"],args=>({...args,scenarioId:expected.id}),invoke),
+            ...methods(bound.protocol,["resolveGz","list"],args=>({...args,scenarioId:expected.id}),invoke),
             item:async({nr})=>invoke(async()=>{
               const [row]=await bound.protocol.listByGz({scenarioId:expected.id,numbers:[nr]});
               if(!row)throw Object.assign(Error("NOT_FOUND"),{status:404});

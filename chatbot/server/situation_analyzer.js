@@ -1,3 +1,4 @@
+import {readCoreInputs,usesOperationalCore} from "./einfo_io.js";
 import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
 import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/situation_analyzer.js
@@ -47,6 +48,10 @@ const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
  * @returns {Promise<number[]|null>} [minLon, minLat, maxLon, maxLat] oder null
  */
 async function readScenarioBbox() {
+  if(usesOperationalCore()){
+    const {scenario}=await readCoreInputs();
+    return Array.isArray(scenario?.bbox)&&scenario.bbox.length===4&&scenario.bbox.every(Number.isFinite)?scenario.bbox:null;
+  }
   try {
     const raw = await fsPromises.readFile(SCENARIO_CONFIG_FILE, "utf8");
     const config = JSON.parse(raw);

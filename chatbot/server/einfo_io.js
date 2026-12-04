@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "./config.js";
 import { logDebug, logError } from "./logger.js";
 import { normalizeRole } from "./field_mapper.js";
+import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
 import { readAufgBoardFile } from "./aufgaben_board_io.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -140,7 +141,26 @@ function normalizeProtokoll(raw) {
   return raw;
 }
 
+export const usesOperationalCore=()=>process.env.EINFO_CORE_CHATBOT==="1";
+export async function readCoreInputs(){
+  const snapshot=await createOperationalWorkerLink()("chatbot-snapshot");
+  if(!snapshot?.scope?.id||!Array.isArray(snapshot.protocol)||!snapshot.taskBoards||!snapshot.board?.columns)
+    throw Error("Ungültiger Core-Simulationssnapshot");
+  return snapshot;
+}
+export function simulationWriteContext(inputs,stepId){
+  if(!inputs.operationalScope)return undefined;
+  return {scope:inputs.operationalScope,stepId,capturedAt:inputs.capturedAt,
+    incidents:Object.fromEntries(inputs.board.map(card=>[card.id,card.raw.revision])),
+    protocol:Object.fromEntries(inputs.protokoll.map(row=>[row.id,row.revision]))};
+}
 export async function readEinfoInputs() {
+  if(usesOperationalCore()){
+    const snapshot=await readCoreInputs();
+    return {roles:snapshot.roles,board:flattenBoard(snapshot.board),
+      aufgaben:Object.values(snapshot.taskBoards).flatMap(b=>b.items),protokoll:snapshot.protocol,
+      operationalScope:snapshot.scope,capturedAt:new Date().toISOString()};
+  }
   const rolesPath = path.join(dataDirAbs, FILES.roles);
   const boardPath = path.join(dataDirAbs, FILES.board);
   const protokollPath = path.join(dataDirAbs, FILES.protokoll);

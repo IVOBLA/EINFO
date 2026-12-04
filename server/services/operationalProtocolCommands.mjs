@@ -13,7 +13,7 @@ const own=(obj,key)=>Object.hasOwn(obj,key);
 const fields=["datum","zeit","uebermittlungsart","anvon","infoTyp","information","betreff","zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","verantwortliche","ergehtAn","massnahmen","relatedIncidentId"];
 const actorRoles=actor=>new Set((actor.roles??[]).map(canonicalRoleId).filter(Boolean));
 const isMs=roles=>roles.has("MS")||roles.has("MELDESTELLE");
-function inputFromRow(row){
+export function protocolInputFromRow(row){
   return {eventAt:new Date(row.event_at).toISOString(),direction:row.direction,channel:row.channel,messageType:row.message_type,
     sender:row.sender,content:row.content,responsibility:row.responsibility,status:row.status,acknowledgedAt:row.acknowledged_at,
     completedAt:row.completed_at,incidentId:row.incident_id,details:row.details??{},actions:row.actions,recipients:row.recipients};
@@ -34,7 +34,7 @@ function verifyScope(state,scope){
   if(!state||state.scenario_id!==scope.id||state.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
 }
 function applyInput(row,previous,next){
-  const prior=inputFromRow(row),mapped=protocolInputFor(next,row.details?.meta??{});
+  const prior=protocolInputFromRow(row),mapped=protocolInputFor(next,row.details?.meta??{});
   // Keep canonical timestamp (also in the repeated autumn hour), recipient
   // acknowledgements and fields not editable through the existing form.
   const input={...prior,...mapped,details:{...prior.details,...mapped.details},status:prior.status,
@@ -103,11 +103,11 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       const needs=needsProtocolConfirmation(entry)&&!entry.otherRecipientConfirmation?.confirmed&&!entry.msManualLtStbConfirmation?.confirmed;
       if(needs&&!manualLtStbConfirm)throw fail("CONFIRM_REQUIRED",409);
       if(needs){
-        const input=inputFromRow(row);
+        const input=protocolInputFromRow(row);
         input.details={...input.details,msManualLtStbConfirmation:{confirmed:true,by:actor.label,username:actor.username??null,at:clock()}};
         row=await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input,action:"ms_manual_ltstb_confirm"});
       }
-      await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:{...inputFromRow(row),completedAt:new Date(clock()).toISOString(),status:"done"},action:"ms_done"});
+      await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:{...protocolInputFromRow(row),completedAt:new Date(clock()).toISOString(),status:"done"},action:"ms_done"});
       await tx.protocolLocks.release({nr,actor});
       return {ok:true,nr,item:await tx.protocol.item({nr})};
     });

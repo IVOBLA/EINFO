@@ -6,6 +6,8 @@ const packs=JSON.parse(readFileSync(new URL("../../server/db/seeds/scenario-pack
 
 const mockEinfo = (activeRoles = []) => {
   vi.doMock("../server/einfo_io.js", () => ({
+    usesOperationalCore:()=>false,
+    simulationWriteContext:()=>undefined,
     readEinfoInputs: vi.fn(async () => ({
       roles: { active: activeRoles, missing: [] },
       board: [],

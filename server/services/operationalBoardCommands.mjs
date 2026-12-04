@@ -54,7 +54,7 @@ function color(value){
   const v=text(value).toLowerCase();
   return /^#[0-9a-f]{6}$/.test(v)?v:/^#[0-9a-f]{3}$/.test(v)?"#"+[...v.slice(1)].map(c=>c+c).join(""):"#2563eb";
 }
-function inputFromRow(row){
+export function incidentInputFromRow(row){
   return {title:row.title,columnId:row.column_id,sortOrder:row.sort_order,incidentType:row.incident_type,address:row.address,
     latitude:row.latitude,longitude:row.longitude,description:row.description,notes:row.notes,details:row.details??{},
     cardKind:row.card_kind,areaCardId:row.area_card_id,manualPersonnel:row.manual_personnel,
@@ -83,7 +83,7 @@ export function createOperationalBoardCommands({domain}){
     return domain.atomic({scope,board:true},async tx=>{
       const row=await tx.incidents.get({id});
       revision(row,expectedRevision);
-      const old=inputFromRow(row),input={...old,details:{...old.details}};
+      const old=incidentInputFromRow(row),input={...old,details:{...old.details}};
       if(has(payload,"title")){input.title=text(payload.title);if(!input.title)throw fail("Titel darf nicht leer sein");}
       if(has(payload,"description"))input.description=text(payload.description);
       if(has(payload,"notes"))input.notes=text(payload.notes);

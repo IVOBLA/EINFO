@@ -1,4 +1,5 @@
-import { readEinfoInputs } from "../../einfo_io.js";
+import {randomUUID} from "node:crypto";
+import { readEinfoInputs, simulationWriteContext, usesOperationalCore } from "../../einfo_io.js";
 import { logError, logInfo } from "../../logger.js";
 import { searchMemory } from "../../memory_manager.js";
 import { callLLMForOps } from "../../llm_client.js";
@@ -414,6 +415,8 @@ export async function stepSimulation(options = {}) {
   const dedupeWindow = config?.ops?.dedupeWindow ?? 20;
 
   const einfoData = await readEinfoInputs();
+  if(usesOperationalCore()&&(options.operationalScope?.id!==einfoData.operationalScope?.id||options.operationalScope?.generation!==einfoData.operationalScope?.generation))
+    throw Error("Core-Arbeitsbereich der Simulation wurde gewechselt");
   const board = Array.isArray(einfoData.board) ? einfoData.board : [];
   const aufgaben = Array.isArray(einfoData.aufgaben) ? einfoData.aufgaben : [];
   const protokoll = Array.isArray(einfoData.protokoll) ? einfoData.protokoll : [];
@@ -617,7 +620,7 @@ export async function stepSimulation(options = {}) {
     state.running = false;
   }
 
-  return { ok: true, operations: guardOps.operations };
+  return { ok: true, operations: guardOps.operations, operationalContext:simulationWriteContext(einfoData,randomUUID()) };
 }
 
 export async function handleUserFreitext({ role, text }) {

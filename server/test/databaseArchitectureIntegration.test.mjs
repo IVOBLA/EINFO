@@ -1415,7 +1415,28 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         throw Error("runtime rollback probe");
       }),/runtime rollback probe/);
       assert.ok(!(await runtimeDomain.snapshot((_state,r)=>r.incidents.list())).some(row=>row.id===runtimeCard));
+      const {createOperationalChatbot}=await import("../services/operationalChatbot.mjs");
+      const chatbot=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>["S2"]});
+      const simSnapshot=await runtimeDomain.snapshot((state,read)=>chatbot.read(read,state));
+      assert.deepEqual(simSnapshot.roles.active,["S2"]);
+      const simContext={scope:runtimeScope,stepId:randomUUID(),capturedAt:new Date().toISOString(),incidents:{},protocol:{}};
+      const simOps={board:{createIncidentSites:[{content:"Simulated incident",description:"Hochwasser"}]},protokoll:{create:[{originRole:"S4",anvon:"S4",information:"Simulated report",infoTyp:"Info",ergehtAn:["S2"]}]}};
+      await assert.rejects(chatbot.apply({scope:active,context:simContext,operations:simOps}),{status:400});
+      const appliedSim=await chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps});
+      assert.equal(appliedSim.board.appliedCount,1);
+      assert.equal(appliedSim.protokoll.appliedCount,1);
+      assert.equal((await chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps})).board.appliedCount,0);
+      const afterSimulation=await runtimeDomain.snapshot((state,read)=>chatbot.read(read,state));
+      assert.equal(Object.values(afterSimulation.board.columns).flatMap(c=>c.items).filter(i=>i.content==="Simulated incident").length,1);
+      assert.equal(afterSimulation.protocol.filter(m=>m.information==="Simulated report").length,1);
+      const simCard=afterSimulation.board.columns.neu.items.find(c=>c.content==="Simulated incident");
+      const simUpdate={scope:runtimeScope,context:{...simContext,stepId:randomUUID(),incidents:{[simCard.id]:simCard.revision}},operations:{board:{updateIncidentSites:[{incidentId:simCard.id,changes:{status:"in-bearbeitung"}}]}}};
+      assert.equal((await chatbot.apply(simUpdate)).board.appliedCount,0); // S2 is online
+      const simOffline=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>[]});
+      assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,1);
+      assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,0); // stale revision
       await scenarios.end(nextStart);
+      await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       await assert.rejects(runtimeDomain.atomic({scope:runtimeScope,board:true},async()=>{}),{status:409});
       await transaction(async owner=>{
         await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);
