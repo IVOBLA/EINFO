@@ -3,7 +3,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    branches: [main, codex/drei-datenbanken-wip-20261203]
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -125,7 +125,7 @@ jobs:
       - run: bash script/test/isolatedTransferFixture.sh
 
   isolated-load:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     services:
@@ -193,7 +193,7 @@ jobs:
 
 
   active-backup-load:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/codex/drei-datenbanken-wip-20261203'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

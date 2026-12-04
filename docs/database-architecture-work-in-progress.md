@@ -208,10 +208,22 @@ Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
   Serverchecks auf fbbc224](https://github.com/IVOBLA/EINFO/actions/runs/47202193254).
   Diese früheren Ergebnisse ersetzen nicht die Abnahme neuer Commits.
 - Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Auch [deb421a](https://github.com/IVOBLA/EINFO/actions/runs/47205757890) scheitert in allen CI-Jobs ohne ausgeführte Schritte. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
-- 76 lokale Tests (Dateisicherung, Lastgrenzen, Audit, Job-/Zeitplansteuerung, Registry, Provisionierung, Schema und Restore-Recovery) erfolgreich; zusätzlicher Systempaket-Prüfsummentest erfolgreich; ergänzende Tests für Registry,
-  Berechtigungen, Seeds, ETB-Lifecycle, Typmatrix, Jobs, Zeitpläne,
-  Lastschutz, Audit und Recovery laufen über EINFO CI.
-- Zusätzliche echte SSH-/GPG- und Web-Orte-Reimport-Tests im CI.
+- Am 04.12.2026 lokal mit Node.js 22: 493 Server-Tests, davon
+  486 bestanden, 7 umgebungsabhängig übersprungen; 23 Client-/Nginx-
+  Tests und Client-Build erfolgreich; 187 Chatbot-Tests erfolgreich.
+  Die Backup-Tests liefen auf einem persistenten Testdateisystem
+  (kein tmpfs). SQL-Integration separat auf isoliertem PostgreSQL 17.12/
+  PostGIS 3.5.2: Architektur, Rechte, Seeds, getrennte Dumps,
+  Restore aller drei Datenbanktypen und Web-Orte-Reimport erfolgreich.
+  Shell-Syntaxprüfung der Installationsskripte erfolgreich.
+- Playwright konnte in der lokalen Umgebung nicht vollständig laufen:
+  Chromium bricht beim Erstellen eines Unix-Domain-Sockets ab
+  (Operation not permitted). Reale SSH-/GPG-, Root-Installer- und
+  Browserprüfungen bleiben daher für GitHub Actions offen.
+- Auch die Wiederholung des CI-Laufs auf 9985dbd schlug bereits vor
+  Ausführung der Steps fehl. Logabruf lieferte keine Job-Logs;
+  Ursache nicht verifiziert. Die lokalen Tests ersetzen nicht die
+  finalen CI- und Zielhardware-Prüfungen.
 - Rollenlastprofile Normal (150 Ausgangsmeldungen, 10 Clients, 5 Minuten)
   und Großeinsatz (500 Meldungen, 20 Clients, 10 Minuten), je ohne fällige
   Sicherung, intern fällig, extern fällig und beide fällig. Lastprofil
