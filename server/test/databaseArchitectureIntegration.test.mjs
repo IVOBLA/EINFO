@@ -105,16 +105,49 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const {createLagekarteStart}=await import("../services/lagekarteStart.js");
       const startStore=createLagekarteStart();
       assert.equal((await startStore.getStartConfig()).start.mode,"area");
-      const changed=await startStore.saveStartConfig({mode:"bbox",bbox:[13,46,14,47]},"ci-admin");
+      const changed=await startStore.saveStartConfig({mode:"bbox",bbox:[13,46,14,47]},42);
       assert.equal((await startStore.getStartView(changed)).source,"bbox");
       assert.equal((await startStore.getStartConfig()).start.mode,"bbox");
       await contactRegistry.withConfigDbClient(async c=>{
         const row=(await c.query("SELECT changed_by,revision FROM public.module_settings WHERE module='lagekarteStart'")).rows[0];
-        assert.equal(row.changed_by,"ci-admin");assert.equal(Number(row.revision),1);
+        assert.equal(row.changed_by,"42");assert.equal(Number(row.revision),1);
         const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='lagekarte-start.update'")).rows;
-        assert.equal(a.length,1);assert.equal(a[0].actor_id,"ci-admin");assert.equal(a[0].metadata.revision,1);
+        assert.equal(a.length,1);assert.equal(a[0].actor_id,"42");assert.equal(a[0].metadata.revision,1);
       });
       await assert.rejects(startStore.saveStartConfig({mode:"bbox",bbox:[1,2]},"ci-admin"),{status:400});
+      const {createPrintCopiesStore}=await import("../utils/printCopiesConfig.mjs");
+      const copies=createPrintCopiesStore();
+      assert.deepEqual(await copies.load(),{mode:"auto",fixedCopies:3});
+      assert.deepEqual(await copies.save({mode:"fixed",fixedCopies:5},42),{mode:"fixed",fixedCopies:5});
+      assert.deepEqual(await copies.load(),{mode:"fixed",fixedCopies:5});
+      await assert.rejects(copies.save({mode:"fixed",fixedCopies:7},null),{status:401});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const setting=(await c.query("SELECT changed_by,revision FROM public.module_settings WHERE module='printCopies'")).rows[0];
+        assert.equal(setting.changed_by,"42");assert.equal(Number(setting.revision),1);
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='printCopies.update'")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
+      });
+      const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const autoImport=createConfigModuleStore("autoImport");
+      const autoPrint=createConfigModuleStore("autoPrint");
+      assert.equal((await autoImport.get()).enabled,false);
+      assert.equal((await autoPrint.get()).enabled,false);
+      await Promise.all([
+        autoImport.update(cfg=>({...cfg,demoMode:true}),42),
+        autoImport.update(cfg=>({...cfg,intervalSec:45}),43),
+      ]);
+      assert.deepEqual(await autoImport.get(),{enabled:false,intervalSec:45,filename:"list_filtered.json",demoMode:true});
+      await autoPrint.update(cfg=>({...cfg,intervalMinutes:20}),42);
+      await autoPrint.update(cfg=>({...cfg,lastRunAt:123456}),"system:auto-print");
+      assert.equal((await autoPrint.get()).intervalMinutes,20);
+      assert.equal((await autoPrint.get()).lastRunAt,123456);
+      await assert.rejects(autoPrint.update(()=>null,42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const rows=(await c.query("SELECT module,revision FROM public.module_settings WHERE module IN ('autoImport','autoPrint') ORDER BY module")).rows;
+        assert.deepEqual(rows.map(r=>[r.module,Number(r.revision)]),[["autoImport",2],["autoPrint",2]]);
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='autoPrint.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["system:auto-print",2]]);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

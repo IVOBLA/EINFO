@@ -3,15 +3,15 @@
 // once within applyDatabaseMigrations' transaction, not at every service start.
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-const root=new URL("../data/",import.meta.url);
+const root=new URL("./seeds/",import.meta.url);
 const sources=Object.freeze({
-  units:"conf/vehicles.json",types:"conf/types.json",roles:"initial/User_roles.json",locations:"conf/group_locations.json",
-  autoImport:"conf/auto-import.json",autoPrint:"conf/auto-print.json",mailRules:"conf/mail-rules.json",
-  mailSchedule:"conf/mail-schedule.json",apiSchedule:"conf/api-schedule.json",aiAnalysis:"conf/ai-analysis.json",
-  uiTheme:"conf/ui_theme.json",weatherCategories:"conf/weather-categories.json",worker:"conf/worker_config.json",
-  filteringRules:"conf/filtering_rules.json",
+  units:"vehicles.json",types:"types.json",roles:"User_roles.json",locations:"group_locations.json",
+  autoImport:"auto-import.json",autoPrint:"auto-print.json",mailRules:"mail-rules.json",
+  mailSchedule:"mail-schedule.json",apiSchedule:"api-schedule.json",aiAnalysis:"ai-analysis.json",
+  uiTheme:"ui_theme.json",weatherCategories:"weather-categories.json",worker:"worker_config.json",
+  filteringRules:"filtering_rules.json",
 });
-export const seedSourceFiles=Object.freeze(Object.values(sources).map(p=>"server/data/"+p));
+export const seedSourceFiles=Object.freeze(Object.values(sources).map(p=>"server/db/seeds/"+p));
 async function load(name){return JSON.parse((await readFile(new URL(sources[name],root),"utf8")).replace(/^\uFEFF/,""));}
 export async function readRepositorySeeds(){
   return Object.fromEntries(await Promise.all(Object.keys(sources).map(async name=>[name,await load(name)])));
@@ -46,5 +46,5 @@ export async function seedConfigDefaults(client){
 async function manifest(client,key,table,rows){
   const sha=createHash("sha256").update(JSON.stringify(rows)).digest("hex");
   await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,$2,1,$3,$4)",
-    [sources[key],table,rows.length,sha]);
+    ["server/db/seeds/"+sources[key],table,rows.length,sha]);
 }

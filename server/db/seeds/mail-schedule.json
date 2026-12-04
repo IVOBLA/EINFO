@@ -1,0 +1,15 @@
+[
+  {
+    "id": "06f5800d-7eb0-4964-9c35-41da87f0b059",
+    "label": "Tauernwetter",
+    "to": "info@tauernwetter.at",
+    "subject": "Einsätze im Bezirk Feldkirchen",
+    "text": "Das ist eine automatisierte Mail mit einer Übersichtskarte die evtl. auf die Wetterlage zurückzuführen sind.",
+    "attachmentPath": "prints/uebersicht/feldkirchen_show-weather_24h.svg",
+    "mode": "time",
+    "intervalMinutes": 60,
+    "timeOfDay": "23:59",
+    "enabled": false,
+    "lastSentAt": 0
+  }
+]

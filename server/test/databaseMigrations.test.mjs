@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { migrationsForRole } from "../db/migrations.mjs";
 import { grantRuntimePrivileges } from "../db/permissions.mjs";
+import {seedSourceFiles,readRepositorySeeds} from "../db/seedData.mjs";
 import { DEFAULT_ETB_RULES } from "../utils/etbAutomation.mjs";
 
 test("separate initial SQL migrations and config-only ETB rules", async () => {
@@ -43,4 +44,12 @@ test("privileged runtime role and invalid SQL identifier rejected before privile
   assert.equal(calls.length,0);
   await assert.rejects(grantRuntimePrivileges(client,{role:"core",user:"runtime_core"}),/unzulässige/);
   assert.equal(calls.length,1);
+});
+
+test("installer defaults are version-controlled separately from runtime data", async()=>{
+  assert.ok(seedSourceFiles.every(p=>p.startsWith("server/db/seeds/")));
+  const seeds=await readRepositorySeeds();
+  assert.equal(seeds.units.length,62);
+  assert.equal(seeds.types.length,6);
+  assert.equal(seeds.autoPrint.enabled,false);
 });

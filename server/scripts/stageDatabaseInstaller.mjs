@@ -3,7 +3,6 @@
 import { cp, mkdir, readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { seedSourceFiles } from "../db/seedData.mjs";
 import { fileURLToPath } from "node:url";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const destination=process.argv[2];
@@ -14,7 +13,7 @@ const stage=async relative=>{
   await cp(path.join(root,relative),target,{recursive:true,force:false,errorOnExist:true});
 };
 for(const name of ["server/db","server/scripts/provisionDatabases.mjs","server/utils/etbAutomation.mjs",
-  "server/utils/protocolCsv.mjs","server/utils/directCommunication.mjs","server/utils/atomicFile.mjs","server/utils/fileMutex.mjs",...seedSourceFiles])await stage(name);
+  "server/utils/protocolCsv.mjs","server/utils/directCommunication.mjs","server/utils/atomicFile.mjs","server/utils/fileMutex.mjs"])await stage(name);
 const visited=new Set();
 async function stageDependency(name,from){
   let entry=createRequire(from).resolve(name);

@@ -67,6 +67,8 @@ export function createLagekarteStart({dataDir,read=withConfigDbClient,transactio
   }
   async function saveStartConfig(input,actor){
     const start=validateStart(input);
+    // User_store assigns integer IDs; preserve their identity in Config audit.
+    if(Number.isSafeInteger(actor)&&actor>0)actor=String(actor);
     if(typeof actor!=="string"||!actor.trim()||actor.length>200)throw Object.assign(new Error("Benutzer-ID fehlt"),{status:401});
     return transaction(async client=>{
       if(!(await client.query("SELECT 1 FROM public.module_defaults WHERE module='lagekarteStart'")).rowCount)throw unavailable();

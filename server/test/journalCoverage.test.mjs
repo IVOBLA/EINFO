@@ -38,6 +38,7 @@ const sqlWriterContracts={
   "server/services/operationalIncidents.mjs":{tables:["incident_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalProtocol.mjs":{tables:["protocol_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/lagekarteStart.js":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configModuleStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configCatalogs.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/uiThemeDb.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/databaseAudit.mjs":{tables:["system_audit"],test:"server/test/databaseAudit.test.mjs"},

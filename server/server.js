@@ -21,6 +21,7 @@ import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import {createConfigModuleStore} from "./services/configModuleStore.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
@@ -210,7 +211,7 @@ const GROUP_AVAILABILITY_FILE = path.join(DATA_DIR, "group-availability.json");
 const GROUP_ALERTED_FILE = path.join(DATA_DIR, "conf", "group-alerted.json");
 const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
 const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
-const AUTO_PRINT_CFG_FILE = path.join(DATA_DIR, "conf", "auto-print.json");
+const autoPrintConfigStore = createConfigModuleStore("autoPrint");
 const LINE_PRINT_STATE_FILE = path.join(DATA_DIR, "conf", "line-print-state.json");
 const AI_ANALYSIS_CFG_FILE = path.join(DATA_DIR, "conf", "ai-analysis.json");
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
@@ -377,7 +378,7 @@ async function appendAutoImportCsvLog({ action, card, columnKey, board, append }
 }
 
 // ==== Auto-Import ====
-const AUTO_CFG_FILE         = path.join(DATA_DIR, "conf","auto-import.json");
+const autoImportConfigStore = createConfigModuleStore("autoImport");
 const AUTO_DEFAULT_FILENAME = "list_filtered.json";
 const AUTO_DEFAULT          = { enabled:false, intervalSec:AUTO_IMPORT_DEFAULT_INTERVAL_SEC, filename:AUTO_DEFAULT_FILENAME, demoMode:false };
 const AUTO_IMPORT_USER      = "EinsatzInfo";
@@ -405,7 +406,7 @@ let autoPrintTimer     = null;
 let autoPrintRunning   = false;
 let linePrintTimer     = null;
 let linePrintRunning   = false;
-let linePrintLastRunAt = null;   // nur im Speicher – NICHT in auto-print.json (sonst Schreibkonflikt mit PDF-lastRunAt)
+let linePrintLastRunAt = null;   // nur im Speicher – getrennt vom PDF-lastRunAt
 
 // ----------------- Helpers -----------------
 async function ensureDir(p){ await fs.mkdir(p,{ recursive:true }); }
@@ -811,12 +812,11 @@ autoStopTimer = setInterval(() => restoreGate.run(async () => {
         console.log(`[auto-stop] ${idleMin.toFixed(1)} min idle → Fetcher stoppen`);
         await ffStop();
         // Auto-Import ebenfalls stoppen & deaktivieren
+        clearAutoTimer(); autoNextAt=null;
         try {
           const cfg = await readAutoCfg();
           if (cfg.enabled) {
-            await writeAutoCfg({ enabled: false });
-            clearAutoTimer();
-            autoNextAt = null;
+            await writeAutoCfg({ enabled: false },"system:auto-stop");
             console.log("[auto-stop] Auto-Import deaktiviert (wegen Fetcher-Auto-Stop)");
           }
         } catch (e) {
@@ -1992,7 +1992,8 @@ app.get("/api/activity/status", async (_req,res)=>{
   const idleMin = (now - lastActivityMs) / 60000;
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
-  const autoCfg = await readAutoCfg();
+  let autoCfg;
+  try {autoCfg=await readAutoCfg();}catch(e){return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),
@@ -3570,8 +3571,8 @@ app.delete("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
 // ===================================================================
 // =                       JSON-IMPORT (AUTO)                        =
 // ===================================================================
-async function readAutoCfg(){
-  const cfg=await readJson(AUTO_CFG_FILE,AUTO_DEFAULT);
+function normalizeAutoCfg(raw){
+  const cfg={...raw};
   cfg.filename   = AUTO_DEFAULT_FILENAME;
   cfg.intervalSec= Number.isFinite(+cfg.intervalSec)&&+cfg.intervalSec>0 ? +cfg.intervalSec : AUTO_DEFAULT.intervalSec;
   cfg.enabled    = !!cfg.enabled;
@@ -3580,19 +3581,22 @@ async function readAutoCfg(){
   cfg.activityPollIntervalMs = UI_ACTIVITY_POLL_INTERVAL_MS;
   return cfg;
 }
-async function writeAutoCfg(next){
-  const { statusPollIntervalMs, activityPollIntervalMs, ...keep } = await readAutoCfg();
-  const merged={ ...keep, ...next };
-  const sanitized={
-    ...merged,
-    filename: AUTO_DEFAULT_FILENAME,
-    enabled: !!merged.enabled,
-    intervalSec: Number.isFinite(+merged.intervalSec)&&+merged.intervalSec>0 ? +merged.intervalSec : keep.intervalSec,
-    demoMode: !!merged.demoMode,
-  };
-  await writeJson(AUTO_CFG_FILE,sanitized);
+async function readAutoCfg(){return normalizeAutoCfg(await autoImportConfigStore.get());}
+async function writeAutoCfg(next,actor){
+  const saved=await autoImportConfigStore.update(raw=>{
+    const { statusPollIntervalMs, activityPollIntervalMs, ...keep } = normalizeAutoCfg(raw);
+    const merged={ ...keep, ...next };
+    const sanitized={
+      ...merged,
+      filename: AUTO_DEFAULT_FILENAME,
+      enabled: !!merged.enabled,
+      intervalSec: Number.isFinite(+merged.intervalSec)&&+merged.intervalSec>0 ? +merged.intervalSec : keep.intervalSec,
+      demoMode: !!merged.demoMode,
+    };
+    return sanitized;
+  },actor);
   return {
-    ...sanitized,
+    ...saved,
     statusPollIntervalMs: UI_STATUS_POLL_INTERVAL_MS,
     activityPollIntervalMs: UI_ACTIVITY_POLL_INTERVAL_MS,
   };
@@ -3694,8 +3698,7 @@ function parseAutoPrintScope(value, fallback = AUTO_PRINT_SCOPE_DEFAULT){
   return fallback;
 }
 
-async function readAutoPrintCfg(){
-  const raw = await readJson(AUTO_PRINT_CFG_FILE, AUTO_PRINT_DEFAULT);
+function normalizeAutoPrintCfg(raw){
   const minutesRaw = Number(raw?.intervalMinutes);
   const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
     ? Math.floor(minutesRaw)
@@ -3716,35 +3719,38 @@ async function readAutoPrintCfg(){
   };
 }
 
+async function readAutoPrintCfg(){return normalizeAutoPrintCfg(await autoPrintConfigStore.get());}
+
 // Ungültige gespeicherte Namen nicht crashen lassen → Systemstandard
 function safePrinterName(value){
   try { return sanitizePrinterName(value); } catch { return ""; }
 }
 
-async function writeAutoPrintCfg(next = {}){
-  const current = await readAutoPrintCfg();
-  const merged = { ...current, ...next };
-  const minutesRaw = Number(merged.intervalMinutes);
-  const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
-    ? Math.floor(minutesRaw)
-    : current.intervalMinutes;
-  const sanitized = {
-    enabled: parseAutoPrintEnabled(merged.enabled),
-    intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
-    lastRunAt: (() => {
-      const ts = parseAutoPrintTimestamp(merged.lastRunAt);
-      return ts ?? null;
-    })(),
-    entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
-    printer: safePrinterName(merged.printer),
-    lineEnabled: parseAutoPrintEnabled(merged.lineEnabled),
-    linePrinter: safePrinterName(merged.linePrinter),
-    lineCols: sanitizeLineCols(merged.lineCols, current.lineCols),
-    linePollSec: sanitizeLinePollSec(merged.linePollSec, current.linePollSec),
-  };
-  sanitized.scope = sanitized.entryScope;
-  await writeJson(AUTO_PRINT_CFG_FILE, sanitized);
-  return sanitized;
+async function writeAutoPrintCfg(next,actor){
+  return autoPrintConfigStore.update(raw=>{
+    const current = normalizeAutoPrintCfg(raw);
+    const merged = { ...current, ...next };
+    const minutesRaw = Number(merged.intervalMinutes);
+    const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
+      ? Math.floor(minutesRaw)
+      : current.intervalMinutes;
+    const sanitized = {
+      enabled: parseAutoPrintEnabled(merged.enabled),
+      intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
+      lastRunAt: (() => {
+        const ts = parseAutoPrintTimestamp(merged.lastRunAt);
+        return ts ?? null;
+      })(),
+      entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
+      printer: safePrinterName(merged.printer),
+      lineEnabled: parseAutoPrintEnabled(merged.lineEnabled),
+      linePrinter: safePrinterName(merged.linePrinter),
+      lineCols: sanitizeLineCols(merged.lineCols, current.lineCols),
+      linePollSec: sanitizeLinePollSec(merged.linePollSec, current.linePollSec),
+    };
+    sanitized.scope = sanitized.entryScope;
+    return sanitized;
+  },actor);
 }
 
 function clearAutoPrintTimer(){
@@ -3978,7 +3984,7 @@ async function runAutoPrintCycle(){
       ? (finiteDates.length ? Math.min(...finiteDates) : null)
       : since;
     if (!relevant.length){
-      await writeAutoPrintCfg({ lastRunAt: now });
+      await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
       return;
     }
     const { fileName } = await renderAutoPrintPdf(relevant, { since: rangeSince, until: now, scope });
@@ -3988,7 +3994,7 @@ async function runAutoPrintCycle(){
       await appendError("auto-print/print", err, { file: fileName, printer: cfg.printer || "(Standard)" });
       throw err;
     }
-    await writeAutoPrintCfg({ lastRunAt: now });
+    await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
   } finally {
     autoPrintRunning = false;
   }
@@ -4411,14 +4417,16 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
 
 let autoTimer=null;
 function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=null; } }
-async function startAutoTimer(){
+async function startAutoTimer(config){
   clearAutoTimer();
-  const cfg=await readAutoCfg();
+  const cfg=config??await readAutoCfg();
   if(!cfg.enabled) return;
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
-      const r=await importFromFileOnce(cfg.filename);
+      const current=await readAutoCfg();
+      if(!current.enabled)return;
+      const r=await importFromFileOnce(current.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
       if(!r.ok){
         console.warn("[auto-import] Fehler:", r.error);
@@ -4431,7 +4439,9 @@ async function startAutoTimer(){
   },"auto-import").catch(err => console.warn("[auto-import]", err?.message)), resolveAutoIntervalMs(cfg.intervalSec));
 }
 
-app.get("/api/import/auto-config",  async (_req,res)=>{ res.json(await readAutoCfg()); });
+app.get("/api/import/auto-config", async (_req,res)=>{
+  try{res.json(await readAutoCfg());}catch(e){res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
+});
 app.post("/api/import/auto-config", async (req,res)=>{
   try{
     const body = req.body||{};
@@ -4443,9 +4453,9 @@ app.post("/api/import/auto-config", async (req,res)=>{
     }
     if (body.demoMode !== undefined) update.demoMode = !!body.demoMode;
 
-    const next=await writeAutoCfg(update);
+    const next=await writeAutoCfg(update,req.user?.id);
     if(next.enabled){
-      await startAutoTimer();
+      await startAutoTimer(next);
       if(next.demoMode){
         try{ if (ffStatus().running) await ffStop(); }catch{}
       }else{
@@ -4469,6 +4479,7 @@ app.post("/api/import/auto-config", async (req,res)=>{
     }
     res.json(next);
   }catch(err){
+    if(err?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(400).json({ ok:false, error:err?.message||"Speichern fehlgeschlagen" });
   }
 });
@@ -4572,8 +4583,10 @@ app.get("/api/protocol/auto-print-config", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const cfg = await readAutoPrintCfg();
-  res.json({ ...cfg, lineLastRunAt: linePrintLastRunAt });
+  try{
+    const cfg=await readAutoPrintCfg();
+    res.json({...cfg,lineLastRunAt:linePrintLastRunAt});
+  }catch(e){res.status(503).json({ok:false,error:"auto_print_config_unavailable"});}
 });
 
 app.post("/api/protocol/auto-print-config", async (req, res) => {
@@ -4622,12 +4635,13 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     } else if (update.lineEnabled === false) {
       linePrintLastRunAt = null;
     }
-    const next = await writeAutoPrintCfg(update);
+    const next = await writeAutoPrintCfg(update,req.user?.id);
     await startAutoPrintTimer();
     await startLinePrintTimer();
     res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
   } catch (err) {
     await appendError("auto-print/config", err);
+    if(err?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_print_config_unavailable"});
     res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
@@ -4665,6 +4679,7 @@ async function triggerOnce(_req,res){
     res.json(r);
   }catch(e){
     await appendError("triggerOnce", e);
+    if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(400).json({ ok:false, error:e.message||"Fehler beim Import" });
   }
 }
@@ -4725,6 +4740,7 @@ app.post("/api/ff/start", async (_req,res)=>{
     res.json({ ok:true, status:st });
   } catch (e) {
     await appendError("ff/start", e);
+    if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(500).json({ ok:false, error:String(e?.message || "Fehler beim Starten") });
   }
 });
@@ -4939,9 +4955,10 @@ httpServer.listen(PORT, async ()=>{
   // Mail-Config-Cache initialisieren (aus JSON-Datei oder Env-Fallback)
   await reloadMailConfig();
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
-  await writeAutoCfg({ enabled:false });
   clearAutoTimer(); autoNextAt = null;
   try { await ffStop(); } catch {}
+  try {await writeAutoCfg({enabled:false},"system:startup");}
+  catch(e){await appendError("startup:autoimport-disabled",e);}
   markActivity("startup:autoimport-disabled");
   console.log("[auto-import] beim Start automatisch deaktiviert");
   await startAutoPrintTimer();
@@ -5094,7 +5111,7 @@ await textInputService.loadConfig();
 app.use("/api/textinput", User_requireAuth, createTextInputRoutes({ service: textInputService }));
 app.use("/api/admin/textinput", User_requireAuth, createAdminTextInputRoutes({ service: textInputService }));
 // Protokolldruck: Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel
-app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoutes({ confDir: path.join(DATA_DIR, "conf") }));
+app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoutes());
 
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";

@@ -115,3 +115,27 @@ bisherigen Reader.
    Sicherung/Restore koordinieren; erst dann Rechte freigeben und
    alte Fachdateipfade entfernen.
 5. AP5–7 (Config, Initialsetup/Archiv, Repository-Bereinigung).
+
+### AP5 / AP7 – Druckanzahl, Auto-Import und Auto-Druck
+
+- Druckanzahl (auch im eigentlichen Mehrkopiendruck), beide automatischen
+  Druckvarianten und Auto-Import lesen Config-Module statt Laufzeit-JSON.
+  Die bisherigen HTTP-Formate und Druckregeln bleiben erhalten. Ein
+  fehlendes Modul oder eine SQL-Störung wird nicht durch Dateidaten ersetzt.
+- Gemeinsamer transaktionaler Settings-Store mit pro Modul serialisierten
+  Änderungen, Revision und Audit. Numerische authentifizierte IDs werden
+  als kanonische Zeichenkette protokolliert; interne Timer verwenden
+  explizite Systemakteure. Die installierte Auto-Import-Vorgabe ist aus;
+  auch beim Prozessstart wird der Import nicht automatisch aktiviert.
+- Die Installer-Seeds liegen getrennt von `server/data` in
+  `server/db/seeds`. Die bereits abgelösten sechs Config-JSON-Dateien
+  werden nicht mehr im Laufzeitdatenverzeichnis ausgeliefert. Noch von
+  Übergangsmodulen verwendete Laufzeitvorlagen bleiben dort bis zum
+  vollständigen Cutover. Das Installer-Staging enthält keine Laufzeitdaten.
+- Config-Schemaversion 3 enthält die neutrale Druckanzahlvorgabe
+  (automatisch, alternativ drei Blätter) und eine deaktivierte
+  Auto-Import-Vorgabe. Keine Altdatenübernahme.
+
+Die operative Druckhistorie, Zeilen-Cursor und die eigentlichen Importdaten
+bleiben bis AP4 in der jeweiligen bisherigen Datenhoheit. Die vollständige
+AP4–7-Abnahme ist dadurch noch nicht erreicht.

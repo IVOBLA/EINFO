@@ -739,7 +739,7 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 | `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
 | `initial/` | Ausgangszustand für den Reset einer Übung |
 | `prints/` | erzeugte Drucke |
-| `conf/vehicles.json`, `conf/types.json` | Einheiten mit Ausgangsstandort, Einsatzarten |
+| `conf/vehicles.json` | Einheiten mit Ausgangsstandort (bis Core-Cutover); Einsatzarten: Config-Datenbank |
 | `conf/postgis.json` | Datenbankzugang |
 | `conf/web_sources.json` | Websuche des Chats |
 | `conf/auto-import.json`, `conf/auto-print.json` | Auto-Import und Auto-Druck |
