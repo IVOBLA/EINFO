@@ -82,3 +82,14 @@ einfo_deploy_restore_runtime_data() {
     EINFO_DEPLOY_RUNTIME_HOLD=""
     EINFO_DEPLOY_RUNTIME_ROOT=""
 }
+
+# Keep the installed client tracked for --skip-build compatibility, but a
+# regular build regenerates it. Never exclude real source changes.
+einfo_deploy_code_status() {
+    local project="$1" skip_build="$2" format="$3"
+    local -a code_paths=(. ':(exclude)server/data')
+    if [[ "$skip_build" != true ]]; then
+        code_paths+=(':(exclude)server/dist')
+    fi
+    git -C "$project" status "$format" -- "${code_paths[@]}"
+}

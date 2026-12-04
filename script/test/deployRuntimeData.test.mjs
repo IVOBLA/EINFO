@@ -176,3 +176,21 @@ test("whole-deployment lock also blocks a concurrent skip-git invocation",{skip:
     assert.match(result.stderr,/anderes EINFO-Deployment/);
   }finally{child.kill();}
 });
+
+test("normal deployment ignores generated build changes, but skip-build preserves the existing confirmation", {skip:!canRun}, t=>{
+  const {root,data,git}=fixture(t);
+  const dist=path.join(root,"server/dist");
+  fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(dist,"index.html"),"tracked client");
+  fs.writeFileSync(path.join(data,"runtime"),"tracked default");
+  fs.writeFileSync(path.join(root,"code.txt"),"source");
+  git("add",".");git("commit","-m","test tracked build");
+  fs.writeFileSync(path.join(dist,"index.html"),"generated");
+  fs.writeFileSync(path.join(data,"runtime"),"actual state");
+  const status=skip=>run("bash",["-ec",'source "$1"; einfo_deploy_code_status "$2" "$3" --porcelain',"test",helper,root,skip],root);
+  assert.equal(status("false"),"");
+  assert.match(status("true"),/server\/dist\/index.html/);
+  fs.writeFileSync(path.join(root,"code.txt"),"local source change");
+  assert.match(status("false"),/code.txt/);
+  assert.doesNotMatch(status("false"),/server\/data|server\/dist/);
+});

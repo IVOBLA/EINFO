@@ -302,11 +302,15 @@ git_pull() {
         git remote set-url origin "$fetch_url"
     fi
 
-    # Runtime changes are neither discarded nor stashed. Only unrelated
-    # source/build changes require the existing confirmation.
-    if [[ -n "$(git status --porcelain -- . ':(exclude)server/data')" ]]; then
+    # Runtime changes are neither discarded nor stashed. A normal Vite
+    # build modifies historically tracked files in server/dist; they are
+    # regenerated after this update and must not require interaction.
+    # Keep the original confirmation when --skip-build is requested.
+    local code_status
+    code_status="$(einfo_deploy_code_status "$PROJECT_DIR" "$SKIP_BUILD" --porcelain)"
+    if [[ -n "$code_status" ]]; then
         log_warn "Lokale Code-Änderungen gefunden:"
-        git status --short -- . ':(exclude)server/data'
+        einfo_deploy_code_status "$PROJECT_DIR" "$SKIP_BUILD" --short
 
         read -p "Fortfahren und Code-Änderungen überschreiben? (y/N) " -n 1 -r
         echo
