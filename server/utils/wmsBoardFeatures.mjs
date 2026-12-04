@@ -40,7 +40,7 @@ async function readJson(file, fallback) {
 }
 
 /* ---------- Datenaufbereitung (MapModal-kompatibel) ---------- */
-async function loadData(dataDir,readUnitTemplates) {
+export async function readLegacyWmsSnapshot(dataDir,readUnitTemplates=configCatalogs.unitTemplates) {
   const BOARD_FILE = path.join(dataDir, "board.json");
   const VEH_EXTRA = path.join(dataDir, "vehicles-extra.json");
   const GPS_FILE = path.join(dataDir, "vehicles_gps.json");
@@ -53,6 +53,11 @@ async function loadData(dataDir,readUnitTemplates) {
   const gpsList = await readJson(GPS_FILE, []); // [{ realname, lat, lng }, ...]
   const overrides = await readJson(OVERRIDES, {}); // { [id]: {lat,lng,source,incidentId?,ts} }
 
+  return {board,vehicles,gpsList,overrides};
+}
+
+// The renderer doesn't know where the authoritative snapshot came from.
+export function prepareWmsData({board,vehicles,gpsList,overrides}) {
   // Einsätze wie im Modal: nur "neu" + "in-bearbeitung"
   const activeCards = ["neu", "in-bearbeitung"].flatMap(status =>
     (board?.columns?.[status]?.items || []).map(card => ({ ...card, status }))
@@ -80,7 +85,7 @@ async function loadData(dataDir,readUnitTemplates) {
 }
 
 // Position eines Fahrzeugs nach Modal-Regeln
-function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overrides }, ringAngleIndexMap) {
+export function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overrides }, ringAngleIndexMap) {
   const vid = String(v.id);
   const assignedIncident = assignedById.get(vid);
   const assignedIncidentKey = assignedIncident ? String(assignedIncident) : null;
@@ -115,8 +120,8 @@ function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overrides }, 
 }
 
 // Nur Karten und Fahrzeuge mit tatsächlich im WMS gezeichneten Positionen.
-export async function loadWmsBoardFeatures(dataDir,{readUnitTemplates=configCatalogs.unitTemplates}={}) {
-  const data = await loadData(dataDir,readUnitTemplates);
+export async function loadWmsBoardFeatures(dataDir,{readUnitTemplates=configCatalogs.unitTemplates,readSnapshot=()=>readLegacyWmsSnapshot(dataDir,readUnitTemplates)}={}) {
+  const data = prepareWmsData(await readSnapshot());
   const { activeCards, incidents, incidentPos, vehicles, assignedById } = data;
   // Für Orbit: pro Incident deterministic ordering (wie MapModal: sort by vehicle id)
   const nonGpsByIncident = new Map(); // incidentId -> [vehicleId...]

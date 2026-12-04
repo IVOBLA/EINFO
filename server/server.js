@@ -46,7 +46,7 @@ import createHydroRoutes from "./routes/hydroRoutes.js";
 import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
-import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
+import { loadWmsBoardFeatures,readLegacyWmsSnapshot } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
@@ -2046,6 +2046,16 @@ app.get("/api/internal/wms-unit-templates",async(req,res)=>{
   res.set("Cache-Control","no-store");
   try{res.json(await configCatalogs.unitTemplates());}
   catch{res.status(503).json({ok:false,error:"Fahrzeugstammdaten nicht verfügbar"});}
+});
+
+// Both WMS processes now consume the same authoritative payload through this
+// process. Switch this single provider together with all Core HTTP/worker paths.
+const readWmsBoardSnapshot=()=>withBoardLock(()=>readLegacyWmsSnapshot(DATA_DIR));
+app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
+  if(!authorizedWmsRequest(req,wmsToken()))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  res.set("Cache-Control","no-store");
+  try{res.json(await readWmsBoardSnapshot());}
+  catch{res.status(503).json({ok:false,error:"Einsatzdaten nicht verfügbar"});}
 });
 
 // The simulation subprocess has no database credentials. Expose only its
@@ -4883,7 +4893,7 @@ app.get("/api/wms", async (req, res) => {
 app.get("/api/lagekarte/markers", User_requireAuth, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR) });
+    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsBoardSnapshot}) });
   } catch (err) {
     console.error("[Lagekarte] Markerinformationen:", err.message);
     res.status(500).json({ error: "Markerinformationen nicht verfügbar" });

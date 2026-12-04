@@ -9,11 +9,8 @@ import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
  * WMS 1.3.0, der die Positionslogik aus MapModal.jsx nachbildet.
  *
  * Daten-QUELLEN (nur lesen, keine Änderungen):
- *  - DATA_DIR/board.json                 (Einsätze, nur "neu" & "in-bearbeitung")
+ *  - Autoritativer Einsatz-Snapshot über die lokale Server-API
  *  - Config-Datenbank                       (Fahrzeugstammdaten)
- *  - DATA_DIR/vehicles-extra.json        (Stammdaten, Zusatz)
- *  - DATA_DIR/vehicles_gps.json          (Live-GPS: { realname, lat, lng })
- *  - DATA_DIR/vehicles-overrides.json    (manuelle Fahrzeugpositionen)
  *
  * Layer:
  *  - lage:all
@@ -38,7 +35,7 @@ import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
  *  WMS_LABEL_TRIM=28
  */
 import express from "express";
-import { readWmsUnitTemplates } from "./utils/wmsCatalogClient.mjs";
+import { readWmsSnapshot } from "./utils/wmsCatalogClient.mjs";
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import path from "path";
 import url from "url";
@@ -227,7 +224,7 @@ app.get("/wms", async (req, res) => {
     const proj = projPixel(CRS, BBOX, WIDTH, HEIGHT);
 
     // Dieselben Positionen wie die Markerinformationen der Lagekarte.
-    const markers = await loadWmsBoardFeatures(DATA_DIR,{readUnitTemplates:()=>readWmsUnitTemplates()});
+    const markers = await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsSnapshot});
     for (const marker of markers) {
       if (marker.kind === "incident" && (LAYER === "lage:incidents" || LAYER === "lage:all")) {
         const [x,y] = proj([marker.lng, marker.lat]);
