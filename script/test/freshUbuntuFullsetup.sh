@@ -5,8 +5,13 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${GITHUB_WORKSPACE:-}" == "$PWD" ]]
 [[ "$(lsb_release -rs)" == 24.04 ]]
 [[ ! -e /home/bfkdo/kanban && ! -e /etc/einfo && ! -e /etc/systemd/system/kanban-server.service ]]
+[[ ! -e /etc/sudoers.d/einfo-ci-fullsetup ]]
 tmp="$(mktemp -d /var/tmp/einfo-fullsetup.XXXXXXXX)"
-trap 'rm -rf "$tmp"' EXIT
+cleanup() {
+  sudo rm -f /etc/sudoers.d/einfo-ci-fullsetup
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 chmod 755 "$tmp"
 git branch ci-fullsetup HEAD
 git bundle create "$tmp/repo.bundle" refs/heads/ci-fullsetup
@@ -56,4 +61,41 @@ for i in $(seq 1 60); do
   sleep 2
 done
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+[[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
+
+# Test the ordinary update path as the actual application user. A synthetic
+# child commit has exactly the tested tree, but forces a real Git update.
+# This authentication exception exists only on this disposable CI runner.
+next="$(git -c user.name=EINFO-CI -c user.email=ci@example.invalid commit-tree HEAD^{tree} -p HEAD -m 'CI: exercise installed update path')"
+git update-ref refs/heads/ci-fullsetup "$next" "$GITHUB_SHA"
+git bundle create "$tmp/next.bundle" refs/heads/ci-fullsetup
+chmod 644 "$tmp/next.bundle"
+mv "$tmp/next.bundle" "$tmp/repo.bundle"
+test ! -e /etc/sudoers.d/einfo-ci-fullsetup
+printf 'bfkdo ALL=(ALL) NOPASSWD: ALL\n' > "$tmp/sudoers"
+sudo visudo -cf "$tmp/sudoers"
+sudo install -o root -g root -m 0440 "$tmp/sudoers" /etc/sudoers.d/einfo-ci-fullsetup
+payload=/home/bfkdo/kanban/server/data/ci-update-payload.txt
+printf 'CI-only payload\n' | sudo -u bfkdo tee "$payload" >/dev/null
+payload_hash="$(sudo sha256sum "$payload")"
+(cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/kanban/script/deploy.sh --skip-hydro)
+[[ "$(sudo sha256sum "$payload")" == "$payload_hash" ]]
+(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD) | grep -Fx "$next"
+[[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
+for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
+[[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
+  [[ ! -e "/home/bfkdo/kanban/server/data/$file" ]]
+done
+for i in $(seq 1 60); do
+  if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null; then break; fi
+  sleep 2
+done
+curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+
+rm -f "$tmp/map.png"
+for i in $(seq 1 60); do
+  if curl -fsS -o "$tmp/map.png" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&CRS=EPSG:3857&BBOX=0,0,100,100&WIDTH=16&HEIGHT=16&FORMAT=image/png' 2>/dev/null; then break; fi
+  sleep 2
+done
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]

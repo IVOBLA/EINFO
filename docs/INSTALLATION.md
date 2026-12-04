@@ -178,7 +178,7 @@ sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-k
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
-Der CI-Job `fullsetup-ubuntu` führt den echten Installer auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung und Dienstneustart.
+Der CI-Job `fullsetup-ubuntu` führt den echten Installer auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer.
 
 ### 3.4 Neustart und Aufräumen
 
