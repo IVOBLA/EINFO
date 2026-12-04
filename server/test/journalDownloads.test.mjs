@@ -200,3 +200,14 @@ test("SQL incident upload journal preserves human incident labels and action nam
   assert.match(uploads,/plan.pdf/);
   assert.doesNotMatch(lage,/plan.pdf/);
 });
+
+test("SQL Lagejournal retains historic German status names, creation location and immutable IDs",()=>{
+  const at="2026-12-04T10:00:00Z",snapshot={human_id:7,card_kind:"incident",origin:"manual",title:"Wasser",column_id:"neu",details:{ort:"Feldkirchen"}};
+  const base={family:"incident",entity_id:"uuid",recorded_at:at,actor_label:"S2"};
+  const {lage}=projectOperationalJournalRows([{...base,action:"create",snapshot},{...base,action:"status",snapshot:{...snapshot,column_id:"in-bearbeitung"},previous:snapshot}]);
+  const rows=parseCsvRecords(lage);
+  assert.deepEqual(rows.slice(1).map(r=>r.slice(1)),[
+    ["S2","M-7","Wasser","Einsatz erstellt","Neu","","","Feldkirchen","uuid"],
+    ["S2","M-7","Wasser","Status gewechselt","Neu","In Bearbeitung","","","uuid"]
+  ]);
+});

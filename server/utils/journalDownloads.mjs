@@ -78,16 +78,20 @@ export function projectOperationalJournalRows(rows){
       const records=tasks.get(role)??[];
       records.push({...buildAufgabenLog({role,user:row.actor_label,action:row.action==="update"?"edit":row.action,
         item:{id:row.entity_id,title:s.title,type:s.details?.type,responsible:s.responsible_label,status:s.status,relatedIncidentId:s.incident_id,desc:s.description},
-        fromStatus:p.status,toStatus:s.status,note:row.action==="link-protocol"?"Meldungsbezug hinzugefügt":undefined}), ...base});
+        fromStatus:["status","reorder"].includes(row.action)?p.status:"",toStatus:s.status,note:row.action==="link-protocol"?"Meldungsbezug hinzugefügt":undefined}), ...base});
       tasks.set(role,records);
     }else{
       const card=row.family==="incident";
       const prefix=s.card_kind!=="incident"?"B":s.origin==="import"?"E":"M";
-      const action=card&&row.action==="create"?(s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt"):row.action;
+      const columns={neu:"Neu","in-bearbeitung":"In Bearbeitung",erledigt:"Erledigt"};
+      const created=row.action==="create",moved=row.action==="status";
+      const action=card?(created?(s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt"):
+        ({status:"Status gewechselt",update:"Einsatz aktualisiert",reorder:"Position geändert",archive:"Einsatz archiviert"}[row.action]??row.action)):row.action;
+      const note=created?[s.card_kind==="area"?"Freier Bereich":s.card_kind==="section"?"Abschnitt":"",s.details?.ort].filter(Boolean).join(" – "):"";
       board.push({...base,EinsatzID:card&&s.human_id?prefix+"-"+s.human_id:"",Einsatz:card?s.title:"",
-        Aktion:action,Von:card?p.column_id:s.from,Nach:card?s.column_id:s.to,
+        Aktion:action,Von:card?(created?columns[s.column_id]:moved?columns[p.column_id]:""):s.from,Nach:card?(moved?columns[s.column_id]:""):s.to,
         Einheit:card?"":[s.unit_label,s.organization_label].filter(Boolean).join(" ")||row.entity_id,
-        Bemerkung:card?"":JSON.stringify(s),InternID:row.entity_id});
+        Bemerkung:card?note:JSON.stringify(s),InternID:row.entity_id});
     }
   }
   return {lage:asCsv(BOARD_LOG_HEADERS,board),uploads:uploads.length?asCsv(["Zeitpunkt","Benutzer","Aktion","Einsatz","Notiz"],uploads):null,tasks:new Map([...tasks].map(([role,records])=>[role,asCsv(AUFG_HEADERS,records)]))};
