@@ -328,6 +328,13 @@ Archivierte Szenario-IDs und Startgenerationen werden nicht neu vergeben.
 Diese Fachtransaktion ist noch nicht mit den produktiven HTTP-Aktionen
 verbunden, solange die operativen Datei-Schreibpfade bestehen.
 
+Das Core-Archivformat v2 enthält zusätzlich Bytezahl und SHA-256 jeder
+exportierten Tabellen-Datei und jeder Nutzdatei. Vor Veröffentlichung und
+Löschung der SQL-Zeilen wird die ZIP-Struktur einschließlich aller CRCs
+geprüft (das vorhandene Installer-Werkzeug `unzip`). Scheitert die
+Prüfung, wird die Transaktion zurückgerollt. Bereits erzeugte v1-Archive
+und ihre Belege bleiben unverändert. Der HTTP-Cutover bleibt ausstehend.
+
 ### Identitäts- und Sitzungsmodell (Config v11)
 
 Der neue SQL-Fachdienst legt Master-Verifier und das erste Admin-Konto

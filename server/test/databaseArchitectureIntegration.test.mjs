@@ -1,7 +1,7 @@
 // Run exclusively against the disposable CI PostgreSQL/PostGIS service.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -799,7 +799,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.row_counts.protocol_print_history,1);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
+      assert.equal(manifestData.format,"einfo-core-archive-v2");
       assert.equal(manifestData.requestId,resetCommand.requestId);
+      for(const [relative,expected] of Object.entries(manifestData.files)){
+        const content=execFileSync("unzip",["-p",zipPath,relative]);
+        assert.equal(content.length,expected.bytes,relative);
+        assert.equal(createHash("sha256").update(content).digest("hex"),expected.sha256,relative);
+      }
+      assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       assert.equal(Number(JSON.parse(execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"})).printed_revision),0);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
