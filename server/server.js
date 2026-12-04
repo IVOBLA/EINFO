@@ -47,7 +47,7 @@ import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // La
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
-import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
+import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
 import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
 import createServerPrintRoutes from "./routes/serverPrintRoutes.js";
@@ -89,7 +89,7 @@ import {
   validateApiScheduleEntry,
 } from "./utils/apiSchedule.mjs";
 
-import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
+import { appendHistoryEntriesToCsv,ensureCreateRowInCsv } from "./utils/protocolCsv.mjs";
 import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { allocateNextNr } from "./utils/protocolNr.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
@@ -244,8 +244,6 @@ const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const FF_ACTIVITY_SWEEP_INTERVAL_MS = parseIntervalEnv("FF_ACTIVITY_SWEEP_INTERVAL_MS", 60_000);
-const MAIL_INBOX_POLL_INTERVAL_SEC = parseIntervalEnv("MAIL_INBOX_POLL_INTERVAL_SEC", null);
-const MAIL_INBOX_POLL_LIMIT = parseIntervalEnv("MAIL_INBOX_POLL_LIMIT", 50);
 const MAIL_SCHEDULE_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("MAIL_SCHEDULE_DEFAULT_INTERVAL_MINUTES", 60, { min: 1 });
 const MAIL_SCHEDULE_MIN_INTERVAL_MINUTES = parseIntervalEnv("MAIL_SCHEDULE_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const MAIL_SCHEDULE_SWEEP_INTERVAL_MS = parseIntervalEnv("MAIL_SCHEDULE_SWEEP_INTERVAL_MS", 60_000, { min: 5_000 });
@@ -423,7 +421,7 @@ function dedupeDirs(dirs) {
 }
 
 function buildEmlFilename(mail) {
-  const date = mail.date ? new Date(mail.date) : new Date();
+  const date = mail.date ? new Date(mail.date) : new Date(mail._inboxKey ? 0 : Date.now());
   const stamp = date.toISOString().replace(/[:.]/g, "-");
   const safeSubject = (mail.subject || "mail")
     .toLowerCase()
@@ -438,7 +436,7 @@ async function archiveRelevantMail(mail) {
   try {
     await ensureDir(MAIL_ARCHIVE_DIR);
 
-    const filename = buildEmlFilename(mail);
+    const filename = mail._inboxKey ? buildEmlFilename(mail).replace(/\.eml$/,"_"+mail._inboxKey.replace(":","").slice(-32)+".eml") : buildEmlFilename(mail);
     const fullPath = path.join(MAIL_ARCHIVE_DIR, filename);
 
     const from = mail.from || "";
@@ -466,26 +464,27 @@ async function archiveRelevantMail(mail) {
       id: mail.id,
       file: fullPath,
     });
+    return true;
   } catch (err) {
     console.error("[mail-archive] Fehler beim Speichern der Mail", {
       id: mail.id,
       error: err?.message || String(err),
     });
+    return false;
   }
 }
 
 
 
 // === Mail-Inbox Polling =====================================================
-let mailInboxPollTimer = null;
+let mailInboxPollTimer=null,mailInboxPollRunning=false,lastInboxPollAt=0;
 
 async function pollMailInboxOnce() {
   try {
-    const cfg = getMailInboxConfig();
-    const limit = cfg.limit ?? MAIL_INBOX_POLL_LIMIT;
-
-    const { mails } = await readAndEvaluateInbox({ ...cfg, limit });
-
+    const cfg=await getMailInboxConfig();
+    if(!cfg.enabled||Date.now()-lastInboxPollAt<cfg.pollSeconds*1000)return;
+    lastInboxPollAt=Date.now();
+    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,consume:async({mails,acknowledge})=>{
     // ALLE Mails von MAIL_ALLOWED_FROM sind bereits mit score=1 bewertet
     const relevant = mails.filter((m) => (m.evaluation?.score ?? 0) > 0);
 
@@ -498,14 +497,11 @@ async function pollMailInboxOnce() {
     console.log(`[mail-poll] Relevante Mails gefunden: ${ids}`);
 
     // 1) Alle relevanten Mails als .eml unter DATA_DIR/mail archivieren
-    for (const mail of relevant) {
-      await archiveRelevantMail(mail);
-    }
-
-    // 2) Für jede relevante Mail einen Protokolleintrag erzeugen
+    // Raw bytes remain queued until archive and operative append are durable.
     for (const mail of relevant) {
       try {
-        await appendProtocolEntryFromMail(mail);
+        if(!await archiveRelevantMail(mail))continue;
+        await appendProtocolEntryFromMail(mail, acknowledge);
       } catch (err) {
         console.error("[mail-poll] Fehler beim Erzeugen des Protokolleintrags", {
           id: mail.id,
@@ -525,8 +521,9 @@ async function pollMailInboxOnce() {
         err?.message || err
       );
     }
+    }});
   } catch (err) {
-    console.error("[mail-poll] Fehler beim Lesen des Postfachs", err);
+    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
   }
 }
 
@@ -591,15 +588,47 @@ function senderAddress(mail) {
   return "";
 }
 
+async function ensureWeatherMailTasks(entry){
+  const actorLabel="MAIL-AUTO";
+      const roles = collectResponsibleRoles(entry);
+      const desc = infoText(entry);
+      const baseTitle = titleFromAnVon(entry);
+
+      for (const responsible of roles) {
+        await ensureTaskForRole({
+          roleId: responsible,
+          responsibleLabel: responsible,
+          protoNr: entry.nr,
+          actor: actorLabel,
+          actorRole: null,
+          item: {
+            title: baseTitle,
+            type: entry.infoTyp ?? "",
+            desc,
+            meta: { source: "protokoll", protoNr: entry.nr },
+          },
+        });
+      }
+}
+
 // Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
-async function appendProtocolEntryFromMail(mail) {
-  return withScenarioLifecycleLock(DATA_DIR,()=>withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail)));
+async function appendProtocolEntryFromMail(mail, acknowledge) {
+  return withScenarioLifecycleLock(DATA_DIR, async () => {
+    await withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
+    await acknowledge(mail._inboxId);
+  });
 }
 
 async function appendProtocolEntryFromMailLocked(mail) {
   // Aktuelle Protokoll-Liste laden – strikt: eine defekte/leere Datei darf nicht als []
   // gelten, sonst würde protocol.json mit nur diesem einen Eintrag überschrieben.
   const list = await readJsonArrayWithBackup(PROTOCOL_JSON_FILE, { restore: true });
+  const replay=mail._inboxKey&&list.find(item=>item.mailInboxSourceKey===mail._inboxKey);
+  if(replay){
+    await ensureCreateRowInCsv(replay,PROTOCOL_CSV_FILE);
+    if(replay.meta?.createdVia==="weather-mail")await ensureWeatherMailTasks(replay);
+    return;
+  }
 
   // Datum/Zeit aus Mail (Fallback: jetzt)
   const mailDate = mail.date ? new Date(mail.date) : new Date();
@@ -623,6 +652,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
   const entry = {
     id: crypto.randomUUID(),
     nr: nextNr,
+    ...(mail._inboxKey?{mailInboxSourceKey:mail._inboxKey}:{}),
 
     datum,
     zeit,
@@ -689,31 +719,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
 
   await appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
 
-  if (isWeatherMail) {
-    try {
-      const roles = collectResponsibleRoles(entry);
-      const desc = infoText(entry);
-      const baseTitle = titleFromAnVon(entry);
-
-      for (const responsible of roles) {
-        await ensureTaskForRole({
-          roleId: responsible,
-          responsibleLabel: responsible,
-          protoNr: entry.nr,
-          actor: actorLabel,
-          actorRole: null,
-          item: {
-            title: baseTitle,
-            type: entry.infoTyp ?? "",
-            desc,
-            meta: { source: "protokoll", protoNr: entry.nr },
-          },
-        });
-      }
-    } catch (err) {
-      console.warn("[mail-poll] Aufgabe aus Wettermail konnte nicht erstellt werden", err?.message || err);
-    }
-  }
+  if(isWeatherMail)await ensureWeatherMailTasks(entry);
 
   console.log("[mail-poll] Protokolleintrag aus Mail erzeugt", {
     id: entry.id,
@@ -725,15 +731,16 @@ async function appendProtocolEntryFromMailLocked(mail) {
 
 
 
-function startMailInboxPolling() {
-  if (mailInboxPollTimer || MAIL_INBOX_POLL_INTERVAL_SEC === null) return;
-  const intervalMs = MAIL_INBOX_POLL_INTERVAL_SEC * 1_000;
-  console.log(
-    `[mail-poll] Zyklisches Lesen aktiviert (${MAIL_INBOX_POLL_INTERVAL_SEC}s Intervall, Limit ${MAIL_INBOX_POLL_LIMIT})`,
-  );
-  const runner = () => restoreGate.run(pollMailInboxOnce,"mail-poll").catch(err => console.warn("[mail-poll]", err?.message));
-  void runner();
-  mailInboxPollTimer = setInterval(runner, intervalMs);
+function startMailInboxPolling(){
+  if(mailInboxPollTimer)return;
+  const runner=async()=>{
+    if(mailInboxPollRunning)return;
+    mailInboxPollRunning=true;
+    try{await restoreGate.run(pollMailInboxOnce,"mail-poll");}
+    catch(err){console.warn("[mail-poll]",err?.message);}
+    finally{mailInboxPollRunning=false;}
+  };
+  void runner();mailInboxPollTimer=setInterval(runner,5000);mailInboxPollTimer.unref?.();
 }
 
 startMailInboxPolling();
@@ -2176,7 +2183,7 @@ const apiSchedule = createApiScheduleRunner({
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
-app.use("/api/mail/inbox", createMailInboxRouter());
+app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR}));
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
 app.use("/api/admin/web-search", createAdminWebSearchRoutes());

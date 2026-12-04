@@ -67,18 +67,10 @@ Dieses Dokument fasst alle verfügbaren Umgebungsvariablen des Servers sowie die
 ### Aufgaben / Fälligkeiten
 - `DEFAULT_DUE_OFFSET_MINUTES` / `TASK_DEFAULT_DUE_OFFSET_MINUTES` / `AUFG_DEFAULT_DUE_MINUTES`: Standardvorlauf in Minuten für Fälligkeiten. Beispiel: `DEFAULT_DUE_OFFSET_MINUTES=10`.
 
-### Mailversand / SMTP (sowie Muster `server/mail.all-inkl.env.example`)
-- `MAIL_HOST`: SMTP-Host. Beispiel: `MAIL_HOST=smtprelaypool.ispgateway.de`.
-- `MAIL_PORT`: SMTP-Port. Beispiel: `MAIL_PORT=587`.
-- `MAIL_SECURE`: `1` für SMTPS, `0` sonst. Beispiel: `MAIL_SECURE=0`.
-- `MAIL_STARTTLS`: `1` fordert STARTTLS an. Beispiel: `MAIL_STARTTLS=1`.
-- `MAIL_USER`: SMTP-Benutzername (Mailadresse). Beispiel: `MAIL_USER=postfach@deine-domain.de`.
-- `MAIL_PASSWORD`: SMTP-Passwort. Beispiel: `MAIL_PASSWORD=<starkes-passwort>`.
-- `MAIL_FROM`: Absenderadresse. Beispiel: `MAIL_FROM="Feuerwehr Leitstelle <postfach@deine-domain.de>"`.
-- `MAIL_ALLOWED_FROM`: Whitelist erlaubter Absender. Beispiel: `MAIL_ALLOWED_FROM="Feuerwehr Leitstelle <postfach@deine-domain.de>"`.
-- `MAIL_LOG`: `1` aktiviert SMTP-Logging. Beispiel: `MAIL_LOG=1`.
-- `MAIL_DELETE_AFTER_READ`: `1` löscht Mails nach Verarbeitung. Beispiel: `MAIL_DELETE_AFTER_READ=1`.
-- Weitere optionale IMAP/POP3/Reply-To/Timeout/TLS-Variablen siehe Beispiel-Datei.
+### Mailversand / SMTP und automatischer Mailabruf
+- Adminpanel → E-Mail: System-SMTP, Postfächer je Stabsstelle und automatische Mail-Auswertung (lokaler Eingang, IMAP oder POP3).
+- Passwörter werden verschlüsselt in Config gespeichert; bisherige MAIL_*-Fachvariablen sind keine Laufzeitquelle mehr.
+- `MAIL_LOG`: technische Mail-Protokollierung. Abrufintervall, Absenderliste und Log-Ruheintervall werden im Adminpanel eingestellt.
 
 ## API-Katalog mit Beispielen
 

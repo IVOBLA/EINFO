@@ -1,37 +1,15 @@
-import { Router } from "express";
-import { getMailInboxConfig, readAndEvaluateInbox } from "../utils/mailEvaluator.mjs";
-
-function parseLimit(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return 50;
-  const rounded = Math.max(1, Math.min(500, Math.floor(num)));
-  return rounded;
-}
-
-export default function createMailInboxRouter() {
-  const router = Router();
-
-  router.get("/status", async (_req, res) => {
-    const cfg = getMailInboxConfig();
-    try {
-      await readAndEvaluateInbox({ mailDir: cfg.inboxDir, limit: 1 });
-      res.status(200).json({ ok: true, configured: true, inboxDir: cfg.inboxDir });
-    } catch (err) {
-      res.status(500).json({ ok: false, configured: false, inboxDir: cfg.inboxDir, error: err?.message || String(err) });
-    }
+import {Router} from "express";
+import {getMailInboxConfig,evaluateConfiguredInbox} from "../utils/mailEvaluator.mjs";
+export default function createMailInboxRouter({dataDir}={}){
+  const router=Router();
+  router.get("/status",async(_req,res)=>{
+    try{const cfg=await getMailInboxConfig();res.json({ok:true,configured:true,polling:cfg.enabled,mode:cfg.mode,pollSeconds:cfg.pollSeconds});}
+    catch(err){res.status(err.status||503).json({ok:false,configured:false,error:err.message});}
   });
-
-  router.get("/", async (req, res) => {
-    const limit = parseLimit(req.query.limit);
-
-    try {
-      const result = await readAndEvaluateInbox({ limit });
-      res.json({ ok: true, limit, ...result });
-    } catch (err) {
-      console.error("[mail-inbox] Auswertung fehlgeschlagen", err);
-      res.status(500).json({ ok: false, error: "mail_inbox_failed", detail: err?.message || String(err) });
-    }
+  router.get("/",async(req,res)=>{
+    const raw=Number(req.query.limit),limit=Number.isFinite(raw)?Math.max(1,Math.min(500,Math.floor(raw))):undefined;
+    try{const cfg=await getMailInboxConfig();const effective=limit??cfg.limit;res.json({ok:true,limit:effective,...await evaluateConfiguredInbox(cfg,{limit:effective,dataDir})});}
+    catch(err){res.status(err.status||503).json({ok:false,error:"Mailabruf fehlgeschlagen"});}
   });
-
   return router;
 }

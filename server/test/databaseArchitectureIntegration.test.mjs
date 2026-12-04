@@ -183,6 +183,32 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await assert.rejects(reopened.fileFor("Intern/B.txt",s2),{status:404});
         assert.equal(await fs.readFile(old.abs,"utf8"),"payload");
       }finally{await fs.rm(centralFilesDir,{recursive:true,force:true});}
+      const {createConfigMailInboxStore,publicMailInbox}=await import("../services/configMailInboxStore.mjs");
+      const autoInbox=createConfigMailInboxStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction,env});
+      const inboxDefault=await autoInbox.get();
+      assert.equal(inboxDefault.enabled,false);
+      const inboxConfig=await autoInbox.save({...inboxDefault,mode:"imap",imap:{...inboxDefault.imap,host:"ci.invalid",user:"ci",pass:"ci-inbox-secret"}},42);
+      assert.equal((await autoInbox.get()).imap.pass,"ci-inbox-secret");
+      assert.equal(publicMailInbox(inboxConfig).imap.passwordSet,true);
+      assert.equal(JSON.stringify(publicMailInbox(inboxConfig)).includes("ci-inbox-secret"),false);
+      const inboxTracker=await autoInbox.tracker(inboxConfig);
+      await inboxTracker.stage("CI message",Buffer.from("Subject: CI\n\nbody"));
+      assert.equal((await inboxTracker.queued(10))[0].raw,"Subject: CI\n\nbody");
+      await assert.rejects(autoInbox.save(inboxDefault,42),{status:409});
+      const inboxRestart=await autoInbox.tracker(await autoInbox.get());
+      assert.equal((await inboxRestart.queued(10))[0].id,"CI message");
+      await inboxRestart.acknowledge("CI message");
+      assert.equal((await inboxRestart.queued(10)).length,0);
+      assert.equal((await autoInbox.tracker(inboxConfig)).has("CI message"),true);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT raw FROM public.mail_inbox_processed")).rows[0];
+        assert.equal(row.raw.toString(),"Subject: CI\n\nbody");
+        const cfg=(await c.query("SELECT settings FROM public.module_settings WHERE module='mailInbox'")).rows[0].settings;
+        assert.equal(JSON.stringify(cfg).includes("ci-inbox-secret"),false);
+        const audit=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='mailInbox.update'")).rows;
+        assert.deepEqual(audit.map(r=>r.actor_id),["42"]);
+      });
+      await autoInbox.save({...inboxDefault,imap:{...inboxDefault.imap,clearPassword:true}},42);
       const autoImport=createConfigModuleStore("autoImport");
       const autoPrint=createConfigModuleStore("autoPrint");
       assert.equal((await autoImport.get()).enabled,false);

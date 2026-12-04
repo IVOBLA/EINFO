@@ -13,6 +13,7 @@ export function isRetiredConfigPath(relativePath){
   const parts=relativePath.toLowerCase().split("/");
   if(parts[0]==="initial")parts.shift();
   if(["mailbox","mailbox-files"].includes(parts[0]))return true;
+  if(parts.join("/")==="mail/inbox/.processed.json")return true;
   if(parts.length===2&&["conf","user"].includes(parts[0]))parts.shift();
   return parts.length===1&&names.has(parts[0]);
 }

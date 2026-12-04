@@ -105,3 +105,23 @@ test("Dateiablage: SQL-Referenzen, Rollen, Umbenennung und Download",async({brow
     await Promise.all([s2.close(),s3.close()]);
   }
 });
+
+test("Automatischer Mailabruf ist Admin-konfigurierbar, Secrets bleiben verborgen",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/mail/inbox";
+  let original;
+  try{
+    const initial=await admin.api.get(url);expect(initial.ok()).toBeTruthy();original=(await initial.json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,pollSeconds:0}})).status()).toBe(400);
+    const response=await admin.api.put(url,{data:{...original,pollSeconds:90,allowedFrom:["ci@example.invalid"],imap:{...original.imap,pass:"CI-SECRET"}}});
+    expect(response.ok()).toBeTruthy();const changed=(await response.json()).config;
+    expect(changed.pollSeconds).toBe(90);expect(changed.imap.passwordSet).toBe(true);
+    expect(JSON.stringify(changed)).not.toContain("CI-SECRET");
+    expect((await (await admin.api.get(url)).json()).config).toEqual(changed);
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:{...original,imap:{...original.imap,clearPassword:!original.imap.passwordSet}}})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

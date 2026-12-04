@@ -2332,54 +2332,8 @@ AUFG_DEFAULT_DUE_MINUTES=10
 
 ### Mail/SMTP
 
-```bash
-# SMTP-Server
-MAIL_HOST=smtp.example.com
-MAIL_PORT=587
+SMTP, Stabsstellenpostfächer und automatische Mail-Auswertung werden im Adminpanel unter E-Mail verwaltet. Passwörter werden verschlüsselt in Config gespeichert. Die technischen Mail-Logs werden weiterhin per MAIL_LOG aktiviert.
 
-# SMTPS verwenden (1=ja)
-MAIL_SECURE=0
-
-# STARTTLS anfordern
-MAIL_STARTTLS=1
-
-# SMTP-Zugangsdaten
-MAIL_USER=user@example.com
-MAIL_PASSWORD=secret
-
-# Absender-Adresse
-MAIL_FROM=user@example.com
-
-# Whitelisted Absender
-MAIL_ALLOWED_FROM=user@example.com
-
-# SMTP-Logging aktivieren
-MAIL_LOG=0
-
-# Mail-Log: Läufe ohne neue Mail nur als eine Zeile höchstens alle n Minuten (0 = jede Abfrage ausführlich)
-MAIL_LOG_QUIET_MINUTES=60
-
-# Nach Lesen löschen
-MAIL_DELETE_AFTER_READ=1
-
-# Posteingang-Polling-Intervall (Sekunden)
-MAIL_INBOX_POLL_INTERVAL_SEC=60
-
-# Max. Mails pro Polling
-MAIL_INBOX_POLL_LIMIT=50
-
-# IMAP-Konfiguration
-MAIL_IMAP_HOST=""
-MAIL_IMAP_PORT=993
-MAIL_IMAP_SECURE=1
-MAIL_IMAP_USER=""
-MAIL_IMAP_PASSWORD=""
-
-# POP3-Konfiguration
-MAIL_POP3_HOST=""
-MAIL_POP3_PORT=995
-MAIL_POP3_SECURE=1
-```
 
 ---
 

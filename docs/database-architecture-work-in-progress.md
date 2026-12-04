@@ -460,3 +460,10 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Neue Inhalte werden exklusiv und synchronisiert unter `files/.objects/<UUID>` veröffentlicht. Die SQL-Transaktion macht eine Referenz sichtbar, erst nachdem der Inhalt dauerhaft vorliegt. Verschieben und Umbenennen verändern nur die SQL-Referenz; Downloads prüfen die Prüfsumme.
 - SQL-seitig serialisierte Rechteprüfungen, Revisionsänderungen und Audit-Einträge; nicht registrierte Nutzbytes sind über die API unsichtbar. Dateianhänge im zeitgesteuerten Versand werden über dieselbe SQL-Dateiablage aufgelöst.
 - Bei nicht eindeutig bestätigtem Commit werden unveränderliche Inhalte nicht gelöscht. Entfernte Referenzen bleiben nicht abrufbar; die kontrollierte Freigabe der physischen Bytes (Pins, Aufbewahrung/GC) und die gekoppelte DB-/Datei-Rücksicherung bleiben Teil AP6. Datei-Restore ergänzt bestehende Objekte, überschreibt aber niemals andere Bytes unter derselben UUID.
+
+### Config v25 – automatische Mail-Auswertung
+
+- Eigenständige automatische Eingangsquelle (lokaler EML-Eingang oder IMAP/POP3), getrennt von den Stabsstellenpostfächern. Konfiguration und verschlüsselte Zugangsdaten ausschließlich aus Config, keine MAIL_IMAP-/MAIL_POP3-Umgebungsfallbacks.
+- Adminpanel E-Mail → Automatische Mail-Auswertung: Aktivierung, Quelle, Intervall, Abruflimit, erlaubte Absender, Löschoption, Ruhe-Log, Zugangsdaten und TLS.
+- Rohmails werden vor Entfernen aus der Quelle in SQL aufgenommen. Erfolgreiche Verarbeitung quittiert die Queue und erhält den letzten Abrufstand sowie den Rohinhalt in Config. Wiederanläufe verwenden eine stabile Quell-ID.
+- Der operative Protokolladapter arbeitet noch mit dem bisherigen Protokoll/CSV und wird in AP4 abgelöst. Mail-Abrufstand ohne `.processed.json`; Wechsel einer Quelle bei nicht quittierten Nachrichten wird abgelehnt.

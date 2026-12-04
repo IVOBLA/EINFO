@@ -1511,84 +1511,19 @@ def generate_admin_help():
     # -- 16.11 SMTP Mail --
     pdf.add_page()
     pdf.section_title("16.11 Mail / SMTP-Konfiguration")
-    pdf.bullet("MAIL_HOST \u2013 SMTP-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_PORT \u2013 SMTP-Port (Standard: 587 fuer STARTTLS, "
-        "465 fuer SMTPS, 25 fuer unverschluesselt)."
-    )
-    pdf.bullet(
-        "MAIL_SECURE \u2013 \"1\" fuer SMTPS (TLS ab Verbindungsstart), "
-        "\"0\" fuer STARTTLS."
-    )
-    pdf.bullet(
-        "MAIL_STARTTLS \u2013 \"1\" um STARTTLS nach dem Verbindungsaufbau "
-        "anzufordern."
-    )
-    pdf.bullet("MAIL_USER / MAIL_USERNAME \u2013 SMTP-Benutzername.")
-    pdf.bullet("MAIL_PASSWORD / MAIL_PASS \u2013 SMTP-Passwort.")
-    pdf.bullet("MAIL_FROM \u2013 Absender-E-Mail-Adresse.")
-    pdf.bullet("MAIL_REPLY_TO \u2013 Antwortadresse (Reply-To).")
-    pdf.bullet(
-        "MAIL_ALLOWED_FROM \u2013 Kommagetrennte Liste erlaubter "
-        "Absenderadressen."
-    )
-    pdf.bullet(
-        "MAIL_TIMEOUT_MS \u2013 SMTP-Befehls-Timeout in ms (Standard: 15000)."
-    )
-    pdf.bullet(
-        "MAIL_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
-    pdf.bullet("MAIL_CLIENT_ID \u2013 EHLO/HELO-Kennung.")
-    pdf.bullet("MAIL_LOG \u2013 \"1\" aktiviert detailliertes Mail-Logging.")
-    pdf.bullet(
-        "MAIL_DELETE_AFTER_READ \u2013 \"1\" um Mails nach Verarbeitung "
-        "zu loeschen (Standard: 1)."
-    )
-    pdf.bullet("MAIL_INBOX_DIR \u2013 Benutzerdefinierter Inbox-Verzeichnispfad.")
-    pdf.bullet(
-        "MAIL_INBOX_POLL_INTERVAL_SEC \u2013 Mail-Prueflintervall "
-        "in Sekunden."
-    )
+    pdf.body("System-SMTP wird im Adminpanel unter E-Mail verwaltet. "
+             "Server, Port, TLS, Absender, Benutzername und Passwort werden in der Config-Datenbank gespeichert. "
+             "Passwoerter sind verschluesselt; eine Bearbeitung von .env ist nicht erforderlich.")
+    pdf.bullet("MAIL_LOG aktiviert die technische Mail-Protokollierung.")
 
-    # -- 16.12 IMAP --
-    pdf.section_title("16.12 IMAP-Konfiguration")
-    pdf.bullet("MAIL_IMAP_HOST \u2013 IMAP-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_IMAP_PORT \u2013 IMAP-Port (Standard: 993 fuer TLS, "
-        "143 fuer Klartext/StartTLS)."
-    )
-    pdf.bullet(
-        "MAIL_IMAP_SECURE \u2013 \"1\" fuer TLS ab Verbindungsstart, "
-        "\"0\" fuer Klartext."
-    )
-    pdf.bullet("MAIL_IMAP_USER \u2013 IMAP-Benutzername.")
-    pdf.bullet("MAIL_IMAP_PASSWORD \u2013 IMAP-Passwort.")
-    pdf.bullet(
-        "MAIL_IMAP_MAILBOX \u2013 Postfach-Ordnername (Standard: \"INBOX\")."
-    )
-    pdf.bullet(
-        "MAIL_IMAP_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
+    pdf.section_title("16.12 Automatische Mail-Auswertung")
+    pdf.body("Im Adminpanel unter E-Mail kann der automatische Mailabruf aktiviert und die Quelle "
+             "(lokaler EML-Eingang, IMAP oder POP3) ausgewaehlt werden. Abrufintervall, Absenderliste, "
+             "Abruflimit, Loeschoption und Log-Ruheintervall sind administrierbar.")
 
-    # -- 16.13 POP3 --
-    pdf.section_title("16.13 POP3-Konfiguration")
-    pdf.bullet("MAIL_POP3_HOST \u2013 POP3-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_POP3_PORT \u2013 POP3-Port (Standard: 995 fuer TLS, "
-        "110 fuer Klartext)."
-    )
-    pdf.bullet(
-        "MAIL_POP3_SECURE \u2013 \"1\" fuer TLS ab Verbindungsstart, "
-        "\"0\" fuer Klartext."
-    )
-    pdf.bullet("MAIL_POP3_USER \u2013 POP3-Benutzername.")
-    pdf.bullet("MAIL_POP3_PASSWORD \u2013 POP3-Passwort.")
-    pdf.bullet(
-        "MAIL_POP3_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
+    pdf.section_title("16.13 Postfaecher")
+    pdf.body("Zugangsdaten fuer IMAP und POP3 der automatischen Auswertung sowie IMAP und SMTP "
+             "der Stabsstellenpostfaecher werden getrennt und verschluesselt in der Config-Datenbank verwaltet.")
 
     # -- 16.14 Chatbot --
     pdf.add_page()

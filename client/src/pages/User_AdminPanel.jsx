@@ -18,6 +18,7 @@ import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
+import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
 import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
 import PegelSettingsAdminPanel from "../components/PegelSettingsAdminPanel.jsx";
@@ -35,7 +36,7 @@ const ADMIN_AREAS = [
     ["import", "Import-Einstellungen"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
-    ["mailboxes", "Postfächer je Stabsstelle"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
+    ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
@@ -2387,6 +2388,7 @@ export default function User_AdminPanel() {
           {area === "email" && (
             <>
               <div id={sectionDomId("mailboxes")} className="scroll-mt-20"><MailboxAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("mail-inbox")} className="scroll-mt-20"><MailInboxAdminPanel locked={locked}/></div>
               <AdminSection id={sectionDomId("smtp")} title={<>E-Mail / SMTP
                   {mailConfig && (
                     <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${

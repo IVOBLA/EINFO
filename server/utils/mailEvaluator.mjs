@@ -2,19 +2,16 @@ import fsp from "node:fs/promises";
 import net from "node:net";
 import tls from "node:tls";
 import path from "node:path";
+import {createHash} from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 
 import { logMailEvent } from "./mailLogger.mjs";
+import {mailInboxStore} from "../services/configMailInboxStore.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, "../data");
-
-function resolvePath(value, fallback) {
-  if (!value) return fallback;
-  return path.isAbsolute(value) ? value : path.resolve(__dirname, value);
-}
 
 function normalizeAddress(value) {
   if (!value) return null;
@@ -69,103 +66,29 @@ function extractNormalizedAddresses(value) {
   return [...addresses];
 }
 
-function toBool(value, fallback = false) {
-  if (value == null || value === "") return fallback;
-  const normalized = String(value).trim().toLowerCase();
-  if (["1", "true", "yes", "y", "on"].includes(normalized)) return true;
-  if (["0", "false", "no", "n", "off"].includes(normalized)) return false;
-  return fallback;
-}
+const DEFAULT_INBOX_DIR=path.join(DATA_DIR,"mail","inbox");
+const DEFAULT_ALLOWED_FROM=[];
+const DEFAULT_DELETE_AFTER_READ=false;
+const DEFAULT_PROCESSED_STATE_FILENAME=".processed.json"; // explicitly ignored, never loaded
+const DEFAULT_PROCESSED_STATE_LIMIT=2000;
+const DEFAULT_IMAP_CONFIG={host:"",port:993,secure:true,mailbox:"INBOX",user:"",pass:"",rejectUnauthorized:true};
+const DEFAULT_POP3_CONFIG={host:"",port:995,secure:true,user:"",pass:"",rejectUnauthorized:true};
 
-const DEFAULT_INBOX_DIR = resolvePath(process.env.MAIL_INBOX_DIR, path.join(DATA_DIR, "mail", "inbox"));
-const DEFAULT_ALLOWED_FROM = normalizeAllowedFrom(process.env.MAIL_ALLOWED_FROM);
-const DEFAULT_DELETE_AFTER_READ = toBool(process.env.MAIL_DELETE_AFTER_READ, true);
-const DEFAULT_PROCESSED_STATE_FILENAME = ".processed.json";
-const DEFAULT_PROCESSED_STATE_LIMIT = 2000;
-const DEFAULT_IMAP_CONFIG = {
-  host: process.env.MAIL_IMAP_HOST || process.env.MAIL_HOST || "",
-  port: Number(process.env.MAIL_IMAP_PORT) || 993,
-  secure: toBool(process.env.MAIL_IMAP_SECURE, true),
-  mailbox: process.env.MAIL_IMAP_MAILBOX || "INBOX",
-  user: process.env.MAIL_IMAP_USER || process.env.MAIL_USER || "",
-  pass: process.env.MAIL_IMAP_PASSWORD || process.env.MAIL_PASSWORD || "",
-  rejectUnauthorized: toBool(process.env.MAIL_IMAP_TLS_REJECT_UNAUTHORIZED, true),
-};
-const DEFAULT_POP3_CONFIG = {
-  host: process.env.MAIL_POP3_HOST || process.env.MAIL_HOST || "",
-  port: Number(process.env.MAIL_POP3_PORT) || 995,
-  secure: toBool(process.env.MAIL_POP3_SECURE, true),
-  user: process.env.MAIL_POP3_USER || process.env.MAIL_USER || "",
-  pass: process.env.MAIL_POP3_PASSWORD || process.env.MAIL_PASSWORD || "",
-  rejectUnauthorized: toBool(process.env.MAIL_POP3_TLS_REJECT_UNAUTHORIZED, true),
-};
-
-async function createProcessedMailTracker({
-  stateFile = path.join(DEFAULT_INBOX_DIR, DEFAULT_PROCESSED_STATE_FILENAME),
-  maxEntries = DEFAULT_PROCESSED_STATE_LIMIT,
-} = {}) {
-  const resolvedFile = stateFile;
-  let rawEntries = [];
-  try {
-    const raw = await fsp.readFile(resolvedFile, "utf8");
-    const parsed = JSON.parse(raw);
-    rawEntries = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.entries) ? parsed.entries : [];
-  } catch (err) {
-    if (err?.code === "ENOENT") {
-      rawEntries = [];
-    } else if (err instanceof SyntaxError) {
-      console.warn(
-        `[mail-eval] Verarbeitete-Mails-Datei beschädigt (${resolvedFile}): ${err?.message || err}`
-      );
-      rawEntries = [];
-    } else {
-      throw err;
-    }
-  }
-
-  const entries = new Map();
-  const now = Date.now();
-  for (const item of rawEntries) {
-    if (!item || typeof item.id !== "string") continue;
-    const ts = Number(item.processedAt);
-    entries.set(item.id, Number.isFinite(ts) ? ts : now);
-  }
-
-  let dirty = false;
-  const limit = Math.max(1, Number(maxEntries) || DEFAULT_PROCESSED_STATE_LIMIT);
-
-  return {
-    has(id) {
-      if (!id) return false;
-      return entries.has(String(id));
-    },
-    mark(id) {
-      if (!id) return;
-      entries.set(String(id), Date.now());
-      dirty = true;
-    },
-    async save() {
-      if (!dirty) return;
-      const sorted = [...entries.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, limit)
-        .map(([id, processedAt]) => ({ id, processedAt }));
-      await fsp.mkdir(path.dirname(resolvedFile), { recursive: true });
-      await fsp.writeFile(resolvedFile, JSON.stringify(sorted, null, 2), "utf8");
-      dirty = false;
-    },
-    file: resolvedFile,
-  };
-}
-
-export function getMailInboxConfig() {
-  return {
-    inboxDir: DEFAULT_INBOX_DIR,
-    allowedFrom: DEFAULT_ALLOWED_FROM,
-    deleteAfterRead: DEFAULT_DELETE_AFTER_READ,
-    imap: DEFAULT_IMAP_CONFIG,
-    pop3: DEFAULT_POP3_CONFIG,
-  };
+export const getMailInboxConfig=()=>mailInboxStore.get();
+let evaluationChain=Promise.resolve();
+export function serializeInboxOperation(operation){const run=evaluationChain.catch(()=>{}).then(operation);evaluationChain=run.catch(()=>{});return run;}
+export function evaluateConfiguredInbox(_config,{limit,dataDir=DATA_DIR,consume}={}){
+  return serializeInboxOperation(async()=>{
+    const config=await mailInboxStore.get();
+    if(consume&&!config.enabled)return;
+    const result=await readAndEvaluateInbox({
+    mailDir:path.join(dataDir,"mail","inbox"),limit:limit??config.limit,allowedFrom:config.allowedFrom,
+    deleteAfterRead:config.deleteAfterRead,useImap:config.mode==="imap",usePop3:config.mode==="pop3",
+    imapConfig:config.imap,pop3Config:config.pop3,quietLogMinutes:config.quietLogMinutes,
+    trackerFactory:()=>mailInboxStore.tracker(config),requireTrackerSave:true,deferMark:!!consume
+    });
+    return consume?consume(result):result;
+  });
 }
 
 function hasImapConfig(imapConfig = DEFAULT_IMAP_CONFIG) {
@@ -490,6 +413,7 @@ async function fetchImapMessages({
   imapConfig = DEFAULT_IMAP_CONFIG,
   limit = 50,
   deleteAfterRead = false,
+  stageMessage,
 } = {}) {
   if (!hasImapConfig(imapConfig)) {
     throw new Error("IMAP-Konfiguration unvollständig – Host, Benutzer und Passwort sind erforderlich.");
@@ -526,14 +450,11 @@ async function fetchImapMessages({
         { uid: true }
       );
       if (!msg?.source) continue;
-      const raw = msg.source instanceof Buffer ? msg.source.toString("utf8") : String(msg.source);
-      mails.push({
-        uid,
-        raw,
-        id: msg?.envelope?.messageId || String(uid),
-        receivedAt: msg?.internalDate ? msg.internalDate.getTime() : null,
-      });
-
+      const bytes=Buffer.isBuffer(msg.source)?msg.source:Buffer.from(String(msg.source));
+      const raw=bytes.toString("utf8");
+      const id=stageMessage?createHash("sha256").update(bytes).digest("hex"):msg?.envelope?.messageId||String(uid);
+      if(stageMessage)await stageMessage(id,bytes);
+      mails.push({uid,raw:stageMessage?null:raw,id,receivedAt:msg?.internalDate?msg.internalDate.getTime():null});
       if (deleteAfterRead) await client.messageDelete(uid, { uid: true });
       else await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
     }
@@ -549,6 +470,7 @@ async function fetchPop3Messages({
   pop3Config = DEFAULT_POP3_CONFIG,
   limit = 50,
   deleteAfterRead = false,
+  stageMessage,
 } = {}) {
   if (!hasPop3Config(pop3Config)) {
     throw new Error("POP3-Konfiguration unvollständig – Host, Benutzer und Passwort sind erforderlich.");
@@ -606,7 +528,9 @@ async function fetchPop3Messages({
 
     for (const id of selectedIds) {
       const raw = await expectOk(send(`RETR ${id}`, { multi: true }), `RETR ${id}`);
-      mails.push({ id: String(id), raw, uid: id, receivedAt: null });
+      const messageId=stageMessage?createHash("sha256").update(raw).digest("hex"):String(id);
+      if(stageMessage)await stageMessage(messageId,raw);
+      mails.push({ id:messageId,raw:stageMessage?null:raw,uid:id,receivedAt:null });
       if (deleteAfterRead) await expectOk(send(`DELE ${id}`), `DELE ${id}`);
     }
 
@@ -676,10 +600,7 @@ export function evaluateMail(mail, rules = []) {
 // Ruhige Läufe (keine neue, verworfene oder fehlerhafte Mail) nur noch als eine Zeile höchstens alle
 // MAIL_LOG_QUIET_MINUTES (Standard 60) protokollieren. Vorher: alle 10 s Start/Anmeldung/gelesen/je Mail
 // "übersprungen"/abgeschlossen – rund 30 MB Mail-Log am Tag ohne Informationsgehalt. 0 = alles wie bisher.
-const DEFAULT_QUIET_LOG_MINUTES = (() => {
-  const n = Number(process.env.MAIL_LOG_QUIET_MINUTES);
-  return Number.isFinite(n) && n >= 0 ? n : 60;
-})();
+const DEFAULT_QUIET_LOG_MINUTES=60;
 let lastQuietLogAt = 0;
 /** Für Tests: Zeitpunkt der letzten Ruhe-Meldung zurücksetzen. */
 export function resetQuietMailLog() { lastQuietLogAt = 0; }
@@ -698,6 +619,9 @@ export async function readAndEvaluateInbox({
   processedStateLimit = DEFAULT_PROCESSED_STATE_LIMIT,
   quietLogMinutes = DEFAULT_QUIET_LOG_MINUTES,
   now = Date.now,
+  trackerFactory,
+  requireTrackerSave=false,
+  deferMark=false,
 } = {}) {
   const allowedFromNormalized = normalizeAllowedFrom(allowedFrom);
   // Log-Einträge dieses Laufs sammeln; geschrieben wird am Ende (oder bei einem Fehler) – ruhige Läufe kompakt
@@ -714,7 +638,8 @@ export async function readAndEvaluateInbox({
   const pop3Enabled = usePop3 ?? (!imapEnabled && hasPop3Config(pop3Config));
   const mode = imapEnabled ? "imap" : pop3Enabled ? "pop3" : "filesystem";
   const stateFile = processedStateFile || path.join(mailDir ?? DEFAULT_INBOX_DIR, DEFAULT_PROCESSED_STATE_FILENAME);
-  const processedTracker = await createProcessedMailTracker({
+  if(typeof trackerFactory!=="function")throw new Error("SQL-Abrufstand erforderlich");
+  const processedTracker = await trackerFactory({
     stateFile,
     maxEntries: processedStateLimit,
   });
@@ -732,9 +657,11 @@ export async function readAndEvaluateInbox({
       pop3Host: pop3Enabled ? pop3Config.host : undefined,
     });
 
-    let entries = [];
-    if (imapEnabled) {
-      const { mails, total } = await fetchImapMessages({ imapConfig, limit, deleteAfterRead });
+    let entries=processedTracker.queued?await processedTracker.queued(limit):[];
+    if(entries.length){
+      await log("Dauerhafte Mail-Warteschlange fortgesetzt",{pending:entries.length});
+    }else if (imapEnabled) {
+      const { mails, total } = await fetchImapMessages({ imapConfig, limit, deleteAfterRead,stageMessage:processedTracker.stage });
 
       await log("Anmeldung am Mailserver erfolgreich", {
         mailbox: imapConfig.mailbox || "INBOX",
@@ -755,7 +682,7 @@ export async function readAndEvaluateInbox({
         raw: mail.raw,
       }));
     } else if (pop3Enabled) {
-      const { mails, total } = await fetchPop3Messages({ pop3Config, limit, deleteAfterRead });
+      const { mails, total } = await fetchPop3Messages({ pop3Config, limit, deleteAfterRead,stageMessage:processedTracker.stage });
 
       await log("Anmeldung am Mailserver erfolgreich", {
         pop3Host: pop3Config.host,
@@ -795,13 +722,18 @@ export async function readAndEvaluateInbox({
         limit,
       });
 
-      entries = sortedFiles.map((entry) => ({
-        id: entry.name,
-        file: entry.file,
-        raw: null,
-      }));
+      entries = sortedFiles.map((entry) => ({id:entry.name,file:entry.file,raw:null}));
+      if(processedTracker.stage){
+        for(const entry of entries){
+          const raw=await fsp.readFile(entry.file);
+          const id=createHash("sha256").update(raw).digest("hex");
+          await processedTracker.stage(id,raw);
+          if(deleteAfterRead)await fsp.unlink(entry.file);
+        }
+      }
     }
 
+    if(processedTracker.queued)entries=await processedTracker.queued(limit);
     const activeRules = Array.isArray(rules) ? rules.map(normalizeRule).filter(Boolean) : [];
     const mails = [];
     const skippedMails = [];
@@ -891,7 +823,7 @@ export async function readAndEvaluateInbox({
         failedMails.push({ id: mailEntry.id, file: mailEntry.file, reason: mailEntry.error });
       }
 
-      if (!imapEnabled && !pop3Enabled && deleteAfterRead) {
+      if (!processedTracker.stage && !imapEnabled && !pop3Enabled && deleteAfterRead && entry.file) {
         try {
           await fsp.unlink(entry.file);
           mailEntry.deleted = true;
@@ -914,7 +846,11 @@ export async function readAndEvaluateInbox({
 
       if (!mailEntry.error) {
         const trackerId = identifier || mailEntry.id || mailEntry.file || null;
-        if (trackerId) processedTracker.mark(trackerId);
+        if(trackerId){
+          if(deferMark&&mailEntry.evaluation?.score>0){
+            mailEntry._inboxId=trackerId;mailEntry._inboxKey=processedTracker.identity(trackerId);
+          }else processedTracker.mark(trackerId);
+        }
       }
     }
 
@@ -935,7 +871,7 @@ export async function readAndEvaluateInbox({
         });
       }
       buffered.length = 0;
-      return { mails, rules: activeRules };
+      return {mails,rules:activeRules,...(deferMark?{acknowledge:id=>processedTracker.acknowledge(id)}:{})};
     }
     await flush();
     await logMailEvent("Inbox-Auswertung abgeschlossen", {
@@ -953,7 +889,7 @@ export async function readAndEvaluateInbox({
       pop3Host: pop3Enabled ? pop3Config.host : undefined,
     });
 
-    return { mails, rules: activeRules };
+    return {mails,rules:activeRules,...(deferMark?{acknowledge:id=>processedTracker.acknowledge(id)}:{})};
   } catch (err) {
     await flush(); // bei Fehlern den ganzen Lauf protokollieren
     await logMailEvent("Inbox-Auswertung fehlgeschlagen", {
@@ -969,6 +905,7 @@ export async function readAndEvaluateInbox({
         file: processedTracker.file,
         error: saveErr?.message || String(saveErr),
       });
+      if(requireTrackerSave)throw saveErr;
     }
   }
 }
