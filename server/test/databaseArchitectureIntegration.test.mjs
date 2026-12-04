@@ -312,7 +312,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       sectionResult=await readSection();
       assert.equal(sectionResult.section.active_section_units,2);
       assert.equal(sectionResult.section.active_section_personnel,9);
-      const demote={scope:active,id:sectionId,actor,expectedRevision:1,input:{...sectionInput,columnId:"in-bearbeitung",cardKind:"area"}};
+      // The same vehicle serves two completed cards. Historical section
+      // vehicle totals count it once, while each card freezes its own crew.
+      await units.transfer({scope:active,actor,unitIds:["section-unit-2"],targetId:areaId,expectedSources:{"section-unit-2":null}});
+      await incidents.revise({scope:active,id:areaId,actor,expectedRevision:3,input:{...areaInput,columnId:"erledigt",manualPersonnel:5}});
+      await incidents.revise({scope:active,id:sectionId,actor,expectedRevision:1,input:{...sectionInput,columnId:"erledigt"}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.closed_section_units,3);
+      assert.equal(sectionResult.section.closed_section_personnel,12);
+      assert.equal(sectionResult.area.closed_direct_units,2);
+      assert.equal(sectionResult.area.closed_personnel,5);
+      const areaClosedSnapshot=(await incidents.history({scenarioId:active.id,id:areaId})).at(-1).snapshot;
+      assert.deepEqual(areaClosedSnapshot.closed_direct_unit_ids,["section-unit-2","section-unit-3"]);
+      assert.equal(areaClosedSnapshot.closed_personnel,5);
+      await incidents.revise({scope:active,id:sectionId,actor,expectedRevision:2,input:{...sectionInput,columnId:"in-bearbeitung"}});
+      const demote={scope:active,id:sectionId,actor,expectedRevision:3,input:{...sectionInput,columnId:"in-bearbeitung",cardKind:"area"}};
       rollbackNext=true;
       await assert.rejects(incidents.revise(demote),/injected before commit/);
       assert.equal((await readSection()).area.area_card_id,sectionId);

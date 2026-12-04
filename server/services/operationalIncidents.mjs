@@ -35,7 +35,14 @@ function normalize(input){
 const values=d=>[d.title,d.column_id,d.sort_order,d.incident_type,d.address,d.latitude,d.longitude,d.description,d.notes,JSON.stringify(d.details),d.card_kind,d.area_card_id,d.manual_personnel];
 const identity=a=>[text(a?.id,"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
 const checkId=id=>{if(typeof id!=="string"||!uuid.test(id))throw fail("Einsatzstellen-ID ungültig");};
-function rowValue(row){return {...row,human_id:Number(row.human_id),revision:Number(row.revision)};}
+function rowValue(row){
+  const result={...row,human_id:Number(row.human_id),revision:Number(row.revision)};
+  if(result.closed_personnel!==null){
+    result.closed_personnel=Number(result.closed_personnel);
+    if(!Number.isSafeInteger(result.closed_personnel))throw fail("Ressourcensumme zu groß",503);
+  }
+  return result;
+}
 async function column(client,id){
   if(!(await client.query("SELECT 1 FROM public.board_columns WHERE id=$1",[id])).rowCount)throw fail("Spalte nicht vorhanden",400);
 }
@@ -47,7 +54,8 @@ async function parent(client,scope,id,d){
 }
 export async function recordIncidentHistoryInTransaction(client,row,actor,action){
   const assigned=(await client.query("SELECT unit_id FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL ORDER BY unit_id",[row.scenario_id,row.id])).rows.map(r=>r.unit_id);
-  row={...row,human_id:Number(row.human_id),revision:Number(row.revision),assigned_unit_ids:assigned};
+  const closedIds=row.column_id==="erledigt"?(await client.query("SELECT DISTINCT unit_id FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=$2 ORDER BY unit_id",[row.scenario_id,row.id])).rows.map(r=>r.unit_id):null;
+  row={...rowValue(row),assigned_unit_ids:assigned,closed_direct_unit_ids:closedIds};
   await client.query(`INSERT INTO public.incident_history(incident_id,revision,action,actor_id,actor_label,snapshot)
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
@@ -70,8 +78,8 @@ export function createOperationalIncidents({scenarios,transaction}){
       await column(client,d.column_id);
       await parent(client,scope,id,d);
       const humanId=await next("incident");
-      const q=await client.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order,incident_type,address,latitude,longitude,description,notes,details,card_kind,area_card_id,manual_personnel,closed_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,CASE WHEN $5='erledigt' THEN clock_timestamp() ELSE NULL END) RETURNING *`,[id,scope.id,humanId,...values(d)]);
+      const q=await client.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order,incident_type,address,latitude,longitude,description,notes,details,card_kind,area_card_id,manual_personnel,closed_personnel,closed_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,CASE WHEN $5='erledigt' THEN COALESCE($16,0) ELSE NULL END,CASE WHEN $5='erledigt' THEN clock_timestamp() ELSE NULL END) RETURNING *`,[id,scope.id,humanId,...values(d)]);
       const row=rowValue(q.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,"create");
       return {incident:row,replayed:false};
     });
@@ -95,6 +103,9 @@ export function createOperationalIncidents({scenarios,transaction}){
         }
       }
       const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,card_kind=$13,area_card_id=$14,manual_personnel=$15,
+        closed_personnel=CASE WHEN $4<>'erledigt' THEN NULL WHEN column_id='erledigt' THEN closed_personnel
+          ELSE COALESCE($15::integer,(SELECT sum(u.crew) FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
+            WHERE a.scenario_id=$1 AND a.incident_id=$2 AND a.released_at IS NULL),0) END,
         revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
         WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id,...values(d)]);
       if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
@@ -106,27 +117,40 @@ export function createOperationalIncidents({scenarios,transaction}){
   }
   async function list({scenarioId}){
     text(scenarioId,"Ereignis-ID",{max:200});
-    // Closed cards need a separate historical-resource projection; this
-    // projection deliberately exposes active counts only.
+    // Current and closed projections are distinct. Completed sections sum each
+    // card's frozen manpower and deduplicate historical vehicle IDs.
     return transaction(async client=>(await client.query(`WITH direct AS (
       SELECT i.*, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
-        CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel
+        CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
+        CASE WHEN i.column_id='erledigt' THEN COALESCE(h.unit_ids,ARRAY[]::text[]) END AS closed_direct_unit_ids,
+        CASE WHEN i.column_id='erledigt' THEN COALESCE(cardinality(h.unit_ids),0) END AS closed_direct_units
       FROM public.incidents i LEFT JOIN LATERAL (
         SELECT array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,count(*) AS units,sum(u.crew) AS persons
         FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
         WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id AND a.released_at IS NULL
-      ) a ON true WHERE i.scenario_id=$1
+       ) a ON true LEFT JOIN LATERAL (
+        SELECT array_agg(DISTINCT a.unit_id ORDER BY a.unit_id) AS unit_ids
+        FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
+      ) h ON i.column_id='erledigt' WHERE i.scenario_id=$1
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
     )
     SELECT i.*,CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_units+COALESCE(ch.units,0) END AS active_section_units,
-      CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_personnel+COALESCE(ch.persons,0) END AS active_section_personnel
+      CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_personnel+COALESCE(ch.persons,0) END AS active_section_personnel,
+      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.units END AS closed_section_units,
+      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.persons END AS closed_section_personnel
     FROM direct i JOIN public.board_columns c ON c.id=i.column_id LEFT JOIN children ch ON ch.area_card_id=i.id
+    LEFT JOIN LATERAL (
+      SELECT (SELECT count(DISTINCT unit_id) FROM direct d CROSS JOIN LATERAL unnest(d.closed_direct_unit_ids) AS ids(unit_id)
+        WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)) AS units,
+        sum(d.closed_personnel) AS persons
+      FROM direct d WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)
+    ) hist ON i.card_kind='section' AND i.column_id='erledigt'
     ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId])).rows.map(row=>{
       const result=rowValue(row);
-      for(const field of ["active_direct_units","active_direct_personnel","active_section_units","active_section_personnel"]){
+      for(const field of ["active_direct_units","active_direct_personnel","active_section_units","active_section_personnel","closed_direct_units","closed_section_units","closed_section_personnel"]){
         if(result[field]!==null){
           result[field]=Number(result[field]);
           if(!Number.isSafeInteger(result[field]))throw fail("Ressourcensumme zu groß",503);

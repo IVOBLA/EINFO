@@ -57,7 +57,9 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   Die Rückstufung eines Abschnitts löst Kindzuordnungen atomar mit
   Historie. Aktive Abschnitte zählen nur aktive Kinder; direkte
   Mannschaftsstärken bleiben getrennt für die Spaltensummen.
-  Verfügbarkeit, Klone, historische Mannschaftsstärken, Gruppenregeln,
+  Abgeschlossene Karten speichern den direkten Personalstand beim Abschluss;
+  abgeschlossene Abschnitte deduplizieren historische Einheiten über ihre
+  abgeschlossenen Kindkarten. Verfügbarkeit, Klone, Gruppenregeln,
   Farben, Archivierung und Positionsverlauf bleiben noch anzubinden.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
