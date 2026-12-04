@@ -21,7 +21,7 @@ const grants = {
     ["SELECT, INSERT, DELETE", "public.user_roles"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.user_sessions, public.mailbox_messages, public.mailbox_attachments"],
     ["SELECT, INSERT, UPDATE", "public.mailboxes"],
-    ["SELECT, UPDATE", "public.mailbox_policy"],
+    ["SELECT, UPDATE", "public.mailbox_policy, public.session_policy"],
     ["SELECT", "public.module_defaults"],
     ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],

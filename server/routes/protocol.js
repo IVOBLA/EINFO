@@ -15,7 +15,6 @@ import {
   User_authMiddleware,
   User_requireAuth,
   User_isAnyRoleOnline,
-  USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
   User_onSessionDestroyed,
 } from "../User_auth.mjs";
 import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../utils/tasksService.mjs";
@@ -144,8 +143,7 @@ const sanitizeConfirmation = async (input, { existing, identity, actorRoles }) =
       (existingRole === BACKUP_CONFIRM_ROLE && [...actorRoles].some((roleId) => PRIMARY_CONFIRM_ROLES.has(roleId)))
     : false;
   const ltStbAvailable = await User_isAnyRoleOnline(
-    [...PRIMARY_CONFIRM_ROLES],
-    { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+    [...PRIMARY_CONFIRM_ROLES]
   );
   const actorConfirmRoles = [...actorRoles]
     .filter((roleId) => CONFIRM_ROLES.has(roleId))
@@ -268,8 +266,7 @@ async function userHasProtocolEditPermission(req) {
   if (!actorRoles.has("S3")) return false;
 
   const ltStbAvailable = await User_isAnyRoleOnline(
-    ["LTSTB", "LTSTBSTV"],
-    { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS }
+    ["LTSTB", "LTSTBSTV"]
   );
 
   return !ltStbAvailable;
@@ -1513,8 +1510,7 @@ async function stabRoleCheck(req) {
   if (isLtStb) return { ok: true, actorRoles };
   if (actorRoles.has("S3")) {
     const ltStbOnline = await User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"],
-      { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+      ["LTSTB", "LTSTBSTV"]
     );
     if (!ltStbOnline) return { ok: true, actorRoles };
   }

@@ -95,6 +95,9 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   try{
     databaseEnv=await provisionDatabaseArchitecture({admin,connectOwner:connect});
   }finally{await admin.end();}
+  const policyDb=await connect("einfo_config");
+  try{await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");}
+  finally{await policyDb.end();}
   const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
   if(backupMode){
     if(!["baseline","internal","external","both"].includes(backupMode)||process.env.E2E_PERF_FIXTURE!=="1")throw Error("Isolierter Backup-Lasttest erforderlich");
@@ -152,7 +155,6 @@ const env = {
   PORT,
   DATA_DIR: data,
   KANBAN_COOKIE_SECURE: "0",
-  USER_SESSION_IDLE_TIMEOUT_MIN: "240",
   // Keine externen Abhängigkeiten im Test
   FF_ONCE: "1",
   CHATBOT_AUTOSTART: "0",

@@ -2312,17 +2312,10 @@ PUPPETEER_EXECUTABLE_PATH=""
 
 ### Benutzersitzungen
 
-```bash
-# Sitzungs-Timeout bei Inaktivität (Minuten)
-USER_SESSION_IDLE_TIMEOUT_MIN=15
-USER_SESSION_IDLE_TIMEOUT_MS=900000
-
-# Sitzungs-Cleanup-Intervall (ms)
-USER_SESSION_SWEEP_INTERVAL_MS=60000
-
-# Hinweis: Online-Role-Aktivitätsfenster = Session-Timeout
-# Eine Rolle gilt als aktiv solange die Session gültig ist.
-```
+GET und PUT `/api/user/session-policy` (nur Admin). Die Konfiguration enthält
+`idleMinutes`, `sweepSeconds` und die aktuelle `revision`. Einstellungen werden
+im Adminpanel im Bereich Zugang & Benutzer gespeichert. Standard: 15 Minuten
+Inaktivität, 60 Sekunden Bereinigungsintervall.
 
 ---
 

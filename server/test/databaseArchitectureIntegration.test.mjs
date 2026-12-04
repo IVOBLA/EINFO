@@ -1036,6 +1036,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     assert.ok((await identity.pruneExpiredSessions()).some(row=>row.token_digest===expiredDigest));
     assert.equal(await identity.revokeSession(session2.token),true);
     assert.deepEqual(await identity.onlineRoles(60000),[]);
+    const initialPolicy=await identity.getSessionPolicy();
+    assert.deepEqual(initialPolicy,{idleMinutes:15,sweepSeconds:60,revision:0});
+    await assert.rejects(identity.saveSessionPolicy({...initialPolicy,idleMinutes:0},adminUser.id),{status:400});
+    const live=await identity.createSession(edited);
+    const liveDigest=createHash("sha256").update(live.token).digest("hex");
+    await withIdentityOwner(c=>c.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '3 minutes',last_seen_at=clock_timestamp()-interval '2 minutes' WHERE token_digest=$1",[liveDigest]));
+    const shortened=await identity.saveSessionPolicy({...initialPolicy,idleMinutes:1,sweepSeconds:5},adminUser.id);
+    assert.equal(shortened.policy.revision,1);
+    assert.ok(shortened.expired.some(row=>row.token_digest===liveDigest));
+    assert.equal(await identity.readSession(live.token),null);
+    await assert.rejects(identity.saveSessionPolicy(initialPolicy,adminUser.id),{status:409});
+    const newSession=await identity.createSession(edited);
+    assert.ok(new Date(newSession.session.expires_at)-new Date(newSession.session.last_seen_at)<=60001);
+    await identity.revokeSession(newSession.token);
+    await identity.saveSessionPolicy({...shortened.policy,idleMinutes:15,sweepSeconds:60},adminUser.id);
+
     await identity.setFetcher({username:"fetcher",password:"ci-fetcher-secret"},adminUser.id);
     assert.equal((await identity.getFetcher()).creds.password,"ci-fetcher-secret");
     identity.lock();

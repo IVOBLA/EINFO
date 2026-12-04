@@ -15,6 +15,7 @@ import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
+import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
 import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
@@ -28,7 +29,7 @@ import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, Save
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
 const ADMIN_AREAS = [
   { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
-    ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["users", "Benutzer"]] },
+    ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["session-policy","Sitzungseinstellungen"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
     ["import", "Import-Einstellungen"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
@@ -1814,6 +1815,7 @@ export default function User_AdminPanel() {
                   </table>
                 </div>
               </AdminSection>
+              <div id={sectionDomId("session-policy")} className="scroll-mt-20"><SessionPolicyAdminPanel /></div>
               <AdminSection id={sectionDomId("users")} title="Benutzer">
                 <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
                   save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />

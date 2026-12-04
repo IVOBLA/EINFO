@@ -33,57 +33,11 @@ export function User_onSessionDestroyed(listener) {
   };
 }
 
-const SESSION_IDLE_TIMEOUT_MS = (() => {
-  const minuteCandidates = [
-    process.env.USER_SESSION_IDLE_TIMEOUT_MIN,
-    process.env.USER_SESSION_IDLE_TIMEOUT_MINUTES,
-    process.env.SESSION_IDLE_TIMEOUT_MIN,
-    process.env.SESSION_IDLE_TIMEOUT_MINUTES,
-  ];
-  for (const value of minuteCandidates) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed * 60_000;
-    }
-  }
-  const rawMs = Number(process.env.USER_SESSION_IDLE_TIMEOUT_MS);
-  if (Number.isFinite(rawMs) && rawMs > 0) {
-    return rawMs;
-  }
-  return 15 * 60_000;
-})();
-
-const SESSION_SWEEP_INTERVAL_MS = (() => {
-  const raw = Number(process.env.USER_SESSION_SWEEP_INTERVAL_MS);
-  if (Number.isFinite(raw) && raw > 0) {
-    return raw;
-  }
-  return Math.min(SESSION_IDLE_TIMEOUT_MS, 60_000);
-})();
-
-// Online-Role-Aktivitätsfenster = Session-Timeout
-// Eine Rolle gilt als aktiv solange die Session gültig ist
-const ONLINE_ROLE_ACTIVE_LIMIT_MS = SESSION_IDLE_TIMEOUT_MS;
-
-const SESSION_IDLE_TIMEOUT_SECONDS = Math.max(1, Math.floor(SESSION_IDLE_TIMEOUT_MS / 1000));
-
-function sessionExpiryInfo(session, now = Date.now()) {
-  if (!session) {
-    const refIso = new Date(now).toISOString();
-    return {
-      idleTimeoutMs: SESSION_IDLE_TIMEOUT_MS,
-      idleTimeoutSeconds: SESSION_IDLE_TIMEOUT_SECONDS,
-      lastSeenIso: refIso,
-      expiresAtIso: new Date(now + SESSION_IDLE_TIMEOUT_MS).toISOString(),
-    };
-  }
-  const ref = session.lastSeen ?? session.createdAt ?? now;
-  return {
-    idleTimeoutMs: SESSION_IDLE_TIMEOUT_MS,
-    idleTimeoutSeconds: SESSION_IDLE_TIMEOUT_SECONDS,
-    lastSeenIso: new Date(ref).toISOString(),
-    expiresAtIso: new Date(session.expiresAt ?? ref + SESSION_IDLE_TIMEOUT_MS).toISOString(),
-  };
+function sessionExpiryInfo(session,now=Date.now()) {
+  const ref=session?.lastSeen??session?.createdAt??now;
+  const expires=session?.expiresAt??ref;
+  const idleTimeoutMs=Math.max(0,expires-ref);
+  return {idleTimeoutMs,idleTimeoutSeconds:Math.round(idleTimeoutMs/1000),lastSeenIso:new Date(ref).toISOString(),expiresAtIso:new Date(expires).toISOString()};
 }
 
 const digest=token=>createHash("sha256").update(token).digest("hex");
@@ -92,13 +46,22 @@ function sessionRecord(row,user,token){
     lastSeen:new Date(row.last_seen_at).getTime(),expiresAt:new Date(row.expires_at).getTime(),
     roles:extractRoleIds(user),primaryRole:extractRoleIds(user)[0]||null};
 }
-const cleanupInterval=setInterval(async()=>{
+// Read the administrative policy each cycle; no environment/file fallback.
+let cleanupTimer,cleanupGeneration=0;
+function scheduleSessionSweep(delay,generation=cleanupGeneration){
+  clearTimeout(cleanupTimer);
+  cleanupTimer=setTimeout(()=>sweepSessions(generation),delay);cleanupTimer.unref?.();
+}
+async function sweepSessions(generation){
+  let delay=60000;
   try{
+    delay=(await identityStore.getSessionPolicy()).sweepSeconds*1000;
     for(const row of await identityStore.pruneExpiredSessions())
       notifySessionDestroyed({userId:Number(row.user_id),digest:row.token_digest});
   }catch{/* database maintenance or not yet provisioned */}
-},SESSION_SWEEP_INTERVAL_MS);
-cleanupInterval.unref?.();
+  if(generation===cleanupGeneration)scheduleSessionSweep(delay,generation);
+}
+scheduleSessionSweep(60000);
 
 function normalizeRoleId(raw) {
   if (!raw) return "";
@@ -166,12 +129,12 @@ export function User_authMiddleware(options = {}){
       return res.status(503).json({error:"MAINTENANCE"});
     }
     try{
-      const hit=maintenance ? options.diagnostics?.read(sid) : await identity.touchSession(sid,SESSION_IDLE_TIMEOUT_MS);
+      const hit=maintenance ? options.diagnostics?.read(sid) : await identity.touchSession(sid);
       if(!hit)return next();
       const session=sessionRecord(hit.session,hit.user,sid);
       req.user=hit.user;req.session=session;req.sessionId=sid;req.sessionInfo=sessionExpiryInfo(session);
       if(!maintenance&&res&&typeof res.setHeader==="function"&&!res.headersSent)
-        setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:SESSION_IDLE_TIMEOUT_SECONDS});
+        setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:Math.max(1,Math.ceil((session.expiresAt-Date.now())/1000))});
       return next();
     }catch(err){
       if(!res)throw err;
@@ -255,10 +218,10 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
     catch (e) { console.error("[User_auth] Login-Datenspeicher:", e.code || e.name); return res.status(503).json({error:"AUTH_STORE_UNAVAILABLE"}); }
     if(!u) return res.status(401).json({error:"INVALID_CREDENTIALS"});
     let issued;
-    try{issued=await identity.createSession(u,SESSION_IDLE_TIMEOUT_MS);}
+    try{issued=await identity.createSession(u);}
     catch(e){return res.status(e.status===401?401:503).json({error:e.status===401?"INVALID_CREDENTIALS":"AUTH_STORE_UNAVAILABLE"});}
     const sid=issued.token,session=sessionRecord(issued.session,u,sid),now=Date.now();
-    setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:SESSION_IDLE_TIMEOUT_SECONDS});
+    setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:Math.max(1,Math.ceil((session.expiresAt-Date.now())/1000))});
     res.json({
       id: u.id,
       username: u.username,
@@ -309,7 +272,21 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
 
   r.get("/online-roles", allowChatbotWorkerOrAuth, async (_req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ roles: (await identity.onlineRoles(ONLINE_ROLE_ACTIVE_LIMIT_MS)).map(normalizeRoleId) });
+    res.json({ roles: (await identity.onlineRoles()).map(normalizeRoleId) });
+  });
+
+  // Policy is independent of the master encryption key, but Admin-only.
+  r.get("/session-policy",User_requireAdmin,async(_req,res)=>{
+    try{res.set("Cache-Control","no-store");res.json({ok:true,config:await identity.getSessionPolicy()});}
+    catch{res.status(503).json({ok:false,error:"Sitzungseinstellungen nicht verfügbar"});}
+  });
+  r.put("/session-policy",User_requireAdmin,async(req,res)=>{
+    try{
+      const result=await identity.saveSessionPolicy(req.body,req.user.id);
+      for(const row of result.expired)notifySessionDestroyed({userId:Number(row.user_id),digest:row.token_digest});
+      if(identity===identityStore){cleanupGeneration++;scheduleSessionSweep(result.policy.sweepSeconds*1000);}
+      res.json({ok:true,config:result.policy});
+    }catch(e){res.status(e.status||503).json({ok:false,error:e.status&&e.status<500?e.message:"Sitzungseinstellungen nicht verfügbar"});}
   });
 
   // --- Rollen & Benutzer (Admin + Master erforderlich) ---
@@ -358,7 +335,7 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
 }
 
 export async function User_onlineRoleIds(options={}){
-  const within=Number.isFinite(options.activeWithinMs)&&options.activeWithinMs>0?options.activeWithinMs:ONLINE_ROLE_ACTIVE_LIMIT_MS;
+  const within=Number.isFinite(options.activeWithinMs)&&options.activeWithinMs>0?options.activeWithinMs:undefined;
   return (await identityStore.onlineRoles(within)).map(normalizeRoleId);
 }
 export async function User_isAnyRoleOnline(roleIds=[],options={}){
@@ -368,7 +345,6 @@ export async function User_isAnyRoleOnline(roleIds=[],options={}){
   return (await User_onlineRoleIds(options)).some(id=>target.has(normalizeRoleId(id)));
 }
 
-export const USER_ONLINE_ROLE_ACTIVE_LIMIT_MS = ONLINE_ROLE_ACTIVE_LIMIT_MS;
 export const User_hasRole = userHasRole;
 
 /** Nach Rücksicherung des Benutzerbestands: keine Sitzung des alten Stands weiterverwenden. */

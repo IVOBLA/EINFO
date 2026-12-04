@@ -5,7 +5,6 @@ import path from "node:path";
 import { appendCsvRow, resolveUserName } from "../auditLog.mjs";
 import {
   User_isAnyRoleOnline,
-  USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
 } from "../User_auth.mjs";
 import { markResponsibleDone } from "./protocolMarkDone.mjs";
 import { ensureTaskForRole, boardPath, loadBoard as loadAufgBoard, saveBoard as saveAufgBoard } from "../utils/tasksService.mjs";
@@ -432,8 +431,7 @@ async function targetRoleOrSend(req, res) {
   if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
     const ltStbOnline = await User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"],
-      { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+      ["LTSTB", "LTSTBSTV"]
     );
     const s3FallbackActive = userRole === "S3" && !ltStbOnline;
     const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET" && !!qRole;
@@ -716,8 +714,7 @@ router.post("/ensure", express.json(), async (req, res) => {
 
   // Only LtStb or S3 (when LtStb offline) may use this endpoint
   const ltStbOnline = await User_isAnyRoleOnline(
-    ["LTSTB", "LTSTBSTV"],
-    { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+    ["LTSTB", "LTSTBSTV"]
   );
   const isLtStb = userRole === "LTSTB" || userRole === "LTSTBSTV";
   const isS3Fallback = userRole === "S3" && !ltStbOnline;

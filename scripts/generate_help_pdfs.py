@@ -1472,16 +1472,12 @@ def generate_admin_help():
     pdf.add_page()
     pdf.section_title("16.8 Benutzer-Sessions & Online-Status")
     pdf.bullet(
-        "USER_SESSION_IDLE_TIMEOUT_MIN \u2013 Inaktivitaets-Timeout "
-        "in Minuten (Standard: 15)."
+        "Adminpanel > Zugang & Benutzer > Sitzungseinstellungen: "
+        "Inaktivitaetsdauer in Minuten (Standard: 15)."
     )
     pdf.bullet(
-        "USER_SESSION_IDLE_TIMEOUT_MS \u2013 Timeout in Millisekunden "
-        "(Standard: 900000)."
-    )
-    pdf.bullet(
-        "USER_SESSION_SWEEP_INTERVAL_MS \u2013 Intervall fuer die "
-        "Bereinigung inaktiver Sessions in ms (Standard: 60000)."
+        "Bereinigungsintervall in Sekunden (Standard: 60). "
+        "Aenderungen werden in PostgreSQL gespeichert."
     )
 
     # -- 16.9 Aufgaben / Frist --

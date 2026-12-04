@@ -441,3 +441,8 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Nachrichtenindex, IMAP-UID-Cursor, Nachrichtentexte und binäre Anhänge werden atomar in Config geschrieben. Die lokale Dateiablage erhält Anhänge weiterhin über den autorisierten Dateiablage-Dienst.
 - Die Dateipfade des abgelösten Mailbox-Stores werden nicht mehr in Datei-Backup oder Initialsetup eingebunden. Keine Altdatenmigration.
 - Protokollverknüpfung und Versandbestätigung nutzen weiterhin das bisherige Protokoll bis zum gemeinsamen AP4-Cutover. Initialsetup löst diese Links weiterhin auf. AP4, Dateimetadaten und SQL-Initialsetup bleiben offen.
+
+### Config v22 – Sitzungsparameter
+- Inaktivitätsdauer und Bereinigungsintervall sind im Adminpanel unter Zugang & Benutzer editierbar, revisionsgesichert und auditierbar.
+- Login, Session-Touch und Online-Rollen verwenden die aktuelle SQL-Policy. Eine Verkürzung beschränkt bestehende Sitzungen atomar; eine Verlängerung belebt keine bereits ungültige Sitzung wieder.
+- Keine Laufzeitabhängigkeit von SESSION_IDLE_TIMEOUT-Umgebungsvariablen; isolierte Testsysteme setzen ihre eigene Policy in der Testdatenbank.

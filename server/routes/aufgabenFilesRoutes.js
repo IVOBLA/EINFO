@@ -15,7 +15,6 @@ import {
 } from "../utils/aufgabenLog.mjs";
 import {
   User_isAnyRoleOnline,
-  USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
 } from "../User_auth.mjs";
 
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
@@ -125,8 +124,7 @@ async function targetRoleFromParams(req, res) {
   if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
     const ltStbOnline = await User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"],
-      { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+      ["LTSTB", "LTSTBSTV"]
     );
     const s3FallbackActive = userRole === "S3" && !ltStbOnline;
     const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET";
