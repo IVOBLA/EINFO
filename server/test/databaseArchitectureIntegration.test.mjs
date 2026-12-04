@@ -58,6 +58,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
+    const preSecretBootstrap={...env};
+    delete preSecretBootstrap.EINFO_DB_CONFIG_SECRET_KEY;
+    const upgradedBootstrap=await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:preSecretBootstrap});
+    assert.match(upgradedBootstrap.EINFO_DB_CONFIG_SECRET_KEY,/^[a-f0-9]{64}$/);
+    env=upgradedBootstrap;
     const installationId=env.EINFO_DB_INSTALLATION_ID;
     for(const role of DATABASE_ROLES){
       const owner=await connectOwner(databaseName(role));
@@ -235,6 +240,37 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const filteringRules=createConfigModuleStore("filteringRules");
       assert.equal((await filteringRules.get()).rules.R5_STABS_FOKUS.enabled,true);
       await filteringRules.update(rules=>({...rules,rules:{...rules.rules,R5_STABS_FOKUS:{...rules.rules.R5_STABS_FOKUS,enabled:false}}}),42);
+      const {loadMailConfig,saveMailConfig,sanitizeMailConfigForFrontend}=await import("../services/mailConfigStore.js");
+      const smtp=await loadMailConfig();
+      assert.equal(smtp.host,""); assert.equal(smtp.pass,"");
+      const oldHost=process.env.MAIL_HOST,oldPass=process.env.MAIL_PASSWORD;
+      process.env.MAIL_HOST="legacy.invalid";process.env.MAIL_PASSWORD="legacy-password";
+      try{assert.equal((await loadMailConfig()).host,"");assert.equal((await loadMailConfig()).pass,"");}
+      finally{
+        if(oldHost===undefined)delete process.env.MAIL_HOST;else process.env.MAIL_HOST=oldHost;
+        if(oldPass===undefined)delete process.env.MAIL_PASSWORD;else process.env.MAIL_PASSWORD=oldPass;
+      }
+      const password="ci-smtp-secret-"+randomUUID();
+      const savedSmtp=await saveMailConfig({host:"smtp.example.invalid",from:"test@example.invalid",user:"test",pass:password},42);
+      assert.equal(savedSmtp.pass,password);
+      assert.equal(sanitizeMailConfigForFrontend(savedSmtp).pass,undefined);
+      assert.equal(sanitizeMailConfigForFrontend(savedSmtp).passwordSet,true);
+      await saveMailConfig({port:465,secure:true,pass:""},42);
+      assert.equal((await loadMailConfig()).pass,password);
+      await assert.rejects(saveMailConfig({port:0},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const r=(await c.query("SELECT settings,revision FROM public.module_settings WHERE module='smtp'")).rows[0];
+        assert.equal(r.revision,"2");assert.equal(r.settings.pass,undefined);
+        const cipher=(await c.query("SELECT key_version,ciphertext FROM public.encrypted_module_secrets WHERE module='smtp'")).rows[0];
+        assert.equal(cipher.key_version,1); assert.equal(cipher.ciphertext.includes(Buffer.from(password)),false);
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='smtp.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(r=>[r.actor_id,r.metadata.revision,r.metadata.passwordChanged]),[["42",1,true],["42",2,false]]);
+        assert.equal(JSON.stringify(audit).includes(password),false);
+      });
+      process.env.EINFO_DB_CONFIG_SECRET_KEY="0".repeat(64);
+      try{await assert.rejects(loadMailConfig(),{status:503});await assert.rejects(saveMailConfig({port:587},42),{status:503});}
+      finally{process.env.EINFO_DB_CONFIG_SECRET_KEY=env.EINFO_DB_CONFIG_SECRET_KEY;}
+      assert.equal((await loadMailConfig()).port,465);
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -314,6 +350,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(options.schema,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_postgis_options','UPDATE') AS allowed")).rows[0].allowed,false);
       await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
+      await assert.rejects(c.query("SELECT * FROM public.encrypted_module_secrets"),{code:"42501"});
     });
     await chatbot.withGeoDbClient(async c=>{
       assert.equal(await count(c,"einfo_local.web_places"),0);
@@ -692,6 +729,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // The same installer entry point must preserve changed defaults.
+    await assert.rejects(provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:preSecretBootstrap}),/Config-Schlüssel fehlt bei vorhandenen Secrets/);
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{
       assert.equal((await c.query("SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")).rows[0].crew,0);

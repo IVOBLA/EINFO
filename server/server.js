@@ -45,7 +45,7 @@ import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) ‚
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
-import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
+import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
 import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
@@ -64,7 +64,6 @@ import {
 } from "./utils/linePrinter.mjs";
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
-import { initMailConfigStore } from "./services/mailConfigStore.js";
 import {
   generateWeatherFileIfWarning,
   collectWarningDates,
@@ -199,7 +198,6 @@ const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
 const ARCHIVE_DIR = path.join(DATA_DIR, "archive");
 const ERROR_LOG_FILE_NAME = "Log.txt";
 const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
-initMailConfigStore(DATA_DIR);
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
   path.join(DATA_DIR, "logs"),
@@ -4916,8 +4914,6 @@ process.on("unhandledRejection", async (reason)=>{
 await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
-  // Mail-Config-Cache initialisieren (aus JSON-Datei oder Env-Fallback)
-  await reloadMailConfig();
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
   clearAutoTimer(); autoNextAt = null;
   try { await ffStop(); } catch {}
@@ -5006,7 +5002,6 @@ const backupService = createBackupService({
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
-    try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
     // Postf√§cher (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
     try { await mailboxService.reload(); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
     try { filesService.invalidate(); } catch (e) { console.warn("[backup] files invalidate:", e?.message); }

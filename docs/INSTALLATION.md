@@ -693,9 +693,12 @@ gespeichert, nicht in `server/.env`.
 
 ### 12.4 E-Mail
 
-`MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_STARTTLS`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`,
-`MAIL_ALLOWED_FROM`. Werte vom eigenen Mail-Anbieter eintragen. Regeln und Zeitpläne für den Mailversand stehen in
-`server/data/conf/mail-rules.json` und `mail-schedule.json`.
+System-SMTP über Adminpanel → E-Mail / SMTP konfigurieren. Die Einstellungen
+und Versandzeitpläne liegen in Config; das Passwort wird unabhängig
+verschlüsselt gespeichert. Kein System-SMTP-Fallback auf MAIL-Umgebungsvariablen
+oder eine alte Konfigurationsdatei. Neue Installationen haben zunächst keinen
+SMTP-Host und keine Zugangsdaten. Die separat noch dateibasierten
+Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
 
 ### 12.5 KI (nur mit `--mit-ki`)
 

@@ -247,7 +247,7 @@ export function createMailScheduleRunner({
     try {
       const schedules = await readMailSchedule();
       if (!schedules.length) return;
-      if (!isMailConfigured()) return;
+      if (!(await isMailConfigured())) return;
       const now = nowProvider();
       let changed = false;
       const outcomes = new Map();

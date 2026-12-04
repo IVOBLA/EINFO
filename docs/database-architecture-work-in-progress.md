@@ -276,3 +276,19 @@ nicht. DB-Namen, Rollen, Anmeldedaten, Schema und Installations-ID müssen zusam
   Keine Zugangsdaten ausgeben oder in das Repository kopieren.
 - Die lokalen Startskripte prüfen den Bootstrap vor dem Start. Keinen
   bestehenden Stabsserver mit dem Entwicklungssetup behandeln.
+
+### System-SMTP (Config v8)
+
+System-SMTP-Einstellungen und Passwortänderungen werden transaktional in Config
+gespeichert; das Passwort befindet sich ausschließlich in
+`encrypted_module_secrets` (AES-256-GCM, separater zufälliger Schlüssel,
+installations-/modul-/feldgebundene Authentisierung). Das Admin-Frontend erhält
+nur das Kennzeichen `passwordSet`. Ein leer übermitteltes Passwort behält das
+bisherige Secret bei. Weder alte JSON- noch MAIL_ENV-Werte werden übernommen.
+Der geschützte Bootstrap enthält den Schlüssel
+`EINFO_DB_CONFIG_SECRET_KEY`; nur der Server erhält ihn, nicht Importer,
+Chatbot oder DB-Backup-Prozess. Config-Dumps enthalten ausschließlich den
+Ciphertext. Für Wiederherstellung auf demselben Installationsziel wird der
+Passwort-Schlüssel aus dem zugehörigen geschützten bzw. verschlüsselten
+Bootstrap benötigt. Schlüsselverlust führt zu geschlossenem Fehlerzustand,
+nicht zur Ersetzung/Entschlüsselung mit einem Ersatzwert.

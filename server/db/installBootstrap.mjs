@@ -3,13 +3,13 @@
 import { validateProvisionedBootstrap } from "./provision.mjs";
 const base=["INSTALLATION_ID","HOST","PORT","SSL_MODE"];
 const runtime=["CORE","CONFIG","GEO","CHATBOT_CONFIG","CHATBOT_GEO","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"];
-export function installationEnvironment(env, kind) {
-  validateProvisionedBootstrap(env);
+export function installationEnvironment(env, kind,{allowMissingSecretKey=false}={}) {
+  validateProvisionedBootstrap(env,{allowMissingSecretKey});
   if (env.EINFO_DB_HOST!=="127.0.0.1" || env.EINFO_DB_PORT!=="5432" || env.EINFO_DB_SSL_MODE!=="disabled")
     throw new Error("Fullinstall unterstützt ausschließlich den lokalen PostgreSQL-Cluster");
   if (!["runtime","import"].includes(kind)) throw new Error("Unbekannter Installationsbereich");
   const roles=kind==="runtime" ? runtime : ["IMPORT"];
-  const suffixes=[...base,...roles.flatMap(role=>[`${role}_USER`,`${role}_PASSWORD`])];
+  const suffixes=[...base,...(kind==="runtime"&&env.EINFO_DB_CONFIG_SECRET_KEY!==undefined?["CONFIG_SECRET_KEY"]:[]),...roles.flatMap(role=>[`${role}_USER`,`${role}_PASSWORD`])];
   return Object.fromEntries(suffixes.map(suffix=>{
     const key="EINFO_DB_"+suffix;
     const value=env[key];

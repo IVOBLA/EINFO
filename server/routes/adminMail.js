@@ -10,7 +10,7 @@ import {
   saveMailConfig,
   sanitizeMailConfigForFrontend,
 } from "../services/mailConfigStore.js";
-import { reloadMailConfig, sendMail } from "../utils/mailClient.mjs";
+import { sendMail } from "../utils/mailClient.mjs";
 
 export default function createAdminMailConfigRoutes() {
   const router = Router();
@@ -22,7 +22,7 @@ export default function createAdminMailConfigRoutes() {
       const cfg = await loadMailConfig();
       res.json({ ok: true, config: sanitizeMailConfigForFrontend(cfg) });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err.status===503?503:err.status===400?400:err.status===401?401:500).json({ ok: false, error: err.message });
     }
   });
 
@@ -50,12 +50,10 @@ export default function createAdminMailConfigRoutes() {
         }
       }
 
-      const saved = await saveMailConfig(update);
-      // In-Memory-Cache sofort aktualisieren
-      await reloadMailConfig();
+      const saved = await saveMailConfig(update,req.user?.id);
       res.json({ ok: true, config: sanitizeMailConfigForFrontend(saved) });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err.status===503?503:err.status===400?400:err.status===401?401:500).json({ ok: false, error: err.message });
     }
   });
 
@@ -67,7 +65,6 @@ export default function createAdminMailConfigRoutes() {
       return res.status(400).json({ ok: false, error: "Gültige Empfänger-Adresse erforderlich" });
     }
     try {
-      await reloadMailConfig();
       const result = await sendMail({
         to,
         subject: "EINFO – SMTP Verbindungstest",
@@ -76,7 +73,7 @@ export default function createAdminMailConfigRoutes() {
       });
       res.json({ ok: true, messageId: result.messageId, accepted: result.accepted });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err.status===503?503:err.status===400?400:err.status===401?401:500).json({ ok: false, error: err.message });
     }
   });
 

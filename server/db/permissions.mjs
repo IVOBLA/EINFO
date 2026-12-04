@@ -18,7 +18,7 @@ const grants = {
     ["SELECT, INSERT, UPDATE", "public.einfo_chatbot_config, public.einfo_etb_rules"],
     ["SELECT, INSERT", "public.system_audit"],
     ["SELECT", "public.module_defaults"],
-    ["SELECT, INSERT, UPDATE", "public.module_settings"],
+    ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations"],
   ],
   geo: [

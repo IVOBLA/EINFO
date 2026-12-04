@@ -2501,7 +2501,7 @@ export default function User_AdminPanel() {
 
                   <p className="text-xs text-gray-400">
                     Änderungen werden sofort aktiv – kein Serverneustart erforderlich.
-                    Env-Variablen (MAIL_HOST etc.) gelten als Fallback wenn keine Datei-Config vorhanden.
+                    Die Einstellungen liegen in der Config-Datenbank; das SMTP-Passwort wird separat verschlüsselt gespeichert.
                   </p>
                 </div>
               </AdminSection>
