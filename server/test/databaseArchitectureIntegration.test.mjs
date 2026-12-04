@@ -1202,6 +1202,29 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(reordered.revision,2);
       assert.equal(reordered.status_since.getTime(),moved.status_since.getTime());
       assert.equal((await incidents.history({scenarioId:active.id,id:movingId})).at(-1).action,"reorder");
+      const {createOperationalBoardCommands}=await import("../services/operationalBoardCommands.mjs");
+      const boardCommands=createOperationalBoardCommands({domain});
+      const boardCommand={scope:active,actor,payload:{title:"Abschnitt CI",cardKind:"section",areaColor:"#abc",ort:"CI",columnId:"neu"}};
+      rollbackNext=true;
+      await assert.rejects(boardCommands.create(boardCommand),/injected before commit/);
+      const sectionCard=(await boardCommands.create(boardCommand)).card;
+      assert.equal(sectionCard.cardKind,"section");assert.equal(sectionCard.areaColor,"#aabbcc");
+      const childCard=(await boardCommands.create({scope:active,actor,payload:{title:"T1, Kindkarte",areaCardId:sectionCard.id,
+        typ:"CI",latitude:46.6,longitude:14.3,location:"CI Straße"}})).card;
+      assert.equal(childCard.content,"Kindkarte");assert.equal(childCard.areaColor,"#aabbcc");
+      const patchSection={scope:active,actor,id:sectionCard.id,expectedRevision:0,payload:{areaColor:"#123456"}};
+      assert.equal((await boardCommands.edit(patchSection)).card.areaColor,"#123456");
+      await assert.rejects(boardCommands.edit(patchSection),{status:409});
+      const refreshedChild=await domain.atomic({scope:active,board:true},tx=>tx.incidents.item({id:childCard.id}));
+      assert.equal(refreshedChild.areaColor,"#123456");
+      const childPatch={scope:active,actor,id:childCard.id,expectedRevision:0,payload:{latitude:null,longitude:null,manualPersonnel:4}};
+      const editedChild=(await boardCommands.edit(childPatch)).card;
+      assert.equal(editedChild.revision,1);assert.equal(editedChild.latitude,null);assert.equal(editedChild.manualPersonnel,4);
+      const closedChild=(await boardCommands.move({scope:active,actor,id:childCard.id,from:"neu",to:"erledigt",toIndex:0,expectedRevision:1})).card;
+      assert.equal(closedChild.everPersonnel,4);
+      const archivedCompleted=await boardCommands.archiveCompleted({scope:active,actor});
+      assert.ok(archivedCompleted.incidentIds.includes(childCard.id));
+
       const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
       assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
       assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);

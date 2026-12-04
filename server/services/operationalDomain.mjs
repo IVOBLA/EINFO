@@ -12,7 +12,7 @@ import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
 import {projectOperationalTaskBoards} from "./operationalTaskProjection.mjs";
 import {projectOperationalProtocol} from "./operationalProtocolProjection.mjs";
-import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
+import {projectOperationalBoard,projectOperationalCard} from "./operationalBoardProjection.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 
 const fail=message=>Object.assign(Error(message),{status:409});
@@ -128,7 +128,15 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
-          incidents:methods(bound.incidents,["create","revise","move","archive"],requireBoard,invoke),
+          incidents:Object.freeze({
+            ...methods(bound.incidents,["create","get","revise","move","archive"],requireBoard,invoke),
+            item:async({id})=>invoke(async()=>{
+              requireBoard({});
+              const rows=await bound.incidents.list({scenarioId:expected.id,incidentId:id});
+              if(rows.length!==1)throw Object.assign(Error("Einsatzstelle nicht gefunden"),{status:404});
+              return projectOperationalCard(rows[0]);
+            }),
+          }),
           units:methods(bound.units,["register","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:Object.freeze({

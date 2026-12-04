@@ -213,12 +213,22 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {count:ids.length,incidentIds:ids};
     });
   }
-  async function list({scenarioId,includeArchived=false}){
+  async function get({scope,id}){
+    checkId(id);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
+      if(!row)throw fail("Einsatzstelle nicht gefunden",404);
+      return rowValue(row);
+    });
+  }
+  async function list({scenarioId,includeArchived=false,incidentId=null}){
+    if(incidentId!==null)checkId(incidentId);
     if(typeof includeArchived!=="boolean")throw fail("Archivfilter ungültig");
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await prepared(client,"core-board-read-v11",`WITH direct AS (
+    return transaction(async client=>(await prepared(client,"core-board-read-v12",`WITH direct AS (
       SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
@@ -237,6 +247,7 @@ export function createOperationalIncidents({scenarios,transaction}){
           FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
           ORDER BY a.unit_id,a.assigned_at DESC,a.id DESC) latest
       ) h ON true WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
+        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
@@ -252,7 +263,8 @@ export function createOperationalIncidents({scenarios,transaction}){
         sum(d.closed_personnel) AS persons
       FROM direct d WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)
     ) hist ON i.card_kind='section' AND i.column_id='erledigt'
-    ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId,includeArchived])).rows.map(row=>{
+    WHERE ($3::uuid IS NULL OR i.id=$3)
+    ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId,includeArchived,incidentId])).rows.map(row=>{
       const result=rowValue(row);
       for(const field of ["active_direct_units","active_direct_personnel","active_section_units","active_section_personnel","closed_direct_units","closed_section_units","closed_section_personnel"]){
         if(result[field]!==null){
@@ -271,5 +283,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise,move,list,history,archive});
+  return Object.freeze({create,get,revise,move,list,history,archive});
 }

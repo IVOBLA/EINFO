@@ -711,3 +711,20 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   Ergebnis einschließlich ursprünglicher Frist; ein fremder Akteur oder
   gelöschter Datensatz kann nicht durch Replay übernommen werden.
 - Der Router bleibt bis zur durchgängigen operativen Umschaltung unverändert.
+
+### AP4 – Einsatzkarten-Schreibadapter
+
+- Create/Edit/Move/Archivieren verwenden das vorhandene HTTP-Kartenformat
+  innerhalb einer verifizierten Board-Transaktion. Die Eingabedaten werden
+  in normalisierte SQL-Kommandos transformiert; Karten-ID, Nummernkreis,
+  Ersteller, Statusdauer und Historie stammen ausschließlich aus Core.
+- Änderungen übernehmen nur tatsächlich vorhandene bearbeitbare Felder.
+  Revisionskonflikte, unvollständige Koordinatenpaare und ungültige
+  Abschnittsbezüge werden abgelehnt. Unveränderte Änderungen erzeugen
+  keine zusätzliche Revision.
+- Die einzelne Ergebniskarte wird zusammen mit ihren Abschnittsbezügen
+  und Ressourcen innerhalb derselben Transaktion projiziert, nicht durch
+  einen nachfolgenden Lesezugriff aus dem möglicherweise gewechselten Scope.
+- Fahrzeug-/Clone-Lebenszyklus, externe Import-/Wetterfolgen und die
+  produktiven Router müssen beim gemeinsamen Core-Cutover noch angebunden
+  werden.
