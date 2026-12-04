@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {execFileSync} from "node:child_process";
+import assert from "node:assert/strict";
 
 
 export const PROTOCOL_COLUMNS = "ZEITPUNKT;AKTION;PROTOKOLL-NR;ZU;DRUCK;DATUM;ZEIT;BENUTZER;EING;AUSG;KANAL;AN/VON;PRIORITÄT;INFORMATION;RUECKMELDUNG1;LAGEBERICHT;TYP;ERGEHT_AN;EXT_EMPFAENGER;ERLEDIGT;M1;V1;X1;M2;V2;X2;M3;V3;X3;M4;V4;X4;M5;V5;X5;BESTÄTIGT_DURCH;ID;BETREFF;ANMERKUNGEN".split(";");
@@ -252,4 +254,26 @@ export function verifyProtocolRunCsv(raw, expected, run) {
     }
   }
   return {errors, rowCount: [...tests.values()].reduce((sum,list)=>sum+list.length,0)};
+}
+
+
+// Decode the actual ZIP workbook using an independent XML parser; compare every
+// exported data cell (including hidden ETB context columns) against the CSV.
+export function assertJournalWorkbook(bytes,csv,name,{etb=false,stab,event}={}){
+  const expected=validateJournalCsv(csv,name);
+  const rows=JSON.parse(execFileSync("python3",["-c",`
+import io,sys,zipfile,json,xml.etree.ElementTree as ET
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+    root=ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+ns={"x":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+assert not root.findall(".//x:f",ns)
+rows=[[c.findtext("x:is/x:t",default="",namespaces=ns) for c in r.findall("x:c",ns)] for r in root.findall(".//x:sheetData/x:row",ns)]
+print(json.dumps({"rows":rows,"merges":[m.get("ref") for m in root.findall(".//x:mergeCell",ns)]}))
+`],{input:bytes,encoding:"utf8",maxBuffer:32*1024*1024}));
+  if(etb){
+    assert.equal(rows.rows[0][0],"S3 - EINSATZTAGEBUCH");
+    assert.deepEqual(rows.rows[1],["Dienststelle: "+stab,"Ereignis: "+event]);
+    assert.ok(rows.merges.includes("A1:H1"));
+    assert.deepEqual(rows.rows.slice(3),expected);
+  }else assert.deepEqual(rows.rows,[journalContract(name),...expected]);
 }

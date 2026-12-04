@@ -3,7 +3,7 @@
 import {test,expect} from "@playwright/test";
 import pg from "pg";
 import {asRole,cardOptions,operationalOptions,taskOptions,protocolOptions,createProtocolApi,listProtocols,uniq} from "../support/helpers.mjs";
-import {validateJournalCsv,checkUnchangedPrefix,taskRow,verifyBusinessCsv} from "../support/journal-integrity.mjs";
+import {validateJournalCsv,checkUnchangedPrefix,taskRow,verifyBusinessCsv,assertJournalWorkbook} from "../support/journal-integrity.mjs";
 import {user} from "../support/credentials.mjs";
 
 test("SQL Journale: Einsatz- und Aufgabenrevisionen, Upload-Nachweis, unveränderlicher Verlauf",async({browser})=>{
@@ -144,9 +144,10 @@ test("SQL Geschäftsbuch und Meldungshistorie: Ein/Aus/Intern, Bestätigung, Auf
     expect(rows.find(r=>r[0]===String(incoming.nr)).slice(3,7)).toEqual(["x","",incoming.anvon,changed]);
     expect(rows.find(r=>r[0]===String(outgoing.nr)).slice(3,7)).toEqual(["","x",outgoing.ergehtAnText,outgoing.information]);
     expect(rows.find(r=>r[0]===String(internal.nr)).slice(3,7)).toEqual(["","","",internal.information]);
-    for(const id of ["geschaeftsbuch","meldungsverlauf","lage"]){
+    for(const [id,name] of [["geschaeftsbuch","Geschaeftsbuch.csv"],["meldungsverlauf","protocol.csv"],["lage","Lage_log.csv"]]){
       const xlsx=await ok(await admin.api.get("/api/protokolle/"+id+"/download?format=xlsx"));
-      expect((await xlsx.body()).subarray(0,4).toString("hex")).toBe("504b0304");
+      expect(xlsx.headers()["content-disposition"]).toContain(name.replace(/\.csv$/,".xlsx"));
+      assertJournalWorkbook(await xlsx.body(),await download(id),name);
     }
   }finally{await db.end().catch(()=>{});await Promise.allSettled([admin.close(),ms.close(),s2.close(),lt.close()]);}
 });

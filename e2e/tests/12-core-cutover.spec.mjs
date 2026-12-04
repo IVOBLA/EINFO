@@ -1,7 +1,8 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import pg from "pg";
-import {validateJournalCsv} from "../support/journal-integrity.mjs";
+import {user} from "../support/credentials.mjs";
+import {validateJournalCsv,assertJournalWorkbook} from "../support/journal-integrity.mjs";
 import {asRole,createProtocolApi,createProtocolUI,fuelleUndSpeichereProtokoll,listProtocols,neueAufgabeUI,
   aufgabeWeiterschaltenUI,listAufgaben,uniq} from "../support/helpers.mjs";
 
@@ -93,15 +94,19 @@ test("SQL Lifecycle: Start/Ende, ETB-Grenze und Altaufträge @prio1",async({brow
 
 test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schreibgrenze",async({browser})=>{
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.GITHUB_ACTIONS!=="true","Isolierte CI-Datenbank erforderlich");
-  const lt=await asRole(browser,"LTSTB"),admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const lt=await asRole(browser,"LTSTB"),admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),s3=await asRole(browser,"S3");
   const db=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
   const entries="/api/protokolle/etb/entries",inbox="/api/protokolle/etb/proposals",rulesUrl="/api/admin/etb-rules";
-  let originalRules,scope;
-  const post=(url,data,h=scope)=>lt.api.post(url,{headers:scoped(h),data});
+  let originalRules,originalRoles,scope;
+  const post=(url,data,h=scope)=>s3.api.post(url,{headers:scoped(h),data});
   try{
     await db.connect();
     const prior=await context(lt.api),generation=randomUUID();
     const title=uniq("SQL ETB");
+    originalRoles=(await ok(await admin.api.get("/api/user/roles"))).roles;
+    const roles=originalRoles.map(r=>["S2","S3"].includes(String(r.id).toUpperCase())?{...r,apps:{...r.apps,protokolle:"edit"}}:String(r.id).toUpperCase()==="ADMIN"?{...r,apps:{...r.apps,protokolle:"view"}}:r);
+    await ok(await admin.api.put("/api/user/roles",{data:{roles}}));
+    expect(await ok(await s3.api.get("/api/protokolle/etb/access"))).toEqual({canEdit:false});
     originalRules=(await ok(await admin.api.get(rulesUrl))).rules;
     const rules=Object.fromEntries(Object.keys(originalRules).map(key=>[key,"proposal"]));
     await ok(await admin.api.put(rulesUrl,{data:{rules}}));
@@ -111,9 +116,12 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     const scenarioId=scope.id;
     expect(scope.generation).toBe(generation);
     expect((await ok(await lt.api.get(entries))).entries.map(e=>e.lifecycle_key)).toEqual(["start"]);
+    expect(await ok(await s3.api.get("/api/protokolle/etb/access"))).toEqual({canEdit:true});
+    expect(await ok(await admin.api.get("/api/protokolle/etb/access"))).toEqual({canEdit:false});
     const input={scenarioId,direction:"intern",information:"Lagebeurteilung",notes:"Entscheidung",requestId:randomUUID()};
     expect((await post(entries,input,prior)).status()).toBe(409);
     expect((await lt.api.post(entries,{data:input})).status()).toBe(428);
+    expect((await admin.api.post(entries,{headers:scoped(scope),data:input})).status()).toBe(403);
     const created=await post(entries,input);
     expect(created.status()).toBe(201);
     const first=(await created.json()).entry;
@@ -133,20 +141,27 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     const incident=(await ok(await post(entries,{...input,incidentId:card.id,requestId:randomUUID()}))).entry;
     expect(incident).toMatchObject({nr:5,incident_id:card.id,incident_label:String(card.humanId)});
     const patch={scenarioId,revision:0,direction:"intern",sender:first.sender,information:"Präzisiert",notes:"Nachtrag"};
-    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:{...patch,sender:""}})).status()).toBe(400);
-    const edited=(await ok(await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch}))).entry;
+    expect((await s3.api.put(entries+"/"+first.id,{headers:scoped(scope),data:{...patch,sender:""}})).status()).toBe(400);
+    expect((await admin.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch})).status()).toBe(403);
+    const edited=(await ok(await s3.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch}))).entry;
     expect(edited).toMatchObject({nr:2,revision:1,information:patch.information});
-    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch})).status()).toBe(409);
+    expect((await s3.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch})).status()).toBe(409);
     const attachmentPath=entries+"/"+first.id+"/attachments";
     const uploadUrl=attachmentPath+"?scenarioId="+encodeURIComponent(scenarioId)+"&uploadId="+randomUUID();
     const multipart={files:{name:"Lageplan.txt",mimeType:"text/plain",buffer:Buffer.from("SQL ETB-Anhang")}};
-    const uploaded=(await ok(await lt.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files;
+    expect((await admin.api.post(uploadUrl,{headers:scoped(scope),multipart})).status()).toBe(403);
+    const uploaded=(await ok(await s2.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files;
     expect(uploaded).toHaveLength(1);
-    expect((await ok(await lt.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files.map(f=>f.id)).toEqual(uploaded.map(f=>f.id));
+    expect((await ok(await s2.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files.map(f=>f.id)).toEqual(uploaded.map(f=>f.id));
     const downloadUrl=attachmentPath+"/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId);
-    const download=await lt.api.get(downloadUrl);
+    expect(uploaded[0].name).toBe("ETB-2 - Lageplan.txt");
+    const download=await s3.api.get(downloadUrl);
     expect(download.ok()).toBe(true);
     expect(await download.text()).toBe("SQL ETB-Anhang");
+    expect((await s3.api.get(entries+"/"+pair[0].id+"/attachments/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId))).status()).toBe(404);
+    const folder=await ok(await s3.api.get("/api/files?path=ETB"));
+    expect(folder.files.find(f=>f.name===uploaded[0].name)).toMatchObject({mine:true,role:"S2"});
+    expect((await s2.api.get("/api/files?path=ETB")).status()).toBe(403);
     const proposals=await ok(await lt.api.get(inbox));
     expect(proposals.automationStatus).toBe("active");
     const proposal=proposals.proposals.find(p=>p.payload.incidentId===card.id&&p.payload.rule==="incident.created");
@@ -160,21 +175,28 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     await ok(await lt.api.get(inbox));
     const stored=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
     expect(stored.map(e=>e.nr)).toEqual([1,2,3,4,5,6,7]);
+    expect(stored[1]).toMatchObject({actor_name:user("S3").displayName,stab:"Teststab",event:title,notes:patch.notes});
+    expect(stored[1].sender).toContain(user("S3").displayName);
+    expect(stored.every(row=>row.sender?.trim())).toBe(true);
+    expect(stored.find(e=>e.correction_of===2).information).toBe(correction.information);
     expect(stored[1].revision_history[0]).toMatchObject({before:{information:input.information},after:{information:patch.information}});
     expect(stored.find(e=>e.gz_id===message.id)).toMatchObject({gz:message.nr,information:related.information});
     expect(stored.filter(e=>e.incident_id===autoCard.id&&e.source_mode==="auto")).toHaveLength(1);
     expect(stored.filter(e=>e.source_key===proposal.source_key)).toHaveLength(1);
     const csv=await lt.api.get("/api/protokolle/etb/download");
     expect(csv.ok()).toBe(true);
-    const rows=validateJournalCsv(await csv.text(),"Einsatztagebuch.csv");
+    const csvText=await csv.text();
+    const rows=validateJournalCsv(csvText,"Einsatztagebuch.csv");
     expect(rows.map(r=>[Number(r[0]),r[6]])).toEqual(stored.map(e=>[e.nr,e.information]));
     const xlsx=await lt.api.get("/api/protokolle/etb/download?format=xlsx");
     expect(xlsx.ok()).toBe(true);
-    expect((await xlsx.body()).subarray(0,4).toString("hex")).toBe("504b0304");
+    assertJournalWorkbook(await xlsx.body(),csvText,"Einsatztagebuch.csv",{etb:true,stab:"Teststab",event:title});
+    const journalList=await ok(await admin.api.get("/api/protokolle"));
+    expect(journalList.journals.find(j=>j.id==="etb").period).toEqual({status:"complete",from:rows[0][1]+" "+rows[0][2],to:rows.at(-1)[1]+" "+rows.at(-1)[2],entryCount:7});
     await ok(await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(scope)}));
     const ended=await context(lt.api);
     expect((await post(entries,{...input,requestId:randomUUID()},ended)).status()).toBe(409);
-    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(ended),data:{...patch,revision:1}})).status()).toBe(409);
+    expect((await s3.api.put(entries+"/"+first.id,{headers:scoped(ended),data:{...patch,revision:1}})).status()).toBe(409);
     expect((await lt.api.post(uploadUrl,{headers:scoped(ended),multipart})).status()).toBe(409);
     expect((await post(inbox+"/decision",decision,ended)).status()).toBe(409);
     const final=(await db.query("SELECT nr,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
@@ -184,7 +206,8 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     if(scope){const result=await lt.api.get("/api/operational/status");if(result.ok()&&(await result.json()).active)
       await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(scope)});}
     if(originalRules)await admin.api.put(rulesUrl,{data:{rules:originalRules}});
+    if(originalRoles)await admin.api.put("/api/user/roles",{data:{roles:originalRoles}});
     await db.end().catch(()=>{});
-    await Promise.allSettled([lt.close(),admin.close(),s2.close()]);
+    await Promise.allSettled([lt.close(),admin.close(),s2.close(),s3.close()]);
   }
 });

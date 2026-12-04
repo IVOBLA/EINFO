@@ -20,7 +20,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
-import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stabRoleCheck } from "./routes/protocol.js";
+import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stabRoleCheck } from "./routes/operationalPermissions.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
@@ -42,7 +42,7 @@ import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
-import { targetRoleOrSend, requireAufgabenEdit, userRoleFromReq } from "./routes/aufgabenRoutes.js";
+import { targetRoleOrSend, requireAufgabenEdit, userRoleFromReq } from "./routes/operationalPermissions.mjs";
 
 import { createIncidentUploadsRoutes } from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
