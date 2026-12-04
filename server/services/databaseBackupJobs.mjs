@@ -8,7 +8,7 @@ import {promisify} from "node:util";
 const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
-import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment} from "./backupPressure.mjs";
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -19,7 +19,7 @@ export function launchDatabaseDump({cfg,dataDir,dir}){
   // credentials in argv; no standard output/error data forwarded or logged.
   const linux=process.platform==="linux";
   const child=spawn(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15",process.execPath,...args]:args,
-    {env:backupWorkerEnvironment(cfg),shell:false,stdio:["ignore","ignore","ignore","ipc"],windowsHide:true});
+    {env:{...backupWorkerEnvironment(cfg),...coreBackupStatusEnvironment()},shell:false,stdio:["ignore","ignore","ignore","ipc"],windowsHide:true});
   return new Promise((resolve,reject)=>{
     let result;
     child.on("message",message=>{result=message;});

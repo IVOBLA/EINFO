@@ -2,7 +2,7 @@
 // Meldungsübersicht (Protokoll), Einsatzstellen-Übersicht (Board) und Aufgaben-Board jeder Stelle.
 import { test, expect } from "@playwright/test";
 import { STABSSTELLEN } from "../support/credentials.mjs";
-import { asRole, createProtocolApi, listProtocols, seedProtocols, uniq, rnd, sleep } from "../support/helpers.mjs";
+import { operationalOptions, protocolOptions, cardOptions, taskOptions, asRole, createProtocolApi, listProtocols, seedProtocols, uniq, rnd, sleep } from "../support/helpers.mjs";
 
 const rows = (page) => page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" });
 const offen = (all) => all.filter((x) => !x.DuMeBest); // Standardansicht „Offen" blendet erledigte aus
@@ -82,7 +82,7 @@ test.describe("Meldungsübersicht", () => {
     await ms.page.goto("/#/protokoll");
     await expect(rows(ms.page).first()).toContainText(info, { timeout: 15_000 });
 
-    const done = await ms.api.post(`/api/protocol/${prio.nr}/ms-done`, { data: {} });
+    const done = await ms.api.post(`/api/protocol/${prio.nr}/ms-done`, await protocolOptions(ms.api,prio.nr,{}));
     test.info().annotations.push({ type: "ms-done", description: `${done.status()} ${(await done.text()).slice(0, 120)}` });
     test.skip(!done.ok(), "ms-done benötigt weitere Voraussetzungen (siehe Anmerkung) – Priorität-Erledigt-Pfad nicht prüfbar");
     await ms.page.goto("/#/protokoll");
@@ -145,13 +145,13 @@ test.describe("Einsatzstellen-Übersicht (Board)", () => {
     const titel = { neu: uniq("EST-neu"), "in-bearbeitung": uniq("EST-bearb"), erledigt: uniq("EST-erl") };
     const ids = {};
     for (const [col, t] of Object.entries(titel)) {
-      const r = await s2.api.post("/api/cards", { data: { title: t, columnId: col, ort: "Feldkirchen", typ: "Hochwasser" } });
+      const r = await s2.api.post("/api/cards", await operationalOptions(s2.api,{title:t,columnId:col,ort:"Feldkirchen",typ:"Hochwasser"}));
       expect(r.ok(), await r.text()).toBeTruthy();
       ids[col] = (await r.json()).card.id;
     }
     const kinds = { section: uniq("EST-Abschnitt"), area: uniq("EST-Bereich") };
     for (const [cardKind, title] of Object.entries(kinds)) {
-      const r = await s2.api.post("/api/cards", { data: { title, cardKind, columnId: "neu" } });
+      const r = await s2.api.post("/api/cards", await operationalOptions(s2.api,{title,cardKind,columnId:"neu"}));
       expect(r.ok(), await r.text()).toBeTruthy();
     }
     const serverCounts = async () => {
@@ -179,7 +179,7 @@ test.describe("Einsatzstellen-Übersicht (Board)", () => {
     for (const t of Object.values(titel)) await expect(s2.page.getByText(t, { exact: true })).toBeVisible({ timeout: 15_000 });
 
     // verschieben: neu → in-bearbeitung
-    const mv = await s2.api.post(`/api/cards/${ids.neu}/move`, { data: { from: "neu", to: "in-bearbeitung", toIndex: 0 } });
+    const mv = await s2.api.post(`/api/cards/${ids.neu}/move`, await cardOptions(s2.api,ids.neu,{from:"neu",to:"in-bearbeitung",toIndex:0}));
     expect(mv.ok(), await mv.text()).toBeTruthy();
     sc = await serverCounts();
     await s2.page.reload();
@@ -204,11 +204,11 @@ test.describe("Aufgaben-Board jeder Stelle", () => {
       const mine = [];
       for (const [n, status] of [["a", "Neu"], ["b", "In Bearbeitung"], ["c", "Erledigt"]]) {
         const title = uniq(`Aufg-${s.key}-${n}`);
-        const r = await s.api.post("/api/aufgaben", { data: { title, type: "Auftrag", desc: "Test", responsible: s.key, role: s.key } });
+        const r = await s.api.post("/api/aufgaben", await operationalOptions(s.api,{title,type:"Auftrag",desc:"Test",responsible:s.key,role:s.key}));
         expect(r.ok(), `${s.key}: ${r.status()} ${await r.text()}`).toBeTruthy();
         const id = (await r.json()).item.id;
         if (status !== "Neu") {
-          const st = await s.api.post(`/api/aufgaben/${id}/status`, { data: { status, role: s.key } });
+          const st = await s.api.post(`/api/aufgaben/${id}/status`, await taskOptions(s.api,s.key,id,{status,role:s.key}));
           expect(st.ok(), await st.text()).toBeTruthy();
         }
         mine.push({ title, status });

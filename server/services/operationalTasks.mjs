@@ -2,6 +2,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 normalized role-scoped task repository. HTTP authorization,
 // ETB integration and the board adapter still
 // require one atomic cutover. No writes to legacy files here.
+import {columns,taskColumns,taskHistoryColumns} from "./operationalRepository.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {completeProtocolActionsInTransaction} from "./operationalProtocol.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -49,7 +50,7 @@ function rowValue(row){
   return {...row,sort_order:order,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};
 }
 async function snapshot(client,scenarioId,roleId,taskId){
-  const r=await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
+  const r=await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
     WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
     FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scenarioId,roleId,taskId]);
   if(!r.rowCount)throw fail("Aufgabe nicht gefunden",404);
@@ -81,6 +82,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function create({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
+    if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
@@ -114,6 +116,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function ensureFromProtocol({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
+    if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
     if(!d.protocol_id||d.responsible_id!==roleId)throw fail("Meldungsbezug und verantwortliche Rolle erforderlich");
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
@@ -126,17 +129,68 @@ export function createOperationalTasks({scenarios,transaction}){
       return insertTask(client,{scope,taskId,roleId,d,by,actor});
     });
   }
+  async function exists({scope,taskId,roleId}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      return (await client.query("SELECT 1 FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL",[scope.id,roleId,taskId])).rowCount>0;
+    });
+  }
+  async function get({scope,taskId,roleId}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=await snapshot(client,scope.id,roleId,taskId);
+      if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
+      return row;
+    });
+  }
+  async function linkFromProtocol({scope,taskId,roleId,protocolId,actor}){
+    id(taskId);id(protocolId);text(roleId,"Rollen-ID",{max:200});const by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=await snapshot(client,scope.id,roleId,taskId);
+      if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
+      const protocol=(await client.query("SELECT gz FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2",[scope.id,protocolId])).rows[0];
+      if(!protocol)throw fail("Meldung nicht gefunden",404);
+      const nr=String(protocol.gz);
+      const oldFixed=Array.isArray(row.details?.meta?.fixedProtocolNrs)?row.details.meta.fixedProtocolNrs.map(String):[];
+      const fixed=[...new Set([...oldFixed,nr])];
+      if(row.protocol_ids.includes(protocolId)&&oldFixed.includes(nr))return row;
+      if(row.revision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision erschöpft",503);
+      await client.query("INSERT INTO public.task_protocol_links(scenario_id,task_id,protocol_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[scope.id,taskId,protocolId]);
+      const details={...row.details,meta:{...row.details?.meta,fixedProtocolNrs:fixed}};
+      await client.query("UPDATE public.tasks SET details=$4::jsonb,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId,JSON.stringify(details)]);
+      const updated=await snapshot(client,scope.id,roleId,taskId);
+      await record(client,updated,by,"link-protocol");
+      return updated;
+    });
+  }
   async function change({scope,taskId,roleId,expectedRevision,input,actor},remove=false){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
-      const old=(await client.query("SELECT revision,status,sort_order FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      const old=(await client.query("SELECT revision,status,sort_order,protocol_id,details FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
       if(remove)await client.query("UPDATE public.tasks SET deleted_at=clock_timestamp(),changed_at=clock_timestamp(),revision=revision+1 WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId]);
       else{
+        // Origin and system-fixed links must survive even a complete
+        // replacement of the editable link list or metadata. Resolve the
+        // protected GZs inside the same role-board transaction.
+        d.protocol_id=old.protocol_id;
+        const fixed=Array.isArray(old.details?.meta?.fixedProtocolNrs)?old.details.meta.fixedProtocolNrs.map(String):[];
+        const meta={...d.details.meta};
+        delete meta.fixedProtocolNrs;
+        if(fixed.length){
+          const locked=(await client.query("SELECT id FROM public.protocol_entries WHERE scenario_id=$1 AND gz=ANY($2::bigint[])",[scope.id,fixed])).rows;
+          if(locked.length!==new Set(fixed).size)throw fail("Fester Meldungsbezug fehlt",503);
+          d.protocol_ids=[...new Set([...d.protocol_ids,...locked.map(p=>p.id)])].sort();
+          meta.fixedProtocolNrs=fixed;
+        }
+        if(Object.hasOwn(d.details,"meta")||fixed.length)d.details={...d.details,meta};
         const position=old.status===d.status?old.sort_order:await edgePosition(client,scope.id,roleId,d.status,false);
         await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,sort_order=$15,changed_at=clock_timestamp(),revision=revision+1
           WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d),position]);
@@ -156,7 +210,7 @@ export function createOperationalTasks({scenarios,transaction}){
     const by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
-      const old=(await client.query("SELECT * FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      const old=(await client.query("SELECT revision FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
       const ids=(await client.query(`SELECT id FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND status=$3 AND deleted_at IS NULL AND id<>$4
@@ -176,18 +230,50 @@ export function createOperationalTasks({scenarios,transaction}){
       return task;
     });
   }
+  async function listByRoles({scenarioId,roleIds,taskId=null}){
+    id(taskId,true);
+    text(scenarioId,"Ereignis-ID",{max:200});
+    if(!Array.isArray(roleIds)||roleIds.length>200)throw fail("Rollen-IDs ungültig");
+    const roles=[...new Set(roleIds.map(role=>text(role,"Rollen-ID",{max:200})))].sort();
+    if(!roles.length)return [];
+    return transaction(async client=>(await client.query(`SELECT ${columns(taskColumns,"t")},i.title AS incident_title,
+      origin.gz AS origin_gz,creator.actor_label AS creator_label,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'gz',p.gz,'title',p.details->>'betreff',
+        'information',p.content,'infoTyp',p.message_type,'eventAt',p.event_at,'anvon',p.sender) ORDER BY p.gz)
+        FROM public.task_protocol_links l JOIN public.protocol_entries p ON p.scenario_id=l.scenario_id AND p.id=l.protocol_id
+        WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id),'[]') AS linked_protocols
+      FROM public.tasks t
+      LEFT JOIN public.incidents i ON i.scenario_id=t.scenario_id AND i.id=t.incident_id
+      LEFT JOIN public.protocol_entries origin ON origin.scenario_id=t.scenario_id AND origin.id=t.protocol_id
+      LEFT JOIN public.task_history creator ON creator.task_id=t.id AND creator.revision=0
+      WHERE t.scenario_id=$1 AND t.role_id=ANY($2::text[]) AND t.deleted_at IS NULL AND ($3::uuid IS NULL OR t.id=$3)
+      ORDER BY t.role_id,CASE t.status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,t.sort_order,t.id`,[scenarioId,roles,taskId])).rows.map(row=>rowValue({...row,protocol_ids:row.linked_protocols.map(p=>p.id).sort()})));
+  }
   async function list({scenarioId,roleId}){
-    text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});
-    return transaction(async client=>(await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
-      FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND deleted_at IS NULL ORDER BY CASE status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,sort_order,id`,[scenarioId,roleId])).rows.map(rowValue));
+    return listByRoles({scenarioId,roleIds:[roleId]});
+  }
+  async function findByClientId({scope,roleId,clientId,actor}){
+    text(roleId,"Rollen-ID",{max:200});text(clientId,"Client-ID",{max:80});
+    const by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=(await client.query(`SELECT t.id,t.deleted_at,h.actor_id FROM public.tasks t
+        JOIN public.task_history h ON h.task_id=t.id AND h.revision=0
+        WHERE t.scenario_id=$1 AND t.role_id=$2 AND h.snapshot->'details'->>'clientId'=$3
+        ORDER BY t.created_at,t.id LIMIT 1`,[scope.id,roleId,clientId])).rows[0];
+      if(!row)return null;
+      if(row.actor_id!==by[0])throw fail("Anfrage gehört anderem Benutzer",403);
+      if(row.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
+      return row.id;
+    });
   }
   async function history({scenarioId,roleId,taskId}){
     text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});id(taskId);
     return transaction(async client=>{
-      const r=await client.query("SELECT h.* FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=$3 ORDER BY h.revision",[scenarioId,roleId,taskId]);
+      const r=await client.query(`SELECT ${columns(taskHistoryColumns,"h")} FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=$3 ORDER BY h.revision`,[scenarioId,roleId,taskId]);
       if(!r.rowCount)throw fail("Aufgabenhistorie nicht gefunden",404);
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

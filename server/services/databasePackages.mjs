@@ -10,6 +10,7 @@ import {promisify} from "node:util";
 import {backupDatabaseTarget} from "../db/backupTargets.mjs";
 import {launchDatabaseDump} from "./databaseBackupJobs.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
+import {payloadValidationQueries,verifyPayloadRows} from "./restorePayloadValidation.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 const run=promisify(execFile);
 const TYPES=Object.freeze({operational:["core"],system:["core","config"],full:["core","config","geo"]});
@@ -25,6 +26,21 @@ async function assertNoWriters(cfg){
   const db=new pg.Client({host:cfg.host,port:cfg.port,database:cfg.database,user:cfg.user,password:cfg.password,ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:true},connectionTimeoutMillis:5000,query_timeout:5000});
   try{await db.connect();const r=await db.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname IN ('einfo_core','einfo_config','einfo_geo') AND backend_type='client backend' AND pid<>pg_backend_pid()");
     if(r.rows[0]?.n!==0)throw fail("Paket verschoben: externe Datenbankverbindungen vorhanden");
+  }finally{await db.end();}
+}
+async function verifyPackageReferences(cfg,fileStage){
+  const queries=payloadValidationQueries(cfg.target);
+  if(!queries.length)return;
+  const db=new pg.Client({host:cfg.host,port:cfg.port,database:cfg.database,user:cfg.user,password:cfg.password,ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:true},connectionTimeoutMillis:5000,query_timeout:30000});
+  try{
+    await db.connect();
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    for(const query of queries){
+      const result=await db.query(query+" LIMIT 1000001");
+      if(result.rowCount>1000000)throw fail("Dateireferenz-Manifest zu groß",503);
+      await verifyPayloadRows({dataDir:fileStage,role:cfg.target,rows:result.rows});
+    }
+    await db.query("COMMIT");
   }finally{await db.end();}
 }
 export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,runDump=launchDatabaseDump,audit}){
@@ -81,6 +97,10 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
           const fileStage=path.join(dir(id),"file-stage"),fileArchive=path.join(staging,"files.tar.gz");
           await fs.mkdir(fileStage,{mode:0o700});
           await stageFileBackup({dataDir:DATA,stage:fileStage,part:fileArchive,kind:"manual"});
+          // No application writer can run during the maintenance window.
+          // Verify the exact staged bytes against the SQL references, not
+          // merely against the source directory or the tar file's own hash.
+          for(const cfg of configs)await verifyPackageReferences(cfg,fileStage);
           items.push({type:"files",bytes:(await fs.stat(fileArchive)).size,sha256:await checksum(fileArchive)});
           if(envelope){
             const target=path.join(staging,"bootstrap.gpg");

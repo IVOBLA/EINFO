@@ -1,3 +1,4 @@
+import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -47,6 +48,7 @@ import WeatherAlertIndicator from "./components/WeatherAlertIndicator.jsx"; // W
 import {
   fetchBoard,
   fetchVehicles,
+  createVehicle,
   fetchTypes,
   createCard,
   assignVehicle,
@@ -67,6 +69,7 @@ import {
   updateVehicleAvailability,
   updateGroupAvailability,
 } from "./api";
+import { sameOperationalScope, parseOperationalScope, operationalHeaders } from "./utils/operationalScope.js";
 
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
@@ -215,13 +218,13 @@ const readOnly = !canEdit;
   }, [setVehicles]);
 
   const scheduleVehicleAutoEnable = useCallback(
-    (idStr, untilIso) => {
+    (idStr, untilIso, context) => {
       if (!idStr || !untilIso) return;
       const untilMs = Date.parse(untilIso);
       if (!Number.isFinite(untilMs)) return;
       const timers = vehicleAvailabilityTimersRef.current;
       const existing = timers.get(idStr);
-      if (existing && existing.untilIso === untilIso) {
+      if (existing && existing.untilIso === untilIso && sameOperationalScope(existing.context, context)) {
         return;
       }
       if (existing) {
@@ -233,7 +236,7 @@ const readOnly = !canEdit;
         vehicleAvailabilityTimersRef.current.delete(idStr);
         vehicleUnavailableUntilRef.current.delete(idStr);
         try {
-          await updateVehicleAvailability(idStr, true);
+          if (!context?.operationalScope) await updateVehicleAvailability(idStr, true);
         } catch (error) {
           console.error(error);
         }
@@ -244,19 +247,19 @@ const readOnly = !canEdit;
         return;
       }
       const timeout = setTimeout(run, delay);
-      timers.set(idStr, { timeout, untilIso });
+      timers.set(idStr, { timeout, untilIso, context });
     },
     [refreshVehicles]
   );
 
   const scheduleGroupAutoEnable = useCallback(
-    (groupName, untilIso) => {
+    (groupName, untilIso, context) => {
       if (!groupName || !untilIso) return;
       const untilMs = Date.parse(untilIso);
       if (!Number.isFinite(untilMs)) return;
       const timers = groupAvailabilityTimersRef.current;
       const existing = timers.get(groupName);
-      if (existing && existing.untilIso === untilIso) {
+      if (existing && existing.untilIso === untilIso && sameOperationalScope(existing.context, context)) {
         return;
       }
       if (existing) {
@@ -268,7 +271,7 @@ const readOnly = !canEdit;
         groupAvailabilityTimersRef.current.delete(groupName);
         groupUnavailableUntilRef.current.delete(groupName);
         try {
-          await updateGroupAvailability(groupName, true);
+          if (!context?.operationalScope) await updateGroupAvailability(groupName, true);
         } catch (error) {
           console.error(error);
         }
@@ -284,7 +287,7 @@ const readOnly = !canEdit;
         return;
       }
       const timeout = setTimeout(run, delay);
-      timers.set(groupName, { timeout, untilIso });
+      timers.set(groupName, { timeout, untilIso, context });
     },
     [refreshVehicles, setGroupAvailability]
   );
@@ -328,7 +331,7 @@ const readOnly = !canEdit;
         continue;
       }
       vehicleUnavailableUntilRef.current.set(idStr, normalized);
-      scheduleVehicleAutoEnable(idStr, normalized);
+      scheduleVehicleAutoEnable(idStr, normalized, vehicle);
     }
     for (const [id, entry] of Array.from(timers.entries())) {
       if (!seen.has(id)) {
@@ -368,7 +371,7 @@ const readOnly = !canEdit;
       }
       const normalized = new Date(parsed).toISOString();
       groupUnavailableUntilRef.current.set(groupName, normalized);
-      scheduleGroupAutoEnable(groupName, normalized);
+      scheduleGroupAutoEnable(groupName, normalized, vehicles.find(v => v.ort === groupName));
     }
     for (const [name, entry] of Array.from(timers.entries())) {
       if (!seen.has(name)) {
@@ -377,7 +380,7 @@ const readOnly = !canEdit;
         groupUnavailableUntilRef.current.delete(name);
       }
     }
-  }, [groupAvailability, scheduleGroupAutoEnable]);
+  }, [groupAvailability, vehicles, scheduleGroupAutoEnable]);
 
   useEffect(() => () => {
     for (const { timeout } of vehicleAvailabilityTimersRef.current.values()) {
@@ -471,6 +474,11 @@ const readOnly = !canEdit;
 
   const [showVehModal, setShowVehModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const createIncidentContext = useRef(null);
+  const createVehicleContext = useRef(null);
+  const dragBoardContext = useRef(null);
+  const openAddModal = () => { createIncidentContext.current = board; setShowAddModal(true); };
+  const openVehicleModal = () => { createVehicleContext.current = board; setShowVehModal(true); };
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoCard, setInfoCard] = useState(null);
@@ -639,75 +647,36 @@ useEffect(() => {
   })();
 }, [unlocked, autoEnabled, autoInterval]);
 
-  // Polling (Board-Refresh unabhängig vom Countdown)
+  // The existing polling fallback and authenticated invalidation events
+  // share a single refresh scheduler. An active drag is never overwritten.
   useEffect(() => {
     if (!unlocked) return undefined;
-    let cancelled = false;
-    let timer = null;
-    let fetchSeq = 0;
-    const period = Math.max(5, Math.min(60, autoEnabled ? 8 : 15));
-    const tick = async () => {
-      // Nach einem Drag-Drop 5s lang kein Polling, um optimistisches Update nicht zu überschreiben
-      const sinceDrag = Date.now() - dragTimestampRef.current;
-      if (sinceDrag < 5000) {
-        if (!cancelled) timer = setTimeout(tick, period * 1000);
-        return;
+    let cancelled=false;
+    const period=Math.max(5,Math.min(60,autoEnabled?8:15));
+    const refresh=createLiveRefresh(async()=>{
+      const oldIds=new Set(prevIdsRef.current),oldBoard=prevBoardRef.current;
+      const nb=await fetchBoard();
+      if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+      if(nb.operationalScope){
+        // Each independently authorized read must still match the board's
+        // displayed scope; a lifecycle change can happen between requests.
+        const [v,g,ga]=await Promise.all([fetchVehicles(),fetchGroupAvailability(),fetchGroupAlerted()]);
+        if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+        if(![v,g,ga].every(x=>sameOperationalScope(nb,x))){refresh.request();return;}
+        setVehicles(v);
+        applyGroupAvailabilityResponse(g);
+        applyGroupAlertedResponse(ga);
+      }else{
+        try{const ga=await fetchGroupAlerted();if(!cancelled)applyGroupAlertedResponse(ga);}catch{}
       }
-      const seq = ++fetchSeq;
-      try {
-        const oldIds = new Set(prevIdsRef.current);
-        const oldBoard = prevBoardRef.current;
-        const nb = await fetchBoard();
-        if (!cancelled && seq === fetchSeq) {
-          if (typeof requestIdleCallback === "function") {
-            requestIdleCallback(() => {
-              setBoard(nb);
-              updatePulseForNewBoard({ oldIds, oldBoard, newBoard: nb, pulseMs: 8000 });
-            });
-          } else {
-            setBoard(nb);
-            updatePulseForNewBoard({ oldIds, oldBoard, newBoard: nb, pulseMs: 8000 });
-          }
-        }
-      } catch {}
-      if (!cancelled) {
-        timer = setTimeout(tick, period * 1000);
-      }
-    };
-    timer = setTimeout(tick, period * 1000);
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
+      if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+      setBoard(nb);
+      updatePulseForNewBoard({oldIds,oldBoard,newBoard:nb,pulseMs:8000});
+    },{defer:()=>Math.max(0,5000-(Date.now()-dragTimestampRef.current))});
+    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request());
+    const timer=setInterval(()=>refresh.request(),period*1000);
+    return()=>{cancelled=true;refresh.close();unsubscribe();clearInterval(timer);};
   }, [unlocked, autoEnabled]);
-
-  useEffect(() => {
-    if (!unlocked) return undefined;
-    let cancelled = false;
-    let timer = null;
-    let fetchSeq = 0;
-    const period = Math.max(5, Math.min(60, autoEnabled ? 8 : 15));
-
-    const tick = async () => {
-      const seq = ++fetchSeq;
-      try {
-        const data = await fetchGroupAlerted();
-        if (!cancelled && seq === fetchSeq) {
-          applyGroupAlertedResponse(data);
-        }
-      } catch {}
-      if (!cancelled) {
-        timer = setTimeout(tick, period * 1000);
-      }
-    };
-
-    tick();
-
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [unlocked, autoEnabled, applyGroupAlertedResponse]);
 
   // Hotkey Alt+E
   useEffect(() => {
@@ -715,12 +684,12 @@ useEffect(() => {
     const onKey = (e) => {
       if (e.altKey && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
-        setShowAddModal(true);
+        openAddModal();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [unlocked]);
+  }, [unlocked, board]);
 
   const searchNeedle = useMemo(() => searchTerm.trim().toLowerCase(), [searchTerm]);
   const hasSearch = searchNeedle.length > 0;
@@ -893,7 +862,7 @@ useEffect(() => {
     }
     if (updatedCard) {
       setBoard((prev) => {
-        if (!prev) return prev;
+        if (!prev || !sameOperationalScope(prev, updatedCard)) return prev;
         const b = structuredClone(prev);
         for (const key of Object.keys(b.columns || {})) {
           const arr = b.columns[key]?.items || [];
@@ -1159,7 +1128,7 @@ try {
   const oldIds = new Set(prevIdsRef.current);
   const oldBoard = prevBoardRef.current;
 
-  const res = await fetch("/api/import/trigger", { method: "POST", credentials: "include" });
+  const res = await fetch("/api/import/trigger", { method: "POST", credentials: "include", headers:operationalHeaders(oldBoard) });
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
     throw new Error(`Import fehlgeschlagen (HTTP ${res.status}) ${txt}`);
@@ -1217,17 +1186,11 @@ try {
     setCloneBusy(true);
     try {
       const cloneLabel = v.label || v.id;
-      const res = await fetch("/api/vehicles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ ort: v.ort || "", label: cloneLabel, mannschaft: 0, cloneOf: v.id }),
-      });
-      const js = await res.json().catch(() => ({}));
-      if (!res.ok || js?.error) throw new Error(js?.error || "Clone fehlgeschlagen");
-
-      const vRes = await fetch("/api/vehicles", { credentials: "include" });
-      const vList = await vRes.json();
+      const targetCard = assignToCardId ? getCardById(safeBoard, assignToCardId) : null;
+      if (targetCard && !sameOperationalScope(v, targetCard)) throw new Error("Arbeitsbereich wurde gewechselt.");
+      const js = await createVehicle({ ort: v.ort || "", label: cloneLabel, mannschaft: 0, cloneOf: v.id }, v);
+      if (js?.error) throw new Error(js.error);
+      const vList = await fetchVehicles();
       setVehicles(vList);
 
       let newId = js?.vehicle?.id;
@@ -1242,7 +1205,7 @@ try {
         });
         newId = hit?.id;
       }
-      if (assignToCardId && newId) { await assignVehicle(assignToCardId, newId); markLocalChange(assignToCardId); }
+      if (assignToCardId && newId) { await assignVehicle(assignToCardId, newId, {}, targetCard); markLocalChange(assignToCardId); }
       const nextBoard = await fetchBoard();
       setBoard(nextBoard);
       rememberBoardSnapshot(nextBoard);
@@ -1297,7 +1260,7 @@ try {
       )
     );
     try {
-      const response = await updateVehicleAvailability(idStr, target, untilIso);
+      const response = await updateVehicleAvailability(idStr, target, untilIso, vehicle);
       if (target) {
         vehicleUnavailableUntilRef.current.delete(idStr);
         setVehicles((prev) =>
@@ -1317,7 +1280,7 @@ try {
             String(item?.id ?? "") === idStr ? { ...item, unavailableUntil: normalized } : item
           )
         );
-        scheduleVehicleAutoEnable(idStr, normalized);
+        scheduleVehicleAutoEnable(idStr, normalized, vehicle);
       } else {
         vehicleUnavailableUntilRef.current.delete(idStr);
         setVehicles((prev) =>
@@ -1330,7 +1293,7 @@ try {
       console.error(error);
       if (prevUntilIso) {
         vehicleUnavailableUntilRef.current.set(idStr, prevUntilIso);
-        scheduleVehicleAutoEnable(idStr, prevUntilIso);
+        scheduleVehicleAutoEnable(idStr, prevUntilIso, vehicle);
       } else {
         vehicleUnavailableUntilRef.current.delete(idStr);
       }
@@ -1441,7 +1404,7 @@ try {
     );
 
     try {
-      const response = await updateGroupAvailability(groupName, target, untilIso);
+      const response = await updateGroupAvailability(groupName, target, untilIso, vehicles.find(v => v.ort === groupName));
       if (target) {
         groupUnavailableUntilRef.current.delete(groupName);
         return;
@@ -1461,7 +1424,7 @@ try {
               : item
           )
         );
-        scheduleGroupAutoEnable(groupName, normalized);
+        scheduleGroupAutoEnable(groupName, normalized, vehicles.find(v => v.ort === groupName));
       } else {
         groupUnavailableUntilRef.current.delete(groupName);
         setVehicles((prev) =>
@@ -1476,7 +1439,7 @@ try {
       console.error(error);
       if (prevGroupUntil) {
         groupUnavailableUntilRef.current.set(groupName, prevGroupUntil);
-        scheduleGroupAutoEnable(groupName, prevGroupUntil);
+        scheduleGroupAutoEnable(groupName, prevGroupUntil, vehicles.find(v => v.ort === groupName));
       } else {
         groupUnavailableUntilRef.current.delete(groupName);
       }
@@ -1852,6 +1815,10 @@ useEffect(() => {
     if (readOnly) { setOverColId(null); setActiveDrag(null); lastOverRef.current = null; return; }
     setOverColId(null);
     const { active, over } = e;
+    const startBoard = dragBoardContext.current;
+    dragBoardContext.current = null;
+    if (!sameOperationalScope(startBoard, safeBoard)) { setActiveDrag(null); lastOverRef.current = null; return; }
+    const dragCard = id => getCardById(startBoard || safeBoard, id);
     setActiveDrag(null);
     // Fallback: use last known over target if over is null (e.g. pointer left droppable area)
     const resolvedOver = over || (lastOverRef.current ? { id: lastOverRef.current } : null);
@@ -1864,6 +1831,7 @@ useEffect(() => {
       const name = aid.slice("brigade:".length);
       const targetId = oid.slice(5);
       const group = vehicles.filter(v => v?.ort === name && !cloneIdSet.has(String(v.id)));
+      if (group.some(v => !sameOperationalScope(v, startBoard))) return;
       const ids = new Set(group.map(v => String(v.id)));
       const expectedSources = Object.create(null);
       for (const col of Object.values(safeBoard.columns)) {
@@ -1878,7 +1846,7 @@ useEffect(() => {
       if (conflicts && !window.confirm(`${conflicts} Fahrzeug(e) von ${name} sind bereits anderweitig zugeordnet. Alle Fahrzeuge auf diese Kachel verschieben?`)) return;
       dragTimestampRef.current = Date.now();
       try {
-        const result = await assignFireBrigade(targetId, name, expectedSources);
+        const result = await assignFireBrigade(targetId, name, expectedSources, dragCard(targetId));
         markLocalChange(...(result.changedIds || [targetId]));
         const [nextBoard, nextVehicles] = await Promise.all([fetchBoard(), fetchVehicles()]);
         setBoard(nextBoard); setVehicles(nextVehicles); rememberBoardSnapshot(nextBoard);
@@ -1893,7 +1861,7 @@ useEffect(() => {
       if (fromCardId && vehicleId && toCardId && fromCardId !== toCardId) {
         dragTimestampRef.current = Date.now();
         try {
-          await assignVehicle(toCardId, vehicleId, { [vehicleId]: fromCardId });
+          await assignVehicle(toCardId, vehicleId, { [vehicleId]: fromCardId }, dragCard(toCardId));
           markLocalChange(fromCardId, toCardId);
           const [nextBoard, nextVehicles] = await Promise.all([fetchBoard(), fetchVehicles()]);
           setBoard(nextBoard);
@@ -1906,9 +1874,10 @@ useEffect(() => {
 
     // Freie Einheit -> Karte
     if (aid.startsWith("veh:") && oid.startsWith("card:")) {
+      if (!sameOperationalScope(vehiclesById.get(aid.slice(4)), startBoard)) return;
       dragTimestampRef.current = Date.now();
       try {
-        await assignVehicle(oid.slice(5), aid.slice(4));
+        await assignVehicle(oid.slice(5), aid.slice(4), {}, dragCard(oid.slice(5)));
         markLocalChange(oid.slice(5));
         const [nextBoard, nextVehicles] = await Promise.all([fetchBoard(), fetchVehicles()]);
         setBoard(nextBoard);
@@ -1934,7 +1903,7 @@ useEffect(() => {
           setBoard(prev => moveCardLocally(prev, cardId, from, to));
           dragTimestampRef.current = Date.now();
           try {
-            await transitionCard({ cardId, from, to, toIndex: 0 });
+            await transitionCard({ cardId, from, to, toIndex: 0 }, dragCard(cardId));
             markLocalChange(cardId);
             if (to === "erledigt") {
               const [nextBoard, nextVehicles] = await Promise.all([
@@ -1973,7 +1942,7 @@ useEffect(() => {
           setBoard(prev => reorderCardLocally(prev, from, oldIndex, newIndex));
           dragTimestampRef.current = Date.now();
           try {
-            await transitionCard({ cardId, from, to: from, toIndex: newIndex });
+            await transitionCard({ cardId, from, to: from, toIndex: newIndex }, dragCard(cardId));
             markLocalChange(cardId);
             const nextBoard = await fetchBoard();
             setBoard(nextBoard);
@@ -1989,7 +1958,7 @@ useEffect(() => {
           setBoard(prev => moveCardLocally(prev, cardId, from, to));
           dragTimestampRef.current = Date.now();
           try {
-            await transitionCard({ cardId, from, to, toIndex: 0 });
+            await transitionCard({ cardId, from, to, toIndex: 0 }, dragCard(cardId));
             markLocalChange(cardId);
             if (to === "erledigt") {
               const [nextBoard, nextVehicles] = await Promise.all([
@@ -2018,7 +1987,7 @@ useEffect(() => {
     if (!confirm("Board wirklich zurücksetzen?")) return;
     setLoadingReset(true);
     try {
-      await resetBoard();
+      await resetBoard(board);
       const nextBoard = await fetchBoard();
       setBoard(nextBoard);
       rememberBoardSnapshot(nextBoard);
@@ -2033,7 +2002,7 @@ useEffect(() => {
       "Die Kacheln werden archiviert und aus der Ansicht entfernt."
     )) return;
     try {
-      await purgeErledigtCards();
+      await purgeErledigtCards(safeBoard);
       const nextBoard = await fetchBoard();
       setBoard(nextBoard);
       rememberBoardSnapshot(nextBoard);
@@ -2077,11 +2046,11 @@ const createIncident = async ({
     if (noteText) {
       payload.description = noteText;
     }
-    const r = await createCard(title, "neu", 0, ort, typ, payload);
+    const r = await createCard(title, "neu", 0, ort, typ, payload, createIncidentContext.current);
         suppressSoundUntilRef.current = Date.now() + 15000;
    if (r?.card?.id != null) markLocalChange(r.card.id);
     setBoard((prev) => {
-      if (!prev) return prev;
+      if (!prev || !sameOperationalScope(prev, r.card)) return prev;
       const b = structuredClone(prev);
       b.columns["neu"].items.unshift(r.card);
       rememberBoardSnapshot(b);
@@ -2093,7 +2062,7 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
     if (!card?.id) return;
     const nextAreaId = rawAreaId ? String(rawAreaId) : null;
     try {
-      const res = await updateCard(card.id, { areaCardId: nextAreaId });
+      const res = await updateCard(card.id, { areaCardId: nextAreaId }, card);
       syncBoardAndInfo(res?.card, res?.board);
     } catch (err) {
       alert(err?.message || "Abschnitt konnte nicht geändert werden.");
@@ -2102,7 +2071,7 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
 
   const handleSaveIncident = async (cardId, payload) => {
     try {
-      const res = await updateCard(cardId, payload);
+      const res = await updateCard(cardId, payload, infoCard);
       syncBoardAndInfo(res?.card, res?.board);
       return res;
     } catch (err) {
@@ -2143,7 +2112,7 @@ if (route.startsWith("/protokoll/edit/")) {
         </button>
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <ProtokollPage mode="edit" editNr={editNr} onRequestClose={() => { window.location.hash = overviewHash; }} />
+        <ProtokollPage key={route} mode="edit" editNr={editNr} operationalInitialScope={parseOperationalScope(editParams.get("coreScope"))} onRequestClose={() => { window.location.hash = overviewHash; }} />
       </div>
 
     </div>
@@ -2312,7 +2281,7 @@ if (route.startsWith("/protokoll")) {
       <CornerHelpLogout
         helpHref="/Hilfe.pdf"
         helpTitle="Hilfe – Einsatzstellen-Übersicht"
-        onAdd={canEdit ? () => setShowAddModal(true) : undefined}
+        onAdd={canEdit ? openAddModal : undefined}
         addTitle="Einsatz anlegen"
         navButtons={getNavButtons("einsatz", hasRole("Admin", user))}
       />
@@ -2464,9 +2433,10 @@ if (route.startsWith("/protokoll")) {
   collisionDetection={(args) =>
     ["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ? rectIntersection(args) : closestCenter(args)
   }
-  onDragStart={(e) =>
-    setActiveDrag({ type: e?.active?.data?.current?.type, id: e.active.id, data: e?.active?.data?.current })
-  }
+  onDragStart={(e) => {
+    dragBoardContext.current = safeBoard;
+    setActiveDrag({ type: e?.active?.data?.current?.type, id: e.active.id, data: e?.active?.data?.current });
+  }}
   onDragOver={onDragOver}
   onDragEnd={onDragEnd}
 >
@@ -2486,7 +2456,7 @@ if (route.startsWith("/protokoll")) {
                 </button>
               </h3>
               {canManageFreeUnits && (
-              <button onClick={() => setShowVehModal(true)} className="px-2 py-1 text-sm rounded bg-emerald-600 text-white">
+              <button onClick={openVehicleModal} className="px-2 py-1 text-sm rounded bg-emerald-600 text-white">
                 + Einheit
               </button>
             )}
@@ -2659,8 +2629,8 @@ if (route.startsWith("/protokoll")) {
                         pillWidthPx={160}
 						pulse={newlyImportedIds.has(String(c.id)) && Date.now() < pulseUntilMs}
                         onUnassign={async (cardId, vehicleId) => {
-                          await unassignVehicle(cardId, vehicleId);
-                          try { await resetVehiclePosition(vehicleId); } catch {}
+                          await unassignVehicle(cardId, vehicleId, c);
+                          if (!c.operationalScope) { try { await resetVehiclePosition(vehicleId); } catch {} }
                           const [nextBoard, nextVehicles] = await Promise.all([
                             fetchBoard(),
                             fetchVehicles(),
@@ -2677,7 +2647,7 @@ if (route.startsWith("/protokoll")) {
                         suppressSoundUntilRef.current = Date.now() + 15000;
                         markLocalChange(card.id);
                         if (id === "neu") {
-                          await transitionCard({ cardId: card.id, from: "neu", to: "in-bearbeitung", toIndex: 0 });
+                          await transitionCard({ cardId: card.id, from: "neu", to: "in-bearbeitung", toIndex: 0 }, card);
                           const nextBoard = await fetchBoard();
                           setBoard(nextBoard);
                           rememberBoardSnapshot(nextBoard);
@@ -2686,7 +2656,7 @@ if (route.startsWith("/protokoll")) {
                             suppressSoundUntilRef.current = 0;
                             return;
                           }
-                          await transitionCard({ cardId: card.id, from: "in-bearbeitung", to: "erledigt", toIndex: 0 });
+                          await transitionCard({ cardId: card.id, from: "in-bearbeitung", to: "erledigt", toIndex: 0 }, card);
                           const [nextBoard, nextVehicles] = await Promise.all([
                             fetchBoard(),
                             fetchVehicles(),
@@ -2696,7 +2666,7 @@ if (route.startsWith("/protokoll")) {
                           rememberBoardSnapshot(nextBoard);
                         }
                       } : undefined}
-                        onEditPersonnelStart={canEdit ? (card, disp) => { setEditing({ cardId: card.id }); setEditingValue(disp); } : undefined}
+                        onEditPersonnelStart={canEdit ? (card, disp) => { setEditing({ cardId: card.id, context: card }); setEditingValue(disp); } : undefined}
                         editing={editing}
                         editingValue={editingValue}
                         setEditingValue={setEditingValue}
@@ -2712,7 +2682,7 @@ if (route.startsWith("/protokoll")) {
                             return;
                           }
                           try {
-                            await setCardPersonnel(cardToSave.id, manualPersonnel);
+                            await setCardPersonnel(cardToSave.id, manualPersonnel, editing?.context);
                             markLocalChange(cardToSave.id);
                             const nextBoard = await fetchBoard();
                             setBoard(nextBoard);
@@ -2775,13 +2745,7 @@ if (route.startsWith("/protokoll")) {
         <NewVehicleModal
           onClose={() => setShowVehModal(false)}
           onCreate={async (payload) => {
-            const res = await fetch("/api/vehicles", {
-              method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(payload),
-            });
-            if (!res.ok) {
-              const txt = await res.text().catch(() => String(res.status));
-              throw new Error(`HTTP ${res.status} ${txt}`);
-            }
+            await createVehicle(payload, createVehicleContext.current);
             setVehicles(await fetchVehicles());
           }}
         />

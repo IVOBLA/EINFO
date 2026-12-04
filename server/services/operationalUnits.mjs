@@ -2,7 +2,10 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 operative units and batch transfers. Core authority is unit_status
 // plus unit_assignments; no secondary assignment write to incident_assignments.
 // The caller resolves Config templates and authorizes the complete command.
+import {normalizeOperationalUnit as normalize,registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {isDeepStrictEqual} from "node:util";
+import {clearAssignmentOverrides,resolveAssignmentGroups} from "./operationalResourceEffects.mjs";
+import {retireReleasedClones} from "./operationalUnitLifecycle.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 import {recordIncidentHistoriesInTransaction} from "./operationalIncidents.mjs";
 import {unitColumns,unitFields,incidentFields,columns,appendOperationalAudit,prepared} from "./operationalRepository.mjs";
@@ -18,10 +21,6 @@ function incident(value){
   return value;
 }
 function identity(actor){return [text(operationalActorId(actor?.id),"Benutzer-ID"),text(actor?.label,"Benutzername")];}
-function normalize(input){
-  if(!input||typeof input!=="object"||input.crew!=null&&(!Number.isInteger(input.crew)||input.crew<0||input.crew>2147483647))throw fail("Mannschaftsstärke ungültig");
-  return {unit_label:text(input.label,"Einheit",1000),organization_label:text(input.organization,"Organisation",1000),crew:input.crew??null,status:text(input.status,"Einheitenstatus")};
-}
 const audit=(client,scenarioId,unitId,action,actor,snapshot)=>appendOperationalAudit(client,scenarioId,"unit",actor,[{entity_id:unitId,action,snapshot}]);
 export function createOperationalUnits({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
@@ -31,13 +30,22 @@ export function createOperationalUnits({scenarios,transaction}){
       await lockOperationalBoard(client,scope.id);
       const existing=(await client.query(`SELECT ${unitFields} FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2`,[scope.id,unitId])).rows[0];
       if(existing){
+        if(existing.retired_at)throw fail("Einheit wurde bereits aufgelöst",409);
         if(!Object.keys(d).every(k=>isDeepStrictEqual(existing[k],d[k])))throw fail("Einheiten-ID bereits vergeben",409);
         return {unit:existing,replayed:true};
       }
-      const created=(await client.query(`INSERT INTO public.unit_status(scenario_id,unit_id,unit_label,organization_label,crew,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING ${unitFields}`,
-        [scope.id,unitId,d.unit_label,d.organization_label,d.crew,d.status])).rows[0];
+      if(d.clone_of!==null){
+        if(d.clone_of===unitId||!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2 AND retired_at IS NULL",[scope.id,d.clone_of])).rowCount)
+          throw fail("Ursprüngliche Einheit nicht gefunden",409);
+      }else if(d.origin==="extra"&&(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 AND unit_label=$3 AND origin<>'clone' AND retired_at IS NULL",[scope.id,d.organization_label,d.unit_label])).rowCount)
+        throw fail("Einheit existiert bereits",409);
+      const created=(await client.query(`INSERT INTO public.unit_status(scenario_id,unit_id,unit_label,organization_label,crew,status,origin,clone_of) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${unitFields}`,
+        [scope.id,unitId,d.unit_label,d.organization_label,d.crew,d.status,d.origin,d.clone_of])).rows[0];
       await audit(client,scope.id,unitId,"register",by,created);return {unit:created,replayed:false};
     });
+  }
+  async function registerTemplates({scope,templates,actor,prune=false}){
+    return scenarios.withOperational(scope,({client})=>registerOperationalTemplatesInTransaction(client,scope.id,templates,actor,{prune}));
   }
   async function transfer({scope,unitIds,targetId,expectedSources,actor}){
     incident(targetId);
@@ -63,7 +71,7 @@ export function createOperationalUnits({scenarios,transaction}){
            (COALESCE(g.available,true) OR g.unavailable_until<=clock_timestamp()) IS TRUE) AS effective_available
           FROM public.unit_status u LEFT JOIN public.group_status g ON g.scenario_id=u.scenario_id AND g.organization_label=u.organization_label
           LEFT JOIN public.unit_assignments a ON a.scenario_id=u.scenario_id AND a.unit_id=u.unit_id AND a.released_at IS NULL
-          WHERE u.scenario_id=$1 AND u.unit_id=ANY($2::text[])`,[scope.id,ids])).rows;
+          WHERE u.scenario_id=$1 AND u.unit_id=ANY($2::text[]) AND u.retired_at IS NULL`,[scope.id,ids])).rows;
       const index=new Map(current.map(unit=>[unit.unit_id,unit]));
       for(const unitId of ids){
         const unit=index.get(unitId);
@@ -75,6 +83,9 @@ export function createOperationalUnits({scenarios,transaction}){
       }
       const releases=changes.filter(c=>c.oldId);
       if(releases.length)await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE id=ANY($1::uuid[])",[releases.map(c=>c.oldId)]);
+      await clearAssignmentOverrides(client,scope.id,changes.map(c=>c.unitId),by);
+      if(targetId)await resolveAssignmentGroups(client,scope.id,changes.map(c=>c.unit.organization_label),by);
+      if(!targetId)await retireReleasedClones(client,scope.id,releases.filter(c=>c.unit.origin==="clone").map(c=>c.unitId),by);
       if(targetId&&changes.length)await client.query(`INSERT INTO public.unit_assignments(scenario_id,unit_id,incident_id)
         SELECT $1,u.unit_id,$3 FROM unnest($2::text[]) AS u(unit_id)`,[scope.id,changes.map(c=>c.unitId),targetId]);
       for(const {source} of changes){if(source)affected.add(source);if(targetId)affected.add(targetId);}
@@ -104,7 +115,7 @@ export function createOperationalUnits({scenarios,transaction}){
     text(scenarioId,"Ereignis-ID");
     return transaction(async client=>(await client.query(`SELECT ${columns(unitColumns,"u")},a.incident_id FROM public.unit_status u
       LEFT JOIN public.unit_assignments a ON a.scenario_id=u.scenario_id AND a.unit_id=u.unit_id AND a.released_at IS NULL
-      WHERE u.scenario_id=$1 ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId])).rows);
+      WHERE u.scenario_id=$1 AND u.retired_at IS NULL ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId])).rows);
   }
-  return Object.freeze({register,transfer,list});
+  return Object.freeze({register,registerTemplates,transfer,list});
 }

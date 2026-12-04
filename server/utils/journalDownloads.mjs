@@ -5,8 +5,12 @@ import { roleApps } from "./roleApps.mjs";
 import {configRoles} from "../services/configRoles.mjs";
 import { withProtocolLock } from "./atomicFile.mjs";
 import { fileMutex } from "./fileMutex.mjs";
-import { readBusinessCsv } from "./geschaeftsbuch.mjs";
+import { businessCsv, readBusinessCsv } from "./geschaeftsbuch.mjs";
 import { etbCsv } from "./einsatztagebuch.mjs";
+import { protocolHistoryCsv } from "./protocolCsv.mjs";
+import { projectLifecycleJournal } from "../services/operationalScenarioProjection.mjs";
+import { BOARD_LOG_HEADERS } from "./boardTransaction.mjs";
+import { AUFG_HEADERS,buildAufgabenLog } from "./aufgabenLog.mjs";
 import { journalPeriod } from "./journalPeriod.mjs";
 
 const roleId = v => String(typeof v === "string" ? v : v?.id ?? "").trim().toUpperCase();
@@ -40,14 +44,70 @@ const fixed = [
   { id: "kontakte", title: "Kontaktjournal", filename: "contacts_audit.csv", source: "contacts_audit.csv", description: "Änderungen an Kontakten." },
   { id: "einsatzimport", title: "Einsatzimport", filename: "Einsatz_upload_log.csv", source: "Einsatz_upload_log.csv", description: "Journal der Einsatzimporte." },
 ];
-export async function listJournals(dataDir) {
+// SQL mode deliberately never opens retired operative CSV/JSON files.
+const csvCell=value=>{
+  let text=String(value??"");
+  if(/^[\x00-\x20]*[=+\-@]/.test(text)||/^[\t\r\n]/.test(text))text="'"+text;
+  return /[;"\r\n]/.test(text)?'"'+text.replaceAll('"','""')+'"':text;
+};
+const timeFormat=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+function stamp(value){
+  const p=Object.fromEntries(timeFormat.formatToParts(new Date(value)).map(part=>[part.type,part.value]));
+  return p.day+"."+p.month+"."+p.year+" "+p.hour+":"+p.minute+":"+p.second;
+}
+const asCsv=(headers,rows)=>"\uFEFF"+[headers,...rows.map(row=>headers.map(h=>row[h]))].map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n";
+export function projectOperationalJournalRows(rows){
+  const board=[],tasks=new Map(),uploads=[];
+  for(const row of rows){
+    const s=row.snapshot??{},p=row.previous??{},base={Zeitpunkt:stamp(row.recorded_at),Benutzer:row.actor_label};
+    if(row.family==="attachment"&&s.parent?.kind==="incident"){
+      uploads.push({...base,Aktion:row.action==="invite"?"incident_upload_invite_created":"incident_upload_file_uploaded",
+        Einsatz:s.parentLabel??s.parent.id,Notiz:row.action==="invite"?`expiresAt=${s.expiresAt}`:`filename=${s.name}; size=${s.size}`});
+    }else if(row.family==="attachment"&&s.parent?.kind==="task"){
+      const role=s.role_id;
+      if(typeof role!=="string"||!/^[A-Za-z0-9_-]+$/.test(role))continue;
+      const records=tasks.get(role)??[];
+      records.push({...buildAufgabenLog({role,user:row.actor_label,action:"edit",
+        actionLabel:row.action==="delete"?"Datei geloescht":"Datei hochgeladen",
+        item:{id:s.parent.id},note:`name=${s.name}, size=${s.size}`}),...base});
+      tasks.set(role,records);
+    }else if(row.family==="task"){
+      const role=s.role_id;
+      if(typeof role!=="string"||!/^[A-Za-z0-9_-]+$/.test(role))continue;
+      const records=tasks.get(role)??[];
+      records.push({...buildAufgabenLog({role,user:row.actor_label,action:row.action==="update"?"edit":row.action,
+        item:{id:row.entity_id,title:s.title,type:s.details?.type,responsible:s.responsible_label,status:s.status,relatedIncidentId:s.incident_id,desc:s.description},
+        fromStatus:p.status,toStatus:s.status,note:row.action==="link-protocol"?"Meldungsbezug hinzugefügt":undefined}), ...base});
+      tasks.set(role,records);
+    }else{
+      const card=row.family==="incident";
+      const prefix=s.card_kind!=="incident"?"B":s.origin==="import"?"E":"M";
+      const action=card&&row.action==="create"?(s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt"):row.action;
+      board.push({...base,EinsatzID:card&&s.human_id?prefix+"-"+s.human_id:"",Einsatz:card?s.title:"",
+        Aktion:action,Von:card?p.column_id:s.from,Nach:card?s.column_id:s.to,
+        Einheit:card?"":[s.unit_label,s.organization_label].filter(Boolean).join(" ")||row.entity_id,
+        Bemerkung:card?"":JSON.stringify(s),InternID:row.entity_id});
+    }
+  }
+  return {lage:asCsv(BOARD_LOG_HEADERS,board),uploads:uploads.length?asCsv(["Zeitpunkt","Benutzer","Aktion","Einsatz","Notiz"],uploads):null,tasks:new Map([...tasks].map(([role,records])=>[role,asCsv(AUFG_HEADERS,records)]))};
+}
+async function operationalJournals(domain){
+  return domain.snapshot(async(state,read)=>{
+    if(!read)throw Object.assign(Error("Arbeitsbereich noch nicht eingerichtet"),{status:503});
+    const [items,lifecycle,rows]=await Promise.all([read.protocolEntries(),read.lifecycleJournal(),read.operationalJournalRows()]);
+    const journals=projectOperationalJournalRows(rows);
+    return new Map([["geschaeftsbuch",businessCsv(items)],["meldungsverlauf",protocolHistoryCsv([...items,...projectLifecycleJournal(lifecycle)])],
+      ["lage",journals.lage],...(journals.uploads?[["einsatzimport",journals.uploads]]:[]),...[...journals.tasks].map(([role,csv])=>["Aufg_log_"+role+".csv",csv])]);
+  });
+}
+export async function listJournals(dataDir,sql=null) {
   const entries = await fs.readdir(dataDir, { withFileTypes: true });
   const names = new Set(entries.filter(e => e.isFile()).map(e => e.name));
-  const tasks = [...names].filter(n => /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(n)).sort().map(n => ({
+  const tasks = [...(sql?sql.keys():names)].filter(n => /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(n)).sort().map(n => ({
     id: n, title: "Aufgabenjournal – " + n.slice(9, -4), filename: n, source: n,
     description: "Änderungen im Aufgabenboard dieser Rolle."
   }));
-  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || names.has(j.source) }));
+  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || (sql&&j.id!=="kontakte"?sql.has(j.id):names.has(j.source)) }));
 }
 async function readRegularFile(file) {
   // Nur reguläre Dateien aus der Allowlist; insbesondere keine Symlinks.
@@ -57,12 +117,15 @@ async function readRegularFile(file) {
     return await handle.readFile();
   } finally { await handle.close(); }
 }
-export async function downloadJournal(dataDir, id, withBoardLock, etb = null) {
-  const j = (await listJournals(dataDir)).find(item => item.id === id && item.available);
+export async function downloadJournal(dataDir, id, withBoardLock, etb = null, domain=null) {
+  const sql=domain?await operationalJournals(domain):null;
+  const j = (await listJournals(dataDir,sql)).find(item => item.id === id && item.available);
   if (!j) return null;
-  return readJournalEntry(dataDir, j, withBoardLock, etb);
+  return readJournalEntry(dataDir, j, withBoardLock, etb,sql);
 }
-async function readJournalEntry(dataDir, j, withBoardLock, etb) {
+async function readJournalEntry(dataDir, j, withBoardLock, etb,sql=null) {
+  if(sql?.has(j.id))return {filename:j.filename,body:Buffer.from(sql.get(j.id),"utf8")};
+  if(sql&&j.id!=="etb"&&j.id!=="kontakte")throw Error("Core-Journal nicht verfügbar");
   if (j.id === "etb") {
     if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
     const snapshot=await etb.list();
@@ -79,14 +142,15 @@ async function readJournalEntry(dataDir, j, withBoardLock, etb) {
 }
 
 // Same snapshots and locks as the downloads; per-journal failure must not hide other cards.
-export async function listJournalsWithPeriod(dataDir, withBoardLock, etb) {
-  const journals = await listJournals(dataDir);
+export async function listJournalsWithPeriod(dataDir, withBoardLock, etb,domain=null) {
+  const sql=domain?await operationalJournals(domain):null;
+  const journals = await listJournals(dataDir,sql);
   const result = [];
   for (const j of journals) {
     let period = { status: "unavailable" };
     if (j.available) {
       try {
-        const snapshot = await readJournalEntry(dataDir, j, withBoardLock, etb);
+        const snapshot = await readJournalEntry(dataDir, j, withBoardLock, etb,sql);
         period = journalPeriod(snapshot.body.toString("utf8"));
       } catch (error) {
         console.error("[protokolle] Zeitraum nicht verfügbar:", j.id, error.message);

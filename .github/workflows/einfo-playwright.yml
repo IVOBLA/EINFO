@@ -10,6 +10,10 @@ jobs:
   functional:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [legacy, core]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -26,6 +30,7 @@ jobs:
           --health-retries 10
     env:
       E2E_CI_CONTACTS_DB: "1"
+      E2E_CORE_SQL: ${{ matrix.source == 'core' && '1' || '0' }}
       E2E_PERF_FIXTURE: "0"
       E2E_NO_SERVER: "0"
       E2E_REUSE: "0"
@@ -48,12 +53,18 @@ jobs:
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
       - name: Verify isolated data directory safety
         run: node --test e2e/support/start-server-safety.test.mjs
-      - name: Functional browser tests (without load tests)
+      - name: Historical functional regression (temporary fixture, no load)
+        if: matrix.source == 'legacy'
         run: npm run test:functional --prefix e2e
+      - name: SQL Core browser tests (normal server, no load)
+        if: matrix.source == 'core'
+        # Test the migrated functional cases on normal Core. The remaining
+        # file-dependent journal fixture (10) is still in the historical job.
+        run: cd e2e && npx playwright test tests/00-rauchtest.spec.mjs tests/01-protokolle-alle-stellen.spec.mjs tests/02-parallel-asynchron.spec.mjs tests/03-simulation-verkuerzt.spec.mjs tests/04-uebersichten.spec.mjs tests/04b-abschnitt-summen.spec.mjs tests/06-regression-uebungslauf.spec.mjs tests/07-protokoll-integritaet.spec.mjs tests/09-journal-downloads.spec.mjs tests/11-admin-config.spec.mjs tests/12-core-cutover.spec.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-functional
+          name: playwright-functional-${{ matrix.source }}
           path: |
             e2e/test-results/
             e2e/ergebnis/

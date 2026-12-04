@@ -3,6 +3,7 @@ import DatePicker, { registerLocale } from "react-datepicker";
 import de from "date-fns/locale/de";
 import "react-datepicker/dist/react-datepicker.css";
 import CollapsibleNote from "./CollapsibleNote";
+import {operationalHeaders,attachOperationalScope,sameOperationalScope} from "../utils/operationalScope.js";
 
 registerLocale("de", de);
 
@@ -144,9 +145,10 @@ export default function AufgInfoModal({
     setFilesLoading(true);
     setFileError("");
     try {
-      const res = await fetch(filesApiBase, { credentials: "include", cache: "no-store" });
+      const res = await fetch(filesApiBase, { credentials: "include", cache: "no-store", headers:operationalHeaders(it) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = attachOperationalScope(await res.json(),res.headers);
+      if(!sameOperationalScope(it,data))throw new Error("Arbeitsbereich wurde gewechselt");
       setFiles(Array.isArray(data) ? data : []);
     } catch (err) {
       setFileError(String(err?.message || err));
@@ -154,7 +156,7 @@ export default function AufgInfoModal({
     } finally {
       setFilesLoading(false);
     }
-  }, [filesApiBase]);
+  }, [filesApiBase,it?.operationalScope]);
 
   // Load files when modal opens
   useEffect(() => {
@@ -174,9 +176,11 @@ export default function AufgInfoModal({
     try {
       const fd = new FormData();
       for (const f of fileList) fd.append("files", f);
+      if(it?.operationalScope)fd.append("expectedFiles",JSON.stringify(Array.from(fileList,f=>files.find(existing=>existing.name===f.name)?.id??null)));
       const res = await fetch(filesApiBase, {
         method: "POST",
         credentials: "include",
+        headers:{...operationalHeaders(it),...(Number.isSafeInteger(it?.revision)?{"X-EINFO-Task-Revision":String(it.revision)}:{})},
         body: fd,
       });
       if (!res.ok) {
@@ -189,7 +193,7 @@ export default function AufgInfoModal({
     } finally {
       setUploading(false);
     }
-  }, [filesApiBase, loadFiles]);
+  }, [filesApiBase, loadFiles,it?.operationalScope,it?.revision,files]);
 
   const handleFileSelect = useCallback((e) => {
     const selectedFiles = e.target?.files;
@@ -217,19 +221,21 @@ export default function AufgInfoModal({
     setDragOver(false);
   }, []);
 
-  const handleFileOpen = useCallback((fileName) => {
+  const handleFileOpen = useCallback((file) => {
     if (!filesApiBase) return;
-    window.open(`${filesApiBase}/${encodeURIComponent(fileName)}`, "_blank");
-  }, [filesApiBase]);
+    const query=it?.operationalScope?"?coreScope="+encodeURIComponent(JSON.stringify(it.operationalScope)):"";
+    window.open(`${filesApiBase}/${encodeURIComponent(file.id??file.name)}${query}`, "_blank");
+  }, [filesApiBase,it?.operationalScope]);
 
-  const handleFileDelete = useCallback(async (fileName) => {
+  const handleFileDelete = useCallback(async (file) => {
     if (!filesApiBase) return;
-    if (!window.confirm(`Datei "${fileName}" wirklich loeschen?`)) return;
+    if (!window.confirm(`Datei "${file.name}" wirklich loeschen?`)) return;
     setFileError("");
     try {
-      const res = await fetch(`${filesApiBase}/${encodeURIComponent(fileName)}`, {
+      const res = await fetch(`${filesApiBase}/${encodeURIComponent(file.id??file.name)}`, {
         method: "DELETE",
         credentials: "include",
+        headers:{...operationalHeaders(it),...(Number.isSafeInteger(it?.revision)?{"X-EINFO-Task-Revision":String(it.revision)}:{})},
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
@@ -239,7 +245,7 @@ export default function AufgInfoModal({
     } catch (err) {
       setFileError(String(err?.message || err));
     }
-  }, [filesApiBase, loadFiles]);
+  }, [filesApiBase, loadFiles,it?.operationalScope,it?.revision]);
 
   const incidentMap = useMemo(() => {
     if (incidentLookup && typeof incidentLookup.get === "function") return incidentLookup;
@@ -776,7 +782,7 @@ export default function AufgInfoModal({
                       <button
                         type="button"
                         className="text-blue-700 hover:underline truncate block max-w-full text-left"
-                        onClick={() => handleFileOpen(f.name)}
+                        onClick={() => handleFileOpen(f)}
                         title={`${f.name} oeffnen`}
                       >
                         {f.name}
@@ -790,7 +796,7 @@ export default function AufgInfoModal({
                       <button
                         type="button"
                         className="text-xs text-red-600 hover:text-red-800 whitespace-nowrap"
-                        onClick={() => handleFileDelete(f.name)}
+                        onClick={() => handleFileDelete(f)}
                         title="Datei loeschen"
                       >
                         Loeschen

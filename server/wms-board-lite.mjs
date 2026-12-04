@@ -15,7 +15,8 @@ import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
  * Abhängigkeiten: express, proj4, @napi-rs/canvas
  */
 import express from "express";
-import { readWmsUnitTemplates } from "./utils/wmsCatalogClient.mjs";
+import { readWmsSnapshot } from "./utils/wmsCatalogClient.mjs";
+import {prepareWmsData,vehiclePosition as resolveVehiclePosition} from "./utils/wmsBoardFeatures.mjs";
 import fsp from "fs/promises";
 import path from "path";
 import url from "url";
@@ -31,13 +32,6 @@ const DATA_DIR   = process.env.DATA_DIR
 const PUBLIC_DIR = process.env.PUBLIC_DIR
   ? path.resolve(process.env.PUBLIC_DIR)
   : path.resolve(__dirname, "public"); // Icons bevorzugt hier
-
-// Daten-Dateien
-const f = (p) => path.join(DATA_DIR, p);
-const BOARD_FILE   = f("board.json");
-const VEH_EXTRA    = f("vehicles-extra.json");
-const GPS_FILE     = f("vehicles_gps.json");
-const OVERRIDES    = f("vehicles-overrides.json");
 
 /* ---------- Proj ---------- */
 const EPSG4326 = "+proj=longlat +datum=WGS84 +no_defs";
@@ -60,103 +54,8 @@ function haversineKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s1));
 }
 
-function offsetLatLng(origin, meters, bearingDeg) {
-  const R = 6371000;
-  const br = (bearingDeg * Math.PI) / 180;
-  const lat1 = (origin.lat * Math.PI) / 180;
-  const lng1 = (origin.lng * Math.PI) / 180;
-  const dr = meters / R;
-  const lat2 =
-    (Math.asin(
-      Math.sin(lat1) * Math.cos(dr) +
-        Math.cos(lat1) * Math.sin(dr) * Math.cos(br)
-    ) *
-      180) /
-    Math.PI;
-  const lng2 =
-    ((lng1 +
-      Math.atan2(
-        Math.sin(br) * Math.sin(dr) * Math.cos(lat1),
-        Math.cos(dr) - Math.sin(lat1) * Math.sin((lat2 * Math.PI) / 180)
-      )) *
-      180) /
-    Math.PI;
-  return { lat: lat2, lng: lng2 };
-}
-
-async function readJson(file, fallback) {
-  try { return JSON.parse(await fsp.readFile(file, "utf8")); } catch { return fallback; }
-}
-
-async function loadData() {
-  const board     = await readJson(BOARD_FILE, { columns: { "neu": { items: [] }, "in-bearbeitung": { items: [] } } });
-  const vehiclesA = await readWmsUnitTemplates();
-  const vehiclesB = await readJson(VEH_EXTRA, []);
-  const vehicles  = [...vehiclesA, ...vehiclesB];
-  const gpsList   = await readJson(GPS_FILE, []);
-  const overrides = await readJson(OVERRIDES, {});
-
-  const incidents = [
-    ...(board?.columns?.["neu"]?.items || []),
-    ...(board?.columns?.["in-bearbeitung"]?.items || []),
-  ].filter(i => Number.isFinite(i?.latitude) && Number.isFinite(i?.longitude));
-
-  const incidentPos = new Map(
-    incidents.map(i => [String(i.id), { lat: +i.latitude, lng: +i.longitude }])
-  );
-
-  // Zuweisung vehicleId -> incidentId
-  const assignedById = new Map();
-  for (const i of incidents) for (const vid of (i.assignedVehicles || [])) {
-    assignedById.set(String(vid), String(i.id));
-  }
-
-  // GPS Index (realname = label + ort normalisiert)
-  const gpsByKey = new Map(
-    gpsList
-      // lat/lng kommen als Strings -> erst umwandeln (sonst wird jede GPS-Position verworfen)
-      .filter(g => Number.isFinite(Number(g?.lat)) && Number.isFinite(Number(g?.lng)) && g?.realname)
-      .map(g => [norm(g.realname), { lat: +g.lat, lng: +g.lng }])
-  );
-
-  return { incidents, incidentPos, vehicles, assignedById, gpsByKey, overrides };
-}
-
-// Orbit-Parameter
-const ORBIT_RADIUS_M = 10;
-const ORBIT_STEP_DEG = 50;
-
-function resolveVehiclePosition(v, ctx, ringOrder) {
-  const { assignedById, incidentPos, gpsByKey, overrides } = ctx;
-  const vid = String(v.id);
-  const assignedIncident = assignedById.get(vid);
-  const assignedIncidentKey = assignedIncident ? String(assignedIncident) : null;
-  const key = norm(`${v?.label || ""} ${v?.ort || ""}`);
-
-  // 1) GPS
-  const gps = gpsByKey.get(key);
-  if (gps) return { pos: gps, source: "gps", assignedIncident: assignedIncidentKey };
-
-  // 2) Manuelle Overrides
-  const ov = overrides[vid];
-  if (ov && Number.isFinite(ov.lat) && Number.isFinite(ov.lng)) {
-    return { pos: { lat: +ov.lat, lng: +ov.lng }, source: ov.source || "manual", assignedIncident: assignedIncidentKey };
-  }
-
-  // 3) Orbit um Einsatz, wenn zugeordnet
-  if (assignedIncidentKey && incidentPos.has(assignedIncidentKey)) {
-    const pool = ringOrder.get(assignedIncidentKey) || [];
-    const idx = pool.indexOf(vid);
-    const angle = ((idx + 1) * ORBIT_STEP_DEG) % 360;
-    const center = incidentPos.get(assignedIncidentKey);
-    return { pos: offsetLatLng(center, ORBIT_RADIUS_M, angle), source: "orbit", assignedIncident: assignedIncidentKey };
-  }
-
-  // KEIN Rückfall auf den Feuerwehrhaus-Standort (group_locations.json): wie die ESAS-Karte
-  // (MapModal.jsx) werden Fahrzeuge ohne GPS, ohne manuelle Position und ohne Zuordnung
-  // nicht gezeichnet – sonst zeigte die Lagekarte Fahrzeuge, die ESAS nicht kennt.
-
-  return { pos: null, source: "none", assignedIncident: assignedIncidentKey };
+async function loadData(){
+  return prepareWmsData(await readWmsSnapshot());
 }
 
 function bboxFilter(crs, bbox) {

@@ -2,6 +2,7 @@ import EtbTransferButton from "./EtbTransferButton.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
+import {operationalHeaders,withOperationalRevision} from "../utils/operationalScope.js";
 import IncidentWeather from "./IncidentWeather.jsx"; // Wetter an der Einsatzstelle
 const DEFAULT_AREA_COLOR = "#2563eb";
 function formatAreaLabel(card = {}) {
@@ -106,7 +107,7 @@ export default function IncidentInfoModal({
   }, [info?.id, open, resetMailFeedback]);
 
   useEffect(() => {
-    const incidentId = String(info?.humanId || "").trim();
+    const incidentId = String((info?.operationalScope?info.id:info?.humanId) || "").trim();
     if (!open || !incidentId) {
       setUploads([]);
       setUploadsLoading(false);
@@ -115,7 +116,7 @@ export default function IncidentInfoModal({
     const loadUploads = async () => {
       setUploadsLoading(true);
       try {
-        const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/uploads`);
+        const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/uploads`,{headers:operationalHeaders(info),credentials:"include"});
         if (!response.ok) throw new Error("Uploads konnten nicht geladen werden.");
         const data = await response.json();
         setUploads(Array.isArray(data) ? data : []);
@@ -126,7 +127,7 @@ export default function IncidentInfoModal({
       }
     };
     loadUploads();
-  }, [open, info?.humanId]);
+  }, [open, info?.humanId,info?.id,info?.operationalScope]);
 
   useEffect(() => {
     if (!uploadQrOpen) {
@@ -137,7 +138,7 @@ export default function IncidentInfoModal({
       setTtlMinutes(60);
       return;
     }
-    const incidentId = String(info?.humanId || "").trim();
+    const incidentId = String((info?.operationalScope?info.id:info?.humanId) || "").trim();
     if (!incidentId) {
       setUploadInviteError("Keine Einsatz-ID vorhanden.");
       return;
@@ -149,8 +150,8 @@ export default function IncidentInfoModal({
       try {
         const response = await fetch(`/api/incidents/${encodeURIComponent(incidentId)}/upload-invite`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ttlMinutes }),
+          headers: { "Content-Type": "application/json",...operationalHeaders(info) },
+          body: JSON.stringify(withOperationalRevision({ ttlMinutes },info)),
         });
         const data = await response.json().catch(() => ({}));
         if (cancelled) return;
@@ -166,7 +167,7 @@ export default function IncidentInfoModal({
     };
     loadInvite();
     return () => { cancelled = true; };
-  }, [uploadQrOpen, info?.humanId, ttlMinutes]);
+  }, [uploadQrOpen, info?.humanId,info?.id,info?.operationalScope,info?.revision,ttlMinutes]);
 
   const normalizedPhone = useMemo(() => {
     const raw = String(smsPhone || "").trim();

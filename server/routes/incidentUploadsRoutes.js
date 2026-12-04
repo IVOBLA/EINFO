@@ -6,9 +6,11 @@ import fs from "node:fs/promises";
 import multer from "multer";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { appendCsvRow } from "../auditLog.mjs";
+import {pipeline} from "node:stream/promises";
+import {Readable} from "node:stream";
+import {expectedScope,scopeOf,actorOf,scopeHeader} from "./operationalHttp.mjs";
 import { User_requireAuth } from "../User_auth.mjs";
 
-const router = express.Router();
 
 const DEFAULT_TTL_MIN = 60;
 const MIN_TTL_MIN = 1;
@@ -145,7 +147,7 @@ function decodeAndVerifyToken(token) {
     throw Object.assign(new Error("token_expired"), { status: 403 });
   }
 
-  return { incidentId, exp };
+  return { incidentId, exp, scope:payload.scope, displayId:payload.displayId };
 }
 
 function getBaseUrl(req) {
@@ -198,7 +200,38 @@ function mimeTypeForFile(fileName) {
   return map[ext] || "application/octet-stream";
 }
 
-router.post("/api/incidents/:incidentId/upload-invite", User_requireAuth, async (req, res) => {
+export function createIncidentUploadsRoutes({domain=null,requireAuth=User_requireAuth,onCommitted=()=>{}}={}){
+const router=express.Router();
+const fail=(message,status=400)=>Object.assign(Error(message),{status});
+const coreScope=req=>expectedScope(req.query.coreScope?{get:()=>req.query.coreScope}:req);
+const parent=incidentId=>({kind:"incident",id:incidentId});
+function sameScope(state,scope){
+  const current=scopeOf(state);
+  if(current.id!==scope.id||current.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+}
+function checkedToken(req){
+  const parsed=decodeAndVerifyToken(String(req.query?.t||req.get("x-upload-token")||""));
+  if(domain){
+    const scope=parsed.scope;
+    if(!scope)throw fail("Upload-Einladung nicht mehr gültig",403);
+    expectedScope({get:()=>JSON.stringify(scope)});
+  }
+  return parsed;
+}
+function describe(row,incidentId,scope){
+  return {id:row.id,name:row.original_name,size:row.byte_count,mtime:new Date(row.created_at).getTime(),kind:detectKind(row.original_name),
+    url:`/api/incidents/${encodeURIComponent(incidentId)}/uploads/${encodeURIComponent(row.id)}?coreScope=${encodeURIComponent(JSON.stringify(scope))}`};
+}
+async function readIncident(req,fn){
+  const scope=coreScope(req);
+  return domain.snapshot(async(state,read)=>{
+    sameScope(state,scope);
+    const [row]=await read.incidents.list({incidentId:req.params.incidentId});
+    if(!row)throw fail("Einsatzstelle nicht gefunden",404);
+    return fn(read,scope);
+  });
+}
+router.post("/api/incidents/:incidentId/upload-invite", requireAuth, async (req, res) => {
   try {
     const incidentId = sanitizeIncidentId(req.params.incidentId);
     if (!incidentId) {
@@ -215,23 +248,34 @@ router.post("/api/incidents/:incidentId/upload-invite", User_requireAuth, async 
     }
 
     const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
-    const token = encodeToken({ incidentId, exp: expiresAt });
+    let scope,displayId=incidentId;
+    if(domain){
+      scope=expectedScope(req);
+      displayId=await domain.atomic({scope,board:true},async tx=>{
+        const card=await tx.incidents.item({id:incidentId});
+        if(card.archived)throw fail("Einsatzstelle archiviert",409);
+        if(!Number.isSafeInteger(req.body?.revision)||req.body.revision!==card.revision)throw fail("Einsatzstelle wurde bereits geändert",409);
+        await tx.payloads.auditInvite({parent:parent(incidentId),actor:actorOf(req),expiresAt,parentLabel:card.humanId});
+        return card.humanId;
+      });
+    }
+    const token = encodeToken({ incidentId, exp: expiresAt,...(domain?{scope,displayId}:{}) });
     const baseUrl = getBaseUrl(req);
     if (!baseUrl) {
       return res.status(500).json({ ok: false, error: "base_url_missing" });
     }
     const uploadUrl = `${baseUrl}/m/einsatz-upload?t=${encodeURIComponent(token)}`;
 
-    await appendIncidentAudit({
+    if(!domain)await appendIncidentAudit({
       actionLabel: "incident_upload_invite_created",
       incidentId,
       note: `incidentId=${incidentId}; ttlMinutes=${ttlMinutes}; expiresAt=${new Date(expiresAt).toISOString()}`,
     }, req);
 
-    res.json({ ok: true, incidentId, expiresAt, ttlMinutes, uploadUrl });
+    res.json({ ok: true, incidentId:displayId, expiresAt, ttlMinutes, uploadUrl });
   } catch (err) {
-    console.error("[incident-upload] invite failed", err);
-    res.status(500).json({ ok: false, error: err?.message || String(err) });
+    if(!err.status||err.status>=500)console.error("[incident-upload] invite failed", err);
+    res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
   }
 });
 
@@ -240,8 +284,8 @@ router.get("/m/einsatz-upload", (req, res) => {
   let incidentId = "";
   let tokenValid = false;
   try {
-    const parsed = decodeAndVerifyToken(token);
-    incidentId = parsed.incidentId;
+    const parsed = checkedToken(req);
+    incidentId = parsed.displayId || parsed.incidentId;
     tokenValid = true;
   } catch {
     tokenValid = false;
@@ -363,15 +407,34 @@ router.get("/m/einsatz-upload", (req, res) => {
   res.send(html);
 });
 
-router.post("/api/incident-upload", upload.array("files", MAX_FILES_PER_REQUEST), async (req, res) => {
+router.post("/api/incident-upload", (req,res,next)=>{
+  try{checkedToken(req);next();}catch(e){res.status(e.status||400).json({ok:false,error:e.message});}
+}, upload.array("files", MAX_FILES_PER_REQUEST), async (req, res) => {
   try {
-    const token = String(req.query?.t || req.get("x-upload-token") || "");
-    const { incidentId } = decodeAndVerifyToken(token);
+    const {incidentId,scope}=checkedToken(req);
     const files = Array.isArray(req.files) ? req.files : [];
     if (!files.length) {
       return res.status(400).json({ ok: false, error: "files_missing" });
     }
 
+    if(domain){
+      const actor={id:"system:incident-upload",label:"Mobiler Einsatzupload"};
+      const uploaded=await domain.atomic({scope,board:true},async tx=>{
+        const card=await tx.incidents.item({id:incidentId});
+        if(card.archived)throw fail("Einsatzstelle archiviert",409);
+        const result=[];
+        for(const file of files){
+          const originalName=sanitizeFileName(Buffer.from(file.originalname||"upload.bin","latin1").toString("utf8"));
+          if(!originalName)throw fail("Dateiname ungültig");
+          const row=await tx.payloads.publish({parent:parent(incidentId),originalName,
+            source:Readable.from([file.buffer]),requestId:crypto.randomUUID(),actor,parentLabel:card.humanId});
+          result.push(describe(row,incidentId,scope));
+        }
+        return result;
+      });
+      try{await onCommitted({scope,actor,result:uploaded,req});}catch(e){console.warn("[core incident upload notification]",e.message);}
+      return res.json({ok:true,files:uploaded});
+    }
     const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
     await fs.mkdir(incidentDir, { recursive: true });
 
@@ -403,11 +466,16 @@ router.post("/api/incident-upload", upload.array("files", MAX_FILES_PER_REQUEST)
   }
 });
 
-router.get("/api/incidents/:incidentId/uploads", User_requireAuth, async (req, res) => {
+router.get("/api/incidents/:incidentId/uploads", requireAuth, async (req, res) => {
   try {
     const incidentId = sanitizeIncidentId(req.params.incidentId);
     if (!incidentId) return res.status(400).json({ ok: false, error: "incident_id_invalid" });
 
+    if(domain){
+      const {scope,rows}=await readIncident(req,async(read,scope)=>({scope,rows:await read.payloads.list({parent:parent(req.params.incidentId)})}));
+      res.set(scopeHeader,JSON.stringify(scope)).set("Cache-Control","private,no-store");
+      return res.json(rows.map(row=>describe(row,req.params.incidentId,scope)));
+    }
     const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
     let entries;
     try {
@@ -434,11 +502,11 @@ router.get("/api/incidents/:incidentId/uploads", User_requireAuth, async (req, r
     files.sort((a, b) => b.mtime - a.mtime);
     res.json(files);
   } catch (err) {
-    res.status(500).json({ ok: false, error: err?.message || String(err) });
+    res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
   }
 });
 
-router.get("/api/incidents/:incidentId/uploads/:filename", User_requireAuth, async (req, res) => {
+router.get("/api/incidents/:incidentId/uploads/:filename", requireAuth, async (req, res) => {
   try {
     const incidentId = sanitizeIncidentId(req.params.incidentId);
     const safeFileName = sanitizeFileName(req.params.filename);
@@ -446,6 +514,17 @@ router.get("/api/incidents/:incidentId/uploads/:filename", User_requireAuth, asy
       return res.status(400).json({ ok: false, error: "invalid_parameters" });
     }
 
+    if(domain){
+      const opened=await readIncident(req,read=>read.payloads.openVerified({parent:parent(req.params.incidentId),id:req.params.filename}));
+      try{
+        const name=opened.ref.original_name;
+        res.setHeader("X-Content-Type-Options","nosniff");
+        res.setHeader("Content-Type",mimeTypeForFile(name));
+        if(! /\.(jpg|jpeg|png|gif|webp|pdf|txt)$/i.test(name))res.attachment(name).type("application/octet-stream");
+        await pipeline(opened.handle.createReadStream({start:0,autoClose:false}),res);
+        return;
+      }finally{await opened.handle.close().catch(()=>{});}
+    }
     const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
     const filePath = safeJoin(incidentDir, safeFileName);
 
@@ -485,4 +564,6 @@ router.use((err, _req, res, _next) => {
   res.status(500).json({ ok: false, error: err?.message || String(err) });
 });
 
-export default router;
+return router;
+}
+export default createIncidentUploadsRoutes();

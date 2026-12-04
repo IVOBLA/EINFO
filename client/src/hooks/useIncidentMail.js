@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import {operationalHeaders,withOperationalRevision} from "../utils/operationalScope.js";
 import { prepareIncidentPrintDocument } from "../utils/incidentPrint";
 
 const sanitizeIncidentId = (value) => {
@@ -86,18 +87,18 @@ export function useIncidentMail() {
         const htmlBody = `<p>Im Anhang finden Sie die aktuelle Einsatzkarte.</p><ul>${htmlDetails}</ul>`;
 
         const response = await fetch(
-          `/api/incidents/${encodeURIComponent(incidentIdClean)}/mail`,
+          `/api/incidents/${encodeURIComponent(card.operationalScope?card.id:incidentIdClean)}/mail`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json",...operationalHeaders(card) },
             credentials: "include",
-            body: JSON.stringify({
+            body: JSON.stringify(withOperationalRevision({
               html: payload.html,
               to: recipient,
               subject,
               textBody,
               htmlBody,
-            }),
+            },card)),
           }
         );
         const result = await response.json().catch(() => null);

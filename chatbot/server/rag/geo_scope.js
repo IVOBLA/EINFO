@@ -1,3 +1,4 @@
+import {readCoreInputs,usesOperationalCore} from "../einfo_io.js";
 // chatbot/server/rag/geo_scope.js
 // Zentrale Geo-Scope-Logik: Entscheidet ob BBox-Filter angewendet werden soll
 // und löst den Einsatz-Center-Point auf (Einsatzstellen > BBox > Fallback)
@@ -138,8 +139,7 @@ const FALLBACK_CENTER = { lat: 46.7239, lon: 14.0947 }; // Feldkirchen
  */
 async function readEinsatzstellenCoordinates() {
   try {
-    const raw = await fsPromises.readFile(BOARD_FILE, "utf8");
-    const board = JSON.parse(raw);
+    const board = usesOperationalCore()?(await readCoreInputs()).board:JSON.parse(await fsPromises.readFile(BOARD_FILE,"utf8"));
     const points = [];
 
     // Board hat columns mit items
@@ -157,7 +157,8 @@ async function readEinsatzstellenCoordinates() {
     }
 
     return points;
-  } catch {
+  } catch (error) {
+    if(usesOperationalCore())throw error;
     return [];
   }
 }

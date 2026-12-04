@@ -4,7 +4,8 @@ import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { getAdminNavButtons } from "../utils/navTargets.js";
 import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
-import { resetBoard } from "../api.js";
+import {attachOperationalScope,operationalHeaders,newLifecycleRequestId} from "../utils/operationalScope.js";
+import { resetBoard, fetchBoard } from "../api.js";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
@@ -152,11 +153,11 @@ const userHasAdminRole = (u) => collectUserRoleIds(u).some((id) => id.toUpperCas
  *  Basis: /api/user
  *  - Liefert JSON oder wirft Fehler mit Status
  */
-async function api(method, path, body) {
+async function api(method, path, body, headers = {}) {
   const r = await fetch(`/api/user${path}`, {
     method,
     credentials: "include",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...(body?{"Content-Type":"application/json"}:{}),...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
@@ -170,10 +171,17 @@ async function api(method, path, body) {
   return data;
 }
 const get   = (p)    => api("GET", p);
-const post  = (p, b) => api("POST", p, b);
+const post  = (p, b, headers) => api("POST", p, b, headers);
 const put   = (p, b) => api("PUT", p, b);
 const patch = (p, b) => api("PATCH", p, b);
 const del   = (p)    => api("DELETE", p);
+
+async function loadMaintenanceScope(){
+  const response=await fetch("/api/operational/status",{credentials:"include",cache:"no-store"});
+  if(response.status===404)return null; // historical isolated test fixture only
+  if(!response.ok)throw Error("Arbeitsbereich nicht verfügbar");
+  return attachOperationalScope(await response.json(),response.headers);
+}
 
 const DJI_VIEWER_PATH = "/dji-live/viewer.html";
 
@@ -296,6 +304,7 @@ export default function User_AdminPanel() {
   const [loading, setLoading] = useState(true);
   const [printingBlank, setPrintingBlank] = useState(false);
   const blankPrintFrame = useRef(null);
+  const pendingArchive = useRef(null);
   useEffect(() => () => blankPrintFrame.current?.remove(), []);
   const [msg, setMsg]         = useState("");
   const [err, setErrState]    = useState("");
@@ -900,12 +909,13 @@ export default function User_AdminPanel() {
   }
 
   async function onResetBoard() {
-    if (!confirm("Board wirklich zurücksetzen?")) return;
     setErr("");
     setMsg("");
     setResettingBoard(true);
     try {
-      await resetBoard();
+      const boardContext=await fetchBoard();
+      if (!confirm("Board wirklich zurücksetzen?")) return;
+      await resetBoard(boardContext);
       setMsg("Board zurückgesetzt.");
     } catch (ex) {
       setErr(ex?.message || "Reset fehlgeschlagen.");
@@ -3902,29 +3912,23 @@ export default function User_AdminPanel() {
                       className="border rounded px-3 py-1"
                       disabled={locked || loading}
                       onClick={async () => {
-                        const confirmed = window.confirm(
-                          "Initialsetup ausführen?\n\n" +
-                          "Alle Dateien in data/ werden durch den Stand aus data/initial/ ersetzt.\n" +
-                          "Das Einsatzboard wird archiviert und geleert; Protokoll, Aufgaben und weitere JSON-Dateien werden zurückgesetzt.\n\n" +
-                          "Aktuelle Einsatzdaten gehen verloren. Fortfahren?"
-                        );
-                        if (!confirmed) return;
-
                         setErr(""); setMsg(""); setLoading(true);
                         try {
-                          const r = await post("/admin/initialsetup");
-                          if (r?.ok) {
-                            setMsg(r.message || "Initialsetup erfolgreich.");
-                          } else {
-                            setMsg("Initialsetup ausgeführt.");
-                          }
+                          const context=await loadMaintenanceScope();
+                          const confirmed=window.confirm(context?.operationalScope?
+                            "Initialsetup ausführen?\n\nArbeitsbereich "+context.scenarioId+" wird vollständig archiviert und zurückgesetzt. Konfigurationen bleiben erhalten. Fortfahren?":
+                            "Initialsetup ausführen?\n\nAktuelle Einsatzdaten werden archiviert und zurückgesetzt. Fortfahren?");
+                          if(!confirmed)return;
+                          const r=await post("/admin/initialsetup",undefined,{...operationalHeaders(context),
+                            ...(context?.operationalScope?{"X-EINFO-Lifecycle-Request":newLifecycleRequestId()}: {})});
+                          setMsg(r?.message||"Initialsetup erfolgreich.");
                         } catch (ex) {
                           setErr(ex.message || "Initialsetup fehlgeschlagen");
                         } finally {
                           setLoading(false);
                         }
                       }}
-                      title='Kopiert *.csv & *.json aus "data/initial" nach "data" (überschreibt).'
+                      title="Archiviert den Arbeitsbereich und erstellt einen leeren Normalbetrieb."
                     >
                       Initialsetup
                     </button>
@@ -3936,7 +3940,12 @@ export default function User_AdminPanel() {
                       onClick={async () => {
                         setErr(""); setMsg(""); setLoading(true);
                         try {
-                          const r = await post("/admin/archive");
+                          const context=pendingArchive.current?.context??await loadMaintenanceScope();
+                          if(context?.operationalScope&&!pendingArchive.current)
+                            pendingArchive.current={context,requestId:newLifecycleRequestId()};
+                          const r = await post("/admin/archive",undefined,{...operationalHeaders(context),
+                            ...(pendingArchive.current?{"X-EINFO-Archive-Request":pendingArchive.current.requestId}:{})});
+                          pendingArchive.current=null;
                           const fn = r?.file || r?.filename || "archive.zip";
                           setMsg(`Archiv erstellt: ${fn}`);
 
@@ -3949,12 +3958,15 @@ export default function User_AdminPanel() {
                           a.click();
                           a.remove();
                         } catch (ex) {
+                          // A lost or uncertain response may represent a committed
+                          // archive. Retry with the original request and scope.
+                          if(ex.status>=400&&ex.status<500)pendingArchive.current=null;
                           setErr(ex.message || "Archiv-Erstellung fehlgeschlagen");
                         } finally {
                           setLoading(false);
                         }
                       }}
-                      title='Packt *.csv & *.json aus "data" in eine ZIP unter "data/archive" (mit Zeitstempel) und lädt es herunter.'
+                      title="Erstellt ein überprüftes ZIP-Archiv des aktuellen operativen Arbeitsbereichs und seiner Anhänge."
                     >
                       Archive
                     </button>

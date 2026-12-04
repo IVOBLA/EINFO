@@ -1,3 +1,4 @@
+import { readCoreInputs, usesOperationalCore } from "./einfo_io.js";
 // chatbot/server/suggestion_filter.js
 //
 // Filtert KI-Vorschläge um Duplikate zu vermeiden:
@@ -197,6 +198,10 @@ function isSimilarToDismissed(suggestion, role, threshold = 0.6) {
  */
 async function loadTasksForRole(role) {
   const normalizedRole = role.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  if(usesOperationalCore()){
+    const snapshot=await readCoreInputs();
+    return (snapshot.taskBoards[normalizedRole]?.items??[]).filter(item=>["neu","in bearbeitung","new","in progress"].includes((item.status||"").toLowerCase()));
+  }
   const boardFile = path.join(DATA_DIR, `Aufg_board_${normalizedRole}.json`);
 
   try {

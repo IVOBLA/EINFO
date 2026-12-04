@@ -1,15 +1,20 @@
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
 // file or a different database. HTTP/worker permission checks stay outside.
+import {createOperationalEtbPublisher} from "./operationalEtbRepository.mjs";
 import {createOperationalScenarios} from "./operationalScenarios.mjs";
 import {createOperationalIncidents} from "./operationalIncidents.mjs";
 import {createOperationalUnits} from "./operationalUnits.mjs";
 import {createOperationalResourceState} from "./operationalResourceState.mjs";
 import {createOperationalProtocol} from "./operationalProtocol.mjs";
+import {createOperationalProtocolLocks} from "./operationalProtocolLocks.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
-import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
+import {projectOperationalResources} from "./operationalResourceProjection.mjs";
+import {projectOperationalTaskBoards} from "./operationalTaskProjection.mjs";
+import {projectOperationalProtocol} from "./operationalProtocolProjection.mjs";
+import {projectOperationalBoard,projectOperationalCard} from "./operationalBoardProjection.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 
 const fail=message=>Object.assign(Error(message),{status:409});
@@ -17,13 +22,14 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const scenarios=verifiedLifecycle??createOperationalScenarios({transaction});
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
-    resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),tasks:createOperationalTasks(options),
+    resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
     payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
 }
-function scopedRead(services,scenarioId,ensureOpen){
+function scopedRead(services,state,ensureOpen,client){
+  const scenarioId=state.scenario_id;
   const adapt=args=>({...args,scenarioId});
   const cache=new Map();
   // Snapshot-local data only. Identical reads share a promise; returned
@@ -38,20 +44,59 @@ function scopedRead(services,scenarioId,ensureOpen){
   }
   const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
   const incidents=readers("incidents",services.incidents,["list","history"]);
+  const tasks=readers("tasks",services.tasks,["list","listByRoles","history"]);
+  const resources=readers("resources",services.resources,["list","groups","positionHistory"]);
+  const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
-    resources:readers("resources",services.resources,["list","groups","positionHistory"]),
-    tasks:readers("tasks",services.tasks,["list","history"]),
-    protocol:readers("protocol",services.protocol,["list","history","journal","printHistory"]),
+    resources,
+    resourceView:async({at=new Date()}={})=>projectOperationalResources(await resources.list({at}),await resources.groups({at})),
+    tasks,
+    taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
+    protocol,
+    printCursor:async({mode})=>{
+      ensureOpen();
+      if(!["auto","line"].includes(mode))throw Error("Drucklauf ungültig");
+      return (await client.query(`SELECT snapshot FROM public.operational_audit
+        WHERE scenario_id=$1 AND entity_type='print_delivery' AND entity_id=$2 AND action='cursor'
+        ORDER BY recorded_at DESC,id DESC LIMIT 1`,[scenarioId,mode])).rows[0]?.snapshot??null;
+    },
+    lifecycleJournal:async()=>{
+      ensureOpen();
+      return (await client.query("SELECT id,scenario_id,recorded_at,actor_label,action,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='scenario' AND action IN ('start','end') ORDER BY recorded_at,id",[scenarioId])).rows;
+    },
+    operationalJournalRows:async()=>{
+      ensureOpen();
+      // One statement for board, task and resource history. Keep even deleted/archived rows.
+      return (await client.query(`WITH histories AS (
+        SELECT 'incident'::text AS family,h.incident_id::text AS entity_id,h.revision,h.recorded_at,h.action,h.actor_label,h.snapshot,
+          lag(h.snapshot) OVER(PARTITION BY h.incident_id ORDER BY h.revision) AS previous
+        FROM public.incident_history h JOIN public.incidents i ON i.id=h.incident_id WHERE i.scenario_id=$1
+        UNION ALL
+        SELECT 'task',h.task_id::text,h.revision,h.recorded_at,h.action,h.actor_label,h.snapshot,
+          lag(h.snapshot) OVER(PARTITION BY h.task_id ORDER BY h.revision)
+        FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1
+        UNION ALL
+        SELECT entity_type,entity_id,0::bigint,recorded_at,action,actor_label,snapshot,NULL::jsonb
+        FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
+      ) SELECT * FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
+    },
+    protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
+    protocolEntry:async({nr})=>{
+      const [row]=await protocol.listByGz({numbers:[nr]});
+      if(!row)throw Object.assign(Error("NOT_FOUND"),{status:404});
+      return projectOperationalProtocol([row],await protocol.history({id:row.id}),await protocol.printHistory({id:row.id}),state)[0];
+    },
     // A verified file handle is a resource, not cacheable data.
-    payloads:methods(services.payloads,["openVerified"],adapt)
+    payloads:Object.freeze({...methods(services.payloads,["openVerified"],adapt),...readers("payloads",services.payloads,["list"])})
   });
 }
 export function createOperationalDomain({transaction,dataDir}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
   const lifecycle=createOperationalScenarios({transaction});
+  const etb=createOperationalEtbPublisher({scenarios:lifecycle});
   const initialSetup=createOperationalInitialSetup({dataDir,transaction});
   // One coherent snapshot for all read models; do not open a new transaction
   // for each service. The lifecycle state is locked until the snapshot ends.
@@ -65,7 +110,7 @@ export function createOperationalDomain({transaction,dataDir}){
       },dataDir);
       try{
         const state=await bound.scenarios.read();
-        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state.scenario_id,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");}));
+        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
       }finally{closed=true;}
     });
   }
@@ -119,12 +164,42 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
-          incidents:methods(bound.incidents,["create","revise","move","archive"],requireBoard,invoke),
-          units:methods(bound.units,["register","transfer"],requireBoard,invoke),
-          resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
-          tasks:methods(bound.tasks,["create","ensureFromProtocol","revise","remove","reorder"],requireRole,invoke),
-          protocol:methods(bound.protocol,["create","revise","recordPrint"],adapt,invoke),
-          payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
+          incidents:Object.freeze({
+            ...methods(bound.incidents,["create","get","revise","move","archive"],requireBoard,invoke),
+            list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
+            item:async({id})=>invoke(async()=>{
+              requireBoard({});
+              const rows=await bound.incidents.list({scenarioId:expected.id,incidentId:id});
+              if(rows.length!==1)throw Object.assign(Error("Einsatzstelle nicht gefunden"),{status:404});
+              return projectOperationalCard(rows[0]);
+            }),
+          }),
+          units:Object.freeze({...methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
+            list:()=>invoke(()=>{requireBoard({});return bound.units.list({scenarioId:expected.id});})}),
+          resources:Object.freeze({...methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
+            list:()=>invoke(()=>{requireBoard({});return bound.resources.list({scenarioId:expected.id});}),
+            groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
+          tasks:Object.freeze({
+            ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            item:async({roleId,taskId})=>invoke(async()=>{
+              requireRole({roleId});
+              const rows=await bound.tasks.listByRoles({scenarioId:expected.id,roleIds:[roleId],taskId});
+              if(rows.length!==1)throw Object.assign(Error("Aufgabe nicht gefunden"),{status:404});
+              return projectOperationalTaskBoards(rows,[roleId],expected.id)[roleId].items[0];
+            }),
+          }),
+          protocolLocks:methods(bound.protocolLocks,["acquire","release","releaseForActor"],adapt,invoke),
+          protocol:Object.freeze({
+            ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint","printCursor","advancePrintCursor"],adapt,invoke),
+            ...methods(bound.protocol,["resolveGz","list"],args=>({...args,scenarioId:expected.id}),invoke),
+            item:async({nr})=>invoke(async()=>{
+              const [row]=await bound.protocol.listByGz({scenarioId:expected.id,numbers:[nr]});
+              if(!row)throw Object.assign(Error("NOT_FOUND"),{status:404});
+              return projectOperationalProtocol([row],await bound.protocol.history({scenarioId:expected.id,id:row.id}),
+                await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
+            }),
+          }),
+          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>({...args,scenarioId:expected.id}),invoke),
         });
         try{
           const value=await fn(command,scenario);
@@ -135,5 +210,5 @@ export function createOperationalDomain({transaction,dataDir}){
       });
     });
   }
-  return Object.freeze({lifecycle,initialSetup,snapshot,atomic});
+  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic});
 }

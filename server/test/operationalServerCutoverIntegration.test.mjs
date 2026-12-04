@@ -1,0 +1,225 @@
+// Disposable CI PostgreSQL only. Exercise server.js, not a test Express router.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {spawn,execFileSync} from "node:child_process";
+import {once} from "node:events";
+import net from "node:net";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {provisionDatabaseArchitecture} from "../db/provision.mjs";
+import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
+import {scopeHeader} from "../routes/operationalHttp.mjs";
+
+test("normal server startup uses one SQL Core authority and rejects legacy paths",{
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
+},async()=>{
+  assert.equal(process.env.PGHOST,"127.0.0.1");
+  assert.equal(process.env.PGUSER,"einfo_ci");
+  assert.equal(process.env.PGDATABASE,"einfo_ci");
+  const {default:pg}=await import("pg");
+  const cfg={host:"127.0.0.1",port:Number(process.env.PGPORT||5432),user:"einfo_ci",password:process.env.PGPASSWORD};
+  const connect=async database=>{const client=new pg.Client({...cfg,database});await client.connect();return client;};
+  const admin=await connect("einfo_ci");
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-core-server-"));
+  let env,child,logs="";
+  try{
+    env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    const source=fileURLToPath(new URL("../",import.meta.url)),server=path.join(root,"server"),data=path.join(root,"data");
+    await fs.mkdir(server);await fs.mkdir(data);
+    for(const file of await fs.readdir(source)){
+      if(["node_modules","data","dist","test","dot.env","dot.env.local",".env",".ENV"].includes(file))continue;
+      await fs.cp(path.join(source,file),path.join(server,file),{recursive:true});
+    }
+    await fs.symlink(path.join(source,"..","node_modules"),path.join(root,"node_modules"),"junction");
+    if(await fs.stat(path.join(source,"node_modules")).catch(()=>null))
+      await fs.symlink(path.join(source,"node_modules"),path.join(server,"node_modules"),"junction");
+    // Any accidental legacy access will fail; no old data is imported.
+    const poison="not JSON: legacy access is forbidden";
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+      await fs.writeFile(path.join(data,file),poison);
+    const listener=net.createServer();
+    listener.listen(0,"127.0.0.1");await once(listener,"listening");
+    const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
+    child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
+      ...process.env,...env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"0",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
+      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
+    },stdio:["ignore","pipe","pipe"]});
+    child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
+    child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
+    const base="http://127.0.0.1:"+port;
+    for(let n=0;;n++){
+      if(child.exitCode!==null||n>200)assert.fail("Serverstart fehlgeschlagen: "+logs);
+      try{if((await fetch(base+"/api/user/master/state",{signal:AbortSignal.timeout(500)})).ok)break;}catch{}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    let cookie;
+    async function request(url,{method="GET",body,scope,expected=200,headers={}}={}){
+      const res=await fetch(base+url,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{}),
+        ...(scope?{[scopeHeader]:JSON.stringify(scope)}:{}),...(body?{"Content-Type":"application/json"}:{})},
+        ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+      const raw=await res.text();
+      assert.equal(res.status,expected,url+": "+raw+"\n"+logs);
+      let result;try{result=JSON.parse(raw);}catch{result=raw;}
+      return {result,headers:res.headers};
+    }
+    await request("/api/user/master/setup",{method:"POST",body:{password:"ci-master-123",adminUser:"ci-admin",adminPass:"ci-admin-123"}});
+    let login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    await request("/api/user/users",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123",displayName:"CI S2",role:"S2"}});
+    await request("/api/user/users",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123",displayName:"CI LTSTB",role:"LTSTB"}});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const first=await request("/api/board");
+    const scope=JSON.parse(first.headers.get(scopeHeader));
+    assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
+    assert.deepEqual(first.result.columns.neu.items,[]);
+    await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});
+    const created=(await request("/api/cards",{method:"POST",body:{title:"SQL-Einsatz",latitude:46.6,longitude:14.2},scope})).result.card;
+    assert.equal(created.content,"SQL-Einsatz");
+    const board=(await request("/api/board")).result;
+    assert.equal(board.columns.neu.items[0].id,created.id);
+    const db=await connect("einfo_core");
+    try{assert.equal((await db.query("SELECT title FROM public.incidents WHERE id=$1",[created.id])).rows[0].title,"SQL-Einsatz");}
+    finally{await db.end();}
+    await request("/api/import/trigger",{method:"POST",expected:428});
+    await request("/api/admin/backup",{expected:403});
+    await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci",type:"T1 Demo",latitude:46.8,longitude:14.1}]));
+    await request("/api/import/auto-config",{method:"POST",body:{demoMode:true,enabled:false}});
+    const imported=await request("/api/import/trigger",{method:"POST",scope});
+    assert.equal(imported.result.created,1);assert.equal(imported.result.createdIds.length,1);
+    assert.equal((await request("/api/board")).result.columns.neu.items.length,2);
+    await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const catalogUrl="/api/admin/catalogs/unitTemplates";
+    const catalog=(await request(catalogUrl)).result;
+    assert.deepEqual(catalog.operationalScope,scope);
+    const ciTemplate={id:"ci-template-cutover",label:"CI-Fahrzeug",ort:"CI",mannschaft:3};
+    const catalogChange={revision:catalog.revision,items:[...catalog.items,ciTemplate]};
+    await request(catalogUrl,{method:"PUT",body:catalogChange,expected:428});
+    const savedCatalog=(await request(catalogUrl,{method:"PUT",body:catalogChange,scope})).result;
+    assert.equal((await request("/api/vehicles")).result.find(v=>v.id===ciTemplate.id).mannschaft,3);
+    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:false}});
+    const removal={revision:savedCatalog.revision,items:catalog.items};
+    await request(catalogUrl,{method:"PUT",body:removal,scope,expected:409});
+    assert.equal((await request(catalogUrl)).result.revision,savedCatalog.revision);
+    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:true}});
+    await request(catalogUrl,{method:"PUT",body:removal,scope});
+    assert.equal((await request("/api/vehicles")).result.some(v=>v.id===ciTemplate.id),false);
+    const templateDb=await connect("einfo_core");
+    try{assert.ok((await templateDb.query("SELECT retired_at FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2",[scope.id,ciTemplate.id])).rows[0].retired_at);}
+    finally{await templateDb.end();}
+    const config=await connect("einfo_config");
+    try{await config.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by)
+      SELECT 'mailInbox',1,jsonb_set(settings,'{allowedFrom}','["ci@example.invalid"]'),'ci-fixture'
+      FROM public.module_defaults WHERE module='mailInbox'`);}
+    finally{await config.end();}
+    await fs.mkdir(path.join(data,"mail","inbox"),{recursive:true});
+    await fs.writeFile(path.join(data,"mail","inbox","test.eml"),"From: ci@example.invalid\r\nTo: inbox@example.invalid\r\nSubject: CI Meldung\r\n\r\nCI Meldungstext\r\n");
+    await request("/api/mail/inbox");
+    const messages=(await request("/api/protocol")).result.items;
+    assert.equal(messages.length,1);
+    assert.equal(messages[0].information,"CI Meldungstext");
+    await request("/api/mail/inbox");
+    assert.equal((await request("/api/protocol")).result.items.length,1);
+    // Enabling an automatic print records the existing GZ as a baseline,
+    // without dispatching a job to any physical printer.
+    const printCfg=await request("/api/protocol/auto-print-config",{method:"POST",
+      body:{enabled:true,lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:3600}});
+    assert.ok(Number.isFinite(printCfg.result.lastRunAt));
+    const corePrintDb=await connect("einfo_core");
+    try{
+      const rows=(await corePrintDb.query("SELECT entity_id,snapshot FROM public.operational_audit WHERE entity_type='print_delivery' ORDER BY entity_id")).rows;
+      assert.deepEqual(rows.map(r=>[r.entity_id,r.snapshot.lastNr]),[["auto",1],["line",1]]);
+    }finally{await corePrintDb.end();}
+    await request("/api/protocol/auto-print-config",{method:"POST",body:{enabled:false,lineEnabled:false}});
+    await request("/api/print/server",{method:"POST",body:{file:"old.pdf"},expected:403});
+
+
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const generation=randomUUID();
+    const start=await request("/api/protocol/stab/hochfahren",{method:"POST",scope,body:{einsatztitel:"CI Übung",exercise:true},
+      headers:{"X-EINFO-Lifecycle-Request":generation}});
+    assert.equal(start.result.generation,generation);
+    await request("/api/cards",{method:"POST",scope,body:{title:"stale"},expected:409});
+    const fresh=await request("/api/board");
+    assert.equal(JSON.parse(fresh.headers.get(scopeHeader)).generation,generation);
+    assert.deepEqual(fresh.result.columns.neu.items,[]);
+    const activeScope=JSON.parse(fresh.headers.get(scopeHeader));
+    await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    // Config and independent admin routes remain available on the same
+    // default SQL runtime, and the manual archive never reads poison files.
+    await request("/api/admin/filtering-rules");
+    await request("/api/user/admin/chatbot/status");
+    await request("/api/user/admin/archive",{method:"POST",expected:428});
+    await request("/api/user/admin/archive",{method:"POST",scope:activeScope,expected:428});
+    const archiveHeaders={"X-EINFO-Archive-Request":randomUUID()};
+    const archiveOptions={method:"POST",scope:activeScope,headers:archiveHeaders};
+    const parallel=await Promise.all([request("/api/user/admin/archive",archiveOptions),request("/api/user/admin/archive",archiveOptions)]);
+    const [manualArchive,replayedArchive]=parallel.map(x=>x.result).sort((a,b)=>Number(a.replayed)-Number(b.replayed));
+    assert.deepEqual(replayedArchive,{...manualArchive,replayed:true});
+    assert.match(manualArchive.file,/^core-[a-f0-9-]+\.zip$/);
+    assert.match(manualArchive.sha256,/^[a-f0-9]{64}$/);
+    assert.equal(manualArchive.replayed,false);
+    const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
+    const bytes=await fs.readFile(archivePath);
+    assert.equal(bytes.length,manualArchive.size);
+    const replay=(await request("/api/user/admin/archive",archiveOptions)).result;
+    assert.deepEqual(replay,{...manualArchive,replayed:true});
+    const damaged=Buffer.from(bytes);damaged[0]^=1;
+    await fs.writeFile(archivePath,damaged);
+    await request("/api/user/admin/archive",{...archiveOptions,expected:503});
+    await request("/api/user/admin/archive/download/"+manualArchive.file,{expected:503});
+    await fs.writeFile(archivePath,bytes);
+    const download=await fetch(base+"/api/user/admin/archive/download/"+manualArchive.file,{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
+    assert.equal(download.status,200);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
+    await request("/api/user/admin/initialsetup",{method:"POST",scope:activeScope,
+      headers:{"X-EINFO-Lifecycle-Request":randomUUID()}});
+    const changedScope=JSON.parse((await request("/api/board")).headers.get(scopeHeader));
+    assert.notEqual(changedScope.id,activeScope.id);
+    const afterReset=(await request("/api/user/admin/archive",archiveOptions)).result;
+    assert.deepEqual(afterReset,{...manualArchive,replayed:true});
+    await request("/api/user/admin/archive",{...archiveOptions,scope:changedScope,expected:409});
+    await request("/api/user/admin/archive",{...archiveOptions,headers:{"X-EINFO-Archive-Request":randomUUID()},expected:409});
+    const receiptsDb=await connect("einfo_core");
+    try{
+      assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+      assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE action='manual-archive'")).rows[0].n,0);
+    }finally{await receiptsDb.end();}
+    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
+    const jobDir=path.join(data,"backups","packages",packageJob.id);
+    let completed;
+    for(let n=0;n<250;n++){
+      completed=JSON.parse(await fs.readFile(path.join(jobDir,"job.json"),"utf8"));
+      if(completed.status!=="running")break;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
+    const packageFile=path.join(jobDir,"package.tar");
+    const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
+    execFileSync("tar",["-xf",packageFile,"-C",staged]);
+    const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});
+    assert.match(entries,/archive\/operational-core\/core-[a-f0-9-]+\.zip/);
+    assert.ok(entries.split("\n").some(line=>line.endsWith("archive/operational-core/"+manualArchive.file)));
+    assert.doesNotMatch(entries,/\/(?:board|protocol|vehicles-extra|vehicles-overrides)\.json/);
+    assert.ok((await fs.stat(path.join(staged,"core","database.dump"))).size>0);
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+      assert.equal(await fs.readFile(path.join(data,file),"utf8"),poison);
+  }finally{
+    if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}
+    await fs.rm(root,{recursive:true,force:true});
+    if(env){
+      for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
+      for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"])
+        await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);
+    }
+    await admin.end();
+  }
+});

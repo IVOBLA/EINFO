@@ -77,15 +77,15 @@ const DEFAULT_POP3_CONFIG={host:"",port:995,secure:true,user:"",pass:"",rejectUn
 export const getMailInboxConfig=()=>mailInboxStore.get();
 let evaluationChain=Promise.resolve();
 export function serializeInboxOperation(operation){const run=evaluationChain.catch(()=>{}).then(operation);evaluationChain=run.catch(()=>{});return run;}
-export function evaluateConfiguredInbox(_config,{limit,dataDir=DATA_DIR,consume}={}){
+export function evaluateConfiguredInbox(_config,{limit,dataDir=DATA_DIR,consume,scope=null,allowDisabled=false}={}){
   return serializeInboxOperation(async()=>{
     const config=await mailInboxStore.get();
-    if(consume&&!config.enabled)return;
+    if(consume&&!allowDisabled&&!config.enabled)return;
     const result=await readAndEvaluateInbox({
     mailDir:path.join(dataDir,"mail","inbox"),limit:limit??config.limit,allowedFrom:config.allowedFrom,
     deleteAfterRead:config.deleteAfterRead,useImap:config.mode==="imap",usePop3:config.mode==="pop3",
     imapConfig:config.imap,pop3Config:config.pop3,quietLogMinutes:config.quietLogMinutes,
-    trackerFactory:()=>mailInboxStore.tracker(config),requireTrackerSave:true,deferMark:!!consume
+    trackerFactory:()=>mailInboxStore.tracker(config,undefined,scope),requireTrackerSave:true,deferMark:!!consume
     });
     return consume?consume(result):result;
   });
@@ -849,6 +849,7 @@ export async function readAndEvaluateInbox({
         if(trackerId){
           if(deferMark&&mailEntry.evaluation?.score>0){
             mailEntry._inboxId=trackerId;mailEntry._inboxKey=processedTracker.identity(trackerId);
+            mailEntry._inboxScope=entry.scope??null;mailEntry._inboxQueuedAt=entry.queuedAt??null;
           }else processedTracker.mark(trackerId);
         }
       }
@@ -871,7 +872,7 @@ export async function readAndEvaluateInbox({
         });
       }
       buffered.length = 0;
-      return {mails,rules:activeRules,...(deferMark?{acknowledge:id=>processedTracker.acknowledge(id)}:{})};
+      return {mails,rules:activeRules,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
     }
     await flush();
     await logMailEvent("Inbox-Auswertung abgeschlossen", {
@@ -889,7 +890,7 @@ export async function readAndEvaluateInbox({
       pop3Host: pop3Enabled ? pop3Config.host : undefined,
     });
 
-    return {mails,rules:activeRules,...(deferMark?{acknowledge:id=>processedTracker.acknowledge(id)}:{})};
+    return {mails,rules:activeRules,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
   } catch (err) {
     await flush(); // bei Fehlern den ganzen Lauf protokollieren
     await logMailEvent("Inbox-Auswertung fehlgeschlagen", {

@@ -4,6 +4,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import axios from "axios";
+import {createOperationalFetcherLink} from "./utils/operationalFetcherLink.mjs";
 import { CookieJar } from "tough-cookie";
 import { wrapper } from "axios-cookiejar-support";
 
@@ -28,6 +29,7 @@ const LIST_PATH   = process.env.FF_LIST_PATH || "/list";
 const LIST_EXTRA  = process.env.FF_LIST_EXTRA || "";
 const TIMEOUT_MIN = Number(process.env.FF_LIST_TIMEOUT_MIN || 1440); // Minuten
 const GPS_PATH    = process.env.FF_GPS_PATH || "/status/gps";
+const coreFetcher = process.env.EINFO_CORE_FETCHER === "1" ? createOperationalFetcherLink() : null;
 const RUN_ONCE    = String(process.env.FF_ONCE || "0") === "1";
 
 // Exitcodes
@@ -234,19 +236,31 @@ async function loop() {
 
 
       // 1) /list → Einsätze (unverändert)
+      const context = coreFetcher ? await coreFetcher.capture() : null;
+      if(coreFetcher&&process.env.EINFO_FETCHER_EXPECTED_SCOPE){
+        const expected=JSON.parse(process.env.EINFO_FETCHER_EXPECTED_SCOPE);
+        if(context.scope.id!==expected.id||context.scope.generation!==expected.generation)throw Error("Arbeitsbereich veraltet");
+      }
       const data = await fetchListOnce();
-      await writeFileAtomic(OUT_FILE, JSON.stringify(data, null, 2), "utf8");
+      let coreResult;
+      if(coreFetcher) coreResult=await coreFetcher.submit("incidents",context,data);
+      else await writeFileAtomic(OUT_FILE, JSON.stringify(data, null, 2), "utf8");
 
       // 2) /status/gps → Live-Fahrzeugpositionen (NEU)
       try {
         const gps = await fetchGpsOnce();
-        await writeFileAtomic(GPS_OUT_FILE, JSON.stringify(gps, null, 2), "utf8");
+        if(coreFetcher) await coreFetcher.submit("gps",context,gps);
+        else await writeFileAtomic(GPS_OUT_FILE, JSON.stringify(gps, null, 2), "utf8");
       } catch (e) {
         console.error(`[ERROR] ${nowIso()} – GPS-Fehler: ${e.message}`);
+        if(coreFetcher&&RUN_ONCE)throw e;
       }
+      if(coreFetcher&&RUN_ONCE&&process.send)
+        await new Promise((resolve,reject)=>process.send({kind:"core-fetcher-result",result:coreResult},error=>error?reject(error):resolve()));
       if (DEBUG) console.error(`[DEBUG] ${nowIso()} – fetch+write OK; next in ${POLL_MS} ms`);
     } catch (e) {
       console.error(`[ERROR] ${nowIso()} – Polling-Fehler: ${e.message}`);
+      if(coreFetcher&&RUN_ONCE)process.exit(EXIT_NETWORK_ERROR);
       if (DEBUG && e?.response) {
         console.error("[DEBUG] response status:", e.response.status);
         const snip = typeof e.response.data === "string" ? e.response.data : JSON.stringify(e.response.data);

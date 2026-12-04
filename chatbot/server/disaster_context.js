@@ -1,3 +1,4 @@
+import {readCoreInputs,usesOperationalCore} from "./einfo_io.js";
 import {readAiAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/disaster_context.js
 //
@@ -388,6 +389,15 @@ function determinePriority(item) {
  * - aufgaben: Array der Aufgaben
  */
 export async function loadCurrentEinfoData() {
+  if(usesOperationalCore()){
+    const snapshot=await readCoreInputs(),s=snapshot.scenario;
+    return {protokoll:snapshot.protocol,protocol:snapshot.protocol,boardRaw:snapshot.board,
+      board:Object.entries(snapshot.board.columns).flatMap(([column,b])=>b.items.map(item=>({...item,column}))),
+      aufgaben:Object.entries(snapshot.taskBoards).flatMap(([role,b])=>b.items.map(item=>({...item,_role:role}))),
+      activeRoles:snapshot.roles.active,loadedAt:Date.now(),disaster:{type:s.artDesEreignisses||"unknown",
+        phase:currentDisasterContext?.currentPhase||"initial",start_time:currentDisasterContext?.startTime||null,
+        scenario:s.scenarioId,geographic_area:s.geografischerBereich,ausgangslage:s.ausgangslage||s.artDesEreignisses||"",wetter:s.wetter||""}};
+  }
   const result = {
     protokoll: [],
     protocol: [], // Alias für englische Konsistenz

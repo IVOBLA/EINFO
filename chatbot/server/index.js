@@ -51,7 +51,7 @@ import { getGeoIndex } from "./rag/geo_search.js";
 import { getKnowledgeContextVector, getKnowledgeContextWithSources } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { createJsonBodyParser } from "./middleware/jsonBodyParser.js";
-import { readEinfoInputs } from "./einfo_io.js";
+import { readEinfoInputs, usesOperationalCore, readCoreInputs } from "./einfo_io.js";
 
 // ============================================================
 // Imports für Audit-Trail und Templates
@@ -417,12 +417,19 @@ app.get("/api/scenarios/:scenarioId", async (req, res) => {
 // Bestehende Simulations-Routen
 // ============================================================
 
+let coreSimulationScope=null;
 app.post("/api/sim/start", async (req, res) => {
   try {
     const { scenarioId, resume } = req.body || {};
     let scenario = null;
     const resumeRequested = !scenarioId && (resume === true || simulationState.paused);
 
+    if(usesOperationalCore()){
+      const snapshot=await readCoreInputs();
+      if(resumeRequested&&(!coreSimulationScope||coreSimulationScope.id!==snapshot.scope.id||coreSimulationScope.generation!==snapshot.scope.generation))
+        return res.status(409).json({ok:false,error:"Core-Arbeitsbereich der Simulation wurde gewechselt"});
+      if(!resumeRequested)coreSimulationScope=snapshot.scope;
+    }
     // Szenario laden wenn angegeben
     if (scenarioId) {
       scenario = await loadScenario(scenarioId);
@@ -437,9 +444,9 @@ app.post("/api/sim/start", async (req, res) => {
       });
     }
 
-    if (!resumeRequested) {
+    if (!resumeRequested && !usesOperationalCore()) {
       await cleanupServerData();
-    } else {
+    } else if(resumeRequested) {
       logInfo("Cleanup beim Simulationsstart übersprungen (Resume)", {
         paused: simulationState.paused
       });
@@ -454,7 +461,7 @@ app.post("/api/sim/start", async (req, res) => {
     }
 
     // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario,{resume:resumeRequested});
+    await startSimulation(scenario,{resume:resumeRequested,operationalScope:coreSimulationScope});
 
     // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
     // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt
@@ -464,7 +471,7 @@ app.post("/api/sim/start", async (req, res) => {
     if (!resumeRequested) {
       logInfo("Führe ersten Simulationsschritt aus...");
       try {
-        firstStepResult = await stepSimulation({ source: "initial" });
+        firstStepResult = await stepSimulation({ source: "initial",operationalScope:coreSimulationScope });
         if (firstStepResult.ok) {
           logInfo("Erster Simulationsschritt erfolgreich", {
             stepCount: simulationState.stepCount
@@ -479,7 +486,8 @@ app.post("/api/sim/start", async (req, res) => {
               const pendingOps = {
                 timestamp: new Date().toISOString(),
                 source: "initial",
-                operations: firstStepResult.operations
+                operations: firstStepResult.operations,
+                operationalContext: firstStepResult.operationalContext
               };
               await import("fs/promises").then(fs =>
                 fs.writeFile(pendingOpsPath, JSON.stringify(pendingOps, null, 2), "utf8")
@@ -632,7 +640,7 @@ app.post("/api/sim/waiting-for-roles", (req, res) => {
 app.post("/api/sim/step", async (req, res) => {
   const options = req.body || {};
   try {
-    const result = await stepSimulation(options);
+    const result = await stepSimulation({...options,operationalScope:coreSimulationScope});
 
     // BUGFIX: Worker stoppen wenn Simulation wegen Timeout beendet wurde
     // Der Worker darf nicht weiterlaufen wenn die Simulation gestoppt ist

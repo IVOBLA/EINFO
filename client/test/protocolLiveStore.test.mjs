@@ -9,7 +9,7 @@ function fixture(){
   const socket={on(e,fn){handlers.set(e,fn);},connect(){connections++;},disconnect(){disconnected++;}};
   const doc={visibilityState:"visible",addEventListener(e,fn){handlers.set(e,fn);},removeEventListener(e){handlers.delete(e);}};
   const store=createProtocolLiveStore({clock,doc,connect:async()=>socket,fetchImpl:(_url,opts)=>new Promise(resolve=>requests.push({resolve,opts}))});
-  const reply=(i,items,etag='"a"')=>requests[i].resolve({ok:true,status:200,headers:{get:()=>etag},json:async()=>({ok:true,items})});
+  const reply=(i,items,etag='"a"',scope=null)=>requests[i].resolve({ok:true,status:200,headers:new Headers({etag,...(scope?{"X-EINFO-Operational-Scope":JSON.stringify(scope)}:{})}),json:async()=>({ok:true,items})});
   return {store,requests,handlers,intervals,doc,reply,connections:()=>connections,disconnected:()=>disconnected};
 }
 test("shared polling, one socket, event during fetch triggers a trailing request with ETag",async()=>{
@@ -54,4 +54,18 @@ test("hidden overview pauses polling without badge; visibility resumes and refre
     assert.equal(f.requests.length,2);assert.equal(f.intervals.size,1);
     f.reply(1,[]);await tick();
   }finally{store.reset();}
+});
+
+test("live protocol snapshots retain the original workspace for each displayed GZ",async()=>{
+  const f=fixture();
+  f.store.subscribe("u",()=>{},"overview");
+  try{
+    await tick();
+    const first={id:"old",generation:null},second={id:"new",generation:"generation"};
+    f.reply(0,[{nr:1,revision:2}],'"a"',first);await tick();
+    const opened=f.store.getSnapshot("u").items[0];
+    f.store.refresh("u");f.reply(1,[{nr:1,revision:0}],'"b"',second);await tick();
+    assert.deepEqual(opened.operationalScope,first);
+    assert.deepEqual(f.store.getSnapshot("u").items[0].operationalScope,second);
+  }finally{f.store.reset();}
 });

@@ -9,6 +9,7 @@ import { pipeline } from "stream";
 import { promisify } from "util";
 import multer from "multer";
 import { withCoreDbClient, withConfigDbClient } from "../db/runtime.mjs";
+import {expectedScope,actorOf} from "./operationalHttp.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import {
   chatbotStatus,
@@ -40,7 +41,7 @@ const __dirname  = path.dirname(__filename);
  * Factory: createAdminMaintenanceRoutes({ baseDir })
  * baseDir MUSS vom Server �bergeben werden (z. B. <repo>/server/data).
  */
-export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete }) {
+export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete, domain=null }) {
   if (!baseDir) throw new Error("baseDir required for admin maintenance routes");
 
   const BASE_DIR    = path.resolve(baseDir);
@@ -114,7 +115,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   }
 
   // ---- Initialsetup -------------------------------------------------
-  router.post("/initialsetup", async (_req, res) => {
+  if(!domain)router.post("/initialsetup", async (_req, res) => {
     try {
       await withCoreDbClient(() => undefined);
       await withConfigDbClient(() => undefined);
@@ -146,8 +147,15 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   });
 
   // ---- Archive (create on disk) ------------------------------------
-  router.post("/archive", async (_req, res) => {
+  router.post("/archive", async (req, res) => {
     try {
+      if(domain){
+        const scope=expectedScope(req),requestId=req.get("X-EINFO-Archive-Request");
+        if(!requestId)return res.status(428).json({ok:false,error:"Archiv-Auftrags-ID erforderlich"});
+        const result=await domain.initialSetup.archive({scope,actor:actorOf(req),requestId});
+        return res.json({ok:true,file:result.archive_name,size:result.archive_bytes,sha256:result.archive_sha256,
+          replayed:result.replayed,count:Object.values(result.row_counts).reduce((a,b)=>a+b,0),message:"Core-Archiv erstellt"});
+      }
       await ensureDir(BASE_DIR);
       await ensureDir(ARCHIVE_DIR);
 
@@ -184,12 +192,13 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
       });
     } catch (err) {
       console.error("Archive error:", err);
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err.status||500).json({ ok: false, error: err.message });
     }
   });
 
   // ---- Create & Download (save then stream) -------------------------
   router.get("/archive/create-download", async (_req, res) => {
+    if(domain)return res.status(405).json({ok:false,error:"Core-Archiv über POST /archive mit Arbeitsbereich erstellen"});
     try {
       await ensureDir(BASE_DIR);
       await ensureDir(ARCHIVE_DIR);
@@ -225,13 +234,23 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   router.get("/archive/download/:file", async (req, res) => {
     try {
       const file = path.basename(String(req.params.file || ""));
-      const abs  = safeJoin(ARCHIVE_DIR, file);
-      const st   = await fs.stat(abs);
+      if(domain){
+        if(file!==req.params.file)return res.status(404).json({ok:false,error:"Datei nicht gefunden"});
+        const opened=await domain.initialSetup.openArchive(file);
+        try{
+          setZipHeaders(res,file,opened.size);
+          await pipe(opened.handle.createReadStream({start:0,autoClose:false}),res);
+        }finally{await opened.handle.close();}
+        return;
+      }
+      const abs=safeJoin(ARCHIVE_DIR,file);
+      const st=await fs.lstat(abs);
+      if(!st.isFile()||st.isSymbolicLink())return res.status(404).json({ok:false,error:"Datei nicht gefunden"});
       setZipHeaders(res, file, st.size);
       await pipe(createReadStream(abs), res);
     } catch (err) {
       console.error("Archive download error:", err);
-      if (!res.headersSent) res.status(404).json({ ok: false, error: "Datei nicht gefunden" });
+      if (!res.headersSent) res.status(err.status||404).json({ ok: false, error: err.status===503?"Archiv nicht verfügbar oder beschädigt":"Datei nicht gefunden" });
     }
   });
 
@@ -264,6 +283,10 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   // ---- Testlist / Diagnose -----------------------------------------
   router.get("/archive/testlist", async (_req, res) => {
     try {
+      if(domain){
+        const files=(await fs.readdir(path.join(ARCHIVE_DIR,"operational-core")).catch(e=>e.code==="ENOENT"?[]:Promise.reject(e))).filter(f=>/^core-[a-f0-9-]{36}\.zip$/.test(f));
+        return res.json({ok:true,count:files.length,sample:files.slice(0,10)});
+      }
       const files = await collectDataFiles(BASE_DIR);
       const top = await fs.readdir(BASE_DIR).catch(() => []);
       res.json({

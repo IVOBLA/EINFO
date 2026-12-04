@@ -117,6 +117,33 @@ export function beobachteProtokollIntegritaet(api, { intervallMs = 3000 } = {}) 
   return { stop: async () => { laeuft = false; await schleife; return probleme; } };
 }
 
+// Test clients explicitly read the current scope and (for edits) the entity
+// revision from the same response. Never retry a rejected mutation with a
+// newer generation/revision. The temporary JSON regression job still uses its
+// old HTTP contract until the last fixture has been ported.
+export async function operationalOptions(api, data, readPath="/api/operational/status", select=null, headers={}) {
+  if (process.env.E2E_CORE_SQL !== "1" && process.env.E2E_NO_SERVER !== "1") return {data,headers};
+  const response=await api.get(readPath);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const raw=response.headers()["x-einfo-operational-scope"];
+  expect(raw, readPath+" missing operational scope").toBeTruthy();
+  const scope=JSON.parse(raw);
+  expect(scope.id).toBeTruthy();
+  if(select){
+    const entity=select(await response.json());
+    expect(entity,readPath+" entity missing").toBeTruthy();
+    expect(Number.isSafeInteger(entity.revision),readPath+" entity revision missing").toBe(true);
+    data={...data,revision:entity.revision};
+  }
+  return {data,headers:{"X-EINFO-Operational-Scope":raw,...headers}};
+}
+
+export const protocolOptions=(api,nr,data)=>operationalOptions(api,data,"/api/protocol/"+nr,x=>x.item);
+export const cardOptions=(api,id,data)=>operationalOptions(api,data,"/api/board",
+  b=>Object.values(b.columns).flatMap(c=>c.items).find(c=>c.id===id));
+export const taskOptions=(api,role,id,data)=>operationalOptions(api,data,"/api/aufgaben?role="+encodeURIComponent(role),
+  b=>b.items.find(t=>t.id===id));
+
 /** Protokoll direkt per API (schnell, z. B. zum Befüllen für Übersichts-/Performance-Tests). */
 export async function createProtocolApi(api, p = {}) {
   const { datum, zeit } = nowParts();
@@ -135,7 +162,9 @@ export async function createProtocolApi(api, p = {}) {
     ...(p.zu ? { zu: String(p.zu) } : {}),
     ...(p.extra ?? {}),
   };
-  const r = await api.post("/api/protocol", { data: body, ...(p.headers ? { headers: p.headers } : {}) });
+  const options=p.headers && Object.keys(p.headers).some(h=>h.toLowerCase()==="x-einfo-operational-scope")
+    ? {data:body,headers:p.headers} : await operationalOptions(api,body,undefined,null,p.headers);
+  const r = await api.post("/api/protocol", options);
   const j = await r.json().catch(() => ({}));
   return { status: r.status(), ...j, body };
 }
@@ -196,12 +225,14 @@ export async function fuelleUndSpeichereProtokoll(page, p = {}) {
   for (let versuch = 1; versuch <= 3 && !res; versuch += 1) {
     if (!(await steht())) await fuelle();
     const post = page.waitForResponse((r) => r.url().endsWith("/api/protocol") && r.request().method() === "POST", { timeout: 45_000 });
-    await page.getByRole("button", { name: "Speichern", exact: true }).click({ timeout: 45_000 });
+    await page.getByRole("button", { name: p.saveNew ? "Speichern/Neu" : "Speichern", exact: true }).click({ timeout: 45_000 });
     res = await post.catch((e) => { if (versuch === 3) throw e; return null; });
   }
   const j = await res.json().catch(() => ({}));
   // Bearbeitungsansicht verlassen → gibt die Sperre frei (sonst kann z. B. der LtStb die Meldung nicht bestätigen)
-  await page.goto("/#/protokoll");
+  if (p.saveNew) {
+    await expect(ta).toHaveValue("");
+  } else await page.goto("/#/protokoll");
   return { status: res.status(), ...j, information: info };
 }
 

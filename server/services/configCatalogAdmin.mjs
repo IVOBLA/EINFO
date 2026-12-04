@@ -41,7 +41,7 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
     catalog(key);
     try{return state(await cachedRequestData("config.catalog."+key,()=>read(client=>load(client,key))));}catch(error){throw unavailable(error);}
   }
-  async function update(key,input,actor){
+  async function update(key,input,actor,{beforeUpdate:check=beforeUpdate}={}){
     catalog(key);
     const next=validateCatalogItems(key,input?.items);
     if(typeof input?.revision!=="string"||!(/^[a-f0-9]{64}$/).test(input.revision))throw invalid("Versionsstand fehlt");
@@ -53,7 +53,7 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
       else await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[key]);
       const current=await load(client,key);
       if(revision(current)!==input.revision)throw invalid("Stammdaten wurden bereits geändert. Bitte neu laden.",409);
-      await beforeUpdate(key,current,next);
+      await check(key,current,next);
       if(key==="unitTemplates"){
         await client.query("DELETE FROM public.unit_templates");
         await client.query(`INSERT INTO public.unit_templates(id,label,organization,crew,sort_order)

@@ -43,3 +43,18 @@ test("Core-Restore prüft Versionen, verweigert Pfadtraversal und unvollständig
     await write(ref,false);await assert.rejects(check(),{status:409});
   }finally{await fs.rm(dataDir,{recursive:true,force:true});}
 });
+
+test("Core database restore also validates the immutable initialsetup archive receipts",async()=>{
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"core-archive-check-"));
+  try{
+    const {marker,sql}=payloadValidationCommand("core");assert.match(sql,/initialsetup_history/);assert.match(sql,/manual_archive_history/);
+    const id=randomUUID(),name="core-"+id+".zip",bytes=Buffer.from("verified archive");
+    const ref={kind:"archive",id,name,bytes:String(bytes.length),sha256:sha256(bytes)},file=path.join(dataDir,"manifest");
+    const dir=path.join(dataDir,"archive","operational-core"),target=path.join(dir,name);
+    await fs.mkdir(dir,{recursive:true});
+    const check=()=>verifyPayloadManifest({dataDir,role:"core",file,marker});
+    await fs.writeFile(file,[marker+"_BEGIN",JSON.stringify(ref),marker+"_END"].join("\n"));
+    await assert.rejects(check(),{status:409});await fs.writeFile(target,bytes);await check();
+    await fs.writeFile(target,"bad");await assert.rejects(check(),{status:409});
+  }finally{await fs.rm(dataDir,{recursive:true,force:true});}
+});

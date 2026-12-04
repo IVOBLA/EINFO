@@ -1,9 +1,10 @@
 import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
+import {normalizeGroupNameForAlert,extractAlertedGroupsFromItem,mapIncomingItemToCardFields,applyIncomingFieldsToCard} from "./utils/fetcherInput.mjs";
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
-import {monitorBackupPressure} from "./services/backupPressure.mjs";
+import {monitorBackupPressure,handleCoreBackupStatus,configureCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
@@ -19,8 +20,16 @@ import path from "path";
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
-import protocolRouter from "./routes/protocol.js";
-import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
+import protocolRouter,{userHasProtocolEditPermission,userHasAufgabenboardEditPermission,stabRoleCheck} from "./routes/protocol.js";
+import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
+import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
+import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
+import {createOperationalDomain} from "./services/operationalDomain.mjs";
+import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
+import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
+import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
+import {downloadJournal} from "./utils/journalDownloads.mjs";
+import { businessFieldsForMail,subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
@@ -32,9 +41,9 @@ import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
-import aufgabenRoutes from "./routes/aufgabenRoutes.js";
+import aufgabenRoutes,{targetRoleOrSend,requireAufgabenEdit,userRoleFromReq} from "./routes/aufgabenRoutes.js";
 import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
-import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
+import incidentUploadsRoutes,{createIncidentUploadsRoutes} from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import {createAdminWebSearchRoutes} from "./routes/adminWebSearch.js";
@@ -46,7 +55,7 @@ import createHydroRoutes from "./routes/hydroRoutes.js";
 import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
-import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
+import { loadWmsBoardFeatures,readLegacyWmsSnapshot } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
@@ -107,12 +116,12 @@ import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
+import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -134,6 +143,7 @@ const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
 const maintenanceDiagnostics = createMaintenanceDiagnostics();
+let maintenanceCoreStatus=null;
 // Persist a recovery marker before any database connection/name change. A
 // process crash cannot silently resume writes against an uncertain target.
 const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
@@ -142,6 +152,7 @@ try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
 if (databaseRecoveryRequired) await restoreGate.enter();
 async function databaseJournal(record) {
+  if(record)maintenanceCoreStatus=null;
   await writeRestoreJournal(databaseRecoveryFile, record);
 }
 
@@ -189,6 +200,17 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
+// The normal runtime has one authoritative SQL Core. Only the historical
+// fixture suite can explicitly exercise legacy handlers in NODE_ENV=test;
+// this harness must be removed with the remaining AP7 test-fixture migration.
+const legacyFixture=process.env.EINFO_LEGACY_FIXTURE==="1";
+if(legacyFixture&&process.env.NODE_ENV!=="test")throw Error("JSON-Testfixture außerhalb isolierter Tests unzulässig");
+const operationalDomain=legacyFixture?null:createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
+if(operationalDomain){
+  configureChatbotOperationalCore(true);
+  configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
+}
+
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);
 const DIST_DIR  = path.join(ROOT, "dist");
 const PUBLIC_DIR = path.join(ROOT, "public");
@@ -482,13 +504,20 @@ async function pollMailInboxOnce() {
     const cfg=await getMailInboxConfig();
     if(!cfg.enabled||Date.now()-lastInboxPollAt<cfg.pollSeconds*1000)return;
     lastInboxPollAt=Date.now();
-    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,consume:async({mails,acknowledge})=>{
+    const scope=operationalDomain?scopeOf(await operationalDomain.lifecycle.read()):null;
+    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,scope,consume:consumeMailInbox});
+  } catch (err) {
+    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
+  }
+}
+async function consumeMailInbox({mails,acknowledge,rules}){
+    const committed=[];
     // ALLE Mails von MAIL_ALLOWED_FROM sind bereits mit score=1 bewertet
     const relevant = mails.filter((m) => (m.evaluation?.score ?? 0) > 0);
 
     if (!relevant.length) {
       console.log("[mail-poll] Keine relevanten Mails gefunden");
-      return;
+      return {mails,rules};
     }
 
     const ids = relevant.map((m) => m.id).join(", ");
@@ -499,7 +528,8 @@ async function pollMailInboxOnce() {
     for (const mail of relevant) {
       try {
         if(!await archiveRelevantMail(mail))continue;
-        await appendProtocolEntryFromMail(mail, acknowledge);
+        const applied=await appendProtocolEntryFromMail(mail, acknowledge);
+        if(!operationalDomain||applied)committed.push(mail);
       } catch (err) {
         console.error("[mail-poll] Fehler beim Erzeugen des Protokolleintrags", {
           id: mail.id,
@@ -510,7 +540,7 @@ async function pollMailInboxOnce() {
 
     // 3) Wetterwarnungs-Dateien anhand der gleichen Mails erzeugen
     try {
-      const warningDates = collectWarningDatesFromMails(relevant);
+      const warningDates = collectWarningDatesFromMails(committed);
       await generateWeatherFileIfWarning(warningDates);
       console.log("[mail-poll] Wetterwarnungs-Dateien aktualisiert");
     } catch (err) {
@@ -519,10 +549,7 @@ async function pollMailInboxOnce() {
         err?.message || err
       );
     }
-    }});
-  } catch (err) {
-    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
-  }
+    return {mails,rules};
 }
 
 
@@ -611,6 +638,43 @@ async function ensureWeatherMailTasks(entry){
 
 // Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
 async function appendProtocolEntryFromMail(mail, acknowledge) {
+  if(operationalDomain){
+    if(!mail._inboxKey||!mail._inboxId)throw Error("Dauerhafte Mail-ID fehlt");
+    const scope=mail._inboxScope,current=scopeOf(await operationalDomain.lifecycle.read());
+    if(!scope||scope.id!==current.id||scope.generation!==current.generation){
+      // Keep the archived raw mail, but never insert evidence into a new
+      // workspace merely because delivery/retry outlasted the old one.
+      await acknowledge(mail._inboxId,scope?"stale":"unbound");
+      console.warn("[mail-poll] Mail ohne aktuellen Arbeitsbereich archiviert",mail._inboxId);
+      return false;
+    }
+    const mailDate=new Date(mail.date??mail._inboxQueuedAt);
+    if(!Number.isFinite(mailDate.getTime())||!mail._inboxQueuedAt)throw Error("Dauerhafter Mailzeitpunkt fehlt");
+    const subject=String(mail.subject??"").trim(),information=(String(mail.text||mail.body||subject).trim()||"(ohne Text)").slice(0,2000);
+    const fromAddress=senderAddress(mail),sender=(fromAddress?"Von "+fromAddress:"Mail-Eingang").slice(0,500);
+    const weather=collectWarningDatesFromMails([mail]).length>0;
+    const dueMinutes=weather?await getDefaultDueOffsetMinutes():0;
+    const actor={id:"system:mail-auto",label:"MAIL-AUTO"};
+    const result=await operationalDomain.atomic({scope,roleIds:weather?["S2"]:[]},async tx=>{
+      const result=await tx.protocol.create({actor,requestKey:"mail-"+crypto.createHash("sha256").update(mail._inboxKey).digest("hex"),input:{
+        eventAt:mailDate.toISOString(),direction:"ein",channel:"MAIL",messageType:"Lagemeldung",sender,content:information,status:"open",
+        actions:weather?Array.from({length:5},(_,i)=>({action:"",responsibility:i===0?"S2":null,status:"open"})):[],
+        recipients:[{id:"LTSTB",label:"LtStb"},{id:"S2",label:"S2"}],
+        details:{betreff:subject||subjectFromInformation(information),anmerkungen:"",verantwortliche:weather?["S2"]:[],
+          otherRecipientConfirmation:{confirmed:false,by:null,byRole:null,at:null},
+          meta:{createdVia:weather?"weather-mail":"mail",mailInboxSourceKey:mail._inboxKey}}
+      }});
+      if(weather&&!result.replayed)await tx.tasks.ensureFromProtocol({roleId:"S2",taskId:crypto.randomUUID(),actor,input:{
+        title:sender,roleLabel:"S2",responsibleId:"S2",responsibleLabel:"S2",description:information,status:"Neu",
+        originProtocolId:result.entry.id,protocolIds:[],dueAt:new Date(Date.now()+dueMinutes*60000).toISOString(),
+        details:{type:"Lagemeldung",meta:{source:"protokoll",protoNr:result.entry.gz}}
+      }});
+      return result;
+    });
+    await acknowledge(mail._inboxId,"committed");
+    if(!result.replayed)await onCoreCommitted({result:{nr:result.entry.gz},kind:"mail"});
+    return true;
+  }
   return withScenarioLifecycleLock(DATA_DIR, async () => {
     await withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
     await acknowledge(mail._inboxId);
@@ -742,8 +806,10 @@ function startMailInboxPolling(){
 }
 
 startMailInboxPolling();
-attachPrintRoutes(app, "/api/protocol");
-attachIncidentPrintRoutes(app, "/api/incidents");
+if(!operationalDomain){
+  attachPrintRoutes(app, "/api/protocol");
+  attachIncidentPrintRoutes(app, "/api/incidents");
+}
 
 function areaLabel(card = {}, board = null) {
   if (!card) return "";
@@ -1774,6 +1840,7 @@ app.get("/api/chatbot/available", async (_req, res) => {
 
 const backupPressure = monitorBackupPressure(DATA_DIR);
 app.use(backupPressure.middleware);
+app.get("/api/internal/backup-status",handleCoreBackupStatus);
 
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
@@ -1827,10 +1894,65 @@ const adminCatalogService=createConfigCatalogAdmin({beforeUpdate:async(key,curre
   const [extra,overrides,availability]=await Promise.all([readStrict(VEH_EXTRA,[]),readStrict(VEH_OVERRIDES,{}),readStrict(VEH_AVAILABILITY_FILE,{})]);
   assertUnitCatalogChange(current,next,board,extra,overrides,availability);
 }});
+// Config owns template definitions; Core owns the scoped operational copies.
+  // A Config commit followed by a Core commit failure is repaired before
+  // accepting another dependent request, without deleting historical units.
+let coreTemplateEpoch=1,coreTemplateSynced=0,coreTemplateSync=null;
+const markCoreTemplatesDirty=()=>{coreTemplateEpoch++;};
+if(operationalDomain)onConfigTableChanged(table=>{if(table==="unit_templates")markCoreTemplatesDirty();});
+async function reconcileCoreTemplates(){
+  if(!operationalDomain||coreTemplateSynced===coreTemplateEpoch)return;
+  if(coreTemplateSync)return coreTemplateSync;
+  coreTemplateSync=(async()=>{
+    while(coreTemplateSynced!==coreTemplateEpoch){
+      const epoch=coreTemplateEpoch,state=await operationalDomain.lifecycle.read();
+      if(!state.scenario_id||state.status==="ended")return;
+      await operationalDomain.atomic({scope:scopeOf(state),board:true},async tx=>{
+        await tx.units.registerTemplates({templates:await configCatalogs.unitTemplates(),prune:true,actor:{id:"system:templates",label:"System"}});
+      });
+      coreTemplateSynced=epoch;
+    }
+  })();
+  try{await coreTemplateSync;}finally{coreTemplateSync=null;}
+}
+async function updateCoreUnitTemplates(input,actor,req){
+  const scope=expectedScope(req),state=await operationalDomain.lifecycle.read();
+  if(scope.id!==state.scenario_id||scope.generation!==state.generation)
+    throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
+  const update=check=>adminCatalogService.update("unitTemplates",input,actor,{beforeUpdate:check});
+  let configCommitted=false;
+  try{
+    if(state.status==="ended"){
+      // An ended workspace is immutable; only Config changes. A shared
+      // lifecycle lock prevents a new workspace from replacing it mid-save.
+      const result=await coreTransaction(async client=>{
+        const current=(await client.query("SELECT scenario_id,generation FROM public.scenario_state WHERE singleton=true FOR SHARE")).rows[0];
+        if(current.scenario_id!==scope.id||current.generation!==scope.generation)
+          throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
+        const saved=await update(async()=>{});configCommitted=true;return saved;
+      });
+      return {...result,operationalScope:scope};
+    }
+    const result=await operationalDomain.atomic({scope,board:true},async tx=>{
+      const saved=await update(async(_key,_current,next)=>{
+        await tx.units.registerTemplates({templates:next,prune:true,actor:{id:String(actor),label:req.user?.displayName||req.user?.username||String(actor)}});
+      });
+      configCommitted=true;
+      return saved;
+    });
+    try{await onCoreCommitted({result,kind:"unit-templates"});}catch(e){console.warn("[core unit template notification]",e.message);}
+    return {...result,operationalScope:scope};
+  }finally{
+    if(configCommitted)markCoreTemplatesDirty();
+  }
+}
 app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
   requireAdmin:User_requireAdmin,service:{
-    get:adminCatalogService.get,
-    update:(key,input,actor)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):withBoardLock(async()=>{
+    get:async key=>{
+      const result=await adminCatalogService.get(key);
+      return operationalDomain&&key==="unitTemplates"?{...result,operationalScope:scopeOf(await operationalDomain.lifecycle.read())}:result;
+    },
+    update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):operationalDomain?updateCoreUnitTemplates(input,actor,req):withBoardLock(async()=>{
       const result=await adminCatalogService.update(key,input,actor);
       invalidateVehiclesCache();
       invalidateBoardCache();
@@ -1903,6 +2025,7 @@ import { simpleParser } from "mailparser";
 import { createMailboxService } from "./services/mailboxService.js";
 import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from "./routes/mailboxRoutes.js";
 const mailboxService = createMailboxService({
+  domain:operationalDomain,
   runBackground: fn=>restoreGate.run(fn,"mailbox"),
   dataDir: DATA_DIR,
   sendMail,
@@ -1927,6 +2050,7 @@ onConfigTableChanged(table=>{
   });
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
+if(!operationalDomain){
 onInitialSetup(() => mailboxService.clearProtocolLinks());
 // Initialsetup / "Stab hochfahren": Einsatzboard wie "Board zurücksetzen" archivieren und leeren.
 // (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
@@ -1938,6 +2062,7 @@ onInitialSetup(async ({ dataDir, managedFiles }) => {
     managedFiles.add(path.relative(dataDir, file).split(path.sep).join("/").toLowerCase());
   }
 }, { critical: true, phase: "before" }); // vor jedem generischen Löschen/Kopieren
+}
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
@@ -1956,9 +2081,59 @@ app.use((req,res,next)=>{
     res.once("finish",()=>{if(res.statusCode<400)triggerEtbSync();});
   next();
 });
-app.use("/api/protocol", protocolRouter);
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock});
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService }));
+async function onCoreCommitted({result,kind,req,actor,scope}){
+  markActivity("core:commit");
+  const url=req?.originalUrl?.split("?")[0]??"";
+  const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
+  if(!lockOnly)triggerEtbSync();
+  emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
+  if(!lockOnly)emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
+    await ensureTypeKnown(result.card.typ,actor?.id);
+    try{
+      await operationalDomain.atomic({scope,board:true},async tx=>{
+        await tx.incidents.get({id:result.card.id});
+        await handleWeatherIncidentAndSvgForNewCard(result.card,{source:"ui"});
+      });
+    }catch(e){console.warn("[core weather hook]",e.message);}
+  }
+  if(kind==="incidents"){
+    importLastLoadedAt=Date.now();importLastFile=AUTO_DEFAULT_FILENAME;
+    for(const card of result.weatherCards??[])try{await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});}catch(e){console.warn("[core weather hook]",e.message);}
+  }
+}
+if(operationalDomain){
+  app.use(async(req,res,next)=>{
+    if(!/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|operational|internal|import|ff)(?:\/|$)/.test(req.path))return next();
+    try{await reconcileCoreTemplates();next();}
+    catch(e){res.status(e.status||503).json({ok:false,error:"Fahrzeugstammdaten noch nicht synchronisiert: "+e.message});}
+  });
+  attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
+  attachIncidentPrintRoutes(app,"/api/incidents",{domain:operationalDomain});
+  const {router}=createOperationalCoreRoutes({
+    domain:operationalDomain,permissions:{
+      requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
+      requireBoardEdit:(req,res,next)=>requireBoardEdit(req,res,next),
+      requireFreeUnitsEdit:(req,res,next)=>requireFreeUnitsEdit(req,res,next),
+      requireJournalPermission:requireJournalPermission(DATA_DIR),
+      targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
+      canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
+      canManageStab:async req=>(await stabRoleCheck(req)).ok,
+    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
+    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,onCommitted:onCoreCommitted
+  });
+  app.use("/api",router);
+  // Do not let an unmatched command reach a legacy board/task/protocol
+  // handler. Protocol print routes above have their own SQL implementation.
+  app.use((req,res,next)=>{
+    if(/^\/api\/protocol\/auto-print-(config|printers|test)$/.test(req.path))return next();
+    if(/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol)(?:\/|$)/.test(req.path))
+      return res.status(404).json({ok:false,error:"Core-Route nicht verfügbar"});
+    next();
+  });
+}else app.use("/api/protocol", protocolRouter);
+const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock,operational:!!operationalDomain});
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.
@@ -2014,7 +2189,7 @@ function isInternalAutoPrintRequest(req) {
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
 app.get("/api/log.csv", User_requireAuth, requireJournalPermission(DATA_DIR), async (_req, res) => {
-  const snapshot = await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
+  const snapshot = operationalDomain?(await downloadJournal(DATA_DIR,"lage",withBoardLock,etbAutomation,operationalDomain)).body:await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');
   return res.send(snapshot);
@@ -2046,6 +2221,16 @@ app.get("/api/internal/wms-unit-templates",async(req,res)=>{
   res.set("Cache-Control","no-store");
   try{res.json(await configCatalogs.unitTemplates());}
   catch{res.status(503).json({ok:false,error:"Fahrzeugstammdaten nicht verfügbar"});}
+});
+
+// Both WMS processes now consume the same authoritative payload through this
+// process. Switch this single provider together with all Core HTTP/worker paths.
+const readWmsBoardSnapshot=()=>operationalDomain?readOperationalWmsSnapshot(operationalDomain):withBoardLock(()=>readLegacyWmsSnapshot(DATA_DIR));
+app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
+  if(!authorizedWmsRequest(req,wmsToken()))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  res.set("Cache-Control","no-store");
+  try{res.json(await readWmsBoardSnapshot());}
+  catch{res.status(503).json({ok:false,error:"Einsatzdaten nicht verfügbar"});}
 });
 
 // The simulation subprocess has no database credentials. Expose only its
@@ -2194,7 +2379,7 @@ const apiSchedule = createApiScheduleRunner({
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
-app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR}));
+app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR,...(operationalDomain?{captureScope:async()=>scopeOf(await operationalDomain.lifecycle.read()),consume:consumeMailInbox}:{})}));
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
 app.use("/api/admin/web-search", createAdminWebSearchRoutes());
@@ -2377,7 +2562,10 @@ app.delete("/api/http/schedule/:id", async (req, res) => {
 });
 
 
-app.use("/api/print/server", createServerPrintRoutes({ baseDir: DATA_DIR }));
+app.use("/api/print/server",(req,res,next)=>{
+  if(operationalDomain&&!isInternalAutoPrintRequest(req))return res.status(403).json({ok:false,error:"FORBIDDEN"});
+  next();
+},createServerPrintRoutes({ baseDir: DATA_DIR }));
 
 // ===================================================================
 // =                         BOARD & VEHICLES                        =
@@ -3486,7 +3674,8 @@ app.get("/api/nearby", async (req, res) => {
   try{radiusKm=resolveNearbyRadius(req.query.radiusKm,await operationalPolicy.get());}
   catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
 
-  const board = await ensureBoard();
+  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
+  const board = operationalDomain?snapshot.board:await ensureBoard();
   const ref   = findCardRef(board, cardId);
   if (!ref) return res.status(404).json({ ok:false, error:"card not found" });
 
@@ -3505,7 +3694,7 @@ app.get("/api/nearby", async (req, res) => {
     }
   }
 
-  const vehicles = await getAllVehiclesMerged();
+  const vehicles = operationalDomain?snapshot.vehicles:await getAllVehiclesMerged();
 
   // Gruppen-Positionen
   let groupsRaw;
@@ -3767,7 +3956,7 @@ async function writeAutoPrintCfg(next,actor){
       enabled: parseAutoPrintEnabled(merged.enabled),
       intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
       lastRunAt: (() => {
-        const ts = parseAutoPrintTimestamp(merged.lastRunAt);
+        const ts = operationalDomain?null:parseAutoPrintTimestamp(merged.lastRunAt);
         return ts ?? null;
       })(),
       entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
@@ -3928,7 +4117,7 @@ async function renderAutoPrintPdf(entries, { since, until, scope }){
   await ensureDir(AUTO_PRINT_OUTPUT_DIR);
   const html = buildAutoPrintTableHtml(entries, { since, until, scope });
   const timestamp = tsFile();
-  const fileName = `auto-protokolle-${timestamp}.pdf`;
+  const fileName = `auto-protokolle-${timestamp}${operationalDomain?"-"+crypto.randomUUID():""}.pdf`;
   const filePath = path.join(AUTO_PRINT_OUTPUT_DIR, fileName);
   const browser = await puppeteer.launch({
     headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
@@ -3962,6 +4151,7 @@ async function sendAutoPrintToPrinter(fileName, printerName = ""){
       [INTERNAL_AUTO_PRINT_HEADER]: INTERNAL_AUTO_PRINT_TOKEN,
     },
     body: JSON.stringify({ file: fileName, scope: "protokoll", printer: printerName || "" }),
+    signal:AbortSignal.timeout(30000),
   });
   if (!res.ok){
     const text = await res.text().catch(() => "");
@@ -3976,12 +4166,64 @@ async function sendAutoPrintToPrinter(fileName, printerName = ""){
   }
 }
 
+const scheduledPrintActor={id:"system:auto-print",label:"Auto-Druck"};
+async function corePrintSnapshot(){
+  return operationalDomain.snapshot(async(state,read)=>{
+    if(!read)throw Object.assign(Error("Arbeitsbereich nicht eingerichtet"),{status:503});
+    return {scope:scopeOf(state),entries:await read.protocolEntries(),ended:state.status==="ended"};
+  });
+}
+async function runCoreAutoPrintCycle(cfg){
+  const {scope,entries,ended}=await corePrintSnapshot();
+  if(ended)return;
+  const cursor=await operationalDomain.atomic({scope},tx=>tx.protocol.printCursor({mode:"auto"}));
+  const now=Date.now(),since=cursor?.lastRunAt??(now-cfg.intervalMinutes*60000);
+  const relevant=entries.filter(item=>cfg.entryScope==="all"||item.nr>(cursor?.lastNr??0));
+  const lastNr=entries.reduce((max,item)=>Math.max(max,item.nr),cursor?.lastNr??0);
+  let rendered,renderError;
+  try{if(relevant.length)rendered=await renderAutoPrintPdf(relevant,{since,until:now,scope:cfg.entryScope});}
+  catch(e){renderError=e;}
+  const error=await operationalDomain.atomic({scope},async tx=>{
+    const current=await tx.protocol.printCursor({mode:"auto"});
+    // Configuration changes or a competing scheduled run may have advanced
+    // the cursor while the PDF rendered. Never dispatch a stale batch.
+    if(JSON.stringify(current)!==JSON.stringify(cursor))return null;
+    let failure=renderError;
+    try{if(rendered&&!failure)await sendAutoPrintToPrinter(rendered.fileName,cfg.printer);}
+    catch(e){failure=e;}
+    for(const item of relevant)await tx.protocol.recordPrint({id:item.id,revision:item.revision,attemptId:crypto.randomUUID(),
+      actor:scheduledPrintActor,mode:"auto",printer:cfg.printer||null,success:!failure,pageCount:failure?0:1,fileName:rendered?.fileName??null});
+    if(!failure)await tx.protocol.advancePrintCursor({mode:"auto",lastNr,lastRunAt:now,actor:scheduledPrintActor});
+    return failure??null;
+  });
+  if(error)throw error;
+}
+async function runCoreLinePrintCycle(cfg){
+  const {scope,entries,ended}=await corePrintSnapshot();
+  if(ended)return;
+  for(const item of entries.sort((a,b)=>a.nr-b.nr)){
+    const error=await operationalDomain.atomic({scope},async tx=>{
+      const cursor=await tx.protocol.printCursor({mode:"line"});
+      if(item.nr<=(cursor?.lastNr??0))return null;
+      let failure;
+      try{await sendRawText(formatProtocolLines(item,{channel:normalizeProtocolChannel(item),
+        direction:normalizeProtocolDirection(item),nrLabel:normalizeNrLabel(item),cols:cfg.lineCols}),{printerName:cfg.linePrinter});}
+      catch(e){failure=e;}
+      await tx.protocol.recordPrint({id:item.id,revision:item.revision,attemptId:crypto.randomUUID(),actor:scheduledPrintActor,
+        mode:"line",printer:cfg.linePrinter,success:!failure,pageCount:failure?0:1});
+      if(!failure)await tx.protocol.advancePrintCursor({mode:"line",lastNr:item.nr,lastRunAt:Date.now(),actor:scheduledPrintActor});
+      return failure??null;
+    });
+    if(error)throw error;
+  }
+}
 async function runAutoPrintCycle(){
   if (autoPrintRunning) return;
   autoPrintRunning = true;
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.enabled) return;
+    if(operationalDomain)return await runCoreAutoPrintCycle(cfg);
     const intervalMinutes = Math.max(cfg.intervalMinutes, AUTO_PRINT_MIN_INTERVAL_MINUTES);
     const intervalMs = intervalMinutes * 60_000;
     const now = Date.now();
@@ -4061,6 +4303,7 @@ async function runLinePrintCycle(){
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.lineEnabled || !cfg.linePrinter) return;
+    if(operationalDomain){await runCoreLinePrintCycle(cfg);linePrintLastRunAt=Date.now();return;}
     const entries = await readJson(PROTOCOL_JSON_FILE, []);
     await printNewProtocolLines({
       entries,
@@ -4093,15 +4336,6 @@ const linePrintInitializer=createRetryInitializer({
   onError:err=>appendError("auto-print/line-start",err),
 });
 async function startLinePrintTimer(){return linePrintInitializer.start();}
-
-function normalizeGroupNameForAlert(value) {
-  if (typeof value !== "string") return "";
-  const cleaned = value
-    .replace(/[\u2022\u2023\u25E6\u2043\u2219•◆●■◦▪◉]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return cleaned;
-}
 
 function collectAlertedTokens(value) {
   const tokens = [];
@@ -4149,43 +4383,6 @@ function mergeAlertedValues(existingValue, incomingValue) {
   append(incomingValue);
 
   return merged.join(", ");
-}
-
-function extractAlertedGroupsFromItem(item) {
-  const groups = new Set();
-  if (!item || typeof item !== "object") return groups;
-
-  const push = (value) => {
-    const name = normalizeGroupNameForAlert(value);
-    if (name) groups.add(name);
-  };
-
-  const alertedGroupsArray = Array.isArray(item?.alertedGroups)
-    ? item.alertedGroups
-    : Array.isArray(item?.groups)
-      ? item.groups
-      : null;
-  if (alertedGroupsArray) {
-    for (const value of alertedGroupsArray) push(value);
-  }
-
-  const alertedRaw = item?.alerted;
-  if (Array.isArray(alertedRaw)) {
-    for (const value of alertedRaw) push(value);
-  } else if (alertedRaw && typeof alertedRaw === "object") {
-    for (const key of Object.keys(alertedRaw)) push(key);
-  } else if (typeof alertedRaw === "string") {
-    const replaced = alertedRaw
-      .replace(/[\u2022\u2023\u25E6\u2043\u2219]/g, ",")
-      .replace(/\s+\/\s+/g, ",")
-      .replace(/\s+\|\s+/g, ",")
-      .replace(/\s+·\s+/g, ",");
-    for (const part of replaced.split(/[,;\n\r]+/)) {
-      push(part);
-    }
-  }
-
-  return groups;
 }
 
 async function updateGroupAlertedStatuses(alertedGroups) {
@@ -4242,90 +4439,8 @@ async function markGroupAlertedResolved(groupName) {
   }
 }
 
-function mapIncomingItemToCardFields(item){
-  const type       = String(item?.type??"").replace(/\n/g," ").trim();
-  const content    = stripTypePrefix(type);
-  const ort        = String(item?.additionalAddressInfo??"").trim();
-  const alerted    = String(item?.alerted??"").trim();
-  const latitude   = Number.isFinite(+item?.latitude)?+item.latitude:null;
-  const longitude  = Number.isFinite(+item?.longitude)?+item.longitude:null;
-
-  const externalIdRaw = (item?.externalId ?? item?.id ?? "").toString();
-  const externalId    = externalIdRaw.trim();
-  const location   = item?.location ?? "";
-  const timestamp  = parseAT(item?.timestamp);
-  const description= item?.description ?? "";
-  const updated    = normalizeUpdatedField(item?.updated);
-  return { content, ort, alerted, latitude, longitude, externalId, typ:type, location, timestamp, description, updated };
-}
-
-function applyIncomingFieldsToCard(target, incoming) {
-  if (!target || !incoming) return false;
-
-  let changed = false;
-
-  const assignIfChanged = (key, value) => {
-    if (value === undefined) return;
-    if (target[key] !== value) {
-      target[key] = value;
-      changed = true;
-    }
-  };
-
-  const incomingUpdated = incoming.updated ?? null;
-  const targetUpdated = target.updated ?? null;
-  const hasIncomingUpdated = incomingUpdated !== null;
-  const shouldOverwriteCoreFields =
-    hasIncomingUpdated && incomingUpdated !== targetUpdated;
-
-  if (shouldOverwriteCoreFields) {
-    assignIfChanged("content", incoming.content);
-    assignIfChanged("ort", incoming.ort);
-    assignIfChanged("typ", incoming.typ);
-    assignIfChanged("alerted", incoming.alerted);
-    assignIfChanged("latitude", incoming.latitude);
-    assignIfChanged("longitude", incoming.longitude);
-    if (typeof incoming.description === "string") assignIfChanged("description", incoming.description);
-  }
-
-  if (typeof incoming.location === "string" && incoming.location) assignIfChanged("location", incoming.location);
-  if (incoming.timestamp) assignIfChanged("timestamp", incoming.timestamp);
-  if (incomingUpdated !== undefined) assignIfChanged("updated", incomingUpdated);
-
-  return changed;
-}
-
-function parseAT(ts) {
-  if (!ts) return null;
-  const m = String(ts).match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/);
-  if (!m) return null;
-  const [_, dd, mm, yyyy, HH, MM, SS="00"] = m;
-  const iso = `${yyyy}-${mm}-${dd}T${HH}:${MM}:${SS}`;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-function normalizeUpdatedField(value) {
-  if (value === undefined || value === null) return null;
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
-  }
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    const parsedAt = parseAT(trimmed);
-    if (parsedAt) return parsedAt;
-    const d = new Date(trimmed);
-    return Number.isNaN(d.getTime()) ? trimmed : d.toISOString();
-  }
-  return null;
-}
-
-async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
+async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
+  const context=operationalDomain?{scope:scope??scopeOf(await operationalDomain.lifecycle.read()),recordedAt:new Date().toISOString()}:null;
   const full=path.join(DATA_DIR,filename);
   let arr;
   try{
@@ -4337,6 +4452,13 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
     return { ok:false, error:`Kann ${filename} nicht lesen: ${e.message}` };
   }
 
+  if(operationalDomain){
+    const result=await createOperationalFetcher({domain:operationalDomain}).incidents({...context,items:arr});
+    if(!result.stale)await onCoreCommitted({result,kind:"incidents",scope:context.scope});
+    importLastFile=filename;
+    const {weatherCards,...publicResult}=result;
+    return {...publicResult,file:filename};
+  }
   const weatherCards = [];
   const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
@@ -4442,12 +4564,12 @@ function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=nu
 async function startAutoTimer(config){
   clearAutoTimer();
   const cfg=config??await readAutoCfg();
-  if(!cfg.enabled) return;
+  if(!cfg.enabled||operationalDomain&&!cfg.demoMode) return;
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
       const current=await readAutoCfg();
-      if(!current.enabled)return;
+      if(!current.enabled||operationalDomain&&!current.demoMode)return;
       const r=await importFromFileOnce(current.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
       if(!r.ok){
@@ -4487,7 +4609,7 @@ app.post("/api/import/auto-config", async (req,res)=>{
 
           const it = await User_getGlobalFetcher(); // <— GLOBAL
           if (it?.creds?.username && it?.creds?.password) {
-            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs });
+            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs, coreFetcher:!!operationalDomain });
             markActivity("auto-config:enable-or-restart");
             importLastLoadedAt = null; importLastFile = AUTO_DEFAULT_FILENAME; autoNextAt = null;
           } else {
@@ -4607,6 +4729,10 @@ app.get("/api/protocol/auto-print-config", async (req, res) => {
   }
   try{
     const cfg=await readAutoPrintCfg();
+    if(operationalDomain){
+      const cursor=await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null);
+      cfg.lastRunAt=cursor?.lastRunAt??null;
+    }
     res.json({...cfg,lineLastRunAt:linePrintLastRunAt});
   }catch(e){res.status(503).json({ok:false,error:"auto_print_config_unavailable"});}
 });
@@ -4653,11 +4779,23 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     }
     if (update.lineEnabled === true && !before.lineEnabled) {
       // Beim Einschalten nicht das ganze bisherige Protokoll nachdrucken
-      await resetLinePrintState(LINE_PRINT_STATE_FILE);
+      if(!operationalDomain)await resetLinePrintState(LINE_PRINT_STATE_FILE);
     } else if (update.lineEnabled === false) {
       linePrintLastRunAt = null;
     }
+    if(operationalDomain&&(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled)){
+      const state=await operationalDomain.lifecycle.read(),scope=scopeOf(state);
+      if(state.status!=="ended")await operationalDomain.atomic({scope},async tx=>{
+        const entries=await tx.protocol.list();
+        const lastNr=entries.reduce((max,item)=>Math.max(max,item.gz),0);
+        for(const mode of ["auto","line"]){
+          if(mode==="auto"?update.enabled===true&&!before.enabled:update.lineEnabled===true&&!before.lineEnabled)
+            await tx.protocol.advancePrintCursor({mode,lastNr,lastRunAt:Date.now(),actor:scheduledPrintActor});
+        }
+      });
+    }
     const next = await writeAutoPrintCfg(update,req.user?.id);
+    if(operationalDomain)next.lastRunAt=(await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null))?.lastRunAt??null;
     await startAutoPrintTimer();
     await startLinePrintTimer();
     res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
@@ -4668,11 +4806,13 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
   }
 });
 
-async function triggerOnce(_req,res){
+async function triggerOnce(req,res){
   try{
+    const scope=operationalDomain?expectedScope(req):null;
+    if(operationalDomain)await operationalDomain.atomic({scope},async()=>{});
     const cfg = await readAutoCfg();
     const status = ffStatus();
-    const fetcherBusy = status.running || status.starting || status.stopping;
+    const fetcherBusy = status.running || status.starting || status.stopping || status.onceRunning;
     const shouldTriggerFetcherBeforeImport = !cfg.demoMode && !fetcherBusy;
 
     if (shouldTriggerFetcherBeforeImport) {
@@ -4683,26 +4823,32 @@ async function triggerOnce(_req,res){
 
       try {
         const pollMs = resolveAutoIntervalMs(cfg.intervalSec);
-        await ffRunOnce({
+        const run=await ffRunOnce({
           username: creds.creds.username,
           password: creds.creds.password,
-          pollIntervalMs: pollMs,
+          pollIntervalMs: pollMs,coreFetcher:!!operationalDomain,expectedScope:scope,
         });
         markActivity("fetcher:run-once");
+        if(operationalDomain)return res.json({...run.result,file:AUTO_DEFAULT_FILENAME});
       } catch (err) {
         await appendError("triggerOnce/fetcher-once", err);
         return res.status(500).json({ ok:false, error: err.message || "Fetcher konnte nicht gestartet werden" });
       }
     }
 
-    const r = await importFromFileOnce(cfg.filename);
+    if(operationalDomain&&!cfg.demoMode){
+      // The active worker already writes its feed to Core; do not replay a
+      // staging file or report other users' new cards as this import's cards.
+      return res.json({ok:true,created:0,createdIds:[],updated:0,skipped:0,alreadyRunning:true,file:AUTO_DEFAULT_FILENAME});
+    }
+    const r = await importFromFileOnce(cfg.filename,scope);
     if(!r.ok) return res.status(400).json(r);
     markActivity("import:manual");
     res.json(r);
   }catch(e){
     await appendError("triggerOnce", e);
     if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
-    res.status(400).json({ ok:false, error:e.message||"Fehler beim Import" });
+    res.status(e.status||400).json({ ok:false, error:e.message||"Fehler beim Import" });
   }
 }
 app.post("/api/import/trigger", triggerOnce);
@@ -4753,7 +4899,7 @@ app.post("/api/ff/start", async (_req,res)=>{
     const st = await ffStart({
       username: it.creds.username,
       password: it.creds.password,
-      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec)
+      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:!!operationalDomain
     });
     markActivity("ff/start");
     importLastLoadedAt = null;
@@ -4777,8 +4923,9 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const board=await ensureBoard();
-  const vmap=vehiclesByIdMap(await getAllVehicles());
+  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
+  const board=operationalDomain?snapshot.board:await ensureBoard();
+  const vmap=vehiclesByIdMap(operationalDomain?snapshot.vehicles:await getAllVehicles());
 
   res.setHeader("Content-Type","application/pdf");
   res.setHeader("Content-Disposition",`inline; filename="einsatz_${tsFile()}.pdf"`);
@@ -4840,7 +4987,7 @@ app.get("/Hilfe.pdf", async (_req,res)=>{
 });
 app.get("/status", (_req,res)=>res.sendFile(path.join(DIST_DIR,"index.html")));
 
-app.use(incidentUploadsRoutes);
+app.use(operationalDomain?createIncidentUploadsRoutes({domain:operationalDomain,onCommitted:onCoreCommitted}):incidentUploadsRoutes);
 
 // Generischer Tile-Caching-Proxy (offline-fähig, für MapModal + Lagekarte)
 app.use("/api/tileproxy", createTileProxyRouter());
@@ -4883,7 +5030,7 @@ app.get("/api/wms", async (req, res) => {
 app.get("/api/lagekarte/markers", User_requireAuth, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR) });
+    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsBoardSnapshot}) });
   } catch (err) {
     console.error("[Lagekarte] Markerinformationen:", err.message);
     res.status(500).json({ error: "Markerinformationen nicht verfügbar" });
@@ -4971,7 +5118,12 @@ process.on("unhandledRejection", async (reason)=>{
 });
 
 // Replay a committed pair before accepting requests or starting periodic jobs.
-await withBoardLock(async () => {});
+if(operationalDomain&&!restoreGate.active){
+  const state=await operationalDomain.lifecycle.read();
+  if(!state.scenario_id)await operationalDomain.lifecycle.prepareNormal({id:"normal_"+crypto.randomUUID(),title:"Normalbetrieb",stab:"BFKDO",
+    actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
+  await reconcileCoreTemplates();
+}else if(!operationalDomain)await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
@@ -4988,8 +5140,10 @@ httpServer.listen(PORT, async ()=>{
 });
 
 // Routen aus Aufgaben-Board
-app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
-app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
+if(!operationalDomain){
+  app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
+  app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
+}
 
  // Admin-Maintenance: DATA_DIR an Routes durchreichen (synchron zu server.js)
  process.env.DATA_DIR = DATA_DIR;
@@ -4999,6 +5153,7 @@ app.use(
   User_requireAdmin,
   createAdminMaintenanceRoutes({
     baseDir: DATA_DIR,
+    domain:operationalDomain,
     onSetupComplete: async () => {
       invalidateBoardCache();
       if (typeof invalidateVehiclesCache === "function") {
@@ -5022,13 +5177,19 @@ const databaseQuiesce = {
     try {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
+      if(operationalDomain){
+        const status=projectStabStatus(await operationalDomain.lifecycle.read());
+        if(status.active!==false)throw Object.assign(Error("Stabsbetrieb hat Vorrang"),{status:409});
+        maintenanceCoreStatus=Object.freeze(status);
+      }
       await maintenanceDiagnostics.capture();
-    } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
+    } catch(e) { maintenanceCoreStatus=null;maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {
       await closePostgresPoolsAndCaches();
     } catch {
+      maintenanceCoreStatus=null;
       await databaseJournal({phase:"pool-close"}).catch(()=>{});
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
@@ -5044,11 +5205,17 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); invalidateVehiclesCache(); invalidateBoardCache(); await mailboxService.reload({force:true}); maintenanceDiagnostics.clear(); restoreGate.leave(); },
+  async leave() {
+    await resumePostgresPools();
+    maintenanceCoreStatus=null;
+    invalidateVehiclesCache();invalidateBoardCache();markCoreTemplatesDirty();
+    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();restoreGate.leave();
+  },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
+  coreMode:!!operationalDomain,
   audit:createDatabaseAudit(DATA_DIR),
   maintenance:()=>restoreGate.active,
   quiesce: {
@@ -5091,7 +5258,7 @@ if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupServic
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";
-app.use("/api/admin/filtering-rules", User_requireAuth, adminFilteringRouter);
+app.use("/api/admin/filtering-rules",User_requireAuth,adminFilteringRouter);
 
 // PostGIS (Geo-Pipeline) Admin-Konfiguration
 import createAdminPostgisRoutes from "./routes/adminPostgis.js";
@@ -5121,7 +5288,7 @@ app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesServic
 // E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)
 app.use("/api/mailbox", User_requireAuth, createMailboxRoutes({ service: mailboxService, files: filesService }));
 app.use("/api/admin/mailbox", User_requireAuth, createAdminMailboxRoutes({ service: mailboxService }));
-mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
+if(!restoreGate.active)mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
 
 // Texteingabe-Hilfen: Wortvorschläge (österreichische Wortliste) + Rechtschreibprüfung, im Adminpanel schaltbar
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";

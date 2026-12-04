@@ -1,3 +1,5 @@
+import {createOperationalWorkerLink} from "./utils/operationalFetcherLink.mjs";
+import {readEinfoInputs,usesOperationalCore} from "../chatbot/server/einfo_io.js";
 import {fetchWorkerConfig} from "./utils/workerConfig.mjs";
 import {createWorkerConfigLoop} from "./utils/workerConfigLoop.mjs";
 import { withBoardFiles, commitBoardPair, boardAuditLine } from "./utils/boardTransaction.mjs";
@@ -300,6 +302,10 @@ function countBoardItems(boardRaw = {}) {
 }
 
 async function readStateCounts() {
+  if(usesOperationalCore()){
+    const snapshot=await readEinfoInputs();
+    return {boardCount:snapshot.board.length,aufgabenCount:snapshot.aufgaben.length,protokollCount:snapshot.protokoll.length};
+  }
   const boardPath = path.join(dataDir, FILES.board);
   const protokollPath = path.join(dataDir, FILES.protokoll);
 
@@ -1059,7 +1065,7 @@ async function runOnce() {
   }
 
   // Zuerst roles.json synchronisieren
-  const { active, missing } = await syncRolesFile();
+  const { active, missing } = usesOperationalCore()?(await readEinfoInputs()).roles:await syncRolesFile();
 
   // Prüfe ob activeRoles leer sind - wenn ja, pausiere Zeit und überspringe Schritt
   const noActiveRoles = !active || active.length === 0;
@@ -1222,21 +1228,26 @@ async function runOnce() {
 
       try {
         const staffRoles = [...active, ...missing];
-        applyResults.board = await applyBoardOperations(
-          ops.board || {},
-          active,
-          staffRoles
-        );
-        applyResults.aufgaben = await applyAufgabenOperations(
-          ops.aufgaben || {},
-          active,
-          staffRoles
-        );
-        applyResults.protokoll = await applyProtokollOperations(
-          ops.protokoll || {},
-          active,
-          staffRoles
-        );
+        if(usesOperationalCore()){
+          if(!data.operationalContext?.scope)throw Error("Core-Simulationskontext fehlt");
+          Object.assign(applyResults,await createOperationalWorkerLink()("chatbot-step",{context:data.operationalContext,operations:ops},data.operationalContext.scope));
+        }else{
+          applyResults.board = await applyBoardOperations(
+            ops.board || {},
+            active,
+            staffRoles
+          );
+          applyResults.aufgaben = await applyAufgabenOperations(
+            ops.aufgaben || {},
+            active,
+            staffRoles
+          );
+          applyResults.protokoll = await applyProtokollOperations(
+            ops.protokoll || {},
+            active,
+            staffRoles
+          );
+        }
       } catch (err) {
         log("Fehler beim Anwenden:", err?.message || err);
         return;
@@ -1401,7 +1412,7 @@ async function processInitialPendingOps() {
     });
 
     // Synchronisiere Rollen für die apply-Funktionen
-    const { active, missing } = await syncRolesFile();
+    const { active, missing } = usesOperationalCore()?(await readEinfoInputs()).roles:await syncRolesFile();
     const staffRoles = [...active, ...missing];
 
     // Transform LLM short field names to JSON long names
@@ -1431,23 +1442,29 @@ async function processInitialPendingOps() {
       // Für initiale Operationen: alle Rollen erlauben (da noch keine aktiven Rollen)
       const initialActiveRoles = active.length > 0 ? active : staffRoles;
 
-      applyResults.board = await applyBoardOperations(
-        ops.board || {},
-        initialActiveRoles,
-        staffRoles
-      );
-      applyResults.aufgaben = await applyAufgabenOperations(
-        ops.aufgaben || {},
-        initialActiveRoles,
-        staffRoles
-      );
-      applyResults.protokoll = await applyProtokollOperations(
-        ops.protokoll || {},
-        initialActiveRoles,
-        staffRoles
-      );
+      if(usesOperationalCore()){
+        if(!pendingOps.operationalContext?.scope)throw Error("Core-Simulationskontext fehlt");
+        Object.assign(applyResults,await createOperationalWorkerLink()("chatbot-step",{context:pendingOps.operationalContext,operations:ops},pendingOps.operationalContext.scope));
+      }else{
+        applyResults.board = await applyBoardOperations(
+          ops.board || {},
+          initialActiveRoles,
+          staffRoles
+        );
+        applyResults.aufgaben = await applyAufgabenOperations(
+          ops.aufgaben || {},
+          initialActiveRoles,
+          staffRoles
+        );
+        applyResults.protokoll = await applyProtokollOperations(
+          ops.protokoll || {},
+          initialActiveRoles,
+          staffRoles
+        );
+      }
     } catch (err) {
       log("Fehler beim Anwenden der initialen Operationen:", err?.message || err);
+      if(usesOperationalCore()&&err.status!==409)throw err;
     }
 
     const totalApplied =

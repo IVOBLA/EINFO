@@ -10,6 +10,21 @@ import { asRole, nowParts, listProtocols, createProtocolUI, fuelleUndSpeicherePr
 const anzahl = (items, text) => items.filter((x) => String(x.information ?? "").includes(text)).length;
 
 test.describe("Regression Übungslauf @prio1", () => {
+  test("Speichern/Neu: zwei neue Meldungen nacheinander ohne erneutes Öffnen", async ({ browser }) => {
+    const ms = await asRole(browser, "MS");
+    try {
+      await ms.page.goto("/#/protokoll/neu");
+      const first = uniq("Regr-SaveNew1"), second = uniq("Regr-SaveNew2");
+      const a = await fuelleUndSpeichereProtokoll(ms.page, { information: first, saveNew: true });
+      expect(a.ok).toBe(true);
+      const b = await fuelleUndSpeichereProtokoll(ms.page, { information: second });
+      expect(b.ok).toBe(true);
+      const all = await listProtocols(ms.api);
+      expect(anzahl(all, first)).toBe(1);
+      expect(anzahl(all, second)).toBe(1);
+    } finally { await ms.close(); }
+  });
+
   test("A1: Mehrfach-Auslösen (Klick + Strg+S + Strg+Enter im selben Moment) erzeugt genau einen Eintrag", async ({ browser }) => {
     const ms = await asRole(browser, "MS");
     try {

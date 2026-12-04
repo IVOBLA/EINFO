@@ -1,6 +1,7 @@
 // Advisory protection for administrative workers only. Never rejects,
  // throttles or acquires a lock on an operational HTTP request.
 import fs from "node:fs/promises";
+import {randomBytes,timingSafeEqual} from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 import {monitorEventLoopDelay,performance} from "node:perf_hooks";
@@ -10,7 +11,45 @@ const threshold=(key,fallback)=>{const n=Number(process.env[key]??fallback);retu
 const delayed=reason=>Object.assign(Error("Sicherung verschoben: "+reason),{status:409,code:"EINFO_BACKUP_DEFERRED",reason});
 const cache=new Map();
 export const PRESSURE_REL="conf/backup-pressure.json";
+// Parent selects the authoritative status once at Core cutover. Backup and
+// transfer subprocesses get only a read-only status token, never the
+// general worker token or Core runtime credentials.
+let coreStatusProvider=null,coreStatusPort=null,coreStatusToken=null;
+export function configureCoreBackupStatus({read,port}){
+  if(typeof read!=="function"||!Number.isInteger(Number(port))||Number(port)<1||Number(port)>65535)
+    throw TypeError("Core-Statusquelle fehlt");
+  coreStatusProvider=read;coreStatusPort=Number(port);coreStatusToken=randomBytes(32).toString("hex");
+}
+export function coreBackupStatusEnvironment(){
+  return coreStatusProvider?{EINFO_BACKUP_CORE_SCOPE:"1",EINFO_BACKUP_STATUS_PORT:String(coreStatusPort),EINFO_BACKUP_STATUS_TOKEN:coreStatusToken}:{};
+}
+export async function handleCoreBackupStatus(req,res){
+  const token=req.get("X-EINFO-Backup-Status"),address=req.socket?.remoteAddress;
+  if(!coreStatusProvider||!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(address)||typeof token!=="string"||
+    Buffer.byteLength(token)!==Buffer.byteLength(coreStatusToken)||!timingSafeEqual(Buffer.from(token),Buffer.from(coreStatusToken)))
+    return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  const status=await readBackupStabStatus();
+  res.set("Cache-Control","no-store").status(status.active===null?503:200).json(status);
+}
+export async function readCoreBackupStatus({read=coreStatusProvider,env=process.env,fetchImpl=globalThis.fetch}={}){
+  try{
+    let status;
+    if(read)status=await read();
+    else{
+      const token=env.EINFO_BACKUP_STATUS_TOKEN,port=Number(env.EINFO_BACKUP_STATUS_PORT);
+      if(!token||!Number.isInteger(port)||port<1||port>65535)throw Error("Arbeitsbereich nicht verfügbar");
+      const response=await fetchImpl("http://127.0.0.1:"+port+"/api/internal/backup-status",{
+        headers:{"X-EINFO-Backup-Status":token},signal:AbortSignal.timeout(3000),redirect:"error"
+      });
+      if(!response.ok)throw Error("Core-Stabsstatus nicht verfügbar");
+      status=await response.json();
+    }
+    if(typeof status?.active!=="boolean")throw Error("Core-Stabsstatus ungültig");
+    return status;
+  }catch{return {active:null,reason:"Core-Stabsstatus nicht verifizierbar"};}
+}
 export async function readBackupStabStatus(dataDir){
+  if(coreStatusProvider||process.env.EINFO_BACKUP_CORE_SCOPE==="1")return readCoreBackupStatus();
   try{await fs.lstat(path.join(dataDir,"conf","stab_start_pending.json"));return {active:null,reason:"Stabsstart läuft"};}catch(e){if(e.code!=="ENOENT")return {active:null,reason:"Stabsstatus nicht verifizierbar"};}
   return readStabStatus(dataDir);
 }

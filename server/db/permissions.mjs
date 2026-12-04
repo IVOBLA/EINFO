@@ -12,6 +12,15 @@ function identifier(value) {
 const grants = {
   core: [
     ["SELECT, INSERT, UPDATE", "public.einfo_etb, public.einfo_etb_candidates"],
+    // Scope pointer, counters and operative current state. History remains
+    // append-only; removal is logical except replaceable linkage/lease rows.
+    ["SELECT, UPDATE", "public.scenario_state"],
+    ["SELECT, INSERT, UPDATE", "public.scenarios, public.scenario_sequences, public.incidents, public.tasks, public.unit_status, public.unit_assignments, public.group_status, public.protocol_entries"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.protocol_actions, public.protocol_edit_locks"],
+    ["SELECT, INSERT, DELETE", "public.protocol_recipients, public.task_protocol_links"],
+    ["SELECT, INSERT", "public.incident_history, public.task_history, public.protocol_history, public.protocol_print_history, public.operational_audit, public.manual_archive_history, public.vehicle_positions, public.attachment_references, public.attachment_backup_pins, public.attachment_backup_sets"],
+    ["UPDATE(state)", "public.attachment_references"],
+    ["SELECT", "public.board_columns, public.initialsetup_history, public.archived_scope_ids, public.incident_assignments, public.incident_sections, public.staff_assignments"],
   ],
   config: [
     ["SELECT, INSERT, UPDATE, DELETE", "public.contacts, public.contact_channels, public.contact_field_options"],
@@ -67,6 +76,8 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
     await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
     return;
   }
+  if(role==="core")await client.query(`GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
+    public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
     await client.query(`GRANT ${privileges} ON TABLE ${tables} TO ${target}`);
   }

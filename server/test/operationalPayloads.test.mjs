@@ -16,6 +16,15 @@ async function fixture(t, options={}) {
   let failInsert = false;
   const db = {query:async(sql,p)=>{
     if(sql.includes("pg_advisory_xact_lock")) return {rows:[]};
+    if(sql.includes("SELECT DISTINCT ON(storage_key)")){
+      const latest=new Map();
+      for(const r of rows.filter(r=>r.scenario_id===p[0]&&r.task_id===p[1]).sort((a,b)=>Number(a.version)-Number(b.version)))latest.set(r.storage_key,r);
+      return {rows:[...latest.values()].filter(r=>r.state==="published")};
+    }
+    if(sql.startsWith("SELECT * FROM public.attachment_references WHERE scenario_id="))return {rows:rows.filter(r=>r.scenario_id===p[0]&&r.id===p[1])};
+    if(sql.startsWith("UPDATE public.attachment_references SET state=")){
+      rows.find(r=>r.id===p[0]&&r.scenario_id===p[1]).state="delete_pending";return {rowCount:1};
+    }
     if(sql.startsWith("SELECT * FROM public.attachment_references WHERE id=")) return {rows:rows.filter(r=>r.id===p[0]&&(p[1]===undefined||r.scenario_id===p[1])&&(!sql.includes("state='published'")||r.state==="published"))};
     if(sql.startsWith("SELECT * FROM public.attachment_references WHERE storage_key=")) return {rows:rows.filter(r=>r.storage_key===p[0]).sort((a,b)=>Number(b.version)-Number(a.version)).slice(0,1)};
     if(sql.startsWith("INSERT INTO public.attachment_references")) {
@@ -127,4 +136,19 @@ test("request IDs are idempotent and a failed SQL commit can reuse verified orph
   assert.equal(third.version,3);
   assert.equal((await publish("next",{previousId:first.id,requestId:secondId})).id,second.id);
   assert.equal(rows.length,3);
+});
+
+test("logical deletion never reveals a previous version or destroys backup bytes",async t=>{
+  const {svc,publish,dataDir,scenarioId,parent}=await fixture(t);
+  const first=await publish("one");
+  const latest=await publish("two",{previousId:first.id});
+  assert.deepEqual((await svc.list({scenarioId,parent})).map(r=>r.id),[latest.id]);
+  await assert.rejects(svc.remove({scenarioId,parent,id:first.id}),{status:409});
+  assert.deepEqual(await svc.remove({scenarioId,parent,id:latest.id}),{removed:true});
+  assert.deepEqual(await svc.remove({scenarioId,parent,id:latest.id}),{removed:false});
+  assert.deepEqual(await svc.list({scenarioId,parent}),[]);
+  await assert.rejects(svc.openVerified({scenarioId,parent,id:latest.id}),{status:404});
+  assert.equal(await fs.readFile(filePath(dataDir,latest),"utf8"),"two");
+  const manifest=await svc.pinScenario({scenarioId,backupId:randomUUID(),expiresAt:new Date(Date.now()+60_000)});
+  assert.deepEqual(manifest.map(r=>r.id),[first.id,latest.id]);
 });

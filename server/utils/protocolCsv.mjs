@@ -55,7 +55,7 @@ export function toCsvRow(item, meta = {}) {
     action,
     item.nr,
     item.zu ?? "",
-    Number(item?.printCount) > 0 ? "x" : "",
+    Number(item?.printCount) > 0 || action === "print" ? "x" : "",
 
     item.datum ?? "",
     item.zeit ?? "",
@@ -254,7 +254,7 @@ async function ensureCreateRowUnlocked(item, csvFile) {
   return true;
 }
 
-async function rewriteCsvUnlocked(arr, csvFile) {
+export function protocolHistoryCsv(arr) {
   const list = Array.isArray(arr) ? arr : [];
   const records = [];
 
@@ -293,7 +293,10 @@ async function rewriteCsvUnlocked(arr, csvFile) {
 
   let content = CSV_BOM + lines.join("\r\n");
   if (!content.endsWith("\r\n")) content += "\r\n";
-  await writeFileAtomic(csvFile, content, "utf8");
+  return content;
+}
+async function rewriteCsvUnlocked(arr,csvFile){
+  await writeFileAtomic(csvFile,protocolHistoryCsv(arr),"utf8");
 }
 
 async function ensureCsvStructureUnlocked(arr, csvFile) {

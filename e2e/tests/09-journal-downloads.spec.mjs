@@ -1,5 +1,5 @@
 import { test, expect, request } from "@playwright/test";
-import { asRole, BASE_URL, createProtocolApi, listProtocols, uniq } from "../support/helpers.mjs";
+import { protocolOptions, asRole, BASE_URL, createProtocolApi, listProtocols, uniq } from "../support/helpers.mjs";
 import { parseJournalCsv, PROTOCOL_COLUMNS, verifyBusinessCsv, protocolRows } from "../support/journal-integrity.mjs";
 
 test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({ browser }) => {
@@ -31,7 +31,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     const created = await createProtocolApi(ms.api, { information: initial, extra: { betreff: "Erstbetreff", anmerkungen: "S3" } });
     expect(created.ok).toBeTruthy();
     const changed = initial + "; Ergänzung";
-    expect((await ms.api.put("/api/protocol/" + created.nr, { data: { information: changed, betreff: "Korrigierter Betreff", anmerkungen: "S3 / S1 (S5)" } })).ok()).toBeTruthy();
+    expect((await ms.api.put("/api/protocol/" + created.nr, await protocolOptions(ms.api,created.nr,{information:changed,betreff:"Korrigierter Betreff",anmerkungen:"S3 / S1 (S5)"}))).ok()).toBeTruthy();
     const item = (await listProtocols(ms.api)).find(x => x.id === created.id);
     expect(item.information).toBe(changed);
 

@@ -21,7 +21,7 @@ import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../u
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, readJsonArrayStrict, withProtocolLock } from "../utils/atomicFile.mjs";
-import { captureBusinessContext, subjectFromInformation } from "../utils/geschaeftsbuch.mjs";
+import { sanitizeZu, captureBusinessContext, subjectFromInformation } from "../utils/geschaeftsbuch.mjs";
 import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
@@ -33,37 +33,13 @@ import { withCoreDbClient, withConfigDbClient, coreTransaction } from "../db/run
 import { setStabStatus } from "../utils/stabStatus.mjs";
 import { fileMutex } from "../utils/fileMutex.mjs";
 import { sanitizeClientRequestId, findByClientRequestId, findContentDuplicate } from "../utils/protocolDuplicates.mjs";
-import { sanitizeDirectCommunication, hasDirectCommunication } from "../utils/directCommunication.mjs";
+import {isLage,infoText,taskType,ensureS2InNextFreeRow,trimRoleLabel,canonicalRoleId,collectMeasureRoles,rolesOf,titleFromAnVon,isEingang,_norm} from "../utils/protocolTaskRules.mjs";
+import { sanitizeDirectCommunication } from "../utils/directCommunication.mjs";
 
-const isLage = v => /^(lage|lagemeldung)$/i.test(String(v || ""));
-const infoText = x => String(x?.information ?? x?.INFORMATION ?? x?.beschreibung ?? x?.text ?? x?.ERGAENZUNG ?? "").trim();
-const taskType = x => /^(auftrag|lage|lagemeldung)$/i.test(String(x?.infoTyp ?? x?.TYP ?? x?.type ?? ""));
-
-// ---- S2 safety-net helpers for incoming Lage entries -------------------------
-const _norm = (s) => String(s ?? "").trim();
-const _isFreeRow = (r) => _norm(r?.massnahme) === "" && _norm(r?.verantwortlich) === "";
-const _isIncomingLageEntry = (e) =>
-  isLage(e?.infoTyp) && isEingang(e?.uebermittlungsart) && _norm(e?.anvon).toUpperCase() !== "S2";
-function ensureS2InNextFreeRow(entry) {
-  if (!_isIncomingLageEntry(entry)) return;
-  const m = Array.isArray(entry.massnahmen) ? entry.massnahmen : (entry.massnahmen = []);
-  if (m.some((r) => _norm(r?.verantwortlich).toUpperCase() === "S2")) return;
-  const idx = m.findIndex(_isFreeRow);
-  if (idx >= 0) { m[idx] = { ...m[idx], verantwortlich: "S2" }; }
-  else { m.push({ massnahme: "", verantwortlich: "S2", done: false }); }
-}
-
-const trimRoleLabel = (value) => String(value ?? "").trim();
-const canonicalRoleId = (value) => {
-  const raw = trimRoleLabel(value);
-  if (!raw) return "";
-  const match = raw.match(/\b(S[1-6]|EL|LTSTB)\b/i);
-  if (match) return match[1].toUpperCase();
-  return raw.replace(/\s+/g, "").toUpperCase();
-};
+import {normalizeConfirmation,sanitizeProtocolConfirmation,needsProtocolConfirmation,defaultConfirmation} from "../utils/protocolConfirmation.mjs";
 
 const normalizeRoleValue = (value) => (typeof value === "string" ? value.trim() : "");
-const sanitizeZu = (value) => (typeof value === "string" ? value.trim() : "");
+
 const splitLegacyProtocolNumber = (value) => {
   if (value == null) return null;
   const raw = typeof value === "number" ? String(value) : String(value || "").trim();
@@ -99,24 +75,6 @@ const resolveActorRole = (req) => {
   return "";
 };
 
-const CONFIRM_ROLES = new Set(["LTSTB", "LTSTBSTV", "S3"]);
-const PRIMARY_CONFIRM_ROLES = new Set(["LTSTB", "LTSTBSTV"]);
-const BACKUP_CONFIRM_ROLE = "S3";
-const defaultConfirmation = () => ({ confirmed: false, by: null, byRole: null, at: null });
-const normalizeConfirmation = (value) => {
-  if (!value || typeof value !== "object" || !value.confirmed) return defaultConfirmation();
-  const by = typeof value.by === "string" && value.by.trim() ? value.by.trim() : null;
-  const rawRole = typeof value.byRole === "string" && value.byRole.trim() ? value.byRole.trim() : null;
-  const byRole = canonicalRoleId(rawRole) || rawRole || null;
-  let at = null;
-  if (Number.isFinite(value.at)) {
-    at = Number(value.at);
-  } else if (value.at) {
-    const parsed = Date.parse(value.at);
-    if (Number.isFinite(parsed)) at = parsed;
-  }
-  return { confirmed: true, by, byRole, at };
-};
 const collectActorRoles = (req) => {
   const roles = new Set();
   const add = (raw) => {
@@ -135,85 +93,7 @@ const collectActorRoles = (req) => {
   add(resolveActorRole(req));
   return roles;
 };
-const sanitizeConfirmation = async (input, { existing, identity, actorRoles }) => {
-  const existingNorm = normalizeConfirmation(existing);
-  const existingRole = existingNorm.confirmed ? canonicalRoleId(existingNorm.byRole) || existingNorm.byRole || null : null;
-  const actorHasExistingRole = existingRole
-    ? actorRoles.has(existingRole) ||
-      (existingRole === BACKUP_CONFIRM_ROLE && [...actorRoles].some((roleId) => PRIMARY_CONFIRM_ROLES.has(roleId)))
-    : false;
-  const ltStbAvailable = await User_isAnyRoleOnline(
-    [...PRIMARY_CONFIRM_ROLES]
-  );
-  const actorConfirmRoles = [...actorRoles]
-    .filter((roleId) => CONFIRM_ROLES.has(roleId))
-    .filter((roleId) => roleId !== BACKUP_CONFIRM_ROLE || !ltStbAvailable);
-  const hasConfirmPermission = actorConfirmRoles.length > 0;
-
-  if (!input || typeof input !== "object") {
-    return existingNorm.confirmed ? existingNorm : defaultConfirmation();
-  }
-
-  const requestedConfirmed = !!input.confirmed;
-
-  if (requestedConfirmed) {
-    if (existingNorm.confirmed) return existingNorm;
-    if (!hasConfirmPermission) {
-      const err = new Error("CONFIRM_NOT_ALLOWED");
-      err.status = 403;
-      throw err;
-    }
-    const requestedRole = actorConfirmRoles[0];
-    if (!requestedRole) {
-      const err = new Error("CONFIRM_NOT_ALLOWED");
-      err.status = 403;
-      throw err;
-    }
-    const displayName = identity?.displayName || identity?.username || identity?.userId || null;
-    return {
-      confirmed: true,
-      by: displayName,
-      byRole: requestedRole,
-      at: Date.now(),
-    };
-  }
-
-  if (existingNorm.confirmed && !actorHasExistingRole) {
-    const err = new Error("CONFIRM_LOCKED");
-    err.status = 403;
-    throw err;
-  }
-
-  return defaultConfirmation();
-};
-
-function collectMeasureRoles(item) {
-  const roles = new Map();
-  const baseAnVon = titleFromAnVon(item);
-  const desc = infoText(item);
-  for (const measure of item?.massnahmen || []) {
-    const label = trimRoleLabel(measure?.verantwortlich);
-    if (!label) continue;
-    const key = canonicalRoleId(label);
-    if (!key) continue;
-    const title = `${baseAnVon} ${String(measure?.massnahme ?? "").trim()}`.trim() || baseAnVon;
-    if (!roles.has(key)) roles.set(key, { label, title });
-  }
-  return { roles, baseAnVon, desc };
-}
-const rolesOf = x => {
-  const set = new Set();
-  // 1) explizit angegebene Rollen
-  if (Array.isArray(x?.verantwortliche)) {
-    x.verantwortliche.forEach((r) => set.add(String(r).trim()));
-  }
-  // 2) Maßnahmen-Verantwortliche
-  (x?.massnahmen || []).forEach((m) => {
-    if (m?.verantwortlich) set.add(String(m.verantwortlich).trim());
-  });
-  return [...set].filter(Boolean);
-};
-
+const sanitizeConfirmation=(input,options)=>sanitizeProtocolConfirmation(input,{...options,isPrimaryOnline:User_isAnyRoleOnline});
 // ► Datenpfad aus zentraler Konfiguration (z.B. via DATA_DIR)
 const DATA_DIR   = DATA_ROOT;   // => <repo>/server/data oder konfigurierter Pfad
 const CSV_FILE   = path.join(DATA_DIR, "protocol.csv");
@@ -256,7 +136,7 @@ async function userHasAppEditPermission(req, appId) {
   return false;
 }
 
-async function userHasProtocolEditPermission(req) {
+export async function userHasProtocolEditPermission(req) {
   if (await userHasAppEditPermission(req, PROTOCOL_APP_ID)) {
     return true;
   }
@@ -272,7 +152,7 @@ async function userHasProtocolEditPermission(req) {
   return !ltStbAvailable;
 }
 
-async function userHasAufgabenboardEditPermission(req) {
+export async function userHasAufgabenboardEditPermission(req) {
   return userHasAppEditPermission(req, AUFGABEN_APP_ID);
 }
 
@@ -346,17 +226,6 @@ const resolveUserIdentity = (req) => {
     username,
     displayName: displayName || "Unbekannt",
   };
-};
-
-const titleFromAnVon = (o) =>
-  String(
-    o?.anvon ?? o?.an_von ?? o?.anVon ??
-    o?.name_stelle ?? o?.nameStelle ?? o?.name ?? ""
-  ).trim() || "An/Von";
-
-const isEingang = v => {
-  const x = (v?.ein ?? v)?.toString().trim().toLowerCase();
-  return x === "true" || x === "1" || x === "x" || x === "eingang";
 };
 
 // ==== Files sicherstellen ====
@@ -1391,23 +1260,6 @@ router.post("/:nr(\\d+)/ms-done", express.json(), async (req, res) => {
 });
 
 // ==== Meldestelle: Finalisieren (Erledigt + optionale manuelle LtStb-Bestätigung) ========
-const FINALIZE_INTERNAL_IDS = new Set(["EL","LTSTB","LTSTBSTV","S1","S2","S3","S4","S5","S6"]);
-
-function finalizeHasExternalRecipients(entry) {
-  const recs = Array.isArray(entry?.ergehtAn) ? entry.ergehtAn : [];
-  for (const r of recs) {
-    if (!FINALIZE_INTERNAL_IDS.has(String(r ?? "").trim().toUpperCase())) return true;
-  }
-  return !!(entry?.ergehtAnText && String(entry.ergehtAnText).trim());
-}
-
-function finalizeIsOutgoing(entry) {
-  const u = entry?.uebermittlungsart || {};
-  if (u.aus === true) return true;
-  const richtung = typeof u.richtung === "string" ? u.richtung : "";
-  return /aus/i.test(richtung);
-}
-
 router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
   try {
     const nr = Number(req.params.nr);
@@ -1439,8 +1291,7 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
 
       // Check confirmation requirement: outgoing + external recipients
       // Direkt durch eine Stabsstelle kommuniziert (E-Mail aus deren Postfach): keine LtStb-Bestätigung nötig
-      const needsConfirmation = finalizeIsOutgoing(entry) && finalizeHasExternalRecipients(entry)
-        && !hasDirectCommunication(entry);
+      const needsConfirmation = needsProtocolConfirmation(entry);
       const alreadyOtherConfirmed = !!entry.otherRecipientConfirmation?.confirmed;
       const alreadyMsConfirmed = !!entry.msManualLtStbConfirmation?.confirmed;
 
@@ -1504,7 +1355,7 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
 
 const SCENARIO_CONFIG_FILE = path.join(DATA_DIR, "scenario_config.json");
 
-async function stabRoleCheck(req) {
+export async function stabRoleCheck(req) {
   const actorRoles = collectActorRoles(req);
   const isLtStb = actorRoles.has("LTSTB") || actorRoles.has("LTSTBSTV");
   if (isLtStb) return { ok: true, actorRoles };

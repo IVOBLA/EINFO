@@ -1,3 +1,4 @@
+import {createLiveRefresh,subscribeOperationalRefresh} from "../utils/liveSocket.js";
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   DndContext,
@@ -21,6 +22,7 @@ import { initRolePolicy, canEditAppForRole, getAllRoles, hasRole } from "../auth
 import { playGong } from "../sound"; // gleicher Sound wie im Einsatz-Kanban
 import { userIdentifiers, isCreatedByUser, newForeignIds } from "../utils/soundRules.js";
 import { fetchBoard } from "../api.js";
+import { attachOperationalScope, operationalHeaders, withOperationalRevision, sameOperationalScope } from "../utils/operationalScope.js";
 import { forbiddenError, notifyForbidden } from "../../forbidden.js";
 import { ensureValidDueOffset, getFallbackDueOffsetMinutes } from "../utils/defaultDueOffset.js";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
@@ -219,6 +221,10 @@ function nextStatus(s) {
 
 export default function AufgApp() {
   const [items, setItems] = useState([]);
+  const boardContext = useRef(null);
+  const createContext = useRef(null);
+  const dragContext = useRef(null);
+  const loadSequence = useRef(0);
   const [incidentIndex, setIncidentIndex] = useState(() => createEmptyIncidentIndex());
   const [protocolOptions, setProtocolOptions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -229,6 +235,7 @@ export default function AufgApp() {
   const [protocolModalOpen, setProtocolModalOpen] = useState(false);
   const [protocolModalMode, setProtocolModalMode] = useState("create");
   const [protocolEditNr, setProtocolEditNr] = useState(null);
+  const [protocolEditScope, setProtocolEditScope] = useState(null);
   const [protocolPrefillPayload, setProtocolPrefillPayload] = useState(null);
   const [activeItem, setActiveItem] = useState(null);
   const [aufgabenConfig, setAufgabenConfig] = useState(() => ({
@@ -243,6 +250,7 @@ export default function AufgApp() {
   const userRoleIds = useMemo(() => getUserRoleIds(user), [user]);
   const userRoleIdSet = useMemo(() => new Set(userRoleIds), [userRoleIds]);
   const [roleId, setRoleId] = useState(() => primaryRoleId || "");
+  const currentRole = useRef(roleId);currentRole.current=roleId;
   const roleSelectionManualRef = useRef(false);
   const prevPrimaryRoleRef = useRef(primaryRoleId);
   const [roleOptions, setRoleOptions] = useState([]);
@@ -286,6 +294,9 @@ export default function AufgApp() {
       : null;
     return {
       id: src.id ?? src._id ?? src.key ?? uuid(),
+      revision: src.revision,
+      operationalScope: src.operationalScope,
+      boardRole: src.boardRole,
       clientId: src.clientId ?? null,
       title: src.title ?? src.name ?? "Aufgabe",
       type: src.type ?? src.category ?? "",
@@ -463,10 +474,8 @@ export default function AufgApp() {
  useEffect(() => {
     const controller = new AbortController();
     void loadIncidents(controller.signal);
-    const timer = setInterval(() => { void loadIncidents(controller.signal); }, 30_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
     };
   }, [loadIncidents]);
 
@@ -509,7 +518,9 @@ export default function AufgApp() {
   const initialLoadRef = useRef(true);
 
   async function load() {
+    if(roleId!==currentRole.current)return;
     if (!roleId) { setError("Keine Rolle gefunden – bitte anmelden."); setItems([]); return; }
+    const seq = ++loadSequence.current;
     setLoading(true); setError("");
     try {
       const res = await fetch(`/api/aufgaben${roleQuery(roleId)}`, { cache: "no-store", headers: roleHeaders(roleId) });
@@ -517,10 +528,12 @@ export default function AufgApp() {
         if (res.status === 403) throw forbiddenError();
         throw new Error(`HTTP ${res.status}`);
       }
-      const data = await res.json();
+      const data = attachOperationalScope(await res.json(), res.headers);
+      if(seq!==loadSequence.current||roleId!==currentRole.current)return;
+      boardContext.current = {operationalScope:data.operationalScope,boardRole:roleId};
       const arr = Array.isArray(data?.items) ? data.items : [];
       const mapped = arr
-        .map((x) => mapTaskItem(x))
+        .map((x) => mapTaskItem({...x,boardRole:roleId}))
         .filter((item) => item);
       setItems(mapped);
 
@@ -549,45 +562,55 @@ export default function AufgApp() {
     finally { setLoading(false); }
   }
   useEffect(() => {
+    loadSequence.current++;
+    boardContext.current = null;
+    setItems([]);setActiveItem(null);setAddOpen(false);
     prevIdsRef.current = new Set();
     initialLoadRef.current = true;
     setFreshIds(new Set());
     void load();
   }, [roleId]);
   
-   // Auto-Reload alle 30s (nur wenn eine Rolle vorhanden ist)
-   // Nach einem Drag-Drop 5s Karenzzeit, um optimistisches Update nicht zu überschreiben
- useEffect(() => {
-   if (!roleId) return;
-   const t = setInterval(() => {
-     const sinceDrag = Date.now() - dragTimestampRef.current;
-     if (!loading && sinceDrag > 5000) void load();
-   }, 30_000);
-   return () => clearInterval(t);
- }, [roleId, loading]);
+  // Role-board refreshes are serialized; the event carries no role data.
+  // Server-side authorization still applies to every refreshed snapshot.
+  const liveLoadRef=useRef(load),liveLoadingRef=useRef(loading);
+  liveLoadRef.current=load;liveLoadingRef.current=loading;
+  useEffect(()=>{
+    if(!roleId)return;
+    const controller=new AbortController();
+    const refresh=createLiveRefresh(async()=>{
+      if(controller.signal.aborted)return;
+      await Promise.all([liveLoadRef.current(),loadIncidents(controller.signal),loadProtocols(controller.signal)]);
+    },{defer:()=>Math.max(liveLoadingRef.current?250:0,5000-(Date.now()-dragTimestampRef.current))});
+    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request());
+    const timer=setInterval(()=>refresh.request(),30_000);
+    return()=>{controller.abort();refresh.close();unsubscribe();clearInterval(timer);};
+  },[roleId,loadIncidents,loadProtocols]);
 
-  const updateItemOnServer = useCallback(async (patch) => {
+  const updateItemOnServer = useCallback(async (patch, context) => {
+    if(context?.boardRole!==roleId)throw new Error("Rollenboard wurde gewechselt.");
     const res = await fetch(`/api/aufgaben/${encodeURIComponent(patch.id)}/edit${roleQuery(roleId)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...roleHeaders(roleId) },
+      headers: { "Content-Type": "application/json", ...roleHeaders(roleId), ...operationalHeaders(context) },
       credentials: "include",
-      body: JSON.stringify(patch),
+      body: JSON.stringify(withOperationalRevision(patch,context)),
     });
     if (!res.ok) {
       if (res.status === 403) throw forbiddenError();
       throw new Error(`HTTP ${res.status}`);
     }
-    const j = await res.json();
-    if (j?.item) return mapTaskItem(j.item);
+    const j = attachOperationalScope(await res.json(),res.headers);
+    if (j?.item) return mapTaskItem({...j.item,boardRole:roleId});
     return null;
   }, [roleId, mapTaskItem]);
 
   const saveItemDetails = useCallback(async (patch) => {
     if (!allowEdit) throw forbiddenError();
     try {
-      const updated = await updateItemOnServer(patch);
+      const updated = await updateItemOnServer(patch,activeItem);
       let normalizedResult = updated;
       setItems((prev) => {
+        if(roleId!==currentRole.current||!sameOperationalScope(activeItem,boardContext.current))return prev;
         const existing = prev.find((x) => x.id === patch.id);
         const nextItem = normalizedResult || mapTaskItem({ ...(existing || {}), ...patch });
         if (!nextItem) return prev;
@@ -602,26 +625,28 @@ export default function AufgApp() {
       setError(String(e?.message || e));
       throw e;
     }
-  }, [updateItemOnServer, mapTaskItem, allowEdit]);
+  }, [updateItemOnServer, mapTaskItem, allowEdit, activeItem, roleId]);
 
   // ---- Persist-Helper: Reorder (DnD) & Status (Pfeil)
-  async function persistReorder({ id, toStatus, beforeId }) {
+  async function persistReorder({ id, toStatus, beforeId, context }) {
+    if(context?.boardRole!==roleId)return false;
     try {
       const r = await fetch(`/api/aufgaben/reorder${roleQuery(roleId)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...roleHeaders(roleId) },
-        body: JSON.stringify({ id, toStatus, beforeId, role: roleId }),
+        headers: { "Content-Type": "application/json", ...roleHeaders(roleId), ...operationalHeaders(context) },
+        body: JSON.stringify(withOperationalRevision({ id, toStatus, beforeId, role: roleId },context)),
       });
       if (r.status === 403) { notifyForbidden(); return false; }
       return r.ok;
     } catch { return false; }
   }
-  async function persistStatus({ id, toStatus }) {
+  async function persistStatus({ id, toStatus, context }) {
+    if(context?.boardRole!==roleId)return false;
     try {
       const r = await fetch(`/api/aufgaben/${encodeURIComponent(id)}/status${roleQuery(roleId)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...roleHeaders(roleId) },
-        body: JSON.stringify({ toStatus, role: roleId }),
+        headers: { "Content-Type": "application/json", ...roleHeaders(roleId), ...operationalHeaders(context) },
+        body: JSON.stringify(withOperationalRevision({ toStatus, role: roleId },context)),
       });
       if (r.status === 403) { notifyForbidden(); return false; }
       return r.ok;
@@ -630,6 +655,8 @@ export default function AufgApp() {
 
   // ---- EINZIGER Create-POST (Modal postet nicht selbst)
   async function createItemOnServer(payload) {
+    const context = createContext.current;
+    if(context?.boardRole!==roleId)throw new Error("Rollenboard wurde gewechselt.");
     const clientId = uuid();
     const incidentIdRaw = payload?.relatedIncidentId != null ? String(payload.relatedIncidentId).trim() : "";
     const incidentId = incidentIdRaw || null;
@@ -655,7 +682,7 @@ export default function AufgApp() {
     };
     const res = await fetch(`/api/aufgaben${roleQuery(roleId)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...roleHeaders(roleId) },
+      headers: { "Content-Type": "application/json", ...roleHeaders(roleId), ...operationalHeaders(context) },
       body: JSON.stringify(body),
     });
 
@@ -663,9 +690,9 @@ export default function AufgApp() {
       if (res.status === 403) throw forbiddenError();
       throw new Error(`HTTP ${res.status}`);
     }
-    const json = await res.json();
+    const json = attachOperationalScope(await res.json(),res.headers);
     const rawItem = json?.item || body;
-    const normalized = mapTaskItem(rawItem);
+    const normalized = mapTaskItem({...rawItem,boardRole:roleId});
     if (normalized?.id) myCreatedIdsRef.current.add(String(normalized.id));
     return normalized;
   }
@@ -749,6 +776,7 @@ export default function AufgApp() {
 
   const handleAddOpen = () => {
     if (!allowEdit) return;
+    createContext.current = boardContext.current;
     setAddOpen(true); // Öffnet das "Neu"-Modal
   };
   const handleModalClose = () => {
@@ -784,6 +812,7 @@ export default function AufgApp() {
       createdAt: item?.createdAt ?? null,
       originProtocolNr: autoOriginNr || null,
       creatorRoleId: roleId || null,
+      operationalScope: item.operationalScope,
     };
     setProtocolModalMode("create");
     setProtocolEditNr(null);
@@ -796,6 +825,7 @@ export default function AufgApp() {
     if (!normalized) return;
     setActiveItem(null);
     setProtocolModalMode("edit");
+    setProtocolEditScope(boardContext.current?.operationalScope??null);
     setProtocolEditNr(normalized);
     setProtocolPrefillPayload(null);
     setProtocolModalOpen(true);
@@ -811,21 +841,21 @@ export default function AufgApp() {
         {
           method: "DELETE",
           credentials: "include",
-          headers: { ...roleHeaders(roleId) },
+          headers: { "Content-Type":"application/json", ...roleHeaders(roleId), ...operationalHeaders(item) },
+          body: JSON.stringify(withOperationalRevision({},item)),
         }
       );
       if (res.status === 409) {
         const data = await res.json().catch(() => null);
-        const status = data?.status || "unbekannt";
-        window.alert(
-          `Loeschen nur bei Status "Neu" moeglich (aktuell: ${status}).`
-        );
+        const status = data?.status;
+        window.alert(status ? `Loeschen nur bei Status "Neu" moeglich (aktuell: ${status}).` : data?.error || "Aufgabe wurde bereits geändert.");
         return;
       }
       if (!res.ok) {
         if (res.status === 403) { notifyForbidden(); return; }
         throw new Error(`HTTP ${res.status}`);
       }
+      if(roleId!==currentRole.current||!sameOperationalScope(item,boardContext.current))return;
       setItems((prev) => prev.filter((x) => x.id !== item.id));
       setActiveItem(null);
     } catch (e) {
@@ -841,7 +871,7 @@ export default function AufgApp() {
       return;
     }
     setItems(prev => prev.map(x => x.id === item.id ? { ...x, status: to } : x));
-    void persistStatus({ id: item.id, toStatus: to }); // <<— HIER die Änderung
+    void persistStatus({ id: item.id, toStatus: to, context:item }).then(()=>load());
    }, [allowEdit, confirmDoneTransition, roleId]);
 
   // ---- DnD (wie _old)
@@ -849,7 +879,8 @@ export default function AufgApp() {
 	if (!allowEdit) return;
     const id = active?.id;
     originColRef.current = getColByItemId(id);
-    setDraggingItem(items.find(x => x.id === id) || null);
+    dragContext.current = items.find(x => x.id === id) || null;
+    setDraggingItem(dragContext.current);
   }, [items, getColByItemId, allowEdit]);
 
   const onDragOver = useCallback(({ over }) => {
@@ -866,6 +897,8 @@ export default function AufgApp() {
     const dropId = over?.id ?? lastOverRef.current; if (!dropId) return;
 
     const activeId = active.id;
+    const context = dragContext.current;dragContext.current=null;
+    if(!sameOperationalScope(context,boardContext.current)||context?.boardRole!==roleId)return;
     const fromCol = originColRef.current || getColByItemId(activeId);
     let toCol = COLS.includes(dropId) ? dropId : getColByItemId(dropId) || fromCol;
     if (!fromCol || !toCol) return;
@@ -877,7 +910,7 @@ export default function AufgApp() {
       const beforeId = COLS.includes(dropId) ? null : dropId;
       setItems(prev => prev.map(x => x.id === activeId ? { ...x, status: toCol } : x));
       dragTimestampRef.current = Date.now();
-      void persistReorder({ id: activeId, toStatus: toCol, beforeId });
+      void persistReorder({ id: activeId, toStatus: toCol, beforeId, context }).then(()=>load());
       originColRef.current = null; lastOverRef.current = null; return;
     }
 
@@ -898,7 +931,7 @@ export default function AufgApp() {
         return [...others, ...reordered];
       });
       dragTimestampRef.current = Date.now();
-      void persistReorder({ id: activeId, toStatus: toCol, beforeId });
+      void persistReorder({ id: activeId, toStatus: toCol, beforeId, context }).then(()=>load());
     }
     originColRef.current = null; lastOverRef.current = null;
   }, [getColByItemId, lists, allowEdit, confirmDoneTransition, roleId]);
@@ -976,7 +1009,7 @@ export default function AufgApp() {
                     const saved = await createItemOnServer(created);
                     if (saved) {
                       myCreatedIdsRef.current.add(String(saved.id));
-                      setItems((prev) => [saved, ...prev]);
+                      setItems((prev) => saved.boardRole===currentRole.current&&sameOperationalScope(saved,boardContext.current)?[saved,...prev]:prev);
                     }
                   } catch (e) {
                     setError(String(e?.message || e));
@@ -1111,6 +1144,7 @@ export default function AufgApp() {
         open={protocolModalOpen}
         mode={protocolModalMode}
         editNr={protocolEditNr}
+        operationalInitialScope={protocolEditScope}
         payload={protocolPrefillPayload}
         onClose={() => {
           setProtocolModalOpen(false);

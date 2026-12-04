@@ -1,4 +1,5 @@
 import {normalizeOperationalStart,insertOperationalStart} from "./operationalScenarios.mjs";
+import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP6 coordinator for the SQL domain only. Enable at HTTP cutover, never
 // alongside legacy file authorities. Archive is durable before row deletion;
@@ -22,7 +23,7 @@ const hash=value=>createHash("sha256").update(value).digest("hex");
 export const OPERATIVE_TABLES=Object.freeze([
   "attachment_backup_pins","attachment_backup_sets","attachment_references",
   "einfo_etb_candidates","einfo_etb","task_protocol_links","task_history","tasks",
-  "protocol_actions","protocol_recipients","protocol_print_history","protocol_history","protocol_entries",
+  "protocol_edit_locks","protocol_actions","protocol_recipients","protocol_print_history","protocol_history","protocol_entries",
   "vehicle_positions","unit_assignments","group_status","unit_status",
   "incident_assignments","incident_sections","incident_history","incidents",
   "staff_assignments","operational_audit","scenario_sequences","scenarios",
@@ -44,6 +45,27 @@ async function checkedDir(dir,privateDir=false){
 async function shaFile(file){
   const h=createHash("sha256");for await(const chunk of createReadStream(file))h.update(chunk);return h.digest("hex");
 }
+// Open and hash the very handle subsequently used for downloads. Do not
+// accept arbitrary paths or uncommitted archives as completed receipts.
+async function openReceiptArchive(dataDir,receipt){
+  let handle;
+  try{
+    if(!/^core-[0-9a-f-]{36}\.zip$/.test(receipt.archive_name)||
+      !uuid.test(receipt.archive_name.slice(5,-4))||!sha256.test(receipt.archive_sha256))throw Error("Archivbeleg ungültig");
+    const dir=path.join(dataDir,"archive","operational-core");
+    await checkedDir(path.join(dataDir,"archive"));await checkedDir(dir,true);
+    handle=await fs.open(path.join(dir,receipt.archive_name),constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+    const stat=await handle.stat();
+    if(!stat.isFile()||stat.size!==Number(receipt.archive_bytes))throw Error("Archivgröße ungültig");
+    const digest=createHash("sha256");
+    for await(const chunk of handle.createReadStream({start:0,autoClose:false}))digest.update(chunk);
+    if(digest.digest("hex")!==receipt.archive_sha256)throw Error("Archivprüfsumme ungültig");
+    return {handle,size:stat.size};
+  }catch(error){
+    await handle?.close().catch(()=>{});
+    throw Object.assign(fail("Archiv nicht verfügbar oder beschädigt",503),{cause:error});
+  }
+}
 // Verify the ZIP structure and CRC of every entry before deleting any Core rows.
 // unzip is an existing full-install prerequisite; absence/failure is fail-closed.
 export async function validateOperationalArchive(file){
@@ -57,7 +79,7 @@ async function writeJson(file,obj){
 async function copyReference(dataDir,stage,row){
   if(!uuid.test(row.id)||!sha256.test(row.sha256)||!/^operational-payloads\/[0-9a-f-]{36}$/.test(row.storage_key)||
     !uuid.test(row.storage_key.split("/")[1])||!Number.isSafeInteger(Number(row.version))||Number(row.version)<1||
-    !Number.isSafeInteger(Number(row.byte_count))||Number(row.byte_count)<0||row.state!=="published")throw fail("Ungültige oder unveröffentlichte Dateireferenz im Archiv",503);
+    !Number.isSafeInteger(Number(row.byte_count))||Number(row.byte_count)<0||!["published","delete_pending"].includes(row.state))throw fail("Ungültige oder unveröffentlichte Dateireferenz im Archiv",503);
   const name=row.version+"-"+row.id;
   await checkedDir(path.join(dataDir,"operational-payloads"),true);
   await checkedDir(path.join(dataDir,row.storage_key),true);
@@ -104,7 +126,7 @@ async function publishArchive(client,dataDir,requestId){
       }finally{await h.close();}
       counts[table]=offset;files[relative]={bytes,sha256:digest.digest("hex")};
     }
-    // Preserve all published versions, not only currently visible versions.
+    // Preserve published and logically deleted versions; deletion does not unlink bytes.
     for(const row of (await client.query("SELECT * FROM public.attachment_references ORDER BY id")).rows){
       await copyReference(dataDir,stage,row);
       files["payloads/"+row.id]={bytes:Number(row.byte_count),sha256:row.sha256};
@@ -132,7 +154,7 @@ async function publishArchive(client,dataDir,requestId){
 }
 export function createOperationalInitialSetup({dataDir,transaction}){
   if(!path.isAbsolute(dataDir)||typeof transaction!=="function")throw new TypeError("Core archive configuration required");
-  async function reset({requestId,expectedScope,newWorkspace,actor,start=null}){
+  async function reset({requestId,expectedScope,newWorkspace,actor,start=null,templates=[]}){
     if(!uuid.test(requestId||""))throw fail("Initialsetup-Auftrags-ID ungültig");
     if(!expectedScope||!Object.hasOwn(expectedScope,"id")||!Object.hasOwn(expectedScope,"generation"))throw fail("Erwarteter Arbeitsbereich fehlt");
     const oldId=expectedScope.id===null?null:text(expectedScope.id,"Arbeitsbereich-ID");
@@ -150,53 +172,80 @@ export function createOperationalInitialSetup({dataDir,transaction}){
       const previous=(await client.query("SELECT * FROM public.initialsetup_history WHERE request_id=$1",[requestId])).rows[0];
       if(previous){
         if(previous.request_digest!==digest||current.scenario_id!==id||previous.new_generation!==(command?.generation??null)||current.generation!==(command?.generation??null))throw fail("Abweichender oder veralteter Initialsetup-Auftrag",409);
-        if(!/^core-[0-9a-f-]{36}\.zip$/.test(previous.archive_name))throw fail("Archivbeleg ungültig",503);
-        const dir=path.join(dataDir,"archive","operational-core");
-        await checkedDir(path.join(dataDir,"archive"));await checkedDir(dir,true);
-        const archive=path.join(dir,previous.archive_name),stat=await fs.lstat(archive);
-        if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==Number(previous.archive_bytes)||await shaFile(archive)!==previous.archive_sha256)
-          throw fail("Initialsetup-Archiv nicht verfügbar oder beschädigt",503);
+        const verified=await openReceiptArchive(dataDir,previous);
+        await verified.handle.close();
         return {...previous,replayed:true,...(command?{active:current.active,generation:current.generation}:{})};
       }
       if(current.active)throw fail("Initialsetup während Stabsarbeit gesperrt",409);
       if(current.scenario_id!==oldId||current.generation!==oldGen)throw fail("Arbeitsbereich inzwischen geändert",409);
       // Defense in depth until all domain writers share the lifecycle lock.
       // No table DML lock is taken while the Stab is active.
-      await client.query("LOCK TABLE "+[...OPERATIVE_TABLES].sort().map(t=>"public."+t).join(",")+" IN SHARE ROW EXCLUSIVE MODE");
-      if((await client.query("SELECT 1 FROM public.attachment_backup_sets WHERE expires_at>clock_timestamp() LIMIT 1")).rowCount)throw fail("Laufende Dateisicherung verhindern Initialsetup",409);
+      try{await client.query("SELECT public.lock_operational_archive($1,$2)",[oldId,oldGen]);}
+      catch(error){if(error.code==="P0001")throw fail(error.message,409);throw error;}
       if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
       if(command&&(await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='generation' AND value=$1::uuid::text",[command.generation])).rowCount)
         throw fail("Startgeneration bereits vergeben",409);
       const archive=await publishArchive(client,dataDir,requestId);
-      // Reserve every archived scenario, not merely the current scope. These
-      // reservations survive row deletion and are committed with the receipt.
-      await client.query(`INSERT INTO public.archived_scope_ids(kind,value)
-        SELECT 'scenario',id FROM public.scenarios
-        UNION SELECT 'generation',correlation_id::text FROM public.operational_audit
-          WHERE entity_type='scenario' AND action='start' AND correlation_id IS NOT NULL
-        ON CONFLICT DO NOTHING`);
-      await client.query("UPDATE public.scenario_state SET scenario_id=NULL,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton");
-      for(const table of OPERATIVE_TABLES)await client.query("DELETE FROM public."+table);
-      if(command){
-        // The archived old workspace, new active scenario, ETB start row,
-        // numbering and reset receipt form one Core commit. No active period
-        // without its ETB start, nor separate file publication.
-        await insertOperationalStart(client,command);
-      }else{
-        await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
-        await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
-        await client.query("UPDATE public.scenario_state SET scenario_id=$1,changed_at=clock_timestamp() WHERE singleton",[id]);
-      }
-      const receipt=(await client.query(`INSERT INTO public.initialsetup_history(request_id,previous_scenario_id,previous_generation,new_scenario_id,
-        actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts,request_digest,new_generation)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,
-        [requestId,oldId,oldGen,id,actorId,actorLabel,archive.archive_name,archive.archive_sha256,archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];
+      // Only the fixed archive/reset function may remove historical rows.
+      // The caller holds all locks through archive verification and commit.
+      const receipt=(await client.query(`SELECT * FROM public.reset_archived_operational_workspace(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)`,
+        [oldId,oldGen,id,title,stab,requestId,actorId,actorLabel,archive.archive_name,archive.archive_sha256,
+          archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];
+      if(command)await insertOperationalStart(client,command,{prepared:true});
+      await registerOperationalTemplatesInTransaction(client,id,templates,actor);
       return {...receipt,replayed:false,...(command?{active:true,generation:command.generation}:{})};
     });
+  }
+  async function archive({scope,actor,requestId}){
+    const id=text(scope?.id,"Arbeitsbereich-ID"),generation=scope?.generation;
+    if(generation!==null&&!uuid.test(generation||""))throw fail("Startgeneration ungültig");
+    const actorId=text(operationalActorId(actor?.id),"Benutzer-ID"),actorLabel=text(actor?.label,"Benutzername");
+    if(typeof requestId!=="string"||!uuid.test(requestId))throw fail("Archiv-Auftrags-ID ungültig");
+    const result=await transaction(async client=>{
+      // Same lifecycle lock as the reset command. Concurrent duplicate
+      // requests see the committed receipt; no new ZIP is written on replay.
+      await client.query("SELECT singleton FROM public.scenario_state WHERE singleton FOR UPDATE");
+      const previous=(await client.query(`SELECT scenario_id,generation,actor_id,archive_name,archive_sha256,archive_bytes,row_counts
+        FROM public.manual_archive_history WHERE request_id=$1`,[requestId])).rows[0];
+      if(previous){
+        if(previous.scenario_id!==id||previous.generation!==generation||previous.actor_id!==actorId)
+          throw fail("Abweichender Archiv-Auftrag",409);
+        return {...previous,archive_bytes:Number(previous.archive_bytes),replayed:true};
+      }
+      try{await client.query("SELECT public.lock_operational_archive($1,$2)",[id,generation]);}
+      catch(error){if(error.code==="P0001")throw fail(error.message,409);throw error;}
+      const receipt=await publishArchive(client,dataDir,requestId);
+      await client.query(`INSERT INTO public.manual_archive_history
+        (request_id,scenario_id,generation,actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+        [requestId,id,generation,actorId,actorLabel,receipt.archive_name,receipt.archive_sha256,receipt.archive_bytes,JSON.stringify(receipt.row_counts)]);
+      await client.query(`INSERT INTO public.operational_audit(scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
+        VALUES($1,$2,$3,'scenario',$1,'manual-archive',$4,$5::jsonb)`,[id,actorId,actorLabel,requestId,JSON.stringify(receipt)]);
+      return {...receipt,replayed:false};
+    });
+    // A committed old receipt may be read during a later active Stab. Hash
+    // immutable archive bytes without holding the lifecycle write lock.
+    if(result.replayed){
+      const verified=await openReceiptArchive(dataDir,result);
+      await verified.handle.close();
+    }
+    return result;
   }
   async function resetAndStart(input){
     if(!input?.start)throw fail("Stabsstart-Auftrag fehlt");
     return reset(input);
   }
-  return Object.freeze({reset,resetAndStart});
+  async function openArchive(name){
+    if(typeof name!=="string"||!/^core-[0-9a-f-]{36}\.zip$/.test(name))throw fail("Datei nicht gefunden",404);
+    const receipt=await transaction(async client=>{
+      const {rows}=await client.query(`SELECT archive_name,archive_bytes,archive_sha256 FROM public.manual_archive_history WHERE archive_name=$1
+        UNION ALL SELECT archive_name,archive_bytes,archive_sha256 FROM public.initialsetup_history WHERE archive_name=$1`,[name]);
+      if(!rows.length)throw fail("Datei nicht gefunden",404);
+      if(rows.length!==1)throw fail("Archivbeleg nicht eindeutig",503);
+      return rows[0];
+    });
+    return openReceiptArchive(dataDir,receipt);
+  }
+  return Object.freeze({reset,resetAndStart,archive,openArchive});
 }

@@ -1,13 +1,15 @@
 import { buildApiUrl, createNetworkError } from "./utils/http.js";
 
-async function j(method, url, body, signal){
+import { attachOperationalScope, operationalHeaders, withOperationalRevision } from "./utils/operationalScope.js";
+
+async function j(method, url, body, signal, context){
   const targetUrl = buildApiUrl(url);
   let res;
   try {
     res = await fetch(targetUrl,{
       method,
       signal,
-      headers:{ "Content-Type":"application/json" },
+      headers:{ "Content-Type":"application/json", ...operationalHeaders(context) },
       body: body===undefined?undefined:JSON.stringify(body),
       cache:"no-store",
        credentials:"include",      // sendet Cookies in jedem Fall mit
@@ -17,7 +19,7 @@ async function j(method, url, body, signal){
   }
   if(!res.ok){ throw new Error(`HTTP ${res.status} ${await res.text().catch(()=>res.statusText)}`); }
   const ct = res.headers.get("content-type")||"";
-  return ct.includes("application/json") ? res.json() : res.text();
+  return ct.includes("application/json") ? attachOperationalScope(await res.json(), res.headers) : res.text();
 }
 
 // 🔐 Master-Unlock
@@ -64,19 +66,19 @@ export async function fetchBoard(){ return j("GET","/api/board"); }
 export async function fetchVehicles(){ return j("GET","/api/vehicles"); }
 export async function fetchGroupAvailability(){ return j("GET", "/api/groups/availability"); }
 export async function fetchGroupAlerted(){ return j("GET", "/api/groups/alerted"); }
-export async function updateVehicleAvailability(id, available, until){
+export async function updateVehicleAvailability(id, available, until, context){
   const body = { available };
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }
-  return j("PATCH", `/api/vehicles/${encodeURIComponent(id)}/availability`, body);
+  return j("PATCH", `/api/vehicles/${encodeURIComponent(id)}/availability`, body, undefined, context);
 }
-export async function updateGroupAvailability(name, available, until){
+export async function updateGroupAvailability(name, available, until, context){
   const body = { available };
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }
-  return j("PATCH", `/api/groups/${encodeURIComponent(name)}/availability`, body);
+  return j("PATCH", `/api/groups/${encodeURIComponent(name)}/availability`, body, undefined, context);
 }
 export async function fetchTypes(){ try{ return await j("GET","/api/types"); }catch{ return []; } }
 
@@ -102,7 +104,7 @@ export async function fetchAufgabenBoard(roleId = "", { signal } = {}) {
   }
 
   try {
-    return await res.json();
+    return attachOperationalScope(await res.json(), res.headers);
   } catch {
     return {};
   }
@@ -119,7 +121,7 @@ export async function fetchOnlineRoles() {
  * createCard – akzeptiert zusätzliche Felder in `extra`
  * (latitude/longitude/location/description/timestamp oder lat/lng)
  */
-export async function createCard(title,columnId="neu",toIndex=0,ort="",typ="",extra={}){
+export async function createCard(title,columnId="neu",toIndex=0,ort="",typ="",extra={},context){
   const payload = { title, columnId, toIndex, ort, typ };
   if (extra && typeof extra === "object") {
     const { lat, lng, latitude, longitude, ...rest } = extra;
@@ -129,41 +131,41 @@ export async function createCard(title,columnId="neu",toIndex=0,ort="",typ="",ex
     if (Number.isFinite(lng))       payload.longitude = Number(lng);
     Object.assign(payload, rest);
   }
-  return j("POST","/api/cards", payload);
+  return j("POST","/api/cards", payload, undefined, context);
 }
 
-export async function updateCard(cardId, updates){
-  return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, updates);
+export async function updateCard(cardId, updates, context){
+  return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, withOperationalRevision(updates, context), undefined, context);
 }
 
-export async function transitionCard({cardId,from,to,toIndex=0}){
-  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/move`,{ from,to,toIndex });
+export async function transitionCard({cardId,from,to,toIndex=0}, context){
+  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/move`,withOperationalRevision({ from,to,toIndex },context),undefined,context);
 }
 
-export async function assignVehicle(cardId,vehicleId,expectedSources = {}){
-  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/assign`,{ vehicleId, expectedSources });
+export async function assignVehicle(cardId,vehicleId,expectedSources = {}, context){
+  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/assign`,withOperationalRevision({ vehicleId, expectedSources },context),undefined,context);
 }
 
-export async function assignFireBrigade(cardId, groupName, expectedSources = {}) {
-  return j("POST", `/api/cards/${encodeURIComponent(cardId)}/assign-fire-brigade`, { groupName, expectedSources });
+export async function assignFireBrigade(cardId, groupName, expectedSources = {}, context) {
+  return j("POST", `/api/cards/${encodeURIComponent(cardId)}/assign-fire-brigade`, withOperationalRevision({ groupName, expectedSources },context),undefined,context);
 }
 
-export async function unassignVehicle(cardId,vehicleId){
-  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/unassign`,{ vehicleId });
+export async function unassignVehicle(cardId,vehicleId,context){
+  return j("POST",`/api/cards/${encodeURIComponent(cardId)}/unassign`,withOperationalRevision({ vehicleId },context),undefined,context);
 }
 
-export async function setCardPersonnel(cardId,manualPersonnel){
-  return j("PATCH",`/api/cards/${encodeURIComponent(cardId)}/personnel`,{ manualPersonnel });
+export async function setCardPersonnel(cardId,manualPersonnel,context){
+  return j("PATCH",`/api/cards/${encodeURIComponent(cardId)}/personnel`,withOperationalRevision({ manualPersonnel },context),undefined,context);
 }
 
-export async function resetBoard(){ return j("POST","/api/reset",{}); }
+export async function resetBoard(context){ return j("POST","/api/reset",{},undefined,context); }
 // Alle Karten in "Erledigt" löschen
-export async function purgeErledigtCards() {
-  return j("DELETE", "/api/cards/erledigt");
+export async function purgeErledigtCards(context) {
+  return j("DELETE", "/api/cards/erledigt",undefined,undefined,context);
 }
 
 // ---- Import (Button + Auto) ----
-export async function triggerImport(){ return j("POST","/api/import/trigger",{}); }
+export async function triggerImport(context){ return j("POST","/api/import/trigger",{},undefined,context); }
 export async function getAutoImportConfig(){ return j("GET","/api/import/auto-config"); }
 export async function setAutoImportConfig({enabled,intervalSec}){
   return j("POST","/api/import/auto-config",{ enabled, intervalSec });
@@ -205,11 +207,11 @@ export async function fetchNearby(cardId, radiusKm){
   }
   return data;
 }
-export async function setVehiclePosition(id, lat, lng, incidentId=null, source="manual"){
-  return j("PATCH", `/api/vehicles/${encodeURIComponent(id)}/position`, { lat:Number(lat), lng:Number(lng), incidentId, source });
+export async function setVehiclePosition(id, lat, lng, incidentId=null, source="manual",context){
+  return j("PATCH", `/api/vehicles/${encodeURIComponent(id)}/position`, { lat:Number(lat), lng:Number(lng), incidentId, source },undefined,context);
 }
-export async function resetVehiclePosition(id){
-  return j("DELETE", `/api/vehicles/${encodeURIComponent(id)}/position`);
+export async function resetVehiclePosition(id,context){
+  return j("DELETE", `/api/vehicles/${encodeURIComponent(id)}/position`,undefined,undefined,context);
 }
 
 // ---- NEU: LLM Action-History ----
@@ -266,3 +268,5 @@ export function contactsExportUrl(format = "csv") {
 export async function contactsImport({ content, fileName = "", mode = "upsert", dryRun = false }) {
   return j("POST", "/api/contacts/import", { content, fileName, mode, dryRun });
 }
+
+export async function createVehicle(payload, context) { return j("POST","/api/vehicles",payload,undefined,context); }

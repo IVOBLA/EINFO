@@ -28,6 +28,12 @@ let chatbotStopping = false;
 let workerStopping = false;
 let lastChatbotStart = null;
 let lastWorkerStart = null;
+let operationalCore=false;
+// Select once in the parent runtime before launching either subprocess.
+export function configureChatbotOperationalCore(enabled){
+  if(processIsAlive(chatbotProcess)||processIsAlive(workerProcess))throw Error("Chatbot-Betriebsart nur vor Prozessstart umschaltbar");
+  operationalCore=enabled===true;
+}
 
 const CHATBOT_BASE_URL = process.env.CHATBOT_BASE_URL
   || `http://127.0.0.1:${process.env.CHATBOT_PORT || "3100"}`;
@@ -152,6 +158,7 @@ export async function chatbotServerStart() {
   try {
     const childEnv = {
       ...chatbotDatabaseEnvironment(),
+      EINFO_CORE_CHATBOT: operationalCore ? "1" : "0",
       OLLAMA_NUM_GPU: process.env.OLLAMA_NUM_GPU || "99",
       CUDA_VISIBLE_DEVICES: process.env.CUDA_VISIBLE_DEVICES || "0",
       LLM_BASE_URL: process.env.LLM_BASE_URL || "http://127.0.0.1:11434",
@@ -262,6 +269,7 @@ export async function workerStart() {
   workerStarting = true;
   try {
     const childEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
+    childEnv.EINFO_CORE_CHATBOT=operationalCore?"1":"0";
 
     workerProcess = spawn(process.execPath, [WORKER_SCRIPT], {
       env: childEnv,

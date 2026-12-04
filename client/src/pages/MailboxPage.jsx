@@ -1,3 +1,4 @@
+import {operationalHeaders} from "../utils/operationalScope.js";
 import { acquireLiveSocket } from "../utils/liveSocket.js";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 // client/src/pages/MailboxPage.jsx
@@ -58,7 +59,7 @@ function HtmlView({ html }) {
   return <iframe title="E-Mail" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} className="h-[60vh] w-full rounded border bg-white" />;
 }
 
-const protoLink = (nr) => `/#/protokoll/edit/${nr}?returnTo=${encodeURIComponent("/postfach")}`;
+const protoLink = (nr,scope) => `/#/protokoll/edit/${nr}?returnTo=${encodeURIComponent("/postfach")}${scope?"&coreScope="+encodeURIComponent(JSON.stringify(scope)):""}`;
 
 function InfoTypPicker({ value, onChange, name }) {
   return (
@@ -79,7 +80,7 @@ function ProtocolBadge({ m }) {
     : null;
   if (m.protocolNr) {
     return (<>{pending}
-      <a href={protoLink(m.protocolNr)} className="rounded bg-green-100 px-1.5 py-0.5 text-[11px] text-green-800 hover:underline"
+      <a href={protoLink(m.protocolNr,m.protocolScope)} className="rounded bg-green-100 px-1.5 py-0.5 text-[11px] text-green-800 hover:underline"
         title={m.protocolAuto ? `Automatisch protokolliert (Antwort zu Nr. ${m.protocolZu})` : "Im Protokoll"}>
         Prot. {m.protocolNr}{m.protocolAuto ? " (auto)" : ""}
       </a></>
@@ -99,9 +100,9 @@ function LogToProtocol({ role, m, onDone }) {
   const submit = async (confirmDuplicate = false) => {
     setBusy(true); setErr("");
     try {
-      const r = await api(`/api/mailbox/${role}/messages/${m.id}/protocol`, { method: "POST", body: JSON.stringify({ infoTyp, confirmDuplicate }) });
+      const r = await api(`/api/mailbox/${role}/messages/${m.id}/protocol`, { method: "POST", body: JSON.stringify({ infoTyp, confirmDuplicate }),headers:operationalHeaders(m) });
       setOpen(false);
-      onDone?.(r.nr);
+      onDone?.(r.nr,r.protocolScope);
     } catch (e) {
       if (e.data?.error === "DUPLICATE_SUSPECT" || e.message === "DUPLICATE_SUSPECT") {
         // eslint-disable-next-line no-alert
@@ -300,7 +301,7 @@ function Compose({ box, draft, onClose, onSent }) {
         body=new FormData();body.append("message",JSON.stringify(message));
         localFiles.forEach(f=>body.append("attachments",f,f.name));
       }
-      const r=await api(`/api/mailbox/${box.role}/send`,{method:"POST",body});
+      const r=await api(`/api/mailbox/${box.role}/send`,{method:"POST",body,headers:operationalHeaders(draft)});
       onSent?.(r);
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
@@ -404,7 +405,7 @@ export default function MailboxPage() {
       // Nur die Antwort der zuletzt gestarteten Anfrage übernehmen: eine ältere, langsamere
       // Antwort (andere Suche, anderes Postfach/Ordner) darf das aktuelle Ergebnis nicht überschreiben.
       if (seq !== listSeqRef.current) return;
-      setList({ items: d.items, unread: d.unread });
+      setList({ items: d.items, unread: d.unread,operationalScope:d.operationalScope });
     } catch (e) { if (seq === listSeqRef.current) setErr(e.message); }
   }, [folder]);
 
@@ -423,7 +424,7 @@ export default function MailboxPage() {
     if(!pendingAttachment.current || !boxes?.length)return;
     if(!box?.canSend){const next=boxes.find(b=>b.own && b.canSend)||boxes.find(b=>b.canSend);if(next && next.role!==role)setRole(next.role);return;}
     const rel=pendingAttachment.current;pendingAttachment.current=null;
-    setSel(null);setCompose({filePaths:[rel]});
+    setSel(null);setCompose({filePaths:[rel],operationalScope:list.operationalScope||box.operationalScope});
     window.history.replaceState(null,"",window.location.hash.split("?")[0]);
   },[boxes,box,role]);
 
@@ -487,7 +488,7 @@ export default function MailboxPage() {
     const body = m.html || textToHtml(m.text);
     setSel(null);
     setCompose({
-      replyTo: m.id,
+      replyTo: m.id,operationalScope:m.operationalScope,
       to: m.folder === "sent" ? (m.to || []).map(fmtAddr).join(", ") : fmtAddr(m.from),
       subject: /^(aw|re):/i.test(m.subject || "") ? m.subject : `AW: ${m.subject || ""}`,
       quoteHtml: `<p>--- ${escapeHtml(fmtDate(m.date))}, ${escapeHtml(fmtAddr(m.from))} schrieb:</p><blockquote>${body}</blockquote>`,
@@ -530,7 +531,7 @@ export default function MailboxPage() {
         <div className="flex w-full flex-wrap items-center gap-2.5 md:ml-auto md:w-auto md:justify-end">
           <input className="search-input w-full max-w-full sm:w-64 md:w-72" placeholder="Suche Betreff / Absender / Empfänger…" value={query}
             onChange={(e) => setQuery(e.target.value)} aria-label="Nachrichten durchsuchen" />
-          <button type="button" className="btn-primary" disabled={!box?.canSend} onClick={() => { setSel(null); setCompose({}); }}>+ Neue E-Mail</button>
+          <button type="button" className="btn-primary" disabled={!box?.canSend} onClick={() => { setSel(null); setCompose({operationalScope:list.operationalScope||box.operationalScope}); }}>+ Neue E-Mail</button>
           <button type="button" className="btn-secondary" onClick={refresh} disabled={loading || !box?.canReceive}>{loading ? "Abrufen …" : "Abrufen"}</button>
         </div>
       </header>
@@ -591,7 +592,7 @@ export default function MailboxPage() {
                 <button type="button" className="rounded border border-red-300 px-3 py-1 text-red-700 hover:bg-red-50" onClick={() => remove(sel)}>
                   {sel.status === "pending" ? "Zurückziehen" : "Löschen"}
                 </button>
-                <LogToProtocol role={role} m={sel} onDone={async (nr) => { setMsg(`Als Protokoll Nr. ${nr} eingetragen.`); await loadList(); setSel((s) => ({ ...s, protocolNr: nr })); }} />
+                <LogToProtocol role={role} m={sel} onDone={async (nr,protocolScope) => { setMsg(`Als Protokoll Nr. ${nr} eingetragen.`); await loadList(); setSel((s) => ({ ...s, protocolNr: nr,protocolScope })); }} />
                 <ProtocolBadge m={sel} />
                 {sel.protocolError && <span className="text-xs text-red-700">{sel.protocolError}</span>}
                 {sel.sendError && <span className="text-xs text-red-700">Versand: {sel.sendError}</span>}

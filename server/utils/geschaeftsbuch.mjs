@@ -15,6 +15,7 @@ function csvCell(value) {
   if (/^[\x00-\x20]*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
   return /[;"\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
 }
+export const sanitizeZu = value => typeof value === "string" ? value.trim() : "";
 export function subjectFromInformation(information) {
   return String(information ?? "").split(/\r?\n/).find(line => line.trim())?.trim().slice(0, 160) || "";
 }

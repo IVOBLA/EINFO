@@ -7,7 +7,8 @@ import { withScenarioLifecycleLock } from "../../server/utils/scenarioLifecycle.
 import { writeFileAtomic } from "../../server/utils/atomicFile.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { readEinfoInputs } from "./einfo_io.js";
+import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
+import { readEinfoInputs, simulationWriteContext, usesOperationalCore } from "./einfo_io.js";
 import { callLLMForOps } from "./llm_client.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { searchMemory } from "./memory_manager.js";
@@ -538,7 +539,18 @@ export function isSimulationRunning() {
  * Wird beim Simulation-Start aufgerufen um die Szenario-Konfiguration
  * im Admin Panel anzuzeigen.
  */
-async function writeScenarioConfig(scenario) {
+async function writeScenarioConfig(scenario,operationalScope) {
+  if(usesOperationalCore()){
+    if(!scenario?.scenario_context)return;
+    if(!operationalScope)throw Error("Core-Simulationskontext fehlt");
+    const ctx=scenario.scenario_context;
+    await createOperationalWorkerLink()("chatbot-scenario",{patch:{
+      einsatztitel:scenario.title||scenario.id||"Simulation",ausgangslage:ctx.initial_situation||"",
+      artDesEreignisses:ctx.event_type||"Unbekannt",geografischerBereich:ctx.region||"Nicht definiert",
+      zeit:new Date().toISOString(),wetter:ctx.weather||null,infrastruktur:ctx.special_conditions?.join(", ")||null
+    }},operationalScope);
+    return;
+  }
   if (!scenario || !scenario.scenario_context) return;
 
   const EINFO_DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/data");
@@ -582,7 +594,7 @@ async function writeScenarioConfig(scenario) {
   });
 }
 
-export async function startSimulation(scenario = null) {
+export async function startSimulation(scenario = null,{operationalScope}={}) {
   // Prüfe ob wir vorhandene Daten haben (um justStarted korrekt zu setzen)
   const snapshotCounts = {
     board: simulationState.lastSnapshot?.board?.length || 0,
@@ -648,7 +660,7 @@ export async function startSimulation(scenario = null) {
     // Schreibe Szenario-Konfiguration für Admin Panel
     // Nur bei frischem Start (resetState=true) oder wenn ein neues Szenario geladen wird
     if (resetState || !isSameScenario) {
-      await writeScenarioConfig(scenario);
+      await writeScenarioConfig(scenario,operationalScope);
     }
   }
 
@@ -742,10 +754,12 @@ export async function stepSimulation(options = {}) {
     // ROLLEN-SYNCHRONISATION: Aktuelle Online-Rollen vom Server holen
     // Stellt sicher dass neu angemeldete Rollen vor dem Schritt erkannt werden
     // ============================================================
-    await syncRolesFile();
+    if(!usesOperationalCore())await syncRolesFile();
 
     const einfoData = await readEinfoInputs();
     const { roles, board, aufgaben, protokoll } = einfoData;
+    if(usesOperationalCore()&&(options.operationalScope?.id!==einfoData.operationalScope?.id||options.operationalScope?.generation!==einfoData.operationalScope?.generation))
+      throw Error("Core-Arbeitsbereich der Simulation wurde gewechselt");
     setEinfoSnapshot({ aufgaben, protokoll });
 
     // Aktualisiere die Rollen im SimulationState
@@ -1144,7 +1158,7 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
       stepCount: simulationState.stepCount
     });
 
-    return { ok: true, operations, analysis };
+    return { ok: true, operations, analysis, operationalContext:simulationWriteContext(einfoData,stepId) };
   } catch (err) {
     // ERROR HANDLING (REFACTORED)
     // FIX v2: vollständigen Stacktrace ausgeben + ECHTEN obersten Frame extrahieren

@@ -3,6 +3,8 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
 import {incidentColumns,incidentFields,columns,appendOperationalAudit,prepared} from "./operationalRepository.mjs";
+import {clearAssignmentOverrides,resolveAssignmentGroups} from "./operationalResourceEffects.mjs";
+import {retireReleasedClones} from "./operationalUnitLifecycle.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -158,7 +160,12 @@ export function createOperationalIncidents({scenarios,transaction}){
       revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
       WHERE scenario_id=$1 AND id=$2 RETURNING ${incidentFields}`,[scope.id,id,...values(d)]);
     if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
-      await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
+      const released=(await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL RETURNING unit_id",[scope.id,id])).rows;
+      await clearAssignmentOverrides(client,scope.id,released.map(a=>a.unit_id),by);
+      const groups=(await client.query("SELECT DISTINCT u.organization_label FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id) WHERE a.scenario_id=$1 AND a.incident_id=$2",[scope.id,id])).rows.map(r=>r.organization_label);
+      const alerted=typeof d.details.alerted==="string"?d.details.alerted.split(/[,;\r\n•◆●■◦▪◉]|\s+[/|·]\s+/).map(name=>name.trim()):[];
+      await resolveAssignmentGroups(client,scope.id,[...groups,...alerted],by);
+      await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
     }
     const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,historyAction??(old.column_id===d.column_id?"update":"status"));
     return row;
@@ -210,15 +217,27 @@ export function createOperationalIncidents({scenarios,transaction}){
       const released=(await client.query(`UPDATE public.unit_assignments SET released_at=clock_timestamp()
         WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[]) AND released_at IS NULL RETURNING unit_id,incident_id`,[scope.id,ids])).rows;
       await appendOperationalAudit(client,scope.id,"unit",by,released.map(a=>({entity_id:a.unit_id,action:"archive-release",snapshot:{from:a.incident_id,to:null}})));
+      await clearAssignmentOverrides(client,scope.id,released.map(a=>a.unit_id),by);
+      await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
       return {count:ids.length,incidentIds:ids};
     });
   }
-  async function list({scenarioId,includeArchived=false}){
+  async function get({scope,id}){
+    checkId(id);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
+      if(!row)throw fail("Einsatzstelle nicht gefunden",404);
+      return rowValue(row);
+    });
+  }
+  async function list({scenarioId,includeArchived=false,incidentId=null}){
+    if(incidentId!==null)checkId(incidentId);
     if(typeof includeArchived!=="boolean")throw fail("Archivfilter ungültig");
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await prepared(client,"core-board-read-v11",`WITH direct AS (
+    return transaction(async client=>(await prepared(client,"core-board-read-v12",`WITH direct AS (
       SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
@@ -237,6 +256,7 @@ export function createOperationalIncidents({scenarios,transaction}){
           FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
           ORDER BY a.unit_id,a.assigned_at DESC,a.id DESC) latest
       ) h ON true WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
+        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
@@ -252,7 +272,8 @@ export function createOperationalIncidents({scenarios,transaction}){
         sum(d.closed_personnel) AS persons
       FROM direct d WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)
     ) hist ON i.card_kind='section' AND i.column_id='erledigt'
-    ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId,includeArchived])).rows.map(row=>{
+    WHERE ($3::uuid IS NULL OR i.id=$3)
+    ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId,includeArchived,incidentId])).rows.map(row=>{
       const result=rowValue(row);
       for(const field of ["active_direct_units","active_direct_personnel","active_section_units","active_section_personnel","closed_direct_units","closed_section_units","closed_section_personnel"]){
         if(result[field]!==null){
@@ -271,5 +292,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise,move,list,history,archive});
+  return Object.freeze({create,get,revise,move,list,history,archive});
 }

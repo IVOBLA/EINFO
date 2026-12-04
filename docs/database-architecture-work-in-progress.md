@@ -610,3 +610,314 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Die vorhandene Kontaktverwaltung ist auch direkt unter Admin → Einsatz →
   Stammdaten verfügbar (keine zweite CRUD-Implementierung). Änderungen werden
   in der gleichen Config-Transaktion mit Akteur und betroffenen IDs auditiert.
+
+### AP4 – Meldungsbezüge und Rollenboards (Batching)
+
+- Maßnahmen und Empfänger einer Meldung werden je Tabelle mengenbasiert
+  unter Beibehaltung ihrer Position gespeichert.
+- Ein Aufgabenabschluss sperrt die verknüpften Meldungen gemeinsam in
+  stabiler ID-Reihenfolge, aktualisiert nur geänderte Maßnahmen und schreibt
+  die zugehörigen Meldungsrevisionen und Historien gemeinsam. Doppelte
+  Verweise erzeugen keine zusätzlichen Revisionen.
+- Mehrere autorisierte Rollenboards können über `read.tasks.listByRoles`
+  in einem gemeinsamen Snapshot gelesen werden. Aufgaben- und Druckabfragen
+  verwenden explizite Spaltenlisten.
+- Der bestehende HTTP-Cutover bleibt offen; keine parallele operative
+  Schreibhaltung und keine vorzeitige Erweiterung der Runtime-Rechte.
+
+### Core v12 – Meldungsaufnahme
+
+- SQL-Meldungsaufnahme über `operationalDomain.atomic(...tx.protocol.createIntake)`
+  prüft normalisierte inhaltliche Dubletten innerhalb des bisherigen
+  konfigurierbaren Zeitfensters. Der fachliche Fingerprint wird je
+  Arbeitsbereich transaktional gesperrt, auch für bestätigte Dubletten.
+  Wiederholungen derselben Anfrage behalten ihre bestehende Kennung; eine
+  unbestätigte Dublette reserviert keine Geschäftsnummer.
+- Composite-Index für aktuelle Meldungen je Arbeitsbereich; mehrere
+  Geschäftsnummern werden über `read.protocol.listByGz` in einer Abfrage
+  aufgelöst, ohne fremde Arbeitsbereiche einzubeziehen.
+- Die produktiven Meldestellen-Endpunkte müssen diese Aufnahmefunktion
+  beim gemeinsamen Core-Cutover anbinden; der isolierte Dienst allein
+  ist noch keine vollständige Umstellung.
+
+### AP4 – ETB-Quellbatch
+
+- Die produktive ETB-Automatik gruppiert neue Quellereignisse, Vorschläge
+  und automatisch erzeugte Einträge. Vier SQL-Abfragen genügen auch für
+  einen gemischten Batch mit 100 Quellen, einschließlich Zuordnung der
+  ETB-Nummern. Wiederholungen bleiben idempotent, Nummern und Status
+  werden in derselben Transaktion geschrieben.
+- Der SQL-Core-Einstieg `operationalDomain.etb.publish` prüft die
+  Arbeitsbereichs-ID, Startgeneration und vollständige Zeitgrenze unter
+  der aktiven Lifecycle-Sperre vor der ETB-Sperre. Der neue Einstieg
+  ist für den gemeinsamen SQL-Quellen-Cutover vorgesehen. Bestehende
+  Quellen bleiben bis dahin dateibasiert, ohne zusätzliche Spiegelung.
+
+- `operationalDomain.etb.sync` liest die SQL-Historien von Meldungen,
+  Einsatzboard und Aufgaben in genau einer Abfrage im aktiven Scope.
+  Der Adapter vergleicht die unveränderlichen vorherigen Revisionen,
+  vermeidet ETB-Vorschläge bei bloßer Sortierung oder Druck-/Statuspflege
+  einer Meldung und verwendet stabile Quellschlüssel. Die Verarbeitung
+  ist durch die SQL-Aktivsperre an die aktuelle Startgeneration gebunden.
+
+### AP4 – Meldestellen-Lesemodell
+
+- `operationalDomain.snapshot(...read.protocolEntries())` erzeugt das
+  bestehende Meldestellen-Format aus kanonischen Core-Daten, unveränderlichen
+  Revisionen und gebündelten Drucknachweisen. GZ, IDs, Ersteller und Scope
+  lassen sich nicht durch Metadaten überschreiben. Österreichische
+  Datums-/Zeitdarstellung, Maßnahmen, Empfänger und Geschäftsbuch-CSV
+  bleiben kompatibel.
+- Erfolgreiche Drucke beziehen sich auf genau die gedruckte Revision;
+  Einzeldrucke erhöhen den Sammeldruckzähler nicht und fehlgeschlagene
+  Druckversuche werden nicht zu erfolgreichen Druckereignissen umgedeutet.
+- HTTP-/Druck-/Mailbox-Umschaltung noch ausständig.
+
+### AP4 – Aufgabenboard-Lesemodell
+
+- `read.taskBoards({roleIds})` übernimmt die bestehende Rollenboard-Struktur,
+  Reihenfolge, Fristen, GZ- und Einsatzstellenbezüge. Autorisierte Rollen,
+  Ersteller, Meldungsreferenzen und Einsatztitel stammen in einer Abfrage
+  aus dem aktiven SQL-Scope; kein zweiter Query pro Karte.
+- Die gemeinsame Rollenabfrage wird sowohl für die SQL-Fachdienste als
+  auch für die HTTP-kompatible Projektion verwendet. Alte Aufgaben-
+  und Meldungsdateien werden vom neuen Lesemodell nicht gelesen.
+
+### AP4 – Atomarer Meldungsaufnahme-Befehl
+
+- Gemeinsame fachliche Maßnahmen-/S2-Regeln für bisherigen Router und
+  SQL-Intake; die alte Oberfläche muss nicht neu entwickelt werden.
+- `createOperationalProtocolIntake` normalisiert das Meldungsformular
+  einschließlich österreichischer Sommer-/Winterzeit und erzeugt Meldung,
+  GZ, Rollenaufgaben bzw. feste Verknüpfung zur Ursprungsaufgabe in derselben
+  Core-Transaktion. Eine Wiederholung löst keine weiteren Folgeschritte aus.
+- Der bestehende Router benötigt beim gemeinsamen Cutover weiterhin die
+  Anbindung seiner Autorisierungs-, Bestätigungs- und Sperrlogik sowie
+  nachgelagerten Socket-/Mail-/Druckpfade. Keine duale Dateipersistenz.
+
+- Systemseitig fixierte Meldungsverweise und die Ursprungsmeldung bleiben
+  bei einer Aufgabenrevision erhalten. Die GZ-Auflösung erfolgt innerhalb
+  der Rollenboard-Transaktion und ausschließlich im aktiven Scope;
+  vom Client gelieferte Metadaten können keine festen Verweise erfinden.
+
+### AP4 – Aufgabenboard-Schreibadapter
+
+- Der HTTP-kompatible Aufgabenadapter kapselt Create/Edit/Status/Reorder/Delete
+  und Ensure. Geschäftsnummern werden gesammelt innerhalb der verifizierten
+  Core-Transaktion aufgelöst; die sichtbaren Meldungsdetails werden aus SQL
+  projiziert. Keine Übernahme vom Client behaupteter Meldungsinhalte.
+- Client-IDs für manuelle Aufgaben werden unter der Rollenboard-Sperre gegen
+  die ursprüngliche Historie geprüft. Wiederholungen erhalten dasselbe
+  Ergebnis einschließlich ursprünglicher Frist; ein fremder Akteur oder
+  gelöschter Datensatz kann nicht durch Replay übernommen werden.
+- Der Router bleibt bis zur durchgängigen operativen Umschaltung unverändert.
+
+### AP4 – Einsatzkarten-Schreibadapter
+
+- Create/Edit/Move/Archivieren verwenden das vorhandene HTTP-Kartenformat
+  innerhalb einer verifizierten Board-Transaktion. Die Eingabedaten werden
+  in normalisierte SQL-Kommandos transformiert; Karten-ID, Nummernkreis,
+  Ersteller, Statusdauer und Historie stammen ausschließlich aus Core.
+- Änderungen übernehmen nur tatsächlich vorhandene bearbeitbare Felder.
+  Revisionskonflikte, unvollständige Koordinatenpaare und ungültige
+  Abschnittsbezüge werden abgelehnt. Unveränderte Änderungen erzeugen
+  keine zusätzliche Revision.
+- Die einzelne Ergebniskarte wird zusammen mit ihren Abschnittsbezügen
+  und Ressourcen innerhalb derselben Transaktion projiziert, nicht durch
+  einen nachfolgenden Lesezugriff aus dem möglicherweise gewechselten Scope.
+- Fahrzeug-/Clone-Lebenszyklus, externe Import-/Wetterfolgen und die
+  produktiven Router müssen beim gemeinsamen Core-Cutover noch angebunden
+  werden.
+
+### Core v13 – Operative Zusatzfahrzeuge, Ressourcen und Clones
+
+- Die Herkunft eines Fahrzeugs (Config-Vorlage, operative Zusatzeinheit,
+  geteilte Einheit) sowie die ursprüngliche Einheit werden im Arbeitsbereich
+  gespeichert. Freigegebene Clones werden logisch stillgelegt statt gelöscht.
+  Zuordnungs- und Positionshistorien bleiben bis zur Archivierung erhalten.
+- Massenhafte Registrierung vorhandener Config-Vorlagen verwendet eine
+  mengenbasierte Anweisung und bewahrt geänderte operative Verfügbarkeit.
+  Änderungen an Labels/Mannschaftsstärke werden auditiert; entfernte
+  Config-Vorlagen müssen beim endgültigen Cutover gesondert behandelt werden.
+- Das API-kompatible Ressourcen-Lesemodell kombiniert zeitabhängige Gruppen-
+  und Fahrzeugverfügbarkeit sowie GPS-vorrangige Positionsdaten.
+  Befehlsadapter für Zusatzeinheiten, Verfügbarkeit und Positionsänderungen
+  arbeiten unter der verifizierten Board-Sperre.
+- Core v13; Config v29 und Geo v1 unverändert. Produktive Registrierungs-,
+  GPS-, Gruppenalarm- und Router-Anbindung sowie Freigabe manueller
+  Positionsüberschreibungen bei Zuweisungen bleiben ausständig.
+
+### Core v14 – Meldestellenbefehle, Druck- und Journaladapter
+
+- Die Datenbank hält eine zeitbegrenzte Bearbeitungssperre je unveränderlicher
+  Meldungs-ID. Fremde Bearbeiter erhalten 423; Sperren verschiedener
+  Arbeitsbereiche können nicht kollidieren. Ablauf und Freigabe werden mit
+  der Meldungszeile serialisiert, ebenso erfolgreiche Drucknachweise.
+- Änderungen prüfen die Revision, Druck- und Erledigtgrenze, Bestätigungsrechte
+  sowie Rollenboards. Neue Maßnahmenaufgaben werden gemeinsam mit der
+  Meldungsrevision gespeichert; ein Fehler rollt sämtliche Teilbefehle zurück.
+- Einzeldrucke sperren die Inhaltsfelder ebenso wie Sammeldrucke. Bei
+  ausgehenden externen Meldungen verlangt der Abschluss eine gültige
+  Bestätigung; eine manuelle MS-Bestätigung und der Abschluss erhalten
+  unabhängige Historienrevisionen. Ursprüngliche Identität, Direktkommunikation
+  und Arbeitsbereich sind nicht über den Browser veränderbar.
+- Die PDF-Ausgabe verwendet nur die persistierte, konkrete Revision.
+  Renderfehler werden als erfolglose Druckversuche erfasst; Druckdateinamen
+  sind reine Basenames. Geschäftsbuch und Meldungshistorie werden aus einem
+  konsistenten SQL-Snapshot im bisherigen CSV-Format gebildet.
+- Codex-P2: Wiederholungen einer Meldung aus einer vorhandenen Aufgabe
+  werden unter dem Request-Key-Lock anhand der unveränderlichen
+  ursprünglichen Nutzdaten und des Akteurs geprüft, bevor die aktuelle
+  Aufgabe zum Anreichern geladen wird. Auch nach Verantwortungswechsel
+  oder Löschung der Aufgabe bleibt die Wiederholung idempotent.
+- Wiederverwendete Bestätigungsregeln bleiben auch im alten Router
+  identisch. Core v14 ist vorbereitet und Restore prüft die neuen
+  Tabellen/Felder; produktiver HTTP-/Druck-/Mailbox-/Worker-Cutover und
+  Runtime-Grants folgen gemeinsam, ohne zusätzliche operative Spiegelung.
+
+### Core v14 – Operativer Lebenszyklus und Szenariometadaten
+
+- SQL-Szenariostatus und Szenario-Konfiguration werden im bisherigen HTTP-Format
+  projiziert. Änderungen sperren den Singleton exklusiv, prüfen Arbeitsbereich
+  und Startgeneration und werden als Szenario-Audit gespeichert.
+- Meldungen halten ihren bei Anlage serverseitig erfassten Geschäftskontext
+  auch nach einer Titeländerung. Bearbeitung oder Browser-Nutzdaten können
+  den ursprünglichen Kontext nicht ersetzen.
+- Der Initialsetup-/Stabsstart-Adapter verwendet stabile Auftrags-IDs und
+  übernimmt Config-Fahrzeugvorlagen innerhalb der Archiv-/Core-Transaktion.
+  Eine Wiederholung erzeugt weder ein neues Archiv noch neue Einheiten.
+- Beim Endebefehl unter exklusiver Lebenszyklussperre werden die letzten
+  noch unverarbeiteten SQL-ETB-Quellen vor dem ETB-Endeeintrag synchronisiert.
+  Scheitert der Commit, bleiben Stab und ETB unverändert. Start-/Ende-Audits
+  werden als Nr. 0 nur im Meldungsverlauf ausgegeben, ohne GZ-Verbrauch.
+- Der Archivtest prüft nun auch den zusätzlichen Meldestellen-Drucknachweis.
+  Die SQL-Adapter sind noch nicht als produktive Router verdrahtet; bestehende
+  Dateiautorität bleibt bis zur vollständigen gemeinsamen Umschaltung bestehen.
+
+### AP4 – Vollständige Zuweisungsbefehle und Ressourcenfolgen
+
+- Einzel- und Sammelzuweisung sowie Freigabe verwenden dieselbe SQL-
+  Boardtransaktion wie die Kartenänderung. Die Gruppe wird dabei aus
+  aktuell registrierten Nicht-Clone-Einheiten gebildet. Explizit bestätigte
+  Quellkarten werden vor der Änderung geprüft; eine fremde Zuordnung wird
+  niemals stillschweigend entfernt.
+- Bei tatsächlicher Zuweisungsänderung wird eine bestehende manuelle
+  Fahrzeugposition durch einen neuen, auditierten Positions-Clear-Eintrag
+  aufgehoben. GPS-Positionen und frühere manuelle Positionen bleiben
+  unverändert erhalten. Auch Abschluss und Archivierung geben die
+  entsprechenden Positionen transaktional frei.
+- Gruppenalarme werden bei Zuweisung bzw. Einsatzabschluss innerhalb
+  desselben Commits beendet, ohne die unabhängige Fahrzeugverfügbarkeit
+  zu überschreiben. Batch-Verarbeitung statt Abfrage pro Einheit.
+- Der Test der echten Core-Datenbank prüft Rollback von Positionen,
+  Gruppenalarm und Zuordnung sowie die weiterhin begrenzte Abfragezahl.
+  Die vorbereiteten Befehle müssen noch beim gemeinsamen HTTP-/Worker-
+  Cutover eingebunden werden.
+
+### AP4 – Core-Runtime-Rechte und HTTP-Integrationsstand
+
+- Der Installer vergibt ausschließlich die für aktuelle operative Befehle
+  benötigten Tabellenrechte erneut bei Installation und Update. Aktuelle
+  Entitäten sind les-/änderbar; unveränderliche Einsatz-, Aufgaben-, Meldungs-,
+  Druck-, Audit- und Positionshistorien sind nur les-/anfügbar.
+- Bei Dateireferenzen ist die nachträgliche Änderung auf die Statusspalte
+  beschränkt. Kein Runtime-Zugriff auf Schema-DDL, Eigentümerrechte,
+  Identitätsmarker-Änderungen, TRUNCATE oder physisches Löschen dieser
+  Historien. Der Chatbot erhält weiterhin kein direktes Core-Konto.
+- PostgreSQL-Integration prüft mit dem tatsächlichen Runtime-Konto konsistente
+  Projektionen, einen transaktionalen Kartenbefehl inklusive Rollback und
+  verweigerte historische Änderungen. Die destruktive AP6-Rücksetzung
+  benötigt noch eine explizite, abgesicherte Runtime-Ausführungsgrenze.
+- Der gemeinsame HTTP-Router enthält Board/Ressourcen, Aufgaben, Meldestelle,
+  Szenariobefehle, Aufgabenanhänge und den authentifizierten Fetcher-Eingang.
+  Print- und Journalmodule unterstützen SQL als Quelle. Der produktive
+  Router ist weiterhin nicht global umgeschaltet: Hintergrundschreiber,
+  Mailbox-Verknüpfungen, Uploads, Simulation und weitere operative Leser
+  müssen zuerst dieselbe Autorität verwenden. Keine JSON/SQL-Doppelhaltung.
+
+### Core v15 – Eng begrenzter Initialsetup-Berechtigungsübergang
+
+- Der Core-Runtime-Benutzer erhält weiterhin keine allgemeinen DELETE-Rechte
+  auf Änderungs- oder Einsatzhistorien und keine Schreibrechte auf Archivbelege.
+- Zwei vom Schema-Owner installierte und für PUBLIC gesperrte Funktionen
+  nehmen bei inaktivem Stab und exakt passendem Scope die festen Archiv-Tabellensperren
+  und führen die Löschung mit Beleg und neuem Normalarbeitsbereich durch.
+- Die Anwendung prüft vor dem Löschen das veröffentlichte, gehashte ZIP;
+  innerhalb der Datenbank werden die archivierten Zeilenanzahlen erneut verglichen.
+  Stabsstart, ETB-Grenze und Ressourceninitialisierung bleiben im gleichen Commit.
+- Die PostgreSQL-Integration führt den bestehenden Reset-/Rollback-/Replay-Test
+  ausdrücklich unter der eingeschränkten Core-Runtime-Rolle aus.
+- Config v29 und Geo v1 bleiben unverändert. Die gemeinsame HTTP-Runtime-
+  Umschaltung ist erst nach Abschluss der verbleibenden operativen Pfade freizugeben.
+
+### Core v17 – Fahrzeugstammdaten im SQL-Umschalttest
+
+Die bestehende Config-Katalogverwaltung aktualisiert Fahrzeugvorlagen im
+freigegebenen Arbeitsbereich unter Lifecycle- und Boardsperre. Die beim
+Öffnen des Adminpanels gelieferte Arbeitsbereichs-ID und Startgeneration
+werden beim Speichern geprüft. Die Config-Revision bleibt zusätzlich
+obligatorisch. Einheiten mit Zuweisungshistorie, Klonen, gesetzter
+Nichtverfügbarkeit oder aktiver Positionsüberschreibung bleiben geschützt.
+Entfernbare Vorlagen werden in Core historienerhaltend stillgelegt und
+verschwinden aus der operativen Auswahl. Im beendeten Arbeitsbereich
+bleibt die operative Historie unverändert; die Config bleibt editierbar.
+Bei einem Neustart bzw. einer Config-Änderung wird der aktuelle Core-Bestand
+vor weiteren abhängigen HTTP-Befehlen mit Config abgeglichen. Die
+Config- und Core-Transaktionen sind getrennt; eine nach dem Config-Commit
+fehlgeschlagene Core-Aktualisierung wird nicht als erfolgreicher
+operativer Abgleich behandelt. Der globale Produktiv-Cutover ist weiterhin
+offen.
+
+### AP6 – Dateien und Paketstand im Core-Modus
+
+Der bestehende Datei-Worker erhält ausschließlich den authentifizierten
+Core-Statuskanal. Er benötigt keine Runtime-DB-Zugangsdaten und keine
+Board-/Protokoll-Dateisperren mehr. Im SQL-Modus werden alte operative
+JSON-/CSV-Dateien und alte Aufgaben-/Einsatzanhänge weder gesichert noch
+zurückgespielt. Nutzerdateien außerhalb dieser fest definierten Pfade
+bleiben unberührt. Unveränderliche SQL-Nutzdaten und die durch
+Initialsetup-Belege referenzierten Core-Archive bleiben dagegen im
+Dateiarchiv enthalten und dürfen bei einem Datei-Restore nicht mit
+abweichenden Bytes überschrieben werden.
+
+Ein bestätigtes Paket-Wartungsfenster hält den zuvor verifizierten
+inaktiven Core-Status bis zum Schließen und Wiederöffnen der Pools.
+Bei einer unsicheren Datenbank-Rücksicherung wird dieser Status verworfen.
+Die Paketprüfung vergleicht sämtliche referenzierten Nutzdaten und
+Initialsetup-Archive mit den tatsächlich gestagten Dateien, bevor das
+Paket veröffentlicht wird. Die getrennte Core-DB-Rücksicherung prüft
+auch die historischen Archivbelege. Unabhängige DB-Dumps bleiben
+Einzelstände; ein Systempaket bleibt ein bestätigtes Wartungsfenster,
+keine DB-übergreifende Transaktion.
+
+
+### AP4 – Regulärer SQL-Serverstart (Core v17, Config v30)
+
+Der gemeinsame Core-Domain-Router ist im normalen Serverstart aktiviert.
+Die unabhängigen Config-, Admin-, Mailbox- und Zeitplanpfade bleiben
+verfügbar. Fehlende DB-Verbindungen führen nicht zum Rückfall auf
+operative JSON-Dateien. Nur die isolierte historische Testfixture darf
+vorübergehend die alten Handler mit `NODE_ENV=test` und
+`EINFO_LEGACY_FIXTURE=1` ausführen; der reguläre Start weist dieses Flag
+zurück. Diese Fixture ist vor AP7-Abschluss zu ersetzen.
+
+Die manuelle Archivierung erfolgt über den authentifizierten Admin-POST
+mit erwartetem Arbeitsbereich und Startgeneration und ist nur bei
+inaktivem Stab zulässig. Der veröffentlichte ZIP-Inhalt und seine referenzierten
+Dateien werden geprüft; der SQL-Auditbeleg verweist auf SHA-256 und Größe.
+Der alte mutierende GET-Download ist nicht verfügbar. Der Paket- und
+Core-Restore prüft auch manuelle Archivbelege. Historische Aussagen über
+einen noch offenen Router-Cutover beschreiben den damaligen Stand.
+
+### Core v18 – Dauerhafte manuelle Archivaufträge
+
+Manuelle Archivierung im inaktiven Arbeitsbereich benötigt den geladenen
+Scope sowie die UUID im Header `X-EINFO-Archive-Request`. Die SQL-Tabelle
+`manual_archive_history` speichert Arbeitsbereich, Startgeneration, Akteur,
+ZIP-Größe, SHA-256 und Zeilenzahlen. Runtime-Rollen dürfen Belege lesen und
+anlegen, aber weder ändern noch löschen. Ein identischer Auftrag wird auch
+nach Initialsetup als verifizierter Beleg zurückgegeben; abweichender
+Scope/Akteur führt zu HTTP 409. Fehlende oder beschädigte Archive werden
+bei Wiederholung und Download abgewiesen. Systempakete und Restore
+prüfen diese dauerhaft referenzierten Archive unabhängig vom operativen Audit.
+Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.

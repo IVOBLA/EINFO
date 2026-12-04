@@ -78,6 +78,34 @@ export function migrationsForRole(role) {
     version:11, description:"Board status duration, display origin and immutable unit labels",
     async up(client){await client.query(await readFile(new URL("./migrations/core-011.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:12, description:"Indexed recent protocol intake duplicate lookup",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-012.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:13, description:"Scoped extra units and retired split vehicles",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-013.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:14, description:"Scoped protocol edit leases",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-014.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:15, description:"Restricted archive and initial setup transaction boundary",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-015.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:16, description:"Scoped automatic and line-print delivery receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-016.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:17, description:"Safe retirement of removed Config unit templates",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-017.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:18, description:"Durable idempotent manual archive receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-018.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -262,6 +290,10 @@ export function migrationsForRole(role) {
   if(role==="config") migrations.push({
     version:29, description:"Administrator-controlled chatbot context and RAG defaults",
     async up(client){await client.query(await readFile(new URL("./migrations/config-029.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:30, description:"Durable mail acquisition workspace and disposition",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-030.sql",import.meta.url),"utf8"));},
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;

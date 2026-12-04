@@ -145,3 +145,18 @@ CSV-Journaldateien im isolierten Testdatenordner und neue Aufrufer bekannter
 Schreibprimitive ohne Zuordnung lassen die CI fehlschlagen. Für neue Speicherformate
 (z. B. PostgreSQL ETB/Audit) ist ein entsprechender unabhängiger Test des persistierten
 Bestands samt Fehler-/Wiederanlauf- und Parallelitätsszenario hinzuzufügen.
+
+
+### SQL-Core-Browserprüfung (AP4)
+
+Der CI-Funktionstest startet zusätzlich zum historischen Testfixture eine
+eigene, frisch provisionierte PostgreSQL-/PostGIS-Instanz mit
+`E2E_CORE_SQL=1` und `E2E_CI_CONTACTS_DB=1`. Der reguläre SQL-Server
+wird ohne operative JSON-Seeds gestartet; vier Altdateien enthalten
+absichtlich ungültige Daten. Die Browserprüfung erfasst den Rauchtest,
+Meldungsanlage mit *Speichern/Neu*, Folgeaufgaben, Rollen-Aufgabenboard,
+sitzungsübergreifende Board-Aktualisierung, Ressourcen und Revisionen sowie
+den Stabsstart/-abschluss und den Schutz vor alten Schreibaufträgen.
+Die Altdateien müssen beim Herunterfahren unverändert vorliegen.
+Der separate historische Testlauf ist nur eine temporäre AP7-Fixture,
+keine produktive Alternative. Lasttests sind nicht Teil dieses CI-Jobs.
