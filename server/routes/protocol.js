@@ -1,3 +1,4 @@
+import {configRoles} from "../services/configRoles.mjs";
 import { roleApps } from "../utils/roleApps.mjs";
 import { appendProtocolCache } from "../utils/protocolAppendCache.mjs";
 import { fileVersion } from "../utils/versionedJson.mjs";
@@ -220,7 +221,7 @@ const rolesOf = x => {
 const DATA_DIR   = DATA_ROOT;   // => <repo>/server/data oder konfigurierter Pfad
 const CSV_FILE   = path.join(DATA_DIR, "protocol.csv");
 const JSON_FILE  = path.join(DATA_DIR, "protocol.json");
-const ROLES_FILE = path.join(DATA_DIR, "user", "User_roles.json");
+
 const PROTOCOL_APP_ID = "protokoll";
 const AUFGABEN_APP_ID = "aufgabenboard";
 const TASK_OVERRIDE_HEADER = "x-protocol-task-override";
@@ -234,22 +235,10 @@ router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 router.use(User_requireAuth);
 
 async function loadRolesVAny() {
-  try {
-    const raw = JSON.parse(await fsp.readFile(ROLES_FILE, "utf8"));
-    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.roles) ? raw.roles : []);
-    return arr
-      .map((entry) => {
-        if (!entry) return null;
-        const idSource = entry.id ?? entry.label ?? "";
-        const canonicalId = canonicalRoleId(idSource) || trimRoleLabel(idSource).toUpperCase();
-        if (!canonicalId) return null;
-        const apps = roleApps(entry);
-        return { id: canonicalId, apps };
-      })
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
+  return (await configRoles.get()).map(entry=>{
+    const canonicalId=canonicalRoleId(entry.id)||trimRoleLabel(entry.id).toUpperCase();
+    return {id:canonicalId,apps:roleApps(entry)};
+  }).filter(r=>r.id);
 }
 
 async function userHasAppEditPermission(req, appId) {

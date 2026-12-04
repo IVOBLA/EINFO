@@ -33,12 +33,12 @@ test("Board-Rechte: V2, alte Capabilities, mehrere Rollen und defekte Konfigurat
       { id: "S1", apps: { einsatzboard: "view" } },
       { id: "LtStb", capabilities: ["einsatzboard:edit"] },
     ] }));
-    assert.equal(await hasBoardEditPermission({ role: "S1" }, file), false);
-    assert.equal(await hasBoardEditPermission({ role: "S1", roles: ["s2"] }, file), true);
-    assert.equal(await hasBoardEditPermission({ role: { id: "LTSTB" } }, file), true);
-    assert.equal(await hasBoardEditPermission({ role: "unknown" }, file), false);
+    assert.equal(await hasBoardEditPermission({ role: "S1" }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), false);
+    assert.equal(await hasBoardEditPermission({ role: "S1", roles: ["s2"] }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), true);
+    assert.equal(await hasBoardEditPermission({ role: { id: "LTSTB" } }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), true);
+    assert.equal(await hasBoardEditPermission({ role: "unknown" }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), false);
     await fs.writeFile(file, "{");
-    await assert.rejects(hasBoardEditPermission({ role: "S2" }, file));
+    await assert.rejects(hasBoardEditPermission({ role: "S2" }, ()=>fs.readFile(file,"utf8").then(JSON.parse)));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 

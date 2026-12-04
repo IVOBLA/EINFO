@@ -72,7 +72,6 @@ for (const f of fs.readdirSync(initial)) {
   fs.cpSync(path.join(initial, f), path.join(data, f), { recursive: true });
 }
 fs.mkdirSync(path.join(data, "user"), { recursive: true });
-fs.copyFileSync(path.join(initial,"User_roles.json"),path.join(data,"user","User_roles.json")); // Benutzer-/Master-Dateien (frisch, ohne Altbestand)
 fs.writeFileSync(path.join(data, "protocol.json"), "[]");
 fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:false}));
 if(process.env.E2E_PERF_FIXTURE==="1"){

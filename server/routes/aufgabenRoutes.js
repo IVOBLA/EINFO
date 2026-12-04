@@ -9,7 +9,7 @@ import {
 } from "../User_auth.mjs";
 import { markResponsibleDone } from "./protocolMarkDone.mjs";
 import { ensureTaskForRole, boardPath, loadBoard as loadAufgBoard, saveBoard as saveAufgBoard } from "../utils/tasksService.mjs";
-import { readVersionedJson } from "../utils/versionedJson.mjs";
+import {configRoles} from "../services/configRoles.mjs";
 import { withJsonFileLock } from "../utils/atomicFile.mjs";
 import { getDefaultDueOffsetMinutes } from "../utils/defaultDueOffset.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
@@ -37,7 +37,6 @@ const canonicalRoleId = (value) => {
 // ========== Pfade / Dateien ==========
 const AUFG_PREFIX = "Aufg";
 const DATA_DIR = DATA_ROOT;   // => <repo>/server/data oder konfigurierter Pfad
-const ROLES_FILE = path.join(DATA_DIR, "user", "User_roles.json");
 const PROTOCOL_FILE = path.join(DATA_DIR, "protocol.json");
 
 // Helper-Funktionen für Log und Board speichern, siehe vorherige vollständige Implementierung
@@ -457,17 +456,12 @@ export async function requireAufgabenEdit(req, res, selectedRole = userRoleFromR
     }
     return true;
   } catch (e) {
-    safeJson(res, 500, { error: "roles_read_failed", detail: String(e?.message || e) });
+    safeJson(res, e?.status||500, { error: "roles_read_failed", detail: String(e?.message || e) });
     return false;
   }
 }
 
-async function loadRolesVAny() {
-  try {
-    const raw = await readVersionedJson(ROLES_FILE);
-    return Array.isArray(raw) ? raw : (Array.isArray(raw?.roles) ? raw.roles : []);
-  } catch { return []; }
-}
+const loadRolesVAny=configRoles.get;
 
 function toRoleObj(r) {
   if (!r) return null;

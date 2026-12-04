@@ -2478,7 +2478,7 @@ const boardPermission = (allowS1 = false) => async (req, res, next) => {
   if (!req.user) return User_requireAuth(req, res, next);
   try {
     if ((allowS1 && User_hasRole(req.user, "S1")) ||
-        await hasBoardEditPermission(req.user, path.join(DATA_DIR, "user", "User_roles.json"))) return next();
+        await hasBoardEditPermission(req.user)) return next();
     return res.status(403).json({ ok: false, error: "FORBIDDEN" });
   } catch (e) {
     console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);

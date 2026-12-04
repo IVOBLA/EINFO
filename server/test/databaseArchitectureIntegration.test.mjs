@@ -181,6 +181,27 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const audit=(await c.query("SELECT metadata FROM public.system_audit WHERE action='apiSchedule.update' ORDER BY (metadata->>'revision')::int")).rows;
         assert.deepEqual(audit.map(a=>a.metadata.revision),[1,2]);
       });
+      const {configRoles}=await import("../services/configRoles.mjs");
+      const {hasBoardEditPermission}=await import("../utils/boardPermissions.mjs");
+      const {hasJournalPermission,hasJournalEditPermission}=await import("../utils/journalDownloads.mjs");
+      const originalRoles=await configRoles.get();
+      assert.equal(originalRoles.length,6);
+      assert.equal(await hasBoardEditPermission({role:"Admin"}),true);
+      const changedRoles=originalRoles.map(role=>role.id==="Admin"
+        ?{...role,apps:{...role.apps,einsatzboard:"none",protokolle:"none"}}:role);
+      await configRoles.save(changedRoles,42);
+      assert.equal(await hasBoardEditPermission({role:"Admin"}),false);
+      assert.equal(await hasJournalPermission({role:"Admin"}),false);
+      assert.equal(await hasJournalEditPermission({role:"Admin"}),false);
+      const preserved=await configRoles.save(changedRoles.filter(r=>r.id!=="Admin"),43);
+      assert.equal(preserved[0].apps.protokolle,"none");
+      await assert.rejects(configRoles.save([{id:"S2"},{id:"s2"}],42),{status:400});
+      await assert.rejects(configRoles.save([{id:" admin "}],42),{status:400});
+      await configRoles.save(originalRoles,42);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audits=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='role-policy.update'")).rows;
+        assert.equal(audits.length,3);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

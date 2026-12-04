@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
 import { roleApps } from "./roleApps.mjs";
-import { readVersionedJson } from "./versionedJson.mjs";
+import {configRoles} from "../services/configRoles.mjs";
 import { withProtocolLock } from "./atomicFile.mjs";
 import { fileMutex } from "./fileMutex.mjs";
 import { readBusinessCsv } from "./geschaeftsbuch.mjs";
@@ -21,15 +21,15 @@ export function mayDownloadJournals(user, raw) {
     return level === "view" || level === "edit" || (level == null && id === "ADMIN");
   });
 }
-export async function hasJournalEditPermission(user, dataDir) {
-  const raw = await readVersionedJson(path.join(dataDir, "user", "User_roles.json"));
+export async function hasJournalEditPermission(user, getRoles=configRoles.get) {
+  const raw = await getRoles();
   const roles = Array.isArray(raw) ? raw : raw?.roles;
   if (!Array.isArray(roles)) throw new Error("Ungültige Rollenrichtlinie");
   const ids = new Set([user?.role, ...(Array.isArray(user?.roles) ? user.roles : [])].map(roleId).filter(Boolean));
   return roles.some(role => ids.has(roleId(role)) && roleApps(role).protokolle === "edit");
 }
-export async function hasJournalPermission(user, dataDir) {
-  const roles = await readVersionedJson(path.join(dataDir, "user", "User_roles.json"));
+export async function hasJournalPermission(user, getRoles=configRoles.get) {
+  const roles = await getRoles();
   return mayDownloadJournals(user, roles);
 }
 const fixed = [

@@ -36,8 +36,8 @@ test("board authorization respects changed Admin rights and combines assigned ro
   }
   for (const level of ["edit", "view", "none"]) {
     await save(level);
-    assert.equal(await hasBoardEditPermission(user, file), level === "edit");
+    assert.equal(await hasBoardEditPermission(user, ()=>fs.readFile(file,"utf8").then(JSON.parse)), level === "edit");
   }
-  assert.equal(await hasBoardEditPermission({ roles: ["Admin", "S1"] }, file), true);
-  assert.equal(await hasBoardEditPermission({ roles: ["unknown"] }, file), false);
+  assert.equal(await hasBoardEditPermission({ roles: ["Admin", "S1"] }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), true);
+  assert.equal(await hasBoardEditPermission({ roles: ["unknown"] }, ()=>fs.readFile(file,"utf8").then(JSON.parse)), false);
 });

@@ -203,3 +203,15 @@ wird kein Zeitplan geladen und kein neuer externer Auftrag begonnen.
 Die alten JSON-Dateien verbleiben ausschließlich als inaktive Installationsseeds.
 Eine garantierte Exactly-once-Zustellung an externe HTTP-/SMTP-Systeme
 ist damit nicht gegeben; dafür wäre ein zusätzliches Zustellprotokoll nötig.
+
+### AP5 – Rollenrichtlinien
+
+Config-Schema 5 speichert auch explizit verweigerte Rechte (`none`).
+Beide Admin-Rollenendpunkte sowie die Board-, Aufgaben-, Protokoll- und
+Journal-Berechtigungsprüfungen verwenden die normalisierten Tabellen
+`roles` und `role_app_permissions`. Ein Update samt technischer Auditspur
+ist atomar; fehlende Admin-Zeilen bewahren die bestehende Admin-Regel.
+Das Frontend lädt keine statische Rollen-Datei mehr. Die identischen drei
+bisherigen Repository-Dateien entfallen zugunsten des Installationsseeds.
+Benutzerkonten, Authentifizierungszustand und Schlüssel liegen noch im
+bisherigen verschlüsselten Benutzer-Vault und sind separat umzuschalten.

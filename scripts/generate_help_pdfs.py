@@ -1048,7 +1048,7 @@ def generate_admin_help():
     pdf.bullet("Aufg_board_<ROLLE>.json \u2013 Board-Daten pro Rolle (z.\u202fB. Aufg_board_S2.json)")
     pdf.bullet("Aufg_log.csv \u2013 Globales Aufgaben-Log")
     pdf.bullet("Aufg_log_<ROLLE>.csv \u2013 Rollenbezogene Logs")
-    pdf.bullet("User_roles.json \u2013 Rollendefinitionen und Berechtigungen")
+    pdf.bullet("Config-Datenbank \u2013 Rollendefinitionen und Berechtigungen")
     pdf.bullet("User_users.enc.json \u2013 Verschl\u00fcsselte Benutzerdaten")
     pdf.bullet("User_authIndex.json \u2013 Login-Index")
     pdf.bullet("User_master.json \u2013 Master-Key Information")
