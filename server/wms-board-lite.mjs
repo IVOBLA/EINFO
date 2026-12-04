@@ -38,7 +38,6 @@ const VEH_BASE     = f(path.join("conf", "vehicles.json"));
 const VEH_EXTRA    = f("vehicles-extra.json");
 const GPS_FILE     = f("vehicles_gps.json");
 const OVERRIDES    = f("vehicles-overrides.json");
-const GROUPS_FILE  = f("group_locations.json");
 
 /* ---------- Proj ---------- */
 const EPSG4326 = "+proj=longlat +datum=WGS84 +no_defs";
@@ -96,7 +95,6 @@ async function loadData() {
   const vehicles  = [...vehiclesA, ...vehiclesB];
   const gpsList   = await readJson(GPS_FILE, []);
   const overrides = await readJson(OVERRIDES, {});
-  const groupsObj = await readJson(GROUPS_FILE, {});
 
   const incidents = [
     ...(board?.columns?.["neu"]?.items || []),
@@ -121,14 +119,7 @@ async function loadData() {
       .map(g => [norm(g.realname), { lat: +g.lat, lng: +g.lng }])
   );
 
-  // Gruppenkoordinaten nach Ort
-  const groups = new Map(
-    Object.entries(groupsObj)
-      .map(([name, g]) => [name, { lat: +g.lat, lng: +(g.lon ?? g.lng) }])
-      .filter(([_, p]) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
-  );
-
-  return { incidents, incidentPos, vehicles, assignedById, gpsByKey, overrides, groups };
+  return { incidents, incidentPos, vehicles, assignedById, gpsByKey, overrides };
 }
 
 // Orbit-Parameter
@@ -136,7 +127,7 @@ const ORBIT_RADIUS_M = 10;
 const ORBIT_STEP_DEG = 50;
 
 function resolveVehiclePosition(v, ctx, ringOrder) {
-  const { assignedById, incidentPos, gpsByKey, overrides, groups } = ctx;
+  const { assignedById, incidentPos, gpsByKey, overrides } = ctx;
   const vid = String(v.id);
   const assignedIncident = assignedById.get(vid);
   const assignedIncidentKey = assignedIncident ? String(assignedIncident) : null;

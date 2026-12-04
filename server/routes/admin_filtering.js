@@ -1,3 +1,8 @@
+import {createConfigModuleStore} from "../services/configModuleStore.mjs";
+import {validateFilteringRules} from "../utils/filteringRulesConfig.mjs";
+import {aiAnalysisConfigStore} from "../services/aiAnalysisConfigStore.mjs";
+import {User_requireAdmin} from "../User_auth.mjs";
+import {syncAiAnalysisLoop} from "../chatbotRunner.js";
 // server/routes/admin_filtering.js
 //
 // Admin-Endpunkte für Filter-Regeln Verwaltung und Monitoring
@@ -14,7 +19,7 @@ const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 
-const RULES_FILE = path.resolve(__dirname, "../data/conf/filtering_rules.json");
+const rulesStore=createConfigModuleStore("filteringRules");
 const LEARNED_FILE = path.resolve(__dirname, "../data/llm_feedback/learned_filters.json");
 const ANALYSIS_STATUS_FILE = path.resolve(__dirname, "../data/last_analysis_status.json");
 const SCENARIO_CONFIG_FILE = path.resolve(__dirname, "../data/scenario_config.json");
@@ -114,35 +119,8 @@ const DEFAULT_RULES = {
   }
 };
 
-/**
- * Lädt Regeln aus Datei. Erstellt die Datei mit Standard-Regeln falls nicht vorhanden.
- */
-async function loadRulesOrDefault() {
-  try {
-    const rulesRaw = await fsPromises.readFile(RULES_FILE, "utf8");
-    const parsedRules = JSON.parse(rulesRaw);
-    const { normalizedRules, updated } = normalizeRules(parsedRules);
-    if (updated) {
-      await ensureDir(RULES_FILE);
-      await fsPromises.writeFile(
-        RULES_FILE,
-        JSON.stringify(normalizedRules, null, 2),
-        "utf8"
-      );
-    }
-    return normalizedRules;
-  } catch (err) {
-    // Datei existiert nicht - Standard-Regeln in Datei schreiben
-    console.log("filtering_rules.json nicht gefunden, erstelle mit Standard-Regeln...");
-    await ensureDir(RULES_FILE);
-    await fsPromises.writeFile(
-      RULES_FILE,
-      JSON.stringify(DEFAULT_RULES, null, 2),
-      "utf8"
-    );
-    console.log("filtering_rules.json erstellt:", RULES_FILE);
-    return DEFAULT_RULES;
-  }
+async function loadRulesOrDefault(){
+  return validateFilteringRules(await rulesStore.get());
 }
 
 function normalizeRules(inputRules = {}) {
@@ -258,7 +236,7 @@ async function loadLastAnalysisStatus() {
  * GET /api/admin/filtering-rules/status
  * Gibt Status der Filterregeln und letzte Analyse zurück
  */
-router.get("/status", async (req, res) => {
+router.get("/status", User_requireAdmin, async (req, res) => {
   try {
     // Lade Regelwerk (mit Fallback auf Default)
     const rules = await loadRulesOrDefault();
@@ -309,7 +287,7 @@ router.get("/status", async (req, res) => {
     res.json(status);
   } catch (err) {
     console.error("Fehler beim Laden des Filter-Status:", err);
-    res.status(500).json({
+    res.status(err?.status||500).json({
       error: "Fehler beim Laden des Filter-Status",
       details: String(err)
     });
@@ -320,13 +298,13 @@ router.get("/status", async (req, res) => {
  * GET /api/admin/filtering-rules
  * Gibt vollständige Regel-Definition zurück
  */
-router.get("/", async (req, res) => {
+router.get("/", User_requireAdmin, async (req, res) => {
   try {
     const rules = await loadRulesOrDefault();
     res.json(rules);
   } catch (err) {
     console.error("Fehler beim Laden der Regeln:", err);
-    res.status(500).json({
+    res.status(err?.status||500).json({
       error: "Fehler beim Laden der Regeln",
       details: String(err)
     });
@@ -337,50 +315,20 @@ router.get("/", async (req, res) => {
  * PUT /api/admin/filtering-rules
  * Aktualisiert Regel-Definition (komplettes Überschreiben)
  */
-router.put("/", async (req, res) => {
-  try {
-    const newRules = req.body;
-
-    // Validierung
-    if (!newRules.version || !newRules.rules) {
-      return res.status(400).json({
-        error: "Ungültige Regel-Struktur",
-        details: "Fehlende Felder: version oder rules"
-      });
-    }
-
-    // Verzeichnis erstellen falls nötig
-    await ensureDir(RULES_FILE);
-
-    // Speichern
-    await fsPromises.writeFile(
-      RULES_FILE,
-      JSON.stringify(newRules, null, 2),
-      "utf8"
-    );
-
-    // Invalidiere Cache (damit neue Regeln geladen werden)
-    const { invalidateRulesCache } = await import("../../chatbot/server/filtering_engine.js");
-    invalidateRulesCache();
-
-    res.json({
-      success: true,
-      message: "Regeln erfolgreich aktualisiert"
-    });
-  } catch (err) {
-    console.error("Fehler beim Speichern der Regeln:", err);
-    res.status(500).json({
-      error: "Fehler beim Speichern der Regeln",
-      details: String(err)
-    });
-  }
+router.put("/",User_requireAdmin,async(req,res)=>{
+  try{
+    const candidate=validateFilteringRules(req.body);
+    const {normalizedRules}=normalizeRules(structuredClone(candidate));
+    await rulesStore.update(()=>validateFilteringRules(normalizedRules),req.user?.id);
+    res.json({success:true,message:"Regeln erfolgreich aktualisiert"});
+  }catch(err){res.status(err?.status||500).json({error:err.message});}
 });
 
 /**
  * GET /api/admin/filtering-rules/learned
  * Gibt gelernte Filter zurück
  */
-router.get("/learned", async (req, res) => {
+router.get("/learned", User_requireAdmin, async (req, res) => {
   try {
     const learnedRaw = await fsPromises.readFile(LEARNED_FILE, "utf8");
     const learned = JSON.parse(learnedRaw);
@@ -398,122 +346,23 @@ router.get("/learned", async (req, res) => {
   }
 });
 
-// Pfad für AI-Analyse-Konfiguration
-const AI_ANALYSIS_CFG_FILE = path.resolve(__dirname, "../data/conf/ai-analysis.json");
-
-/**
- * GET /api/admin/filtering-rules/ai-analysis-config
- * Gibt die aktuelle AI-Analyse-Konfiguration zurück
- */
-router.get("/ai-analysis-config", async (req, res) => {
-  try {
-    let config;
-    try {
-      const raw = await fsPromises.readFile(AI_ANALYSIS_CFG_FILE, "utf8");
-      config = JSON.parse(raw);
-    } catch (err) {
-      // Datei existiert noch nicht - Standard-Konfiguration zurückgeben
-      config = {
-        enabled: true,
-        intervalMinutes: 5,
-        contextMode: "rules",
-        llmSummarization: {
-          enabled: false,
-          model: "llama3.1:8b",
-          maxTokens: 1500,
-          temperature: 0.3,
-          timeout: 60000
-        }
-      };
-    }
-    res.json(config);
-  } catch (err) {
-    console.error("Fehler beim Laden der AI-Analyse-Konfiguration:", err);
-    res.status(500).json({
-      error: "Fehler beim Laden der Konfiguration",
-      details: String(err)
-    });
-  }
+router.get("/ai-analysis-config",User_requireAdmin,async(_req,res)=>{
+  try{res.json(await aiAnalysisConfigStore.get());}
+  catch(err){res.status(err?.status||503).json({error:"AI-Analyse-Konfiguration nicht verfügbar"});}
 });
-
-/**
- * PUT /api/admin/filtering-rules/ai-analysis-config
- * Aktualisiert die AI-Analyse-Konfiguration
- */
-router.put("/ai-analysis-config", async (req, res) => {
-  try {
-    const newConfig = req.body;
-
-    // Validierung
-    if (typeof newConfig !== "object") {
-      return res.status(400).json({
-        error: "Ungültige Konfiguration",
-        details: "Body muss ein Objekt sein"
-      });
-    }
-
-    // Bestehende Konfiguration laden
-    let existingConfig = {
-      enabled: true,
-      intervalMinutes: 5,
-      contextMode: "rules",
-      llmSummarization: {
-        enabled: false,
-        model: "llama3.1:8b",
-        maxTokens: 1500,
-        temperature: 0.3,
-        timeout: 60000
-      }
-    };
-
-    try {
-      const raw = await fsPromises.readFile(AI_ANALYSIS_CFG_FILE, "utf8");
-      existingConfig = JSON.parse(raw);
-    } catch (err) {
-      // Datei existiert noch nicht - Standard verwenden
-    }
-
-    // Merge Konfiguration
-    const mergedConfig = {
-      ...existingConfig,
-      ...newConfig,
-      llmSummarization: {
-        ...(existingConfig.llmSummarization || {}),
-        ...(newConfig.llmSummarization || {})
-      }
-    };
-
-    // Verzeichnis erstellen falls nötig
-    await ensureDir(AI_ANALYSIS_CFG_FILE);
-
-    // Speichern
-    await fsPromises.writeFile(
-      AI_ANALYSIS_CFG_FILE,
-      JSON.stringify(mergedConfig, null, 2),
-      "utf8"
-    );
-
-    console.log("[ADMIN] AI-Analyse-Konfiguration aktualisiert:", mergedConfig);
-
-    res.json({
-      success: true,
-      message: "AI-Analyse-Konfiguration aktualisiert",
-      config: mergedConfig
-    });
-  } catch (err) {
-    console.error("Fehler beim Speichern der AI-Analyse-Konfiguration:", err);
-    res.status(500).json({
-      error: "Fehler beim Speichern der Konfiguration",
-      details: String(err)
-    });
-  }
+router.put("/ai-analysis-config",User_requireAdmin,async(req,res)=>{
+  try{
+    const config=await aiAnalysisConfigStore.save(req.body,req.user?.id);
+    await syncAiAnalysisLoop().catch(()=>{});
+    res.json({success:true,message:"AI-Analyse-Konfiguration aktualisiert",config});
+  }catch(err){res.status(err?.status||500).json({error:err.message});}
 });
 
 /**
  * POST /api/admin/filtering-rules/reset-learned
  * Setzt gelernte Gewichte zurück
  */
-router.post("/reset-learned", async (req, res) => {
+router.post("/reset-learned", User_requireAdmin, async (req, res) => {
   try {
     const { confirmReset } = req.body;
 

@@ -1,3 +1,4 @@
+import {configRoles} from "../services/configRoles.mjs";
 import { roleApps } from "../utils/roleApps.mjs";
 import { appendProtocolCache } from "../utils/protocolAppendCache.mjs";
 import { fileVersion } from "../utils/versionedJson.mjs";
@@ -220,7 +221,7 @@ const rolesOf = x => {
 const DATA_DIR   = DATA_ROOT;   // => <repo>/server/data oder konfigurierter Pfad
 const CSV_FILE   = path.join(DATA_DIR, "protocol.csv");
 const JSON_FILE  = path.join(DATA_DIR, "protocol.json");
-const ROLES_FILE = path.join(DATA_DIR, "user", "User_roles.json");
+
 const PROTOCOL_APP_ID = "protokoll";
 const AUFGABEN_APP_ID = "aufgabenboard";
 const TASK_OVERRIDE_HEADER = "x-protocol-task-override";
@@ -234,22 +235,10 @@ router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 router.use(User_requireAuth);
 
 async function loadRolesVAny() {
-  try {
-    const raw = JSON.parse(await fsp.readFile(ROLES_FILE, "utf8"));
-    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.roles) ? raw.roles : []);
-    return arr
-      .map((entry) => {
-        if (!entry) return null;
-        const idSource = entry.id ?? entry.label ?? "";
-        const canonicalId = canonicalRoleId(idSource) || trimRoleLabel(idSource).toUpperCase();
-        if (!canonicalId) return null;
-        const apps = roleApps(entry);
-        return { id: canonicalId, apps };
-      })
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
+  return (await configRoles.get()).map(entry=>{
+    const canonicalId=canonicalRoleId(entry.id)||trimRoleLabel(entry.id).toUpperCase();
+    return {id:canonicalId,apps:roleApps(entry)};
+  }).filter(r=>r.id);
 }
 
 async function userHasAppEditPermission(req, appId) {
@@ -1614,7 +1603,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
           const { payload } = createSystemProtocolEntry({ information, identity, actorRole });
           return { config, actor, payload };
         },
-        preflight: () => etb.preflight(),
+        preflight: async () => { await etb.preflight(); await withConfigDbClient(() => undefined); },
         reset: async scenarioId => {
           await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true,
             lifecycleLocked: true, pendingStartId: scenarioId });
@@ -1632,7 +1621,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
   } catch (err) {
     console.error("[protocol/stab/hochfahren]", err);
-    res.status(500).json({ ok: false, error: err.message, ...(err.pendingStart ? { pendingStart: true, scenarioId: err.scenarioId } : {}) });
+    res.status(err.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ ok: false, error: err.message, code: err.code === "EINFO_DATABASE_UNAVAILABLE" ? err.code : undefined, ...(err.pendingStart ? { pendingStart: true, scenarioId: err.scenarioId } : {}) });
   }
 });
 
@@ -1674,7 +1663,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error("[protocol/einsatz/beenden]", err);
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(err.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ ok: false, error: err.message, code: err.code === "EINFO_DATABASE_UNAVAILABLE" ? err.code : undefined });
   }
 });
 

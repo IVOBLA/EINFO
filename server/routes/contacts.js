@@ -15,7 +15,6 @@ import {
 } from "../services/contactsDb.js";
 import { contactsToCsv, contactsToJson, parseContactsImport } from "../services/contactsTransfer.js";
 
-const CONTACTS_AUDIT_FILE = path.join(DATA_ROOT, "contacts_audit.csv");
 const CONTACTS_AUDIT_HEADERS = [
   "timestamp",
   "user",
@@ -58,10 +57,10 @@ async function canManageContact(id, roleIds) {
   return contact?.visibility === "full";
 }
 
-async function appendContactsAudit(req, payload) {
+async function writeContactsAudit(auditFile, req, payload) {
   const roles = getRoleIds(req);
   await appendCsvRow(
-    CONTACTS_AUDIT_FILE,
+    auditFile,
     CONTACTS_AUDIT_HEADERS,
     {
       user: resolveUserName(req) || req?.user?.username || "",
@@ -81,8 +80,17 @@ function parseId(raw) {
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
-export default function createContactsRouter({ dataDir }) {
+function sendContactFailure(res, error, fallback) {
+  if (error?.code === "EINFO_DATABASE_UNAVAILABLE") {
+    return res.status(503).json({ error: "contacts_database_unavailable" });
+  }
+  return res.status(500).json({ error: fallback });
+}
+
+export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
   const router = express.Router();
+  const appendContactsAudit = (req, payload) =>
+    writeContactsAudit(path.join(dataDir, "contacts_audit.csv"), req, payload);
 
   router.get("/", async (req, res) => {
     const q = String(req.query?.q ?? "");
@@ -114,7 +122,7 @@ export default function createContactsRouter({ dataDir }) {
         result: "error",
         detail: String(error?.message || error),
       }).catch(() => {});
-      res.status(500).json({ error: "contacts_list_failed" });
+      sendContactFailure(res, error, "contacts_list_failed");
     }
   });
 
@@ -132,7 +140,7 @@ export default function createContactsRouter({ dataDir }) {
         result: "error",
         detail: String(error?.message || error),
       }).catch(() => {});
-      res.status(500).json({ error: "contacts_options_failed" });
+      sendContactFailure(res, error, "contacts_options_failed");
     }
   });
 
@@ -155,7 +163,7 @@ export default function createContactsRouter({ dataDir }) {
       }
     } catch (error) {
       await appendContactsAudit(req, { action: "export", result: "error", detail: String(error?.message || error) }).catch(() => {});
-      res.status(500).json({ error: "contacts_export_failed" });
+      sendContactFailure(res, error, "contacts_export_failed");
     }
   });
 
@@ -187,6 +195,7 @@ export default function createContactsRouter({ dataDir }) {
       res.json({ ok: true, count: records.length, ...result });
     } catch (error) {
       await appendContactsAudit(req, { action: "import", result: "error", detail: String(error?.message || error) }).catch(() => {});
+      if (error?.code === "EINFO_DATABASE_UNAVAILABLE") return sendContactFailure(res, error, "contacts_import_failed");
       const status = Number(error?.status) || 500;
       res.status(status).json({ error: status === 500 ? "contacts_import_failed" : error.message });
     }
@@ -222,7 +231,7 @@ export default function createContactsRouter({ dataDir }) {
         result: "error",
         detail: String(error?.message || error),
       }).catch(() => {});
-      res.status(500).json({ error: "contacts_detail_failed" });
+      sendContactFailure(res, error, "contacts_detail_failed");
     }
   });
 
@@ -245,7 +254,7 @@ export default function createContactsRouter({ dataDir }) {
         res.status(400).json({ error: "display_name_required" });
         return;
       }
-      res.status(500).json({ error: "contacts_create_failed" });
+      sendContactFailure(res, error, "contacts_create_failed");
     }
   });
 
@@ -282,7 +291,7 @@ export default function createContactsRouter({ dataDir }) {
         res.status(400).json({ error: "display_name_required" });
         return;
       }
-      res.status(500).json({ error: "contacts_update_failed" });
+      sendContactFailure(res, error, "contacts_update_failed");
     }
   });
 
@@ -317,7 +326,7 @@ export default function createContactsRouter({ dataDir }) {
         result: "error",
         detail: String(error?.message || error),
       }).catch(() => {});
-      res.status(500).json({ error: "contacts_set_active_failed" });
+      sendContactFailure(res, error, "contacts_set_active_failed");
     }
   });
 
@@ -350,7 +359,7 @@ export default function createContactsRouter({ dataDir }) {
         result: "error",
         detail: String(error?.message || error),
       }).catch(() => {});
-      res.status(500).json({ error: "contacts_delete_failed" });
+      sendContactFailure(res, error, "contacts_delete_failed");
     }
   });
 

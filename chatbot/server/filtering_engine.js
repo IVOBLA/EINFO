@@ -1,3 +1,5 @@
+import {readAnalysisModule} from "./analysis_config_db.js";
+import {validateFilteringRules} from "../../server/utils/filteringRulesConfig.mjs";
 // chatbot/server/filtering_engine.js
 //
 // Regel-basierte Filterung für LLM-Kontext
@@ -12,67 +14,20 @@ import { logDebug, logError, logInfo } from "./logger.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const RULES_FILE = path.resolve(__dirname, CONFIG.dataDir, "conf", "filtering_rules.json");
 const VEHICLES_FILE = path.resolve(__dirname, CONFIG.dataDir, "conf", "vehicles.json");
 const VEHICLES_EXTRA_FILE = path.resolve(__dirname, CONFIG.dataDir, "vehicles-extra.json");
 
-let cachedRules = null;
-let cacheTimestamp = null;
 const CACHE_TTL_MS = 60000; // 1 Minute
 
 // Fahrzeug-Cache
 let cachedVehicles = null;
 let vehiclesCacheTimestamp = null;
 
-// Leere Fallback-Regeln (nur wenn Datei nicht lesbar)
-const EMPTY_RULES = {
-  version: "1.0.0",
-  limits: { max_total_tokens: 2500 },
-  rules: {}
-};
-
-/**
- * Lädt Filterregeln aus JSON-Datei (filtering_rules.json)
- * Die Datei wird vom Admin-Panel verwaltet und enthält alle Regeln.
- */
-export async function loadFilteringRules() {
-  try {
-    // Cache-Check
-    if (cachedRules && cacheTimestamp && (Date.now() - cacheTimestamp) < CACHE_TTL_MS) {
-      return cachedRules;
-    }
-
-    const raw = await fsPromises.readFile(RULES_FILE, "utf8");
-    const rules = JSON.parse(raw);
-
-    cachedRules = rules;
-    cacheTimestamp = Date.now();
-
-    logDebug("Filterregeln geladen", {
-      version: rules.version,
-      ruleCount: Object.keys(rules.rules || {}).length
-    });
-
-    return rules;
-  } catch (err) {
-    logError("Fehler beim Laden der Filterregeln - Datei nicht gefunden oder ungültig", {
-      error: String(err),
-      file: RULES_FILE,
-      hint: "Bitte Admin-Panel öffnen um Standard-Regeln zu initialisieren"
-    });
-    // Fallback: Leere Regeln (keine Filterung)
-    return EMPTY_RULES;
-  }
+// Config is authoritative. Never remove filtering on database failure.
+export async function loadFilteringRules(read){
+  return validateFilteringRules(await readAnalysisModule("filteringRules",read));
 }
-
-/**
- * Invalidiert Cache (z.B. nach Regel-Änderung)
- */
-export function invalidateRulesCache() {
-  cachedRules = null;
-  cacheTimestamp = null;
-  logInfo("Filterregeln-Cache invalidiert");
-}
+export function invalidateRulesCache(){} // compatibility; no rules cache remains
 
 /**
  * Lädt Fahrzeugdaten aus vehicles.json und vehicles-extra.json

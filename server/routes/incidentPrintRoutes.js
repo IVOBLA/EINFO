@@ -91,8 +91,10 @@ router.post(
   "/:incidentId/mail",
   express.json({ limit: BODY_LIMIT }),
   async (req, res) => {
-    if (!isMailConfigured()) {
-      return res.status(503).json({ ok: false, error: "mail_not_configured" });
+    try {
+      if (!(await isMailConfigured())) return res.status(503).json({ ok: false, error: "mail_not_configured" });
+    }catch(err){
+      return res.status(503).json({ok:false,error:"mail_config_unavailable"});
     }
 
     try {

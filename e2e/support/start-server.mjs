@@ -72,7 +72,6 @@ for (const f of fs.readdirSync(initial)) {
   fs.cpSync(path.join(initial, f), path.join(data, f), { recursive: true });
 }
 fs.mkdirSync(path.join(data, "user"), { recursive: true });
-fs.copyFileSync(path.join(initial,"User_roles.json"),path.join(data,"user","User_roles.json")); // Benutzer-/Master-Dateien (frisch, ohne Altbestand)
 fs.writeFileSync(path.join(data, "protocol.json"), "[]");
 fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:false}));
 if(process.env.E2E_PERF_FIXTURE==="1"){
@@ -114,8 +113,13 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:true,scenarioId,generation,startedAt}));
     const schedule={};
     for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
-    fs.writeFileSync(path.join(data,"conf","database-backup-schedule.json"),JSON.stringify({config:schedule,state:{}}));
-    fs.writeFileSync(path.join(data,"conf","backup.json"),JSON.stringify({enabled:false,external:{enabled:false}}));
+    const configDb=await connect("einfo_config");
+    try{
+      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('databaseBackupSchedule',1,$1::jsonb,'fixture')",
+        [JSON.stringify(schedule)]);
+      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('fileBackup',1,$1::jsonb,'fixture')",
+        [JSON.stringify({enabled:false,external:{enabled:false}})]);
+    }finally{await configDb.end();}
   }
   cleanupDb=async()=>{
     const db=await connect("einfo_ci");

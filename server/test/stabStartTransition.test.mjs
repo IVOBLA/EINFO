@@ -7,6 +7,7 @@ import {resumeStabStart,readPendingStabStart} from "../utils/stabStartTransition
 import {ensureCreateRowInCsv,parseCsvRecords} from "../utils/protocolCsv.mjs";
 import {createEtbService} from "../utils/einsatztagebuch.mjs";
 import {captureBusinessContext} from "../utils/geschaeftsbuch.mjs";
+import {readDatabaseBootstrap} from "../db/registry.mjs";
 import {withScenarioLifecycleLock} from "../utils/scenarioLifecycle.mjs";
 
 async function fixture(fn) {
@@ -75,4 +76,16 @@ test("Unterbrochenes Initialsetup wird nicht automatisch wiederholt",()=>fixture
   await assert.rejects(resumeStabStart(args),/administrative Prüfung/);
   assert.equal(resets,1);
   assert.equal((await readPendingStabStart(dataDir)).phase,"resetting");
+}));
+
+
+test("Fehlender Installer-Bootstrap wie im Einsatzpanel: 503 ohne Reset oder Marker",()=>fixture(async dataDir=>{
+  const original=path.join(dataDir,"protocol.json");
+  await fs.writeFile(original,"[{}]");
+  await assert.rejects(resumeStabStart({
+    dataDir,preflight:async()=>{readDatabaseBootstrap({});},
+    create:()=>assert.fail("create"),reset:()=>assert.fail("reset"),
+  }),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
+  assert.equal(await fs.readFile(original,"utf8"),"[{}]");
+  assert.equal(await readPendingStabStart(dataDir),null);
 }));

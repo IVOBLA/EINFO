@@ -2,14 +2,14 @@
 // Websuche für den Chat (Situationsfragen). Wird NIE von der Simulation aufgerufen.
 //
 // Ablauf pro Frage:
-//   1. Vorrangige Quellen (web_sources.json) per Stichwort ermitteln und abfragen
+//   1. Vorrangige Quellen (Config) per Stichwort ermitteln und abfragen
 //   2. Optional: Modell entscheidet per Tool-Call, ob/was zusätzlich gesucht wird
 //   3. Ergebnisse gekürzt als Kontextblock + Quellenliste zurückgeben
 // Fehler (offline, kein API-Key, Timeout) führen nie zum Abbruch des Chats.
 
 import { CONFIG, getTaskConfig } from "../config.js";
 import { logDebug, logInfo } from "../logger.js";
-import { getWebConfig, isZeitgebunden } from "./web_config.js";
+import { getWebConfig, DEFAULT_WEB_CONFIG, isZeitgebunden } from "./web_config.js";
 
 const OLLAMA_CLOUD = "https://ollama.com/api";
 
@@ -50,7 +50,7 @@ function tokenize(text) {
  * Namen, Einrichtungen, Adressen, Hausnummern, Einsatzdetails – fällt weg.
  * Ohne mindestens ein Themenwort wird "" geliefert (= nicht suchen).
  */
-export function buildSafeQuery(text, cfg = getWebConfig()) {
+export function buildSafeQuery(text, cfg = DEFAULT_WEB_CONFIG) {
   const topics = new Set((cfg.allowedQueryTerms || []).map((t) => String(t).toLowerCase()));
   const places = new Set((cfg.allowedPlaces || []).map((t) => String(t).toLowerCase()));
   const kept = [];
@@ -113,7 +113,7 @@ async function providerFetch(url, cfg) {
 // ------------------------------------------------------------
 // 1. Vorrangige Quellen
 // ------------------------------------------------------------
-export function matchPrioritySources(question, cfg = getWebConfig()) {
+export function matchPrioritySources(question, cfg = DEFAULT_WEB_CONFIG) {
   const q = String(question || "").toLowerCase();
   return cfg.sources
     .filter((s) => s && s.enabled !== false)
@@ -208,9 +208,9 @@ async function llmDecideQueries(question, knowledgeHint, cfg) {
  * @param {string} [opts.knowledgeHint] - bereits vorhandener RAG-Kontext (für die Entscheidung)
  * @returns {Promise<{context:string, sources:Array, results:Array, used:boolean}>}
  */
-export async function getWebContext(question, { knowledgeHint = "" } = {}) {
+export async function getWebContext(question, { knowledgeHint = "", readConfig=getWebConfig } = {}) {
   const empty = { context: "", sources: [], results: [], used: false };
-  const cfg = getWebConfig();
+  const cfg = await readConfig();
   if (!cfg.enabled) return empty;
 
   const results = [];

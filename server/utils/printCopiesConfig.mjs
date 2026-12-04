@@ -6,9 +6,8 @@
 //                  Empfängerblätter in Reihenfolge, dann ggf. leere Exemplare, als letztes die Archivkopie.
 //                  Sind mehr Empfänger als Exemplare vorhanden, werden die überzähligen Empfängerblätter
 //                  weggelassen (alle Empfänger stehen trotzdem auf jedem Blatt unter "ergeht an").
-// Gespeichert in server/data/conf/print_copies.json, im Adminpanel einstellbar.
-import fsp from "fs/promises";
-import path from "path";
+// Gespeichert in einfo_config, im Adminpanel einstellbar.
+import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 
 export const PRINT_COPIES_MIN = 1;
 export const PRINT_COPIES_MAX = 20;
@@ -44,22 +43,9 @@ export function buildPrintSheetList(recipients, config, { archiveLabel = "Archiv
   return [...sheets, ...keepArchive];
 }
 
-export function createPrintCopiesStore({ confDir }) {
-  const file = path.join(confDir, "print_copies.json");
-  async function load() {
-    try {
-      return sanitizePrintCopiesConfig(JSON.parse(await fsp.readFile(file, "utf8")));
-    } catch {
-      return { ...DEFAULT_PRINT_COPIES_CONFIG };
-    }
-  }
-  async function save(input) {
-    const next = sanitizePrintCopiesConfig(input);
-    await fsp.mkdir(confDir, { recursive: true });
-    const tmp = `${file}.tmp-${process.pid}`;
-    await fsp.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
-    await fsp.rename(tmp, file);
-    return next;
-  }
-  return { load, save, file };
+export function createPrintCopiesStore({store=createConfigModuleStore("printCopies")}={}) {
+  return {
+    load: async () => sanitizePrintCopiesConfig(await store.get()),
+    save: (input, actor) => store.update(() => sanitizePrintCopiesConfig(input), actor),
+  };
 }

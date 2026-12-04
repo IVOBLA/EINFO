@@ -1,0 +1,123 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
+// AP4 normalized role-scoped task repository. HTTP authorization,
+// ETB integration and the board adapter still
+// require one atomic cutover. No writes to legacy files here.
+import {isDeepStrictEqual} from "node:util";
+import {completeProtocolActionsInTransaction} from "./operationalProtocol.mjs";
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const statuses=new Set(["Neu","In Bearbeitung","Erledigt"]);
+function text(value,label,{optional=false,empty=false,max=1000}={}){
+  if(optional&&value==null)return null;
+  if(typeof value!=="string"||value.includes("\0")||value.length>max||(!empty&&!value.trim()))throw fail(label+" ungültig");
+  return value;
+}
+function id(value,optional=false){
+  if(optional&&value==null)return null;
+  if(typeof value!=="string"||!uuid.test(value))throw fail("Datensatz-ID ungültig");
+  return value;
+}
+function json(value){
+  if(value===null||typeof value==="boolean"||typeof value==="string"||typeof value==="number"&&Number.isFinite(value))return value;
+  if(Array.isArray(value))return value.map(json);
+  if(value&&Object.getPrototypeOf(value)===Object.prototype)return Object.fromEntries(Object.keys(value).sort().map(k=>[k,json(value[k])]));
+  throw fail("Aufgabenmetadaten ungültig");
+}
+function normalize(input){
+  if(!input||typeof input!=="object"||!statuses.has(input.status))throw fail("Aufgabenstatus ungültig");
+  if(!Array.isArray(input.protocolIds)||input.protocolIds.length>500)throw fail("Meldungsbezüge ungültig");
+  const protocolIds=[...new Set(input.protocolIds.map(v=>id(v)))].sort();
+  let dueAt=null;
+  if(input.dueAt!=null){
+    if(typeof input.dueAt!=="string"||!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d\d:\d\d)$/.test(input.dueAt)||!Number.isFinite(Date.parse(input.dueAt)))throw fail("Frist ungültig");
+    dueAt=new Date(input.dueAt).toISOString();
+  }
+  const details=json(input.details??{});
+  if(!details||Array.isArray(details)||typeof details!=="object"||JSON.stringify(details).length>500000)throw fail("Aufgabenmetadaten ungültig");
+  return {role_label:text(input.roleLabel,"Rollenbezeichnung"),title:text(input.title,"Titel"),
+    description:text(input.description??"","Beschreibung",{empty:true,max:128000}),status:input.status,
+    responsible_id:text(input.responsibleId,"Verantwortliche ID",{optional:true,max:200}),
+    responsible_label:text(input.responsibleLabel,"Verantwortlich",{optional:true}),
+    priority:text(input.priority,"Priorität",{optional:true,max:100}),due_at:dueAt,
+    protocol_id:id(input.originProtocolId,true),incident_id:id(input.incidentId,true),details,protocol_ids:protocolIds};
+}
+const fields=d=>[d.role_label,d.title,d.description,d.status,d.responsible_id,d.responsible_label,d.priority,d.due_at,d.protocol_id,d.incident_id,JSON.stringify(d.details)];
+const actorInfo=a=>[text(operationalActorId(a?.id),"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
+function rowValue(row){return {...row,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};}
+async function snapshot(client,scenarioId,roleId,taskId){
+  const r=await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
+    WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
+    FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scenarioId,roleId,taskId]);
+  if(!r.rowCount)throw fail("Aufgabe nicht gefunden",404);
+  return rowValue(r.rows[0]);
+}
+async function replaceLinks(client,scope,taskId,protocolIds){
+  await client.query("DELETE FROM public.task_protocol_links WHERE scenario_id=$1 AND task_id=$2",[scope,taskId]);
+  if(protocolIds.length)await client.query("INSERT INTO public.task_protocol_links(scenario_id,task_id,protocol_id) SELECT $1,$2,p FROM unnest($3::uuid[]) p",[scope,taskId,protocolIds]);
+}
+async function record(client,row,actor,action){
+  await client.query(`INSERT INTO public.task_history(task_id,revision,action,actor_id,actor_label,snapshot)
+    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
+}
+export function createOperationalTasks({scenarios,transaction}){
+  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  async function create({scope,taskId,roleId,input,actor}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    const d=normalize(input),by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
+      const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
+      if(old){
+        if(old.scenario_id!==scope.id||old.role_id!==roleId)throw fail("Aufgaben-ID bereits vergeben",409);
+        const initial=(await client.query("SELECT actor_id,snapshot FROM public.task_history WHERE task_id=$1 AND revision=0",[taskId])).rows[0];
+        if(!initial)throw fail("Aufgabenhistorie fehlt",503);
+        if(initial.actor_id!==by[0])throw fail("Anfrage gehört anderem Benutzer",403);
+        if(!Object.keys(d).every(k=>isDeepStrictEqual(d[k],initial.snapshot[k])))throw fail("Abweichende Aufgabendaten",409);
+        const task=await snapshot(client,scope.id,roleId,taskId);
+        if(task.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
+        return {task,replayed:true};
+      }
+      await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)`,[taskId,scope.id,roleId,...fields(d)]);
+      await replaceLinks(client,scope.id,taskId,d.protocol_ids);
+      if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+        protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
+      const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
+    });
+  }
+  async function change({scope,taskId,roleId,expectedRevision,input,actor},remove=false){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
+    const d=remove?null:normalize(input),by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      const old=(await client.query("SELECT revision,status FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      if(!old)throw fail("Aufgabe nicht gefunden",404);
+      if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
+      if(remove)await client.query("UPDATE public.tasks SET deleted_at=clock_timestamp(),changed_at=clock_timestamp(),revision=revision+1 WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId]);
+      else{
+        await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,changed_at=clock_timestamp(),revision=revision+1
+          WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d)]);
+        await replaceLinks(client,scope.id,taskId,d.protocol_ids);
+        if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+          protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
+      }
+      const task=await snapshot(client,scope.id,roleId,taskId);
+      await record(client,task,by,remove?"delete":old.status===d.status?"update":"status");
+      return task;
+    });
+  }
+  async function list({scenarioId,roleId}){
+    text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});
+    return transaction(async client=>(await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
+      FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND deleted_at IS NULL ORDER BY created_at,id`,[scenarioId,roleId])).rows.map(rowValue));
+  }
+  async function history({scenarioId,roleId,taskId}){
+    text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});id(taskId);
+    return transaction(async client=>{
+      const r=await client.query("SELECT h.* FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=$3 ORDER BY h.revision",[scenarioId,roleId,taskId]);
+      if(!r.rowCount)throw fail("Aufgabenhistorie nicht gefunden",404);
+      return r.rows.map(row=>({...row,revision:Number(row.revision)}));
+    });
+  }
+  return Object.freeze({create,revise:args=>change(args),remove:args=>change(args,true),list,history});
+}

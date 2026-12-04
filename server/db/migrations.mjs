@@ -1,5 +1,6 @@
+import {createHash} from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { assertDatabaseRole } from "./registry.mjs";
+import { DATABASE_SCHEMA_VERSIONS, assertDatabaseRole } from "./registry.mjs";
 import { seedConfigDefaults } from "./seedData.mjs";
 import { DEFAULT_ETB_RULES } from "../utils/etbAutomation.mjs";
 
@@ -12,7 +13,7 @@ const descriptions = Object.freeze({
 
 export function migrationsForRole(role) {
   assertDatabaseRole(role);
-  return [{
+  const migrations = [{
     version: 1,
     description: descriptions[role],
     async up(client) {
@@ -24,4 +25,123 @@ export function migrationsForRole(role) {
       }
     },
   }];
+  if (role === "core") migrations.push({
+    version: 2,
+    description: "Operational scenario and protocol persistence",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-002.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "core") migrations.push({
+    version: 3,
+    description: "Scenario-scoped availability and position history",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-003.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "core") migrations.push({
+    version: 4,
+    description: "Initial setup archive receipts",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-004.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "core") migrations.push({
+    version: 5,
+    description: "Revision-specific protocol print outcomes",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-005.sql", import.meta.url), "utf8"));
+    },
+  });
+  if(role==="core") migrations.push({
+    version:6,
+    description:"Atomic archive-and-start receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-006.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:7, description:"Durable reservation of all archived workspace identifiers",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-007.sql",import.meta.url),"utf8"));},
+  });
+  if (role === "config") migrations.push({
+    version: 2,
+    description: "Map start view defaults",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-002.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 3,
+    description: "Protocol print copy defaults",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-003.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 4,
+    description: "Asset proxy defaults",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-004.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 5,
+    description: "Explicit denied role permissions",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-005.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 6,
+    description: "Geo console options and restricted chatbot projection",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-006.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 7,
+    description: "Restricted chatbot analysis configuration",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-007.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (role === "config") migrations.push({
+    version: 8,
+    description: "Neutral SMTP settings with independent encrypted secrets",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-008.sql", import.meta.url), "utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:9,
+    description:"Installer web-search seed and narrow chatbot projection",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/web-search.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('webSearch',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/web-search.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-009.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:10,
+    description:"Database backup schedule defaults, independent execution receipts",
+    async up(client){
+      await client.query(await readFile(new URL("./migrations/config-010.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:11,
+    description:"Master metadata and ordered identity/session lifecycle",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-011.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:12, description:"File backup policy and transfer destination defaults",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-012.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:13, description:"Text input assistance configuration",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-013.sql",import.meta.url),"utf8"));},
+  });
+  if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
+  return migrations;
 }

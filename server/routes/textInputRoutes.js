@@ -3,7 +3,7 @@
 // Texteingabe-Hilfen für Freitextfelder (Protokoll "Information/Auftrag"):
 //   - Wortvorschläge aus einer österreichischen Wortliste (Leipzig Corpora Collection, deu-at)
 //   - Rechtschreibprüfung des Browsers (spellcheck + lang am Textfeld)
-// Beides ist im Adminpanel ein-/ausschaltbar (conf/textinput.json).
+// Beides ist im Adminpanel ein-/ausschaltbar (Config-Datenbank).
 //
 // Die Wortliste (conf/wordlist_de-AT.txt) wird mit script/build_wordlist.mjs erzeugt. Fehlt sie,
 // sind Wortvorschläge einfach nicht aktiv – alles andere funktioniert normal.
@@ -17,6 +17,8 @@ import express from "express";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
+import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 import { User_requireAdmin } from "../User_auth.mjs";
 
 export const WORDLIST_FILE = "wordlist_de-AT.txt";
@@ -42,26 +44,22 @@ export function sanitizeTextInputConfig(input) {
   };
 }
 
-export function createTextInputService({ confDir }) {
-  const CONFIG_FILE = path.join(confDir, "textinput.json");
+export function createTextInputService({ confDir,configStore=createConfigModuleStore("textInput") }) {
   const LIST_FILE = path.join(confDir, WORDLIST_FILE);
-  let config = sanitizeTextInputConfig(DEFAULT_TEXTINPUT_CONFIG);
   let listInfo = null; // { mtimeMs, size, words, source, version }
 
   async function loadConfig() {
-    try { config = sanitizeTextInputConfig(JSON.parse(await fsp.readFile(CONFIG_FILE, "utf8"))); }
-    catch { config = sanitizeTextInputConfig(DEFAULT_TEXTINPUT_CONFIG); }
-    return config;
+    const raw=await configStore.get();
+    if(raw?.version!==1||typeof raw?.wordlist?.enabled!=="boolean"||typeof raw?.spellcheck?.enabled!=="boolean")
+      throw Object.assign(Error("Texteingabe-Konfiguration ungültig"),{status:503});
+    return sanitizeTextInputConfig(raw);
   }
 
-  async function saveConfig(input) {
-    const next = sanitizeTextInputConfig(input);
-    await fsp.mkdir(confDir, { recursive: true });
-    const tmp = `${CONFIG_FILE}.tmp-${process.pid}`;
-    await fsp.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
-    await fsp.rename(tmp, CONFIG_FILE);
-    config = next;
-    return config;
+  async function saveConfig(input,actor) {
+    return configStore.update(current=>sanitizeTextInputConfig({
+      ...current,...input,wordlist:{...current.wordlist,...input?.wordlist},
+      spellcheck:{...current.spellcheck,...input?.spellcheck},
+    }),actor);
   }
 
   /** Infos zur Wortliste; neu eingelesen nur, wenn sich die Datei geändert hat */
@@ -79,14 +77,14 @@ export function createTextInputService({ confDir }) {
     return listInfo;
   }
 
-  return { loadConfig, saveConfig, getConfig: () => config, wordlistInfo, listFile: LIST_FILE };
+  return { loadConfig, saveConfig, getConfig: loadConfig, wordlistInfo, listFile: LIST_FILE };
 }
 
 export function createTextInputRoutes({ service }) {
-  const router = express.Router();
+  const router = protectAsyncHandlers(express.Router());
 
   router.get("/config", async (_req, res) => {
-    const cfg = service.getConfig();
+    const cfg = await service.getConfig();
     const info = cfg.wordlist.enabled ? await service.wordlistInfo().catch(() => null) : null;
     res.set("Cache-Control", "no-store");
     res.json({
@@ -101,7 +99,7 @@ export function createTextInputRoutes({ service }) {
   // Die Wortliste ändert sich praktisch nie: mit ?v=<Version> darf der Browser sie dauerhaft
   // zwischenspeichern (eine Übertragung je Arbeitsplatz, komprimiert durch die compression-Middleware).
   router.get("/wordlist", async (req, res) => {
-    if (!service.getConfig().wordlist.enabled) return res.status(404).json({ ok: false, error: "Wortvorschläge deaktiviert" });
+    if (!(await service.getConfig()).wordlist.enabled) return res.status(404).json({ ok: false, error: "Wortvorschläge deaktiviert" });
     const info = await service.wordlistInfo().catch(() => null);
     if (!info) return res.status(404).json({ ok: false, error: "Wortliste nicht vorhanden" });
     const etag = `"wl-${info.version}"`;
@@ -116,7 +114,7 @@ export function createTextInputRoutes({ service }) {
 }
 
 export function createAdminTextInputRoutes({ service }) {
-  const router = express.Router();
+  const router = protectAsyncHandlers(express.Router());
   router.use(User_requireAdmin);
   router.use(express.json({ limit: "20kb" }));
 
@@ -124,7 +122,7 @@ export function createAdminTextInputRoutes({ service }) {
     const info = await service.wordlistInfo().catch(() => null);
     return {
       ok: true,
-      config: service.getConfig(),
+      config: await service.getConfig(),
       wordlist: info ? { present: true, words: info.words, bytes: info.size, source: info.source, updatedAt: new Date(info.mtimeMs).toISOString() }
         : { present: false },
     };
@@ -133,8 +131,8 @@ export function createAdminTextInputRoutes({ service }) {
   router.get("/", async (_req, res) => { res.set("Cache-Control", "no-store"); res.json(await state()); });
 
   router.put("/", async (req, res) => {
-    try { await service.saveConfig(req.body); res.json(await state()); }
-    catch (e) { res.status(500).json({ ok: false, error: e?.message || "Speichern fehlgeschlagen" }); }
+    try { await service.saveConfig(req.body,req.user?.id); res.json(await state()); }
+    catch (e) { res.status(e?.status||503).json({ ok: false, error: e?.message || "Speichern fehlgeschlagen" }); }
   });
 
   return router;

@@ -180,7 +180,7 @@ export async function saveAddressesFromWebResults(results, { confirmedBy = null,
   if (!p) return { saved: 0, skipped: 0, reason: "postgis_not_configured" };
   if (!(await ensureSchema(p))) return { saved: 0, skipped: 0, reason: "schema_failed" };
 
-  const geoCfg = getWebConfig().geocoding;
+  const geoCfg = (await getWebConfig()).geocoding;
   let saved = 0;
   let skipped = 0;
 

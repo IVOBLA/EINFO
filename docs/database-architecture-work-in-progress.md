@@ -105,8 +105,8 @@ verschlüsselten persistenten Datenträger liegen; keine RAM-Dateisysteme.
 Die Backups sind keine Cluster-/Rollenbackups. Logische DB-Identität und
 Ziel-ACLs werden separat geprüft.
 
-Zeitpläne in `conf/database-backup-schedule.json`, Datei-Plan separat
-in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
+Datenbank-Zeitpläne in Config (Modul `databaseBackupSchedule`), Datei-Plan separat
+in Config (Modul `fileBackup`); Schalter für Normal-/Stabsbetrieb, Startzeit,
 Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
 Externe Fälligkeit nutzt passende verifizierte lokale Stände (Datenzeitpunkt neuer als letzter erfolgreicher Stand; Wiederholung des ausgewählten Artefakts, solange frisch) oder erzeugt
 einen eigenen Stand. Datei-Zwischenarchive haben eine separate lokale Aufbewahrung;
@@ -238,3 +238,142 @@ Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
 AP 4–7 werden anschließend als getrennte, kohärente Änderungsstände
 durchgeführt; keinen operativen Dateipfad vor vollständiger
 Fachmodul-Umstellung entfernen.
+
+### Diagnose: „EINFO-Datenbank-Installations-ID fehlt oder ist ungültig“
+
+Diese Meldung beim Stabsstart bedeutet, dass der Server keinen vollständigen,
+gültigen Installer-Bootstrap erhalten hat. Der Stabsstart wird vor Archivierung
+und Reset abgebrochen; eine zufällig von Hand erzeugte UUID behebt die Ursache
+nicht. DB-Namen, Rollen, Anmeldedaten, Schema und Installations-ID müssen zusammenpassen.
+
+- Von der Projektwurzel mit den tatsächlichen Runtime-Umgebungsvariablen
+  `npm run db:check` ausführen. Das prüft alle drei Identitäten, Anmeldungen und
+  Schemaversionen lesend und gibt keine Zugangsdaten aus.
+- Auf einem **isolierten neuen Linux-Testsystem** erstellt der Fullinstaller den
+  geschützten Bootstrap; dessen Runtime-Projektion muss systemd beim Start laden.
+- Für einen **neuen, ausschließlich lokalen Entwicklungscluster** (z. B.
+  Windows mit PostgreSQL 15+ und PostGIS) kann nach Installation der Datenbank
+  `npm run db:dev:init -- --fresh-local-development <absolute-private-datei>`
+  verwendet werden. Vorher in der eigenen Shell die drei Variablen
+  `EINFO_DEV_PG_PORT`, `EINFO_DEV_PG_ADMIN_USER` und
+  `EINFO_DEV_PG_ADMIN_PASSWORD` setzen. Nur localhost wird angesprochen.
+  Die Zieldatei muss neu und außerhalb des Repos in einem nur für den eigenen
+  Benutzer zugänglichen Verzeichnis liegen. Fremde bzw. bereits bestehende
+  EINFO-Datenbanken werden nicht übernommen oder geändert. Danach die
+  Administratorvariablen entfernen. Der Befehl erstellt zusätzlich
+  `<absolute-private-datei>.runtime.env` (ohne Importer). In derselben
+  PowerShell-Sitzung die Runtime-Datei laden, anschließend prüfen und starten:
+  ```powershell
+  Remove-Item Env:EINFO_DEV_PG_ADMIN_PASSWORD,Env:EINFO_DEV_PG_ADMIN_USER
+  Get-Content -LiteralPath $runtimeFile | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+  }
+  npm run db:check
+  if ($LASTEXITCODE -eq 0) { npm start }
+  ```
+  Dabei ist `$runtimeFile` der absolute Pfad zur generierten Runtime-Datei.
+  Keine Zugangsdaten ausgeben oder in das Repository kopieren.
+- Die lokalen Startskripte prüfen den Bootstrap vor dem Start. Keinen
+  bestehenden Stabsserver mit dem Entwicklungssetup behandeln.
+
+### System-SMTP (Config v8)
+
+System-SMTP-Einstellungen und Passwortänderungen werden transaktional in Config
+gespeichert; das Passwort befindet sich ausschließlich in
+`encrypted_module_secrets` (AES-256-GCM, separater zufälliger Schlüssel,
+installations-/modul-/feldgebundene Authentisierung). Das Admin-Frontend erhält
+nur das Kennzeichen `passwordSet`. Ein leer übermitteltes Passwort behält das
+bisherige Secret bei. Weder alte JSON- noch MAIL_ENV-Werte werden übernommen.
+Der geschützte Bootstrap enthält den Schlüssel
+`EINFO_DB_CONFIG_SECRET_KEY`; nur der Server erhält ihn, nicht Importer,
+Chatbot oder DB-Backup-Prozess. Config-Dumps enthalten ausschließlich den
+Ciphertext. Für Wiederherstellung auf demselben Installationsziel wird der
+Passwort-Schlüssel aus dem zugehörigen geschützten bzw. verschlüsselten
+Bootstrap benötigt. Schlüsselverlust führt zu geschlossenem Fehlerzustand,
+nicht zur Ersetzung/Entschlüsselung mit einem Ersatzwert.
+
+### Websuche (Config v9)
+
+`webSearch` ist ein installer-eigenes Modul mit deaktiviertem neutralem
+Ausgangszustand, Adminpanel und atomarem Revisions-/Audit-Pfad.
+Der Chatbot erhält ausschließlich die schreibgeschützte Sicht
+`chatbot_web_config`. Ein fehlender oder ungültiger DB-Stand deaktiviert
+Websuche und Online-Geocoding ohne Datei-/Altwert-Fallback. Der Provider-Token
+bleibt außerhalb des Moduls in der geschützten Dienstumgebung
+(`OLLAMA_API_KEY`); API- und DB-Konfiguration enthalten diesen nicht.
+
+
+### Datenbank-Sicherungszeitpläne (Config v10)
+
+Sechs getrennte Zeitpläne (Core, Config und System jeweils intern/extern)
+sind Config-revisionspflichtig und per Admin-Aktion auditiert. Ausführungsbelege,
+Artefakt-ID und Retry-Fortschritt verbleiben absichtlich ausschließlich in
+`conf/database-backup-runtime-state.json`, außerhalb der restorebaren
+Bestände. Damit wird kein historischer Retry-Zustand aus einem DB-Dump
+reaktiviert. Alte Zeitplan-Dateien werden weder übernommen noch als Fallback
+gelesen. Config-Ausfall verhindert automatische Sicherungsaufträge, nicht
+den manuell autorisierten Wiederherstellungspfad.
+
+### Archivierung und Beginn der Stabsarbeit (Core v6)
+
+Der AP6-SQL-Koordinator unterstützt nun zwei getrennte Befehle:
+normales Initialsetup (neuer geplanter Arbeitsbereich) und `resetAndStart`.
+Letzterer veröffentlicht zuerst das verifizierte Archiv und anschließend
+innerhalb **einer** Core-Transaktion neue Szenario-ID, aktive Generation,
+ETB-Aufnahmeeintrag, neue Nummernkreise, Audit und Archivbeleg. Die
+Auftrags-ID ist idempotent; eine Wiederholung nach Ende der Stabsarbeit
+meldet den bereits abgeschlossenen Auftrag und startet nicht erneut.
+Archivierte Szenario-IDs und Startgenerationen werden nicht neu vergeben.
+Diese Fachtransaktion ist noch nicht mit den produktiven HTTP-Aktionen
+verbunden, solange die operativen Datei-Schreibpfade bestehen.
+
+### Identitäts- und Sitzungsmodell (Config v11)
+
+Der neue SQL-Fachdienst legt Master-Verifier und das erste Admin-Konto
+atomar an, speichert ausschließlich gesalzene scrypt-Hashes, referenziert
+die Config-Rollen in definierter Reihenfolge und hält deaktivierte
+Benutzer-IDs für historische Verweise vor. Sitzungstoken werden nur als
+SHA-256-Digest persistiert; Benutzer-/Rollenänderungen widerrufen die
+zugehörigen Sessions. Die globalen Fetcher-Zugangsdaten liegen mit
+Master-Schlüssel verschlüsselt vor. Audits enthalten nur die Akteurs- und
+betroffene Benutzer-ID, keine Zugangsdaten.
+
+Noch **keine** Freigabe der Tabellen für den laufenden Auth-Pfad: Die
+PostgreSQL-Integration nutzt bewusst die isolierte Test-Owner-Verbindung,
+prüft die parallele Ersteinrichtung, Login/Rollen, Widerruf, Verschlüsselung
+und die Sperre gegen Server-/Chatbot-Zugriffe. Die bisherigen HTTP-,
+Socket-, Online-Rollen- und Restore-Pfade müssen gemeinsam wechseln;
+es wird kein alter Benutzerbestand importiert.
+
+
+### Dateisicherungs-Konfiguration (Config v12)
+
+Datei-Sicherungszeitplan, Aufbewahrung und SSH-Ziel sind als separate
+Config-Einstellung revisionspflichtig und atomar auditiert. Alte
+`conf/backup.json`-Dateien werden nicht gelesen, übernommen oder
+zurückgesichert. Ausführungsstatus verbleibt in
+`conf/backup-runtime-state.json`, Schlüsseldatei und Known-Hosts auf
+dem geschützten lokalen Dateisystem. Bei Config-Ausfall werden keine
+automatischen Dateisicherungen/Rotationen ausgelöst; die Oberfläche
+zeigt den Fehler ohne aktive Ersatzkonfiguration. Der komprimierende
+Worker erhält weiterhin keine DB-Secrets.
+
+
+### Dauerhafte ID-Sperre (Core v7)
+
+Vor dem Löschen der operativen Tabellen werden **alle** archivierten
+Szenario-IDs und Startgenerationen in einer nicht-operativen Registry
+`archived_scope_ids` reserviert. Die Registry bleibt über weitere
+Initialsetups erhalten und wird gemeinsam mit Archivbeleg und Reset
+committet. Alle drei Start-/Reset-Pfade prüfen sie. Damit können auch
+frühere, nicht zuletzt aktive Szenarien nicht erneut angelegt werden.
+
+
+### Texteingabehilfen (Config v13)
+
+Wortvorschläge und Browser-Rechtschreibprüfung lesen die jeweils aktuelle
+Config-Revision. Teiländerungen erfolgen atomar und auditiert. Die
+Wortliste bleibt als nicht-konfigurierende Nutzdatei erhalten; alte
+`textinput.json`-Dateien werden nicht übernommen. Bei DB-Ausfall werden
+weder Wortlistenfreigaben noch Ersatzkonfigurationen ausgegeben.

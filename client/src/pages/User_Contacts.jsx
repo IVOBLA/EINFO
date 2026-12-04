@@ -126,7 +126,12 @@ export default function User_Contacts() {
       setItems(next);
       setHasMore(data?.hasMore === true);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err?.message || "Kontakte konnten nicht geladen werden.");
+      if (!controller.signal.aborted) {
+        const message = err?.message || "Kontakte konnten nicht geladen werden.";
+        setError(message.includes("contacts_database_unavailable")
+          ? "Kontakt-Datenbank derzeit nicht verfügbar. Bitte die Datenbankinstallation und Dienst-Konfiguration prüfen lassen."
+          : message);
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }

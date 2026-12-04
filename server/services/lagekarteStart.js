@@ -6,14 +6,15 @@
  * Öffnen, solange die Karte noch auf ihrer Ausgangsansicht steht (ein geladenes Projekt oder eine
  * Verschiebung durch den Benutzer hat Vorrang).
  *
- * Einstellung: server/data/conf/lagekarte.json → "start" (im Admin-Panel unter Karte & Geodaten):
+ * Einstellung: einfo_config → lagekarteStart (im Admin-Panel unter Karte & Geodaten):
  *   mode: "area"      = Wetter-Gebiet (Admin-Panel → Wetter-Gebiet, z. B. Bezirk Feldkirchen) – Standard
  *         "incidents" = aktive Einsatzstellen (Board), ohne Einsätze das Wetter-Gebiet
  *         "bbox"      = eigenes Rechteck [West, Süd, Ost, Nord]
  *         "off"       = Lagekarte wie bisher (keine Startansicht)
  *   bbox, maxZoom (höchstens so nah heranzoomen, z. B. bei einer einzelnen Einsatzstelle)
  */
-import fs from "node:fs";
+import {randomUUID} from "node:crypto";
+import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 import path from "node:path";
 import { getWeatherConfig } from "./weather/weatherConfig.js";
 import { readActiveIncidents } from "./weather/weatherIncidents.js";
@@ -21,14 +22,6 @@ import { readActiveIncidents } from "./weather/weatherIncidents.js";
 export const MODES = ["area", "incidents", "bbox", "off"];
 const DEFAULTS = { mode: "area", bbox: null, maxZoom: 14, incidentColumns: ["neu", "in-bearbeitung"] };
 const FALLBACK = { name: "Bezirk Feldkirchen", bbox: [13.8, 46.6, 14.3, 46.92] };
-
-let confFile = "";
-let boardFile = "";
-
-export function initLagekarteStart(dataDir) {
-  confFile = path.join(dataDir, "conf", "lagekarte.json");
-  boardFile = path.join(dataDir, "board.json");
-}
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
@@ -51,36 +44,48 @@ export function normalizeStart(raw) {
   return { mode, bbox, maxZoom: Number.isFinite(z) ? Math.min(Math.max(Math.round(z), 5), 19) : DEFAULTS.maxZoom, incidentColumns: cols.length ? cols : DEFAULTS.incidentColumns };
 }
 
-function readFileConf() {
-  if (!confFile) return {};
-  try { return JSON.parse(fs.readFileSync(confFile, "utf8")); }
-  catch (err) { if (err?.code === "ENOENT") return {}; throw err; }
-}
-
-export function getStartConfig() {
-  let file = {};
-  let error = null;
-  try { file = readFileConf(); } catch (err) { error = `lagekarte.json fehlerhaft: ${err.message}`; }
-  return { start: normalizeStart(file.start), configFile: confFile, configError: error };
-}
-
-/** Einstellung speichern (nur Abschnitt "start"; übrige Schlüssel der Datei bleiben). */
-export function saveStartConfig(start) {
-  if (!confFile) throw new Error("Pfad der Lagekarte-Konfiguration unbekannt");
+const unavailable=()=>Object.assign(new Error("Lagekarte-Konfiguration nicht verfügbar"),{status:503});
+function validateStart(start) {
   const s = isObj(start) ? start : {};
   if (s.mode !== undefined && !MODES.includes(s.mode)) { const e = new Error(`Modus muss einer von ${MODES.join(", ")} sein`); e.status = 400; throw e; }
   if (s.mode === "bbox" && !validBbox(s.bbox)) { const e = new Error("Rechteck: vier Zahlen West < Ost, Süd < Nord angeben"); e.status = 400; throw e; }
   if (s.maxZoom !== undefined && (s.maxZoom === null || s.maxZoom === "" || !Number.isFinite(Number(s.maxZoom)))) {
     const e = new Error("Zoomstufe: Zahl zwischen 5 und 19 angeben"); e.status = 400; throw e;
   }
-  let file;
-  try { file = readFileConf(); } catch (err) { const e = new Error(`lagekarte.json ist fehlerhaft und wird nicht überschrieben: ${err.message}`); e.status = 400; throw e; }
-  const next = { ...(isObj(file) ? file : {}), start: normalizeStart(s) };
-  fs.mkdirSync(path.dirname(confFile), { recursive: true });
-  const tmp = `${confFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, confFile);
-  return getStartConfig();
+  return normalizeStart(s);
+}
+export function createLagekarteStart({dataDir,read=withConfigDbClient,transaction=configTransaction}={}){
+  const boardFile=dataDir?path.join(dataDir,"board.json"):null;
+  const describe=start=>({start,configFile:"einfo_config",configError:null});
+  async function getStartConfig(){
+    return read(async client=>{
+      const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings FROM public.module_defaults d
+        LEFT JOIN public.module_settings s ON s.module=d.module WHERE d.module='lagekarteStart'`)).rows[0];
+      if(!isObj(row?.settings))throw unavailable();
+      return describe(normalizeStart(row.settings));
+    });
+  }
+  async function saveStartConfig(input,actor){
+    const start=validateStart(input);
+    // User_store assigns integer IDs; preserve their identity in Config audit.
+    if(Number.isSafeInteger(actor)&&actor>0)actor=String(actor);
+    if(typeof actor!=="string"||!actor.trim()||actor.length>200)throw Object.assign(new Error("Benutzer-ID fehlt"),{status:401});
+    return transaction(async client=>{
+      if(!(await client.query("SELECT 1 FROM public.module_defaults WHERE module='lagekarteStart'")).rowCount)throw unavailable();
+      const row=(await client.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by)
+        VALUES('lagekarteStart',1,$1::jsonb,$2) ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,
+        revision=module_settings.revision+1,changed_by=EXCLUDED.changed_by,changed_at=clock_timestamp()
+        RETURNING settings,revision`,[JSON.stringify(start),actor])).rows[0];
+      await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+        VALUES($1,'lagekarte-start.update','config','completed',$2,$3::jsonb)`,[actor,randomUUID(),JSON.stringify({module:"lagekarteStart",revision:Number(row.revision)})]);
+      return describe(row.settings);
+    });
+  }
+  async function getStartView(config){
+    const {start}=config??await getStartConfig();
+    return computeView(start,boardFile);
+  }
+  return Object.freeze({getStartConfig,saveStartConfig,getStartView});
 }
 
 function weatherArea() {
@@ -96,8 +101,7 @@ function weatherArea() {
  * Startansicht für die Lagekarte: { enabled, mode, source, name, bbox: [W,S,O,N], maxZoom, count? }.
  * source = woher das Rechteck tatsächlich stammt (incidents ohne Einsätze -> area).
  */
-export async function getStartView() {
-  const { start } = getStartConfig();
+async function computeView(start,boardFile) {
   if (start.mode === "off") return { enabled: false, mode: "off" };
   const base = { enabled: true, mode: start.mode, maxZoom: start.maxZoom };
   if (start.mode === "bbox") return { ...base, source: "bbox", name: "eigenes Rechteck", bbox: start.bbox };

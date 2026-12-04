@@ -6,6 +6,10 @@ import path from "node:path";
 import {sanitizeDatabaseSchedules,createDatabaseSchedules} from "../services/databaseSchedules.mjs";
 import {alignBackupSchedule} from "../services/backupCalendar.mjs";
 import {setStabStatus} from "../utils/stabStatus.mjs";
+const testConfigStore=()=>{
+  let value=sanitizeDatabaseSchedules();
+  return {get:async()=>structuredClone(value),update:async fn=>value=fn(value)};
+};
 test("independent schedule persistence and strict automatic target allowlist",async()=>{
   const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedules-"));
   let now=Date.parse("2026-12-03T14:00:00Z"),next=0;
@@ -13,7 +17,8 @@ test("independent schedule persistence and strict automatic target allowlist",as
   const jobs={list:async()=>all,start:async(target,kind)=>{
     const job={id:String(++next),target,kind,status:"completed",manifest:{completedAt:new Date(now).toISOString()}};
     all.unshift(job);return job;},wait:async id=>all.find(j=>j.id===id),rotate:async()=>{}};
-  const create=()=>createDatabaseSchedules({dataDir,jobs,sendExternal:async id=>sent.push(id),clock:()=>now,reserve:()=>()=>{}});
+  const configStore=testConfigStore();
+  const create=()=>createDatabaseSchedules({dataDir,configStore,jobs,sendExternal:async id=>sent.push(id),clock:()=>now,reserve:()=>()=>{}});
   try{
     assert.throws(()=>sanitizeDatabaseSchedules({"geo:internal":{enabled:true}}),{status:400});
     assert.throws(()=>sanitizeDatabaseSchedules({"webplaces:external":{enabled:true}}),{status:400});
@@ -45,7 +50,8 @@ test("external retry retains the selected artifact; later schedules never transf
   const jobs={list:async()=>all,start:async(target,kind)=>{
     const job={...makeJob("created-"+(++count),now),target,kind};all.unshift(job);return job;
   },wait:async id=>all.find(j=>j.id===id)};
-  const create=()=>createDatabaseSchedules({dataDir,jobs,sendExternal:async id=>{
+  const configStore=testConfigStore();
+  const create=()=>createDatabaseSchedules({dataDir,configStore,jobs,sendExternal:async id=>{
     sent.push(id);if(fail)throw Error("temporarily unavailable");
   },clock:()=>now,reserve:()=>()=>{}});
   await setStabStatus(dataDir,false);
@@ -74,7 +80,7 @@ test("a scheduled internal system package only succeeds after its checksum is ve
   const packages={list:async()=>[{id:"system",type:"system",status:"completed",completedAt:new Date(now-1000).toISOString()}],
     openDownload:async id=>{assert.equal(id,"system");assert.equal(locked,true);verified++;if(!valid)throw Error("bad checksum");}};
   const reserve=()=>{assert.equal(locked,false);locked=true;return()=>{locked=false;}};
-  const service=createDatabaseSchedules({dataDir,packages,clock:()=>now,reserve});
+  const service=createDatabaseSchedules({dataDir,configStore:testConfigStore(),packages,clock:()=>now,reserve});
   await service.saveConfig(sanitizeDatabaseSchedules({"core:internal":{enabled:false},"config:internal":{enabled:false},"system:internal":{enabled:true,normalMinutes:30}}));
   await service.tick();
   let state=(await service.getState()).state["system:internal"];
@@ -93,15 +99,28 @@ test("fixed daily and weekly jobs use the next calendar date despite a late comp
   const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedules-daily-"));
   t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
   await setStabStatus(dataDir,false);
-  const service=createDatabaseSchedules({dataDir,clock:()=>last,reserve:()=>()=>{}});
+  const service=createDatabaseSchedules({dataDir,configStore:testConfigStore(),clock:()=>last,reserve:()=>()=>{}});
   const config=sanitizeDatabaseSchedules({"core:internal":{normalMinutes:1440},"core:external":{enabled:true,normalMinutes:1440}});
   await service.saveConfig(config);
-  const file=path.join(dataDir,"conf","database-backup-schedule.json");
-  const value=JSON.parse(await fs.readFile(file,"utf8"));
+  const file=path.join(dataDir,"conf","database-backup-runtime-state.json");
+  const value={state:{}};
   for(const k of ["core:internal","core:external"])value.state[k]={lastSuccess:{at:new Date(last).toISOString()}};
   await fs.writeFile(file,JSON.stringify(value));
   const state=await service.getState();
   for(const k of ["core:internal","core:external"])assert.equal(state.next[k],new Date(2026,11,5,2).toISOString());
   const beforeDST=new Date(2026,2,28,3,0,15).getTime();
   assert.equal(alignBackupSchedule(beforeDST+86400000,1440,"03:00",false,beforeDST),new Date(2026,2,29,3).getTime());
+});
+
+test("DB outage or old schedule file cannot start automatic backups",async t=>{
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedules-offline-"));
+  t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+  await setStabStatus(dataDir,false);
+  const config=sanitizeDatabaseSchedules();
+  await fs.writeFile(path.join(dataDir,"conf","database-backup-schedule.json"),JSON.stringify({config,state:{}}));
+  const service=createDatabaseSchedules({dataDir,configStore:{get:async()=>{throw Object.assign(Error("DB offline"),{status:503});}},
+    jobs:{list:async()=>assert.fail("backup must not start")},reserve:()=>()=>{}});
+  await assert.rejects(service.tick(),{status:503});
+  await assert.rejects(service.getState(),{status:503});
+  await assert.rejects(fs.stat(path.join(dataDir,"conf","database-backup-runtime-state.json")),{code:"ENOENT"});
 });

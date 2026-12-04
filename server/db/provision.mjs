@@ -23,7 +23,7 @@ const key = (account, suffix) => `EINFO_DB_${account.prefix}_${suffix}`;
 const secret = () => randomBytes(32).toString("hex");
 function makeBootstrap({ host, port }) {
   const env = { EINFO_DB_INSTALLATION_ID: randomUUID(), EINFO_DB_HOST: host,
-    EINFO_DB_PORT: String(port), EINFO_DB_SSL_MODE: "disabled" };
+    EINFO_DB_PORT: String(port), EINFO_DB_SSL_MODE: "disabled", EINFO_DB_CONFIG_SECRET_KEY:secret() };
   for (const account of accounts) {
     env[key(account,"USER")] = account.name;
     env[key(account,"PASSWORD")] = secret();
@@ -31,7 +31,7 @@ function makeBootstrap({ host, port }) {
   return env;
 }
 
-export function validateProvisionedBootstrap(env) {
+export function validateProvisionedBootstrap(env,{allowMissingSecretKey=false}={}) {
   const targets = readDatabaseBootstrap(env);
   const passwords = new Set();
   for (const account of accounts) {
@@ -40,6 +40,10 @@ export function validateProvisionedBootstrap(env) {
       throw new Error("Installations-Bootstrap unvollständig oder abweichend");
     passwords.add(password);
   }
+  const configSecretKey=env.EINFO_DB_CONFIG_SECRET_KEY;
+  if(!(allowMissingSecretKey&&configSecretKey===undefined)&&
+    (typeof configSecretKey!=="string"||!/^[a-f0-9]{64}$/.test(configSecretKey)||passwords.has(configSecretKey)))
+    throw new Error("Installations-Schlüssel fehlt oder ist ungültig");
   return targets;
 }
 
@@ -90,14 +94,24 @@ export async function provisionDatabaseArchitecture({admin, connectOwner, suppli
       throw new Error("Fremdes oder unvollständiges Installationsziel; keine Änderungen");
     if (fresh && !allowFresh) throw new Error("Upgrade benötigt eine vorhandene Drei-Datenbank-Installation");
     if (fresh && suppliedBootstrap) throw new Error("Bootstrap ohne zugehörige Datenbanken; keine automatische Neuanlage");
-    const env = fresh ? makeBootstrap({host,port}) : suppliedBootstrap;
-    const targets = validateProvisionedBootstrap(env);
+    const env = fresh ? makeBootstrap({host,port}) : {...suppliedBootstrap};
+    const targets = validateProvisionedBootstrap(env,{allowMissingSecretKey:!fresh});
     if (!fresh) {
       // Check all identities before changing any database or grant.
       for (const role of DATABASE_ROLES) {
         const owner = await connectOwner(databaseName(role));
         try { await verifyDatabaseIdentity(owner,targets[role],{minSchemaVersion:1,maxSchemaVersion:migrationsForRole(role).length}); }
         finally { await owner.end(); }
+      }
+      if(env.EINFO_DB_CONFIG_SECRET_KEY===undefined){
+        // Only an already identified pre-secret installation can receive its first key.
+        // Never replace a missing key if existing ciphertext needs it.
+        const owner=await connectOwner("einfo_config");
+        try {
+          const hasSecrets=(await owner.query("SELECT EXISTS(SELECT 1 FROM public.encrypted_module_secrets) AS present")).rows[0].present;
+          if(hasSecrets)throw Error("Config-Schlüssel fehlt bei vorhandenen Secrets");
+        } finally { await owner.end(); }
+        env.EINFO_DB_CONFIG_SECRET_KEY=secret();
       }
     } else {
       // No automatic destructive rollback on failure. A partial setup stays

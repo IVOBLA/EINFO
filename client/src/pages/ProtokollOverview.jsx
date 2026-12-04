@@ -338,7 +338,12 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
         body: JSON.stringify({ einsatztitel, ausgangslage, wetter, dienststelle }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Fehler");
+      if (!res.ok) {
+        const hint = data.code === "EINFO_DATABASE_UNAVAILABLE"
+          ? " Datenbank nicht betriebsbereit. Administration: DB-Installation und Startkonfiguration prüfen (npm run db:check)."
+          : "";
+        throw new Error((data.error || "Fehler") + hint);
+      }
       await loadScenario();
       onProtocolReload?.();
       setMessage({ type: "ok", text: data.message || "Stab hochgefahren" });
@@ -360,7 +365,12 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
         headers: { "Content-Type": "application/json" },
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Fehler");
+      if (!res.ok) {
+        const hint = data.code === "EINFO_DATABASE_UNAVAILABLE"
+          ? " Datenbank nicht betriebsbereit. Administration: DB-Installation und Startkonfiguration prüfen (npm run db:check)."
+          : "";
+        throw new Error((data.error || "Fehler") + hint);
+      }
       onProtocolReload?.();
       setMessage({ type: "ok", text: "Einsatz beendet" });
     } catch (err) {

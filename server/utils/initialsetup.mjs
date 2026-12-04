@@ -15,6 +15,14 @@ const toLowerSet = (arr) => new Set(arr.map((s) => String(s).toLowerCase()));
 // files/mailbox/mailbox-files: Nutzerdokumente und Mails – hochgeladene CSV-Dateien dürfen hier nicht gelöscht werden
 const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf", "files", "mailbox", "mailbox-files", "backups"]);
 
+// Older template directories may still exist, but these modules have no
+// JSON authority. Never recreate a second runtime copy during legacy reset.
+const DB_CONFIG_FILES=toLowerSet([
+  "auto-import.json","auto-print.json","types.json","group_locations.json","User_roles.json",
+  "ui_theme.json","weather-categories.json","mail-schedule.json","api-schedule.json",
+  "assetproxy.json","postgis-options.json","worker_config.json","ai-analysis.json","filtering_rules.json",
+]);
+
 async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
 }
@@ -110,7 +118,7 @@ export async function runInitialSetup({ dataDir, preserveStabStatus = false, lif
   // Copy operational templates only; never import users, credentials, or protected configuration.
   const files = (await collectDataFiles(initialDir, toLowerSet(["archive", "backups"]))).filter(f => {
     const rel = f.rel.split(path.sep).join("/").toLowerCase();
-    return !managedFiles.has(rel) && !["archive", "backups","user","conf"].includes(rel.split("/")[0])
+    return !managedFiles.has(rel) && !DB_CONFIG_FILES.has(rel.split("/").at(-1)) && !["archive", "backups","user","conf"].includes(rel.split("/")[0])
       && !/(?:^|\/)user_|(?:^|\/)ff-credentials|\.enc\.json$/.test(rel);
   });
   let overwrittenCount = 0;

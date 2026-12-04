@@ -3,24 +3,7 @@ import tls from "node:tls";
 import os from "node:os";
 
 import { logMailEvent } from "./mailLogger.mjs";
-import { loadMailConfig, isMailConfigured as isMailConfiguredFromStore } from "../services/mailConfigStore.js";
-
-const BOOL_TRUE = new Set(["1", "true", "yes", "y", "on"]); 
-const BOOL_FALSE = new Set(["0", "false", "no", "n", "off"]);
-
-function toBool(value, fallback = false) {
-  if (value == null) return fallback;
-  const normalized = String(value).trim().toLowerCase();
-  if (BOOL_TRUE.has(normalized)) return true;
-  if (BOOL_FALSE.has(normalized)) return false;
-  return fallback;
-}
-
-function toInt(value, fallback = null) {
-  if (value == null || value === "") return fallback;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : fallback;
-}
+import { loadMailConfig, isMailConfigured } from "../services/mailConfigStore.js";
 
 function sanitizeDomain(value) {
   const cleaned = String(value || "").trim().replace(/[^a-z0-9.-]/gi, "");
@@ -170,41 +153,9 @@ function normalizeAttachments(attachments) {
   return normalized;
 }
 
-// Cache für synchronen Zugriff – wird durch reloadMailConfig() aktualisiert
-let _mailConfigCache = null;
-
-export async function reloadMailConfig() {
-  _mailConfigCache = await loadMailConfig();
-  return _mailConfigCache;
-}
-
-// Synchroner Zugriff (verwendet Cache) – für Abwärtskompatibilität
-export function getMailConfig() {
-  if (_mailConfigCache) return _mailConfigCache;
-  // Fallback: synchron aus process.env (vor erstem reload)
-  const portFallback = process.env.MAIL_PORT ? null : 25;
-  const port = Number(process.env.MAIL_PORT) || portFallback || 25;
-  const secureDefault = port === 465;
-  return {
-    host: process.env.MAIL_HOST || "",
-    port,
-    secure: toBool(process.env.MAIL_SECURE, secureDefault),
-    starttls: toBool(process.env.MAIL_STARTTLS, false),
-    user: process.env.MAIL_USER || "",
-    pass: process.env.MAIL_PASSWORD || "",
-    from: process.env.MAIL_FROM || process.env.MAIL_USER || "",
-    allowedFrom: [],
-    replyTo: process.env.MAIL_REPLY_TO || "",
-    timeoutMs: Math.max(1000, Number(process.env.MAIL_TIMEOUT_MS) || 15000),
-    rejectUnauthorized: toBool(process.env.MAIL_TLS_REJECT_UNAUTHORIZED, true),
-    clientId: process.env.MAIL_CLIENT_ID || os.hostname() || "localhost",
-  };
-}
-
-export function isMailConfigured() {
-  const cfg = getMailConfig();
-  return Boolean(cfg.host && cfg.port && cfg.from);
-}
+// Always obtain the current authoritative Config revision.
+export { isMailConfigured };
+export const getMailConfig=loadMailConfig;
 
 function tryParseSmtpResponse(buffer) {
   const lines = buffer.split(/\r?\n/).filter((line) => line.length > 0);
@@ -449,24 +400,19 @@ function buildMessage({ from, to, cc, bcc, subject, text, html, replyTo, headers
 export async function sendMail(options = {}) {
   let cfg;
   if (options.config && typeof options.config === "object") {
-    // Eigenes Konto (z. B. Postfach einer Stabsstelle): globale Einstellungen nur als Rahmen (Timeout, clientId)
-    const base = getMailConfig();
+    // Mailbox transport is independent of system SMTP credentials.
     cfg = {
-      ...base,
-      allowedFrom: [],
-      replyTo: "",
+      secure:false, starttls:true, rejectUnauthorized:true,
+      user:"", pass:"", allowedFrom:[], replyTo:"",
       ...options.config,
-      timeoutMs: Math.max(1000, Number(options.config.timeoutMs) || base.timeoutMs || 15000),
-      clientId: options.config.clientId || base.clientId || os.hostname() || "localhost",
+      timeoutMs: Math.max(1000, Number(options.config.timeoutMs) || 15000),
+      clientId: options.config.clientId || os.hostname() || "localhost",
     };
     if (!cfg.host || !cfg.port || !cfg.from) throw new Error("Postfach: SMTP-Einstellungen unvollständig");
   } else {
-    // Immer frisch aus Store laden (kein Neustart nötig nach Admin-Änderungen)
-    await reloadMailConfig();
-    cfg = getMailConfig();
-    if (!(await isMailConfiguredFromStore())) {
-      throw new Error("Mail configuration is incomplete");
-    }
+    cfg = await loadMailConfig();
+    cfg.clientId ||= os.hostname() || "localhost";
+    if (!cfg.host || !cfg.port || !cfg.from) throw new Error("Mail configuration is incomplete");
   }
 
   const from = parseAddress(options.from ?? cfg.from);

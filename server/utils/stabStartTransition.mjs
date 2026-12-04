@@ -62,6 +62,6 @@ export async function resumeStabStart({ dataDir, create, preflight, reset, confi
     throw Object.assign(new Error(
       `Stabsstart ${scenarioId} noch nicht abgeschlossen. ${err.message} ` +
       (pending.phase === "resetting" ? "Kein automatisches erneutes Initialsetup." : "Erneut hochfahren setzt diesen Stabsstart fort."),
-      { cause: err }), { pendingStart: true, scenarioId });
+      { cause: err }), { pendingStart: true, scenarioId, code: err.code, status: err.status });
   }
 }

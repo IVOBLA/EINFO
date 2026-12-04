@@ -11,7 +11,11 @@ import { addCounts, filterCounts, filterWords } from "../../script/build_wordlis
 import { buildIndex, suggestWords } from "../../client/src/utils/wordlist.js";
 
 async function serve(confDir) {
-  const service = createTextInputService({ confDir });
+  let config=sanitizeTextInputConfig({});
+  const service = createTextInputService({ confDir,configStore:{
+    async get(){return structuredClone(config);},
+    async update(fn){config=fn(structuredClone(config));return structuredClone(config);},
+  } });
   await service.loadConfig();
   const app = express();
   app.use("/api/textinput", createTextInputRoutes({ service }));
@@ -60,6 +64,25 @@ test("Mit Wortliste: Version, Auslieferung mit Cache-Header, 304 und Abschalten"
     assert.equal(off.spellcheck, false);
     assert.equal((await fetch(`${url}/wordlist`)).status, 404);
   } finally { server.close(); }
+});
+
+test("Config-Ausfall: keine Wortliste oder Ersatzfreigabe",async()=>{
+  const confDir=fs.mkdtempSync(path.join(os.tmpdir(),"ti-unavailable-"));
+  fs.writeFileSync(path.join(confDir,WORDLIST_FILE),"Geheimwort");
+  const service=createTextInputService({confDir,configStore:{
+    async get(){throw Object.assign(Error("Config nicht verfügbar"),{status:503});},
+    async update(){throw Error("not expected");},
+  }});
+  const app=express();
+  app.use("/api/textinput",createTextInputRoutes({service}));
+  app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
+  const http=await new Promise(resolve=>{const s=app.listen(0,"127.0.0.1",()=>resolve(s));});
+  try{
+    for(const name of ["config","wordlist"]){
+      const r=await fetch("http://127.0.0.1:"+http.address().port+"/api/textinput/"+name);
+      assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/Geheimwort/);
+    }
+  }finally{await new Promise(resolve=>http.close(resolve));fs.rmSync(confDir,{recursive:true,force:true});}
 });
 
 test("build_wordlist: Leipzig-Format filtern und nach Häufigkeit sortieren", () => {

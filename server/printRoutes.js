@@ -35,7 +35,7 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 const EXTRA_COPIES = 1;
 const EXTRA_COPY_LABEL = "Archiv";
 // Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel → "Protokolldruck"
-const printCopiesStore = createPrintCopiesStore({ confDir: path.join(DATA_ROOT, "conf") });
+const printCopiesStore = createPrintCopiesStore();
 
 const router = express.Router();
 router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
@@ -606,6 +606,7 @@ router.post("/:nr/print", express.json(), async (req, res) => {
     });
   } catch (e) {
     console.error("[print] error:", e);
+    if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"Druckanzahl-Konfiguration nicht verfügbar"});
     res.status(500).json({ ok:false, error: e?.message || String(e) });
   }
 });

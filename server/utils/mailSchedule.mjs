@@ -201,6 +201,7 @@ export function createMailScheduleRunner({
   runBackground = fn => fn(),
   dataDir,
   scheduleFile,
+  configStore,
   defaultIntervalMinutes,
   minIntervalMinutes,
   sweepIntervalMs,
@@ -219,26 +220,25 @@ export function createMailScheduleRunner({
   const sanitize = (entry) =>
     sanitizeMailScheduleEntry(entry, { defaultIntervalMinutes, minIntervalMinutes });
 
-  async function readMailSchedule() {
-    const raw = await readJson(scheduleFile, []);
-    const list = Array.isArray(raw) ? raw : [];
-    const seen = new Set();
-    const normalized = [];
-    for (const entry of list) {
-      const next = sanitize(entry);
-      if (!next.id || seen.has(next.id)) {
-        next.id = crypto.randomUUID();
-      }
+  function normalize(raw) {
+    if(!Array.isArray(raw))throw Object.assign(new Error("Ungültiger Zeitplan"),{status:503});
+    const seen=new Set();
+    return raw.map(entry=>{
+      const next=sanitize(entry);
+      if(seen.has(next.id))throw Object.assign(new Error("Doppelte Zeitplan-ID"),{status:503});
       seen.add(next.id);
-      normalized.push(next);
-    }
-    return normalized;
+      return next;
+    });
   }
-
-  async function writeMailSchedule(next = []) {
-    const normalized = Array.isArray(next) ? next.map((entry) => sanitize(entry)) : [];
-    await writeJson(scheduleFile, normalized);
-    return normalized;
+  async function readMailSchedule() {
+    return normalize(configStore?await configStore.get():await readJson(scheduleFile,[]));
+  }
+  async function updateMailSchedule(transform,actor) {
+    if(configStore)return configStore.update(raw=>normalize(transform(normalize(raw))),actor);
+    // Explicit injected storage for independent runner tests, never a runtime fallback.
+    const next=normalize(transform(await readMailSchedule()));
+    await writeJson(scheduleFile,next);
+    return next;
   }
 
   async function runMailScheduleSweep() {
@@ -247,10 +247,10 @@ export function createMailScheduleRunner({
     try {
       const schedules = await readMailSchedule();
       if (!schedules.length) return;
-      if (!isMailConfigured()) return;
+      if (!(await isMailConfigured())) return;
       const now = nowProvider();
       let changed = false;
-      const updated = [];
+      const outcomes = new Map();
       for (const entry of schedules) {
         const normalized = sanitize(entry);
         if (shouldSendMailNow(normalized, { now, defaultIntervalMinutes, minIntervalMinutes })) {
@@ -269,10 +269,13 @@ export function createMailScheduleRunner({
             await appendError("mail-schedule/send", err, { id: normalized.id, to: normalized.to });
           }
         }
-        updated.push(normalized);
+        if(JSON.stringify(entry)!==JSON.stringify(normalized))outcomes.set(entry.id,{before:entry,after:normalized});
       }
       if (changed) {
-        await writeMailSchedule(updated);
+        await updateMailSchedule(current=>current.map(entry=>{
+          const result=outcomes.get(entry.id);
+          return result&&JSON.stringify(result.before)===JSON.stringify(entry)?result.after:entry;
+        }),"system:mail-schedule");
       }
     } finally {
       mailScheduleRunning = false;
@@ -302,7 +305,7 @@ export function createMailScheduleRunner({
 
   return {
     readMailSchedule,
-    writeMailSchedule,
+    updateMailSchedule,
     runMailScheduleSweep,
     startMailScheduleTimer,
     clearMailScheduleTimer,

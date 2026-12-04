@@ -1,0 +1,166 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
+// AP4 SQL boundary. Caller must use verified Core transactions; do not combine
+// these writes with legacy file writes. Runtime remains file-authoritative
+// until all scenario/lifecycle consumers have been switched together.
+import {randomUUID} from "node:crypto";
+import {etbActorLabel} from "../utils/etbAutomation.mjs";
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+function required(value,label,max=200){
+  if(typeof value!=="string"||!value.trim()||value.length>max||value.includes("\0"))throw fail(label+" ungültig");
+  return value;
+}
+function generationId(value){
+  if(typeof value!=="string"||!uuidPattern.test(value))throw fail("Startgeneration ungültig");
+  return value;
+}
+function actorIdentity(actor){
+  return [required(operationalActorId(actor?.id),"Benutzer-ID"),required(actor?.label,"Benutzername")];
+}
+function rolesOf(actor){
+  if(!Array.isArray(actor?.roles)||actor.roles.length===0||actor.roles.length>32)throw fail("Stabsrolle fehlt");
+  return [...new Set(actor.roles.map(role=>required(role,"Stabsrolle",200)))];
+}
+async function lifecycleEtb(client,{id,generation,kind,at,stab,title,actor,roles}){
+  // Same advisory lock as the existing ETB writer. Lock order is state
+  // before ETB; when ETB is cut over it must follow the same order.
+  await client.query("SELECT pg_advisory_xact_lock(71356, 31)");
+  const history=(await client.query("SELECT id,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[id])).rows;
+  if(kind==="start"&&history.length||kind==="end"&&(history.length!==1||history[0].lifecycle_key!=="start"||history[0].id!==generation))throw fail("Inkonsistenter ETB-Lebenszyklus",409);
+  const nr=(await client.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[id])).rows[0].nr;
+  const sender=etbActorLabel(actor[1],roles,actor[0]);
+  const payload=kind==="start"?{kind,lifecycleStartedAt:new Date(at).toISOString()}:{kind};
+  await client.query(`INSERT INTO public.einfo_etb
+    (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
+    VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,
+    [kind==="start"?generation:randomUUID(),id,nr,kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet",
+      stab,title,...actor,roles,randomUUID(),JSON.stringify(payload),kind,sender,kind==="start"?at:null]);
+}
+async function state(client,lock=" FOR SHARE"){
+  // Lock first, then read the referenced row in a new statement. Under
+  // READ COMMITTED a concurrent start may change the pointer while we wait;
+  // a single joined SELECT would still have the old join snapshot.
+  const {rows}=await client.query("SELECT active,scenario_id,generation,changed_at FROM public.scenario_state WHERE singleton=true"+lock);
+  if(rows.length!==1)throw fail("Stabsstatus fehlt",503);
+  const row=rows[0];
+  const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at,title,stab FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
+  if((row.scenario_id!==null&&!result)||(row.active && (result?.status!=="active"||!row.generation||!result.started_at||result.ended_at))||
+      (!row.active&&result?.status==="active")||(!row.active&&result?.status==="planned"&&(row.generation||result.started_at||result.ended_at)))throw fail("Inkonsistenter Stabsstatus",503);
+  return {...row,status:result?.status??null,started_at:result?.started_at??null,ended_at:result?.ended_at??null,title:result?.title??null,stab:result?.stab??null};
+}
+async function audit(client,id,actor,action,generation,snapshot){
+  await client.query(`INSERT INTO public.operational_audit
+    (scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
+    VALUES($1,$2,$3,'scenario',$1,$4,$5,$6::jsonb)`,[id,...actor,action,generation,JSON.stringify(snapshot)]);
+}
+// Shared by ordinary scenario start and the AP6 archive-and-start transaction.
+export function normalizeOperationalStart({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,details={},actor}){
+  required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
+  if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
+  const identity=actorIdentity(actor),roles=rolesOf(actor);
+  if(!details||Array.isArray(details)||Object.getPrototypeOf(details)!==Object.prototype)throw fail("Szenariometadaten ungültig");
+  const serializedDetails=JSON.stringify(details);
+  if(serializedDetails.length>500000)throw fail("Szenariometadaten zu groß");
+  const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather,details};
+  return {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles};
+}
+// The caller owns the singleton lifecycle lock and validates the current scope.
+export async function insertOperationalStart(client,command){
+  const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles}=command;
+  const created=await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,'active',clock_timestamp()) RETURNING started_at`,
+    [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
+  await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+  await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
+  await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
+  await audit(client,id,identity,"start",generation,data);
+  return state(client);
+}
+export function createOperationalScenarios({transaction}){
+  if(typeof transaction!=="function")throw new TypeError("Core transaction required");
+  async function read(){return transaction(client=>state(client));}
+  // An explicit normal-operation workspace is not a Stabsstart. Initialsetup
+  // will call this only after the requested archive/reset has completed.
+  // It has no ETB boundary or generation; never synthesize a scenario from
+  // a timestamp or turn a normal-operation request into an active Stab.
+  async function prepareNormal({id,title,stab,actor}){
+    required(id,"Arbeitsbereich-ID");required(title,"Arbeitsbereichstitel",1000);required(stab,"Dienststelle");
+    const identity=actorIdentity(actor);
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.active)throw fail("Stab bereits aktiv",409);
+      if(current.status==="planned"){
+        if(current.scenario_id!==id||current.title!==title||current.stab!==stab)throw fail("Normalbetrieb bereits vorbereitet",409);
+        return current;
+      }
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
+      await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+      await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton",[id]);
+      await audit(client,id,identity,"prepare-normal",null,{title,stab});
+      return state(client);
+    });
+  }
+  async function start(input){
+    const command=normalizeOperationalStart(input);
+    const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails}=command;
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.active){
+        if(current.scenario_id!==id||current.generation!==generation)throw fail("Stab bereits aktiv",409);
+        const result=await client.query(`SELECT 1 FROM public.scenarios WHERE id=$1 AND title=$2 AND stab=$3 AND exercise=$4
+          AND event_type IS NOT DISTINCT FROM $5 AND initial_situation IS NOT DISTINCT FROM $6
+          AND weather IS NOT DISTINCT FROM $7::jsonb AND details=$8::jsonb`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
+        if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
+        return current;
+      }
+      const existing=await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id]);
+      if(existing.rowCount)throw fail("Ereignis-ID bereits vergeben",409);
+      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='generation' AND value=$1::uuid::text",[generation]);
+      if(oldGeneration.rowCount)throw fail("Startgeneration bereits vergeben",409);
+      return insertOperationalStart(client,command);
+    });
+  }
+  async function end({id,generation,actor}){
+    required(id,"Ereignis-ID");generationId(generation);const identity=actorIdentity(actor),roles=rolesOf(actor);
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.scenario_id!==id||current.generation!==generation)throw fail("Veralteter Stabsstatus",409);
+      if(!current.active){
+        if(current.status==="ended")return current;
+        throw fail("Stab nicht aktiv",409);
+      }
+      await client.query("UPDATE public.scenarios SET status='ended',ended_at=clock_timestamp() WHERE id=$1",[id]);
+      await client.query("UPDATE public.scenario_state SET active=false,changed_at=clock_timestamp() WHERE singleton");
+      await lifecycleEtb(client,{id,generation,kind:"end",stab:current.stab,title:current.title,actor:identity,roles});
+      await audit(client,id,identity,"end",generation,{status:"ended"});
+      return state(client);
+    });
+  }
+  // Hold the state lock until the caller's domain insert/history commits. No
+  // sequence reservations in independent transactions; failures roll back GZ.
+  // All writers take the scenario_state lock *before* entity/sequence locks.
+  async function withScope({id,generation},fn,activeOnly){
+    required(id,"Ereignis-ID");
+    if(activeOnly||generation!==null)generationId(generation);
+    if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
+    return transaction(async client=>{
+      const current=await state(client," FOR SHARE");
+      const active=current.active&&current.generation===generation;
+      const normal=!activeOnly&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
+      if(current.scenario_id!==id||(!active&&!normal))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+      const next=async kind=>{
+        const column=kind==="gz"?"next_gz":kind==="incident"?"next_incident":null;
+        if(!column)throw fail("Nummernkreis ungültig");
+        const result=await client.query(`UPDATE public.scenario_sequences SET ${column}=${column}+1
+          WHERE scenario_id=$1 AND ${column} < 9007199254740991 RETURNING ${column}-1 AS value`,[id]);
+        if(result.rowCount!==1)throw fail("Nummernkreis fehlt oder erschöpft",503);
+        return Number(result.rows[0].value);
+      };
+      return fn({client,next,scenario:current});
+    });
+  }
+  const withActive=(scope,fn)=>withScope(scope,fn,true);
+  const withOperational=(scope,fn)=>withScope(scope,fn,false);
+  return Object.freeze({read,prepareNormal,start,end,withActive,withOperational});
+}

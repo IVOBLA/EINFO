@@ -53,7 +53,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     reserve:()=>service.reserveDatabaseOperation(),maintenance:()=>!!databaseQuiesce?.active}):null;
   if(schedules&&process.env.BACKUP_AUTO!=="off"&&!databaseQuiesce?.active)schedules.start();
   router.get("/database/schedules",async(_req,res)=>{try{res.json({ok:true,...await schedules.getState()});}catch(e){fail(res,e);}});
-  router.put("/database/schedules",async(req,res)=>{try{res.json({ok:true,...await schedules.saveConfig(req.body)});}catch(e){fail(res,e);}});
+  router.put("/database/schedules",async(req,res)=>{try{res.json({ok:true,...await schedules.saveConfig(req.body,req.user?.id)});}catch(e){fail(res,e);}});
   router.post("/database/jobs/:id/external",async(req,res)=>{
     try{if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
       const id=req.params.id,job=await databaseJobs.read(id);
@@ -117,7 +117,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.put("/config", async (req, res) => {
-    try { res.json({ ok: true, config: await service.saveConfig(req.body || {}) }); } catch (e) { fail(res, e); }
+    try { res.json({ ok: true, config: await service.saveConfig(req.body || {},req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   router.post("/run", async (_req, res) => {

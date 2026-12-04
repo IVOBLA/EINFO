@@ -14,6 +14,7 @@ import { logError, logInfo } from "../logger.js";
 import { chunkText } from "../rag/chunk.js";
 import { addManyToVectorRAG } from "../rag/rag_vector.js";
 import { saveAddressesFromWebResults } from "../geo/local_places.js";
+import {getWebConfig} from "./web_config.js";
 import { buildSafeQuery } from "./web_search.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,7 +47,7 @@ export async function rememberWebResults(questionId, question, results) {
     await fs.writeFile(
       path.join(PENDING_DIR, `${safeId(questionId)}.json`),
       // Frage nicht ablegen (Einsatzdetails) – nur das Thema aus der Positivliste
-      JSON.stringify({ questionId, topic: buildSafeQuery(question), results, createdAt: Date.now() }),
+      JSON.stringify({ questionId, topic: buildSafeQuery(question,await getWebConfig()), results, createdAt: Date.now() }),
       "utf8"
     );
     void cleanupPending();

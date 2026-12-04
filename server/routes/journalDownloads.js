@@ -12,7 +12,7 @@ export function requireJournalPermission(dataDir) {
   return async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     try {
-      if (!(await hasJournalPermission(req.user, dataDir))) return res.status(403).json({ error: "Kein Zugriff auf Protokolle" });
+      if (!(await hasJournalPermission(req.user))) return res.status(403).json({ error: "Kein Zugriff auf Protokolle" });
       next();
     } catch (error) {
       console.error("[protokolle] Rollenprüfung fehlgeschlagen", error);
@@ -36,7 +36,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
     }
   });
   router.get("/etb/access", async (req,res) => {
-    try { res.json({canEdit:(await hasJournalEditPermission(req.user,dataDir))&&await etb.writable()}); }
+    try { res.json({canEdit:(await hasJournalEditPermission(req.user))&&await etb.writable()}); }
     catch { res.status(503).json({error:"Berechtigung nicht verfügbar"}); }
   });
   router.get("/etb/proposals", async (_req,res)=>{
@@ -49,24 +49,24 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   });
   router.post("/etb/proposals/decision", async (req,res)=>{
     try{
-      if(!(await hasJournalEditPermission(req.user,dataDir)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+      if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
       res.json(await etb.decide(req.body,req.user));
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
   router.get("/etb/entries", async (req,res) => {
-    try { const result=await etb.list(); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user,dataDir) }); }
+    try { const result=await etb.list(); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user) }); }
     catch (error) { console.error("[etb]", error); res.status(503).json({error:"Einsatztagebuch-Datenbank nicht verfügbar"}); }
   });
   router.post("/etb/entries", async (req,res) => {
     try {
-      if (!(await hasJournalEditPermission(req.user,dataDir))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
+      if (!(await hasJournalEditPermission(req.user))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
       const result = await etb.add(req.body,req.user);
       res.status(result.replay?200:201).json(result);
     } catch(error) { if(!error.status)console.error("[etb]",error); res.status(error.status||503).json({error:error.status?error.message:"Einsatztagebuch konnte nicht gespeichert werden"}); }
   });
   router.put("/etb/entries/:id", async (req,res) => {
     try {
-      if (!(await hasJournalEditPermission(req.user,dataDir))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
+      if (!(await hasJournalEditPermission(req.user))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
       res.json(await etb.edit(req.params.id,req.body,req.user));
     } catch(error) { if(!error.status)console.error("[etb edit]",error); res.status(error.status||503).json({error:error.status?error.message:"ETB-Eintrag konnte nicht bearbeitet werden"}); }
   });
@@ -97,7 +97,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   router.post("/etb/entries/:id/attachments",async(req,res)=>{
     let temp;
     try{
-      if(!(await hasJournalEditPermission(req.user,dataDir)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+      if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
       const uploadId=req.query.uploadId;
       if(typeof uploadId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uploadId))return res.status(400).json({error:"Ungültige Upload-ID"});
       // Disk-backed staging, not the server's RAM-backed /tmp.

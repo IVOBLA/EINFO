@@ -11,6 +11,9 @@ cd server
 call npm install --no-audit --no-fund
 IF ERRORLEVEL 1 GOTO :fail
 
+node scripts/checkDatabaseStartup.mjs
+IF ERRORLEVEL 1 GOTO :fail
+
 echo [start] Server wird gestartet (PORT=%PORT%) ...
 node server.js
 goto :eof

@@ -32,6 +32,20 @@ const writerFamilies = {
 };
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
+  "server/services/operationalScenarios.mjs":{tables:["operational_audit","einfo_etb"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalInitialSetup.mjs":{tables:["initialsetup_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalResourceState.mjs":{tables:["operational_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalUnits.mjs":{tables:["operational_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalTasks.mjs":{tables:["task_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalIncidents.mjs":{tables:["incident_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalProtocol.mjs":{tables:["protocol_history","protocol_print_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/lagekarteStart.js":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configRoles.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/mailConfigStore.js":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configIdentityStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configModuleStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configCatalogs.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/uiThemeDb.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/databaseAudit.mjs":{tables:["system_audit"],test:"server/test/databaseAudit.test.mjs"},
   // The installer inserts rule defaults, not an ETB entry.
   "server/db/migrations.mjs":{tables:["einfo_etb_rules"],test:"server/test/databaseMigrations.test.mjs"},
@@ -50,12 +64,12 @@ test("Jeder neue CSV-Journal-Schreiber benötigt eine registrierte Testzuordnung
     for(const file of files(path.join(root,dir))) {
       const relative=path.relative(root,file).split(path.sep).join("/");
       const content=fs.readFileSync(file,"utf8");
-      if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?[a-z_]*(?:journal|audit|etb)[a-z_]*\b/i.test(content)) continue;
+      if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?(?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history|protocol_print_history|incident_history|task_history|initialsetup_history)\b/i.test(content)) continue;
       if (writerFamilies[relative]) {
         for(const name of writerFamilies[relative]) assert.ok(families.has(name),relative+": "+name);
       } else if (sqlWriterContracts[relative]) {
         const contract=sqlWriterContracts[relative];
-        const sqlTables=[...content.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?([a-z_]*(?:journal|audit|etb)[a-z_]*)\b/gi)].map(m=>m[1].toLowerCase());
+        const sqlTables=[...content.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?((?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history|protocol_print_history|incident_history|task_history|initialsetup_history))\b/gi)].map(m=>m[1].toLowerCase());
         assert.deepEqual([...new Set(sqlTables)].sort(),[...contract.tables].sort(),relative);
         assert.ok(fs.statSync(path.join(root,contract.test)).isFile(),relative+": content test missing");
         assert.doesNotMatch(content,/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(/);

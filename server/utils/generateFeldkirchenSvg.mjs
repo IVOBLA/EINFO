@@ -5,6 +5,7 @@
 //   - hours: wie viele Stunden zurück ab jetzt.
 
 import fsp from "node:fs/promises";
+import {configCatalogs} from "../services/configCatalogs.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,7 +14,6 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, "../data");
 const BOARD_FILE = path.join(DATA_DIR, "board.json");
-const CATEGORY_FILE = path.join(DATA_DIR, "conf", "weather-categories.json");
 const BASE_MAP_FILE = path.join(DATA_DIR, "conf", "feldkirchen_base.png");
 
 const OUT_DIR = path.join(DATA_DIR, "prints", "uebersicht");
@@ -48,18 +48,9 @@ function escapeXml(value) {
 }
 
 async function loadCategories() {
-  try {
-    const list = await readJson(CATEGORY_FILE, []);
-    return (Array.isArray(list) ? list : [])
-      .map((v) => String(v).trim())
-      .filter(Boolean)
-      .map((label) => ({
-        label,
-        needle: label.toLowerCase(),
-      }));
-  } catch {
-    return [];
-  }
+  return (await configCatalogs.weatherCategories()).map(label => ({
+    label, needle:label.toLowerCase(),
+  }));
 }
 
 function getEntryCategory(entry, categories) {

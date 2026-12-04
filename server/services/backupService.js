@@ -30,6 +30,9 @@ import {alignBackupSchedule} from "./backupCalendar.mjs";
 import { STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 
+import {createConfigModuleStore} from "./configModuleStore.mjs";
+const fileBackupConfig=createConfigModuleStore("fileBackup");
+
 export const BACKUP_PREFIX = "esas-backup-";
 export const BACKUP_SUFFIX = ".tar.gz";
 const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|external|pre-restore)\.tar\.gz$/;
@@ -69,7 +72,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup-pressure.json","conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup-pressure.json","conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/database-backup-runtime-state.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -219,11 +222,10 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
-  const CONFIG_FILE = path.join(DATA, "conf", "backup.json");
   const STATE_FILE=path.join(DATA,"conf","backup-runtime-state.json");
   let stateLoaded;
   const MANUAL_JOB_FILE=path.join(BACKUP_DIR,"file-job.json");
@@ -254,29 +256,24 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     await writeFileAtomic(STATE_FILE,JSON.stringify({status,lastAutoAt,failures}),"utf8",{mode:0o600});
   }
 
-  // Nur eine wirklich fehlende Datei ergibt die Standardwerte. Eine defekte/nicht lesbare Konfiguration
-  // wird gemeldet (sonst liefen Sicherungen/Rotation mit Standardwerten statt mit der gewählten Einstellung).
   async function loadConfig() {
-    let text;
-    try { text = await fs.readFile(CONFIG_FILE, "utf8"); }
-    catch (e) {
-      if (e?.code === "ENOENT") return sanitizeConfig({});
-      throw new Error(`Sicherungskonfiguration nicht lesbar: ${e.message}`);
-    }
-    try { return sanitizeConfig(JSON.parse(text.replace(/^\uFEFF/, ""))); }
-    catch { throw new Error("Sicherungskonfiguration beschädigt (conf/backup.json) – bitte Einstellungen neu speichern"); }
+    const raw=await configStore.get();
+    if(!raw||typeof raw!=="object"||Array.isArray(raw)||typeof raw.enabled!=="boolean"||
+       !raw.external||typeof raw.external.enabled!=="boolean")throw Error("Sicherungskonfiguration beschädigt");
+    const cfg=sanitizeConfig(raw);
+    const error=validateConfig(cfg);
+    if(error)throw Error("Sicherungskonfiguration ungültig: "+error);
+    return cfg;
   }
 
-  async function saveConfig(patch) {
-    // Zum Reparieren einer defekten Datei darf Speichern von den Standardwerten ausgehen
-    const current = await loadConfig().catch(() => sanitizeConfig({}));
-    const merged = sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
-    const err = validateConfig(merged);
-    if (err) { const e = new Error(err); e.status = 400; throw e; }
-    await fs.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
-    await writeFileAtomic(CONFIG_FILE, JSON.stringify(merged, null, 2));
-    // Beide Scheduler lesen die aktuelle Konfiguration beim nächsten Tick.
-    return merged;
+  async function saveConfig(patch,actor) {
+    return configStore.update(raw=>{
+      const current=sanitizeConfig(raw);
+      const merged=sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
+      const err=validateConfig(merged);
+      if(err)throw Object.assign(Error(err),{status:400});
+      return merged;
+    },actor);
   }
 
   async function listBackups() {
@@ -605,7 +602,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     try {
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
-      const {fileCount}=await stageFileBackup({dataDir:DATA,stage,part,kind});
+      const {fileCount}=await stageFileBackup({dataDir:DATA,stage,part,kind,checkPressure});
       await requireIdle(DATA);
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);
@@ -991,7 +988,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function getState() {
     await ensureState();
     let cfg, configError = null;
-    try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({}); configError = e.message; }
+    try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({enabled:false,external:{enabled:false}}); configError = e.message; }
     const stabStatus = await readStabStatus(DATA);
     const next = configError ? null : await nextRunAt(cfg, stabStatus).catch(() => null);
     const extNext = configError ? null : nextExternalAt(cfg,stabStatus);

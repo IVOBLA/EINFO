@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
+import { createConfigCatalogs } from "../services/configCatalogs.mjs";
 
 import {
   appendWeatherIncidentFromBoardEntry,
@@ -327,4 +328,20 @@ test("getWeatherHookDiagnose liefert lastHookCalls und dedupeSize", async (t) =>
   const last = diag.lastHookCalls[diag.lastHookCalls.length - 1];
   assert.equal(last.source, "ui");
   assert.equal(last.reason, "appended");
+});
+
+
+test("SQL timeout after Config acquisition does not fail the committed card", async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),"weather-catalog-timeout-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const {outFile,warningDateFile}=makeTestFiles(dir), now=new Date();
+  await writeFile(warningDateFile,isoKey(now),"utf8");
+  const cause=Object.assign(new Error("canceling statement due to statement timeout"),{code:"57014"});
+  const catalogs=createConfigCatalogs({read:fn=>fn({query:async()=>{throw cause;}})});
+  await assert.rejects(catalogs.weatherCategories(),e=>e.code==="EINFO_DATABASE_UNAVAILABLE"&&e.cause===cause);
+  for(const source of ["ui","fetcher"]){
+    const result=await handleWeatherIncidentAndSvgForNewCard({id:"timeout-card",description:"Sturm"},{source},{outFile,warningDateFile,now,catalogs});
+    assert.deepEqual(result,{appended:false,reason:"weather-catalog-unavailable",source});
+  }
+  await assert.rejects(stat(outFile),{code:"ENOENT"});
 });

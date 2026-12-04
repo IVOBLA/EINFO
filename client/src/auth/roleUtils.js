@@ -32,16 +32,9 @@ async function fetchRolesOnce() {
       return Array.isArray(j) ? j : (j.roles || []);
     }
 
-    let roles = [];
+    let roles;
     try { roles = await get("/api/user/roles"); }
-    catch { roles = []; }
-
-    // <<< WICHTIG: fallback, wenn die API KEIN apps-Objekt liefert >>>
-    const hasApps = Array.isArray(roles) && roles.some(r => r && typeof r.apps === "object");
-    if (!hasApps) {
-      try { roles = await get("/User_roles.json"); } catch {}
-    }
-
+    catch { return new Map(); } // no file fallback, deny until a subsequent successful fetch
     const map = new Map();
     for (const r of roles || []) {
       if (!r || !r.id) continue;
@@ -53,7 +46,7 @@ async function fetchRolesOnce() {
     }
     ROLE_MAP = map;
     return map;
-  })();
+  })().finally(()=>{INIT_P=null;});
 
   return INIT_P;
 }

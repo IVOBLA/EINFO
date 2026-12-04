@@ -1,3 +1,6 @@
+import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
+import {workerConfigStore} from "./services/workerConfigStore.mjs";
+import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure} from "./services/backupPressure.mjs";
@@ -21,6 +24,9 @@ import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import {createRetryInitializer} from "./utils/retryInitializer.mjs";
+import {createConfigModuleStore} from "./services/configModuleStore.mjs";
+import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
@@ -29,6 +35,7 @@ import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
 import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
+import {createAdminWebSearchRoutes} from "./routes/adminWebSearch.js";
 import createAdminMailConfigRoutes from "./routes/adminMail.js";
 import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
@@ -39,7 +46,7 @@ import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) �
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
-import { isMailConfigured, reloadMailConfig, sendMail } from "./utils/mailClient.mjs";
+import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
 import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
@@ -58,8 +65,6 @@ import {
 } from "./utils/linePrinter.mjs";
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
-import { initMailConfigStore } from "./services/mailConfigStore.js";
-import { initAssetProxyConfigStore } from "./services/assetProxyConfigStore.js";
 import {
   generateWeatherFileIfWarning,
   collectWarningDates,
@@ -190,15 +195,10 @@ const BOARD_FILE  = path.join(DATA_DIR, "board.json");
 const VEH_BASE    = path.join(DATA_DIR, "conf","vehicles.json");
 const VEH_EXTRA   = path.join(DATA_DIR, "vehicles-extra.json");
 const GPS_FILE    = path.join(DATA_DIR, "vehicles_gps.json");
-const TYPES_FILE  = path.join(DATA_DIR, "conf","types.json");
 const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
 const ARCHIVE_DIR = path.join(DATA_DIR, "archive");
 const ERROR_LOG_FILE_NAME = "Log.txt";
 const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
-const MAIL_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "mail-schedule.json");
-const API_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "api-schedule.json");
-initMailConfigStore(DATA_DIR);
-initAssetProxyConfigStore(DATA_DIR);
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
   path.join(DATA_DIR, "logs"),
@@ -206,14 +206,12 @@ const errorLogDirCandidates = dedupeDirs([
 ]);
 let activeErrorLogDir = null;
 let lastErrorLogKey = null;
-const GROUPS_FILE = path.join(DATA_DIR, "group_locations.json");
 const GROUP_AVAILABILITY_FILE = path.join(DATA_DIR, "group-availability.json");
 const GROUP_ALERTED_FILE = path.join(DATA_DIR, "conf", "group-alerted.json");
 const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
 const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
-const AUTO_PRINT_CFG_FILE = path.join(DATA_DIR, "conf", "auto-print.json");
+const autoPrintConfigStore = createConfigModuleStore("autoPrint");
 const LINE_PRINT_STATE_FILE = path.join(DATA_DIR, "conf", "line-print-state.json");
-const AI_ANALYSIS_CFG_FILE = path.join(DATA_DIR, "conf", "ai-analysis.json");
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
   process.env.KANBAN_PROTOKOLL_PRINT_DIR || path.join(DATA_DIR, "prints", "protokoll"),
 );
@@ -243,7 +241,6 @@ const VEHICLE_CACHE_TTL_MS = parseIntervalEnv("VEHICLE_CACHE_TTL_MS", 10_000, { 
 const AUTO_IMPORT_DEFAULT_INTERVAL_SEC = parseIntervalEnv("AUTO_IMPORT_DEFAULT_INTERVAL_SEC", 30);
 const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT_INTERVAL_MINUTES", 10);
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
-const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES", 5);
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const FF_ACTIVITY_SWEEP_INTERVAL_MS = parseIntervalEnv("FF_ACTIVITY_SWEEP_INTERVAL_MS", 60_000);
 const MAIL_INBOX_POLL_INTERVAL_SEC = parseIntervalEnv("MAIL_INBOX_POLL_INTERVAL_SEC", null);
@@ -378,7 +375,7 @@ async function appendAutoImportCsvLog({ action, card, columnKey, board, append }
 }
 
 // ==== Auto-Import ====
-const AUTO_CFG_FILE         = path.join(DATA_DIR, "conf","auto-import.json");
+const autoImportConfigStore = createConfigModuleStore("autoImport");
 const AUTO_DEFAULT_FILENAME = "list_filtered.json";
 const AUTO_DEFAULT          = { enabled:false, intervalSec:AUTO_IMPORT_DEFAULT_INTERVAL_SEC, filename:AUTO_DEFAULT_FILENAME, demoMode:false };
 const AUTO_IMPORT_USER      = "EinsatzInfo";
@@ -406,7 +403,7 @@ let autoPrintTimer     = null;
 let autoPrintRunning   = false;
 let linePrintTimer     = null;
 let linePrintRunning   = false;
-let linePrintLastRunAt = null;   // nur im Speicher – NICHT in auto-print.json (sonst Schreibkonflikt mit PDF-lastRunAt)
+let linePrintLastRunAt = null;   // nur im Speicher – getrennt vom PDF-lastRunAt
 
 // ----------------- Helpers -----------------
 async function ensureDir(p){ await fs.mkdir(p,{ recursive:true }); }
@@ -812,12 +809,11 @@ autoStopTimer = setInterval(() => restoreGate.run(async () => {
         console.log(`[auto-stop] ${idleMin.toFixed(1)} min idle → Fetcher stoppen`);
         await ffStop();
         // Auto-Import ebenfalls stoppen & deaktivieren
+        clearAutoTimer(); autoNextAt=null;
         try {
           const cfg = await readAutoCfg();
           if (cfg.enabled) {
-            await writeAutoCfg({ enabled: false });
-            clearAutoTimer();
-            autoNextAt = null;
+            await writeAutoCfg({ enabled: false },"system:auto-stop");
             console.log("[auto-stop] Auto-Import deaktiviert (wegen Fetcher-Auto-Stop)");
           }
         } catch (e) {
@@ -846,20 +842,13 @@ async function readJson(file, fallback){
   }
 }
 
-async function ensureTypeKnown(value) {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return;
+async function ensureTypeKnown(value, actorId) {
+  // Catalog learning remains best effort: a Config outage must not block an
+  // operational incident creation. It is explicitly logged, never written to JSON.
   try {
-    const current = await readJson(TYPES_FILE, []);
-    const entries = Array.isArray(current)
-      ? current.filter((entry) => typeof entry === "string" && entry.trim())
-      : [];
-    const normalized = raw.toLowerCase();
-    const exists = entries.some((entry) => entry.trim().toLowerCase() === normalized);
-    if (exists) return;
-    await writeJson(TYPES_FILE, [...entries, raw]);
+    await configCatalogs.rememberIncidentType(value, String(actorId ?? ""));
   } catch (err) {
-    console.warn("[types] konnte types.json nicht aktualisieren:", err?.message || err);
+    await appendError("incident-type/config", err);
   }
 }
 
@@ -2000,7 +1989,8 @@ app.get("/api/activity/status", async (_req,res)=>{
   const idleMin = (now - lastActivityMs) / 60000;
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
-  const autoCfg = await readAutoCfg();
+  let autoCfg;
+  try {autoCfg=await readAutoCfg();}catch(e){return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),
@@ -2010,6 +2000,15 @@ app.get("/api/activity/status", async (_req,res)=>{
     auto: { enabled: !!autoCfg.enabled },
     import: { file: importLastFile || AUTO_DEFAULT_FILENAME, lastLoadedIso: lastIso }
   });
+});
+
+// The simulation subprocess has no database credentials. Expose only its
+// validated settings on the loopback interface with the existing internal token.
+app.get("/api/internal/worker-config",async(req,res)=>{
+  if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  res.set("Cache-Control","no-store");
+  try{res.json({ok:true,config:await workerConfigStore.get()});}
+  catch(err){res.status(503).json({ok:false,error:"worker_config_unavailable"});}
 });
 
 // 🔒 Ab hier alle /api-Routen (außer /api/user/* & /api/activity/status) nur mit Login
@@ -2061,7 +2060,7 @@ app.get(FELDKIRCHEN_MAP_PATH, async (req, res) => {
   } catch (err) {
     await appendError("feldkirchen-map", err);
     res
-      .status(500)
+      .status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500)
       .json({ ok: false, error: "Karte konnte nicht erzeugt werden." });
   }
 });
@@ -2122,7 +2121,7 @@ const API_SCHEDULE_OPTIONS = {
 const mailSchedule = createMailScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"mail-schedule"),
   dataDir: DATA_DIR,
-  scheduleFile: MAIL_SCHEDULE_FILE,
+  configStore: createConfigModuleStore("mailSchedule"),
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: MAIL_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: MAIL_SCHEDULE_SWEEP_INTERVAL_MS,
@@ -2133,34 +2132,33 @@ const mailSchedule = createMailScheduleRunner({
   writeJson,
 });
 
-const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, writeMailSchedule } = mailSchedule;
+const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, updateMailSchedule } = mailSchedule;
 
 const apiSchedule = createApiScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"api-schedule"),
-  scheduleFile: API_SCHEDULE_FILE,
+  configStore: createConfigModuleStore("apiSchedule"),
   defaultIntervalMinutes: API_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: API_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: API_SCHEDULE_SWEEP_INTERVAL_MS,
   appendError,
-  readJson,
-  writeJson,
   fetchImpl: mapScheduleFetch(globalThis.fetch, `http://127.0.0.1:${PORT}`, MAP_SERVICE_TOKEN),
   baseUrl: `http://127.0.0.1:${PORT}`, // relative URLs ("/api/…") gehen an diesen Server
 });
 
-const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, writeApiSchedule } = apiSchedule;
+const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
 app.use("/api/mail/inbox", createMailInboxRouter());
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
+app.use("/api/admin/web-search", createAdminWebSearchRoutes());
 app.use("/api/admin/assetproxy", createAdminAssetProxyRoutes());
 
 app.get("/api/mail/schedule", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const schedules = await readMailSchedule();
-  res.json({ ok:true, schedules });
+  try{res.json({ok:true,schedules:await readMailSchedule()});}
+  catch(err){res.status(err?.status||500).json({ok:false,error:err?.message||"Zeitplan nicht verfügbar"});}
 });
 
 app.post("/api/mail/schedule", async (req, res) => {
@@ -2176,13 +2174,12 @@ app.post("/api/mail/schedule", async (req, res) => {
     if (validationError) {
       return res.status(400).json({ ok:false, error: validationError });
     }
-    const current = await readMailSchedule();
-    const schedules = await writeMailSchedule([...current, base]);
+    const schedules = await updateMailSchedule(current=>[...current,base],req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: base, schedules });
   } catch (err) {
     await appendError("mail-schedule/create", err);
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2192,28 +2189,30 @@ app.put("/api/mail/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readMailSchedule();
-    const idx = current.findIndex((entry) => entry.id === scheduleId);
-    if (idx < 0) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const merged = { ...current[idx], ...req.body, id: current[idx].id };
-    if (req.body?.resetLastSent) {
-      merged.lastSentAt = null;
-    }
-    const normalized = sanitizeMailScheduleEntry(merged, MAIL_SCHEDULE_OPTIONS);
-    const validationError = validateMailScheduleEntry(normalized, MAIL_SCHEDULE_OPTIONS);
-    if (validationError) {
-      return res.status(400).json({ ok:false, error: validationError });
-    }
-    const next = current.slice();
-    next[idx] = normalized;
-    const schedules = await writeMailSchedule(next);
+    let normalized;
+    const schedules = await updateMailSchedule(current=>{
+      const idx = current.findIndex((entry) => entry.id === scheduleId);
+      if (idx < 0) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      const merged = { ...current[idx], ...req.body, id: current[idx].id };
+      if (req.body?.resetLastSent) {
+        merged.lastSentAt = null;
+      }
+      normalized = sanitizeMailScheduleEntry(merged, MAIL_SCHEDULE_OPTIONS);
+      const validationError = validateMailScheduleEntry(normalized, MAIL_SCHEDULE_OPTIONS);
+      if (validationError) {
+        throw Object.assign(Error(validationError),{status:400});
+      }
+      const next = current.slice();
+      next[idx] = normalized;
+      return next;
+    },req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: normalized, schedules });
   } catch (err) {
     await appendError("mail-schedule/update", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2223,17 +2222,18 @@ app.delete("/api/mail/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readMailSchedule();
-    const next = current.filter((entry) => entry.id !== scheduleId);
-    if (next.length === current.length) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const schedules = await writeMailSchedule(next);
+    const schedules = await updateMailSchedule(current=>{
+      const next = current.filter((entry) => entry.id !== scheduleId);
+      if (next.length === current.length) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      return next;
+    },req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, schedules });
   } catch (err) {
     await appendError("mail-schedule/delete", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
   }
 });
 
@@ -2242,8 +2242,8 @@ app.get("/api/http/schedule", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const schedules = await readApiSchedule();
-  res.json({ ok:true, schedules });
+  try{res.json({ok:true,schedules:await readApiSchedule()});}
+  catch(err){res.status(err?.status||500).json({ok:false,error:err?.message||"Zeitplan nicht verfügbar"});}
 });
 
 app.post("/api/http/schedule", async (req, res) => {
@@ -2259,13 +2259,12 @@ app.post("/api/http/schedule", async (req, res) => {
     if (validationError) {
       return res.status(400).json({ ok:false, error: validationError });
     }
-    const current = await readApiSchedule();
-    const schedules = await writeApiSchedule([...current, base]);
+    const schedules = await updateApiSchedule(current=>[...current,base],req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: base, schedules });
   } catch (err) {
     await appendError("api-schedule/create", err);
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2275,35 +2274,37 @@ app.put("/api/http/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readApiSchedule();
-    const idx = current.findIndex((entry) => entry.id === scheduleId);
-    if (idx < 0) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const merged = { ...current[idx], ...req.body, id: current[idx].id };
-    if (req.body?.resetLastRun) {
-      merged.lastRunAt = null;
-    }
-    const normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
-    // Fehlgeschlagener Eintrag, dessen Aufruf geändert wurde (URL, Methode oder Nutzlast):
-    // sofort neu versuchen, nicht erst am nächsten Tag bzw. nach dem Intervall
-    const prev = sanitizeApiScheduleEntry(current[idx], API_SCHEDULE_OPTIONS);
-    if (prev.lastError && ["url", "method", "body"].some((k) => normalized[k] !== prev[k])) {
-      normalized.lastRunAt = null;
-      normalized.lastError = null;
-    }
-    const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);
-    if (validationError) {
-      return res.status(400).json({ ok:false, error: validationError });
-    }
-    const next = current.slice();
-    next[idx] = normalized;
-    const schedules = await writeApiSchedule(next);
+    let normalized;
+    const schedules = await updateApiSchedule(current=>{
+      const idx = current.findIndex((entry) => entry.id === scheduleId);
+      if (idx < 0) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      const merged = { ...current[idx], ...req.body, id: current[idx].id };
+      if (req.body?.resetLastRun) {
+        merged.lastRunAt = null;
+      }
+      normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
+      // Fehlgeschlagener Eintrag, dessen Aufruf geändert wurde (URL, Methode oder Nutzlast):
+      // sofort neu versuchen, nicht erst am nächsten Tag bzw. nach dem Intervall
+      const prev = sanitizeApiScheduleEntry(current[idx], API_SCHEDULE_OPTIONS);
+      if (prev.lastError && ["url", "method", "body"].some((k) => normalized[k] !== prev[k])) {
+        normalized.lastRunAt = null;
+        normalized.lastError = null;
+      }
+      const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);
+      if (validationError) {
+        throw Object.assign(Error(validationError),{status:400});
+      }
+      const next = current.slice();
+      next[idx] = normalized;
+      return next;
+    },req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: normalized, schedules });
   } catch (err) {
     await appendError("api-schedule/update", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2313,17 +2314,18 @@ app.delete("/api/http/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readApiSchedule();
-    const next = current.filter((entry) => entry.id !== scheduleId);
-    if (next.length === current.length) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const schedules = await writeApiSchedule(next);
+    const schedules = await updateApiSchedule(current=>{
+      const next = current.filter((entry) => entry.id !== scheduleId);
+      if (next.length === current.length) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      return next;
+    },req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, schedules });
   } catch (err) {
     await appendError("api-schedule/delete", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
   }
 });
 
@@ -2486,7 +2488,7 @@ const boardPermission = (allowS1 = false) => async (req, res, next) => {
   if (!req.user) return User_requireAuth(req, res, next);
   try {
     if ((allowS1 && User_hasRole(req.user, "S1")) ||
-        await hasBoardEditPermission(req.user, path.join(DATA_DIR, "user", "User_roles.json"))) return next();
+        await hasBoardEditPermission(req.user)) return next();
     return res.status(403).json({ ok: false, error: "FORBIDDEN" });
   } catch (e) {
     console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);
@@ -2518,7 +2520,13 @@ app.get("/api/gps", async (_req,res)=>{
   catch{ res.json([]); }
 });
 
-app.get("/api/types", async (_req,res)=>{ try{ res.json(await readJson(TYPES_FILE,[])); }catch{ res.json([]); } });
+app.get("/api/types", async (_req,res)=>{
+  try { res.json(await configCatalogs.incidentTypes()); }
+  catch(err) {
+    await appendError("incident-type/read", err);
+    res.status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ok:false,error:"incident_types_unavailable"});
+  }
+});
 
 // Note: /api/llm/action-history is handled by the chatbot server via proxy
 // See server.js:1479-1515 for proxy implementation
@@ -2726,7 +2734,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     const arr = board.columns[key].items;
     arr.splice(Math.max(0, Math.min(Number(toIndex) || 0, arr.length)), 0, card);
 
-    if (kind === "incident") await ensureTypeKnown(card.typ);
+    if (kind === "incident") await ensureTypeKnown(card.typ, req.user?.id);
     await tx.saveBoard(board);
     await tx.append(
       LOG_FILE, EINSATZ_HEADERS,
@@ -3447,7 +3455,12 @@ app.get("/api/nearby", async (req, res) => {
   const vehicles = await getAllVehiclesMerged();
 
   // Gruppen-Positionen
-  const groupsRaw = await readJson(GROUPS_FILE, {});
+  let groupsRaw;
+  try { groupsRaw = await configCatalogs.groupLocations(); }
+  catch (error) {
+    await appendError("nearby/group-locations",error);
+    return res.status(error?.code==="EINFO_DATABASE_UNAVAILABLE"?503:500).json({ok:false,error:"group_locations_unavailable"});
+  }
   const groupPos = new Map(
     Object.entries(groupsRaw || {})
       .map(([name, g]) => [name, { lat: Number(g?.lat), lng: Number(g?.lon ?? g?.lng) }])
@@ -3567,8 +3580,8 @@ app.delete("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
 // ===================================================================
 // =                       JSON-IMPORT (AUTO)                        =
 // ===================================================================
-async function readAutoCfg(){
-  const cfg=await readJson(AUTO_CFG_FILE,AUTO_DEFAULT);
+function normalizeAutoCfg(raw){
+  const cfg={...raw};
   cfg.filename   = AUTO_DEFAULT_FILENAME;
   cfg.intervalSec= Number.isFinite(+cfg.intervalSec)&&+cfg.intervalSec>0 ? +cfg.intervalSec : AUTO_DEFAULT.intervalSec;
   cfg.enabled    = !!cfg.enabled;
@@ -3577,19 +3590,22 @@ async function readAutoCfg(){
   cfg.activityPollIntervalMs = UI_ACTIVITY_POLL_INTERVAL_MS;
   return cfg;
 }
-async function writeAutoCfg(next){
-  const { statusPollIntervalMs, activityPollIntervalMs, ...keep } = await readAutoCfg();
-  const merged={ ...keep, ...next };
-  const sanitized={
-    ...merged,
-    filename: AUTO_DEFAULT_FILENAME,
-    enabled: !!merged.enabled,
-    intervalSec: Number.isFinite(+merged.intervalSec)&&+merged.intervalSec>0 ? +merged.intervalSec : keep.intervalSec,
-    demoMode: !!merged.demoMode,
-  };
-  await writeJson(AUTO_CFG_FILE,sanitized);
+async function readAutoCfg(){return normalizeAutoCfg(await autoImportConfigStore.get());}
+async function writeAutoCfg(next,actor){
+  const saved=await autoImportConfigStore.update(raw=>{
+    const { statusPollIntervalMs, activityPollIntervalMs, ...keep } = normalizeAutoCfg(raw);
+    const merged={ ...keep, ...next };
+    const sanitized={
+      ...merged,
+      filename: AUTO_DEFAULT_FILENAME,
+      enabled: !!merged.enabled,
+      intervalSec: Number.isFinite(+merged.intervalSec)&&+merged.intervalSec>0 ? +merged.intervalSec : keep.intervalSec,
+      demoMode: !!merged.demoMode,
+    };
+    return sanitized;
+  },actor);
   return {
-    ...sanitized,
+    ...saved,
     statusPollIntervalMs: UI_STATUS_POLL_INTERVAL_MS,
     activityPollIntervalMs: UI_ACTIVITY_POLL_INTERVAL_MS,
   };
@@ -3598,46 +3614,8 @@ async function writeAutoCfg(next){
 // ===================================================================
 // =                 KI-Analyse (Situationsanalyse)                   =
 // ===================================================================
-const AI_ANALYSIS_DEFAULT = {
-  enabled: true,
-  intervalMinutes: AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES,
-  useRagContext: false, // RAG-Informationen in KI-Analyse einbeziehen
-};
-
-// Intervall 0 = nur manuelle Auslösung (kein automatischer Loop)
-function sanitizeAiAnalysisInterval(value, fallback = AI_ANALYSIS_DEFAULT.intervalMinutes) {
-  const fallbackValue = Number.isFinite(Number(fallback)) ? Number(fallback) : AI_ANALYSIS_DEFAULT.intervalMinutes;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return Math.max(0, Math.floor(fallbackValue));
-  }
-  // 0 ist erlaubt (nur manuelle Auslösung), sonst Minimum 1 Minute
-  if (parsed > 0 && parsed < AI_ANALYSIS_MIN_INTERVAL_MINUTES) {
-    return AI_ANALYSIS_MIN_INTERVAL_MINUTES;
-  }
-  return Math.floor(parsed);
-}
-
-async function readAiAnalysisCfg() {
-  const cfg = await readJson(AI_ANALYSIS_CFG_FILE, AI_ANALYSIS_DEFAULT);
-  return {
-    enabled: !!cfg?.enabled,
-    intervalMinutes: sanitizeAiAnalysisInterval(cfg?.intervalMinutes, AI_ANALYSIS_DEFAULT.intervalMinutes),
-    useRagContext: !!cfg?.useRagContext, // RAG-Informationen in KI-Analyse einbeziehen
-  };
-}
-
-async function writeAiAnalysisCfg(next) {
-  const current = await readAiAnalysisCfg();
-  const merged = { ...current, ...next };
-  const sanitized = {
-    enabled: !!merged.enabled,
-    intervalMinutes: sanitizeAiAnalysisInterval(merged.intervalMinutes, current.intervalMinutes),
-    useRagContext: !!merged.useRagContext, // RAG-Informationen in KI-Analyse einbeziehen
-  };
-  await writeJson(AI_ANALYSIS_CFG_FILE, sanitized);
-  return sanitized;
-}
+const readAiAnalysisCfg=aiAnalysisConfigStore.get;
+const writeAiAnalysisCfg=aiAnalysisConfigStore.save;
 
 // ===================================================================
 // =                   AUTO-DRUCK (PROTOKOLL)                        =
@@ -3691,8 +3669,7 @@ function parseAutoPrintScope(value, fallback = AUTO_PRINT_SCOPE_DEFAULT){
   return fallback;
 }
 
-async function readAutoPrintCfg(){
-  const raw = await readJson(AUTO_PRINT_CFG_FILE, AUTO_PRINT_DEFAULT);
+function normalizeAutoPrintCfg(raw){
   const minutesRaw = Number(raw?.intervalMinutes);
   const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
     ? Math.floor(minutesRaw)
@@ -3713,35 +3690,38 @@ async function readAutoPrintCfg(){
   };
 }
 
+async function readAutoPrintCfg(){return normalizeAutoPrintCfg(await autoPrintConfigStore.get());}
+
 // Ungültige gespeicherte Namen nicht crashen lassen → Systemstandard
 function safePrinterName(value){
   try { return sanitizePrinterName(value); } catch { return ""; }
 }
 
-async function writeAutoPrintCfg(next = {}){
-  const current = await readAutoPrintCfg();
-  const merged = { ...current, ...next };
-  const minutesRaw = Number(merged.intervalMinutes);
-  const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
-    ? Math.floor(minutesRaw)
-    : current.intervalMinutes;
-  const sanitized = {
-    enabled: parseAutoPrintEnabled(merged.enabled),
-    intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
-    lastRunAt: (() => {
-      const ts = parseAutoPrintTimestamp(merged.lastRunAt);
-      return ts ?? null;
-    })(),
-    entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
-    printer: safePrinterName(merged.printer),
-    lineEnabled: parseAutoPrintEnabled(merged.lineEnabled),
-    linePrinter: safePrinterName(merged.linePrinter),
-    lineCols: sanitizeLineCols(merged.lineCols, current.lineCols),
-    linePollSec: sanitizeLinePollSec(merged.linePollSec, current.linePollSec),
-  };
-  sanitized.scope = sanitized.entryScope;
-  await writeJson(AUTO_PRINT_CFG_FILE, sanitized);
-  return sanitized;
+async function writeAutoPrintCfg(next,actor){
+  return autoPrintConfigStore.update(raw=>{
+    const current = normalizeAutoPrintCfg(raw);
+    const merged = { ...current, ...next };
+    const minutesRaw = Number(merged.intervalMinutes);
+    const intervalMinutes = Number.isFinite(minutesRaw) && minutesRaw >= AUTO_PRINT_MIN_INTERVAL_MINUTES
+      ? Math.floor(minutesRaw)
+      : current.intervalMinutes;
+    const sanitized = {
+      enabled: parseAutoPrintEnabled(merged.enabled),
+      intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
+      lastRunAt: (() => {
+        const ts = parseAutoPrintTimestamp(merged.lastRunAt);
+        return ts ?? null;
+      })(),
+      entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
+      printer: safePrinterName(merged.printer),
+      lineEnabled: parseAutoPrintEnabled(merged.lineEnabled),
+      linePrinter: safePrinterName(merged.linePrinter),
+      lineCols: sanitizeLineCols(merged.lineCols, current.lineCols),
+      linePollSec: sanitizeLinePollSec(merged.linePollSec, current.linePollSec),
+    };
+    sanitized.scope = sanitized.entryScope;
+    return sanitized;
+  },actor);
 }
 
 function clearAutoPrintTimer(){
@@ -3975,7 +3955,7 @@ async function runAutoPrintCycle(){
       ? (finiteDates.length ? Math.min(...finiteDates) : null)
       : since;
     if (!relevant.length){
-      await writeAutoPrintCfg({ lastRunAt: now });
+      await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
       return;
     }
     const { fileName } = await renderAutoPrintPdf(relevant, { since: rangeSince, until: now, scope });
@@ -3985,33 +3965,29 @@ async function runAutoPrintCycle(){
       await appendError("auto-print/print", err, { file: fileName, printer: cfg.printer || "(Standard)" });
       throw err;
     }
-    await writeAutoPrintCfg({ lastRunAt: now });
+    await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
   } finally {
     autoPrintRunning = false;
   }
 }
 
-async function startAutoPrintTimer({ immediate = false } = {}){
-  clearAutoPrintTimer();
-  try {
-    const cfg = await readAutoPrintCfg();
-    if (!cfg.enabled) return;
-    const intervalMinutes = Math.max(cfg.intervalMinutes, AUTO_PRINT_MIN_INTERVAL_MINUTES);
-    const intervalMs = intervalMinutes * 60_000;
-    const runner = async () => {
-      try {
-        await restoreGate.run(runAutoPrintCycle,"auto-print");
-      } catch (err) {
-        await appendError("auto-print/run", err);
-      }
+const autoPrintInitializer=createRetryInitializer({
+  async initialize({immediate=false}={},isCurrent){
+    clearAutoPrintTimer();
+    const cfg=await readAutoPrintCfg();
+    if(!isCurrent()||!cfg.enabled)return;
+    const intervalMs=Math.max(cfg.intervalMinutes,AUTO_PRINT_MIN_INTERVAL_MINUTES)*60_000;
+    const runner=async()=>{
+      try{await restoreGate.run(runAutoPrintCycle,"auto-print");}
+      catch(err){await appendError("auto-print/run",err);}
     };
-    autoPrintTimer = setInterval(runner, intervalMs);
+    autoPrintTimer=setInterval(runner,intervalMs);
     autoPrintTimer.unref?.();
-    if (immediate) await runner();
-  } catch (err) {
-    await appendError("auto-print/start", err);
-  }
-}
+    if(immediate)await runner();
+  },
+  onError:err=>appendError("auto-print/start",err),
+});
+async function startAutoPrintTimer(options){return autoPrintInitializer.start(options);}
 
 // ----------------- Variante 2: Zeilendruck (jede Meldung einzeln) -----------------
 function clearLinePrintTimer(){
@@ -4043,25 +4019,22 @@ async function runLinePrintCycle(){
   }
 }
 
-async function startLinePrintTimer(){
-  clearLinePrintTimer();
-  try {
-    const cfg = await readAutoPrintCfg();
-    if (!cfg.lineEnabled || !cfg.linePrinter) return;
-    const runner = async () => {
-      try {
-        await restoreGate.run(runLinePrintCycle,"line-print");
-      } catch (err) {
-        await appendError("auto-print/line", err, { printer: cfg.linePrinter });
-      }
+const linePrintInitializer=createRetryInitializer({
+  async initialize(_options,isCurrent){
+    clearLinePrintTimer();
+    const cfg=await readAutoPrintCfg();
+    if(!isCurrent()||!cfg.lineEnabled||!cfg.linePrinter)return;
+    const runner=async()=>{
+      try{await restoreGate.run(runLinePrintCycle,"line-print");}
+      catch(err){await appendError("auto-print/line",err,{printer:cfg.linePrinter});}
     };
-    linePrintTimer = setInterval(runner, cfg.linePollSec * 1000);
+    linePrintTimer=setInterval(runner,cfg.linePollSec*1000);
     linePrintTimer.unref?.();
-    await runner(); // sofort einmal: beim ersten Mal wird nur der aktuelle Stand gemerkt
-  } catch (err) {
-    await appendError("auto-print/line-start", err);
-  }
-}
+    await runner(); // beim ersten Mal wird nur der aktuelle Stand gemerkt
+  },
+  onError:err=>appendError("auto-print/line-start",err),
+});
+async function startLinePrintTimer(){return linePrintInitializer.start();}
 
 function normalizeGroupNameForAlert(value) {
   if (typeof value !== "string") return "";
@@ -4161,7 +4134,7 @@ async function updateGroupAlertedStatuses(alertedGroups) {
   try {
     await fileMutex.withLock("group-alerted", async () => {
       const prev = await readGroupAlerted().catch(() => ({}));
-      const groupLocations = await readJson(GROUPS_FILE, {});
+      const groupLocations = await configCatalogs.groupLocations();
       const normalizedAlerted = new Set(
         Array.from(alertedGroups || [])
           .map(normalizeGroupNameForAlert)
@@ -4408,14 +4381,16 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
 
 let autoTimer=null;
 function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=null; } }
-async function startAutoTimer(){
+async function startAutoTimer(config){
   clearAutoTimer();
-  const cfg=await readAutoCfg();
+  const cfg=config??await readAutoCfg();
   if(!cfg.enabled) return;
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
-      const r=await importFromFileOnce(cfg.filename);
+      const current=await readAutoCfg();
+      if(!current.enabled)return;
+      const r=await importFromFileOnce(current.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
       if(!r.ok){
         console.warn("[auto-import] Fehler:", r.error);
@@ -4428,7 +4403,9 @@ async function startAutoTimer(){
   },"auto-import").catch(err => console.warn("[auto-import]", err?.message)), resolveAutoIntervalMs(cfg.intervalSec));
 }
 
-app.get("/api/import/auto-config",  async (_req,res)=>{ res.json(await readAutoCfg()); });
+app.get("/api/import/auto-config", async (_req,res)=>{
+  try{res.json(await readAutoCfg());}catch(e){res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
+});
 app.post("/api/import/auto-config", async (req,res)=>{
   try{
     const body = req.body||{};
@@ -4440,9 +4417,9 @@ app.post("/api/import/auto-config", async (req,res)=>{
     }
     if (body.demoMode !== undefined) update.demoMode = !!body.demoMode;
 
-    const next=await writeAutoCfg(update);
+    const next=await writeAutoCfg(update,req.user?.id);
     if(next.enabled){
-      await startAutoTimer();
+      await startAutoTimer(next);
       if(next.demoMode){
         try{ if (ffStatus().running) await ffStop(); }catch{}
       }else{
@@ -4466,13 +4443,14 @@ app.post("/api/import/auto-config", async (req,res)=>{
     }
     res.json(next);
   }catch(err){
+    if(err?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(400).json({ ok:false, error:err?.message||"Speichern fehlgeschlagen" });
   }
 });
 
 app.get("/api/situation/analysis-config", User_requireAuth, async (_req, res) => {
-  const cfg = await readAiAnalysisCfg();
-  res.json(cfg);
+  try{res.json(await readAiAnalysisCfg());}
+  catch(err){res.status(err?.status||503).json({ok:false,error:"ai_analysis_config_unavailable"});}
 });
 
 app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) => {
@@ -4503,7 +4481,7 @@ app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) =>
     if (body.useRagContext !== undefined) {
       update.useRagContext = !!body.useRagContext;
     }
-    const next = await writeAiAnalysisCfg(update);
+    const next = await writeAiAnalysisCfg(update,req.user?.id);
     try {
       await syncAiAnalysisLoop();
     } catch (err) {
@@ -4511,7 +4489,7 @@ app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) =>
     }
     res.json(next);
   } catch (err) {
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -4569,8 +4547,10 @@ app.get("/api/protocol/auto-print-config", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const cfg = await readAutoPrintCfg();
-  res.json({ ...cfg, lineLastRunAt: linePrintLastRunAt });
+  try{
+    const cfg=await readAutoPrintCfg();
+    res.json({...cfg,lineLastRunAt:linePrintLastRunAt});
+  }catch(e){res.status(503).json({ok:false,error:"auto_print_config_unavailable"});}
 });
 
 app.post("/api/protocol/auto-print-config", async (req, res) => {
@@ -4619,12 +4599,13 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     } else if (update.lineEnabled === false) {
       linePrintLastRunAt = null;
     }
-    const next = await writeAutoPrintCfg(update);
+    const next = await writeAutoPrintCfg(update,req.user?.id);
     await startAutoPrintTimer();
     await startLinePrintTimer();
     res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
   } catch (err) {
     await appendError("auto-print/config", err);
+    if(err?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_print_config_unavailable"});
     res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
@@ -4662,6 +4643,7 @@ async function triggerOnce(_req,res){
     res.json(r);
   }catch(e){
     await appendError("triggerOnce", e);
+    if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(400).json({ ok:false, error:e.message||"Fehler beim Import" });
   }
 }
@@ -4722,6 +4704,7 @@ app.post("/api/ff/start", async (_req,res)=>{
     res.json({ ok:true, status:st });
   } catch (e) {
     await appendError("ff/start", e);
+    if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(500).json({ ok:false, error:String(e?.message || "Fehler beim Starten") });
   }
 });
@@ -4933,12 +4916,11 @@ process.on("unhandledRejection", async (reason)=>{
 await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
-  // Mail-Config-Cache initialisieren (aus JSON-Datei oder Env-Fallback)
-  await reloadMailConfig();
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
-  await writeAutoCfg({ enabled:false });
   clearAutoTimer(); autoNextAt = null;
   try { await ffStop(); } catch {}
+  try {await writeAutoCfg({enabled:false},"system:startup");}
+  catch(e){await appendError("startup:autoimport-disabled",e);}
   markActivity("startup:autoimport-disabled");
   console.log("[auto-import] beim Start automatisch deaktiviert");
   await startAutoPrintTimer();
@@ -5022,7 +5004,6 @@ const backupService = createBackupService({
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
-    try { await reloadMailConfig(); } catch (e) { console.warn("[backup] reloadMailConfig:", e?.message); }
     // Postfächer (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
     try { await mailboxService.reload(); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
     try { filesService.invalidate(); } catch (e) { console.warn("[backup] files invalidate:", e?.message); }
@@ -5087,11 +5068,11 @@ mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";
 import { createAdminPrintCopiesRoutes } from "./routes/printCopiesRoutes.js";
 const textInputService = createTextInputService({ confDir: path.join(DATA_DIR, "conf") });
-await textInputService.loadConfig();
+await textInputService.loadConfig().catch(err=>console.warn("[textinput] Config nicht verfügbar:",err.message));
 app.use("/api/textinput", User_requireAuth, createTextInputRoutes({ service: textInputService }));
 app.use("/api/admin/textinput", User_requireAuth, createAdminTextInputRoutes({ service: textInputService }));
 // Protokolldruck: Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel
-app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoutes({ confDir: path.join(DATA_DIR, "conf") }));
+app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoutes());
 
 // Spracheingabe: Browser-Erkennung + Whisper-Dienst (whisper.cpp), pro Rolle im Adminpanel konfigurierbar
 import { createWhisperService } from "./whisperService.js";

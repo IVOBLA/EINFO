@@ -7,8 +7,8 @@ export function databaseLoginNames(role){
   return ["einfo_"+role+"_runtime","einfo_"+role+"_backup",...(role==="geo"?["einfo_geo_chatbot","einfo_geo_importer"]:role==="config"?["einfo_config_chatbot"]:[])];
 }
 const tables={
-  core:["public.einfo_etb","public.einfo_etb_candidates","public.scenarios","public.scenario_state","public.scenario_sequences","public.staff_assignments","public.board_columns","public.incidents","public.incident_sections","public.incident_assignments","public.protocol_entries","public.protocol_actions","public.protocol_recipients","public.protocol_history","public.protocol_print_history","public.business_journal","public.tasks","public.task_history","public.unit_status","public.unit_assignments","public.vehicle_positions","public.operational_audit","public.incident_history","public.attachment_references","public.attachment_backup_pins"],
-  config:["public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.roles","public.role_app_permissions","public.group_locations","public.module_defaults","einfo_meta.seed_manifest","public.users","public.user_roles","public.user_sessions","public.module_settings","public.encrypted_module_secrets","public.scenario_templates","public.system_audit","public.file_metadata","public.mailboxes","public.mailbox_messages"],
+  core:["public.einfo_etb","public.einfo_etb_candidates","public.scenarios","public.scenario_state","public.scenario_sequences","public.staff_assignments","public.board_columns","public.incidents","public.incident_sections","public.incident_assignments","public.protocol_entries","public.protocol_actions","public.protocol_recipients","public.protocol_history","public.protocol_print_history","public.business_journal","public.tasks","public.task_history","public.task_protocol_links","public.unit_status","public.unit_assignments","public.vehicle_positions","public.group_status","public.operational_audit","public.incident_history","public.attachment_references","public.attachment_backup_pins","public.attachment_backup_sets","public.initialsetup_history","public.archived_scope_ids"],
+  config:["public.chatbot_web_config","public.chatbot_analysis_config","public.chatbot_postgis_options","public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.roles","public.role_app_permissions","public.group_locations","public.module_defaults","einfo_meta.seed_manifest","public.user_master","public.users","public.user_roles","public.user_sessions","public.module_settings","public.encrypted_module_secrets","public.scenario_templates","public.system_audit","public.file_metadata","public.mailboxes","public.mailbox_messages"],
   geo:["einfo_local.web_places","public.spatial_ref_sys"],
 };
 // SQL appended within the existing isolated psql session after the dump's
@@ -17,7 +17,13 @@ const tables={
 export function restoredSchemaValidation(target){
   const role=assertDatabaseRole(target.role),versions=migrationsForRole(role);
   const expected=versions.map(v=>"("+v.version+","+literal(v.description)+")").join(",");
-  const checks=tables[role].map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL").join(" OR ");
+  const requiredObjects=role==="core"?[...tables[role],"public.protocol_request_unique","public.protocol_action_position","public.protocol_recipient_position","public.task_protocol_reverse_idx","public.incidents_area_idx","public.unit_assignment_incident_active_idx","public.unit_assignment_incident_history_idx"]:tables[role];
+  const missing=requiredObjects.map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL");
+  if(role==="core"){
+    for(const [table,column] of [["public.unit_status","available"],["public.unit_status","unavailable_until"],["public.vehicle_positions","channel"],["public.vehicle_positions","incident_id"],["public.incidents","section_color"],["public.incidents","closed_personnel"],["public.incidents","card_kind"],["public.incidents","area_card_id"],["public.incidents","manual_personnel"],["public.incidents","area_parent_kind"],["public.scenarios","details"],["public.tasks","details"],["public.tasks","deleted_at"],["public.protocol_print_history","printed_revision"],["public.protocol_entries","request_key"],["public.protocol_entries","request_digest"],["public.protocol_actions","position"],["public.protocol_recipients","position"]])
+      missing.push("NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid=pg_catalog.to_regclass("+literal(table)+") AND attname="+literal(column)+" AND attnum>0 AND NOT attisdropped)");
+  }
+  const checks=missing.join(" OR ");
   const marker=`(SELECT count(*) FROM einfo_meta.database_identity)=1 AND EXISTS(
     SELECT 1 FROM einfo_meta.database_identity WHERE singleton=true AND logical_role=${literal(role)}
     AND installation_id=${literal(target.installationId)}::uuid AND architecture_version=${ARCHITECTURE_VERSION}

@@ -22,7 +22,7 @@ export default function createAdminAssetProxyRoutes() {
       const config = await loadAssetProxyConfig();
       res.json({ ok: true, config });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status || 500).json({ ok: false, error: err.message });
     }
   });
 
@@ -39,7 +39,7 @@ export default function createAdminAssetProxyRoutes() {
       }
 
       if (body.urlOverrides !== undefined) {
-        if (typeof body.urlOverrides !== "object" || Array.isArray(body.urlOverrides))
+        if (!body.urlOverrides || typeof body.urlOverrides !== "object" || Array.isArray(body.urlOverrides))
           return res.status(400).json({ ok: false, error: "urlOverrides muss ein Objekt sein" });
         for (const [host, val] of Object.entries(body.urlOverrides)) {
           if (!VALID_MODES.includes(val))
@@ -52,10 +52,10 @@ export default function createAdminAssetProxyRoutes() {
         update.lagekartUrl = String(body.lagekartUrl).trim();
       }
 
-      const saved = await saveAssetProxyConfig(update);
+      const saved = await saveAssetProxyConfig(update, req.user?.id);
       res.json({ ok: true, config: saved });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status || 500).json({ ok: false, error: err.message });
     }
   });
 

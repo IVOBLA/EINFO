@@ -2,6 +2,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { Readable } from "node:stream";
+import {execFileSync,spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {createConfigIdentityStore} from "../services/configIdentityStore.mjs";
+import {createOperationalInitialSetup,OPERATIVE_TABLES} from "../services/operationalInitialSetup.mjs";
+import { createOperationalResourceState } from "../services/operationalResourceState.mjs";
+import { createOperationalUnits } from "../services/operationalUnits.mjs";
+import { createOperationalTasks } from "../services/operationalTasks.mjs";
+import { createOperationalIncidents } from "../services/operationalIncidents.mjs";
+import { createOperationalProtocol } from "../services/operationalProtocol.mjs";
+import { createOperationalScenarios } from "../services/operationalScenarios.mjs";
+import { createOperationalPayloads } from "../services/operationalPayloads.mjs";
 import { DATABASE_ROLES, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
 import { applyDatabaseMigrations } from "../db/schema.mjs";
 import { migrationsForRole } from "../db/migrations.mjs";
@@ -28,7 +43,27 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
   };
   await admin.connect();
   try {
+    // Prove a marked v1 Core schema upgrades without replacing an existing
+    // ETB record. This temporary DB is created by this test, never adopted.
+    await admin.query("CREATE DATABASE einfo_core TEMPLATE template0");
+    try {
+      const owner=await connectOwner("einfo_core");
+      try {
+        const installationId=randomUUID(),etbId=randomUUID();
+        await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core").slice(0,1)});
+        await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
+        await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
+        assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,7);
+        assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
+      }finally{await owner.end();}
+    }finally{await admin.query("DROP DATABASE einfo_core");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
+    const preSecretBootstrap={...env};
+    delete preSecretBootstrap.EINFO_DB_CONFIG_SECRET_KEY;
+    const upgradedBootstrap=await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:preSecretBootstrap});
+    assert.match(upgradedBootstrap.EINFO_DB_CONFIG_SECRET_KEY,/^[a-f0-9]{64}$/);
+    env=upgradedBootstrap;
     const installationId=env.EINFO_DB_INSTALLATION_ID;
     for(const role of DATABASE_ROLES){
       const owner=await connectOwner(databaseName(role));
@@ -41,6 +76,285 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         if(role==="config")assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.users")).rows[0].n,0);
         await assert.rejects(applyDatabaseMigrations(owner,{role,installationId:randomUUID(),migrations:migrationsForRole(role)}),/Inkompatible/);
       }finally{await owner.end();}
+    }
+    // Exercise the contact service using the actual Config runtime pool,
+    // including the exact paginated request made by the contacts UI.
+    const savedEnv=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+    Object.assign(process.env,env);
+    const checkPath=fileURLToPath(new URL("../scripts/checkDatabaseStartup.mjs",import.meta.url));
+    const ready=spawnSync(process.execPath,[checkPath],{env:{...process.env,...env},encoding:"utf8"});
+    assert.equal(ready.status,0,ready.stderr);
+    for(const role of ["Core","Config","Geo"])assert.match(ready.stdout,new RegExp(role+": Identität"));
+    const wrong=spawnSync(process.execPath,[checkPath],{env:{...process.env,...env,EINFO_DB_INSTALLATION_ID:randomUUID()},encoding:"utf8"});
+    assert.equal(wrong.status,1);
+    assert.match(wrong.stderr,/inkompatible Datenbankidentität/);
+    assert.doesNotMatch(wrong.stderr,new RegExp(env.EINFO_DB_CORE_PASSWORD));
+    const { databaseRegistry: contactRegistry }=await import("../db/runtime.mjs");
+    const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
+    const {createUiThemeStore}=await import("../services/uiThemeDb.mjs");
+    const {configCatalogs}=await import("../services/configCatalogs.mjs");
+    try {
+      assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
+      assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
+      const contactId=await createContact({display_name:"AP4 test",role_function:"Test",organization:"Test",visible_roles:["S3"],channels:[{type:"email",value:"test@example.invalid"}]},{creatorRoleIds:["ADMIN"]});
+      const contacts=await listContacts({roleIds:["ADMIN"],limit:51,offset:0});
+      assert.equal(contacts.length,1);
+      assert.equal(String(contacts[0].id),String(contactId));
+      assert.equal(contacts[0].channels[0].value,"test@example.invalid");
+      assert.deepEqual(await listContacts({roleIds:["S1"],limit:51,offset:0}),[]);
+      assert.equal((await listContacts({roleIds:["S3"],limit:51,offset:0})).length,1);
+      assert.deepEqual(await listContactFieldOptions(),{role_function:["Test"],organization:["Test"]});
+      assert.equal(await deleteContact(contactId),true);
+      const types=await configCatalogs.incidentTypes();
+      assert.deepEqual(types,["Brand","Verkehrsunfall","Türöffnung","Tierrettung","Technische Hilfeleistung","Brandmeldeanlage ausgelöst"]);
+      assert.deepEqual(await configCatalogs.weatherCategories(),["Sturm","Unwetter","Fahrzeug bergen","Baum","Eis","Schnee"]);
+      const locations=await configCatalogs.groupLocations();
+      assert.equal(Object.keys(locations).length,4);
+      assert.ok(Object.values(locations).every(g=>Number.isFinite(g.lat)&&Number.isFinite(g.lon)));
+      const groupName=Object.keys(locations)[0];
+      assert.equal(locations[groupName].lat,(await contactRegistry.withConfigDbClient(c=>c.query("SELECT lat FROM public.group_locations WHERE name=$1",[groupName]))).rows[0].lat);
+      const typeResults=await Promise.all(["Test-Einsatz","test-einsatz"," TEST-EINSATZ "].map(name=>configCatalogs.rememberIncidentType(name,"ci-admin")));
+      assert.equal(typeResults.filter(Boolean).length,1);
+      const afterTypes=await configCatalogs.incidentTypes();
+      assert.deepEqual(afterTypes.slice(0,6),types);
+      assert.equal(afterTypes.length,7);
+      assert.equal(afterTypes[6].toLowerCase(),"test-einsatz");
+      assert.equal(await configCatalogs.rememberIncidentType(" BRAND ","ci-admin"),false);
+      const {createLagekarteStart}=await import("../services/lagekarteStart.js");
+      const startStore=createLagekarteStart();
+      assert.equal((await startStore.getStartConfig()).start.mode,"area");
+      const changed=await startStore.saveStartConfig({mode:"bbox",bbox:[13,46,14,47]},42);
+      assert.equal((await startStore.getStartView(changed)).source,"bbox");
+      assert.equal((await startStore.getStartConfig()).start.mode,"bbox");
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT changed_by,revision FROM public.module_settings WHERE module='lagekarteStart'")).rows[0];
+        assert.equal(row.changed_by,"42");assert.equal(Number(row.revision),1);
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='lagekarte-start.update'")).rows;
+        assert.equal(a.length,1);assert.equal(a[0].actor_id,"42");assert.equal(a[0].metadata.revision,1);
+      });
+      await assert.rejects(startStore.saveStartConfig({mode:"bbox",bbox:[1,2]},"ci-admin"),{status:400});
+      const {createPrintCopiesStore}=await import("../utils/printCopiesConfig.mjs");
+      const copies=createPrintCopiesStore();
+      assert.deepEqual(await copies.load(),{mode:"auto",fixedCopies:3});
+      assert.deepEqual(await copies.save({mode:"fixed",fixedCopies:5},42),{mode:"fixed",fixedCopies:5});
+      assert.deepEqual(await copies.load(),{mode:"fixed",fixedCopies:5});
+      await assert.rejects(copies.save({mode:"fixed",fixedCopies:7},null),{status:401});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const setting=(await c.query("SELECT changed_by,revision FROM public.module_settings WHERE module='printCopies'")).rows[0];
+        assert.equal(setting.changed_by,"42");assert.equal(Number(setting.revision),1);
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='printCopies.update'")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
+      });
+      const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const autoImport=createConfigModuleStore("autoImport");
+      const autoPrint=createConfigModuleStore("autoPrint");
+      assert.equal((await autoImport.get()).enabled,false);
+      assert.equal((await autoPrint.get()).enabled,false);
+      await Promise.all([
+        autoImport.update(cfg=>({...cfg,demoMode:true}),42),
+        autoImport.update(cfg=>({...cfg,intervalSec:45}),43),
+      ]);
+      assert.deepEqual(await autoImport.get(),{enabled:false,intervalSec:45,filename:"list_filtered.json",demoMode:true});
+      await autoPrint.update(cfg=>({...cfg,intervalMinutes:20}),42);
+      await autoPrint.update(cfg=>({...cfg,lastRunAt:123456}),"system:auto-print");
+      assert.equal((await autoPrint.get()).intervalMinutes,20);
+      assert.equal((await autoPrint.get()).lastRunAt,123456);
+      await assert.rejects(autoPrint.update(()=>null,42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const rows=(await c.query("SELECT module,revision FROM public.module_settings WHERE module IN ('autoImport','autoPrint') ORDER BY module")).rows;
+        assert.deepEqual(rows.map(r=>[r.module,Number(r.revision)]),[["autoImport",2],["autoPrint",2]]);
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='autoPrint.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["system:auto-print",2]]);
+      });
+      const {createAssetProxyConfigStore,getModeForHost}=await import("../services/assetProxyConfigStore.js");
+      const assetProxy=createAssetProxyConfigStore();
+      assert.equal((await assetProxy.get()).mode,"offline-only");
+      await Promise.all([
+        assetProxy.save({urlOverrides:{"www.lagekarte.info":"online-first"}},42),
+        assetProxy.save({lagekartUrl:"/local-map"},43),
+      ]);
+      const proxy=await assetProxy.get();
+      assert.equal(proxy.lagekartUrl,"/local-map");
+      assert.equal(getModeForHost(proxy,"www.lagekarte.info"),"online-first");
+      assert.equal(getModeForHost(proxy,"constructor"),"offline-only");
+      await assert.rejects(assetProxy.save({mode:"invalid"},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='assetProxy'")).rows[0].revision,"2");
+        assert.equal((await c.query("SELECT count(*)::int AS count FROM public.system_audit WHERE action='assetProxy.update'")).rows[0].count,2);
+      });
+      const apiSchedule=createConfigModuleStore("apiSchedule"),mailSchedule=createConfigModuleStore("mailSchedule");
+      assert.deepEqual(await apiSchedule.get(),[]);
+      assert.ok((await mailSchedule.get()).every(entry=>entry.enabled===false));
+      await Promise.all([
+        apiSchedule.update(entries=>[...entries,{id:"a",enabled:false}],42),
+        apiSchedule.update(entries=>[...entries,{id:"b",enabled:false}],43),
+      ]);
+      assert.deepEqual((await apiSchedule.get()).map(e=>e.id).sort(),["a","b"]);
+      await assert.rejects(apiSchedule.update(()=>({}),42),{status:400});
+      await assert.rejects(mailSchedule.update(()=>{throw Object.assign(Error("missing"),{status:404});},42),{status:404});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT metadata FROM public.system_audit WHERE action='apiSchedule.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(a=>a.metadata.revision),[1,2]);
+      });
+      const {configRoles}=await import("../services/configRoles.mjs");
+      const {hasBoardEditPermission}=await import("../utils/boardPermissions.mjs");
+      const {hasJournalPermission,hasJournalEditPermission}=await import("../utils/journalDownloads.mjs");
+      const originalRoles=await configRoles.get();
+      assert.equal(originalRoles.length,6);
+      assert.equal(await hasBoardEditPermission({role:"Admin"}),true);
+      const changedRoles=originalRoles.map(role=>role.id==="Admin"
+        ?{...role,apps:{...role.apps,einsatzboard:"none",protokolle:"none"}}:role);
+      await configRoles.save(changedRoles,42);
+      assert.equal(await hasBoardEditPermission({role:"Admin"}),false);
+      assert.equal(await hasJournalPermission({role:"Admin"}),false);
+      assert.equal(await hasJournalEditPermission({role:"Admin"}),false);
+      const preserved=await configRoles.save(changedRoles.filter(r=>r.id!=="Admin"),43);
+      assert.equal(preserved[0].apps.protokolle,"none");
+      await assert.rejects(configRoles.save([{id:"S2"},{id:"s2"}],42),{status:400});
+      await assert.rejects(configRoles.save([{id:" admin "}],42),{status:400});
+      await configRoles.save(originalRoles,42);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audits=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='role-policy.update'")).rows;
+        assert.equal(audits.length,3);
+      });
+      const {createPostgisOptionsStore}=await import("../services/postgisConfigStore.js");
+      const options=createPostgisOptionsStore();
+      assert.equal((await options.get()).maxRows,200);
+      await options.save({logSql:true,availability:{okTtlMs:1234},password:"never"},42);
+      assert.equal((await options.get()).availability.okTtlMs,1234);
+      assert.equal((await options.get()).password,undefined);
+      const {workerConfigStore}=await import("../services/workerConfigStore.mjs");
+      const workerDefault=await workerConfigStore.get();
+      assert.equal(workerDefault.enabled,true);
+      await workerConfigStore.save({enabled:false},42);
+      await workerConfigStore.save({intervalMs:5000},43);
+      assert.deepEqual(await workerConfigStore.get(),{enabled:false,intervalMs:5000});
+      await assert.rejects(workerConfigStore.save({intervalMs:4999},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='worker'")).rows[0].revision,"2");
+      });
+      const {aiAnalysisConfigStore}=await import("../services/aiAnalysisConfigStore.mjs");
+      assert.equal((await aiAnalysisConfigStore.get()).intervalMinutes,30);
+      await aiAnalysisConfigStore.save({intervalMinutes:0,llmSummarization:{temperature:0}},42);
+      assert.equal((await aiAnalysisConfigStore.get()).llmSummarization.model,"llama3.1:8b");
+      await assert.rejects(aiAnalysisConfigStore.save({intervalMinutes:99999},42),{status:400});
+      const filteringRules=createConfigModuleStore("filteringRules");
+      assert.equal((await filteringRules.get()).rules.R5_STABS_FOKUS.enabled,true);
+      await filteringRules.update(rules=>({...rules,rules:{...rules.rules,R5_STABS_FOKUS:{...rules.rules.R5_STABS_FOKUS,enabled:false}}}),42);
+      const {loadMailConfig,saveMailConfig,sanitizeMailConfigForFrontend}=await import("../services/mailConfigStore.js");
+      const smtp=await loadMailConfig();
+      assert.equal(smtp.host,""); assert.equal(smtp.pass,"");
+      const oldHost=process.env.MAIL_HOST,oldPass=process.env.MAIL_PASSWORD;
+      process.env.MAIL_HOST="legacy.invalid";process.env.MAIL_PASSWORD="legacy-password";
+      try{assert.equal((await loadMailConfig()).host,"");assert.equal((await loadMailConfig()).pass,"");}
+      finally{
+        if(oldHost===undefined)delete process.env.MAIL_HOST;else process.env.MAIL_HOST=oldHost;
+        if(oldPass===undefined)delete process.env.MAIL_PASSWORD;else process.env.MAIL_PASSWORD=oldPass;
+      }
+      const password="ci-smtp-secret-"+randomUUID();
+      const savedSmtp=await saveMailConfig({host:"smtp.example.invalid",from:"test@example.invalid",user:"test",pass:password},42);
+      assert.equal(savedSmtp.pass,password);
+      assert.equal(sanitizeMailConfigForFrontend(savedSmtp).pass,undefined);
+      assert.equal(sanitizeMailConfigForFrontend(savedSmtp).passwordSet,true);
+      await saveMailConfig({port:465,secure:true,pass:""},42);
+      assert.equal((await loadMailConfig()).pass,password);
+      await assert.rejects(saveMailConfig({port:0},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const r=(await c.query("SELECT settings,revision FROM public.module_settings WHERE module='smtp'")).rows[0];
+        assert.equal(r.revision,"2");assert.equal(r.settings.pass,undefined);
+        const cipher=(await c.query("SELECT key_version,ciphertext FROM public.encrypted_module_secrets WHERE module='smtp'")).rows[0];
+        assert.equal(cipher.key_version,1); assert.equal(cipher.ciphertext.includes(Buffer.from(password)),false);
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='smtp.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(r=>[r.actor_id,r.metadata.revision,r.metadata.passwordChanged]),[["42",1,true],["42",2,false]]);
+        assert.equal(JSON.stringify(audit).includes(password),false);
+      });
+      process.env.EINFO_DB_CONFIG_SECRET_KEY="0".repeat(64);
+      try{await assert.rejects(loadMailConfig(),{status:503});await assert.rejects(saveMailConfig({port:587},42),{status:503});}
+      finally{process.env.EINFO_DB_CONFIG_SECRET_KEY=env.EINFO_DB_CONFIG_SECRET_KEY;}
+      assert.equal((await loadMailConfig()).port,465);
+      const {cleanWebSearchConfig}=await import("../utils/webSearchConfig.mjs");
+      const webStore=createConfigModuleStore("webSearch");
+      const web=cleanWebSearchConfig(await webStore.get());
+      assert.equal(web.enabled,false);
+      await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
+      await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
+      const {sanitizeDatabaseSchedules,createDatabaseSchedules}=await import("../services/databaseSchedules.mjs");
+      const scheduleStore=createConfigModuleStore("databaseBackupSchedule");
+      assert.deepEqual(await scheduleStore.get(),sanitizeDatabaseSchedules());
+      const scheduleDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-schedule-db-"));
+      try{
+        const service=createDatabaseSchedules({dataDir:scheduleDir,reserve:()=>()=>{}});
+        const next=sanitizeDatabaseSchedules({"core:internal":{normalMinutes:30}});
+        assert.deepEqual((await service.saveConfig(next,42)).config,next);
+        assert.deepEqual((await createDatabaseSchedules({dataDir:scheduleDir,reserve:()=>()=>{}}).getState()).config,next);
+        await assert.rejects(fs.stat(path.join(scheduleDir,"conf","database-backup-runtime-state.json")),{code:"ENOENT"});
+        await contactRegistry.withConfigDbClient(async c=>{
+          const row=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='databaseBackupSchedule.update'")).rows[0];
+          assert.equal(row.actor_id,"42");assert.equal(row.metadata.revision,1);
+        });
+      }finally{await fs.rm(scheduleDir,{recursive:true,force:true});}
+      const {createBackupService,DEFAULT_CONFIG}=await import("../services/backupService.js");
+      const fileDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-filebackup-db-"));
+      try{
+        await fs.mkdir(path.join(fileDir,"conf"));
+        await fs.writeFile(path.join(fileDir,"conf","backup.json"),JSON.stringify({enabled:false,keep:1}));
+        const files=createBackupService({dataDir:fileDir});
+        assert.deepEqual(await files.loadConfig(),DEFAULT_CONFIG);
+        await assert.rejects(files.saveConfig({keep:2}),{status:401});
+        await Promise.all([files.saveConfig({keep:2},42),files.saveConfig({intervalMinutes:60},42)]);
+        const cfg=await createBackupService({dataDir:fileDir}).loadConfig();
+        assert.equal(cfg.keep,2);assert.equal(cfg.intervalMinutes,60);
+        await assert.rejects(files.saveConfig({external:{enabled:true}},42),{status:400});
+        assert.deepEqual(await files.loadConfig(),cfg);
+        assert.equal(JSON.parse(await fs.readFile(path.join(fileDir,"conf","backup.json"))).keep,1);
+        await contactRegistry.withConfigDbClient(async c=>{
+          const rows=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='fileBackup.update' ORDER BY (metadata->>'revision')::int")).rows;
+          assert.deepEqual(rows.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
+        });
+      }finally{await fs.rm(fileDir,{recursive:true,force:true});}
+      const {createTextInputService}=await import("../routes/textInputRoutes.js");
+      const textDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-textinput-db-"));
+      try{
+        await fs.writeFile(path.join(textDir,"textinput.json"),JSON.stringify({wordlist:{enabled:false},spellcheck:{enabled:false}}));
+        const textService=createTextInputService({confDir:textDir});
+        assert.equal((await textService.getConfig()).wordlist.enabled,true);
+        await assert.rejects(textService.saveConfig({wordlist:{enabled:false}}),{status:401});
+        await textService.saveConfig({wordlist:{enabled:false}},42);
+        await textService.saveConfig({spellcheck:{lang:"de-DE"}},42);
+        const cfg=await createTextInputService({confDir:textDir}).getConfig();
+        assert.deepEqual(cfg,{version:1,wordlist:{enabled:false},spellcheck:{enabled:true,lang:"de-DE"}});
+        await contactRegistry.withConfigDbClient(async c=>{
+          const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='textInput.update' ORDER BY (metadata->>'revision')::int")).rows;
+          assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
+        });
+      }finally{await fs.rm(textDir,{recursive:true,force:true});}
+      const themeStore=createUiThemeStore();
+      const theme=await themeStore.get();
+      assert.equal(theme.colors.col_new,"#e11d00");
+      const newTheme={...theme,colors:{...theme.colors,col_new:"#123456"}};
+      assert.equal((await themeStore.save(newTheme,"ci-admin")).colors.col_new,"#123456");
+      assert.equal((await themeStore.get()).colors.col_new,"#123456");
+      await themeStore.save({...newTheme,watermark:{...theme.watermark,opacity:2}},"ci-admin");
+      assert.equal((await themeStore.get()).watermark.opacity,1);
+      await assert.rejects(themeStore.save(newTheme,""),{status:401});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision,changed_by FROM public.module_settings WHERE module='uiTheme'")).rows[0].revision,"2");
+        await assert.rejects(c.query("UPDATE public.module_defaults SET settings='{}' WHERE module='uiTheme'"),{code:"42501"});
+        await assert.rejects(c.query("DELETE FROM public.module_settings WHERE module='uiTheme'"),{code:"42501"});
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='ui-theme.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["ci-admin",1],["ci-admin",2]]);
+        const typeAudit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='incident-type.add'")).rows;
+        assert.equal(typeAudit.length,1);
+        assert.equal(typeAudit[0].actor_id,"ci-admin");
+        assert.equal(typeAudit[0].metadata.name.toLowerCase(),"test-einsatz");
+        assert.equal(typeAudit[0].metadata.sortOrder,6);
+        await c.query("DELETE FROM public.incident_types WHERE lower(name)='test-einsatz'");
+      });
+    }finally{
+      await contactRegistry.pauseAndDrain();
+      for(const [key,value] of Object.entries(savedEnv)){
+        if(value===undefined)delete process.env[key];else process.env[key]=value;
+      }
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
@@ -80,6 +394,23 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
+      assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);
+      const analysisRows=(await c.query("SELECT module,settings FROM public.chatbot_analysis_config ORDER BY module")).rows;
+      assert.deepEqual(analysisRows.map(r=>r.module),["aiAnalysis","filteringRules"]);
+      assert.equal(analysisRows[0].settings.intervalMinutes,0);
+      assert.equal(analysisRows[0].settings.llmSummarization.temperature,0);
+      assert.equal(analysisRows[1].settings.rules.R5_STABS_FOKUS.enabled,false);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_analysis_config','UPDATE') AS allowed")).rows[0].allowed,false);
+      const options=(await c.query("SELECT settings FROM public.chatbot_postgis_options")).rows[0].settings;
+      assert.equal(options.logSql,true);
+      assert.equal(options.availability.okTtlMs,1234);
+      assert.equal(options.password,undefined);
+      assert.equal(options.schema,undefined);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_postgis_options','UPDATE') AS allowed")).rows[0].allowed,false);
+      await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
+      await assert.rejects(c.query("SELECT * FROM public.encrypted_module_secrets"),{code:"42501"});
     });
     await chatbot.withGeoDbClient(async c=>{
       assert.equal(await count(c,"einfo_local.web_places"),0);
@@ -98,10 +429,480 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
       await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
     }finally{await importer.end();}
+    // AP4 payload boundary uses the pre-provisioned Core relational schema.
+    // No production runtime grants until the corresponding module cutover.
+    const payloadDir=await fs.mkdtemp(path.join(process.env.EINFO_TEST_TMPDIR||os.tmpdir(),"einfo-ap4-core-"));
+    const scenarioId="ap4-test-"+randomUUID(),otherScenario="ap4-test-"+randomUUID(),taskId=randomUUID();
+    let rollbackNext=false;
+    const transaction=async fn=>{
+      const owner=await connectOwner("einfo_core");
+      try{
+        await owner.query("BEGIN");
+        const result=await fn(owner);
+        if(rollbackNext){rollbackNext=false;throw Error("injected before commit");}
+        await owner.query("COMMIT");
+        return result;
+      }catch(error){
+        await owner.query("ROLLBACK").catch(()=>{});
+        throw error;
+      }finally{await owner.end();}
+    };
+    try{
+      const scenarios=createOperationalScenarios({transaction});
+      const actor={id:42,label:"CI",roles:["S3"]};
+      const startParams={id:"ap4-scenario-"+randomUUID(),generation:randomUUID(),title:"CI Szenario",stab:"CI",exercise:true,actor};
+      assert.equal((await scenarios.read()).active,false);
+      const secondStart={...startParams,id:"ap4-scenario-"+randomUUID(),generation:randomUUID()};
+      rollbackNext=true;
+      await assert.rejects(scenarios.start(startParams),/injected before commit/);
+      assert.equal((await scenarios.read()).active,false);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),0);
+      const starts=await Promise.allSettled([scenarios.start(startParams),scenarios.start(secondStart)]);
+      assert.equal(starts.filter(s=>s.status==="fulfilled").length,1);
+      assert.equal(starts.find(s=>s.status==="rejected").reason.status,409);
+      const active=starts[0].status==="fulfilled"?startParams:secondStart;
+      assert.equal((await scenarios.start(active)).generation,active.generation);
+      const startEtb=(await transaction(owner=>owner.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1",[active.id]))).rows;
+      assert.equal(startEtb.length,1);
+      assert.equal(startEtb[0].id,active.generation);
+      assert.equal(startEtb[0].request_payload.lifecycleStartedAt,new Date((await scenarios.read()).started_at).toISOString());
+      assert.equal(startEtb[0].sender,"S3 – CI");
+      await assert.rejects(scenarios.start({...active,title:"wrong"}),{status:409});
+      await assert.rejects(scenarios.withActive({...active,generation:randomUUID()},()=>assert.fail()),{status:409});
+      const useNumber=(kind,abort=false)=>scenarios.withActive(active,async({client,next})=>{
+        const nr=await next(kind);
+        if(abort)throw Error("rollback sequence");
+        if(kind==="incident")await client.query("INSERT INTO public.incidents(scenario_id,human_id,title,column_id,sort_order) VALUES($1,$2,'CI','neu',0)",[active.id,nr]);
+        if(kind==="gz")await client.query("INSERT INTO public.protocol_entries(scenario_id,gz,event_at,direction,sender,content,status,created_by,created_by_label) VALUES($1,$2,now(),'intern','CI','CI','open','ci','CI')",[active.id,nr]);
+        return nr;
+      });
+      await assert.rejects(useNumber("gz",true),/rollback sequence/);
+      const numbers=await Promise.all(Array.from({length:8},()=>useNumber("gz")));
+      assert.deepEqual(numbers.sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
+      assert.equal(await useNumber("incident"),1);
+      const incidents=createOperationalIncidents({scenarios,transaction});
+      const incidentInput={title:"Brand",columnId:"neu",sortOrder:1,latitude:46.6,longitude:14.3,details:{alarm:"Test"}};
+      const incidentCreate={scope:active,id:randomUUID(),actor,input:incidentInput};
+      rollbackNext=true;
+      await assert.rejects(incidents.create(incidentCreate),/injected before commit/);
+      const [incident1,incident2]=await Promise.all([incidents.create(incidentCreate),incidents.create(incidentCreate)]);
+      assert.equal(incident1.incident.human_id,2);
+      assert.equal(incident1.incident.id,incident2.incident.id);
+      assert.equal([incident1,incident2].filter(i=>i.replayed).length,1);
+      await assert.rejects(incidents.create({...incidentCreate,input:{...incidentInput,title:"anders"}}),{status:409});
+      await assert.rejects(incidents.create({...incidentCreate,actor:{id:"other",label:"Other"}}),{status:403});
+      await assert.rejects(incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,latitude:91}}),{status:400});
+      const incidentEdit={...incidentCreate,expectedRevision:0,input:{...incidentInput,columnId:"erledigt"}};
+      const incidentEdits=await Promise.allSettled([incidents.revise(incidentEdit),incidents.revise(incidentEdit)]);
+      assert.equal(incidentEdits.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(incidentEdits.find(x=>x.status==="rejected").reason.status,409);
+      assert.ok(incidentEdits.find(x=>x.status==="fulfilled").value.closed_at);
+      assert.equal((await incidents.create(incidentCreate)).incident.revision,1);
+      assert.equal((await incidents.revise({...incidentEdit,expectedRevision:1,input:{...incidentInput,columnId:"in-bearbeitung"}})).closed_at,null);
+      const ih=await incidents.history({scenarioId:active.id,id:incidentCreate.id});
+      assert.deepEqual(ih.map(x=>[x.revision,x.snapshot.human_id,x.snapshot.column_id]),[[0,2,"neu"],[1,2,"erledigt"],[2,2,"in-bearbeitung"]]);
+      assert.equal((await incidents.list({scenarioId:active.id})).length,2);
+      assert.deepEqual(await incidents.list({scenarioId:otherScenario}),[]);
+      await assert.rejects(incidents.history({scenarioId:otherScenario,id:incidentCreate.id}),{status:404});
+      const units=createOperationalUnits({scenarios,transaction});
+      for(const unitId of ["unit-1","unit-2"])await units.register({scope:active,unitId,actor,input:{label:unitId,organization:"CI",crew:5,status:"available"}});
+      const resources=createOperationalResourceState({scenarios,transaction});
+      const future="2026-12-04T15:00:00Z",now="2026-12-04T14:00:00Z";
+      const availabilityCommand={scope:active,actor,unitId:"unit-1",available:false,until:future};
+      await resources.setUnitAvailability(availabilityCommand);
+      const getResources=at=>resources.list({scenarioId:active.id,at});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").effective_available,false);
+      assert.equal((await getResources(future)).find(r=>r.unit_id==="unit-1").effective_available,true);
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,alerted:true});
+      assert.ok((await getResources(future)).every(r=>!r.effective_available&&r.group_alerted));
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
+      assert.ok((await getResources(future)).every(r=>r.effective_available&&r.group_alerted));
+      const position={scope:active,actor,unitId:"unit-1",channel:"override",source:"manual",recordedAt:"2026-12-04T12:00:00Z",lat:46.7,lon:14.1};
+      assert.equal((await resources.recordPosition(position)).replayed,false);
+      assert.equal((await resources.recordPosition(position)).replayed,true);
+      await assert.rejects(resources.recordPosition({...position,lat:46.9}),{status:409});
+      const gps={...position,channel:"gps",source:"gps",lat:46.8,lon:14.2};
+      await resources.recordPosition(gps);
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").position_source,"gps");
+      await resources.recordPosition({...gps,recordedAt:"2026-12-04T13:00:00Z",lat:null,lon:null});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").position_source,"manual");
+      await resources.recordPosition({...gps,recordedAt:"2026-12-04T12:30:00Z"});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").position_source,"manual");
+      await resources.recordPosition({...position,recordedAt:"2026-12-04T13:30:00Z",lat:null,lon:null});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").latitude,null);
+      assert.equal((await resources.positionHistory({scenarioId:active.id,unitId:"unit-1"})).length,5);
+      assert.deepEqual(await resources.list({scenarioId:otherScenario,at:now}),[]);
+      await assert.rejects(resources.recordPosition({...position,scope:{id:otherScenario,generation:active.generation}}),{status:409});
+      await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});
+      const targetCard=(await incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,title:"Ziel"}})).incident;
+      const transfer={scope:active,actor,unitIds:["unit-1","unit-2"],targetId:targetCard.id,expectedSources:{"unit-1":null,"unit-2":null}};
+      rollbackNext=true;
+      await assert.rejects(units.transfer(transfer),/injected before commit/);
+      assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
+      await assert.rejects(units.transfer({...transfer,expectedSources:{"unit-1":null,"unit-2":incidentCreate.id}}),{status:409});
+      assert.deepEqual((await units.transfer(transfer)).changed,["unit-1","unit-2"]);
+      const targetHistory=await incidents.history({scenarioId:active.id,id:targetCard.id});
+      assert.equal(targetHistory[1].snapshot.column_id,"in-bearbeitung");
+      assert.deepEqual(targetHistory[1].snapshot.assigned_unit_ids,["unit-1","unit-2"]);
+      await assert.rejects(units.transfer(transfer),{status:409});
+      const move={...transfer,unitIds:["unit-1"],targetId:incidentCreate.id,expectedSources:{"unit-1":targetCard.id}};
+      await units.transfer(move);
+      assert.equal((await units.list({scenarioId:active.id})).find(x=>x.unit_id==="unit-1").incident_id,incidentCreate.id);
+      await incidents.revise({scope:active,id:targetCard.id,actor,expectedRevision:2,input:{...incidentInput,title:"Ziel",columnId:"erledigt"}});
+      const allUnits=await units.list({scenarioId:active.id});
+      assert.equal(allUnits.find(x=>x.unit_id==="unit-2").incident_id,null);
+      assert.deepEqual(await units.list({scenarioId:otherScenario}),[]);
+      const sectionId=randomUUID(),childId=randomUUID(),areaId=randomUUID();
+      const sectionInput={...incidentInput,title:"Abschnitt",cardKind:"section",areaColor:"#abc"};
+      const childInput={...incidentInput,title:"Einsatz im Abschnitt",areaCardId:sectionId};
+      const areaInput={...incidentInput,title:"Freier Bereich",cardKind:"area",areaCardId:sectionId};
+      for(const [id,input] of [[sectionId,sectionInput],[childId,childInput],[areaId,areaInput]])
+        await incidents.create({scope:active,id,actor,input});
+      await assert.rejects(incidents.create({scope:active,id:randomUUID(),actor,input:{...childInput,areaCardId:childId}}),{status:400});
+      await assert.rejects(incidents.create({scope:active,id:randomUUID(),actor,input:{...sectionInput,areaCardId:sectionId}}),{status:400});
+      await assert.rejects(transaction(c=>c.query("UPDATE public.incidents SET area_card_id=$1 WHERE id=$2",[childId,areaId])),{code:"23503"});
+      for(const [idx,card,crew] of [[1,sectionId,4],[2,childId,3],[3,areaId,2]]){
+        const unitId="section-unit-"+idx;
+        await units.register({scope:active,unitId,actor,input:{label:unitId,organization:"CI",crew,status:"available"}});
+        await units.transfer({scope:active,actor,unitIds:[unitId],targetId:card,expectedSources:{[unitId]:null}});
+      }
+      const readSection=async()=> {
+        const cards=(await incidents.list({scenarioId:active.id})).filter(x=>[sectionId,childId,areaId].includes(x.id));
+        return {cards,section:cards.find(x=>x.id===sectionId),area:cards.find(x=>x.id===areaId)};
+      };
+      let sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_units,3);
+      assert.ok(sectionResult.cards.every(x=>x.area_color==="#aabbcc"));
+      assert.equal(sectionResult.area.section_color,null);
+      assert.equal(sectionResult.section.active_section_personnel,9);
+      assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),9);
+      await incidents.revise({scope:active,id:areaId,actor,expectedRevision:1,input:{...areaInput,columnId:"in-bearbeitung",manualPersonnel:5}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_personnel,12);
+      assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),12);
+      await incidents.revise({scope:active,id:childId,actor,expectedRevision:1,input:{...childInput,columnId:"erledigt"}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_units,2);
+      assert.equal(sectionResult.section.active_section_personnel,9);
+      // The same vehicle serves two completed cards. Historical section
+      // vehicle totals count it once, while each card freezes its own crew.
+      await units.transfer({scope:active,actor,unitIds:["section-unit-2"],targetId:areaId,expectedSources:{"section-unit-2":null}});
+      await incidents.revise({scope:active,id:areaId,actor,expectedRevision:3,input:{...areaInput,columnId:"erledigt",manualPersonnel:5}});
+      await incidents.revise({scope:active,id:sectionId,actor,expectedRevision:1,input:{...sectionInput,columnId:"erledigt"}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.closed_section_units,3);
+      assert.equal(sectionResult.section.closed_section_personnel,12);
+      assert.equal(sectionResult.area.closed_direct_units,2);
+      assert.equal(sectionResult.area.closed_personnel,5);
+      const areaClosedSnapshot=(await incidents.history({scenarioId:active.id,id:areaId})).at(-1).snapshot;
+      assert.deepEqual(areaClosedSnapshot.closed_direct_unit_ids,["section-unit-2","section-unit-3"]);
+      assert.equal(areaClosedSnapshot.closed_personnel,5);
+      await incidents.revise({scope:active,id:sectionId,actor,expectedRevision:2,input:{...sectionInput,columnId:"in-bearbeitung"}});
+      const demote={scope:active,id:sectionId,actor,expectedRevision:3,input:{...sectionInput,columnId:"in-bearbeitung",cardKind:"area"}};
+      rollbackNext=true;
+      await assert.rejects(incidents.revise(demote),/injected before commit/);
+      assert.equal((await readSection()).area.area_card_id,sectionId);
+      await incidents.revise(demote);
+      sectionResult=await readSection();
+      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null&&x.area_color===null));
+      assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
+      const protocol=createOperationalProtocol({scenarios,transaction});
+      const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};
+      const create={scope:active,actor,requestKey:randomUUID(),input};
+      rollbackNext=true;
+      await assert.rejects(protocol.create(create),/injected before commit/);
+      const [p1,p2]=await Promise.all([protocol.create(create),protocol.create(create)]);
+      const entry=p1.entry;
+      assert.equal(entry.id,p2.entry.id);
+      assert.equal(entry.gz,9);
+      assert.equal([p1,p2].filter(p=>p.replayed).length,1);
+      await assert.rejects(protocol.create({...create,input:{...input,content:"anders"}}),{status:409});
+      await assert.rejects(protocol.create({...create,actor:{id:"other",label:"Other"}}),{status:403});
+      const edit={scope:active,id:entry.id,expectedRevision:0,actor,input:{...input,status:"done",actions:[{...input.actions[0],status:"done"}]},action:"status"};
+      const edits=await Promise.allSettled([protocol.revise(edit),protocol.revise(edit)]);
+      assert.equal(edits.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(edits.find(x=>x.status==="rejected").reason.status,409);
+      const history=await protocol.history({scenarioId:active.id,id:entry.id});
+      assert.deepEqual(history.map(h=>[h.revision,h.snapshot.gz,h.snapshot.status]),[[0,9,"open"],[1,9,"done"]]);
+      assert.equal(history[1].snapshot.actions[0].status,"done");
+      assert.equal(history[0].snapshot.recipients[0].id,"S3");
+      await assert.rejects(protocol.history({scenarioId:otherScenario,id:entry.id}),{status:404});
+      assert.deepEqual((await protocol.list({scenarioId:active.id})).map(e=>[e.gz,e.revision]),[...Array.from({length:8},(_,i)=>[i+1,0]),[9,1]]);
+      assert.deepEqual(await protocol.list({scenarioId:otherScenario}),[]);
+      assert.deepEqual((await protocol.journal({scenarioId:active.id})).map(e=>e.revision),[0,1]);
+      const attempt={scope:active,id:entry.id,revision:0,attemptId:randomUUID(),actor:{id:42,label:"Admin"},printer:"test",success:true};
+      const [print1,print2]=await Promise.all([protocol.recordPrint(attempt),protocol.recordPrint(attempt)]);
+      assert.equal(print1.id,print2.id);assert.equal(print1.printed_revision,0);assert.equal(print1.actor_id,"42");
+      await assert.rejects(protocol.recordPrint({...attempt,success:false}),{status:409});
+      await assert.rejects(protocol.recordPrint({...attempt,attemptId:randomUUID(),revision:3}),{status:404});
+      const tasks=createOperationalTasks({scenarios,transaction});
+      const taskLinked=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[...input.actions,{action:"Unverändert",responsibility:"S1",status:"open"}]}})).entry;
+      const taskInput={title:"Prüfen",roleLabel:"S3",responsibleId:"S3",status:"Neu",dueAt:"2026-12-04T10:00:00Z",protocolIds:[entry.id,taskLinked.id],
+        originProtocolId:entry.id,incidentId:incidentCreate.id,details:{category:"CI"}};
+      const taskCreate={scope:active,taskId:randomUUID(),actor,roleId:"S3",input:taskInput};
+      rollbackNext=true;
+      await assert.rejects(tasks.create(taskCreate),/injected before commit/);
+      const [t1,t2]=await Promise.all([tasks.create(taskCreate),tasks.create(taskCreate)]);
+      assert.equal(t1.task.id,t2.task.id);assert.equal([t1,t2].filter(t=>t.replayed).length,1);
+      assert.deepEqual(t1.task.protocol_ids,[entry.id,taskLinked.id].sort());
+      await assert.rejects(tasks.create({...taskCreate,roleId:"S1"}),{status:409});
+      await assert.rejects(tasks.create({...taskCreate,taskId:randomUUID(),input:{...taskInput,protocolIds:[randomUUID()]}}),{code:"23503"});
+      const taskRevision={...taskCreate,expectedRevision:0,input:{...taskInput,status:"Erledigt"}};
+      rollbackNext=true;
+      await assert.rejects(tasks.revise(taskRevision),/injected before commit/);
+      assert.equal((await protocol.history({scenarioId:active.id,id:taskLinked.id})).length,1);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S3"}))[0].status,"Neu");
+      const taskEdits=await Promise.allSettled([tasks.revise(taskRevision),tasks.revise(taskRevision)]);
+      assert.equal(taskEdits.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(taskEdits.find(x=>x.status==="rejected").reason.status,409);
+      const linkedHistory=await protocol.history({scenarioId:active.id,id:taskLinked.id});
+      assert.equal(linkedHistory.length,2);
+      assert.equal(linkedHistory[1].action,"task-completed");
+      assert.equal(linkedHistory[1].snapshot.gz,taskLinked.gz);
+      assert.deepEqual(linkedHistory[1].snapshot.actions.map(x=>x.status),["done","open"]);
+      assert.equal((await protocol.history({scenarioId:active.id,id:entry.id})).length,2);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S3"})).length,1);
+      assert.deepEqual(await tasks.list({scenarioId:active.id,roleId:"S1"}),[]);
+      await assert.rejects(tasks.remove({...taskCreate,roleId:"S1",expectedRevision:1}),{status:404});
+      await tasks.remove({...taskCreate,expectedRevision:1});
+      assert.deepEqual(await tasks.list({scenarioId:active.id,roleId:"S3"}),[]);
+      await assert.rejects(tasks.create(taskCreate),{status:409});
+      const th=await tasks.history({scenarioId:active.id,roleId:"S3",taskId:taskCreate.taskId});
+      assert.deepEqual(th.map(x=>[x.revision,x.action,x.snapshot.status]),[[0,"create","Neu"],[1,"status","Erledigt"],[2,"delete","Erledigt"]]);
+      assert.ok(th[2].snapshot.deleted_at);
+      await assert.rejects(tasks.history({scenarioId:active.id,roleId:"S1",taskId:taskCreate.taskId}),{status:404});
+      rollbackNext=true;
+      await assert.rejects(scenarios.end(active),/injected before commit/);
+      assert.equal((await scenarios.read()).active,true);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),1);
+      let started, release;
+      const writing=new Promise(resolve=>{started=resolve;});
+      const gate=new Promise(resolve=>{release=resolve;});
+      const activeWrite=scenarios.withActive(active,async()=>{started();await gate;});
+      await writing;
+      let ended=false;
+      const ending=scenarios.end(active).then(result=>{ended=true;return result;});
+      try{
+        await new Promise(resolve=>setTimeout(resolve,50));
+        assert.equal(ended,false,"lifecycle end must await in-flight domain write");
+      }finally{release();}
+      await activeWrite;
+      assert.equal((await ending).active,false);
+      assert.equal((await scenarios.end(active)).status,"ended");
+      const lifecycle=(await transaction(owner=>owner.query("SELECT nr,lifecycle_key,sender FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[active.id]))).rows;
+      assert.deepEqual(lifecycle.map(x=>[x.nr,x.lifecycle_key,x.sender]),[[1,"start","S3 – CI"],[2,"end","S3 – CI"]]);
+      await assert.rejects(useNumber("gz"),{status:409});
+      await assert.rejects(scenarios.start(active),{status:409});
+      await assert.rejects(scenarios.start({...active,id:"ap4-gen-"+randomUUID()}),{status:409});
+      assert.equal(await transaction(async owner=>(await owner.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE entity_type='scenario'")).rows[0].n),2);
+      const normalParams={id:"normal-"+randomUUID(),title:"Normalbetrieb",stab:"CI",actor};
+      rollbackNext=true;
+      await assert.rejects(scenarios.prepareNormal(normalParams),/injected before commit/);
+      assert.equal((await scenarios.read()).status,"ended");
+      const normal=await scenarios.prepareNormal(normalParams);
+      assert.equal(normal.status,"planned");assert.equal(normal.active,false);assert.equal(normal.generation,null);
+      assert.equal((await scenarios.prepareNormal(normalParams)).scenario_id,normalParams.id);
+      await assert.rejects(scenarios.prepareNormal({...normalParams,id:"other-normal"}),{status:409});
+      const normalScope={id:normalParams.id,generation:null};
+      await assert.rejects(scenarios.withActive(normalScope,()=>assert.fail()),{status:400});
+      await assert.rejects(scenarios.withOperational(active,()=>assert.fail()),{status:409});
+      const normalMessage=(await protocol.create({...create,scope:normalScope,requestKey:randomUUID()})).entry;
+      assert.equal(normalMessage.gz,1);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),2);
+      const nextStart={...startParams,id:"next-"+randomUUID(),generation:randomUUID()};
+      assert.equal((await scenarios.start(nextStart)).active,true);
+      await assert.rejects(protocol.create({...create,scope:normalScope,requestKey:randomUUID()}),{status:409});
+      await assert.rejects(scenarios.prepareNormal(normalParams),{status:409});
+      assert.equal((await protocol.history({scenarioId:normalParams.id,id:normalMessage.id})).length,1);
+      const initialSetup=createOperationalInitialSetup({dataDir:payloadDir,transaction});
+      const resetCommand={requestId:randomUUID(),expectedScope:{id:nextStart.id,generation:nextStart.generation},
+        newWorkspace:{id:"reset-"+randomUUID(),title:"Normalbetrieb",stab:"CI"},actor};
+      await assert.rejects(initialSetup.reset(resetCommand),{status:409});
+      await scenarios.end(nextStart);
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.scenario_state"),{code:"42501"}));
+      await transaction(async owner=>{
+        await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);
+        await owner.query("INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status) VALUES($1,$2,'S3','S3','Test','open')",[taskId,scenarioId]);
+      });
+      const payloads=createOperationalPayloads({dataDir:payloadDir,transaction,maxBytes:1024});
+      const parent={kind:"task",id:taskId};
+      const publish=(bytes,extra={})=>payloads.publish({scenarioId,parent,originalName:"test.txt",source:Readable.from([Buffer.from(bytes)]),requestId:randomUUID(),...extra});
+      const requestId=randomUUID();
+      rollbackNext=true;
+      await assert.rejects(publish("first",{requestId}),/injected before commit/);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_references")),0);
+      const first=await publish("first",{requestId});
+      assert.equal(first.id,requestId);
+      assert.equal((await publish("first",{requestId})).id,first.id);
+      const contenders=await Promise.allSettled(["second A","second B"].map(bytes=>publish(bytes,{previousId:first.id})));
+      assert.equal(contenders.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(contenders.find(x=>x.status==="rejected").reason.status,409);
+      const second=contenders.find(x=>x.status==="fulfilled").value;
+      assert.equal(second.version,2);
+      assert.equal(second.storage_key,first.storage_key);
+      // The composite FK rejects binding a file to an entity in another scenario.
+      await assert.rejects(publish("wrong scenario",{scenarioId:otherScenario}),{code:"23503"});
+      const emptyBackupId=randomUUID(),expiresAt=new Date(Date.now()+60_000);
+      assert.deepEqual(await payloads.pinScenario({scenarioId:otherScenario,backupId:emptyBackupId,expiresAt}),[]);
+      await assert.rejects(payloads.pinScenario({scenarioId,backupId:emptyBackupId,expiresAt}),{status:409});
+      const backupId=randomUUID();
+      const manifest=await payloads.pinScenario({scenarioId,backupId,expiresAt:new Date(Date.now()+60_000)});
+      assert.deepEqual(manifest.map(x=>x.id),[first.id,second.id]);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_backup_pins")),2);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_references")),2);
+      const opened=await payloads.openVerified({scenarioId,parent,id:first.id});
+      try{assert.equal((await opened.handle.readFile()).toString(),"first");}
+      finally{await opened.handle.close();}
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.attachment_references"),{code:"42501"}));
+      await assert.rejects(initialSetup.reset(resetCommand),{status:409});
+      await transaction(c=>c.query("UPDATE public.attachment_backup_sets SET expires_at=clock_timestamp()-interval '1 minute'"));
+      const payloadPath=path.join(payloadDir,first.storage_key,first.version+"-"+first.id);
+      await fs.chmod(payloadPath,0o600);
+      await fs.writeFile(payloadPath,"broken");
+      await assert.rejects(initialSetup.reset(resetCommand),/Archivdatei beschädigt/);
+      assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
+      await fs.writeFile(payloadPath,"first");await fs.chmod(payloadPath,0o400);
+      rollbackNext=true;
+      await assert.rejects(initialSetup.reset(resetCommand),/injected before commit/);
+      assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
+      assert.equal((await scenarios.read()).scenario_id,nextStart.id);
+      const receipt=await initialSetup.reset(resetCommand);
+      assert.equal(receipt.replayed,false);
+      assert.equal(receipt.row_counts.attachment_references,2);
+      assert.ok(receipt.row_counts.protocol_history>0);
+      assert.equal(receipt.row_counts.protocol_print_history,1);
+      const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
+      const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
+      assert.equal(manifestData.requestId,resetCommand.requestId);
+      assert.equal(manifestData.rowCounts.attachment_references,2);
+      assert.equal(Number(JSON.parse(execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"})).printed_revision),0);
+      assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
+      assert.equal((await scenarios.read()).status,"planned");
+      assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);
+      await transaction(async c=>{
+        for(const table of OPERATIVE_TABLES)assert.equal(await count(c,"public."+table),["scenario_sequences","scenarios"].includes(table)?1:0,table);
+        const seq=(await c.query("SELECT next_gz,next_incident FROM public.scenario_sequences")).rows[0];
+        assert.deepEqual(seq,{next_gz:"1",next_incident:"1"});
+      });
+      assert.equal((await initialSetup.reset(resetCommand)).archive_name,receipt.archive_name);
+      const oldReservations=await transaction(c=>c.query("SELECT kind,value FROM public.archived_scope_ids"));
+      for(const [kind,value] of [["scenario",active.id],["generation",active.generation],["scenario",normalParams.id],["scenario",nextStart.id],["generation",nextStart.generation]]){
+        assert.ok(oldReservations.rows.some(row=>row.kind===kind&&row.value===value),kind+":"+value);
+      }
+      await assert.rejects(initialSetup.reset({...resetCommand,requestId:randomUUID(),
+        expectedScope:{id:resetCommand.newWorkspace.id,generation:null},newWorkspace:{...resetCommand.newWorkspace,id:active.id}}),{status:409});
+      await assert.rejects(scenarios.start({...startParams,id:"old-generation-"+randomUUID(),generation:active.generation}),{status:409});
+      await assert.rejects(initialSetup.reset({...resetCommand,newWorkspace:{...resetCommand.newWorkspace,title:"Anders"}}),{status:409});
+      // The Stabsstart variant archives the current normal workspace AND
+      // commits active scenario, ETB boundary and fresh sequences together.
+      const startCommand={requestId:randomUUID(),expectedScope:{id:resetCommand.newWorkspace.id,generation:null},
+        newWorkspace:{id:"staff-"+randomUUID(),title:"Hochwasser",stab:"CI"},actor,
+        start:{generation:randomUUID(),exercise:false,eventType:"Hochwasser",initialSituation:"Test",weather:{description:"Regen"},details:{bbox:[14,46,15,47]}}};
+      rollbackNext=true;
+      await assert.rejects(initialSetup.resetAndStart(startCommand),/injected before commit/);
+      assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);
+      assert.equal((await scenarios.read()).active,false);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),start:{...startCommand.start,generation:active.generation}}),{status:409});
+      const startReceipt=await initialSetup.resetAndStart(startCommand);
+      assert.equal(startReceipt.active,true);
+      assert.equal(startReceipt.new_generation,startCommand.start.generation);
+      assert.equal((await scenarios.read()).active,true);
+      assert.equal((await scenarios.read()).generation,startCommand.start.generation);
+      await transaction(async c=>{
+        const rows=(await c.query("SELECT id,scenario_id,lifecycle_key,nr FROM public.einfo_etb")).rows;
+        assert.equal(rows.length,1);assert.equal(rows[0].id,startCommand.start.generation);
+        assert.equal(rows[0].scenario_id,startCommand.newWorkspace.id);assert.equal(rows[0].lifecycle_key,"start");
+        assert.equal(await count(c,"public.initialsetup_history"),2);
+      });
+      assert.equal((await initialSetup.resetAndStart(startCommand)).archive_name,startReceipt.archive_name);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,start:{...startCommand.start,details:{changed:true}}}),{status:409});
+      await scenarios.end({id:startCommand.newWorkspace.id,generation:startCommand.start.generation,actor});
+      await assert.rejects(scenarios.prepareNormal({...normalParams,id:active.id}),{status:409});
+      assert.equal((await initialSetup.resetAndStart(startCommand)).active,false);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),
+        expectedScope:{id:startCommand.newWorkspace.id,generation:startCommand.start.generation},
+        newWorkspace:{...startCommand.newWorkspace,id:"reused-"+randomUUID()}}),{status:409});
+      await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
+    }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
+    // Identity is still an isolated domain boundary: runtime grants are
+    // deliberately withheld until all authentication consumers cut over.
+    const withIdentityOwner=async fn=>{
+      const c=await connectOwner("einfo_config");
+      try{return await fn(c);}finally{await c.end();}
+    };
+    const identity=createConfigIdentityStore({read:withIdentityOwner,transaction:fn=>withIdentityOwner(async c=>{
+      await c.query("BEGIN");
+      try{const value=await fn(c);await c.query("COMMIT");return value;}
+      catch(error){await c.query("ROLLBACK");throw error;}
+    })});
+    assert.equal(await identity.hasMaster(),false);
+    const adminInput={username:"LocalAdmin",password:"ci-only-admin"};
+    const attempts=await Promise.allSettled([identity.setupMaster("ci-master",adminInput),identity.setupMaster("ci-master",adminInput)]);
+    assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
+    assert.equal(attempts.find(r=>r.status==="rejected").reason.code,"MASTER_EXISTS");
+    const adminUser=attempts.find(r=>r.status==="fulfilled").value;
+    assert.deepEqual(adminUser.roles,["Admin"]);
+    assert.equal(typeof adminUser.id,"number");
+    assert.equal(adminUser.password_hash,undefined);
+    identity.lock();
+    await assert.rejects(identity.list(),{code:"MASTER_LOCKED"});
+    await assert.rejects(identity.unlock("wrong"),{code:"MASTER_INVALID"});
+    assert.equal(await identity.unlock("ci-master"),true);
+    assert.equal((await identity.authenticate("LOCALADMIN","ci-only-admin")).id,adminUser.id);
+    assert.equal(await identity.authenticate("LocalAdmin","wrong"),null);
+    await assert.rejects(identity.recoverEmpty("ci-master",adminInput),{code:"USER_RECOVERY_NOT_EMPTY"});
+    await assert.rejects(identity.create({username:"MissingActor",password:"ci-password",roles:["MS"]}),{code:"ACTOR_REQUIRED"});
+    await assert.rejects(identity.create({username:"UnknownRole",password:"ci-password",roles:["Unknown"]},adminUser.id),{code:"ROLE_UNKNOWN"});
+    const user=await identity.create({username:"TestUser",displayName:"CI",password:"ci-password",roles:["ms","LtStb","MS"]},adminUser.id);
+    assert.deepEqual(user.roles,["MS","LtStb"]);
+    await assert.rejects(identity.create({username:"testuser",password:"different",roles:["MS"]},adminUser.id),{code:"USERNAME_EXISTS"});
+    assert.equal((await identity.list()).length,2);
+    const session=await identity.createSession(user,60000);
+    assert.equal((await identity.touchSession(session.token,60000)).user.id,user.id);
+    assert.deepEqual(await identity.onlineRoles(60000),["LtStb","MS"]);
+    await withIdentityOwner(async c=>{
+      const stored=(await c.query("SELECT token_digest FROM public.user_sessions")).rows[0];
+      assert.notEqual(stored.token_digest,session.token);
+      assert.match(stored.token_digest,/^[0-9a-f]{64}$/);
+      assert.equal(JSON.stringify((await c.query("SELECT password_hash FROM public.users")).rows).includes("ci-password"),false);
+    });
+    const edited=await identity.update(user.id,{roles:["S2"],password:"changed-ci-password"},adminUser.id);
+    assert.equal(edited.revision,user.revision+1);
+    assert.equal(await identity.touchSession(session.token,60000),null);
+    await assert.rejects(identity.createSession(user,60000),{code:"AUTH_INVALID"});
+    assert.equal(await identity.authenticate("TestUser","ci-password"),null);
+    assert.equal((await identity.authenticate("TestUser","changed-ci-password")).id,user.id);
+    const session2=await identity.createSession(edited,60000);
+    assert.equal(await identity.revokeSession(session2.token),true);
+    assert.deepEqual(await identity.onlineRoles(60000),[]);
+    await identity.setFetcher({username:"fetcher",password:"ci-fetcher-secret"},adminUser.id);
+    assert.equal((await identity.getFetcher()).creds.password,"ci-fetcher-secret");
+    identity.lock();
+    await assert.rejects(identity.getFetcher(),{code:"MASTER_LOCKED"});
+    await identity.unlock("ci-master");
+    assert.equal((await identity.getFetcher()).creds.username,"fetcher");
+    await identity.remove(user.id,adminUser.id);
+    assert.equal(await identity.getById(user.id),null);
+    const recreated=await identity.create({username:"TestUser",password:"new-password",roles:["MS"]},adminUser.id);
+    assert.notEqual(recreated.id,user.id);
+    await identity.createSession(recreated,60000);
+    await identity.revokeAll();
+    assert.deepEqual(await identity.onlineRoles(60000),[]);
+    await withIdentityOwner(async c=>{
+      const audited=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'identity.%'")).rows;
+      assert.ok(audited.every(r=>r.actor_id===String(adminUser.id)));
+      assert.equal(JSON.stringify(audited).includes("password"),false);
+    });
+    for(const connection of [registry,chatbot])await connection.withConfigDbClient(async c=>{
+      for(const table of ["users","user_master","user_sessions"])await assert.rejects(c.query("SELECT * FROM public."+table),{code:"42501"});
+    });
     // The same installer entry point must preserve changed defaults.
+    await assert.rejects(provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:preSecretBootstrap}),/Config-Schlüssel fehlt bei vorhandenen Secrets/);
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{
       assert.equal((await c.query("SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")).rows[0].crew,0);
+      assert.equal((await c.query("SELECT settings->'colors'->>'col_new' AS color FROM public.module_settings WHERE module='uiTheme'")).rows[0].color,"#123456");
     });
   } finally {
     await registry?.pauseAndDrain();

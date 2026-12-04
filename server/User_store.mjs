@@ -1,4 +1,4 @@
-import { roleApps } from "./utils/roleApps.mjs";
+import {configRoles} from "./services/configRoles.mjs";
 import { promises as fs } from "fs";
 import path from "path";
 import { writeFileAtomic, withJsonFileLock } from "./utils/atomicFile.mjs";
@@ -52,25 +52,6 @@ function _ensureUserRoles(user, fallback){
   return user;
 }
 
-// ---------- role helpers (object/legacy) ----------
-function _normalizeRolesIn(objArray){
-  if (!Array.isArray(objArray)) return [{ id: "Admin", label: "Administrator", capabilities: ["*"] }];
-  const out = [];
-  for (const r of objArray) {
-    if (typeof r === "string") {
-      out.push({ id:r, label:r, capabilities: [] });
-    } else if (r && typeof r.id === "string") {
-      out.push({ id: r.id, label: r.label || r.id, capabilities: Array.isArray(r.capabilities) ? r.capabilities : [], ...(r.apps && typeof r.apps === "object" ? { apps: roleApps(r) } : {}) });
-    }
-  }
-  // ensure Admin exists
-  if (!out.some(r => r.id === "Admin")) {
-    out.unshift({ id: "Admin", label: "Administrator", capabilities: ["*"] });
-  }
-  // cap to 11 total
-  return out.slice(0, 11);
-}
-
 // Pfade inkl. Auth-Index -> jetzt im Unterordner "user"
 export function User_initStore(dataDir){
   readUserJson.clear();
@@ -78,7 +59,6 @@ export function User_initStore(dataDir){
   _paths = {
     master:  path.join(userDir, "User_master.json"),
     users:   path.join(userDir, "User_users.enc.json"),
-    roles:   path.join(userDir, "User_roles.json"),
     fetcher: path.join(userDir, "User_fetcher.enc.json"),
     authIdx: path.join(userDir, "User_authIndex.json"),
     journal: path.join(userDir, "User_transaction.json"),
@@ -162,11 +142,6 @@ export async function User_setupMaster(password, admin = null){
   for(const file of [_paths.users,_paths.authIdx,_paths.fetcher]){
     if(await existingSetupFile(file))throw Object.assign(new Error("MASTER_SETUP_EXISTING_DATA"),{status:409});
   }
-  const keepRoles=await existingSetupFile(_paths.roles);
-  if(keepRoles){
-    const existing=JSON.parse(await fs.readFile(_paths.roles,"utf8"));
-    if(!Array.isArray(existing)&&!Array.isArray(existing?.roles))throw Object.assign(new Error("MASTER_SETUP_INVALID_ROLES"),{status:409});
-  }
   const {key, salt, params} = await User_deriveKey(password);
   const verify = User_hmacVerifyBlob(key);
   // Admin vor jeglicher Veröffentlichung vorbereiten; Master-Datei ist Commit-Marker.
@@ -177,22 +152,6 @@ export async function User_setupMaster(password, admin = null){
     empty.users.push({ id: empty.nextId++, username: admin.username, displayName: "Administrator", role: "Admin", roles: ["Admin"], pass: await User_hashPassword(admin.password), createdAt: now, updatedAt: now });
   }
   await writeFileAtomic(_paths.users, JSON.stringify(User_encryptJSON(empty, key), null, 2), "utf8", { mode: 0o600 });
-
-  // Standard-Rollen (Objektformat)
-  const roles = [
-    { id: "Admin", label: "Administrator", capabilities: ["*"] },
-    { id: "Disponent", label: "Disponent", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter1", label: "Mitarbeiter1", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter2", label: "Mitarbeiter2", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter3", label: "Mitarbeiter3", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter4", label: "Mitarbeiter4", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter5", label: "Mitarbeiter5", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter6", label: "Mitarbeiter6", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter7", label: "Mitarbeiter7", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter8", label: "Mitarbeiter8", capabilities: ["einsatz:read"] },
-    { id: "Mitarbeiter9", label: "Mitarbeiter9", capabilities: ["einsatz:read"] }
-  ];
-  if(!keepRoles)await writeFileAtomic(_paths.roles, JSON.stringify({v:1, roles}, null, 2), "utf8", { mode: 0o600 });
 
   await _saveAuthIndex({ v:1, users:empty.users.map(({id, username, displayName, role, roles, pass}) => ({id, username, displayName, role, roles, pass})) });
   await writeFileAtomic(_paths.master, JSON.stringify({v:1, salt, params, verify}, null, 2), "utf8", { mode: 0o600 });
@@ -255,20 +214,8 @@ export async function User_recoverEmptyMaster(password, admin) {
 export function User_lockMaster(){ _master = null; readUserJson.clear(); }
 
 // ---------- Rollen ----------
-export async function User_getRoles(){
-  try{
-    const j = await readUserJson(_paths.roles);
-    const arr = Array.isArray(j) ? j : (Array.isArray(j.roles) ? j.roles : []);
-    return _normalizeRolesIn(arr);
-  }catch{
-    return _normalizeRolesIn(["Admin"]);
-  }
-}
-export async function User_setRoles(roles){
-  const norm = _normalizeRolesIn(roles);
-  await writeFileAtomic(_paths.roles, JSON.stringify({ v:1, roles: norm }, null, 2), "utf8", { mode: 0o600 });
-  return norm;
-}
+export const User_getRoles=configRoles.get;
+export const User_setRoles=configRoles.save;
 
 // ---------- Users (im Vault) ----------
 export async function User_list(){

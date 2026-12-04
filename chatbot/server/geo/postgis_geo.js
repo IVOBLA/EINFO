@@ -2,16 +2,15 @@
 // PostGIS-Client für Live-Geo-Abfragen aus OSM-Daten
 // Verwendet die Views aus feldkirchen-adressen/postgis_pipeline/06_create_views.sql
 
-import pg from "pg";
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
-import { createDatabaseRegistry, readDatabaseBootstrap } from "../../../server/db/registry.mjs";
+import {readDatabaseBootstrap} from "../../../server/db/registry.mjs";
+import {chatbotDatabaseRegistry as registry} from "../database_registry.js";
 import { cleanPostgisOptions } from "../../../server/utils/postgisOptions.mjs";
 import { fileURLToPath } from "url";
 import { logDebug, logError, logInfo } from "../logger.js";
 
-const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -19,7 +18,6 @@ const __dirname = path.dirname(__filename);
 // Connection Pool (Singleton) + Config-File-Sharing
 // ============================================================
 
-const registry = createDatabaseRegistry({ Pool, roles: ["geo", "config"] });
 let connectionChecked = false;
 let connectionAvailable = false;
 
@@ -43,25 +41,15 @@ let keywordsCachePopulated = false;  // true after first successful DB read
 let keywordsRefreshInFlight = null;
 let keywordsCheckedAt = 0;
 
-// DATA_DIR is the canonical, absolute data root inherited from server.js.
-// Standalone workers can use EINFO_DATA_DIR or KANBAN_DATA_DIR. Never fall
-// back to a different installation or to the legacy credential-bearing file.
-function loadPostgisOptions() {
-  const serverRoot=path.resolve(__dirname,"../../../server");
-  const raw=[process.env.DATA_DIR,process.env.EINFO_DATA_DIR,process.env.KANBAN_DATA_DIR]
-    .find(value=>typeof value==="string"&&value.trim());
-  const configured=raw?.trim().replace(/^~\//,process.env.HOME?process.env.HOME+"/":"~/");
-  const file=path.join(configured?path.resolve(serverRoot,configured):path.join(serverRoot,"data"),
-    "conf","postgis-options.json");
-  try{return cleanPostgisOptions(JSON.parse(fs.readFileSync(file,"utf8")));}
-  catch(error){
-    return cleanPostgisOptions(error.code==="ENOENT"?{}:{persistLogs:false});
-  }
+// Only the dedicated Config view is exposed to the chatbot login.
+export async function loadPostgisOptions(read=()=>registry.configPool.query("SELECT settings FROM public.chatbot_postgis_options")){
+  const result=await read();
+  const settings=result.rows[0]?.settings;
+  if(!settings||typeof settings!=="object"||Array.isArray(settings))throw Error("Geo-Optionen nicht verfügbar");
+  return cleanPostgisOptions(settings);
 }
-
-/** Logging flags use the same allowlist/defaults as the Admin console. */
-export function getLoggingConfig() {
-  const {logSql,logResponse,logErrors,persistLogs,maskSensitive}=loadPostgisOptions();
+export async function getLoggingConfig(read) {
+  const {logSql,logResponse,logErrors,persistLogs,maskSensitive}=await loadPostgisOptions(read);
   return {logSql,logResponse,logErrors,persistLogs,maskSensitive};
 }
 
@@ -144,7 +132,7 @@ function buildResponsePreview(rows, maxRows = 3) {
  * Loggt eine PostGIS-Query aus dem Chatbot (JSONL, kompatibel mit Admin-Logs).
  */
 async function logChatbotQuery({ sql, params, durationMs, rowCount, success, error, rows, action }) {
-  const config = getLoggingConfig();
+  const config = await getLoggingConfig();
 
   // Derive action from SQL if not explicitly provided
   let resolvedAction = action || "chatbot_query";
@@ -332,7 +320,6 @@ async function performHealthcheck(p, timeoutMs) {
 export async function isPostgisAvailable() {
   // getPool() checks for config changes and may reset connectionChecked
   const p = getPool();
-  const avConfig = getAvailabilityConfig();
   const now = Date.now();
 
   // If pool is null (no config), mark as unavailable
@@ -341,6 +328,10 @@ export async function isPostgisAvailable() {
     connectionAvailable = false;
     return false;
   }
+
+  let avConfig;
+  try{avConfig=await getAvailabilityConfig();}
+  catch{connectionChecked=false;connectionAvailable=false;return false;}
 
   // Never checked before → check now
   if (!connectionChecked || lastCheckAt === 0) {
@@ -420,8 +411,8 @@ export function getCriticalInfraCategoryNorms() {
 }
 
 /** Availability TTLs and timeout use the Admin console's bounded options. */
-export function getAvailabilityConfig() {
-  return loadPostgisOptions().availability;
+export async function getAvailabilityConfig(read) {
+  return (await loadPostgisOptions(read)).availability;
 }
 
 // ============================================================

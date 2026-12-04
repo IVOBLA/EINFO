@@ -326,10 +326,10 @@ export function User_createRouter({ dataDir, secureCookies=false }){
   });
 
   // --- Rollen & Benutzer (Admin + Master erforderlich) ---
-  r.get("/roles", requireUnlocked, User_requireAdmin, async (_req,res)=> res.json({ roles: await User_getRoles() }));
+  r.get("/roles", requireUnlocked, User_requireAdmin, async (_req,res)=> {try{res.json({roles:await User_getRoles()});}catch(e){res.status(e.status||503).json({error:e.message});}});
   r.put("/roles", requireUnlocked, User_requireAdmin, async (req,res)=>{
-    try{ res.json({ roles: await User_setRoles(req.body?.roles||[]) }); }
-    catch(e){ res.status(400).json({error:e.message}); }
+    try{ res.json({ roles: await User_setRoles(req.body?.roles,req.user?.id) }); }
+    catch(e){ res.status(e.status||400).json({error:e.message}); }
   });
 
   r.get("/users", requireUnlocked, User_requireAdmin, async (_req,res)=> res.json({ users: await User_list() }));

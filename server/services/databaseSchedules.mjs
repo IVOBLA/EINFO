@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
+import {createConfigModuleStore} from "./configModuleStore.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
 const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
@@ -36,28 +37,34 @@ function dueAt(config,state,stab,now){
   const retry=Date.parse(state?.retryAt||"");
   return Number.isFinite(retry)?Math.max(due,retry):due;
 }
-export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,sendPackageExternal,clock=Date.now,reserve,maintenance=()=>false}){
-  const file=path.join(dataDir,"conf","database-backup-schedule.json");
+export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,sendPackageExternal,clock=Date.now,reserve,maintenance=()=>false,configStore=createConfigModuleStore("databaseBackupSchedule")}){
+  const file=path.join(dataDir,"conf","database-backup-runtime-state.json");
   let timer,running=false;
   async function read(){
+    // Configuration is authoritative in Config. Receipts are local control
+    // state, intentionally excluded from DB/file restores.
+    const config=sanitizeDatabaseSchedules(await configStore.get());
+    let state={};
     try{
       const value=JSON.parse(await fs.readFile(file,"utf8"));
-      return {config:sanitizeDatabaseSchedules(value.config),state:value.state||{}};
-    }catch(error){if(error.code!=="ENOENT")throw error;return {config:sanitizeDatabaseSchedules(),state:{}};}
+      if(!value?.state||typeof value.state!=="object"||Array.isArray(value.state))throw Error("Sicherungsbelege ungültig");
+      state=value.state;
+    }catch(error){if(error.code!=="ENOENT")throw error;}
+    return {config,state};
   }
   async function write(value){
     await fs.mkdir(path.dirname(file),{recursive:true});
-    await writeFileAtomic(file,JSON.stringify(value,null,2),"utf8",{mode:0o600});
+    await writeFileAtomic(file,JSON.stringify({state:value.state},null,2),"utf8",{mode:0o600});
   }
   async function getState(){
     const value=await read(),now=clock(),stab=await readStabStatus(dataDir);
     return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.config[k],value.state[k],stab,now);
       return [k,due==null?null:new Date(due).toISOString()];}))};
   }
-  async function saveConfig(input){
+  async function saveConfig(input,actor){
     if(running)throw Object.assign(new Error("Zeitplan wird gerade aktualisiert"),{status:409});
     running=true;let release;
-    try{release=reserve();const value=await read();value.config=sanitizeDatabaseSchedules(input);await write(value);return getState();}
+    try{release=reserve();const config=sanitizeDatabaseSchedules(input);await configStore.update(()=>config,actor);return getState();}
     finally{release?.();running=false;}
   }
   async function tick(){

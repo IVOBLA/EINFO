@@ -63,9 +63,9 @@ test("Downloads: gespeicherter Bestand, unveränderte Originalhistorie, erlaubte
   try {
     await fs.mkdir(path.dirname(rolesFile));
     await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "view" } }] }));
-    assert.equal(await hasJournalPermission({ role: "MS" }, dir), true);
+    assert.equal(await hasJournalPermission({ role: "MS" }, ()=>fs.readFile(rolesFile,"utf8").then(JSON.parse)), true);
     await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "none" } }] }));
-    assert.equal(await hasJournalPermission({ role: "MS" }, dir), false);
+    assert.equal(await hasJournalPermission({ role: "MS" }, ()=>fs.readFile(rolesFile,"utf8").then(JSON.parse)), false);
     await fs.writeFile(jsonFile, JSON.stringify([first]));
     await fs.writeFile(path.join(dir, "protocol.csv"), raw);
     await fs.writeFile(path.join(dir, "Aufg_log_S2.csv"), "Aufgaben\r\n");
