@@ -7,6 +7,7 @@ import express from "express";
 import crypto from "crypto";
 import fs from "fs";
 import multer from "multer";
+import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import { User_requireAdmin, User_hasRole } from "../User_auth.mjs";
 import { isAllowedAudioName } from "../audioFileService.js";
 import { speechAccessForUser } from "../utils/speechConfig.js";
@@ -15,11 +16,11 @@ import { parseWav16kMono } from "../utils/wav.js";
 const MAX_BODY = "12mb"; // 300 s * 32 KB/s ≈ 9,6 MB
 
 export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
-  const router = express.Router();
+  const router = protectAsyncHandlers(express.Router());
   const busyUsers = new Set(); // je Benutzer nur eine Transkription gleichzeitig
 
   router.get("/config", async (req, res) => {
-    const cfg = service.getConfig();
+    const cfg = await service.getConfig();
     const access = speechAccessForUser(cfg, req.user, hasRole);
     const st = service.getStatus();
     const filesOk = !!files && access.files && cfg.whisper.enabled && (await files.ffmpegAvailable());
@@ -46,7 +47,7 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
     "/transcribe",
     express.raw({ type: ["audio/wav", "audio/x-wav", "application/octet-stream"], limit: MAX_BODY }),
     async (req, res) => {
-      const cfg = service.getConfig();
+      const cfg = await service.getConfig();
       const access = speechAccessForUser(cfg, req.user, hasRole);
       if (!access.whisper || !cfg.whisper.enabled) return res.status(403).json({ ok: false, error: "Spracheingabe (Whisper) ist für Ihre Rolle nicht freigegeben" });
       if (service.getStatus().status !== "running") return res.status(503).json({ ok: false, error: "Whisper-Dienst läuft nicht" });
@@ -78,7 +79,7 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
     const uidOf = (req) => String(req.user?.id ?? req.user?.username ?? "anon");
 
     router.post("/files", async (req, res) => {
-      const cfg = service.getConfig();
+      const cfg = await service.getConfig();
       const access = speechAccessForUser(cfg, req.user, hasRole);
       if (!access.files || !cfg.whisper.enabled) return res.status(403).json({ ok: false, error: "Audiodateien sind für Ihre Rolle nicht freigegeben" });
       if (service.getStatus().status !== "running") return res.status(503).json({ ok: false, error: "Whisper-Dienst läuft nicht" });
@@ -138,12 +139,12 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
 }
 
 export function createAdminSpeechRoutes({ service, files }) {
-  const router = express.Router();
+  const router = protectAsyncHandlers(express.Router());
   router.use(User_requireAdmin);
   router.use(express.json({ limit: "100kb" }));
 
   const state = async () => ({
-    ok: true, config: service.getConfig(),
+    ok: true, config: await service.getConfig(),
     status: { ...service.getStatus(), ffmpeg: files ? await files.ffmpegAvailable() : false },
   });
 
@@ -151,16 +152,16 @@ export function createAdminSpeechRoutes({ service, files }) {
 
   router.put("/config", async (req, res) => {
     try {
-      const { startError } = await service.applyConfig(req.body);
+      const { startError } = await service.applyConfig(req.body,req.user?.id);
       res.json({ ...(await state()), startError });
     } catch (e) {
-      res.status(500).json({ ok: false, error: e?.message || "Speichern fehlgeschlagen" });
+      res.status(e?.status||503).json({ ok: false, error: e?.message || "Speichern fehlgeschlagen" });
     }
   });
 
   router.post("/restart", async (_req, res) => {
     try { await service.restart(); res.json(await state()); }
-    catch (e) { res.status(Number.isInteger(e?.status) ? e.status : 500).json({ ...(await state()), ok: false, error: e?.message || "Neustart fehlgeschlagen" }); }
+    catch (e) { res.status(Number.isInteger(e?.status) ? e.status : 503).json({ ok: false, error: e?.message || "Neustart fehlgeschlagen" }); }
   });
 
   return router;

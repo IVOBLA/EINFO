@@ -5078,15 +5078,13 @@ app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoute
 import { createWhisperService } from "./whisperService.js";
 import { createSpeechRoutes, createAdminSpeechRoutes } from "./routes/speechRoutes.js";
 import { createAudioFileService } from "./audioFileService.js";
-const speechService = createWhisperService({ confDir: path.join(DATA_DIR, "conf") });
-await speechService.loadConfig();
+const speechService = createWhisperService();
+// Configuration may start a slow model load; do not delay HTTP startup.
+speechService.loadConfig().catch(e=>console.warn("[speech] Config nicht verfügbar:",e.message));
 const audioFileService = createAudioFileService({ whisper: speechService, getConfig: () => speechService.getConfig() });
 process.once("exit", () => speechService.killSync());
 app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
 app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
-if (speechService.getConfig().whisper.enabled) {
-  speechService.start().catch((e) => console.warn("[speech] Whisper-Autostart fehlgeschlagen:", e.message));
-}
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));

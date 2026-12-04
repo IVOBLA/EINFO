@@ -78,7 +78,7 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
     const out = `${job.tmpPath}.wav`;
     try {
       if (job.cancelled) return;
-      const maxSec = getConfig().files.maxMinutes * 60;
+      const maxSec = (await getConfig()).files.maxMinutes * 60;
       job.status = "converting";
       await convert(job.tmpPath, out, maxSec);
       const wav = await fsp.readFile(out);
@@ -87,7 +87,7 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
       const bytes = wav.length - off - ((wav.length - off) % 2);
       const pcm = new Int16Array(wav.buffer.slice(wav.byteOffset + off, wav.byteOffset + off + bytes));
       job.seconds = Math.round((pcm.length / 16000) * 10) / 10;
-      if (job.seconds > maxSec) throw fail(413, `Aufnahme zu lang (max. ${getConfig().files.maxMinutes} Minuten)`);
+      if (job.seconds > maxSec) throw fail(413, `Aufnahme zu lang (max. ${(await getConfig()).files.maxMinutes} Minuten)`);
       if (job.seconds < 0.5) throw fail(400, "Aufnahme zu kurz");
 
       const segments = splitAtSilence(pcm, { targetSec: segmentSeconds });

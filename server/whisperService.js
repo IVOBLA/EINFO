@@ -8,10 +8,10 @@
 
 import { spawn } from "child_process";
 import fs from "fs";
-import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { DEFAULT_SPEECH_CONFIG, inferenceTimeoutMs, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
+import {createConfigModuleStore} from "./services/configModuleStore.mjs";
 import { JobQueue } from "./utils/jobQueue.js";
 import { cleanWhisperText } from "./utils/whisperText.js";
 
@@ -21,8 +21,7 @@ const MAX_RESTARTS = 3;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createWhisperService({ confDir, env = process.env, logger = console, spawnFn = spawn, fetchFn = fetch }) {
-  const CONFIG_FILE = path.join(confDir, "speech.json");
+export function createWhisperService({ env = process.env, logger = console, spawnFn = spawn, fetchFn = fetch,configStore=createConfigModuleStore("speech") }={}) {
   const whisperDir = env.WHISPER_DIR || path.join(os.homedir(), "whisper.cpp");
   const binary = env.WHISPER_BIN
     || path.join(whisperDir, "build", "bin", process.platform === "win32" ? "whisper-server.exe" : "whisper-server");
@@ -36,6 +35,9 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
   let stopping = false;
   let restarts = [];
   let startPromise = null;
+  let configTail=Promise.resolve();
+  let loaded=false;
+  const serialize=fn=>{const result=configTail.then(fn,fn);configTail=result.catch(()=>{});return result;};
 
   const modelPath = (cfg = config) => path.join(whisperDir, "models", `ggml-${cfg.whisper.model}.bin`);
   // Installierte Modelle (models/ggml-<name>.bin) – das Adminpanel bietet nur diese zur Auswahl an.
@@ -60,21 +62,33 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
     models: installedModels(),
   });
 
-  async function loadConfig() {
-    try {
-      config = sanitizeSpeechConfig(JSON.parse(await fsp.readFile(CONFIG_FILE, "utf8")));
-    } catch {
-      config = sanitizeSpeechConfig(DEFAULT_SPEECH_CONFIG);
-    }
-    queue.maxQueue = config.whisper.maxQueue;
-    return config;
+  async function applyRuntime(next){
+    const previous=config,changed=!loaded||JSON.stringify(previous)!==JSON.stringify(next);
+    config=next;loaded=true;
+    queue.maxQueue=next.whisper.maxQueue;
+    if(!changed)return null;
+    try{
+      if(!next.whisper.enabled){if(child)await stop();}
+      else if(status!=="running"&&status!=="starting")await start();
+      else if(whisperNeedsRestart(previous,next)){await stop();await start();}
+      return null;
+    }catch(error){return error.message;}
   }
-
-  async function writeConfig(cfg) {
-    await fsp.mkdir(confDir, { recursive: true });
-    const tmp = `${CONFIG_FILE}.tmp-${process.pid}`;
-    await fsp.writeFile(tmp, JSON.stringify(cfg, null, 2), "utf8");
-    await fsp.rename(tmp, CONFIG_FILE);
+  async function readVerified(){
+    try{
+      const raw=await configStore.get();
+      if(raw?.version!==1||typeof raw?.whisper?.enabled!=="boolean"||!raw.roles||typeof raw.roles!=="object"||Array.isArray(raw.roles))
+        throw fail(503,"Spracheingabe-Konfiguration ungültig");
+      return sanitizeSpeechConfig(raw);
+    }catch(error){
+      // No prior permission remains valid after an unavailable configuration.
+      config=sanitizeSpeechConfig(DEFAULT_SPEECH_CONFIG);loaded=false;
+      if(child)await stop();
+      throw error;
+    }
+  }
+  function loadConfig(){
+    return serialize(async()=>{const next=await readVerified();await applyRuntime(next);return config;});
   }
 
   const baseUrl = () => `http://127.0.0.1:${config.whisper.port}`;
@@ -122,7 +136,7 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
       restarts = restarts.filter((t) => now - t < 5 * 60_000);
       if (config.whisper.enabled && restarts.length < MAX_RESTARTS) {
         restarts.push(now);
-        setTimeout(() => { if (config.whisper.enabled && !child) start().catch(() => {}); }, 3000);
+        setTimeout(() => { if (config.whisper.enabled && !child) restart().catch(() => {}); }, 3000);
       }
     });
 
@@ -159,30 +173,29 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
   function killSync() { try { child?.kill("SIGKILL"); } catch { /* weg */ } }
 
   /** Neue Konfiguration speichern und den Dienst passend an/aus/neu starten */
-  async function applyConfig(input) {
-    const prev = config;
-    const next = sanitizeSpeechConfig(input);
-    await writeConfig(next);
-    config = next;
-    queue.maxQueue = next.whisper.maxQueue;
-    let startError = null;
-    try {
-      if (!next.whisper.enabled) await stop();
-      else if (status !== "running" && status !== "starting") await start();
-      else if (whisperNeedsRestart(prev, next)) { await stop(); await start(); }
-    } catch (e) { startError = e.message; }
-    return { config, startError };
+  function applyConfig(input,actor) {
+    return serialize(async()=>{
+      const next=await configStore.update(()=>sanitizeSpeechConfig(input),actor);
+      const startError=await applyRuntime(sanitizeSpeechConfig(next));
+      return {config,startError};
+    });
   }
 
-  async function restart() {
-    await stop();
-    if (config.whisper.enabled) await start();
+  function restart() {
+    return serialize(async()=>{
+      const next=await readVerified();
+      await stop();
+      config=next;loaded=true;queue.maxQueue=next.whisper.maxQueue;
+      if(config.whisper.enabled)await start();
+    });
   }
 
   async function transcribe(wav, { signal, low = false } = {}) {
-    if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
+    await loadConfig();
+    if (!config.whisper.enabled || status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
     return queue.push(async () => {
-      if (status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
+      await loadConfig();
+      if (!config.whisper.enabled || status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
       const w = config.whisper;
       const form = new FormData();
       form.append("file", new Blob([wav], { type: "audio/wav" }), "audio.wav");
@@ -210,5 +223,5 @@ export function createWhisperService({ confDir, env = process.env, logger = cons
     };
   }
 
-  return { loadConfig, getConfig: () => config, applyConfig, start, stop, restart, killSync, transcribe, getStatus };
+  return { loadConfig, getConfig: loadConfig, applyConfig, start, stop, restart, killSync, transcribe, getStatus };
 }
