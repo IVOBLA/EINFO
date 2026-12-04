@@ -8,7 +8,7 @@ Diese Datei ist die **einzige Quelle** des Handbuchs. `Installationshandbuch_ESA
 Die Version 1.0 des Handbuchs (Node 20, Port 4000, `kanban.service`) sowie `server/dist/LinuxInstall.pdf` und
 `client/public/LinuxInstall.pdf` gelten nicht mehr.
 
-Die Installation erledigt das Skript `script/fullinstall.sh`. Teil A beschreibt, was **vorher** nötig ist,
+Der zentrale Einstiegspunkt ist `script/deploy.sh --fullsetup`. Intern führt es `script/fullinstall.sh` aus. Teil A beschreibt, was **vorher** nötig ist,
 wie das Skript aufgerufen wird und was **danach** zu tun ist. Teil B (ab Abschnitt 12) ist die Referenz für
 Konfiguration, Daten, Module, Skripte und Sicherheit.
 
@@ -22,7 +22,7 @@ sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get install -y g
 printf '#!/bin/sh\ncat /tmp/gh_token\n' > /tmp/askpass && chmod 700 /tmp/askpass
 GIT_ASKPASS=/tmp/askpass git -c credential.helper= clone https://x-access-token@github.com/IVOBLA/EINFO.git /tmp/einfo
 # 3. Installieren: mit KI (oder --ohne-ki), mit Domain für HTTPS (oder ohne --domain für HTTP im LAN)
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 # 4. Aufräumen, im Browser /user-firststart öffnen (Abschnitt 5)
 rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token
 ```
@@ -115,13 +115,13 @@ funktioniert weiterhin, aber nur in derselben Shell und mit klassischem sudo bzw
 **Mit KI** (Chatbot, Simulation, Lageanalyse, Geo-Daten, Einzugsgebiete):
 
 ```bash
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 ```
 
 **Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte inkl. Einzugsgebiete):
 
 ```bash
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token --ohne-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --ohne-ki --domain einsatz.bfkdo-fe.at
 ```
 
 Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
@@ -164,9 +164,9 @@ Das Skript fragt nach:
 Beispiele ohne Rückfragen:
 
 ```bash
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --ohne-ki                         # Kernsystem
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-ki                          # Profil nach Hardware
-sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y --ohne-ki                         # Kernsystem
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y --mit-ki                          # Profil nach Hardware
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y --mit-ki --ki-profil cpu-klein    # Gerät ohne GPU
 ```
 
 | Schritt | Dauer (ca.) |
@@ -178,7 +178,7 @@ sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-k
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
-Der CI-Job `fullsetup-ubuntu` führt den echten Installer auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer.
+Der CI-Job `fullsetup-ubuntu` führt `deploy.sh --fullsetup` auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer.
 
 ### 3.4 Neustart und Aufräumen
 
@@ -775,7 +775,7 @@ ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Ra
 | Skript | Zweck |
 |---|---|
 | `script/fullinstall.sh` | Neuinstallation, KI nachrüsten, KI-Profil wechseln (`--nur-modelle`); Abschnitte 3 und 7 |
-| `script/deploy.sh` | Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
+| `script/deploy.sh` | Neuinstallation (`--fullsetup` als erstes Argument), Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
 | `script/backupBootstrap.sh` | Geschützten, verschlüsselten Bootstrap für SQL-Systempakete erzeugen; Abschnitt 10 |
 | `script/backup.sh` | Stillgelegter Einstieg: bricht ausdrücklich ab statt alte Dateisicherung zu erzeugen |
 | `script/run_tests.sh` | Tests (`--server`, `--chatbot`, `--coverage`) |
@@ -784,8 +784,24 @@ ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Ra
 | `feldkirchen-adressen/postgis_pipeline/run_all.sh` | OSM-Import (`--reimport` lädt neu); Schritte `00`–`11` |
 | `docs/build_handbuch.mjs` | erzeugt dieses Handbuch als DOCX und PDF |
 
-`deploy.sh`-Optionen: `-s` ohne Git-Abruf, `-n` ohne Build, `-x` nginx prüfen/setzen (mit `NGINX_DOMAIN=<domain>`),
-`-b <branch>` anderer Branch, `-d` nur anzeigen. **Nicht** `-c` verwenden (Abschnitt 9).
+Deployment-Parameter (bestehende Kurz- und Langformen unverändert):
+
+| Parameter | Funktion |
+|---|---|
+| `-h`, `--help` | Hilfe anzeigen |
+| `-r URL`, `--repo URL` | Git-Quelle für Erstinstallation oder Update |
+| `-b NAME`, `--branch NAME` | Git-Branch wählen (Standard: main) |
+| `-s`, `--skip-git` | Git-Abruf überspringen |
+| `-n`, `--skip-build` | Client-Build überspringen |
+| `-c`, `--chatbot` | separaten Chatbot-Dienst zusätzlich neu starten, falls eingerichtet |
+| `--hydro` | Einzugsgebietsaufbau aus lokalen Rohdaten erzwingen |
+| `--skip-hydro` | Einzugsgebietsaufbau überspringen |
+| `-x`, `--setup-nginx` | nginx prüfen/konfigurieren (mit `NGINX_DOMAIN=<domain>`) |
+| `-d`, `--dry-run` | Update anzeigen, nicht ausführen |
+| `--fullsetup` | Als erstes Argument: vollständige Ubuntu-Installation mit sudo. Alle Optionen des Installers bleiben verfügbar (`deploy.sh --fullsetup --help`). |
+
+Beispiele: `bash script/deploy.sh -n -s`, `bash script/deploy.sh -x -c`.
+
 Die Konfiguration steht in `/home/bfkdo/deploy.conf` (Vorlage `script/deploy.conf.example`).
 
 Veraltet und nicht mehr verwenden: `script/install_service.sh` (Dienst `kanban` unter `/opt/kanban`),

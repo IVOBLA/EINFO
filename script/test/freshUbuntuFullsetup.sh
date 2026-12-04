@@ -19,7 +19,7 @@ chmod 644 "$tmp/repo.bundle"
 # No optional external data/model downloads. The installer still creates all
 # three SQL DBs and provisions the actual service account and application.
 install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --ohne-geo --ohne-hydro --ohne-whisper)
-sudo bash script/fullinstall.sh "${install_args[@]}"
+sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
 (cd /tmp && sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
@@ -47,7 +47,7 @@ curl -fsS -o "$tmp/map.png" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMa
 sudo bash script/checkDeployStab.sh
 before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
 # Repeat the same fullsetup: existing bootstrap and operational rows retained.
-sudo bash script/fullinstall.sh "${install_args[@]}"
+sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
 [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
 [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
