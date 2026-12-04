@@ -1,4 +1,8 @@
 import express from "express";
+import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
+import {isWorkerConfigRequest} from "../utils/workerConfig.mjs";
+import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
+import {operationalRead,expectedScope,scopeOf} from "./operationalHttp.mjs";
 import {createOperationalDomain} from "../services/operationalDomain.mjs";
 import {createOperationalBoardRoutes} from "./operationalBoardRoutes.mjs";
 import {createOperationalTaskRoutes} from "./operationalTaskRoutes.mjs";
@@ -9,8 +13,18 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab}){
-  const router=express.Router();
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted}){
+  const router=protectAsyncHandlers(express.Router());
+  const fetcher=createOperationalFetcher({domain});
+  const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
+    next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  router.get("/internal/fetcher-scope",worker,operationalRead(domain,(_read,state)=>({scope:scopeOf(state),recordedAt:new Date().toISOString()})));
+  for(const kind of ["incidents","gps"])router.post("/internal/fetcher-"+kind,worker,async(req,res)=>{
+    const scope=expectedScope(req);
+    const result=await fetcher[kind]({scope,items:req.body?.items,recordedAt:req.body?.recordedAt});
+    if(!result.stale)try{await onFetcherCommitted?.({scope,result,kind,req});}catch(e){console.warn("[core fetcher notification]",e.message);}
+    res.json({ok:true,created:result.created,updated:result.updated,skipped:result.skipped,stale:!!result.stale});
+  });
   router.use(createOperationalBoardRoutes({domain,requireAuth:permissions.requireAuth,
     requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,

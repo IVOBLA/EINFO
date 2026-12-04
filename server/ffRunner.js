@@ -42,8 +42,10 @@ export function ffStatus() {
   };
 }
 
-function prepareChildEnv({ pollIntervalMs, runOnce = false } = {}) {
+function prepareChildEnv({ pollIntervalMs, runOnce = false, coreFetcher = false } = {}) {
   const childEnv = { ...process.env };
+  // Selected by the parent runtime, not by an inherited deployment flag.
+  childEnv.EINFO_CORE_FETCHER = coreFetcher === true ? "1" : "0";
 
   if (process.env.FF_CA_FILE) {
     const caAbs = path.resolve(__dirname, process.env.FF_CA_FILE);
@@ -79,7 +81,7 @@ export async function ffStart(opts = {}) {
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
 
-  const { username, password, pollIntervalMs } = opts || {};
+  const { username, password, pollIntervalMs, coreFetcher } = opts || {};
   if (!username || !password) throw new Error("Zugangsdaten fehlen – Start abgebrochen.");
 
   starting = true;
@@ -87,7 +89,7 @@ export async function ffStart(opts = {}) {
     await cleanupStaleLocks();
 
     const script = path.resolve(__dirname, "index.mjs");
-    const childEnv = prepareChildEnv({ pollIntervalMs });
+    const childEnv = prepareChildEnv({ pollIntervalMs, coreFetcher });
 
     // ⚠️ KEINE Credentials in ENV! Wir geben sie über stdin (Pipe) weiter.
     child = spawn(process.execPath, [script], {
@@ -168,7 +170,7 @@ export async function ffRunOnce(opts = {}) {
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
 
-  const { username, password, pollIntervalMs } = opts || {};
+  const { username, password, pollIntervalMs, coreFetcher } = opts || {};
   if (!username || !password) throw new Error("Zugangsdaten fehlen – Start abgebrochen.");
 
   onceRunning = true;
@@ -176,7 +178,7 @@ export async function ffRunOnce(opts = {}) {
   await cleanupStaleLocks();
 
   const script = path.resolve(__dirname, "index.mjs");
-  const childEnv = prepareChildEnv({ pollIntervalMs, runOnce: true });
+  const childEnv = prepareChildEnv({ pollIntervalMs, runOnce: true, coreFetcher });
 
   return await new Promise((resolve, reject) => {
     let done = false;

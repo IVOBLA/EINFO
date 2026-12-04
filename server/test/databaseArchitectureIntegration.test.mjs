@@ -842,6 +842,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await resources.recordPosition({...position,recordedAt:"2026-12-04T13:30:00Z",lat:null,lon:null});
       assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").latitude,null);
       assert.equal((await resources.positionHistory({scenarioId:active.id,unitId:"unit-1"})).length,5);
+      const batch={scope:active,actor,positions:[{unitId:"unit-2",lat:46.8,lon:14.2}],recordedAt:"2026-12-04T13:40:00Z"};
+      assert.deepEqual(await resources.recordGpsBatch(batch),{updated:1});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-2").position_source,"gps");
+      assert.deepEqual(await resources.recordGpsBatch(batch),{updated:0,stale:true});
+      assert.deepEqual(await resources.recordGpsBatch({...batch,recordedAt:"2026-12-04T13:39:00Z",positions:[]}),{updated:0,stale:true});
+      assert.deepEqual(await resources.recordGpsBatch({...batch,recordedAt:"2026-12-04T13:41:00Z",positions:[]}),{updated:1});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-2").latitude,null);
       assert.deepEqual(await resources.list({scenarioId:otherScenario,at:now}),[]);
       await assert.rejects(resources.recordPosition({...position,scope:{id:otherScenario,generation:active.generation}}),{status:409});
       await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});

@@ -93,6 +93,56 @@ export function createOperationalResourceState({scenarios,transaction}){
       return {position:row,replayed:false};
     });
   }
+  async function acceptFeedSnapshot({scope,kind,recordedAt,actor}){
+    return scenarios.withOperational(scope,async({client})=>acceptFeed(client,{scope,kind,recordedAt,actor}));
+  }
+  async function acceptFeed(client,{scope,kind,recordedAt,actor}){
+    if(!["gps","incidents"].includes(kind))throw fail("Feed-Typ ungültig");
+    const at=timestamp(recordedAt),by=identity(actor);
+    await lockOperationalBoard(client,scope.id);
+    const action=kind+"-snapshot";
+    const last=(await client.query(`SELECT (snapshot->>'recordedAt')::timestamptz AS at
+      FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='fetcher' AND action=$2 ORDER BY recorded_at DESC,id DESC LIMIT 1`,[scope.id,action])).rows[0]?.at;
+    if(last&&new Date(last)>=at)return false;
+    await audit(client,scope,"fetcher",kind,action,by,{recordedAt:at.toISOString()});
+    return true;
+  }
+  // A feed snapshot is one timestamped batch. Unreported GPS positions
+  // are cleared without touching the independent override channel.
+  async function recordGpsBatch({scope,positions,recordedAt,actor}){
+    if(!Array.isArray(positions)||positions.length>10000)throw fail("GPS-Daten ungültig");
+    const at=timestamp(recordedAt),by=identity(actor),ids=new Set();
+    for(const p of positions){
+      text(p.unitId,"Einheiten-ID");
+      if(ids.has(p.unitId)||!Number.isFinite(p.lat)||Math.abs(p.lat)>90||!Number.isFinite(p.lon)||Math.abs(p.lon)>180)throw fail("GPS-Position ungültig");
+      ids.add(p.unitId);
+    }
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      if(!await acceptFeed(client,{scope,kind:"gps",recordedAt:at,actor}))return {updated:0,stale:true};
+      const current=(await client.query(`SELECT u.unit_id,p.latitude,p.longitude,p.recorded_at
+        FROM public.unit_status u LEFT JOIN LATERAL(SELECT latitude,longitude,recorded_at FROM public.vehicle_positions p
+          WHERE p.scenario_id=u.scenario_id AND p.unit_id=u.unit_id AND p.channel='gps' ORDER BY recorded_at DESC LIMIT 1)p ON true
+        WHERE u.scenario_id=$1 AND u.retired_at IS NULL`,[scope.id])).rows;
+      const input=new Map(positions.map(p=>[p.unitId,p]));
+      const known=new Set(current.map(row=>row.unit_id));
+      if([...ids].some(id=>!known.has(id)))throw fail("GPS-Einheit fehlt",409);
+      const change=current.flatMap(row=>{
+        // An older poll that completes later cannot overwrite a newer poll.
+        if(row.recorded_at&&new Date(row.recorded_at)>=at)return [];
+        const next=input.get(row.unit_id);
+        const lat=next?.lat??null,lon=next?.lon??null;
+        return row.latitude===lat&&row.longitude===lon?[]:[{unit_id:row.unit_id,latitude:lat,longitude:lon}];
+      });
+      if(!change.length)return {updated:0};
+      const rows=(await client.query(`INSERT INTO public.vehicle_positions(scenario_id,unit_id,channel,recorded_at,latitude,longitude,source,incident_id)
+        SELECT $1,p.unit_id,'gps',$2,p.latitude,p.longitude,CASE WHEN p.latitude IS NULL THEN 'clear' ELSE 'gps' END,NULL
+        FROM jsonb_to_recordset($3::jsonb) AS p(unit_id text,latitude double precision,longitude double precision)
+        RETURNING scenario_id,unit_id,recorded_at,latitude,longitude,source,channel,incident_id`,[scope.id,at,JSON.stringify(change)])).rows;
+      await appendOperationalAudit(client,scope.id,"unit",by,rows.map(row=>({entity_id:row.unit_id,action:row.latitude===null?"position-clear":"position",snapshot:row})));
+      return {updated:rows.length};
+    });
+  }
   async function list({scenarioId,at=new Date()}){
     text(scenarioId,"Ereignis-ID");const time=timestamp(at);
     return transaction(async client=>(await client.query(`SELECT ${columns(unitColumns,"u")},
@@ -130,5 +180,5 @@ export function createOperationalResourceState({scenarios,transaction}){
     if(!Number.isInteger(limit)||limit<1||limit>5000)throw fail("Limit ungültig");
     return transaction(async client=>(await client.query("SELECT scenario_id,unit_id,recorded_at,latitude,longitude,source,channel,incident_id FROM public.vehicle_positions WHERE scenario_id=$1 AND unit_id=$2 ORDER BY recorded_at DESC,channel LIMIT $3",[scenarioId,unitId,limit])).rows);
   }
-  return Object.freeze({setUnitAvailability,setGroupStatus,recordPosition,list,groups,positionHistory});
+  return Object.freeze({setUnitAvailability,setGroupStatus,recordPosition,recordGpsBatch,acceptFeedSnapshot,list,groups,positionHistory});
 }

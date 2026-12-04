@@ -159,6 +159,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const command=Object.freeze({
           incidents:Object.freeze({
             ...methods(bound.incidents,["create","get","revise","move","archive"],requireBoard,invoke),
+            list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
             item:async({id})=>invoke(async()=>{
               requireBoard({});
               const rows=await bound.incidents.list({scenarioId:expected.id,incidentId:id});
@@ -168,7 +169,9 @@ export function createOperationalDomain({transaction,dataDir}){
           }),
           units:Object.freeze({...methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
             list:()=>invoke(()=>{requireBoard({});return bound.units.list({scenarioId:expected.id});})}),
-          resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
+          resources:Object.freeze({...methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
+            list:()=>invoke(()=>{requireBoard({});return bound.resources.list({scenarioId:expected.id});}),
+            groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
             item:async({roleId,taskId})=>invoke(async()=>{
