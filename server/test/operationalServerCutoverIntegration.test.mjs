@@ -39,7 +39,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await fs.symlink(path.join(source,"node_modules"),path.join(server,"node_modules"),"junction");
     // Any accidental legacy access will fail; no old data is imported.
     const poison="not JSON: legacy access is forbidden";
-    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json","contacts_audit.csv"])
       await fs.writeFile(path.join(data,file),poison);
     const listener=net.createServer();
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
@@ -105,6 +105,23 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const svg=(await request("/api/internal/feldkirchen-map?show=all&hours=24")).result;
     assert.ok(svg.includes(created.id));
     assert.equal(await fs.readFile(path.join(data,"board.json"),"utf8"),poison);
+    const contact=(await request("/api/contacts",{method:"POST",body:{display_name:"CI Journal"},expected:201})).result;
+    await request("/api/contacts/"+contact.id,{method:"POST",body:{display_name:"CI Journal geändert"}});
+    await request("/api/contacts/"+contact.id);
+    await request("/api/contacts/"+contact.id+"/active",{method:"POST",body:{is_active:false}});
+    await request("/api/contacts/"+contact.id,{method:"DELETE"});
+    await request("/api/contacts/"+contact.id,{expected:404});
+    const contactJournal=(await request("/api/protokolle/kontakte/download")).result;
+    assert.match(contactJournal,/;create;.*;ok;/);
+    assert.match(contactJournal,/;read_detail;.*;forbidden_or_not_found;/);
+    assert.doesNotMatch(contactJournal,/not JSON/);
+    const journalDb=await connect("einfo_config");
+    try{
+      const rows=(await journalDb.query("SELECT action,metadata FROM public.system_audit WHERE action LIKE 'contact-journal.%' ORDER BY recorded_at,id")).rows;
+      assert.deepEqual(rows.map(r=>r.action.slice("contact-journal.".length)),["create","update","read_detail","set_active","delete","read_detail"]);
+      assert.ok(rows.every(r=>String(r.metadata.contact_id)===String(contact.id)));
+      assert.equal(rows.at(-1).metadata.result,"forbidden_or_not_found");
+    }finally{await journalDb.end();}
     const catalogUrl="/api/admin/catalogs/unitTemplates";
     const catalog=(await request(catalogUrl)).result;
     assert.deepEqual(catalog.operationalScope,scope);
@@ -233,7 +250,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.ok(entries.split("\n").some(line=>line.endsWith("archive/operational-core/"+manualArchive.file)));
     assert.doesNotMatch(entries,/\/(?:board|protocol|vehicles-extra|vehicles-overrides)\.json/);
     assert.ok((await fs.stat(path.join(staged,"core","database.dump"))).size>0);
-    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json","contacts_audit.csv"])
       assert.equal(await fs.readFile(path.join(data,file),"utf8"),poison);
   }finally{
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}

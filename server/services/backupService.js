@@ -89,7 +89,7 @@ export function isRetiredOperationalPath(relative){
   if(parts[0]==="conf"&&parts.length===2)return ["group-alerted.json","line-print-state.json","stab_status.json","stab_start_pending.json"].includes(parts[1]);
   return parts.length===1&&(["board.json","lage_log.csv","board-transaction.json","protocol.json","protocol.csv","scenario_config.json",
     "vehicles-overrides.json","vehicles-extra.json","vehicles-availability.json","vehicles_gps.json","group-availability.json","einsatz_upload_log.csv",
-    "geschaeftsbuch.csv","einsatztagebuch.csv"].includes(parts[0])||/^aufg_(board_.+\.json|log_.+\.csv)$/.test(parts[0]));
+    "geschaeftsbuch.csv","einsatztagebuch.csv","contacts_audit.csv"].includes(parts[0])||/^aufg_(board_.+\.json|log_.+\.csv)$/.test(parts[0]));
 }
 const uuidPart="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const attachmentPath=new RegExp("^operational-payloads/"+uuidPart+"/[1-9][0-9]*-"+uuidPart+"$");

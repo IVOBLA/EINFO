@@ -5319,7 +5319,7 @@ const audioFileService = createAudioFileService({ whisper: speechService, getCon
 process.once("exit", () => speechService.killSync());
 app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
 app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
-app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
+app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR, legacyFixture }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: Config-Datenbank (Modul weather)
