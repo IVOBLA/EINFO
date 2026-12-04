@@ -42,7 +42,7 @@ import {
 } from "./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
-import { loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
+import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
 import { getExcludeContextForPrompt } from "./suggestion_filter.js";
 import { getGpuStatus } from "./gpu_status.js";
 import { getSystemStatus, getCpuTimesSnapshot, collectSystemMetrics } from "./system_status.js";
@@ -1263,8 +1263,8 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
       logDebug("Verwende bearbeitete Prompts für Test", { taskType, edited: true });
     } else if (taskType === "analysis") {
       // Analysis: Verwende echte Situationsanalyse-Prompts
-      const situationAnalysisSystemTemplate = loadPromptTemplate("situation_analysis_system.txt");
-      const situationAnalysisUserTemplate = loadPromptTemplate("situation_analysis_user.txt");
+      const situationAnalysisSystemTemplate = await loadPromptTemplate("situation_analysis_system.txt");
+      const situationAnalysisUserTemplate = await loadPromptTemplate("situation_analysis_user.txt");
 
       // Rollen-Beschreibungen
       const ROLE_DESCRIPTIONS = {
@@ -1336,8 +1336,8 @@ ${ragResult.context}`;
       });
     } else if (taskType === "summarization") {
       // Summarization: Verwende Kontext-Zusammenfassungs-Prompts
-      const summarizationSystemTemplate = loadPromptTemplate("summarization_system.txt");
-      const summarizationUserTemplate = loadPromptTemplate("summarization_user.txt");
+      const summarizationSystemTemplate = await loadPromptTemplate("summarization_system.txt");
+      const summarizationUserTemplate = await loadPromptTemplate("summarization_user.txt");
 
       const {
         boardData,
@@ -1363,12 +1363,12 @@ ${ragResult.context}`;
       });
     } else if (taskType === "chat") {
       // Chat: Verwende Chat-Prompts
-      systemPrompt = buildSystemPromptChat();
-      userPrompt = buildUserPromptChat(question, "(Knowledge-Kontext wird bei echtem Chat-Aufruf hinzugefügt)", "", "");
+      systemPrompt = await buildSystemPromptChat();
+      userPrompt = await buildUserPromptChat(question, "(Knowledge-Kontext wird bei echtem Chat-Aufruf hinzugefügt)", "", "");
     } else if (taskType === "situation-question") {
       // Situation-Question: Verwende Frage-Prompts (Text-Output, kein JSON)
       // Verwendet ECHTE Daten wie in der Produktionsumgebung
-      const situationQuestionSystemTemplate = loadPromptTemplate("situation_question_system.txt");
+      const situationQuestionSystemTemplate = await loadPromptTemplate("situation_question_system.txt");
 
       // Rollen-Beschreibung für Test (S2 als Default)
       const testRole = "S2";
@@ -1453,7 +1453,7 @@ ${ragResult.context}`;
       const openQuestions = identifyOpenFollowUps(protokoll, roles);
 
       if (taskType === "start") {
-        const startPrompts = buildStartPrompts({
+        const startPrompts = await buildStartPrompts({
           roles,
           scenario,
           allowScenarioFallback: false
@@ -1475,8 +1475,8 @@ ${ragResult.context}`;
           })
         };
 
-        systemPrompt = buildSystemPrompt();
-        userPrompt = buildUserPrompt({
+        systemPrompt = await buildSystemPrompt();
+        userPrompt = await buildUserPrompt({
           llmInput: opsContext,
           compressedBoard,
           compressedAufgaben,
@@ -1754,87 +1754,22 @@ app.get("/api/llm/profiles", async (_req, res) => {
 // ============================================================
 // API für Prompt-Template-Verwaltung
 // ============================================================
-const PROMPT_TEMPLATES_DIR = path.resolve(__dirname, "prompt_templates");
-
-// Liste alle verfügbaren Prompt-Templates
-app.get("/api/llm/prompt-templates", rateLimit(RateLimitProfiles.LENIENT), async (_req, res) => {
-  try {
-    const files = await fs.readdir(PROMPT_TEMPLATES_DIR);
-    const templates = files
-      .filter(f => f.endsWith(".txt"))
-      .map(f => ({
-        name: f,
-        displayName: f.replace(".txt", "").replace(/_/g, " ")
-      }));
-    res.json({ ok: true, templates });
-  } catch (err) {
-    logError("Fehler beim Laden der Prompt-Templates", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
+// Read-only compatibility endpoints; editing is authorized by the main server.
+app.get("/api/llm/prompt-templates",rateLimit(RateLimitProfiles.LENIENT),async(_req,res)=>{
+  try{
+    const templates=await loadPromptTemplates();
+    res.json({ok:true,templates:Object.keys(templates).sort().map(name=>({name,displayName:name.replace(/\.txt$/,"").replace(/_/g," ")}))});
+  }catch(err){res.status(503).json({ok:false,error:String(err)});}
 });
-
-// Lade ein einzelnes Prompt-Template
-app.get("/api/llm/prompt-templates/:name", rateLimit(RateLimitProfiles.LENIENT), async (req, res) => {
+app.get("/api/llm/prompt-templates/:name",rateLimit(RateLimitProfiles.LENIENT),async(req,res)=>{
   try {
-    const { name } = req.params;
-    // Sicherheit: Nur erlaubte Zeichen im Namen
-    if (!/^[a-zA-Z0-9_-]+\.txt$/.test(name)) {
-      return res.status(400).json({ ok: false, error: "invalid_template_name" });
-    }
-    const filePath = path.join(PROMPT_TEMPLATES_DIR, name);
-    const content = await fs.readFile(filePath, "utf-8");
-    res.json({ ok: true, name, content });
-  } catch (err) {
-    if (err.code === "ENOENT") {
-      return res.status(404).json({ ok: false, error: "template_not_found" });
-    }
-    logError("Fehler beim Laden des Prompt-Templates", { name: req.params.name, error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
+    const {name}=req.params;
+    const templates=await loadPromptTemplates();
+    if(!Object.hasOwn(templates,name))return res.status(404).json({ok:false,error:"template_not_found"});
+    res.json({ok:true,name,content:templates[name]});
+  }catch(err){res.status(503).json({ok:false,error:String(err)});}
 });
-
-// Speichere ein Prompt-Template
-app.put("/api/llm/prompt-templates/:name", rateLimit(RateLimitProfiles.STRICT), async (req, res) => {
-  try {
-    const { name } = req.params;
-    const { content } = req.body || {};
-
-    // Sicherheit: Nur erlaubte Zeichen im Namen
-    if (!/^[a-zA-Z0-9_-]+\.txt$/.test(name)) {
-      return res.status(400).json({ ok: false, error: "invalid_template_name" });
-    }
-
-    if (typeof content !== "string") {
-      return res.status(400).json({ ok: false, error: "missing_content" });
-    }
-
-    const filePath = path.join(PROMPT_TEMPLATES_DIR, name);
-
-    // Prüfe ob Datei existiert (nur existierende Templates können bearbeitet werden)
-    try {
-      await fs.access(filePath);
-    } catch {
-      return res.status(404).json({ ok: false, error: "template_not_found" });
-    }
-
-    // Backup erstellen bevor wir überschreiben
-    const backupDir = path.join(PROMPT_TEMPLATES_DIR, "backups");
-    await fs.mkdir(backupDir, { recursive: true });
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backupPath = path.join(backupDir, `${name}.${timestamp}.bak`);
-    const originalContent = await fs.readFile(filePath, "utf-8");
-    await fs.writeFile(backupPath, originalContent, "utf-8");
-
-    // Speichere neue Version
-    await fs.writeFile(filePath, content, "utf-8");
-
-    logInfo("Prompt-Template aktualisiert", { name, backupPath });
-    res.json({ ok: true, message: "Template gespeichert", backupPath });
-  } catch (err) {
-    logError("Fehler beim Speichern des Prompt-Templates", { name: req.params.name, error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
-});
+app.put("/api/llm/prompt-templates/:name",(_req,res)=>res.status(403).json({ok:false,error:"Im EINFO-Adminpanel bearbeiten"}));
 
 // ============================================================
 // API für LLM Action-History (KI-Aktionen)

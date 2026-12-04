@@ -6,9 +6,7 @@
 // - klare JSON-Constraints
 // - erste Initialisierung (firstStep) explizit geregelt
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {
   buildScenarioControlSummary,
   buildPhaseRequirementsSummary,
@@ -18,28 +16,20 @@ import {
 
 
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const TEMPLATE_DIR = path.join(__dirname, "prompt_templates");
 const USE_EXPERIMENTAL_PROMPTS = process.env.EINFO_EXPERIMENTAL_SCENARIOPACK === "1";
-
-function resolveExperimentalTemplateName(fileName) {
-  const ext = path.extname(fileName);
-  const base = path.basename(fileName, ext);
-  return `${base}_experimental${ext}`;
+export async function loadPromptTemplates() {
+  const row=(await chatbotDatabaseRegistry.configPool.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0];
+  if(!row?.settings||typeof row.settings!=="object")throw new Error("Prompt-Konfiguration nicht verfügbar");
+  return row.settings;
 }
-
-export function loadPromptTemplate(fileName) {
-  let resolvedName = fileName;
-  if (USE_EXPERIMENTAL_PROMPTS) {
-    const experimentalName = resolveExperimentalTemplateName(fileName);
-    const experimentalPath = path.join(TEMPLATE_DIR, experimentalName);
-    if (fs.existsSync(experimentalPath)) {
-      resolvedName = experimentalName;
-    }
-  }
-  const fullPath = path.join(TEMPLATE_DIR, resolvedName);
-  return fs.readFileSync(fullPath, "utf8").trim();
+export function resolvePromptTemplate(templates,fileName,experimental=USE_EXPERIMENTAL_PROMPTS) {
+  const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
+  const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
+  if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
+  return templates[name].trim();
+}
+export async function loadPromptTemplate(fileName){
+  return resolvePromptTemplate(await loadPromptTemplates(),fileName);
 }
 
 export function fillTemplate(template, replacements) {
@@ -48,28 +38,6 @@ export function fillTemplate(template, replacements) {
   }, template);
 }
 
-// ============================================================
-// Template Loading (einmalig beim Modulstart)
-// ============================================================
-const defaultStartSystemPrompt = loadPromptTemplate("start_system_prompt.txt");
-const operationsSystemPrompt = loadPromptTemplate("operations_system_prompt.txt");
-const operationsUserPromptTemplate = loadPromptTemplate("operations_user_prompt.txt");
-const startUserPromptTemplate = loadPromptTemplate("start_user_prompt.txt");
-const chatSystemPromptTemplate = loadPromptTemplate("chat_system_prompt.txt");
-const chatUserPromptTemplate = loadPromptTemplate("chat_user_prompt.txt");
-
-// NEU: Task-Abschnitt Templates
-const taskSectionFirstStep = loadPromptTemplate("task_section_first_step.txt");
-const taskSectionOperations = loadPromptTemplate("task_section_operations.txt");
-const scenarioContextTemplate = loadPromptTemplate("scenario_context.txt");
-// NEU: Offene Rückfragen Template
-const openQuestionsGuideTemplate = loadPromptTemplate("open_questions_guide.txt");
-// NEU: Initial Board Section Template
-const initialBoardSectionTemplate = loadPromptTemplate("initial_board_section.txt");
-
-// JSON-Reparatur Prompt (wird von llm_client.js verwendet)
-export const jsonRepairSystemPrompt = loadPromptTemplate("json_repair_system.txt");
-
 /**
  * System-Prompt:
  * - Rollenlogik (activeRoles)
@@ -77,10 +45,10 @@ export const jsonRepairSystemPrompt = loadPromptTemplate("json_repair_system.txt
  * - Operations-Schema
  * - Kompaktheit / JSON-Disziplin
  */
-export function buildSystemPrompt() {
+export async function buildSystemPrompt() {
   // Erinnerungen werden NUR im User-Prompt gesendet (via {{formattedMemorySnippets}})
   // um Redundanz zu vermeiden
-  return operationsSystemPrompt;
+  return loadPromptTemplate("operations_system_prompt.txt");
 }
 
 /**
@@ -88,7 +56,7 @@ export function buildSystemPrompt() {
  * - Übergibt Rollen, kompaktes Board/Aufgaben/Protokoll und KnowledgeContext.
  * - Beschreibt ganz knapp die Aufgabe im aktuellen Schritt.
  */
-export function buildUserPrompt({
+export async function buildUserPrompt({
   llmInput,
   compressedBoard,
   compressedAufgaben,
@@ -101,6 +69,12 @@ export function buildUserPrompt({
   scenario = null,
   allowPlaceholders = true
 }) {
+  const templates=await loadPromptTemplates();
+  const taskSectionFirstStep=resolvePromptTemplate(templates,"task_section_first_step.txt");
+  const taskSectionOperations=resolvePromptTemplate(templates,"task_section_operations.txt");
+  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt");
+  const openQuestionsGuideTemplate=resolvePromptTemplate(templates,"open_questions_guide.txt");
+  const operationsUserPromptTemplate=resolvePromptTemplate(templates,"operations_user_prompt.txt");
   const safeMemorySnippets = Array.isArray(memorySnippets)
     ? memorySnippets
     : [];
@@ -220,7 +194,12 @@ export function buildUserPrompt({
 // Spezieller Start-Prompt für den ALLERERSTEN Simulationsschritt
 // (wird bei llmInput.firstStep über llm_client.js verwendet)
 // ----------------------------------------------------------
-export function buildStartPrompts({ roles, scenario = null, allowScenarioFallback = true } = {}) {
+export async function buildStartPrompts({ roles, scenario = null, allowScenarioFallback = true } = {}) {
+  const templates=await loadPromptTemplates();
+  const defaultStartSystemPrompt=resolvePromptTemplate(templates,"start_system_prompt.txt");
+  const scenarioContextTemplate=resolvePromptTemplate(templates,"scenario_context.txt");
+  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt");
+  const startUserPromptTemplate=resolvePromptTemplate(templates,"start_user_prompt.txt");
   const rolesJson = JSON.stringify({ active: roles?.active || [] }, null, 2);
   const systemPrompt = defaultStartSystemPrompt.trim();
 
@@ -305,8 +284,8 @@ ${scenario.hints.map(h => `  → ${h}`).join("\n")}`;
  * - Keine personenbezogenen Daten
  * - Fokus auf Richtlinie / E-31 / Feuerwehr-Kontext
  */
-export function buildSystemPromptChat() {
-  return chatSystemPromptTemplate;
+export async function buildSystemPromptChat() {
+  return loadPromptTemplate("chat_system_prompt.txt");
 }
 
 /**
@@ -316,8 +295,8 @@ export function buildSystemPromptChat() {
  * disasterContext: Katastrophen-Kontext (NEU)
  * learnedResponses: Gelernte Antworten (NEU)
  */
-export function buildUserPromptChat(question, knowledgeContext, disasterContext = "", learnedResponses = "") {
-  return fillTemplate(chatUserPromptTemplate, {
+export async function buildUserPromptChat(question, knowledgeContext, disasterContext = "", learnedResponses = "") {
+  return fillTemplate(await loadPromptTemplate("chat_user_prompt.txt"), {
     question,
     knowledgeContext: knowledgeContext || "(kein KnowledgeContext verfügbar)",
     disasterContext: disasterContext || "(kein Katastrophen-Kontext verfügbar)",

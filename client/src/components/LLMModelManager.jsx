@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { buildChatbotApiUrl, CHATBOT_SERVER_ERROR_MESSAGE } from "../utils/http.js";
+import { buildApiUrl, buildChatbotApiUrl, CHATBOT_SERVER_ERROR_MESSAGE } from "../utils/http.js";
 import { useAdminSave } from "./admin/AdminSave.jsx";
 
 const DEFAULT_GEO_CONFIG = {
@@ -272,7 +272,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
   // ---- Speichern/Abbrechen über die Leiste des Admin-Bereichs (statt einzelner Knöpfe) ----
   const postChatbot = async (path, body, method = "POST") => {
-    const res = await fetch(buildChatbotApiUrl(path), {
+    const res = await fetch(buildApiUrl(path), {
       method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
@@ -303,16 +303,8 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
   // Daten laden mit Auto-Retry bei Netzwerkfehlern
   useEffect(() => {
-    // Chatbot-Server gestoppt → keine Requests (kein Polling, kein Retry).
-    // Sobald chatbotReady wieder true wird, läuft dieser Effect neu und lädt alles.
-    if (!chatbotReady) {
-      setRetrying(false);
-      setLoading(false);
-      return undefined;
-    }
-
     loadAll();
-    const gpuInterval = setInterval(loadGpuStatus, updateInterval); // GPU-Status mit gewähltem Intervall
+    const gpuInterval = chatbotReady ? setInterval(loadGpuStatus, updateInterval) : null;
 
     // Retry-Mechanismus: Versuche alle 3 Sekunden neu zu laden wenn Netzwerkfehler
     const retryInterval = setInterval(() => {
@@ -336,7 +328,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
     setErr("");
     try {
       // Config laden
-      const configRes = await fetch(buildChatbotApiUrl("/api/llm/config"), { credentials: "include" });
+      const configRes = await fetch(buildApiUrl("/api/admin/llm-tasks"), { credentials: "include" });
       const configData = await configRes.json();
       if (!configRes.ok) throw new Error(configData.error || "Fehler beim Laden der Config");
 
@@ -349,14 +341,16 @@ export default function LLMModelManager({ chatbotReady = true }) {
         setRagDefaults(configData.defaults.tasks);
       }
 
-      // Ollama-Modelle laden
-      const modelsRes = await fetch(buildChatbotApiUrl("/api/llm/models"), { credentials: "include" });
-      const modelsData = await modelsRes.json();
-      if (!modelsRes.ok) throw new Error(modelsData.error || "Fehler beim Laden der Modelle");
-      setOllamaModels(modelsData.models || []);
-
-      // GPU-Status initial laden
-      await loadGpuStatus();
+      if (chatbotReady) {
+        try {
+          const modelsRes = await fetch(buildChatbotApiUrl("/api/llm/models"), { credentials: "include" });
+          const modelsData = await modelsRes.json();
+          if (modelsRes.ok) setOllamaModels(modelsData.models || []);
+          await loadGpuStatus();
+        } catch { /* Monitoring unavailable, configuration remains editable. */ }
+      } else {
+        setOllamaModels([]);
+      }
 
       // Erfolgreich geladen - stoppe Retry
       setRetrying(false);
@@ -495,7 +489,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
   // Lade Prompt-Templates Liste
   async function loadPromptTemplates() {
     try {
-      const res = await fetch(buildChatbotApiUrl("/api/llm/prompt-templates"), { credentials: "include" });
+      const res = await fetch(buildApiUrl("/api/llm/prompt-templates"), { credentials: "include" });
       const data = await res.json();
       if (data.ok) {
         setPromptTemplates(data.templates || []);
@@ -509,7 +503,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
   async function loadTemplate(name) {
     setTemplateLoading(true);
     try {
-      const res = await fetch(buildChatbotApiUrl(`/api/llm/prompt-templates/${encodeURIComponent(name)}`), { credentials: "include" });
+      const res = await fetch(buildApiUrl(`/api/llm/prompt-templates/${encodeURIComponent(name)}`), { credentials: "include" });
       const data = await res.json();
       if (data.ok) {
         setSelectedTemplate(name);
@@ -644,15 +638,6 @@ export default function LLMModelManager({ chatbotReady = true }) {
     return JSON.stringify(original) !== JSON.stringify(draft);
   }
 
-  if (!chatbotReady) {
-    return (
-      <div className="p-4 text-gray-500">
-        Chatbot-Server ist gestoppt. Die KI-Modell-Verwaltung ist verfügbar,
-        sobald der Chatbot unter „Chatbot &amp; Worker“ gestartet wurde.
-      </div>
-    );
-  }
-
   if (loading) {
     return <div className="p-4 text-gray-500">Lade Konfiguration…</div>;
   }
@@ -669,6 +654,9 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
   return (
     <div className="space-y-6">
+      {!chatbotReady && <div className="text-sm text-gray-600 bg-gray-50 border rounded p-3">
+        Chatbot gestoppt – Konfiguration und Promptvorlagen bleiben bearbeitbar; Modelltests und Monitoring sind nicht verfügbar.
+      </div>}
       {/* Status-Meldungen */}
       {err && (
         <div className="text-rose-700 text-sm bg-rose-50 p-3 rounded border border-rose-200">
@@ -1362,6 +1350,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       type="button"
                       className="ml-auto px-4 py-2 border rounded hover:bg-gray-50 text-blue-600"
                       onClick={() => setTestingModel(draft.model)}
+                      disabled={!chatbotReady}
                     >
                       Modell testen
                     </button>
@@ -1493,7 +1482,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   type="button"
                   className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-400"
                   onClick={() => testModel(testingModel)}
-                  disabled={testRunning || !testQuestion.trim()}
+                  disabled={!chatbotReady || testRunning || !testQuestion.trim()}
                 >
                   {testRunning ? "Teste..." : "Test starten"}
                 </button>

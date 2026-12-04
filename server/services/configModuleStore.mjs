@@ -3,7 +3,7 @@
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 
-const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks"]);
+const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks","promptTemplates"]);
 const arrayModules=new Set(["mailSchedule","apiSchedule"]);
 const validSettings=(module,value)=>!!value&&typeof value==="object"&&Array.isArray(value)===arrayModules.has(module);
 const unavailable=(module,cause)=>Object.assign(new Error("Config-Modul nicht verfügbar: "+module,{cause}),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
@@ -39,7 +39,7 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
       if(!validSettings(module,next))
         throw Object.assign(new Error("Ungültige Moduleinstellung"),{status:400});
       const encoded=JSON.stringify(next);
-      if(Buffer.byteLength(encoded)>65536)
+      if(Buffer.byteLength(encoded)>(module==="promptTemplates"?1048576:65536))
         throw Object.assign(new Error("Moduleinstellung zu groß"),{status:400});
       const row=(await client.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by)
         VALUES($1,1,$2::jsonb,$3) ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,

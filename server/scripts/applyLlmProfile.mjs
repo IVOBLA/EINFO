@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 import {databaseRegistry} from "../db/runtime.mjs";
-import {normalizeTaskConfig,applyTaskUpdates} from "../../chatbot/server/config.js";
+import {normalizeTaskConfig,applyTaskUpdates} from "../utils/llmTaskConfig.mjs";
 
 const [profile,chatModel,summaryModel]=process.argv.slice(2);
 try {

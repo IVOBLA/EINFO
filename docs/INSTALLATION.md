@@ -713,7 +713,7 @@ Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
 | `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
 
 Modelle, GPU-Layer und Zeitlimits je Aufgabe werden in der Config-Datenbank gespeichert
-(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht.
+(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht. LLM-Aufgabenparameter und Promptvorlagen lassen sich auch bei gestopptem Chatbot im Admin-Panel bearbeiten.
 
 ### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
 

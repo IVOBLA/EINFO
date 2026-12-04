@@ -32,9 +32,6 @@ import { rememberWebResults, getPendingWebResults, commitWebKnowledge, discardWe
 const __filename = fileURLToPath(import.meta.url);
 
 // Prompt-Templates laden (einmalig beim Modulstart)
-const situationAnalysisSystemTemplate = loadPromptTemplate("situation_analysis_system.txt");
-const situationAnalysisUserTemplate = loadPromptTemplate("situation_analysis_user.txt");
-const situationQuestionSystemTemplate = loadPromptTemplate("situation_question_system.txt");
 const __dirname = path.dirname(__filename);
 
 // Pfade für Analyse-Storage
@@ -513,11 +510,11 @@ ${ragResult.context}`;
     if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
 
     // LLM-Prompts aus Templates generieren
-    const systemPrompt = fillTemplate(situationAnalysisSystemTemplate, {
+    const systemPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"), {
       rolesDescription
     });
 
-    const userPrompt = fillTemplate(situationAnalysisUserTemplate, {
+    const userPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"), {
       disasterSummary,
       excludeContext: excludeContext || "", // Leer wenn keine Ausschlüsse
       ragContext: ragContext || "" // RAG Knowledge-Base Kontext (wenn aktiviert)
@@ -1011,7 +1008,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   }
 
   // System-Prompt aus Template generieren
-  const systemPrompt = fillTemplate(situationQuestionSystemTemplate, {
+  const systemPrompt = fillTemplate(await loadPromptTemplate("situation_question_system.txt"), {
     role: normalizedRole,
     roleDescription: ROLE_DESCRIPTIONS[normalizedRole] || "Stabsmitglied",
     disasterSummary,

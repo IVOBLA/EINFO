@@ -423,3 +423,9 @@ separaten LLM-Aufgabenparameter werden ab Config-Schema 18 transaktional im
 Modul `llmTasks` gespeichert. Das EINFO-Adminpanel und der Installer schreiben
 über den Mainserver-Config-Store; der Chatbot liest nur die SQL-Sicht
 `chatbot_llm_tasks`. Keine lokale Override-Datei oder Altdatenmigration.
+
+Config-Schema 19 ergänzt Promptvorlagen als Modul `promptTemplates`. Alle
+20 mitgelieferten Vorlagen sind Installer-Seed, während die KI aktuelle
+Vorlagen über `chatbot_prompt_templates` zur Verwendung liest. Änderungen
+über die vorhandene Admin-Oberfläche sind auch bei gestopptem Chatbot möglich.
+Keine Runtime-TXT-Dateien oder lokalen Backup-Kopien.

@@ -8,7 +8,7 @@ import {
   buildStartPrompts,
   buildSystemPromptChat,
   buildUserPromptChat,
-  jsonRepairSystemPrompt
+  loadPromptTemplate
 } from "./prompts.js";
 
 import { logDebug, logError, logLLMExchange, logPromptComposition } from "./logger.js";
@@ -149,7 +149,7 @@ export async function callLLMForOps({
 
   if (llmInput.firstStep) {
     // NEU: Szenario an Start-Prompt übergeben
-    const start = buildStartPrompts({ roles: llmInput.roles, scenario });
+    const start = await buildStartPrompts({ roles: llmInput.roles, scenario });
     systemPrompt = start.systemPrompt;
     userPrompt = start.userPrompt;
 
@@ -191,8 +191,8 @@ export async function callLLMForOps({
     const contextQuery = `${compressedBoardForContext.substring(0, 200)} Katastrophenmanagement Einsatzleitung`;
     const learnedResponses = await getLearnedResponsesContext(contextQuery, { maxLength: 1000 });
 
-    systemPrompt = buildSystemPrompt();
-    userPrompt = buildUserPrompt({
+    systemPrompt = await buildSystemPrompt();
+    userPrompt = await buildUserPrompt({
       llmInput,
       compressedBoard: effectiveCompressedBoard,
       compressedAufgaben,
@@ -426,8 +426,8 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   // Learned Responses abrufen (basierend auf Frage)
   const learnedResponses = await getLearnedResponsesContext(question, { maxLength: 800 });
 
-  const systemPrompt = buildSystemPromptChat();
-  const userPrompt = buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
+  const systemPrompt = await buildSystemPromptChat();
+  const userPrompt = await buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
 
   // ============================================================
   // Task-Config holen (alle Parameter aus zentraler Config)
@@ -527,7 +527,7 @@ async function requestJsonRepairFromLLM({
     messages: [
       {
         role: "system",
-        content: jsonRepairSystemPrompt
+        content: await loadPromptTemplate("json_repair_system.txt")
       },
       {
         role: "user",
