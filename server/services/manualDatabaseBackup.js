@@ -12,7 +12,7 @@ import pg from "pg";
 import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.js";
 import { resolveTypedRestore } from "../db/restoreTargets.mjs";
 import { verifyDatabaseIdentity,readDatabaseBootstrap,DATABASE_ROLES } from "../db/registry.mjs";
-import { readStabStatus } from "../utils/stabStatus.mjs";
+import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 import {payloadValidationCommand,verifyPayloadManifest} from "./restorePayloadValidation.mjs";
 
 let busy = false;

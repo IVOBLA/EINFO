@@ -26,7 +26,7 @@ function fixture(){
       calls.push(options);
       if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
       return fn({
-        incidents:{create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
+        incidents:{archive:async c=>{calls.push(c);return {count:2};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
         tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2",revision:2}),linkFromProtocol:async()=>{}},
         payloads:{remove:async command=>{calls.push(command);return {removed:true};}},
@@ -138,4 +138,14 @@ test("Task attachment routes enforce the role, captured workspace, and task revi
   changeScope(active);
   assert.equal((await request(base,{scope})).status,409);
   assert.equal((await request(base+"/"+cardId,cmd)).status,409);
+}));
+
+test("board reset requires administrator and captured operational scope",()=>withServer(async({request,calls})=>{
+  assert.equal((await request("/reset",{method:"POST",body:{}})).status,428);
+  assert.equal((await request("/reset",{method:"POST",role:"S1",scope,body:{}})).status,403);
+  assert.equal((await request("/reset",{method:"POST",scope:active,body:{}})).status,409);
+  const result=await request("/reset",{method:"POST",scope,body:{}});
+  assert.equal(result.status,200);
+  assert.deepEqual(await result.json(),{ok:true,count:2});
+  assert.equal(calls.at(-1).completedOnly,false);
 }));

@@ -3,7 +3,7 @@ import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
 import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
 import {isWorkerConfigRequest} from "../utils/workerConfig.mjs";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
-import {operationalRead,expectedScope,scopeOf} from "./operationalHttp.mjs";
+import {operationalRead,operationalWrite,expectedScope,scopeOf} from "./operationalHttp.mjs";
 import {createOperationalDomain} from "../services/operationalDomain.mjs";
 import {createOperationalBoardRoutes} from "./operationalBoardRoutes.mjs";
 import {createOperationalTaskRoutes} from "./operationalTaskRoutes.mjs";
@@ -40,6 +40,8 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     if(!result.stale)try{await onFetcherCommitted?.({scope,result,kind,req});}catch(e){console.warn("[core fetcher notification]",e.message);}
     res.json({ok:true,created:result.created,updated:result.updated,skipped:result.skipped,stale:!!result.stale});
   });
+  router.post("/reset",permissions.requireAuth,permissions.requireAdmin,operationalWrite(({scope,actor})=>
+    domain.atomic({scope,board:true},async tx=>({ok:true,...await tx.incidents.archive({actor,completedOnly:false})})),{onCommitted}));
   router.use(createOperationalBoardRoutes({domain,requireAuth:permissions.requireAuth,
     requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,

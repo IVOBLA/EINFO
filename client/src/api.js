@@ -158,7 +158,7 @@ export async function setCardPersonnel(cardId,manualPersonnel,context){
   return j("PATCH",`/api/cards/${encodeURIComponent(cardId)}/personnel`,withOperationalRevision({ manualPersonnel },context),undefined,context);
 }
 
-export async function resetBoard(){ return j("POST","/api/reset",{}); }
+export async function resetBoard(context){ return j("POST","/api/reset",{},undefined,context); }
 // Alle Karten in "Erledigt" löschen
 export async function purgeErledigtCards(context) {
   return j("DELETE", "/api/cards/erledigt",undefined,undefined,context);

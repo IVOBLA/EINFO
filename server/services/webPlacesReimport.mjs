@@ -11,7 +11,7 @@ import path from "node:path";
 import pg from "pg";
 import {resolveTypedRestore} from "../db/restoreTargets.mjs";
 import {verifyDatabaseIdentity} from "../db/registry.mjs";
-import {readStabStatus} from "../utils/stabStatus.mjs";
+import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 const run=promisify(execFile);
 const fail=(msg,status=409)=>Object.assign(new Error(msg),{status});
 const fields=["name","category_norm","street","housenumber","postcode","city","address_full","municipality","lat","lon","geocoder","source_url","source_title","confirmed_by","created_at","updated_at"];

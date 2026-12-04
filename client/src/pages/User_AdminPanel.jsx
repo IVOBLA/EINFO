@@ -4,7 +4,7 @@ import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { getAdminNavButtons } from "../utils/navTargets.js";
 import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
-import { resetBoard } from "../api.js";
+import { resetBoard, fetchBoard } from "../api.js";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
@@ -900,12 +900,13 @@ export default function User_AdminPanel() {
   }
 
   async function onResetBoard() {
-    if (!confirm("Board wirklich zurücksetzen?")) return;
     setErr("");
     setMsg("");
     setResettingBoard(true);
     try {
-      await resetBoard();
+      const boardContext=await fetchBoard();
+      if (!confirm("Board wirklich zurücksetzen?")) return;
+      await resetBoard(boardContext);
       setMsg("Board zurückgesetzt.");
     } catch (ex) {
       setErr(ex?.message || "Reset fehlgeschlagen.");

@@ -4,7 +4,7 @@ import {normalizeGroupNameForAlert,extractAlertedGroupsFromItem,mapIncomingItemT
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
-import {monitorBackupPressure} from "./services/backupPressure.mjs";
+import {monitorBackupPressure,handleCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
@@ -2061,6 +2061,7 @@ app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
 
 // The simulation subprocess has no database credentials. Expose only its
 // validated settings on the loopback interface with the existing internal token.
+app.get("/api/internal/backup-status",handleCoreBackupStatus);
 app.get("/api/internal/worker-config",async(req,res)=>{
   if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   res.set("Cache-Control","no-store");

@@ -2025,7 +2025,7 @@ useEffect(() => {
     if (!confirm("Board wirklich zurücksetzen?")) return;
     setLoadingReset(true);
     try {
-      await resetBoard();
+      await resetBoard(board);
       const nextBoard = await fetchBoard();
       setBoard(nextBoard);
       rememberBoardSnapshot(nextBoard);
