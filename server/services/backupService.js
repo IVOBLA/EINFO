@@ -23,7 +23,7 @@ import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { createHash,randomUUID } from "node:crypto";
-import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
+import { writeFileAtomic, withProtocolLock, withJsonFileLock } from "../utils/atomicFile.mjs";
 import {runProtectedTransfer} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
@@ -34,6 +34,7 @@ export const BACKUP_PREFIX = "esas-backup-";
 export const BACKUP_SUFFIX = ".tar.gz";
 const NAME_RE = /^esas-backup-(\d{8})-(\d{6})-(auto|manual|external|pre-restore)\.tar\.gz$/;
 const MANIFEST = ".esas-backup.json";
+const BOARD_PAIR = new Set(["board.json", "Lage_log.csv"]);
 const DEFAULT_UPLOAD_MAX_BYTES = 2 * 1024 ** 3;
 function uploadLimit() {
   const n = Number(process.env.BACKUP_UPLOAD_MAX_BYTES);
@@ -338,7 +339,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return entries;
   }
 
-  async function stageCopy(stage) {
+  async function stageCopy(stage, withBoardSnapshotLock) {
     await requireIdle(DATA);
     const files = await walkFiles(DATA);
     // Platz prüfen, BEVOR kopiert wird: Zwischenkopie (1x) + Archiv (bei Bildern/PDF/ZIP ebenfalls ~1x) + Reserve
@@ -369,14 +370,14 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       }
       return false;
     };
-    for (const rel of files) { await requireIdle(DATA); try { await copy(rel); } catch { /* wird unten geprüft */ } }
+    for (const rel of files) { if (BOARD_PAIR.has(rel)) continue; await requireIdle(DATA); try { await copy(rel); } catch { /* wird unten geprüft */ } }
     // Recheck ALL files after every repair; previously stable files may have changed meanwhile.
     for (let attempt = 1; attempt <= 6; attempt++) {
       await requireIdle(DATA);
       const bad = [];
       const current = new Set(await walkFiles(DATA));
       const staged = await walkFiles(stage,{exclude:false});
-      for (const rel of new Set([...current,...staged])) if (await unstable(rel)) bad.push(rel);
+      for (const rel of new Set([...current,...staged])) if (!BOARD_PAIR.has(rel) && await unstable(rel)) bad.push(rel);
       if (!bad.length) break;
       if (attempt === 6) throw new Error(`Dateien ändern sich laufend, Sicherung nicht konsistent: ${bad.slice(0, 5).join(", ")}`);
       await sleep(500);
@@ -388,18 +389,33 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         }
       }
     }
+    // The materialized board and audit log are published sequentially by commitBoardPair.
+    // Capture and validate both under the same writer lock, without replaying a pending journal.
+    // Hashing, packing and unrelated file I/O stay outside the lock.
+    await requireIdle(DATA);
+    await withBoardSnapshotLock(async () => {
+      await requireIdle(DATA);
+      if (await fs.lstat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
+        throw Error("Board-Transaktion ausstehend");
+      for (const rel of BOARD_PAIR) {
+        const source = await fs.lstat(path.join(DATA,rel)).catch(e=>e.code==="ENOENT"?null:Promise.reject(e));
+        if (source && !source.isFile()) throw Error(`Unzulässige Board-Datei: ${rel}`);
+        if (source) await copy(rel);
+        else await fs.rm(path.join(stage,rel),{force:true});
+        await requireIdle(DATA);
+      }
+      for (const rel of BOARD_PAIR) if (await unstable(rel))
+        throw Error(`Board-Dateien nicht konsistent: ${rel}`);
+      await requireIdle(DATA);
+    });
     const entries = await describeFiles(stage, await walkFiles(stage, { exclude: false }));
     if (!entries.length) throw new Error("Keine Dateien für Sicherung vorhanden");
     await requireIdle(DATA);
     return { fileCount: entries.length, totalBytes: entries.reduce((sum, e) => sum + e.size, 0), entries };
   }
-  async function stageFileArchive({stage,part,kind}){
+  async function stageFileArchive({stage,part,kind,withBoardSnapshotLock=fn=>withJsonFileLock(path.join(DATA,"board.json"),fn)}){
     await requireIdle(DATA);
-    if(await fs.stat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
-      throw Error("Board-Transaktion ausstehend");
-    const {fileCount,totalBytes,entries}=await stageCopy(stage);
-    if(await fs.stat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
-      throw Error("Board-Transaktion ausstehend");
+    const {fileCount,totalBytes,entries}=await stageCopy(stage,withBoardSnapshotLock);
     await fs.writeFile(path.join(stage,MANIFEST),JSON.stringify({
       format:2,scope:"files-only-independent",createdAt:new Date().toISOString(),kind,fileCount,totalBytes,entries,host:os.hostname()
     },null,2),{mode:0o600});

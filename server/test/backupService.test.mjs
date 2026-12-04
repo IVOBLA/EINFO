@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync,execFile } from "node:child_process";
+import { execFileSync,execFile,spawn } from "node:child_process";
 import {promisify} from "node:util";
 const shell=promisify(execFile);
 import { Readable } from "node:stream";
@@ -694,4 +694,113 @@ test("Verschobene externe Sicherung bleibt nach Stabsende und Neustart fällig",
   await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:active.lastExternal}}));
   const first=await createBackupService({dataDir:dir,logger:quiet}).getState();
   assert.ok(Date.parse(first.nextExternalAt)<=Date.now());
+});
+
+test("Dateisicherung erfasst Board und Lageprotokoll erst nach vollständiger Transaktion",async(t)=>{
+  const {dir,svc}=await setup();
+  const {withBoardFiles,commitBoardPair,BOARD_LOG_HEADERS}=await import("../utils/boardTransaction.mjs");
+  const board=path.join(dir,"board.json"),log=path.join(dir,"Lage_log.csv");
+  const journal=path.join(dir,"board-transaction.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  await fs.mkdir(stage,{recursive:true});
+  await fs.writeFile(log,BOARD_LOG_HEADERS.join(";")+"\n");
+  const next={columns:{new:{items:[]}}},row="2026-12-04;Test;1;Einsatz;neu;;;;;id-1\n";
+  let enter,release,otherCopied;
+  const halfway=new Promise(r=>{enter=r;});
+  const resume=new Promise(r=>{release=r;});
+  const other=new Promise(r=>{otherCopied=r;});
+  const originalRename=fs.rename.bind(fs),originalReaddir=fs.readdir.bind(fs),originalCopy=fs.copyFile.bind(fs);
+  let writer,halfPublished=false,copiedWhileHalfPublished=false,backup;
+  try{
+    t.mock.method(fs,"rename",async(src,dst)=>{
+      if(dst===log){halfPublished=true;enter();await resume;}
+      return originalRename(src,dst);
+    });
+    t.mock.method(fs,"readdir",async(p,...args)=>{
+      if(String(p)===dir&&!writer){
+        writer=withBoardFiles(board,()=>commitBoardPair(board,next,{rows:[row]}));
+        await halfway;
+      }
+      return originalReaddir(p,...args);
+    });
+    t.mock.method(fs,"copyFile",async(src,...args)=>{
+      if(halfPublished&&(src===board||src===log))copiedWhileHalfPublished=true;
+      const result=await originalCopy(src,...args);
+      if(src===path.join(dir,"protocol.json"))otherCopied();
+      return result;
+    });
+    backup=svc.stageFileArchive({stage,part,kind:"manual"});
+    // Attach a handler immediately so a regression cannot become an unhandled rejection.
+    backup.catch(()=>{});
+    await Promise.race([other,backup.then(()=>{throw Error("Sicherung vor Transaktionsfreigabe abgeschlossen");})]);
+    assert.deepEqual(JSON.parse(await fs.readFile(board,"utf8")),next);
+    assert.doesNotMatch(await fs.readFile(log,"utf8"),/id-1/);
+    await fs.access(journal);
+    await sleep(100);
+    assert.equal(copiedWhileHalfPublished,false,"Dateisicherung darf die Board-Dateien nicht während der halben Transaktion kopieren");
+    release();
+    await writer;
+    halfPublished=false;
+    await backup;
+    assert.deepEqual(JSON.parse(execFileSync("tar",["-xOf",part,"./board.json"],{encoding:"utf8"})),next);
+    assert.match(execFileSync("tar",["-xOf",part,"./Lage_log.csv"],{encoding:"utf8"}),/id-1/);
+    assert.doesNotMatch(execFileSync("tar",["-tzf",part],{encoding:"utf8"}),/board-transaction|board\.json\.lock/);
+  }finally{
+    release();await writer?.catch(()=>{});await backup?.catch(()=>{});
+    t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test("Dateisicherung spielt ein liegengebliebenes Board-Journal nicht ein",async(t)=>{
+  const {dir,svc}=await setup();
+  const board=path.join(dir,"board.json"),log=path.join(dir,"Lage_log.csv"),journal=path.join(dir,"board-transaction.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await fs.mkdir(stage,{recursive:true});
+  const old=await fs.readFile(board,"utf8");
+  const pending=JSON.stringify({format:1,board:{columns:{new:{items:[]}}},csv:"pending"});
+  await fs.writeFile(journal,pending);
+  await assert.rejects(svc.stageFileArchive({stage,part,kind:"manual"}),/Board-Transaktion ausstehend/);
+  assert.equal(await fs.readFile(board,"utf8"),old);
+  assert.equal(await fs.readFile(journal,"utf8"),pending);
+  await assert.rejects(fs.access(log),{code:"ENOENT"});
+  await assert.rejects(fs.access(part),{code:"ENOENT"});
+  await assert.rejects(fs.access(board+".lock"),{code:"ENOENT"});
+});
+
+test("Erzwungener Abbruch des Sicherungsworkers gibt Board-Sperre sofort frei",async(t)=>{
+  const {dir}=await setup();
+  const {stageFileBackup}=await import("../services/fileBackupProcess.mjs");
+  const {withBoardFiles}=await import("../utils/boardTransaction.mjs");
+  const board=path.join(dir,"board.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  await fs.mkdir(stage,{recursive:true});
+  let notified;
+  const granted=new Promise(r=>{notified=r;});
+  let backup;
+  try{
+    // Simulate a worker that stalls just after the supervisor acquires the lock.
+    backup=stageFileBackup({dataDir:dir,stage,part,kind:"manual"},(...args)=>{
+      const child=spawn(...args),send=child.send.bind(child);
+      child.send=(message,...sendArgs)=>{
+        if(message?.boardLock==="granted"){notified();return true;}
+        return send(message,...sendArgs);
+      };
+      return child;
+    });
+    backup.catch(()=>{});
+    await Promise.race([granted,backup.then(()=>{throw Error("Sicherung ohne Sperre abgeschlossen");})]);
+    await fs.access(board+".lock");
+    await setStabStatus(dir,true);
+    await assert.rejects(backup,{code:"EINFO_BACKUP_DEFERRED"});
+    await fs.access(board);
+    await assert.rejects(fs.access(board+".lock"),{code:"ENOENT"});
+    assert.equal(await withBoardFiles(board,()=>42),42);
+    await assert.rejects(fs.access(part),{code:"ENOENT"});
+  }finally{
+    // If a test assertion fails before cancellation, still stop the worker.
+    await setStabStatus(dir,true).catch(()=>{});
+    await backup?.catch(()=>{});
+    t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});
+  }
 });
