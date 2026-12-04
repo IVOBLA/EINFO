@@ -10,7 +10,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   const router=protectAsyncHandlers(express.Router());
   const board=createOperationalBoardCommands({domain}),resources=createOperationalResourceCommands({domain});
   const read=project=>[requireAuth,operationalRead(domain,project)];
-  const write=(permission,command,requireRevision=false)=>[requireAuth,permission,operationalWrite(command,{onCommitted,requireRevision})];
+  const write=(permission,command,requireRevision=false)=>[requireAuth,permission,operationalWrite(command,{onCommitted,requireRevision,echoScope:true})];
   router.get("/board",...read(r=>r.board()));
   router.get("/vehicles",...read(async r=>(await r.resourceView()).vehicles));
   router.get("/gps",...read(async r=>(await r.resources.list()).filter(v=>v.position_channel==="gps"&&v.latitude!=null&&v.longitude!=null)

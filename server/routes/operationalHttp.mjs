@@ -44,13 +44,14 @@ export function operationalRead(domain,project,{allowEmpty=false}={}){
     res.json(result.body);
   };
 }
-export function operationalWrite(command,{onCommitted=()=>{},allowEmpty=false,requireRevision=false}={}){
+export function operationalWrite(command,{onCommitted=()=>{},allowEmpty=false,requireRevision=false,echoScope=false}={}){
   return async(req,res)=>{
     const scope=expectedScope(req,{allowEmpty}),actor=actorOf(req);
     const result=await command({scope,actor,payload:req.body??{},expectedRevision:expectedRevision(req,requireRevision)},req);
     // Notification is not part of the database write. A notification error
     // must not turn a committed transaction into an apparent failed write.
     try{await onCommitted({scope,actor,result,req});}catch(error){console.warn("[core notification]",error.message);}
+    if(echoScope)res.set(scopeHeader,JSON.stringify(scope));
     res.json(result);
   };
 }

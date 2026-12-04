@@ -83,6 +83,7 @@ test("Core HTTP rejects absent, malformed and stale scope and cannot forge sessi
   assert.equal((await request("/cards",{method:"POST",body,scope})).status,409);
   assert.equal(notifications.length,0);
   const res=await request("/cards",{method:"POST",body,scope:active});assert.equal(res.status,200);
+  assert.deepEqual(JSON.parse(res.headers.get(scopeHeader)),active);
   assert.equal(calls.at(-1).actor.id,"12");assert.equal(calls.at(-1).actor.label,"Tester");
   assert.equal(notifications.length,1);
   assert.deepEqual(notifications[0].scope,active);

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "../utils/maplibre.js"; // MapLibre 6 inkl. Worker-Pfad
 import "maplibre-gl/dist/maplibre-gl.css";
-import { setVehiclePosition, updateCard } from "../api";
+import { setVehiclePosition, updateCard, fetchBoard, fetchVehicles } from "../api";
+import { sameOperationalScope } from "../utils/operationalScope.js";
 import { saveCardMarkerPosition } from "../utils/cardMarkerPosition.js";
 
 const getAssignedVehicles = (card) => {
@@ -113,9 +114,7 @@ const vehicleGpsKey = (vehicle) => norm(`${vehicle?.label || ""} ${vehicle?.ort 
 
 async function loadMergedVehicles() {
   try {
-    const r = await fetch("/api/vehicles", { cache: "no-store", credentials: "include" });
-    if (!r.ok) return [];
-    const data = await r.json();
+    const data = await fetchVehicles();
     return Array.isArray(data) ? data : [];
   } catch {
     return [];
@@ -124,9 +123,7 @@ async function loadMergedVehicles() {
 
 async function loadBoardData() {
   try {
-    const res = await fetch("/api/board", { cache: "no-store", credentials: "include" });
-    if (!res.ok) return null;
-    const data = await res.json();
+    const data = await fetchBoard();
     if (data && typeof data === "object") return data;
   } catch (error) {
     console.error("Board fetch failed:", error);
@@ -234,6 +231,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
 
     const contextCardId = context?.card?.id != null ? String(context.card.id) : null;
     let boardSnapshot = context?.board;
+    let originalCard = context.card;
 
     const persistGeocodeResult = async (coords, formattedAddress) => {
       if (!canEdit || context.card.isEditable === false || !contextCardId || persistedGeocodeRef.current) return;
@@ -243,7 +241,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
         if (formattedAddress && !context?.card?.location) {
           payload.location = formattedAddress;
         }
-        const result = await updateCard(contextCardId, payload);
+        const result = await updateCard(contextCardId, payload, originalCard);
+        originalCard = result?.card || originalCard;
         if (!cancelled) onCardPositionSavedRef.current?.(result?.card);
         persistedGeocodeRef.current = true;
       } catch (e) {
@@ -313,7 +312,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
             .setLngLat([pos.lng, pos.lat])
             .addTo(map);
           let previousPosition = { ...pos };
-          let currentCard = card;
+          let currentCard = String(card.id) === contextCardId ? originalCard : card;
           let popup;
           if (hover) {
             popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 });
@@ -328,7 +327,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
               setPositionMessage("Position wird gespeichert …");
               try {
                 const { result, position } = await saveCardMarkerPosition({
-                  cardId: card.id, marker, previousPosition, updateCard,
+                  cardId: card.id, marker, previousPosition, updateCard: (id, payload) => updateCard(id, payload, currentCard),
                 });
                 previousPosition = position;
                 currentCard = { ...currentCard, ...result.card };
@@ -414,6 +413,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
         // 9a) Gemergte Fahrzeuge laden
         const mergedVehicles = await loadMergedVehicles();
         if (cancelled) return;
+        if (!sameOperationalScope(context.card, mergedVehicles)) throw new Error("Arbeitsbereich wurde gewechselt. Karte bitte neu öffnen.");
         const manualPosById = new Map(
           mergedVehicles
             .filter((v) =>
@@ -468,7 +468,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
               const { lat, lng } = marker.getLngLat();
               console.log(`[MapModal] dragend vid=${vid} lat=${lat} lng=${lng}`);
               try {
-                await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual");
+                await setVehiclePosition(vid, lat, lng, assignedIncidentId, "manual", context.card);
                 localManualOverrides.set(vid, { lat, lng });
               } catch (err) {
                 marker.setLngLat([position.lng, position.lat]);
@@ -536,6 +536,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
         gpsPollTimer = setInterval(async () => {
           const list = await loadGpsList();
           const merged = await loadMergedVehicles();
+          if (!sameOperationalScope(context.card, merged)) return;
 
           if (!boardSnapshot || typeof boardSnapshot !== "object" || !boardSnapshot.columns) {
             const refreshedBoard = await loadBoardData();
