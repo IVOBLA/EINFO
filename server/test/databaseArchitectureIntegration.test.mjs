@@ -74,6 +74,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const { databaseRegistry: contactRegistry }=await import("../db/runtime.mjs");
     const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
     const {createUiThemeStore}=await import("../services/uiThemeDb.mjs");
+    const {configCatalogs}=await import("../services/configCatalogs.mjs");
     try {
       assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
       assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
@@ -86,6 +87,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await listContacts({roleIds:["S3"],limit:51,offset:0})).length,1);
       assert.deepEqual(await listContactFieldOptions(),{role_function:["Test"],organization:["Test"]});
       assert.equal(await deleteContact(contactId),true);
+      const types=await configCatalogs.incidentTypes();
+      assert.deepEqual(types,["Brand","Verkehrsunfall","Türöffnung","Tierrettung","Technische Hilfeleistung","Brandmeldeanlage ausgelöst"]);
+      assert.deepEqual(await configCatalogs.weatherCategories(),["Sturm","Unwetter","Fahrzeug bergen","Baum","Eis","Schnee"]);
+      const typeResults=await Promise.all(["Test-Einsatz","test-einsatz"," TEST-EINSATZ "].map(name=>configCatalogs.rememberIncidentType(name,"ci-admin")));
+      assert.equal(typeResults.filter(Boolean).length,1);
+      const afterTypes=await configCatalogs.incidentTypes();
+      assert.deepEqual(afterTypes.slice(0,6),types);
+      assert.equal(afterTypes.length,7);
+      assert.equal(afterTypes[6].toLowerCase(),"test-einsatz");
+      assert.equal(await configCatalogs.rememberIncidentType(" BRAND ","ci-admin"),false);
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -101,6 +112,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await assert.rejects(c.query("DELETE FROM public.module_settings WHERE module='uiTheme'"),{code:"42501"});
         const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='ui-theme.update' ORDER BY (metadata->>'revision')::int")).rows;
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["ci-admin",1],["ci-admin",2]]);
+        const typeAudit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='incident-type.add'")).rows;
+        assert.equal(typeAudit.length,1);
+        assert.equal(typeAudit[0].actor_id,"ci-admin");
+        assert.equal(typeAudit[0].metadata.name.toLowerCase(),"test-einsatz");
+        assert.equal(typeAudit[0].metadata.sortOrder,6);
+        await c.query("DELETE FROM public.incident_types WHERE lower(name)='test-einsatz'");
       });
     }finally{
       await contactRegistry.pauseAndDrain();

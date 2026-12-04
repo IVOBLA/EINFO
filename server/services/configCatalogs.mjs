@@ -1,0 +1,37 @@
+// Config is authoritative for the installed incident and weather catalogs.
+// No legacy JSON fallback; an unavailable catalog is not an empty catalog.
+import {randomUUID} from "node:crypto";
+import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
+const unavailable=()=>Object.assign(new Error("Wetterkategorien fehlen oder sind ungültig"),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
+export function createConfigCatalogs({read=withConfigDbClient,transaction=configTransaction}={}){
+  async function incidentTypes(){
+    return read(async client=>(await client.query("SELECT name FROM public.incident_types ORDER BY sort_order,name")).rows.map(r=>r.name));
+  }
+  async function rememberIncidentType(value,actorId){
+    const name=typeof value==="string"?value.trim():"";
+    if(!name)return false;
+    if(name.length>500||name.includes("\0"))throw Object.assign(new Error("Einsatztyp ungültig"),{status:400});
+    if(typeof actorId!=="string"||!actorId.trim()||actorId.length>200)throw Object.assign(new Error("Benutzer-ID fehlt"),{status:401});
+    return transaction(async client=>{
+      // Serialize duplicate detection and append ordering across processes.
+      await client.query("SELECT pg_advisory_xact_lock(71362,1)");
+      const existing=(await client.query("SELECT name,sort_order FROM public.incident_types")).rows;
+      if(existing.some(row=>row.name.trim().toLowerCase()===name.toLowerCase()))return false;
+      const order=existing.reduce((max,row)=>Math.max(max,row.sort_order),-1)+1;
+      await client.query("INSERT INTO public.incident_types(name,sort_order) VALUES($1,$2)",[name,order]);
+      await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+        VALUES($1,'incident-type.add','config','completed',$2,$3::jsonb)`,[actorId,randomUUID(),JSON.stringify({name,sortOrder:order})]);
+      return true;
+    });
+  }
+  async function weatherCategories(){
+    return read(async client=>{
+      const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings FROM public.module_defaults d
+        LEFT JOIN public.module_settings s ON s.module=d.module WHERE d.module='weatherCategories'`)).rows[0];
+      if(!Array.isArray(row?.settings)||row.settings.some(v=>typeof v!=="string"||!v.trim()))throw unavailable();
+      return row.settings.map(v=>v.trim());
+    });
+  }
+  return Object.freeze({incidentTypes,rememberIncidentType,weatherCategories});
+}
+export const configCatalogs=createConfigCatalogs();

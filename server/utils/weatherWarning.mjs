@@ -5,6 +5,7 @@
 //  - prüfen, ob heute ein Warn-Datum ist
 
 import fsp from "node:fs/promises";
+import {configCatalogs} from "../services/configCatalogs.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,12 +17,6 @@ const WARNING_DATE_FILE =
   process.env.WEATHER_WARNING_DATE_FILE ||
   path.join(DATA_DIR, "weather-warning-dates.txt");
 const WEATHER_INCIDENTS_FILE = path.join(DATA_DIR, "weather-incidents.txt");
-const WEATHER_CATEGORY_FILE = path.join(
-  DATA_DIR,
-  "conf",
-  "weather-categories.json"
-);
-
 // Hilfsfunktion: YYYY-MM-DD
 function todayKey(d = new Date()) {
   return d.toISOString().slice(0, 10);
@@ -53,19 +48,11 @@ function normalizeCategories(raw = []) {
     .filter((item) => Boolean(item.normalized));
 }
 
-async function readCategories(file = WEATHER_CATEGORY_FILE) {
-  try {
-    const raw = await fsp.readFile(file, "utf8");
-    return normalizeCategories(JSON.parse(raw));
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      console.warn(
-        "[weather-warning] Wetterkategorien konnten nicht geladen werden:",
-        err?.message || err
-      );
-    }
-    return [];
-  }
+async function readCategories(file) {
+  // A file may only be supplied explicitly by isolated test callers. Runtime
+  // always uses the Config catalog, with no file fallback.
+  if (file !== undefined) return normalizeCategories(JSON.parse(await fsp.readFile(file,"utf8")));
+  return normalizeCategories(await configCatalogs.weatherCategories());
 }
 
 // Datumsangaben aus E-Mail-Text extrahieren
@@ -266,7 +253,7 @@ export async function generateWeatherFileIfWarning(warningDates = []) {
 
 export async function appendWeatherIncidentFromBoardEntry(entry, options = {}) {
   const {
-    categoryFile = WEATHER_CATEGORY_FILE,
+    categoryFile,
     outFile = WEATHER_INCIDENTS_FILE,
     warningDateFile = WARNING_DATE_FILE,
     now = new Date(),
@@ -336,7 +323,7 @@ export async function isWeatherWarningToday() {
 // -----------------------------------------------------------------------------
 export async function handleNewIncidentCard(card, { source = "unknown" } = {}, options = {}) {
   const {
-    categoryFile = WEATHER_CATEGORY_FILE,
+    categoryFile,
     outFile = WEATHER_INCIDENTS_FILE,
     warningDateFile = WARNING_DATE_FILE,
     now = new Date(),
@@ -460,5 +447,15 @@ export function getWeatherHookDiagnose() {
 // Soll von UI, Fetcher und Import identisch aufgerufen werden.
 // -----------------------------------------------------------------------------
 export async function handleWeatherIncidentAndSvgForNewCard(card, { source = "unknown" } = {}, options = {}) {
-  return handleNewIncidentCard(card, { source }, options);
+  try {
+    return await handleNewIncidentCard(card, { source }, options);
+  } catch (err) {
+    if (err?.code !== "EINFO_DATABASE_UNAVAILABLE") throw err;
+    // The card has already committed. Do not report failed card creation
+    // or misclassify it as non-weather merely because Config is unavailable.
+    const result = { appended:false, reason:"weather-catalog-unavailable", source };
+    pushHookLog({ ts:new Date().toISOString(), source, reason:result.reason });
+    console.warn("[weather-hook] Wetterkatalog nicht verfügbar");
+    return result;
+  }
 }

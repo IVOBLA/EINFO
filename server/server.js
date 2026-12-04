@@ -21,6 +21,7 @@ import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
@@ -190,7 +191,6 @@ const BOARD_FILE  = path.join(DATA_DIR, "board.json");
 const VEH_BASE    = path.join(DATA_DIR, "conf","vehicles.json");
 const VEH_EXTRA   = path.join(DATA_DIR, "vehicles-extra.json");
 const GPS_FILE    = path.join(DATA_DIR, "vehicles_gps.json");
-const TYPES_FILE  = path.join(DATA_DIR, "conf","types.json");
 const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
 const ARCHIVE_DIR = path.join(DATA_DIR, "archive");
 const ERROR_LOG_FILE_NAME = "Log.txt";
@@ -846,20 +846,13 @@ async function readJson(file, fallback){
   }
 }
 
-async function ensureTypeKnown(value) {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return;
+async function ensureTypeKnown(value, actorId) {
+  // Catalog learning remains best effort: a Config outage must not block an
+  // operational incident creation. It is explicitly logged, never written to JSON.
   try {
-    const current = await readJson(TYPES_FILE, []);
-    const entries = Array.isArray(current)
-      ? current.filter((entry) => typeof entry === "string" && entry.trim())
-      : [];
-    const normalized = raw.toLowerCase();
-    const exists = entries.some((entry) => entry.trim().toLowerCase() === normalized);
-    if (exists) return;
-    await writeJson(TYPES_FILE, [...entries, raw]);
+    await configCatalogs.rememberIncidentType(value, String(actorId ?? ""));
   } catch (err) {
-    console.warn("[types] konnte types.json nicht aktualisieren:", err?.message || err);
+    await appendError("incident-type/config", err);
   }
 }
 
@@ -2061,7 +2054,7 @@ app.get(FELDKIRCHEN_MAP_PATH, async (req, res) => {
   } catch (err) {
     await appendError("feldkirchen-map", err);
     res
-      .status(500)
+      .status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500)
       .json({ ok: false, error: "Karte konnte nicht erzeugt werden." });
   }
 });
@@ -2518,7 +2511,13 @@ app.get("/api/gps", async (_req,res)=>{
   catch{ res.json([]); }
 });
 
-app.get("/api/types", async (_req,res)=>{ try{ res.json(await readJson(TYPES_FILE,[])); }catch{ res.json([]); } });
+app.get("/api/types", async (_req,res)=>{
+  try { res.json(await configCatalogs.incidentTypes()); }
+  catch(err) {
+    await appendError("incident-type/read", err);
+    res.status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ok:false,error:"incident_types_unavailable"});
+  }
+});
 
 // Note: /api/llm/action-history is handled by the chatbot server via proxy
 // See server.js:1479-1515 for proxy implementation
@@ -2726,7 +2725,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     const arr = board.columns[key].items;
     arr.splice(Math.max(0, Math.min(Number(toIndex) || 0, arr.length)), 0, card);
 
-    if (kind === "incident") await ensureTypeKnown(card.typ);
+    if (kind === "incident") await ensureTypeKnown(card.typ, req.user?.id);
     await tx.saveBoard(board);
     await tx.append(
       LOG_FILE, EINSATZ_HEADERS,

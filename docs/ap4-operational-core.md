@@ -63,7 +63,7 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   paralleler Sequenzvergabe, Rollback, Ende-Warteschranke, konkurrierender
   Uploadrevisionen und Cross-Szenario-Fremdschlüssel.
 
-## AP5 – erster vollständiger Modul-Cutover (UI-Theme)
+## AP5 – produktive Config-Module (UI-Theme, Einsatztypen, Wetterkatalog)
 
 Die Theme-API liest den installierten Config-Default und ggf. die
 gespeicherte Revision aus `module_settings`. Admin-PUT protokolliert die
@@ -72,6 +72,18 @@ Config, ohne JSON-Fallback und ohne Dateiimporte. DB-Ausfall führt zu
 HTTP 503; Installer-Defaults bleiben unverändert. Kein Zugriff des
 Chatbot-Kontos auf die Modul-Einstellungen. Die bestehende Admin- und
 Login-Berechtigung bleibt unverändert.
+
+Die Einsatztypen werden in der bestehenden Reihenfolge ausschließlich aus
+`incident_types` gelesen. Neue Typen werden aus berechtigten manuellen
+Einsatzanlage-Vorgängen gelernt, transaktional und ohne Duplikate bei
+gleichzeitiger Anlage. Der technische Audit-Eintrag wird mit dem Typ
+bestätigt. Eine Config-Störung darf die operative Einsatzanlage nicht
+blockieren; das Lernen meldet den Fehler im technischen Log, die
+Typen-API liefert dagegen keine fingierte leere Liste.
+Wetterklassifikation und SVG-Karte nutzen den installierten
+`weatherCategories`-Katalog der Config-Datenbank (keine Laufzeitdatei).
+Bei fehlendem Katalog wird keine falsche Klassifikation vorgenommen;
+die bereits bestätigte Einsatzanlage bleibt gültig.
 
 ## Noch offene produktive Umschaltung
 
