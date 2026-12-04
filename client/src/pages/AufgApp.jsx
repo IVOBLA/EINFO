@@ -234,6 +234,7 @@ export default function AufgApp() {
   const [protocolModalOpen, setProtocolModalOpen] = useState(false);
   const [protocolModalMode, setProtocolModalMode] = useState("create");
   const [protocolEditNr, setProtocolEditNr] = useState(null);
+  const [protocolEditScope, setProtocolEditScope] = useState(null);
   const [protocolPrefillPayload, setProtocolPrefillPayload] = useState(null);
   const [activeItem, setActiveItem] = useState(null);
   const [aufgabenConfig, setAufgabenConfig] = useState(() => ({
@@ -820,6 +821,7 @@ export default function AufgApp() {
     if (!normalized) return;
     setActiveItem(null);
     setProtocolModalMode("edit");
+    setProtocolEditScope(boardContext.current?.operationalScope??null);
     setProtocolEditNr(normalized);
     setProtocolPrefillPayload(null);
     setProtocolModalOpen(true);
@@ -1138,6 +1140,7 @@ export default function AufgApp() {
         open={protocolModalOpen}
         mode={protocolModalMode}
         editNr={protocolEditNr}
+        operationalInitialScope={protocolEditScope}
         payload={protocolPrefillPayload}
         onClose={() => {
           setProtocolModalOpen(false);

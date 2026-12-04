@@ -68,7 +68,7 @@ import {
   updateVehicleAvailability,
   updateGroupAvailability,
 } from "./api";
-import { sameOperationalScope } from "./utils/operationalScope.js";
+import { sameOperationalScope, parseOperationalScope } from "./utils/operationalScope.js";
 
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
@@ -2150,7 +2150,7 @@ if (route.startsWith("/protokoll/edit/")) {
         </button>
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <ProtokollPage mode="edit" editNr={editNr} onRequestClose={() => { window.location.hash = overviewHash; }} />
+        <ProtokollPage key={route} mode="edit" editNr={editNr} operationalInitialScope={parseOperationalScope(editParams.get("coreScope"))} onRequestClose={() => { window.location.hash = overviewHash; }} />
       </div>
 
     </div>

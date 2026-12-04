@@ -73,7 +73,7 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       });
       if(!previous.otherRecipientConfirmation&&!own(payload,"otherRecipientConfirmation"))delete next.otherRecipientConfirmation;
       const modified=[...new Set([...Object.keys(previous),...Object.keys(next)])].filter(k=>!isDeepStrictEqual(previous[k],next[k]));
-      if(!modified.length)return {ok:true,nr,id:row.id,unchanged:true};
+      if(!modified.length)return {ok:true,nr,id:row.id,revision:row.revision,unchanged:true};
       const confirmation=normalizeConfirmation(previous.otherRecipientConfirmation);
       if(confirmation.confirmed&&confirmation.byRole&&!roles.has(confirmation.byRole))throw fail("CONFIRM_LOCKED",403);
       if(isMs(roles)&&modified.some(isProtocolCoreFieldPath)&&!msCanEditCoreFields({...previous,printCount:row.print_count,history:row.has_print?[{action:"print"}]:[]}))
@@ -89,7 +89,7 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
           details:{type:next.infoTyp??"",meta:{source:"protokoll",protoNr:nr}},
         }});
       }
-      return {ok:true,nr,id:result.id,zu:result.details?.zu??""};
+      return {ok:true,nr,id:result.id,revision:result.revision,zu:result.details?.zu??""};
     });
   }
   async function finalize({scope,nr,actor,manualLtStbConfirm=false,expectedRevision}){

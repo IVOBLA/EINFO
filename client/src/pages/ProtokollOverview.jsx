@@ -1,3 +1,4 @@
+import { attachOperationalScope, operationalHeaders, newLifecycleRequestId } from "../utils/operationalScope.js";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import BBoxPickerModal from "../components/BBoxPickerModal.jsx";
@@ -311,12 +312,15 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
   const [bboxSaving, setBboxSaving] = useState(false);
   const [loadingAction, setLoadingAction] = useState(false);
   const [message, setMessage] = useState(null);
+  const scenarioContext=useRef(null);
+  const startRequest=useRef(null);
 
   const loadScenario = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/filtering-rules/scenario", { credentials: "include" });
       if (!res.ok) return;
-      const cfg = await res.json();
+      const cfg = attachOperationalScope(await res.json(),res.headers);
+      scenarioContext.current=cfg;startRequest.current=null;
       setEinsatztitel(cfg.einsatztitel ?? "");
       setDienststelle(cfg.dienststelle ?? cfg.stab ?? "");
       setAusgangslage(cfg.ausgangslage || cfg.artDesEreignisses || "");
@@ -331,11 +335,15 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
     setLoadingAction(true);
     setMessage(null);
     try {
+      if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
+      const payload={einsatztitel,ausgangslage,wetter,dienststelle};
+      const signature=JSON.stringify([scenarioContext.current.operationalScope,payload]);
+      if(startRequest.current?.signature!==signature)startRequest.current={signature,id:newLifecycleRequestId()};
       const res = await fetch("/api/protocol/stab/hochfahren", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ einsatztitel, ausgangslage, wetter, dienststelle }),
+        headers: { "Content-Type": "application/json", ...operationalHeaders(scenarioContext.current), "X-EINFO-Lifecycle-Request":startRequest.current.id },
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -359,10 +367,11 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
     setLoadingAction(true);
     setMessage(null);
     try {
+      if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
       const res = await fetch("/api/protocol/einsatz/beenden", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...operationalHeaders(scenarioContext.current) },
       });
       const data = await res.json();
       if (!res.ok) {
@@ -381,10 +390,11 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
   }, [onProtocolReload]);
 
   const updateScenario = useCallback(async (payload) => {
+    if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
     const res = await fetch("/api/admin/filtering-rules/scenario", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...operationalHeaders(scenarioContext.current) },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -783,7 +793,8 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
       markEntrySeen(item.nr, token);
       const currentHash = window.location.hash.replace(/^#/, "");
       const returnTo = encodeURIComponent(currentHash);
-      window.location.hash = `/protokoll/edit/${item.nr}?returnTo=${returnTo}`;
+      const scopeParam=item.operationalScope?"&coreScope="+encodeURIComponent(JSON.stringify(item.operationalScope)):"";
+      window.location.hash = `/protokoll/edit/${item.nr}?returnTo=${returnTo}${scopeParam}`;
     },
     [markEntrySeen]
   );

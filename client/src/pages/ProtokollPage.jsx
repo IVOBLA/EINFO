@@ -1,3 +1,4 @@
+import { attachOperationalScope, operationalHeaders, withOperationalRevision, sameOperationalScope } from "../utils/operationalScope.js";
 import EtbTransferButton from "../components/EtbTransferButton.jsx";
 // client/src/pages/ProtokollPage.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -235,6 +236,7 @@ export default function ProtokollPage({
   mode = "create",
   editNr = null,
   taskPrefillPayload = null,
+  operationalInitialScope = null,
   onRequestClose = null,
   onSaveNew = null,
   onSaved = null,
@@ -354,6 +356,18 @@ export default function ProtokollPage({
   // Idempotenz-Schlüssel für das Neu-Anlegen: gleiche ID => Server legt nicht doppelt an.
   // Neue ID, sobald sich der Inhalt ändert oder ein Eintrag erfolgreich angelegt wurde.
   const createRequestRef = useRef({ id: null, sig: null });
+  const formScopeRef = useRef(taskPrefillPayload?.operationalScope||operationalInitialScope ? {operationalScope:taskPrefillPayload?.operationalScope||operationalInitialScope} : null);
+  const editRevisionRef = useRef(null);
+  const readScopedProtocol = async (response) => {
+    const data = attachOperationalScope(await response.json(),response.headers);
+    if(response.ok){
+      if(formScopeRef.current&&!sameOperationalScope(formScopeRef.current,data))throw new Error("Arbeitsbereich wurde gewechselt. Meldungsformular neu öffnen.");
+      if(!formScopeRef.current)formScopeRef.current={operationalScope:data.operationalScope};
+    }
+    return data;
+  };
+  const scopedHeaders = context => ({"Content-Type":"application/json",...operationalHeaders(context||formScopeRef.current)});
+  const scopedRevision = body => withOperationalRevision(body,{revision:editRevisionRef.current});
   const [id, setId] = useState(null);
   const [serverItem, setServerItem] = useState(null);
   const [erledigtModalOpen, setErledigtModalOpen] = useState(false);
@@ -423,6 +437,7 @@ export default function ProtokollPage({
     if (!data || data?.source !== TASK_PREFILL_SOURCE) return;
     const desc = String(data?.description ?? "").trim();
     const infoTypPrefill = String(data?.infoTyp ?? "").trim();
+    if(data.operationalScope) formScopeRef.current = {operationalScope:data.operationalScope};
     setTaskPrefill(data);
     setTaskOverrideActive(true);
     setCreatedViaTask(true);
@@ -508,7 +523,7 @@ export default function ProtokollPage({
     let cancelled = false;
     setZuOptionsLoading(true);
     fetch("/api/protocol/", { credentials: "include" })
-      .then(r => r.json())
+      .then(response => cancelled ? null : readScopedProtocol(response))
       .then(data => {
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
@@ -757,6 +772,7 @@ export default function ProtokollPage({
     if (!Number.isFinite(currentNr) || currentNr <= 0) return;
 
     let cancelled = false;
+    let lockContext = null;
 
     const releaseLock = async () => {
       const attempt = lockAttemptRef.current;
@@ -768,6 +784,7 @@ export default function ProtokollPage({
         await fetch(`/api/protocol/${currentNr}/lock`, {
           method: "DELETE",
           credentials: "include",
+          headers: operationalHeaders(lockContext),
         }).catch(() => {});
       } catch {}
     };
@@ -777,9 +794,16 @@ export default function ProtokollPage({
     const acquire = async ({ silent = false } = {}) => {
       try {
 		lockAttemptRef.current = { nr: currentNr, success: false };  
+        if(!lockContext){
+          const read=await fetch(`/api/protocol/${currentNr}`,{credentials:"include",cache:"no-store"}).then(readScopedProtocol);
+          if(cancelled)return false;
+          if(!read?.ok||!read.item)throw new Error("Meldung nicht gefunden");
+          lockContext = {operationalScope:read.operationalScope};
+        }
         const res = await fetch(`/api/protocol/${currentNr}/lock`, {
           method: "POST",
           credentials: "include",
+          headers: operationalHeaders(lockContext),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -871,9 +895,7 @@ export default function ProtokollPage({
 
     (async () => {
       try {
-        const r = await fetch(`/api/protocol/${n}`, { credentials: "include" }).then((res) =>
-          res.json()
-        );
+        const r = await fetch(`/api/protocol/${n}`, { credentials: "include" }).then(readScopedProtocol);
         if (r?.ok && r.item) {
           const it = r.item;
           const u = it.uebermittlungsart || {};
@@ -922,6 +944,7 @@ export default function ProtokollPage({
           setErrors({});
           setZu(typeof it.zu === "string" ? it.zu : "");
           setId(it.id || null);
+          editRevisionRef.current = it.revision;
           setServerItem(it);
           const meta = it.meta || {};
           const viaTask = meta?.createdVia === "task-board";
@@ -1081,9 +1104,7 @@ const startPdfPrint = (fileUrl) => {
       setNr(nrSaved);
 
       // 2) Datensatz holen
-      const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) =>
-        res.json()
-      );
+      const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
       const item = rItem?.item;
       if (!item) throw new Error("Datensatz für Druck nicht gefunden");
 
@@ -1102,9 +1123,9 @@ const startPdfPrint = (fileUrl) => {
       // 3) PDF erzeugen
       const r = await fetch(`/api/protocol/${nrSaved}/print`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: scopedHeaders(item),
         credentials: "include",
-        body: JSON.stringify({ recipients, data: item }),
+        body: JSON.stringify(withOperationalRevision({ recipients, data: item },item)),
       }).then((res) => res.json());
 
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
@@ -1117,7 +1138,7 @@ const startPdfPrint = (fileUrl) => {
 
       // Refetch serverItem so printCount is current and "Erledigt" can be enabled
       try {
-        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) => res.json());
+        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
         if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
       } catch {}
 
@@ -1170,7 +1191,7 @@ const startPdfPrint = (fileUrl) => {
 
   // Direct print request (no save first) – used after finalize when DuMeBest is already set server-side
   const doPrintRequest = async (nrSaved) => {
-    const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((r) => r.json());
+    const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
     const item = rItem?.item;
     if (!item) throw new Error("Datensatz für Druck nicht gefunden");
     setServerItem(item);
@@ -1182,9 +1203,9 @@ const startPdfPrint = (fileUrl) => {
 
     const r = await fetch(`/api/protocol/${nrSaved}/print`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: scopedHeaders(item),
       credentials: "include",
-      body: JSON.stringify({ recipients, data: item }),
+      body: JSON.stringify(withOperationalRevision({ recipients, data: item },item)),
     }).then((res) => res.json());
 
     if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
@@ -1218,7 +1239,7 @@ const startPdfPrint = (fileUrl) => {
       setNr(nrSaved);
 
       // Fetch latest item
-      const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((r) => r.json());
+      const rItem = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
       const item = rItem?.item;
       if (!item) throw new Error("Datensatz für Druck nicht gefunden");
 
@@ -1226,9 +1247,9 @@ const startPdfPrint = (fileUrl) => {
 
       const r = await fetch(`/api/protocol/${nrSaved}/print-single`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: scopedHeaders(item),
         credentials: "include",
-        body: JSON.stringify({ data: item }),
+        body: JSON.stringify(withOperationalRevision({ data: item },item)),
       }).then((res) => res.json());
 
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
@@ -1236,7 +1257,7 @@ const startPdfPrint = (fileUrl) => {
       showToast?.("success", "Druck gestartet (1 Kopie)");
 
       try {
-        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then((res) => res.json());
+        const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
         if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
       } catch {}
 
@@ -1254,9 +1275,9 @@ const startPdfPrint = (fileUrl) => {
   const doFinalize = async (nrSaved, { manualLtStbConfirm = false } = {}) => {
     const res = await fetch(`/api/protocol/${nrSaved}/finalize`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: scopedHeaders(),
       credentials: "include",
-      body: JSON.stringify({ manualLtStbConfirm }),
+      body: JSON.stringify(scopedRevision({ manualLtStbConfirm })),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -1365,6 +1386,7 @@ const startPdfPrint = (fileUrl) => {
   // ---- Speichern (FormData + State-Merge) ----
   const saveCore = async () => {
     if (!canModify) return nr;
+    if(!formScopeRef.current)throw new Error("Arbeitsbereich noch nicht geladen.");
     const fd = formRef.current ? new FormData(formRef.current) : null;
     const snapshot = structuredClone(form);
 
@@ -1517,15 +1539,15 @@ const startPdfPrint = (fileUrl) => {
     if (isEditMode) {
       const r = await fetch(`/api/protocol/${nr}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: scopedHeaders(),
         credentials: "include",
-        body: JSON.stringify(payload),
-      }).then(res => res.json());
+        body: JSON.stringify(scopedRevision(payload)),
+      }).then(readScopedProtocol);
       if (!r?.ok) {
         if (r?.error === "FINALIZED") {
           // Refetch to update serverItem so UI turns read-only
           try {
-            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then((res) => res.json());
+            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then(readScopedProtocol);
             if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
           } catch {}
           throw new Error("Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
@@ -1533,18 +1555,19 @@ const startPdfPrint = (fileUrl) => {
         if (r?.error === "CORE_LOCKED") {
           // Inzwischen gedruckt/bestätigt -> Felder sperren (serverItem neu laden)
           try {
-            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then((res) => res.json());
+            const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then(readScopedProtocol);
             if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
           } catch {}
           throw new Error("Meldung wurde bereits gedruckt oder bestätigt – Inhalt kann nicht mehr geändert werden.");
         }
         throw new Error(r?.error || "Speichern fehlgeschlagen");
       }
+      if(Number.isSafeInteger(r.revision)) editRevisionRef.current=r.revision;
       setNr(r.nr); setId(r.id || id || null); setZu(typeof r.zu === "string" ? r.zu : zu);
       return r.nr;
     } else {
       const headers = {
-        "Content-Type": "application/json",
+        ...scopedHeaders(),
         ...(taskOverrideActive ? { [PROTOCOL_TASK_OVERRIDE_HEADER]: "1" } : {}),
       };
       // Include taskId in payload so server can auto-link protocol to task
@@ -1563,7 +1586,7 @@ const startPdfPrint = (fileUrl) => {
           headers,
           credentials: "include",
           body: JSON.stringify({ ...payload, clientRequestId: createRequestRef.current.id, ...extra }),
-        }).then(res => res.json());
+        }).then(readScopedProtocol);
 
       let r = await postProtocol();
       if (!r?.ok && r?.error === "DUPLICATE_SUSPECT") {
@@ -1583,6 +1606,7 @@ const startPdfPrint = (fileUrl) => {
       }
       if (!r?.ok) throw new Error(r?.error || "Speichern fehlgeschlagen");
       createRequestRef.current = { id: null, sig: null }; // nächster Neu-Eintrag bekommt neue ID
+      if(Number.isSafeInteger(r.revision)) editRevisionRef.current=r.revision;
       setNr(r.nr); setId(r.id || null); setZu(typeof r.zu === "string" ? r.zu : zu);
       return r.nr;
     }
@@ -1645,6 +1669,7 @@ const startPdfPrint = (fileUrl) => {
         } else {
           // Immer Formular leeren — closeAfterSave gilt nur für handleSaveClose
           showToast("success", `Gespeichert (NR ${nrSaved}) – neuer Eintrag`);
+          formScopeRef.current=null;editRevisionRef.current=null;
           setForm(initialForm()); setErrors({}); setNr(null); setId(null); setZu("");
           setTimeout(() => infoTypInfoRef.current?.focus(), 0); // Erstfokus nach Neu
         }
@@ -1708,7 +1733,7 @@ const startPdfPrint = (fileUrl) => {
     try {
       const res = await fetch("/api/aufgaben/ensure", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: scopedHeaders(),
         credentials: "include",
         body: JSON.stringify({ protoNr: savedNr, roleId: targetRole, text: massnahmeText }),
       });

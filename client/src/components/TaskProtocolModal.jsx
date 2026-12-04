@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import ProtokollPage from "../pages/ProtokollPage.jsx";
 
-export default function TaskProtocolModal({ open, mode = "create", editNr = null, payload, onClose }) {
+export default function TaskProtocolModal({ open, mode = "create", editNr = null, operationalInitialScope = null, payload, onClose }) {
   useEffect(() => {
     if (!open) return undefined;
     const originalOverflow = document.body.style.overflow;
@@ -35,6 +35,7 @@ export default function TaskProtocolModal({ open, mode = "create", editNr = null
             <ProtokollPage
               mode={mode}
               editNr={mode === "edit" ? editNr : null}
+              operationalInitialScope={mode==="edit"?operationalInitialScope:null}
               onRequestClose={handleClose}
               onSaveNew={handleClose}
               onSaved={handleClose}

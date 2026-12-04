@@ -65,7 +65,7 @@ export function createOperationalProtocolIntake({domain,getDefaultDueMinutes}){
       // The request-key lock survives until the outer unit of work commits.
       const requestInput=protocolInputFor(normalized,meta);
       const replay=await tx.protocol.findIntakeReplay({actor,requestKey,requestInput});
-      if(replay)return {ok:true,nr:replay.entry.gz,id:replay.entry.id,zu:replay.entry.details?.zu??"",duplicate:"request"};
+      if(replay)return {ok:true,nr:replay.entry.gz,id:replay.entry.id,...(Number.isSafeInteger(replay.entry.revision)?{revision:replay.entry.revision}:{}),zu:replay.entry.details?.zu??"",duplicate:"request"};
       if(replayOnly)throw fail("EDIT_FORBIDDEN",403);
       if(authorizeConfirmation)normalized.otherRecipientConfirmation=await authorizeConfirmation(normalized.otherRecipientConfirmation);
       const dueMinutes=plan.length?await getDefaultDueMinutes():0;
@@ -90,7 +90,7 @@ export function createOperationalProtocolIntake({domain,getDefaultDueMinutes}){
             originProtocolId:result.entry.id,protocolIds:[],dueAt:new Date(Date.now()+dueMinutes*60000).toISOString(),
             details:{type:text(normalized.infoTyp),meta:{source:"protokoll",protoNr:result.entry.gz}}}});
       }
-      return {ok:true,nr:result.entry.gz,id:result.entry.id,zu:result.entry.details?.zu??"",...(result.replayed?{duplicate:"request"}:{})};
+      return {ok:true,nr:result.entry.gz,id:result.entry.id,...(Number.isSafeInteger(result.entry.revision)?{revision:result.entry.revision}:{}),zu:result.entry.details?.zu??"",...(result.replayed?{duplicate:"request"}:{})};
     });
   }
   return Object.freeze({create});

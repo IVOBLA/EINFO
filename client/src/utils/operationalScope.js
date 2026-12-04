@@ -33,3 +33,17 @@ export function sameOperationalScope(a,b) {
   const x=a?.operationalScope, y=b?.operationalScope;
   return !x&&!y || !!x&&!!y&&x.id===y.id&&x.generation===y.generation;
 }
+
+export function newLifecycleRequestId() {
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const hex=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+export function parseOperationalScope(raw) {
+  if(!raw)return null;
+  try{
+    const value=JSON.parse(raw);
+    return value&&typeof value.id==="string"&&Object.hasOwn(value,"generation")?value:null;
+  }catch{return null;}
+}

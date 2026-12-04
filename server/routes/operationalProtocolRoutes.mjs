@@ -25,7 +25,7 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
     if(!await canEditProtocol(actorReq(req)))throw fail("EDIT_FORBIDDEN",403);
     next();
   };
-  const write=(command,permission=edit,requireRevision=false)=>[requireAuth,...(permission?[permission]:[]),operationalWrite(command,{onCommitted,requireRevision})];
+  const write=(command,permission=edit,requireRevision=false)=>[requireAuth,...(permission?[permission]:[]),operationalWrite(command,{onCommitted,requireRevision,echoScope:true})];
   router.get("/",requireAuth,operationalRead(domain,async r=>({ok:true,items:await r.protocolEntries()})));
   router.get("/csv/file",requireAuth,requireJournalPermission,async(req,res)=>{
     const csv=await domain.snapshot(async(_state,r)=>{

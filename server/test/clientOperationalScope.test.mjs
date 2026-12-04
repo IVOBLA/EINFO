@@ -21,3 +21,11 @@ test("committed board responses and resource snapshots carry the scope without c
   assert.equal(attachOperationalScope(legacy,new Headers()),legacy);
   assert.deepEqual(operationalHeaders(legacy.card),{});
 });
+test("lifecycle request IDs work on LAN HTTP via random values and routed GZ scopes round trip",async()=>{
+  const {newLifecycleRequestId,parseOperationalScope}=await import("../../client/src/utils/operationalScope.js");
+  assert.match(newLifecycleRequestId(),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(newLifecycleRequestId(),newLifecycleRequestId());
+  const current=attachOperationalScope({items:[{nr:1,revision:2}]},headers(b));
+  const target=new URLSearchParams("coreScope="+encodeURIComponent(JSON.stringify(current.items[0].operationalScope)));
+  assert.deepEqual(parseOperationalScope(target.get("coreScope")),b);
+});

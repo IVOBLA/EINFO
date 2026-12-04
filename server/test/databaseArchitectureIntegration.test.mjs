@@ -1139,7 +1139,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(taskCommands.edit(editManual),{status:409});
       await taskCommands.changeStatus({...editManual,expectedRevision:1,toStatus:"in-bearbeitung"});
       await taskCommands.reorder({...editManual,expectedRevision:2,toStatus:"Erledigt"});
-      await taskCommands.remove({...editManual,expectedRevision:3});
+      await assert.rejects(taskCommands.remove({...editManual,expectedRevision:3}),{status:409,taskStatus:"Erledigt"});
+      await taskCommands.reorder({...editManual,expectedRevision:3,toStatus:"Neu"});
+      await taskCommands.remove({...editManual,expectedRevision:4});
       await assert.rejects(taskCommands.create(manualCommand),{status:409});
       const ensureApi={scope:active,roleId:"S1",actor,payload:{protoNr:taskLinked.gz,text:"Maßnahme"}};
       const firstEnsure=await taskCommands.ensure(ensureApi);
