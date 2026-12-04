@@ -419,5 +419,7 @@ Der veraltete Git-Snapshot `chatbot/server/data/roles.json` wird nicht
 mehr ausgeliefert. Die Synchronisation schreibt weiterhin in den
 konfigurierten Laufzeitdatenpfad, standardmäßig `server/data/roles.json`.
 Die Datei ist momentaner Betriebszustand, keine Config-Vorlage. Die
-separaten LLM-Aufgabenparameter (`task-config.json` und lokaler Override)
-sind noch dateiautoritativ und gehören in die verbleibende AP5-Abnahme.
+separaten LLM-Aufgabenparameter werden ab Config-Schema 18 transaktional im
+Modul `llmTasks` gespeichert. Das EINFO-Adminpanel und der Installer schreiben
+über den Mainserver-Config-Store; der Chatbot liest nur die SQL-Sicht
+`chatbot_llm_tasks`. Keine lokale Override-Datei oder Altdatenmigration.

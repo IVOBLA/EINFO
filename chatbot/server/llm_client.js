@@ -291,7 +291,7 @@ export async function callLLMForOps({
   // Task-Config holen (alle Parameter aus zentraler Config)
   // ============================================================
   const taskType = llmInput.firstStep ? "start" : "operations";
-  const taskConfig = getModelForTask(taskType);  // Gibt jetzt Task-Config zurück
+  const taskConfig = (await getModelForTask(taskType));  // Gibt jetzt Task-Config zurück
 
   if (!taskConfig || !taskConfig.model) {
     throw new Error(`Keine gültige Task-Konfiguration für Task-Typ: ${taskType}`);
@@ -340,7 +340,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     const requireJsonFormat = overrides.requireJson !== false && taskType === "analysis";
 
     // Task-Config holen (alle Defaults aus zentraler Config)
-    const taskConfig = getModelForTask(taskType);
+    const taskConfig = (await getModelForTask(taskType));
 
     // Wenn explizites Modell angegeben, nur Modellname überschreiben
     if (overrides.model) {
@@ -399,7 +399,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     bbox
   } = arg1 || {};
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
-  const chatTaskConfig = getModelForTask(taskType);
+  const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
   const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(question, {
     maxChars: chatRag?.totalMaxChars ?? 3000,
@@ -432,7 +432,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   // ============================================================
   // Task-Config holen (alle Parameter aus zentraler Config)
   // ============================================================
-  const taskConfig = getModelForTask("chat");
+  const taskConfig = (await getModelForTask("chat"));
 
   if (!taskConfig || !taskConfig.model) {
     throw new Error("Keine gültige Task-Konfiguration für Chat");
@@ -947,20 +947,10 @@ export async function checkConfiguredModels() {
     const installedModels = await listAvailableLlmModels();
     const installedSet = new Set(installedModels.map(m => m.name.split(":")[0]));
 
-    // CONFIG.llm.models existiert nicht mehr - stattdessen aus tasks extrahieren
-    if (!CONFIG.llm || !CONFIG.llm.tasks) {
-      return {
-        available: [],
-        missing: [],
-        installed: installedModels,
-        activeConfig: getActiveModelConfig(),
-        error: "CONFIG.llm.tasks nicht definiert"
-      };
-    }
-
+    const config=await getActiveModelConfig();
     // Modelle aus allen Tasks sammeln (dedupliziert)
     const modelSet = new Set();
-    for (const [taskKey, taskConfig] of Object.entries(CONFIG.llm.tasks)) {
+    for (const [taskKey, taskConfig] of Object.entries(config.tasks)) {
       if (taskConfig && taskConfig.model) {
         modelSet.add(taskConfig.model);
       }
@@ -987,7 +977,7 @@ export async function checkConfiguredModels() {
       available,
       missing,
       installed: installedModels,
-      activeConfig: getActiveModelConfig()
+      activeConfig:config
     };
   } catch (err) {
     logError("Fehler beim Prüfen der Modelle", { error: String(err) });

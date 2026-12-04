@@ -7,7 +7,7 @@ import { getCurrentSession } from "./session_rag.js";
 import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityInQuery, getMunicipalityIndex, getGeoIndex, haversineDistance, formatDistance } from "./geo_search.js";
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
-import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
+import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
@@ -105,8 +105,8 @@ function extractCategoryFromQuery(query) {
 
 // Geo-Quelle aus der Task-Config lesen (Default "db"): "db"=nur PostGIS,
 // "rag"=nur RAG, "both"=beides.
-function resolveGeoSource(taskKey) {
-  const v = CONFIG.llm?.tasks?.[taskKey]?.geo?.geoSource;
+async function resolveGeoSource(taskKey) {
+  const v = (await getTaskConfig(taskKey)).geo?.geoSource;
   return (v === "db" || v === "rag" || v === "both") ? v : "db";
 }
 
@@ -520,8 +520,9 @@ export async function routeQuery(query, context = {}) {
   await refreshGeoKeywords();
   const intent = detectIntent(query);
   const taskKey = context?.taskType || "chat";
-  const taskGeo = normalizeGeoConfig(CONFIG.llm.tasks?.[taskKey]?.geo);
-  const geoSource = resolveGeoSource(taskKey);
+  const rawGeo = (await getTaskConfig(taskKey)).geo;
+  const taskGeo = normalizeGeoConfig(rawGeo);
+  const geoSource = rawGeo.geoSource;
 
   // Geo-Fence-Entscheidung über zentrale Logik
   const explicitScope = detectExplicitScope(query);
@@ -1396,7 +1397,7 @@ async function handleSemanticQuery(query, context, bboxFilter) {
     filters.bboxDocTypes = bboxFilter.docTypes;
   }
   // geoSource="db": Geo-Dokumente nicht aus dem RAG ziehen
-  if (resolveGeoSource(context?.taskType || "chat") === "db") {
+  if (await resolveGeoSource(context?.taskType || "chat") === "db") {
     filters.excludeDocTypes = GEO_RAG_EXCLUDE_DOC_TYPES;
   }
 

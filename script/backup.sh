@@ -35,7 +35,7 @@ trap 'rm -rf -- "$stage"' EXIT
 name="einfo-files-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM.tar.gz.gpg"
 [[ ! -e "$DEST/$name" ]] || exit 1
 roots=()
-for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge" "$APP_DIR/chatbot/server/data/task-config.local.json" "$APP_HOME/deploy.conf" /etc/einfo/database/bootstrap.json; do
+for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge" "$APP_HOME/deploy.conf" /etc/einfo/database/bootstrap.json; do
   [[ ! -e "$p" ]] || roots+=("${p#/}")
 done
 [[ ${#roots[@]} -gt 0 && -f /etc/einfo/database/bootstrap.json ]] || exit 1

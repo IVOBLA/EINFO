@@ -165,7 +165,7 @@ const SEARCH_TOOL = {
 };
 
 async function llmDecideQueries(question, knowledgeHint, cfg) {
-  const taskCfg = getTaskConfig("situation-question");
+  const taskCfg = (await getTaskConfig("situation-question"));
   const body = {
     model: taskCfg.model,
     stream: false,

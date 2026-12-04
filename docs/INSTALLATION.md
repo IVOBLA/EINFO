@@ -215,7 +215,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | `/home/bfkdo/kanban/server/data/` | Laufzeitdaten: Board, Protokoll, Aufgaben, Benutzer |
 | `/home/bfkdo/kanban/server/data/conf/postgis.json` | Datenbankzugang (Kontakte, Geo, Einzugsgebiete) |
 | Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
-| `/home/bfkdo/kanban/chatbot/server/data/task-config.local.json` | Modell-Einstellungen aus dem Admin-Panel |
+| Config-Datenbank, Modul `llmTasks` | Modell-Einstellungen aus dem Admin-Panel |
 | `/home/bfkdo/.einfo_db_pass` | Passwort des DB-Benutzers `einfo` |
 | `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
 
@@ -244,7 +244,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
    * Admin-Panel → **LLM-Modelle**: Dort stehen die Modelle des gewählten KI-Profils (Chat und Situationsfragen:
      Chat-Modell; Simulation: `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer**
      lassen, dann verteilt Ollama selbst auf GPU und RAM (ohne GPU: CPU). Änderungen landen in
-     `task-config.local.json`, die nicht eingecheckt ist und deshalb Updates übersteht.
+     der Config-Datenbank und überstehen dadurch Updates.
 4. **Optional – Websuche im Chat** (Abschnitt 8.1).
 5. **Datensicherung einrichten** (Abschnitt 10).
 
@@ -333,7 +333,7 @@ sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das
 ```
 
 `--nur-modelle` lädt die Modelle des Profils, baut `einfo-balanced`/`einfo-analysis` auf dem neuen Basismodell neu,
-passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und `task-config.local.json` an (Modelle, GPU-Layer,
+passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und die LLM-Aufgabenparameter in Config an (Modelle, GPU-Layer,
 Zeitlimits) und startet den Server neu. Danach den Chatbot im Admin-Panel neu starten. Nicht mehr benötigte Modelle
 entfernst du mit `ollama rm <name>`.
 
@@ -712,8 +712,8 @@ Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
 | `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
 | `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
 
-Modelle, GPU-Layer und Zeitlimits je Aufgabe stehen in `chatbot/server/data/task-config.local.json`
-(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Diese Datei hat Vorrang vor der eingecheckten `task-config.json`.
+Modelle, GPU-Layer und Zeitlimits je Aufgabe werden in der Config-Datenbank gespeichert
+(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht.
 
 ### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
 

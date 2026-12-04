@@ -11,7 +11,6 @@ chatbot/logs/
 data/
 chatbot/logs/chatbot.log
 chatbot/server/data/roles.json
-chatbot/server/data/task-config.local.json
 chatbot/data/memory_store.jsonl
 server/data/group_locations.json
 server/data/conf/group-alerted.json

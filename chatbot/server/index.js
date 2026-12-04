@@ -244,10 +244,10 @@ async function streamAnswer({ res, question }) {
   res.setHeader("Transfer-Encoding", "chunked");
 
   const startTime = Date.now();
-  const taskConfig = getModelForTask("chat");
-  let exchangeId = null;
+  let taskConfig,exchangeId = null;
 
   try {
+    taskConfig = await getModelForTask("chat");
     await callLLMForChat({
       question,
       stream: true,
@@ -829,7 +829,7 @@ app.post("/api/llm/test", rateLimit(RateLimitProfiles.STRICT), async (req, res) 
 app.get("/api/llm/config", async (_req, res) => {
   try {
     const modelStatus = await checkConfiguredModels();
-    const allTaskConfigs = getAllTaskConfigs();
+    const allTaskConfigs = (await getAllTaskConfigs());
 
     res.json({
       ok: true,
@@ -847,11 +847,11 @@ app.get("/api/llm/config", async (_req, res) => {
 });
 
 // Globales Modell-Override setzen
-app.post("/api/llm/global-model", (req, res) => {
+app.post("/api/llm/global-model", async (req, res) => {
   const { model } = req.body || {};
 
   try {
-    setGlobalModelOverride(model || null);
+    await setGlobalModelOverride(model || null);
 
     logInfo("Globales Modell-Override gesetzt", { model: model || "deaktiviert" });
     broadcastSSE("global_model_changed", { model });
@@ -863,12 +863,12 @@ app.post("/api/llm/global-model", (req, res) => {
     });
   } catch (err) {
     logError("Fehler beim Setzen des globalen Modells", { error: String(err), model });
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
 // Task-Konfiguration aktualisieren (alle Parameter)
-app.post("/api/llm/task-config", (req, res) => {
+app.post("/api/llm/task-config", async (req, res) => {
   const { taskType, updates } = req.body || {};
 
   if (!taskType || !updates) {
@@ -879,7 +879,7 @@ app.post("/api/llm/task-config", (req, res) => {
   }
 
   try {
-    updateTaskConfig(taskType, updates);
+    await updateTaskConfig(taskType, updates);
 
     logInfo("Task-Config aktualisiert", { taskType, updates });
     broadcastSSE("task_config_changed", { taskType, updates });
@@ -887,27 +887,27 @@ app.post("/api/llm/task-config", (req, res) => {
     res.json({
       ok: true,
       message: `Task "${taskType}" aktualisiert`,
-      taskConfig: getTaskConfig(taskType)
+      taskConfig: (await getTaskConfig(taskType))
     });
   } catch (err) {
     logError("Fehler beim Aktualisieren der Task-Config", { error: String(err), taskType });
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
 // Modell für bestimmten Task-Typ abfragen
-app.get("/api/llm/model/:taskType", (req, res) => {
+app.get("/api/llm/model/:taskType", async (req, res) => {
   const { taskType } = req.params;
   
   try {
-    const model = getModelForTask(taskType);
+    const model = (await getModelForTask(taskType));
     res.json({
       ok: true,
       taskType,
       model
     });
   } catch (err) {
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
@@ -915,14 +915,18 @@ app.get("/api/llm/model/:taskType", (req, res) => {
 app.post("/api/llm/test-model", rateLimit(RateLimitProfiles.STRICT), async (req, res) => {
   const { modelKey } = req.body || {};
 
-  if (!modelKey || !CONFIG.llm.models[modelKey]) {
+  let modelProfiles;
+  try {
+    modelProfiles=Object.fromEntries(Object.values((await getAllTaskConfigs()).tasks).map(t=>[t.model,{name:t.model}]));
+  } catch(err){return res.status(503).json({ok:false,error:String(err)});}
+  if (!modelKey || !Object.hasOwn(modelProfiles,modelKey)) {
     return res.status(400).json({
       ok: false,
-      error: `Ungültiger modelKey. Erlaubt: ${Object.keys(CONFIG.llm.models).join(", ")}`
+      error: `Ungültiger modelKey. Erlaubt: ${Object.keys(modelProfiles).join(", ")}`
     });
   }
 
-  const modelConfig = CONFIG.llm.models[modelKey];
+  const modelConfig = modelProfiles[modelKey];
   const testPrompt = 'Antworte kurz auf Deutsch: Was ist 2+2? Gib nur die Zahl zurück.';
 
   const startTime = Date.now();
@@ -1239,7 +1243,11 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
   let exchangeId = null;
 
   // Task-Config für den gewählten Task-Typ holen
-  const taskConfig = getModelForTask(taskType);
+  let taskConfig;
+  try {taskConfig=await getModelForTask(taskType);}catch(err){
+    sendSSE("error",{error:String(err)});
+    return res.end();
+  }
 
   // ============================================================
   // Prompts basierend auf Task-Typ zusammenstellen
@@ -1717,9 +1725,9 @@ ${ragResult.context}`;
 // Alle Modell-Profile mit aktuellem Status
 app.get("/api/llm/profiles", async (_req, res) => {
   try {
-    const allModels = getAllModels();
+    const allModels = (await getAllModels());
     const modelStatus = await checkConfiguredModels();
-    const activeConfig = getActiveModelConfig();
+    const activeConfig = (await getActiveModelConfig());
     
     const profiles = {};
     for (const [key, config] of Object.entries(allModels)) {
@@ -1735,7 +1743,7 @@ app.get("/api/llm/profiles", async (_req, res) => {
       ok: true,
       profiles,
       activeModel: activeConfig,
-      taskModels: CONFIG.llm.taskModels
+      taskModels: Object.fromEntries(Object.entries(activeConfig.tasks).map(([k,t])=>[k,t.model]))
     });
   } catch (err) {
     logError("Fehler beim Laden der Modell-Profile", { error: String(err) });
@@ -2690,7 +2698,7 @@ const sseClients = new Set();
 const sseHeartbeats = new Map();  // Map von res -> heartbeat interval
 
 // SSE-Endpoint für Echtzeit-Updates
-app.get("/api/events", (req, res) => {
+app.get("/api/events", async (req, res) => {
   // SSE-Header setzen
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -2708,7 +2716,7 @@ app.get("/api/events", (req, res) => {
     res.write(`event: status\ndata: ${JSON.stringify(status)}\n\n`);
 
     // Modell-Status senden
-    const modelConfig = getActiveModelConfig();
+    const modelConfig = (await getActiveModelConfig());
     res.write(`event: model_status\ndata: ${JSON.stringify(modelConfig)}\n\n`);
   } catch {
     // Ignorieren wenn kein Audit aktiv
@@ -2865,7 +2873,7 @@ async function bootstrap() {
 
   const PORT = process.env.CHATBOT_PORT || 3100;
   const HOST = process.env.CHATBOT_HOST || "127.0.0.1";
-  app.listen(PORT, HOST, () => {
+  app.listen(PORT, HOST, async () => {
     logInfo(`Chatbot läuft auf http://${HOST}:${PORT} (GUI: /gui)`, null);
     logInfo("Verfügbare Endpoints:", {
       simulation: ["/api/sim/start", "/api/sim/pause", "/api/sim/step"],
@@ -2880,11 +2888,11 @@ async function bootstrap() {
     });
     
     // Modell-Konfiguration beim Start loggen
-    const activeModel = getActiveModelConfig();
+    const activeModel = await getActiveModelConfig().catch(()=>({}));
     logInfo("LLM-Konfiguration:", {
       activeModel: activeModel.key,
       mode: activeModel.mode,
-      taskModels: CONFIG.llm.taskModels
+      taskModels: activeModel.tasks??{}
     });
     
     // Verfügbare Modelle prüfen

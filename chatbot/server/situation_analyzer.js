@@ -437,7 +437,7 @@ export async function analyzeAllRoles(forceRefresh = false) {
     let contextDuration = 0;
 
     // Use analysis task RAG config for limits
-    const analysisCfg = getTaskConfig("analysis");
+    const analysisCfg = await getTaskConfig("analysis");
     const analysisRag = analysisCfg.rag || {};
     const analysisSummaryMaxLength = analysisRag.disasterSummaryMaxLength ?? 2500;
 
@@ -817,7 +817,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   const normalizedRole = role.toUpperCase();
   const taskType = "situation-question";
-  const taskCfg = getTaskConfig(taskType);
+  const taskCfg = await getTaskConfig(taskType);
   const rag = taskCfg.rag || {};
   const onToken = options?.onToken || null;
   const forcedMode = options?.mode || null; // "lage"|"geo"|"allgemein"|null
@@ -860,7 +860,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   }
 
   // BBOX-Filter für RAG aufbauen — nur wenn shouldApplyGeoFence() true
-  const taskGeo = normalizeGeoConfig(CONFIG.llm.tasks?.[taskType]?.geo);
+  const taskGeo = normalizeGeoConfig(taskCfg.geo);
   let ragFilters = {};
   if (taskGeo.bboxFilterEnabled) {
     const explicitScope = detectExplicitScope(question);

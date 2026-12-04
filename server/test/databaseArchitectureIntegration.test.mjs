@@ -278,6 +278,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(web.enabled,false);
       await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
       await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
+      const {applyTaskUpdates,applyGlobalModelOverride}=await import("../../chatbot/server/config.js");
+      const llmStore=createConfigModuleStore("llmTasks");
+      const original=await llmStore.get();
+      assert.equal(original.tasks.chat.model,"gemma4:26b");
+      await llmStore.update(raw=>applyTaskUpdates(raw,"chat",{model:"custom-ai:latest",temperature:0.5}),42);
+      await llmStore.update(raw=>applyGlobalModelOverride(raw,"global-ai:latest"),42);
+      await assert.rejects(llmStore.update(raw=>applyTaskUpdates(raw,"chat",{timeout:-1}),42),{status:400});
+      assert.equal((await llmStore.get()).tasks.chat.model,"custom-ai:latest");
       const {sanitizeDatabaseSchedules,createDatabaseSchedules}=await import("../services/databaseSchedules.mjs");
       const scheduleStore=createConfigModuleStore("databaseBackupSchedule");
       assert.deepEqual(await scheduleStore.get(),sanitizeDatabaseSchedules());
@@ -468,6 +476,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.chatbot_scenario_templates"),5);
       await assert.rejects(c.query("SELECT * FROM public.scenario_templates"),{code:"42501"});
       await assert.rejects(c.query("DELETE FROM public.chatbot_scenario_templates"),{code:"42501"});
+      const llm=(await c.query("SELECT settings FROM public.chatbot_llm_tasks")).rows[0].settings;
+      assert.equal(llm.tasks.chat.model,"custom-ai:latest");
+      await assert.rejects(c.query("UPDATE public.chatbot_llm_tasks SET settings='{}'"),{code:"42501"});
       const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
       assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);

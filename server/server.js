@@ -1861,6 +1861,21 @@ const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
+import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig} from "../chatbot/server/config.js";
+const llmTaskStore=createConfigModuleStore("llmTasks");
+app.post("/api/llm/global-model",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const config=await llmTaskStore.update(current=>applyGlobalModelOverride(current,req.body?.model??null),req.user?.id);
+    res.json({ok:true,globalModelOverride:config.globalModelOverride});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.post("/api/llm/task-config",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const {taskType,updates}=req.body||{};
+    const config=await llmTaskStore.update(current=>applyTaskUpdates(current,taskType,updates),req.user?.id);
+    res.json({ok:true,taskConfig:selectTaskConfig(config,taskType)});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
 app.use("/api/llm", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.use("/api/sim", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.get("/api/situation/status", User_requireAuth, proxyChatbotRequest);

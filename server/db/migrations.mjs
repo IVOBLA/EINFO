@@ -179,6 +179,16 @@ export function migrationsForRole(role) {
       }
     },
   });
+  if(role==="config") migrations.push({
+    version:18, description:"Task-based LLM settings and read-only chatbot projection",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/task-config.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('llmTasks',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/task-config.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-018.sql",import.meta.url),"utf8"));
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

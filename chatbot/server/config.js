@@ -1,24 +1,9 @@
 // chatbot/server/config.js
 // Zentrale Konfiguration für den EINFO-Chatbot mit Multi-Modell Unterstützung
 
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
+import {chatbotDatabaseRegistry} from "./database_registry.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 const supportedModelKeys = new Set(["fast", "balanced"]);
-
-// ============================================================
-// Task-Config Persistenz (JSON-Datei als einzige Quelle)
-// ============================================================
-const TASK_CONFIG_PATH = path.join(__dirname, "data", "task-config.json");
-// Lokale Überschreibung (NICHT im Git, über "data/" in .gitignore ausgeschlossen):
-// Änderungen aus dem Admin-Panel und von script/fullinstall.sh landen hier und überleben
-// damit deploy.sh (git stash/pull setzt nur die eingecheckte Datei zurück).
-const TASK_CONFIG_LOCAL_PATH = path.join(__dirname, "data", "task-config.local.json");
 
 const DEFAULT_GEO_CONFIG = {
   bboxFilterEnabled: true,
@@ -222,7 +207,7 @@ function mergeTaskGeoConfig(baseGeo, overrideGeo) {
 }
 
 /**
- * Standard-Task-Konfiguration (wird verwendet wenn task-config.json nicht existiert)
+ * Standardwerte zur Normalisierung der SQL-Task-Konfiguration
  */
 const DEFAULT_TASK_CONFIG = {
   globalModelOverride: null,
@@ -316,63 +301,22 @@ const DEFAULT_TASK_CONFIG = {
   }
 };
 
-/**
- * Lädt Task-Konfiguration aus JSON-Datei
- * @returns {Object} - Task-Konfiguration
- */
-function loadTaskConfigFromFile() {
-  try {
-    const sourcePath = fs.existsSync(TASK_CONFIG_LOCAL_PATH) ? TASK_CONFIG_LOCAL_PATH : TASK_CONFIG_PATH;
-    if (fs.existsSync(sourcePath)) {
-      const data = fs.readFileSync(sourcePath, "utf8");
-      const parsed = JSON.parse(data);
-      console.log(`[CONFIG] Task-Konfiguration aus ${path.basename(sourcePath)} geladen`);
-      const mergedTasks = {};
-      const mergedEntries = { ...DEFAULT_TASK_CONFIG.tasks, ...(parsed.tasks || {}) };
-
-      for (const [taskKey, taskValue] of Object.entries(mergedEntries)) {
-        const baseTask = DEFAULT_TASK_CONFIG.tasks[taskKey] || DEFAULT_TASK_CONFIG.tasks.default;
-        const baseRag = getDefaultRagForTask(taskKey);
-        mergedTasks[taskKey] = {
-          ...baseTask,
-          ...taskValue,
-          geo: mergeTaskGeoConfig(baseTask?.geo, taskValue?.geo),
-          rag: mergeTaskRagConfig(baseRag, taskValue?.rag)
-        };
-      }
-      return {
-        globalModelOverride: parsed.globalModelOverride ?? null,
-        tasks: mergedTasks
-      };
-    }
-  } catch (err) {
-    console.error("[CONFIG] Fehler beim Laden von task-config.json:", err.message);
+export function normalizeTaskConfig(parsed){
+  if(!parsed||typeof parsed!=="object"||!parsed.tasks||typeof parsed.tasks!=="object")
+    throw Object.assign(Error("LLM-Konfiguration nicht verfügbar"),{status:503});
+  const tasks={};
+  for(const [key,baseTask] of Object.entries(DEFAULT_TASK_CONFIG.tasks)){
+    const task=parsed.tasks[key]||{};
+    tasks[key]={...baseTask,...task,
+      geo:mergeTaskGeoConfig(baseTask.geo,task.geo),
+      rag:mergeTaskRagConfig(getDefaultRagForTask(key),task.rag)};
   }
-  console.log("[CONFIG] Verwende Standard-Task-Konfiguration");
-  return { ...DEFAULT_TASK_CONFIG };
+  return {globalModelOverride:parsed.globalModelOverride??null,tasks};
 }
-
-/**
- * Speichert Task-Konfiguration in JSON-Datei
- * @param {Object} taskConfig - Task-Konfiguration zum Speichern
- */
-function saveTaskConfigToFile(taskConfig) {
-  try {
-    const dir = path.dirname(TASK_CONFIG_LOCAL_PATH);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(TASK_CONFIG_LOCAL_PATH, JSON.stringify(taskConfig, null, 2), "utf8");
-    console.log("[CONFIG] Task-Konfiguration in task-config.local.json gespeichert");
-    return true;
-  } catch (err) {
-    console.error("[CONFIG] Fehler beim Speichern von task-config.json:", err.message);
-    return false;
-  }
+async function readTaskConfig(){
+  const result=await chatbotDatabaseRegistry.configPool.query("SELECT settings FROM public.chatbot_llm_tasks");
+  return normalizeTaskConfig(result.rows[0]?.settings);
 }
-
-// Lade Task-Config beim Start
-const loadedTaskConfig = loadTaskConfigFromFile();
 
 function sanitizeActiveModel(value) {
   if (!value) {
@@ -410,9 +354,9 @@ const base = {
   llmEmbedModel: process.env.LLM_EMBED_MODEL || "mxbai-embed-large",
 
   // ============================================================
-  // Task-basierte LLM-Konfiguration (aus task-config.json geladen)
+  // Task-basierte LLM-Konfiguration (aus Config geladen)
   // ============================================================
-  llm: loadedTaskConfig,
+  // Task settings are fetched from Config at use time, not from a local file.
   
   // Differenzierte Timeouts (Fallbacks wenn Modell-Config keine hat)
   llmChatTimeoutMs: Number(process.env.LLM_CHAT_TIMEOUT_MS || "60000"),
@@ -609,7 +553,6 @@ export const CONFIG = {
     ...base.prompt,
     ...(profileConfig.prompt || {})
   },
-  llm: base.llm,
   profile: activeProfile
 };
 
@@ -618,120 +561,44 @@ export const CONFIG = {
 // Runtime-Task-Management (zur Laufzeit änderbar)
 // ============================================================
 
-/**
- * Setzt globales Modell-Override (überschreibt alle task-spezifischen Modelle)
- * @param {string|null} modelName - Modellname oder null für task-spezifisch
- * @param {boolean} persist - Ob in Datei gespeichert werden soll (default: true)
- */
-export function setGlobalModelOverride(modelName, persist = true) {
-  CONFIG.llm.globalModelOverride = modelName;
-  console.log(`[CONFIG] Globales Modell-Override: ${modelName || "deaktiviert (task-spezifisch)"}`);
-
-  if (persist) {
-    saveTaskConfigToFile({
-      globalModelOverride: CONFIG.llm.globalModelOverride,
-      tasks: CONFIG.llm.tasks
-    });
-  }
+// Pure transforms shared with the authenticated main-server admin store.
+const bad=message=>Object.assign(Error(message),{status:400});
+export function applyGlobalModelOverride(raw,model){
+  if(model!==null&&(typeof model!=="string"||!model.trim()||model.length>200||/[\r\n\0]/.test(model)))throw bad("Ungültiges Modell");
+  return {...normalizeTaskConfig(raw),globalModelOverride:model};
 }
-
-/**
- * Gibt die Task-Konfiguration für einen bestimmten Task-Typ zurück
- * @param {string} taskType - "start" | "operations" | "chat" | "analysis" | "default"
- * @returns {Object} - { model, temperature, maxTokens, timeout, numGpu, ... }
- */
-export function getTaskConfig(taskType) {
-  const llmConfig = CONFIG.llm;
-
-  // Task-Config holen (mit fallback auf default)
-  const taskConfig = llmConfig.tasks[taskType] || llmConfig.tasks.default;
-
-  if (!taskConfig) {
-    console.warn(`[CONFIG] Task "${taskType}" nicht gefunden, verwende default`);
-    return { ...llmConfig.tasks.default };
+export function applyTaskUpdates(raw,taskType,updates){
+  const config=normalizeTaskConfig(raw);
+  if(!Object.hasOwn(config.tasks,taskType)||!updates||typeof updates!=="object"||Array.isArray(updates))throw bad("Ungültige Task-Konfiguration");
+  const current=config.tasks[taskType],next={...current};
+  const numbers={temperature:[0,2],maxTokens:[1,1000000],timeout:[1000,3600000],numGpu:[-1,10000],numCtx:[128,1000000],topP:[0,1],topK:[0,10000],repeatPenalty:[0,10]};
+  for(const [key,value] of Object.entries(updates)){
+    if(key==="geo"){next.geo=mergeTaskGeoConfig(current.geo,value);continue;}
+    if(key==="rag"){next.rag=mergeTaskRagConfig(current.rag,value);continue;}
+    if(key==="model"){next.model=applyGlobalModelOverride(raw,value).globalModelOverride;if(!next.model)throw bad("Modell fehlt");continue;}
+    if(!Object.hasOwn(numbers,key))throw bad("Unbekannter Task-Parameter: "+key);
+    if(value===null&&key==="numGpu"){next[key]=null;continue;}
+    const [min,max]=numbers[key];
+    if(typeof value!=="number"||!Number.isFinite(value)||value<min||value>max||
+      (["maxTokens","timeout","numGpu","numCtx","topK"].includes(key)&&!Number.isInteger(value)))throw bad("Ungültiger Task-Parameter: "+key);
+    next[key]=value;
   }
-
-  // Wenn globales Override gesetzt, nur Modellname überschreiben
-  if (llmConfig.globalModelOverride) {
-    return {
-      ...taskConfig,
-      model: llmConfig.globalModelOverride
-    };
-  }
-
-  return { ...taskConfig };
+  config.tasks[taskType]=next;
+  return config;
 }
-
-// Legacy-Alias für Abwärtskompatibilität
-export const getModelForTask = getTaskConfig;
-
-/**
- * Aktualisiert Task-Konfiguration zur Laufzeit
- * @param {string} taskType - Task-Typ
- * @param {Object} updates - Zu aktualisierende Werte (model, temperature, etc.)
- * @param {boolean} persist - Ob in Datei gespeichert werden soll (default: true)
- */
-export function updateTaskConfig(taskType, updates, persist = true) {
-  if (!CONFIG.llm.tasks[taskType]) {
-    throw new Error(`Unbekannter Task-Typ: ${taskType}`);
-  }
-
-  // Nur erlaubte Felder aktualisieren
-  const allowedFields = ["model", "temperature", "maxTokens", "timeout", "numGpu", "numCtx", "topP", "topK", "repeatPenalty"];
-  const validUpdates = {};
-  const currentGeo = mergeTaskGeoConfig(DEFAULT_GEO_CONFIG, CONFIG.llm.tasks[taskType].geo);
-  const nextGeo = updates?.geo ? mergeTaskGeoConfig(currentGeo, updates.geo) : currentGeo;
-
-  // RAG-Config merge + normalize
-  const currentRag = CONFIG.llm.tasks[taskType].rag || getDefaultRagForTask(taskType);
-  const nextRag = updates?.rag ? mergeTaskRagConfig(currentRag, updates.rag) : currentRag;
-
-  for (const [key, value] of Object.entries(updates)) {
-    if (allowedFields.includes(key)) {
-      validUpdates[key] = value;
-    }
-  }
-
-  CONFIG.llm.tasks[taskType] = {
-    ...CONFIG.llm.tasks[taskType],
-    ...validUpdates,
-    geo: nextGeo,
-    rag: nextRag
-  };
-
-  const logPayload = { ...validUpdates };
-  if (updates?.geo) {
-    logPayload.geo = nextGeo;
-  }
-  console.log(`[CONFIG] Task "${taskType}" aktualisiert:`, logPayload);
-
-  if (persist) {
-    saveTaskConfigToFile({
-      globalModelOverride: CONFIG.llm.globalModelOverride,
-      tasks: CONFIG.llm.tasks
-    });
-  }
+export function selectTaskConfig(config,taskType){
+  const task=Object.hasOwn(config.tasks,taskType)?config.tasks[taskType]:config.tasks.default;
+  return {...task,...(config.globalModelOverride?{model:config.globalModelOverride}:{})};
 }
-
-/**
- * Gibt alle Task-Konfigurationen zurück (inkl. Defaults für UI-Reset)
- * @returns {Object}
- */
-export function getAllTaskConfigs() {
-  // Build defaults map for UI reset
-  const defaultTasks = {};
-  for (const taskKey of Object.keys(CONFIG.llm.tasks)) {
-    defaultTasks[taskKey] = {
-      rag: getDefaultRagForTask(taskKey)
-    };
-  }
-
-  return {
-    globalModelOverride: CONFIG.llm.globalModelOverride,
-    tasks: { ...CONFIG.llm.tasks },
-    defaults: { tasks: defaultTasks }
-  };
+export async function getTaskConfig(taskType){return selectTaskConfig(await readTaskConfig(),taskType);}
+export const getModelForTask=getTaskConfig;
+export async function getAllTaskConfigs(){
+  const config=await readTaskConfig();
+  const tasks=Object.fromEntries(Object.keys(config.tasks).map(key=>[key,{rag:getDefaultRagForTask(key)}]));
+  return {...config,defaults:{tasks}};
 }
+export async function updateTaskConfig(){throw Object.assign(Error("LLM-Konfiguration im EINFO-Adminpanel ändern"),{status:403});}
+export const setGlobalModelOverride=updateTaskConfig;
 
 // Geo-Config Utilities (benötigt von situation_analyzer u.a.)
 export { normalizeGeoConfig, mergeTaskGeoConfig };
@@ -741,6 +608,6 @@ export { normalizeRagConfig, mergeTaskRagConfig, getDefaultRagForTask, DEFAULT_R
 
 // Legacy-Kompatibilität
 export const setTaskModel = (taskType, modelKey) => updateTaskConfig(taskType, { model: modelKey });
-export const getAllModels = () => ({ tasks: getAllTaskConfigs().tasks });
+export const getAllModels = async () => ({tasks:(await getAllTaskConfigs()).tasks});
 export const setActiveModel = setGlobalModelOverride;
 export const getActiveModelConfig = getAllTaskConfigs;
