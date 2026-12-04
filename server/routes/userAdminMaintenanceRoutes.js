@@ -8,6 +8,7 @@ import archiver from "archiver";
 import { pipeline } from "stream";
 import { promisify } from "util";
 import multer from "multer";
+import { withCoreDbClient, withConfigDbClient } from "../db/runtime.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
 import {
   chatbotStatus,
@@ -115,6 +116,8 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
   // ---- Initialsetup -------------------------------------------------
   router.post("/initialsetup", async (_req, res) => {
     try {
+      await withCoreDbClient(() => undefined);
+      await withConfigDbClient(() => undefined);
       const { deletedCount, copiedCount, overwrittenCount, newCount, deletedImagesCount } =
         await runInitialSetup({ dataDir: BASE_DIR });
 
@@ -138,7 +141,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete 
       });
     } catch (err) {
       console.error("Initialsetup error:", err);
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ ok: false, error: err.message, code: err.code === "EINFO_DATABASE_UNAVAILABLE" ? err.code : undefined });
     }
   });
 

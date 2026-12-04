@@ -8,6 +8,8 @@ export NODE_ENV=production
 echo "[kanban] Installiere Abhängigkeiten (workspaces)…"
 npm ci --workspaces
 
+npm run db:check
+
 echo "[kanban] Baue Client → server/dist …"
 npm run build
 

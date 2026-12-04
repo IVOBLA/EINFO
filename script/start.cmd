@@ -13,6 +13,9 @@ echo [start] Install (workspaces) ...
 call npm install --workspaces
 if errorlevel 1 goto :error
 
+call npm run db:check
+if errorlevel 1 goto :error
+
 REM === Nur bauen, wenn Dist fehlt ===
 if not exist "server\dist\index.html" (
   echo [start] Build client ^(weil server\dist\index.html fehlt^) ...

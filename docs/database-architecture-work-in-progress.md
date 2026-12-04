@@ -238,3 +238,41 @@ Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
 AP 4–7 werden anschließend als getrennte, kohärente Änderungsstände
 durchgeführt; keinen operativen Dateipfad vor vollständiger
 Fachmodul-Umstellung entfernen.
+
+### Diagnose: „EINFO-Datenbank-Installations-ID fehlt oder ist ungültig“
+
+Diese Meldung beim Stabsstart bedeutet, dass der Server keinen vollständigen,
+gültigen Installer-Bootstrap erhalten hat. Der Stabsstart wird vor Archivierung
+und Reset abgebrochen; eine zufällig von Hand erzeugte UUID behebt die Ursache
+nicht. DB-Namen, Rollen, Anmeldedaten, Schema und Installations-ID müssen zusammenpassen.
+
+- Von der Projektwurzel mit den tatsächlichen Runtime-Umgebungsvariablen
+  `npm run db:check` ausführen. Das prüft alle drei Identitäten, Anmeldungen und
+  Schemaversionen lesend und gibt keine Zugangsdaten aus.
+- Auf einem **isolierten neuen Linux-Testsystem** erstellt der Fullinstaller den
+  geschützten Bootstrap; dessen Runtime-Projektion muss systemd beim Start laden.
+- Für einen **neuen, ausschließlich lokalen Entwicklungscluster** (z. B.
+  Windows mit PostgreSQL 15+ und PostGIS) kann nach Installation der Datenbank
+  `npm run db:dev:init -- --fresh-local-development <absolute-private-datei>`
+  verwendet werden. Vorher in der eigenen Shell die drei Variablen
+  `EINFO_DEV_PG_PORT`, `EINFO_DEV_PG_ADMIN_USER` und
+  `EINFO_DEV_PG_ADMIN_PASSWORD` setzen. Nur localhost wird angesprochen.
+  Die Zieldatei muss neu und außerhalb des Repos in einem nur für den eigenen
+  Benutzer zugänglichen Verzeichnis liegen. Fremde bzw. bereits bestehende
+  EINFO-Datenbanken werden nicht übernommen oder geändert. Danach die
+  Administratorvariablen entfernen. Der Befehl erstellt zusätzlich
+  `<absolute-private-datei>.runtime.env` (ohne Importer). In derselben
+  PowerShell-Sitzung die Runtime-Datei laden, anschließend prüfen und starten:
+  ```powershell
+  Remove-Item Env:EINFO_DEV_PG_ADMIN_PASSWORD,Env:EINFO_DEV_PG_ADMIN_USER
+  Get-Content -LiteralPath $runtimeFile | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+  }
+  npm run db:check
+  if ($LASTEXITCODE -eq 0) { npm start }
+  ```
+  Dabei ist `$runtimeFile` der absolute Pfad zur generierten Runtime-Datei.
+  Keine Zugangsdaten ausgeben oder in das Repository kopieren.
+- Die lokalen Startskripte prüfen den Bootstrap vor dem Start. Keinen
+  bestehenden Stabsserver mit dem Entwicklungssetup behandeln.

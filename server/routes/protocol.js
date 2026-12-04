@@ -1603,7 +1603,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
           const { payload } = createSystemProtocolEntry({ information, identity, actorRole });
           return { config, actor, payload };
         },
-        preflight: () => etb.preflight(),
+        preflight: async () => { await etb.preflight(); await withConfigDbClient(() => undefined); },
         reset: async scenarioId => {
           await runInitialSetup({ dataDir: DATA_DIR, preserveStabStatus: true,
             lifecycleLocked: true, pendingStartId: scenarioId });
@@ -1621,7 +1621,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     res.json({ ok: true, scenarioId: newScenarioId, message: `Stab hochgefahren. scenarioId=${newScenarioId}` });
   } catch (err) {
     console.error("[protocol/stab/hochfahren]", err);
-    res.status(500).json({ ok: false, error: err.message, ...(err.pendingStart ? { pendingStart: true, scenarioId: err.scenarioId } : {}) });
+    res.status(err.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ ok: false, error: err.message, code: err.code === "EINFO_DATABASE_UNAVAILABLE" ? err.code : undefined, ...(err.pendingStart ? { pendingStart: true, scenarioId: err.scenarioId } : {}) });
   }
 });
 
@@ -1663,7 +1663,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error("[protocol/einsatz/beenden]", err);
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(err.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ ok: false, error: err.message, code: err.code === "EINFO_DATABASE_UNAVAILABLE" ? err.code : undefined });
   }
 });
 

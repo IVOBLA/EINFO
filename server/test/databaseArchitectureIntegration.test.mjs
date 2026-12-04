@@ -6,7 +6,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { Readable } from "node:stream";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {createOperationalInitialSetup,OPERATIVE_TABLES} from "../services/operationalInitialSetup.mjs";
 import { createOperationalResourceState } from "../services/operationalResourceState.mjs";
 import { createOperationalUnits } from "../services/operationalUnits.mjs";
@@ -74,6 +75,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     // including the exact paginated request made by the contacts UI.
     const savedEnv=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
     Object.assign(process.env,env);
+    const checkPath=fileURLToPath(new URL("../scripts/checkDatabaseStartup.mjs",import.meta.url));
+    const ready=spawnSync(process.execPath,[checkPath],{env:{...process.env,...env},encoding:"utf8"});
+    assert.equal(ready.status,0,ready.stderr);
+    for(const role of ["Core","Config","Geo"])assert.match(ready.stdout,new RegExp(role+": Identität"));
+    const wrong=spawnSync(process.execPath,[checkPath],{env:{...process.env,...env,EINFO_DB_INSTALLATION_ID:randomUUID()},encoding:"utf8"});
+    assert.equal(wrong.status,1);
+    assert.match(wrong.stderr,/inkompatible Datenbankidentität/);
+    assert.doesNotMatch(wrong.stderr,new RegExp(env.EINFO_DB_CORE_PASSWORD));
     const { databaseRegistry: contactRegistry }=await import("../db/runtime.mjs");
     const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
     const {createUiThemeStore}=await import("../services/uiThemeDb.mjs");
