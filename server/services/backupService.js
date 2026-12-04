@@ -219,7 +219,7 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
@@ -605,7 +605,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     try {
       await fs.rm(stage, { recursive: true, force: true });
       await fs.mkdir(stage, { recursive: true });
-      const {fileCount}=await stageFileBackup({dataDir:DATA,stage,part,kind});
+      const {fileCount}=await stageFileBackup({dataDir:DATA,stage,part,kind,checkPressure});
       await requireIdle(DATA);
       await fs.rename(part, finalFile);
       const st = await fs.stat(finalFile);

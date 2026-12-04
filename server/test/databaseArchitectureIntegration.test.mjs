@@ -202,6 +202,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const audits=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='role-policy.update'")).rows;
         assert.equal(audits.length,3);
       });
+      const {createPostgisOptionsStore}=await import("../services/postgisConfigStore.js");
+      const options=createPostgisOptionsStore();
+      assert.equal((await options.get()).maxRows,200);
+      await options.save({logSql:true,availability:{okTtlMs:1234},password:"never"},42);
+      assert.equal((await options.get()).availability.okTtlMs,1234);
+      assert.equal((await options.get()).password,undefined);
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -268,6 +274,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      const options=(await c.query("SELECT settings FROM public.chatbot_postgis_options")).rows[0].settings;
+      assert.equal(options.logSql,true);
+      assert.equal(options.availability.okTtlMs,1234);
+      assert.equal(options.password,undefined);
+      assert.equal(options.schema,undefined);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_postgis_options','UPDATE') AS allowed")).rows[0].allowed,false);
       await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
     });
     await chatbot.withGeoDbClient(async c=>{

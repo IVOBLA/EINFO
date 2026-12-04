@@ -215,3 +215,13 @@ Das Frontend lädt keine statische Rollen-Datei mehr. Die identischen drei
 bisherigen Repository-Dateien entfallen zugunsten des Installationsseeds.
 Benutzerkonten, Authentifizierungszustand und Schlüssel liegen noch im
 bisherigen verschlüsselten Benutzer-Vault und sind separat umzuschalten.
+
+### AP5 – Geo-Konsolenoptionen
+
+Config-Schema 6 enthält `postgisOptions` einschließlich der gemeinsamen
+Logging- und Timeout-Optionen. Nur die fest allowlisteten Werte werden
+gespeichert. Der Chatbot erhält eine eigene lesbare View, keinen Zugriff
+auf `module_settings` oder sonstige Konfiguration. Bei Config-Ausfall
+wird Geo-Verfügbarkeit nicht positiv gemeldet; Query-Logging schreibt
+keine Daten ohne bestätigte Logging-Optionen. Die DB-Connection bleibt
+installereigen und unveränderlich.

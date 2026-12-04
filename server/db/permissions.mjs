@@ -59,7 +59,7 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       public.contact_channels_id_seq, public.contact_field_options_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
-    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config TO ${target}`);
+    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options TO ${target}`);
     return;
   }
   for (const [privileges, tables] of grants[role]) {

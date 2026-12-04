@@ -8,7 +8,6 @@ import fs from "fs/promises";
 import path from "path";
 import { User_requireAdmin } from "../User_auth.mjs";
 import {
-  initConfigStore,
   loadConfig,
   saveConfig,
   sanitizeForFrontend,
@@ -35,16 +34,20 @@ import {
 } from "../services/postgisClient.js";
 
 export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
-  initConfigStore(dataDir);
   initLogger(serverRoot);
 
   const router = express.Router();
   router.use(express.json({ limit: "256kb" }));
+  router.use(User_requireAdmin);
+  router.use(async(req,res,next)=>{
+    try{req.postgisConfig=await loadConfig();next();}
+    catch(err){res.status(err?.status||503).json({ok:false,error:"Geo-Konsolenkonfiguration nicht verfügbar"});}
+  });
 
   // ------ GET /config ------
-  router.get("/config", User_requireAdmin, async (_req, res) => {
+  router.get("/config", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       // Keywords ausschließlich aus der DB laden
       let geoKeywords = null;
       let criticalInfraCategoryNorms = null;
@@ -62,7 +65,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       frontend.criticalInfraCategoryNorms = criticalInfraCategoryNorms;
       res.json({ ok: true, config: frontend });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
@@ -81,7 +84,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       for (const key of jsonAllowed) {
         if (body[key] !== undefined) jsonUpdate[key] = body[key];
       }
-      const saved = await saveConfig(jsonUpdate);
+      const saved = await saveConfig(jsonUpdate,req.user?.id);
 
       // Keywords go to PostGIS DB table
       const dbUpdate = {};
@@ -119,13 +122,13 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       frontend.criticalInfraCategoryNorms = criticalInfraCategoryNorms;
       res.json({ ok: true, config: frontend });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
   // ------ POST /test ------
   router.post("/test", User_requireAdmin, async (req, res) => {
-    const config = await loadConfig();
+    const config = req.postgisConfig;
     const username = req.user?.username || req.user?.displayName || "admin";
     try {
       const result = await testConnection(config);
@@ -167,7 +170,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
 
   // ------ POST /query ------
   router.post("/query", User_requireAdmin, async (req, res) => {
-    const config = await loadConfig();
+    const config = req.postgisConfig;
     const username = req.user?.username || req.user?.displayName || "admin";
     const sql = (req.body?.sql || "").trim();
 
@@ -220,7 +223,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   router.post("/healthcheck", User_requireAdmin, async (req, res) => {
     const username = req.user?.username || req.user?.displayName || "admin";
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const result = await testConnection(config);
       const entry = createLogEntry({
         action: "healthcheck",
@@ -239,7 +242,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
         checkedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const entry = createLogEntry({
         action: "healthcheck",
         sql: "SELECT 1 AS ok",
@@ -263,7 +266,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   router.post("/availability-reset", User_requireAdmin, async (req, res) => {
     const username = req.user?.username || req.user?.displayName || "admin";
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const entry = createLogEntry({
         action: "availability_reset",
         sql: "",
@@ -282,7 +285,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
         resetAt: new Date().toISOString(),
       });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
@@ -293,7 +296,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       const ringLogs = getRecentLogs(limit);
 
       // Also read persistent file logs if enabled
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       let fileLogs = [];
 
       if (config.persistLogs) {
@@ -360,26 +363,26 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
 
       res.json({ ok: true, logs: result });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
   // ------ GET /tables ------
   // List all user tables in the configured schema.
-  router.get("/tables", User_requireAdmin, async (_req, res) => {
+  router.get("/tables", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const tables = await listTables(config);
       res.json({ ok: true, tables });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
   // ------ GET /table/:tableName/columns ------
   router.get("/table/:tableName/columns", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const { tableName } = req.params;
       if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
@@ -388,14 +391,14 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       const columns = await getTableColumns(config, tableName);
       res.json({ ok: true, columns });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
   // ------ GET /table/:tableName/rows ------
   router.get("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const { tableName } = req.params;
       if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
@@ -405,7 +408,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       const result = await getTableRows(config, tableName, limit);
       res.json({ ok: true, ...result });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      res.status(err?.status||500).json({ ok: false, error: err.message });
     }
   });
 
@@ -413,7 +416,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   // Insert a new row into a table.
   router.post("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const { tableName } = req.params;
       if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
@@ -432,7 +435,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   // Body: { pk: { col: value, ... }, data: { col: value, ... } }
   router.put("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const { tableName } = req.params;
       if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {
@@ -457,7 +460,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
   // Body: { col: value, ... } (the PK values)
   router.delete("/table/:tableName/rows", User_requireAdmin, async (req, res) => {
     try {
-      const config = await loadConfig();
+      const config = req.postgisConfig;
       const { tableName } = req.params;
       if (/^(?:[a-zA-Z0-9_]+\.)?einfo_etb(?:_rules|_candidates)?$/i.test(tableName)) return res.status(403).json({ok:false,error:"ETB-Daten ausschließlich über die ETB-Schnittstelle."});
       if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/.test(tableName)) {

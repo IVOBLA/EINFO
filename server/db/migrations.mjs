@@ -73,6 +73,13 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-005.sql", import.meta.url), "utf8"));
     },
   });
+  if (role === "config") migrations.push({
+    version: 6,
+    description: "Geo console options and restricted chatbot projection",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-006.sql", import.meta.url), "utf8"));
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }
