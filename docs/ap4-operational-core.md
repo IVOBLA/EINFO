@@ -52,8 +52,13 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   atomare Einzel-/Sammelzuweisung mit erwarteter Quellkarte, automatischer
   Spaltenwechsel, Freigabe bei Abschluss der Karte und Historie. Nur
   `unit_assignments` ist die Quelle der Zuordnung; keine Doppelhaltung.
-  Verfügbarkeit, Klone, Mannschafts- und Gruppenregeln, Abschnitte und
-  Positionsverlauf bleiben noch anzubinden.
+  Abschnittskarten, freie Bereiche, szenariogebundene Zuordnungen und
+  aktive direkte/aggregierte Ressourcen sind im SQL-Modell abgebildet.
+  Die Rückstufung eines Abschnitts löst Kindzuordnungen atomar mit
+  Historie. Aktive Abschnitte zählen nur aktive Kinder; direkte
+  Mannschaftsstärken bleiben getrennt für die Spaltensummen.
+  Verfügbarkeit, Klone, historische Mannschaftsstärken, Gruppenregeln,
+  Farben, Archivierung und Positionsverlauf bleiben noch anzubinden.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.

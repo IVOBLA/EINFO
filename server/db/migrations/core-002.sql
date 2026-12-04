@@ -31,3 +31,18 @@ CREATE TABLE public.task_protocol_links (
   FOREIGN KEY(scenario_id,protocol_id) REFERENCES public.protocol_entries(scenario_id,id)
 );
 CREATE INDEX task_protocol_reverse_idx ON public.task_protocol_links(scenario_id,protocol_id,task_id);
+
+-- Board sections and independent areas are cards, not embedded incident sections.
+-- Composite reference prevents cross-scenario assignments and non-section parents.
+ALTER TABLE public.incidents
+  ADD COLUMN card_kind text NOT NULL DEFAULT 'incident' CHECK(card_kind IN ('incident','section','area')),
+  ADD COLUMN area_card_id uuid,
+  ADD COLUMN manual_personnel integer CHECK(manual_personnel>=0),
+  ADD COLUMN area_parent_kind text GENERATED ALWAYS AS
+    (CASE WHEN area_card_id IS NOT NULL THEN 'section'::text END) STORED,
+  ADD CONSTRAINT incident_card_kind_unique UNIQUE(scenario_id,id,card_kind),
+  ADD CONSTRAINT incident_section_parent FOREIGN KEY(scenario_id,area_card_id,area_parent_kind)
+    REFERENCES public.incidents(scenario_id,id,card_kind),
+  ADD CONSTRAINT incident_section_hierarchy CHECK(area_card_id IS NULL OR (card_kind<>'section' AND area_card_id<>id));
+CREATE INDEX incidents_area_idx ON public.incidents(scenario_id,area_card_id) WHERE area_card_id IS NOT NULL;
+CREATE INDEX unit_assignment_incident_active_idx ON public.unit_assignments(scenario_id,incident_id) WHERE released_at IS NULL;

@@ -277,6 +277,44 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const allUnits=await units.list({scenarioId:active.id});
       assert.equal(allUnits.find(x=>x.unit_id==="unit-2").incident_id,null);
       assert.deepEqual(await units.list({scenarioId:otherScenario}),[]);
+      const sectionId=randomUUID(),childId=randomUUID(),areaId=randomUUID();
+      const sectionInput={...incidentInput,title:"Abschnitt",cardKind:"section"};
+      const childInput={...incidentInput,title:"Einsatz im Abschnitt",areaCardId:sectionId};
+      const areaInput={...incidentInput,title:"Freier Bereich",cardKind:"area",areaCardId:sectionId};
+      for(const [id,input] of [[sectionId,sectionInput],[childId,childInput],[areaId,areaInput]])
+        await incidents.create({scope:active,id,actor,input});
+      await assert.rejects(incidents.create({scope:active,id:randomUUID(),actor,input:{...childInput,areaCardId:childId}}),{status:400});
+      await assert.rejects(incidents.create({scope:active,id:randomUUID(),actor,input:{...sectionInput,areaCardId:sectionId}}),{status:400});
+      await assert.rejects(transaction(c=>c.query("UPDATE public.incidents SET area_card_id=$1 WHERE id=$2",[childId,areaId])),{code:"23503"});
+      for(const [idx,card,crew] of [[1,sectionId,4],[2,childId,3],[3,areaId,2]]){
+        const unitId="section-unit-"+idx;
+        await units.register({scope:active,unitId,actor,input:{label:unitId,organization:"CI",crew,status:"available"}});
+        await units.transfer({scope:active,actor,unitIds:[unitId],targetId:card,expectedSources:{[unitId]:null}});
+      }
+      const readSection=async()=> {
+        const cards=(await incidents.list({scenarioId:active.id})).filter(x=>[sectionId,childId,areaId].includes(x.id));
+        return {cards,section:cards.find(x=>x.id===sectionId),area:cards.find(x=>x.id===areaId)};
+      };
+      let sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_units,3);
+      assert.equal(sectionResult.section.active_section_personnel,9);
+      assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),9);
+      await incidents.revise({scope:active,id:areaId,actor,expectedRevision:1,input:{...areaInput,columnId:"in-bearbeitung",manualPersonnel:5}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_personnel,12);
+      assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),12);
+      await incidents.revise({scope:active,id:childId,actor,expectedRevision:1,input:{...childInput,columnId:"erledigt"}});
+      sectionResult=await readSection();
+      assert.equal(sectionResult.section.active_section_units,2);
+      assert.equal(sectionResult.section.active_section_personnel,9);
+      const demote={scope:active,id:sectionId,actor,expectedRevision:1,input:{...sectionInput,columnId:"in-bearbeitung",cardKind:"area"}};
+      rollbackNext=true;
+      await assert.rejects(incidents.revise(demote),/injected before commit/);
+      assert.equal((await readSection()).area.area_card_id,sectionId);
+      await incidents.revise(demote);
+      sectionResult=await readSection();
+      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null));
+      assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
       const protocol=createOperationalProtocol({scenarios,transaction});
       const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};
       const create={scope:active,actor,requestKey:randomUUID(),input};

@@ -17,10 +17,10 @@ const tables={
 export function restoredSchemaValidation(target){
   const role=assertDatabaseRole(target.role),versions=migrationsForRole(role);
   const expected=versions.map(v=>"("+v.version+","+literal(v.description)+")").join(",");
-  const requiredObjects=role==="core"?[...tables[role],"public.protocol_request_unique","public.protocol_action_position","public.protocol_recipient_position","public.task_protocol_reverse_idx"]:tables[role];
+  const requiredObjects=role==="core"?[...tables[role],"public.protocol_request_unique","public.protocol_action_position","public.protocol_recipient_position","public.task_protocol_reverse_idx","public.incidents_area_idx","public.unit_assignment_incident_active_idx"]:tables[role];
   const missing=requiredObjects.map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL");
   if(role==="core"){
-    for(const [table,column] of [["public.scenarios","details"],["public.tasks","details"],["public.tasks","deleted_at"],["public.protocol_entries","request_key"],["public.protocol_entries","request_digest"],["public.protocol_actions","position"],["public.protocol_recipients","position"]])
+    for(const [table,column] of [["public.incidents","card_kind"],["public.incidents","area_card_id"],["public.incidents","manual_personnel"],["public.incidents","area_parent_kind"],["public.scenarios","details"],["public.tasks","details"],["public.tasks","deleted_at"],["public.protocol_entries","request_key"],["public.protocol_entries","request_digest"],["public.protocol_actions","position"],["public.protocol_recipients","position"]])
       missing.push("NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid=pg_catalog.to_regclass("+literal(table)+") AND attname="+literal(column)+" AND attnum>0 AND NOT attisdropped)");
   }
   const checks=missing.join(" OR ");
