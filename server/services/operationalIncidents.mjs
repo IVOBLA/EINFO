@@ -27,7 +27,7 @@ function normalize(input){
   if(areaCardId!==null){checkId(areaCardId);if(cardKind==="section")throw fail("Abschnitte können nicht untergeordnet werden");}
   if(manualPersonnel!==null&&(!Number.isInteger(manualPersonnel)||manualPersonnel<0||manualPersonnel>2147483647))throw fail("Mannschaftsstärke ungültig");
   let sectionColor=null,independentAreaColor=null;
-  if(cardKind==="section"||cardKind==="area"&&input.areaColor!=null){
+  if(cardKind==="section"||cardKind==="area"){
     const color=typeof input.areaColor==="string"?input.areaColor.trim().toLowerCase():"";
     const normalized=/^#[0-9a-f]{6}$/.test(color)?color:/^#[0-9a-f]{3}$/.test(color)?"#"+[...color.slice(1)].map(c=>c+c).join(""):"#2563eb";
     if(cardKind==="section")sectionColor=normalized;else independentAreaColor=normalized;
@@ -79,7 +79,7 @@ export async function recordIncidentHistoriesInTransaction(client,rows,actor,act
     )
     SELECT i.id,COALESCE(a.assigned_unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
       COALESCE(h.ever_unit_ids,ARRAY[]::text[]) AS ever_unit_ids,COALESCE(h.ever_unit_labels,'{}'::jsonb) AS ever_unit_labels,
-      COALESCE(i.section_color,i.independent_area_color,p.section_color) AS area_color
+      CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color
     FROM public.incidents i LEFT JOIN assigned a ON a.incident_id=i.id LEFT JOIN historical h ON h.incident_id=i.id
     LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
     WHERE i.scenario_id=$1 AND i.id=ANY($2::uuid[])`,[scope,ids])).rows;
@@ -219,7 +219,7 @@ export function createOperationalIncidents({scenarios,transaction}){
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
     return transaction(async client=>(await prepared(client,"core-board-read-v11",`WITH direct AS (
-      SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,COALESCE(i.section_color,i.independent_area_color,p.section_color) AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
+      SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
         COALESCE(h.unit_ids,ARRAY[]::text[]) AS ever_unit_ids, COALESCE(h.labels,'{}'::jsonb) AS ever_unit_labels,

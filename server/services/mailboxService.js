@@ -228,7 +228,7 @@ export function createMailboxService({
 }) {
   const internalToken = crypto.randomBytes(32).toString("hex");
   let config = sanitizeMailboxConfig(DEFAULT_MAILBOX_CONFIG);
-  let configAvailable=false;
+  let configAvailable=false,configGeneration=0;
   const status = {};       // roleId -> { lastPollAt, lastError, lastNew, polling }
   const locks = new Map(); // roleId -> Promise (je Postfach nacheinander)
   let timer = null;
@@ -244,10 +244,16 @@ export function createMailboxService({
 
   async function loadConfig() {
     try {
-      const saved=await store.getConfig();
-      config={...sanitizeMailboxConfig(saved),revision:saved.revision};
-      configAvailable=true;
-      return config;
+      for(let attempt=0;attempt<3;attempt++){
+        const epoch=configGeneration;
+        const saved=await store.getConfig();
+        if(epoch!==configGeneration)continue;
+        if(!configAvailable||saved.revision===undefined||saved.revision!==config.revision)
+          config={...sanitizeMailboxConfig(saved),revision:saved.revision};
+        configAvailable=true;
+        return config;
+      }
+      throw Object.assign(Error("Postfach-Konfiguration wird gerade geändert. Bitte erneut versuchen."),{status:503});
     }catch(error){
       configAvailable=false;
       config=sanitizeMailboxConfig(DEFAULT_MAILBOX_CONFIG);
@@ -282,7 +288,7 @@ export function createMailboxService({
     if(!configAvailable)throw Object.assign(Error("Postfach-Konfiguration nicht verfügbar"),{status:503});
     return config;
   };
-  const mailboxIds = () => Object.keys(config.mailboxes).filter(id => config.mailboxes[id].enabled);
+  const mailboxIds = () => configAvailable?Object.keys(config.mailboxes).filter(id => config.mailboxes[id].enabled):[];
 
   // Persist metadata, body, attachment bytes and cursor in one transaction.
   async function storeMessage(roleId,idx,meta,body,attachments=[]){
@@ -344,7 +350,7 @@ export function createMailboxService({
   function internalUser(req) {
     if (!isAttested(req)) return null;
     const role = String(req.headers[INTERNAL_ROLE_HEADER] || "");
-    if (!ROLE_KEY_RE.test(role) || !config.mailboxes[role]) return null;
+    if (!configAvailable || !ROLE_KEY_RE.test(role) || !config.mailboxes[role]) return null;
     return { id: `system-mail-${role}`, username: "system-mail", displayName: "E-Mail (automatisch)", role, roles: [role] };
   }
 
@@ -378,7 +384,7 @@ export function createMailboxService({
 
   async function poll(roleId) {
     return withLock(roleId, async () => {
-      const mb=config.mailboxes[roleId];
+      const mb=getConfig().mailboxes[roleId];
       if(!imapReady(mb))return {new:0};
       const st = (status[roleId] ||= {});
       st.polling = true;
@@ -459,6 +465,7 @@ export function createMailboxService({
   }
 
   async function pollAll() {
+    await reload();
     for (const id of mailboxIds()) await poll(id).catch(() => {});
   }
   function restartTimer() {
@@ -474,12 +481,21 @@ export function createMailboxService({
     restartTimer();
     setTimeout(() => { Promise.resolve(runBackground(pollAll)).catch(() => {}); }, 5000).unref?.();
     // wartende Mails (Meldestelle) versenden, sobald der LtStb bestätigt hat
-    confirmTimer = setInterval(() => { Promise.resolve(runBackground(deliverConfirmed)).catch(() => {}); }, 15_000);
+    confirmTimer = setInterval(() => { Promise.resolve(runBackground(async()=>{await reload();await deliverConfirmed();})).catch(() => {}); }, 15_000);
     confirmTimer.unref?.();
   }
   function stop() { if (timer) clearInterval(timer); timer = null; if (confirmTimer) clearInterval(confirmTimer); confirmTimer = null; }
   /** z. B. nach einer Rücksicherung: Konfiguration neu einlesen, Abruf neu planen */
-  async function reload() { await loadConfig(); restartTimer(); }
+  function invalidateConfig(){configAvailable=false;configGeneration++;}
+  async function reload({force=false}={}) {
+    return withLock("__config__",async()=>{
+      const previous=config;
+      if(force)invalidateConfig();
+      await loadConfig();
+      if(config!==previous||!timer&&mailboxIds().some(id=>imapReady(config.mailboxes[id])))restartTimer();
+      return config;
+    });
+  }
 
   // ---- Lesen ----------------------------------------------------------------------
   /** Suchtext einer Nachricht: Betreff, Absender, An, Cc, Textanfang */
@@ -549,13 +565,15 @@ export function createMailboxService({
 
   /** Tatsächlicher SMTP-Versand einer gespeicherten (ausgehenden) Nachricht */
   async function deliver(roleId, entry, out) {
-    const mb = config.mailboxes[roleId];
+    const mb = getConfig().mailboxes[roleId];
     const blocker = sendBlocker(mb);
     if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
     const attachments = [];
     let total = 0;
-    for (const a of entry.attachments || []) {
-      const content=await store.readAttachment(roleId,entry.id,a.n);
+    const metadata=entry.attachments||[];
+    const contents=await store.readAttachments(roleId,entry.id,metadata.map(a=>a.n));
+    for (const a of metadata) {
+      const content=contents.get(a.n);
       if(content.length!==a.size||total+content.length>MAX_SEND_ATTACHMENT_BYTES)throw Error("Anhang fehlt oder hat sich verändert");
       total += content.length;
       attachments.push({filename:a.filename,content,contentType:a.contentType});
@@ -584,7 +602,7 @@ export function createMailboxService({
     if (!Array.isArray(attachments) || attachments.length > MAX_SEND_ATTACHMENTS || attachments.some(a => !Buffer.isBuffer(a?.content))) throw Object.assign(new Error("Ungültige Anhänge"),{status:400});
     if (attachments.reduce((n,a)=>n+a.content.length,0)>MAX_SEND_ATTACHMENT_BYTES) throw Object.assign(new Error("Anhänge insgesamt zu groß (max. 15 MB)"),{status:413});
     attachments = attachments.map(a=>({filename:safeFile(a.filename),content:a.content,size:a.content.length,contentType:"application/octet-stream"}));
-    const mb = config.mailboxes[roleId];
+    const mb = getConfig().mailboxes[roleId];
     const blocker = sendBlocker(mb);
     if (blocker) throw Object.assign(new Error(blocker), { status: 409 });
     const toList = parseRecipients(to);
@@ -611,7 +629,7 @@ export function createMailboxService({
 
     // 1) Nachricht anlegen (bei Bestätigungspflicht noch NICHT versenden)
     const entry = await withLock(roleId, async () => {
-      if(config.mailboxes[roleId]!==mb)throw Object.assign(Error("Postfach wurde geändert. Bitte erneut versuchen."),{status:409});
+      if(!configAvailable||config.mailboxes[roleId]!==mb)throw Object.assign(Error("Postfach wurde geändert. Bitte erneut versuchen."),{status:409});
       const idx = await readIndex(roleId);
       const e = await storeMessage(roleId, idx, {
         folder: "sent", status: needsConfirm ? "pending" : "sending", messageId: null,
@@ -675,11 +693,15 @@ export function createMailboxService({
       await withLock(roleId, async () => {
         const idx = await readIndex(roleId);
         let changed = false;
+        const ready=[];
         for (const m of idx.messages) {
           if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
-          const pe = await protocolEntry(m.protocolNr);
-          if (!isConfirmed(pe)) continue;
-          const body = await store.readBody(roleId,m.id);
+          const pe=await protocolEntry(m.protocolNr);
+          if(isConfirmed(pe))ready.push({m,pe});
+        }
+        const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));
+        for(const {m,pe} of ready){
+          const body=bodies.get(m.id);
           if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
           m.status="sending";
           await writeIndex(roleId,idx);
@@ -701,7 +723,7 @@ export function createMailboxService({
   // ---- Löschen ------------------------------------------------------------------------------
   /** Nachricht löschen: lokal; Eingang zusätzlich am Mailserver (in den Papierkorb, sonst endgültig) */
   async function remove(roleId, id) {
-    const mb = config.mailboxes[roleId];
+    const mb = getConfig().mailboxes[roleId];
     const m = await withLock(roleId, async () => {
       const idx = await readIndex(roleId);
       const found = idx.messages.find((x) => x.id === id);
@@ -787,7 +809,7 @@ export function createMailboxService({
     return out;
   }
   async function testImap(roleId) {
-    const mb = config.mailboxes[roleId];
+    const mb = getConfig().mailboxes[roleId];
     if (!mb?.imap?.host || !mb.imap.user || !mb.imap.pass) throw Object.assign(new Error("IMAP-Einstellungen unvollständig"), { status: 400 });
     const client = imapClient({ ...mb, enabled: true });
     try {
@@ -804,6 +826,6 @@ export function createMailboxService({
     list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, isAttested, clearProtocolLinks,
     remove, deliverConfirmed,
     template: (id) => (config.mailboxes[id]?.template || null),
-    mailboxIds, smtpReady: (id) => smtpReady(config.mailboxes[id]), reload,
+    mailboxIds, smtpReady: (id) => configAvailable&&smtpReady(config.mailboxes[id]), reload,invalidateConfig,
   };
 }

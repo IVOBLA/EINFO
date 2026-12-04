@@ -135,7 +135,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     try {
       assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
       assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
-      const contactId=await createContact({display_name:"AP4 test",role_function:"Test",organization:"Test",visible_roles:["S3"],channels:[{type:"email",value:"test@example.invalid"}]},{creatorRoleIds:["ADMIN"]});
+      const contactId=await createContact({display_name:"AP4 test",role_function:"Test",organization:"Test",visible_roles:["S3"],channels:[{type:"email",value:"test@example.invalid"}]},{creatorRoleIds:["ADMIN"],actor:"contact-admin"});
       const contacts=await listContacts({roleIds:["ADMIN"],limit:51,offset:0});
       assert.equal(contacts.length,1);
       assert.equal(String(contacts[0].id),String(contactId));
@@ -143,7 +143,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(await listContacts({roleIds:["S1"],limit:51,offset:0}),[]);
       assert.equal((await listContacts({roleIds:["S3"],limit:51,offset:0})).length,1);
       assert.deepEqual(await listContactFieldOptions(),{role_function:["Test"],organization:["Test"]});
-      assert.equal(await deleteContact(contactId),true);
+      assert.equal(await deleteContact(contactId,{actor:"contact-admin"}),true);
+      const contactAudit=await contactRegistry.withConfigDbClient(c=>c.query("SELECT action,actor_id,metadata FROM public.system_audit WHERE action LIKE 'contacts.%' ORDER BY recorded_at"));
+      assert.deepEqual(contactAudit.rows.map(r=>[r.action,r.actor_id,String(r.metadata.contactId)]),[["contacts.create","contact-admin",String(contactId)],["contacts.delete","contact-admin",String(contactId)]]);
       const types=await configCatalogs.incidentTypes();
       assert.deepEqual(types,["Brand","Verkehrsunfall","Türöffnung","Tierrettung","Technische Hilfeleistung","Brandmeldeanlage ausgelöst"]);
       assert.deepEqual(await configCatalogs.weatherCategories(),["Sturm","Unwetter","Fahrzeug bergen","Baum","Eis","Schnee"]);
@@ -212,6 +214,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const {chatbotBehavior}=await import("../services/configChatbotBehavior.mjs");
+      const initialBehavior=await chatbotBehavior.get();
+      assert.equal(initialBehavior.ragTopK,5);
+      const changedBehavior=await chatbotBehavior.update({...initialBehavior,ragTopK:8},42);
+      assert.equal(changedBehavior.ragTopK,8);
+      assert.equal((await chatbotBehavior.get()).ragTopK,8);
+      await chatbotBehavior.update(initialBehavior,42);
+
       const learned=createConfigModuleStore("learnedFilters");
       const learnedDefault=await learned.get();
       assert.equal(learnedDefault.context_effectiveness.contexts_analyzed,0);
@@ -628,6 +638,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       assert.equal(await count(c,"public.chatbot_unit_templates"),62);
+      const behavior=(await c.query("SELECT settings FROM public.chatbot_behavior_config")).rows[0].settings;
+      assert.equal(behavior.ragTopK,5);
+      await assert.rejects(c.query("UPDATE public.chatbot_behavior_config SET settings='{}'"),{code:"42501"});
+
       await assert.rejects(c.query("SELECT * FROM public.unit_templates"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.chatbot_unit_templates SET mannschaft=5"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
@@ -846,7 +860,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const sectionId=randomUUID(),childId=randomUUID(),areaId=randomUUID();
       const sectionInput={...incidentInput,title:"Abschnitt",cardKind:"section",areaColor:"#abc"};
       const childInput={...incidentInput,title:"Einsatz im Abschnitt",areaCardId:sectionId};
-      const areaInput={...incidentInput,title:"Freier Bereich",cardKind:"area",areaCardId:sectionId};
+      const areaInput={...incidentInput,title:"Freier Bereich",cardKind:"area",areaCardId:sectionId,areaColor:"#112233"};
       for(const [id,input] of [[sectionId,sectionInput],[childId,childInput],[areaId,areaInput]])
         await incidents.create({scope:active,id,actor,input});
       await assert.rejects(incidents.create({scope:active,id:randomUUID(),actor,input:{...childInput,areaCardId:childId}}),{status:400});
@@ -863,7 +877,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       };
       let sectionResult=await readSection();
       assert.equal(sectionResult.section.active_section_units,3);
-      assert.ok(sectionResult.cards.every(x=>x.area_color==="#aabbcc"));
+      assert.ok(sectionResult.cards.filter(x=>x.id!==areaId).every(x=>x.area_color==="#aabbcc"));
+      assert.equal(sectionResult.area.area_color,"#112233");
       assert.equal(sectionResult.area.section_color,null);
       assert.equal(sectionResult.section.active_section_personnel,9);
       assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),9);
@@ -895,7 +910,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await readSection()).area.area_card_id,sectionId);
       await incidents.revise(demote);
       sectionResult=await readSection();
-      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null&&x.area_color===null));
+      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null));
+      // JSON board parity: demoting a section clears the references and the
+      // inherited incident color, but independent area colors are retained.
+      assert.equal(sectionResult.section.area_color,"#aabbcc");
+      assert.equal(sectionResult.area.area_color,"#112233");
+      assert.equal(sectionResult.cards.find(x=>x.id===childId).area_color,null);
       assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
       const archivedCard=randomUUID();
       await incidents.create({scope:active,id:archivedCard,actor,input:{...incidentInput,title:"Archiviert",columnId:"erledigt"}});
@@ -1269,11 +1289,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     });
     const id=randomUUID(),index=await mailbox.readIndex("S2"),stale=await mailbox.readIndex("S2");
     index.uidValidity="7";index.lastUid=12;
-    index.messages.push({id,date:new Date().toISOString(),folder:"inbox",attachments:[{n:0,filename:"test.txt",size:7}]});
-    index.pending.set(id,{body:{text:"CI mail",html:""},attachments:new Map([[0,Buffer.from("payload")]])});
+    index.messages.push({id,date:new Date().toISOString(),folder:"inbox",attachments:[{n:0,filename:"test.txt",size:7},{n:1,filename:"test2.txt",size:8}]});
+    index.pending.set(id,{body:{text:"CI mail",html:""},attachments:new Map([[0,Buffer.from("payload")],[1,Buffer.from("payload2")]])});
     await mailbox.writeIndex("S2",index);
     assert.equal((await mailbox.readBody("S2",id)).text,"CI mail");
     assert.equal((await mailbox.readAttachment("S2",id,0)).toString(),"payload");
+    const attachments=await mailbox.readAttachments("S2",id,[1,0]);
+    assert.equal(attachments.get(1).toString(),"payload2");
+    assert.equal(attachments.get(0).toString(),"payload");
+    assert.equal((await mailbox.readBodies("S2",[id])).get(id).text,"CI mail");
     assert.equal((await mailbox.readIndex("S2")).lastUid,12);
     await assert.rejects(mailbox.readAttachment("MS",id,0),{status:404});
     await assert.rejects(mailbox.writeIndex("S2",stale),{status:409});

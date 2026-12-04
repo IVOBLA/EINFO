@@ -23,7 +23,7 @@ export function createConfigMailboxStore({read=withConfigDbClient,transaction=co
     }
     return {version:1,pollSeconds:policy.poll_seconds,revision:Number(policy.revision),mailboxes};
   }
-  async function getConfig(){return transaction(load);}
+  async function getConfig(){return transaction(async client=>{await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");return load(client);});}
   async function saveConfig(transform,actor){
     if(!Number.isSafeInteger(Number(actor))||Number(actor)<1)throw fail("Benutzer-ID fehlt",401);
     return transaction(async c=>{
@@ -103,24 +103,29 @@ export function createConfigMailboxStore({read=withConfigDbClient,transaction=co
       return updated.index_revision;
     }).then(revision=>{idx.revision=revision;idx.pending.clear();});
   }
-  async function readBody(role,id){
-    validRole(role);if(!uuidPattern.test(id))throw fail("Nachricht nicht gefunden",404);
-    return read(async c=>{
-      const row=(await c.query("SELECT b.body FROM public.mailbox_messages b JOIN public.mailboxes m ON m.id=b.mailbox_id WHERE m.role_key=$1 AND b.id=$2",[role,id])).rows[0];
-      if(!row)throw fail("Nachricht nicht gefunden",404);
-      return row.body;
-    });
-  }
-  async function readAttachment(role,id,ordinal){
+  async function readBodies(role,ids){
     validRole(role);
-    if(!uuidPattern.test(id)||!Number.isSafeInteger(ordinal)||ordinal<0)throw fail("Anhang nicht gefunden",404);
+    if(!Array.isArray(ids)||ids.some(id=>!uuidPattern.test(id)))throw fail("Nachricht nicht gefunden",404);
+    const unique=[...new Set(ids)];if(!unique.length)return new Map();
     return read(async c=>{
-      const row=(await c.query(`SELECT a.content FROM public.mailbox_attachments a JOIN public.mailbox_messages b ON b.id=a.message_id
-        JOIN public.mailboxes m ON m.id=b.mailbox_id WHERE m.role_key=$1 AND b.id=$2 AND a.ordinal=$3`,[role,id,ordinal])).rows[0];
-      if(!row)throw fail("Anhang nicht gefunden",404);
-      return row.content;
+      const rows=(await c.query("SELECT b.id,b.body FROM public.mailbox_messages b JOIN public.mailboxes m ON m.id=b.mailbox_id WHERE m.role_key=$1 AND b.id=ANY($2::uuid[])",[role,unique])).rows;
+      if(rows.length!==unique.length)throw fail("Nachricht nicht gefunden",404);
+      return new Map(rows.map(row=>[row.id,row.body]));
     });
   }
+  async function readBody(role,id){return (await readBodies(role,[id])).get(id);}
+  async function readAttachments(role,id,ordinals){
+    validRole(role);
+    if(!uuidPattern.test(id)||!Array.isArray(ordinals)||ordinals.some(n=>!Number.isSafeInteger(n)||n<0))throw fail("Anhang nicht gefunden",404);
+    const unique=[...new Set(ordinals)];if(!unique.length)return new Map();
+    return read(async c=>{
+      const rows=(await c.query(`SELECT a.ordinal,a.content FROM public.mailbox_attachments a JOIN public.mailbox_messages b ON b.id=a.message_id
+        JOIN public.mailboxes m ON m.id=b.mailbox_id WHERE m.role_key=$1 AND b.id=$2 AND a.ordinal=ANY($3::integer[])`,[role,id,unique])).rows;
+      if(rows.length!==unique.length)throw fail("Anhang nicht gefunden",404);
+      return new Map(rows.map(row=>[row.ordinal,row.content]));
+    });
+  }
+  async function readAttachment(role,id,ordinal){return (await readAttachments(role,id,[ordinal])).get(ordinal);}
   const allRoles=()=>read(async c=>(await c.query("SELECT role_key FROM public.mailboxes")).rows.map(r=>r.role_key));
-  return Object.freeze({getConfig,saveConfig,readIndex,writeIndex,readBody,readAttachment,allRoles});
+  return Object.freeze({getConfig,saveConfig,readIndex,writeIndex,readBody,readBodies,readAttachment,readAttachments,allRoles});
 }

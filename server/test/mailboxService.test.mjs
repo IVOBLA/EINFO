@@ -67,6 +67,8 @@ function memoryStore(){
     },
     async readBody(role,id){const item=bodies.get(key(role,id));if(!item)throw Error("Nachricht nicht gefunden");return structuredClone(item.body);},
     async readAttachment(role,id,n){const value=bodies.get(key(role,id))?.attachments.get(n);if(!value)throw Error("Anhang nicht gefunden");return Buffer.from(value);},
+    async readBodies(role,ids){return new Map(await Promise.all(ids.map(async id=>[id,await this.readBody(role,id)])));},
+    async readAttachments(role,id,ordinals){return new Map(await Promise.all(ordinals.map(async n=>[n,await this.readAttachment(role,id,n)])));},
     async allRoles(){return [...indexes.keys()];}
   };
 }

@@ -585,3 +585,28 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   auf dem fertiggestellten PR-Stand per ap-backup-load-ready oder manuell
   gestartet, nicht bei Zwischencommits; funktionale Playwright-Tests
   einschließlich Journalintegrität laufen weiterhin regulär.
+
+### Config v29 – KI-Kontextparameter
+
+- Fachliche Standardwerte für RAG-Treffer, Kontextlänge, Ähnlichkeit,
+  Gedächtnissuche, Prompt-Grenzen und Seed sind in **KI & Chatbot →
+  Modellverwaltung → KI-Kontextparameter** änderbar. Die Einstellungen werden
+  validiert, mit Revision im SQL-Modul gespeichert und auditiert; ein
+  ausgeschalteter Chatbot hindert die Administration nicht.
+- Der Chatbot liest über eine nur-lesbare Sicht pro KI-Anfrage bzw. Analyse
+  die vollständige Policy. Request-Snapshots verhindern vermischte
+  Einstellungen bei parallelen Anfragen. Aufgabenspezifische RAG-Werte haben
+  weiterhin Vorrang. Kein JSON-Fallback bei Datenbankfehlern.
+- Installations-/Indexparameter (Diensthost/Port, GPU, Embedding-Modell mit
+  zugehöriger Indexdimension und Indexkapazität) bleiben getrennt: deren
+  Änderung ist ein Infrastrukturwechsel mit Indexneubau, nicht eine
+  fachliche Änderung an einer laufenden Stabsarbeit.
+- Core-Bereichskarten bewahren ihre eigene Farbe auch beim Auflösen eines
+  Einsatzabschnitts. Nur bei normalen Einsatzstellen entfällt die vererbte
+  Farbe. Integrationstest prüft die bisherige Board-Semantik.
+- Postfach-Konfigurationsänderungen invalidieren den Dienstprozess über SQL-
+  Benachrichtigungen; Abrufcursor und Nachrichtenzustände lösen kein erneutes
+  Laden der Zugangsdaten aus. Mailtexte und Anhänge werden mengenbasiert gelesen.
+- Die vorhandene Kontaktverwaltung ist auch direkt unter Admin → Einsatz →
+  Stammdaten verfügbar (keine zweite CRUD-Implementierung). Änderungen werden
+  in der gleichen Config-Transaktion mit Akteur und betroffenen IDs auditiert.

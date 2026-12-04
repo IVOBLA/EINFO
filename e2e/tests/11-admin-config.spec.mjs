@@ -220,3 +220,29 @@ test("Gelernte Filtergewichte werden im Config-Store gelesen und nur durch Admin
     expect(status.learned.last_updated).toBe(learned.last_updated);
   }finally{await Promise.all([admin.close(),s2.close()]);}
 });
+
+test("KI-Kontextparameter sind ohne laufenden Chatbot im Adminpanel konfigurierbar",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/chatbot-behavior";
+  let original;
+  try{
+    const response=await admin.api.get(url);
+    expect(response.ok()).toBeTruthy();original=(await response.json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,ragTopK:0}})).status()).toBe(400);
+    const change={...original,ragTopK:original.ragTopK===7?8:7};
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"KI & Chatbot"}).click();
+    const field=admin.page.getByRole("spinbutton",{name:"RAG: maximale Trefferzahl",exact:true});
+    await expect(field).toHaveValue(String(original.ragTopK));
+    await field.fill(String(change.ragTopK));
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).config).toEqual(change);
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await expect(admin.page.getByRole("heading",{name:"Kontakte verwalten"})).toBeVisible();
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

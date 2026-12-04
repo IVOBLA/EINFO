@@ -2,6 +2,7 @@ import "../../server/utils/deployRuntimeGuard.mjs";
 // chatbot/server/index.js
 
 import express from "express";
+import {chatbotBehaviorMiddleware} from "./chatbot_behavior_db.js";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -288,6 +289,7 @@ async function streamAnswer({ res, question }) {
 const app = express();
 app.use(cors());
 app.use(createJsonBodyParser());
+app.use(chatbotBehaviorMiddleware);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

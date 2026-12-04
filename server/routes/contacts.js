@@ -75,6 +75,8 @@ async function writeContactsAudit(auditFile, req, payload) {
   );
 }
 
+function contactActor(req) { return String(req?.user?.id || req?.user?.username || resolveUserName(req) || "system"); }
+
 function parseId(raw) {
   const id = Number(raw);
   return Number.isFinite(id) && id > 0 ? id : null;
@@ -187,7 +189,7 @@ export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
         res.json({ ok: true, dryRun: true, count: records.length, preview: records.slice(0, 5), ...plan });
         return;
       }
-      const result = await importContacts(records, { mode });
+      const result = await importContacts(records, { mode, actor:contactActor(req) });
       await appendContactsAudit(req, {
         action: "import",
         detail: `mode=${mode};created=${result.created};updated=${result.updated};skipped=${result.skipped};errors=${result.errors.length}`,
@@ -238,7 +240,7 @@ export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
   router.post("/", async (req, res) => {
     try {
       const roleIds = getRoleIds(req);
-      const id = await createContact(req.body || {}, { creatorRoleIds: roleIds });
+      const id = await createContact(req.body || {}, { creatorRoleIds: roleIds, actor:contactActor(req) });
       await appendContactsAudit(req, {
         action: "create",
         contact_id: id,
@@ -270,7 +272,7 @@ export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
-      const updated = await updateContact(id, req.body || {}, { editorRoleIds: roleIds });
+      const updated = await updateContact(id, req.body || {}, { editorRoleIds: roleIds, actor:contactActor(req) });
       if (!updated) {
         res.status(404).json({ error: "not_found" });
         return;
@@ -308,7 +310,7 @@ export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
-      const changed = await setContactActive(id, isActive);
+      const changed = await setContactActive(id, isActive, {actor:contactActor(req)});
       if (!changed) {
         res.status(404).json({ error: "not_found" });
         return;
@@ -342,7 +344,7 @@ export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
         res.status(403).json({ error: "forbidden" });
         return;
       }
-      const deleted = await deleteContact(id);
+      const deleted = await deleteContact(id, {actor:contactActor(req)});
       if (!deleted) {
         res.status(404).json({ error: "not_found" });
         return;

@@ -23,7 +23,7 @@ import protocolRouter from "./routes/protocol.js";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -1843,6 +1843,15 @@ app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateR
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
 import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
+app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,config:await chatbotBehavior.get()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try{res.json({ok:true,config:await chatbotBehavior.update(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
 const llmTaskStore=createConfigModuleStore("llmTasks");
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await operationalPolicy.get()});}
@@ -1903,6 +1912,19 @@ const mailboxService = createMailboxService({
   emit: (event, data) => emitPrivateSocket(event, data, user => data?.role
     ? canAccessMailbox(user, data.role)
     : mailboxService.mailboxIds().some(role => canAccessMailbox(user, role))),
+});
+// Mailbox credentials/configuration are long-running service state. A Config
+// notification invalidates them immediately, including writes in another process.
+let mailboxReloadScheduled=false;
+onConfigTableChanged(table=>{
+  if(table!=="mailbox_policy"&&table!=="mailboxes")return;
+  mailboxService.invalidateConfig();
+  if(mailboxReloadScheduled)return;
+  mailboxReloadScheduled=true;
+  setImmediate(()=>{
+    mailboxReloadScheduled=false;
+    restoreGate.run(()=>mailboxService.reload(),"mailbox").catch(()=>{});
+  });
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
@@ -5022,7 +5044,7 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); invalidateVehiclesCache(); invalidateBoardCache(); await mailboxService.reload(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); invalidateVehiclesCache(); invalidateBoardCache(); await mailboxService.reload({force:true}); maintenanceDiagnostics.clear(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -5046,7 +5068,7 @@ const backupService = createBackupService({
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
     // Postfächer (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
-    try { await mailboxService.reload(); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
+    try { await mailboxService.reload({force:true}); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
     try { filesService.invalidate(); } catch (e) { console.warn("[backup] files invalidate:", e?.message); }
     // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
     // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.

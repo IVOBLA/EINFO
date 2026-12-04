@@ -6,7 +6,7 @@ export const DATABASE_ROLES = Object.freeze(["core", "geo", "config"]);
 export const ARCHITECTURE_VERSION = 1;
 // Exact role-specific supported versions. Backup and restore operators must
 // verify the same version as the application, not a global constant.
-export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:11, config:28, geo:1});
+export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:11, config:29, geo:1});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -185,7 +185,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
         if(role==="config"&&onConfigCacheInvalidation&&!subscriptions.has(client)){
           // Use existing verified pooled connections, not a separate listener
           // that would survive maintenance or block a database restore.
-          client.on("notification",event=>{if(event.channel==="einfo_config_cache")onConfigCacheInvalidation?.();});
+          client.on("notification",event=>{if(event.channel==="einfo_config_cache")onConfigCacheInvalidation?.(event.payload);});
           await client.query("LISTEN einfo_config_cache");
           subscriptions.add(client);
         }
