@@ -50,8 +50,9 @@ export function createOperationalUnits({scenarios,transaction}){
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       if(targetId){
-        const row=(await client.query("SELECT column_id FROM public.incidents WHERE scenario_id=$1 AND id=$2",[scope.id,targetId])).rows[0];
+        const row=(await client.query("SELECT column_id,archived_at FROM public.incidents WHERE scenario_id=$1 AND id=$2",[scope.id,targetId])).rows[0];
         if(!row)throw fail("Zieleinsatzstelle nicht gefunden",404);
+        if(row.archived_at)throw fail("Zieleinsatzstelle ist archiviert",409);
         if(row.column_id==="erledigt")throw fail("Zieleinsatzstelle bereits erledigt",409);
       }
       const changes=[],affected=new Set();

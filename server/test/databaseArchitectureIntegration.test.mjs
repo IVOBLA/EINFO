@@ -54,7 +54,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,7);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,8);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -789,6 +789,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       sectionResult=await readSection();
       assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null&&x.area_color===null));
       assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
+      const archivedCard=randomUUID();
+      await incidents.create({scope:active,id:archivedCard,actor,input:{...incidentInput,title:"Archiviert",columnId:"erledigt"}});
+      rollbackNext=true;
+      await assert.rejects(incidents.archive({scope:active,actor,completedOnly:true}),/injected before commit/);
+      assert.ok((await incidents.list({scenarioId:active.id})).some(row=>row.id===archivedCard));
+      const purge=await incidents.archive({scope:active,actor,completedOnly:true});
+      assert.ok(purge.incidentIds.includes(archivedCard));
+      assert.equal((await incidents.archive({scope:active,actor})).count,0);
+      assert.ok(!(await incidents.list({scenarioId:active.id})).some(row=>row.id===archivedCard));
+      assert.ok((await incidents.list({scenarioId:active.id,includeArchived:true})).find(row=>row.id===archivedCard).archived_at);
+      assert.equal((await incidents.history({scenarioId:active.id,id:archivedCard})).at(-1).action,"archive-completed");
+      await assert.rejects(incidents.revise({scope:active,id:archivedCard,actor,expectedRevision:1,input:incidentInput}),{status:409});
+      await assert.rejects(units.transfer({scope:active,actor,targetId:archivedCard,unitIds:["unit-1"],expectedSources:{"unit-1":incidentCreate.id}}),{status:409});
       const protocol=createOperationalProtocol({scenarios,transaction});
       const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};
       const create={scope:active,actor,requestKey:randomUUID(),input};
@@ -854,6 +867,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(th.map(x=>[x.revision,x.action,x.snapshot.status]),[[0,"create","Neu"],[1,"status","Erledigt"],[2,"delete","Erledigt"]]);
       assert.ok(th[2].snapshot.deleted_at);
       await assert.rejects(tasks.history({scenarioId:active.id,roleId:"S1",taskId:taskCreate.taskId}),{status:404});
+      const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
+      assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
+      assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);
+      assert.ok((await units.list({scenarioId:active.id})).every(row=>row.incident_id===null));
+      assert.equal((await incidents.history({scenarioId:active.id,id:incidentCreate.id})).at(-1).action,"archive-board");
+      const releaseAudit=await transaction(c=>c.query("SELECT actor_id,entity_id,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND action='archive-release'",[active.id]));
+      assert.ok(releaseAudit.rows.some(row=>row.actor_id===String(actor.id)&&row.entity_id==="unit-1"&&row.snapshot.from===incidentCreate.id&&row.snapshot.to===null));
+      assert.equal((await incidents.archive({scope:active,actor,completedOnly:false})).count,0);
       rollbackNext=true;
       await assert.rejects(scenarios.end(active),/injected before commit/);
       assert.equal((await scenarios.read()).active,true);

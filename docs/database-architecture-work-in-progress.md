@@ -478,3 +478,9 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Bei Core-/Config-Restore exportiert die bereits exklusiv verbundene psql-Sitzung ein begrenztes technisches Manifest (UUID, Version, Bytezahl, SHA-256) aus der Zwischen-DB. Keine zusätzliche DB-Verbindung und keine Offenlegung der Dateiinhalte.
 - Alle veröffentlichten/gepinnten operativen Anhänge und zentralen Dateiobjekte werden vor dem atomaren Tausch geprüft. Bei fehlenden oder beschädigten Dateien, Symlinks, ungültigen Pfaden oder unvollständigem Manifest bleibt der Altbestand erhalten; das Verfahren verlangt die passende Dateisicherung.
 - Gekoppelte Sicherungspakete, vollständiges SQL-Initialsetup und kontrollierte Aufbewahrung/GC bleiben offen.
+
+### Core v8 – logisches Einsatzboard-Archiv
+- SQL-Fachdienst `operationalIncidents.archive` für „Erledigt leeren“ und Board-Reset, je Arbeitsbereich und unter der gemeinsamen Board-Sperre. Keine physische Löschung: IDs, Geschäfts- und Dateiverknüpfungen sowie historische Einheitenzuordnungen bleiben erhalten.
+- Archivierung, Revisionshistorie und Freigabe aktiver Einheiten erfolgen in einer Transaktion. Ein archivierter Datensatz ist im aktiven Board unsichtbar und kann nicht reaktiviert oder neu zugewiesen werden. Explizite Archivabfragen bleiben möglich.
+- Geschäfts- und Einsatzstellennummern innerhalb desselben Arbeitsbereichs werden dabei nicht wiederverwendet; vollständige Rücksetzung der Nummernkreise nur bei neuem Arbeitsbereich über SQL-Initialsetup.
+- HTTP-/Chatbot-/Fetcher-Cutover weiterhin gemeinsam ausstehend; noch keine Laufzeit-JSON-Spiegelung und keine neuen Core-Runtime-Grants.
