@@ -640,7 +640,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.chatbot_unit_templates"),62);
       const behavior=(await c.query("SELECT settings FROM public.chatbot_behavior_config")).rows[0].settings;
       assert.equal(behavior.ragTopK,5);
-      await assert.rejects(c.query("UPDATE public.chatbot_behavior_config SET settings='{}'"),{code:"42501"});
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_behavior_config','UPDATE') AS allowed")).rows[0].allowed,false);
+      await assert.rejects(c.query("UPDATE public.chatbot_behavior_config SET settings='{}'"),{code:"55000"});
+      await assert.rejects(c.query("UPDATE public.module_settings SET settings='{}' WHERE module='chatbotBehavior'"),{code:"42501"});
 
       await assert.rejects(c.query("SELECT * FROM public.unit_templates"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.chatbot_unit_templates SET mannschaft=5"),{code:"42501"});
