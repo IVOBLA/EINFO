@@ -672,3 +672,13 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   Einzeldrucke erhöhen den Sammeldruckzähler nicht und fehlgeschlagene
   Druckversuche werden nicht zu erfolgreichen Druckereignissen umgedeutet.
 - HTTP-/Druck-/Mailbox-Umschaltung noch ausständig.
+
+### AP4 – Aufgabenboard-Lesemodell
+
+- `read.taskBoards({roleIds})` übernimmt die bestehende Rollenboard-Struktur,
+  Reihenfolge, Fristen, GZ- und Einsatzstellenbezüge. Autorisierte Rollen,
+  Ersteller, Meldungsreferenzen und Einsatztitel stammen in einer Abfrage
+  aus dem aktiven SQL-Scope; kein zweiter Query pro Karte.
+- Die gemeinsame Rollenabfrage wird sowohl für die SQL-Fachdienste als
+  auch für die HTTP-kompatible Projektion verwendet. Alte Aufgaben-
+  und Meldungsdateien werden vom neuen Lesemodell nicht gelesen.

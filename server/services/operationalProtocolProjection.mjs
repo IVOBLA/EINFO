@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from "node:util";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
 const format=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const fields=["zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","otherRecipientConfirmation","msManualLtStbConfirmation","directCommunication","meta"];
-function wallTime(value){
+export function protocolWallTime(value){
   const d=new Date(value);
   if(!Number.isFinite(d.getTime()))throw Error("Ungültige Meldungszeit in Core");
   const p=Object.fromEntries(format.formatToParts(d).map(x=>[x.type,x.value]));
@@ -17,7 +17,7 @@ export function projectOperationalProtocolRow(row,context){
     throw Error("Ungültige Meldungskennung in Core");
   const details=row.details??{};
   const extra=Object.fromEntries(fields.filter(k=>Object.hasOwn(details,k)).map(k=>[k,structuredClone(details[k])]));
-  return {...extra,id:row.id,nr,revision,...wallTime(row.event_at),
+  return {...extra,id:row.id,nr,revision,...protocolWallTime(row.event_at),
     uebermittlungsart:{kanalNr:row.channel??"",ein:["ein","both"].includes(row.direction),aus:["aus","both"].includes(row.direction),...(row.direction==="intern"?{intern:true}:{})},
     anvon:row.sender,infoTyp:row.message_type??"",information:row.content,
     betreff:details.betreff??subjectFromInformation(row.content),anmerkungen:details.anmerkungen??"",

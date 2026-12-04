@@ -182,9 +182,18 @@ export function createOperationalTasks({scenarios,transaction}){
     if(!Array.isArray(roleIds)||roleIds.length>200)throw fail("Rollen-IDs ungültig");
     const roles=[...new Set(roleIds.map(role=>text(role,"Rollen-ID",{max:200})))].sort();
     if(!roles.length)return [];
-    return transaction(async client=>(await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
-      FROM public.tasks t WHERE scenario_id=$1 AND role_id=ANY($2::text[]) AND deleted_at IS NULL
-      ORDER BY role_id,CASE status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,sort_order,id`,[scenarioId,roles])).rows.map(rowValue));
+    return transaction(async client=>(await client.query(`SELECT ${columns(taskColumns,"t")},i.title AS incident_title,
+      origin.gz AS origin_gz,creator.actor_label AS creator_label,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'gz',p.gz,'title',p.details->>'betreff',
+        'information',p.content,'infoTyp',p.message_type,'eventAt',p.event_at,'anvon',p.sender) ORDER BY p.gz)
+        FROM public.task_protocol_links l JOIN public.protocol_entries p ON p.scenario_id=l.scenario_id AND p.id=l.protocol_id
+        WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id),'[]') AS linked_protocols
+      FROM public.tasks t
+      LEFT JOIN public.incidents i ON i.scenario_id=t.scenario_id AND i.id=t.incident_id
+      LEFT JOIN public.protocol_entries origin ON origin.scenario_id=t.scenario_id AND origin.id=t.protocol_id
+      LEFT JOIN public.task_history creator ON creator.task_id=t.id AND creator.revision=0
+      WHERE t.scenario_id=$1 AND t.role_id=ANY($2::text[]) AND t.deleted_at IS NULL
+      ORDER BY t.role_id,CASE t.status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,t.sort_order,t.id`,[scenarioId,roles])).rows.map(row=>rowValue({...row,protocol_ids:row.linked_protocols.map(p=>p.id).sort()})));
   }
   async function list({scenarioId,roleId}){
     return listByRoles({scenarioId,roleIds:[roleId]});

@@ -1065,12 +1065,20 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
       const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
       const domain=createOperationalDomain({transaction,dataDir:payloadDir});
-      const projected=await domain.snapshot(async(_state,read)=>(await read.protocolEntries()).find(item=>item.id===entry.id));
-      assert.equal(projected.nr,entry.gz);
-      assert.equal(projected.printCount,3);
-      assert.equal(projected.history.filter(h=>h.action==="print").length,1);
-      assert.equal(projected.history.filter(h=>h.action==="print_single_non_ms").length,1);
-      assert.equal(projected.history.find(h=>h.action==="print").after.revision,0);
+      const projectedTasks=await domain.snapshot(async(_state,read)=>read.taskBoards({roleIds:["S4","S1"]}));
+      assert.deepEqual(projectedTasks.S1.items,[]);
+      assert.deepEqual(projectedTasks.S4.items.map(item=>item.id),[ordering[2],ordering[1],ordering[0]]);
+      const projectedTask=projectedTasks.S4.items.at(-1);
+      assert.equal(projectedTask.createdBy,"CI");
+      assert.equal(projectedTask.linkedProtocols[0].nr,String(reorderMessage.gz));
+      assert.equal(projectedTask.status,"Erledigt");
+
+      const projectedProtocol=await domain.snapshot(async(_state,read)=>(await read.protocolEntries()).find(item=>item.id===entry.id));
+      assert.equal(projectedProtocol.nr,entry.gz);
+      assert.equal(projectedProtocol.printCount,3);
+      assert.equal(projectedProtocol.history.filter(h=>h.action==="print").length,1);
+      assert.equal(projectedProtocol.history.filter(h=>h.action==="print_single_non_ms").length,1);
+      assert.equal(projectedProtocol.history.find(h=>h.action==="print").after.revision,0);
 
       // The future Core ETB worker can consume committed SQL sources with
       // no file access, even if the old JSON journals are entirely absent.

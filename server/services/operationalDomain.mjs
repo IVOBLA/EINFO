@@ -10,6 +10,7 @@ import {createOperationalProtocol} from "./operationalProtocol.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
+import {projectOperationalTaskBoards} from "./operationalTaskProjection.mjs";
 import {projectOperationalProtocol} from "./operationalProtocolProjection.mjs";
 import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
@@ -41,13 +42,15 @@ function scopedRead(services,state,ensureOpen){
   }
   const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
   const incidents=readers("incidents",services.incidents,["list","history"]);
+  const tasks=readers("tasks",services.tasks,["list","listByRoles","history"]);
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources:readers("resources",services.resources,["list","groups","positionHistory"]),
-    tasks:readers("tasks",services.tasks,["list","listByRoles","history"]),
+    tasks,
+    taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     // A verified file handle is a resource, not cacheable data.
