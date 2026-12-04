@@ -8,6 +8,7 @@ import os from "node:os";
 import { Readable } from "node:stream";
 import {execFileSync,spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
+import {createConfigIdentityStore} from "../services/configIdentityStore.mjs";
 import {createOperationalInitialSetup,OPERATIVE_TABLES} from "../services/operationalInitialSetup.mjs";
 import { createOperationalResourceState } from "../services/operationalResourceState.mjs";
 import { createOperationalUnits } from "../services/operationalUnits.mjs";
@@ -780,6 +781,78 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
+    // Identity is still an isolated domain boundary: runtime grants are
+    // deliberately withheld until all authentication consumers cut over.
+    const withIdentityOwner=async fn=>{
+      const c=await connectOwner("einfo_config");
+      try{return await fn(c);}finally{await c.end();}
+    };
+    const identity=createConfigIdentityStore({read:withIdentityOwner,transaction:fn=>withIdentityOwner(async c=>{
+      await c.query("BEGIN");
+      try{const value=await fn(c);await c.query("COMMIT");return value;}
+      catch(error){await c.query("ROLLBACK");throw error;}
+    })});
+    assert.equal(await identity.hasMaster(),false);
+    const adminInput={username:"LocalAdmin",password:"ci-only-admin"};
+    const attempts=await Promise.allSettled([identity.setupMaster("ci-master",adminInput),identity.setupMaster("ci-master",adminInput)]);
+    assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
+    assert.equal(attempts.find(r=>r.status==="rejected").reason.code,"MASTER_EXISTS");
+    const adminUser=attempts.find(r=>r.status==="fulfilled").value;
+    assert.deepEqual(adminUser.roles,["Admin"]);
+    assert.equal(typeof adminUser.id,"number");
+    assert.equal(adminUser.password_hash,undefined);
+    identity.lock();
+    await assert.rejects(identity.list(),{code:"MASTER_LOCKED"});
+    await assert.rejects(identity.unlock("wrong"),{code:"MASTER_INVALID"});
+    assert.equal(await identity.unlock("ci-master"),true);
+    assert.equal((await identity.authenticate("LOCALADMIN","ci-only-admin")).id,adminUser.id);
+    assert.equal(await identity.authenticate("LocalAdmin","wrong"),null);
+    await assert.rejects(identity.recoverEmpty("ci-master",adminInput),{code:"USER_RECOVERY_NOT_EMPTY"});
+    await assert.rejects(identity.create({username:"MissingActor",password:"ci-password",roles:["MS"]}),{code:"ACTOR_REQUIRED"});
+    await assert.rejects(identity.create({username:"UnknownRole",password:"ci-password",roles:["Unknown"]},adminUser.id),{code:"ROLE_UNKNOWN"});
+    const user=await identity.create({username:"TestUser",displayName:"CI",password:"ci-password",roles:["ms","LtStb","MS"]},adminUser.id);
+    assert.deepEqual(user.roles,["MS","LtStb"]);
+    await assert.rejects(identity.create({username:"testuser",password:"different",roles:["MS"]},adminUser.id),{code:"USERNAME_EXISTS"});
+    assert.equal((await identity.list()).length,2);
+    const session=await identity.createSession(user,60000);
+    assert.equal((await identity.touchSession(session.token,60000)).user.id,user.id);
+    assert.deepEqual(await identity.onlineRoles(60000),["LtStb","MS"]);
+    await withIdentityOwner(async c=>{
+      const stored=(await c.query("SELECT token_digest FROM public.user_sessions")).rows[0];
+      assert.notEqual(stored.token_digest,session.token);
+      assert.match(stored.token_digest,/^[0-9a-f]{64}$/);
+      assert.equal(JSON.stringify((await c.query("SELECT password_hash FROM public.users")).rows).includes("ci-password"),false);
+    });
+    const edited=await identity.update(user.id,{roles:["S2"],password:"changed-ci-password"},adminUser.id);
+    assert.equal(edited.revision,user.revision+1);
+    assert.equal(await identity.touchSession(session.token,60000),null);
+    await assert.rejects(identity.createSession(user,60000),{code:"AUTH_INVALID"});
+    assert.equal(await identity.authenticate("TestUser","ci-password"),null);
+    assert.equal((await identity.authenticate("TestUser","changed-ci-password")).id,user.id);
+    const session2=await identity.createSession(edited,60000);
+    assert.equal(await identity.revokeSession(session2.token),true);
+    assert.deepEqual(await identity.onlineRoles(60000),[]);
+    await identity.setFetcher({username:"fetcher",password:"ci-fetcher-secret"},adminUser.id);
+    assert.equal((await identity.getFetcher()).creds.password,"ci-fetcher-secret");
+    identity.lock();
+    await assert.rejects(identity.getFetcher(),{code:"MASTER_LOCKED"});
+    await identity.unlock("ci-master");
+    assert.equal((await identity.getFetcher()).creds.username,"fetcher");
+    await identity.remove(user.id,adminUser.id);
+    assert.equal(await identity.getById(user.id),null);
+    const recreated=await identity.create({username:"TestUser",password:"new-password",roles:["MS"]},adminUser.id);
+    assert.notEqual(recreated.id,user.id);
+    await identity.createSession(recreated,60000);
+    await identity.revokeAll();
+    assert.deepEqual(await identity.onlineRoles(60000),[]);
+    await withIdentityOwner(async c=>{
+      const audited=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'identity.%'")).rows;
+      assert.ok(audited.every(r=>r.actor_id===String(adminUser.id)));
+      assert.equal(JSON.stringify(audited).includes("password"),false);
+    });
+    for(const connection of [registry,chatbot])await connection.withConfigDbClient(async c=>{
+      for(const table of ["users","user_master","user_sessions"])await assert.rejects(c.query("SELECT * FROM public."+table),{code:"42501"});
+    });
     // The same installer entry point must preserve changed defaults.
     await assert.rejects(provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:preSecretBootstrap}),/Config-Schlüssel fehlt bei vorhandenen Secrets/);
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);

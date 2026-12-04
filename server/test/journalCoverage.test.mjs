@@ -42,6 +42,7 @@ const sqlWriterContracts={
   "server/services/lagekarteStart.js":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configRoles.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/mailConfigStore.js":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/configIdentityStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configModuleStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configCatalogs.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/uiThemeDb.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},

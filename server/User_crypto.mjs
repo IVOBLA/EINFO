@@ -42,5 +42,6 @@ export async function User_hashPassword(password){
 }
 export async function User_verifyPassword(password, rec){
   const key = await scryptAsync(password, Buffer.from(rec.salt,"base64"));
-  return Buffer.from(key).toString("base64") === rec.hash;
+  const expected=Buffer.from(rec.hash,"base64");
+  return expected.length===key.length && crypto.timingSafeEqual(expected,key);
 }

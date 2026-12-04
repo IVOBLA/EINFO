@@ -327,3 +327,21 @@ meldet den bereits abgeschlossenen Auftrag und startet nicht erneut.
 Archivierte Szenario-IDs und Startgenerationen werden nicht neu vergeben.
 Diese Fachtransaktion ist noch nicht mit den produktiven HTTP-Aktionen
 verbunden, solange die operativen Datei-Schreibpfade bestehen.
+
+### Identitäts- und Sitzungsmodell (Config v11)
+
+Der neue SQL-Fachdienst legt Master-Verifier und das erste Admin-Konto
+atomar an, speichert ausschließlich gesalzene scrypt-Hashes, referenziert
+die Config-Rollen in definierter Reihenfolge und hält deaktivierte
+Benutzer-IDs für historische Verweise vor. Sitzungstoken werden nur als
+SHA-256-Digest persistiert; Benutzer-/Rollenänderungen widerrufen die
+zugehörigen Sessions. Die globalen Fetcher-Zugangsdaten liegen mit
+Master-Schlüssel verschlüsselt vor. Audits enthalten nur die Akteurs- und
+betroffene Benutzer-ID, keine Zugangsdaten.
+
+Noch **keine** Freigabe der Tabellen für den laufenden Auth-Pfad: Die
+PostgreSQL-Integration nutzt bewusst die isolierte Test-Owner-Verbindung,
+prüft die parallele Ersteinrichtung, Login/Rollen, Widerruf, Verschlüsselung
+und die Sperre gegen Server-/Chatbot-Zugriffe. Die bisherigen HTTP-,
+Socket-, Online-Rollen- und Restore-Pfade müssen gemeinsam wechseln;
+es wird kein alter Benutzerbestand importiert.

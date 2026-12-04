@@ -125,6 +125,11 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-010.sql",import.meta.url),"utf8"));
     },
   });
+  if(role==="config") migrations.push({
+    version:11,
+    description:"Master metadata and ordered identity/session lifecycle",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-011.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }
