@@ -221,7 +221,7 @@ if(operationalDomain){
       ||p==="/api/lagekarte/markers"||p==="/api/activity/status"||p==="/api/print/server"
       ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
       ||/^\/api\/mail\/inbox(?:\/|$)/.test(p)
-      ||req.method==="GET"&&/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
+      ||/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
     return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
   });
 }
@@ -1908,10 +1908,65 @@ const adminCatalogService=createConfigCatalogAdmin({beforeUpdate:async(key,curre
   const [extra,overrides,availability]=await Promise.all([readStrict(VEH_EXTRA,[]),readStrict(VEH_OVERRIDES,{}),readStrict(VEH_AVAILABILITY_FILE,{})]);
   assertUnitCatalogChange(current,next,board,extra,overrides,availability);
 }});
+// Config owns template definitions; Core owns the scoped operational copies.
+  // A Config commit followed by a Core commit failure is repaired before
+  // accepting another dependent request, without deleting historical units.
+let coreTemplateEpoch=1,coreTemplateSynced=0,coreTemplateSync=null;
+const markCoreTemplatesDirty=()=>{coreTemplateEpoch++;};
+if(operationalDomain)onConfigTableChanged(table=>{if(table==="unit_templates")markCoreTemplatesDirty();});
+async function reconcileCoreTemplates(){
+  if(!operationalDomain||coreTemplateSynced===coreTemplateEpoch)return;
+  if(coreTemplateSync)return coreTemplateSync;
+  coreTemplateSync=(async()=>{
+    while(coreTemplateSynced!==coreTemplateEpoch){
+      const epoch=coreTemplateEpoch,state=await operationalDomain.lifecycle.read();
+      if(!state.scenario_id||state.status==="ended")return;
+      await operationalDomain.atomic({scope:scopeOf(state),board:true},async tx=>{
+        await tx.units.registerTemplates({templates:await configCatalogs.unitTemplates(),prune:true,actor:{id:"system:templates",label:"System"}});
+      });
+      coreTemplateSynced=epoch;
+    }
+  })();
+  try{await coreTemplateSync;}finally{coreTemplateSync=null;}
+}
+async function updateCoreUnitTemplates(input,actor,req){
+  const scope=expectedScope(req),state=await operationalDomain.lifecycle.read();
+  if(scope.id!==state.scenario_id||scope.generation!==state.generation)
+    throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
+  const update=check=>adminCatalogService.update("unitTemplates",input,actor,{beforeUpdate:check});
+  let configCommitted=false;
+  try{
+    if(state.status==="ended"){
+      // An ended workspace is immutable; only Config changes. A shared
+      // lifecycle lock prevents a new workspace from replacing it mid-save.
+      const result=await coreTransaction(async client=>{
+        const current=(await client.query("SELECT scenario_id,generation FROM public.scenario_state WHERE singleton=true FOR SHARE")).rows[0];
+        if(current.scenario_id!==scope.id||current.generation!==scope.generation)
+          throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
+        const saved=await update(async()=>{});configCommitted=true;return saved;
+      });
+      return {...result,operationalScope:scope};
+    }
+    const result=await operationalDomain.atomic({scope,board:true},async tx=>{
+      const saved=await update(async(_key,_current,next)=>{
+        await tx.units.registerTemplates({templates:next,prune:true,actor:{id:String(actor),label:req.user?.displayName||req.user?.username||String(actor)}});
+      });
+      configCommitted=true;
+      return saved;
+    });
+    try{await onCoreCommitted({result,kind:"unit-templates"});}catch(e){console.warn("[core unit template notification]",e.message);}
+    return {...result,operationalScope:scope};
+  }finally{
+    if(configCommitted)markCoreTemplatesDirty();
+  }
+}
 app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
   requireAdmin:User_requireAdmin,service:{
-    get:adminCatalogService.get,
-    update:(key,input,actor)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):withBoardLock(async()=>{
+    get:async key=>{
+      const result=await adminCatalogService.get(key);
+      return operationalDomain&&key==="unitTemplates"?{...result,operationalScope:scopeOf(await operationalDomain.lifecycle.read())}:result;
+    },
+    update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):operationalDomain?updateCoreUnitTemplates(input,actor,req):withBoardLock(async()=>{
       const result=await adminCatalogService.update(key,input,actor);
       invalidateVehiclesCache();
       invalidateBoardCache();
@@ -2051,6 +2106,11 @@ async function onCoreCommitted({result,kind}){
   }
 }
 if(operationalDomain){
+  app.use(async(req,res,next)=>{
+    if(!/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|operational|internal|import|ff)(?:\/|$)/.test(req.path))return next();
+    try{await reconcileCoreTemplates();next();}
+    catch(e){res.status(e.status||503).json({ok:false,error:"Fahrzeugstammdaten noch nicht synchronisiert: "+e.message});}
+  });
   attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
   attachIncidentPrintRoutes(app,"/api/incidents",{domain:operationalDomain});
   const {router}=createOperationalCoreRoutes({
@@ -5067,6 +5127,7 @@ if(operationalDomain){
   const state=await operationalDomain.lifecycle.read();
   if(!state.scenario_id)await operationalDomain.lifecycle.prepareNormal({id:"normal_"+crypto.randomUUID(),title:"Normalbetrieb",stab:"BFKDO",
     actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
+  await reconcileCoreTemplates();
 }else await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);

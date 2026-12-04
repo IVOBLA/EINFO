@@ -1,12 +1,13 @@
 import React,{useEffect,useState} from "react";
+import {operationalHeaders} from "../utils/operationalScope.js";
 import {AdminSection,useAdminSave} from "./admin/AdminSave.jsx";
 
 async function request(kind,method="GET",body){
   const r=await fetch("/api/admin/catalogs/"+kind,{method,credentials:"include",
-    ...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
+    ...(body?{headers:{"Content-Type":"application/json",...operationalHeaders(body)},body:JSON.stringify(body)}:{})});
   const data=await r.json().catch(()=>({}));
   if(!r.ok||!data.ok)throw Error(data.error||"Stammdaten sind nicht verfügbar");
-  return {items:data.items,revision:data.revision};
+  return {items:data.items,revision:data.revision,...(data.operationalScope?{operationalScope:data.operationalScope}:{})};
 }
 function Catalog({kind,title,locations=false,vehicles=false}){
   const [value,setValue]=useState(null),[saved,setSaved]=useState(null),[error,setError]=useState("");

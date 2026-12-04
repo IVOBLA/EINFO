@@ -44,8 +44,8 @@ export function createOperationalUnits({scenarios,transaction}){
       await audit(client,scope.id,unitId,"register",by,created);return {unit:created,replayed:false};
     });
   }
-  async function registerTemplates({scope,templates,actor}){
-    return scenarios.withOperational(scope,({client})=>registerOperationalTemplatesInTransaction(client,scope.id,templates,actor));
+  async function registerTemplates({scope,templates,actor,prune=false}){
+    return scenarios.withOperational(scope,({client})=>registerOperationalTemplatesInTransaction(client,scope.id,templates,actor,{prune}));
   }
   async function transfer({scope,unitIds,targetId,expectedSources,actor}){
     incident(targetId);

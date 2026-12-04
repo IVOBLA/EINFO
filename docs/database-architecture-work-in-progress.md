@@ -849,3 +849,21 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   ausdrücklich unter der eingeschränkten Core-Runtime-Rolle aus.
 - Config v29 und Geo v1 bleiben unverändert. Die gemeinsame HTTP-Runtime-
   Umschaltung ist erst nach Abschluss der verbleibenden operativen Pfade freizugeben.
+
+### Core v17 – Fahrzeugstammdaten im SQL-Umschalttest
+
+Die bestehende Config-Katalogverwaltung aktualisiert Fahrzeugvorlagen im
+freigegebenen Arbeitsbereich unter Lifecycle- und Boardsperre. Die beim
+Öffnen des Adminpanels gelieferte Arbeitsbereichs-ID und Startgeneration
+werden beim Speichern geprüft. Die Config-Revision bleibt zusätzlich
+obligatorisch. Einheiten mit Zuweisungshistorie, Klonen, gesetzter
+Nichtverfügbarkeit oder aktiver Positionsüberschreibung bleiben geschützt.
+Entfernbare Vorlagen werden in Core historienerhaltend stillgelegt und
+verschwinden aus der operativen Auswahl. Im beendeten Arbeitsbereich
+bleibt die operative Historie unverändert; die Config bleibt editierbar.
+Bei einem Neustart bzw. einer Config-Änderung wird der aktuelle Core-Bestand
+vor weiteren abhängigen HTTP-Befehlen mit Config abgeglichen. Die
+Config- und Core-Transaktionen sind getrennt; eine nach dem Config-Commit
+fehlgeschlagene Core-Aktualisierung wird nicht als erfolgreicher
+operativer Abgleich behandelt. Der globale Produktiv-Cutover ist weiterhin
+offen.

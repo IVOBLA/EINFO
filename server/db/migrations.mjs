@@ -98,6 +98,10 @@ export function migrationsForRole(role) {
     version:16, description:"Scoped automatic and line-print delivery receipts",
     async up(client){await client.query(await readFile(new URL("./migrations/core-016.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:17, description:"Safe retirement of removed Config unit templates",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-017.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -1519,7 +1519,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);
-      assert.equal(receipt.row_counts.protocol_print_history,4);
+      assert.equal(receipt.row_counts.protocol_print_history,5);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
       assert.equal(manifestData.format,"einfo-core-archive-v2");
@@ -1532,7 +1532,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       const archivedPrints=execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"}).trim().split("\n").map(line=>JSON.parse(line));
-      assert.equal(archivedPrints.length,4);
+      assert.equal(archivedPrints.length,5);
+      assert.equal(archivedPrints.filter(row=>row.print_mode==="line").length,1);
       assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0&&row.print_mode!=="line").length===3);
       assert.equal(archivedPrints.find(row=>row.id===attempt.attemptId).page_count,3);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");

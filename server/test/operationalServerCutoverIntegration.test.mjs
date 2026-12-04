@@ -94,6 +94,24 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    const catalogUrl="/api/admin/catalogs/unitTemplates";
+    const catalog=(await request(catalogUrl)).result;
+    assert.deepEqual(catalog.operationalScope,scope);
+    const ciTemplate={id:"ci-template-cutover",label:"CI-Fahrzeug",ort:"CI",mannschaft:3};
+    const catalogChange={revision:catalog.revision,items:[...catalog.items,ciTemplate]};
+    await request(catalogUrl,{method:"PUT",body:catalogChange,expected:428});
+    const savedCatalog=(await request(catalogUrl,{method:"PUT",body:catalogChange,scope})).result;
+    assert.equal((await request("/api/vehicles")).result.find(v=>v.id===ciTemplate.id).mannschaft,3);
+    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:false}});
+    const removal={revision:savedCatalog.revision,items:catalog.items};
+    await request(catalogUrl,{method:"PUT",body:removal,scope,expected:409});
+    assert.equal((await request(catalogUrl)).result.revision,savedCatalog.revision);
+    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:true}});
+    await request(catalogUrl,{method:"PUT",body:removal,scope});
+    assert.equal((await request("/api/vehicles")).result.some(v=>v.id===ciTemplate.id),false);
+    const templateDb=await connect("einfo_core");
+    try{assert.ok((await templateDb.query("SELECT retired_at FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2",[scope.id,ciTemplate.id])).rows[0].retired_at);}
+    finally{await templateDb.end();}
     const config=await connect("einfo_config");
     try{await config.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by)
       SELECT 'mailInbox',1,jsonb_set(settings,'{allowedFrom}','["ci@example.invalid"]'),'ci-fixture'
