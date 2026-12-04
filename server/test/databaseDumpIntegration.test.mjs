@@ -18,7 +18,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
 },async()=>{
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.EINFO_DB_HOST,"127.0.0.1");
-  const dir=await fs.mkdtemp("/var/tmp/einfo-db-dump-ci-");
+  const dir=await fs.mkdtemp(path.join(process.env.EINFO_DB_TEST_TMP||"/var/tmp","einfo-db-dump-ci-"));
   let reserved=false;
   try{
     await setStabStatus(dir,false);

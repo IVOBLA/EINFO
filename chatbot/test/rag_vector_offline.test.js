@@ -1,12 +1,25 @@
 // RAG ohne Ollama: getKnowledgeContextWithSources darf bei Embedding-Fehlern nicht werfen,
 // und die Vektorsuche liefert mit einem (gemockten) Embedding weiterhin Treffer.
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import os from "node:os";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const indexDir = path.resolve(__dirname, "../knowledge_index");
+let indexDir;
+vi.mock("../server/config.js",async(importOriginal)=>{
+  const actual=await importOriginal();
+  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir}};
+});
+beforeAll(()=>{
+  indexDir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-rag-reader-"));
+  // Distinct unit vectors: cosine threshold must select only the intended
+  // source. Exercise the same disk reader with a deterministic dataset.
+  const chunks=Array.from({length:6},(_,i)=>({id:"fixture-"+i,text:"Testwissen "+i,fileName:"fixture-"+i+".md"}));
+  const vectors=chunks.map((_,i)=>chunks.map((_,j)=>i===j?1:0));
+  fs.writeFileSync(path.join(indexDir,"meta.json"),JSON.stringify({dim:6,generation:"fixture",chunks}));
+  fs.writeFileSync(path.join(indexDir,"embeddings.json"),JSON.stringify({dim:6,generation:"fixture",vectors}));
+});
+afterAll(()=>{if(indexDir)fs.rmSync(indexDir,{recursive:true,force:true});});
 
 const embedMock = vi.fn();
 vi.mock("../server/rag/embedding.js", () => ({
@@ -31,7 +44,7 @@ describe("getKnowledgeContextWithSources ohne Ollama", () => {
     embedMock.mockResolvedValueOnce(Float32Array.from(emb.vectors[target]));
     const { getKnowledgeContextWithSources } = await import("../server/rag/rag_vector.js");
     const res = await getKnowledgeContextWithSources("zzqq", { topK: 3, threshold: 0.99 });
-    expect(res.sources.length).toBeGreaterThan(0);
+    expect(res.sources.length).toBe(1);
     expect(res.sources[0].fileName).toBe(meta.chunks[target].fileName);
     expect(res.sources[0].score).toBeGreaterThan(0.99);
   });
