@@ -103,6 +103,9 @@ test("SQL Geschäftsbuch und Meldungshistorie: Ein/Aus/Intern, Bestätigung, Auf
     await edit(ms.api,incoming,{prioritaet:true});
     expect(await history()).toEqual(unchanged);
     await edit(lt.api,outgoing,{otherRecipientConfirmation:{confirmed:true}});
+    // Match the real editor closing: the next actor must not take over a
+    // still-live LTSTB edit lease.
+    await ok(await lt.api.delete("/api/protocol/"+outgoing.nr+"/lock",await protocolOptions(lt.api,outgoing.nr,{})));
     await finalize(outgoing);
     await finalize(incoming);
     const tasks=(await(await ok(await s2.api.get("/api/aufgaben?role=S2"))).json()).items;

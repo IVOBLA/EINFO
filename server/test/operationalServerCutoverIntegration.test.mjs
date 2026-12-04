@@ -1,7 +1,7 @@
 // Disposable CI PostgreSQL only. Exercise server.js, not a test Express router.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
 import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import net from "node:net";
@@ -320,9 +320,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
       const payloadPath=path.join(data,"files",".objects",payloadId);
       const packageBytes=await fs.readFile(packageFile);
-      const sendRestore=sha256=>fetch(base+"/api/admin/backup/database/restore?"+new URLSearchParams({
+      const sendRestore=(sha256,body=packageBytes)=>fetch(base+"/api/admin/backup/database/restore?"+new URLSearchParams({
         confirm:"true",trusted:"true",role:"system",target:"einfo_system",sha256
-      }),{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/octet-stream"},body:packageBytes,signal:AbortSignal.timeout(120000)});
+      }),{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/octet-stream"},body,signal:AbortSignal.timeout(120000)});
       const bad=await sendRestore("0".repeat(64));
       assert.equal(bad.status,400,await bad.text());
       assert.deepEqual(await oids(),beforeRestore);
@@ -345,6 +345,47 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
       cookie=login.headers.get("set-cookie").split(";")[0];
       assert.equal((await request("/api/operational/status")).result.active,false);
+      // Repeating the same complete package is permitted, with identical
+      // immutable objects and no additional archive receipt.
+      const repeated=await sendRestore(completed.sha256);
+      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs);
+      const repeatOids=await oids();
+      assert.notEqual(repeatOids.find(r=>r.datname==="einfo_core").oid,after.find(r=>r.datname==="einfo_core").oid);
+      assert.deepEqual(await fs.readFile(archivePath),bytes);
+      assert.equal((await fs.readFile(payloadPath)).toString(),fixtureContent);
+      const core=await connect("einfo_core");
+      try{assert.equal((await core.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);}
+      finally{await core.end();}
+      cookie=null;
+      login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+      cookie=login.headers.get("set-cookie").split(";")[0];
+      // Valid TAR and hashes, but a wrong logical SQL identity fails the
+      // second restore after the first role has been swapped and retained.
+      const badDir=path.join(root,"bad-sql-package");await fs.mkdir(badDir);
+      execFileSync("tar",["-xf",packageFile,"-C",badDir]);
+      const badDump=await fs.readFile(path.join(badDir,"core","database.dump"));
+      await fs.writeFile(path.join(badDir,"config","database.dump"),badDump);
+      const manifestPath=path.join(badDir,"package-manifest.json"),configManifest=path.join(badDir,"config","manifest.json");
+      const outer=JSON.parse(await fs.readFile(manifestPath,"utf8")),inner=JSON.parse(await fs.readFile(configManifest,"utf8"));
+      const digest={bytes:badDump.length,sha256:createHash("sha256").update(badDump).digest("hex")};
+      Object.assign(outer.items.find(i=>i.target==="config"),digest);Object.assign(inner,digest);
+      await fs.writeFile(manifestPath,JSON.stringify(outer));await fs.writeFile(configManifest,JSON.stringify(inner));
+      const badTar=path.join(root,"bad-sql-package.tar");
+      execFileSync("tar",["-cf",badTar,"-C",badDir,"."]);
+      const badBytes=await fs.readFile(badTar);
+      const interrupted=await sendRestore(createHash("sha256").update(badBytes).digest("hex"),badBytes);
+      assert.equal(interrupted.status,503,await interrupted.text()+"\n"+logs);
+      const recovery=JSON.parse(await fs.readFile(path.join(data,"conf","postgres-restore-recovery.json"),"utf8"));
+      assert.equal(recovery.kind,"system-package");
+      assert.equal(recovery.roles.core.phase,"retained");
+      const frozen=(await admin.query("SELECT oid,datallowconn FROM pg_database WHERE datname=$1",[recovery.roles.core.previous])).rows[0];
+      assert.equal(frozen.oid,repeatOids.find(r=>r.datname==="einfo_core").oid);
+      assert.equal(frozen.datallowconn,false);
+      assert.equal((await admin.query("SELECT datallowconn FROM pg_database WHERE datname='einfo_core'")).rows[0].datallowconn,false);
+      assert.equal((await fs.stat(path.join(recovery.workDir,"plan.json"))).isFile(),true);
+      assert.equal((await fetch(base+"/api/operational/status",{headers:{Cookie:cookie}})).status,503);
+      assert.equal((await sendRestore(completed.sha256)).status,503);
+      // The fixture is disposable, but only after confirming preservation.
     }
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
@@ -359,6 +400,8 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}
     await fs.rm(root,{recursive:true,force:true});
     if(env){
+      for(const row of (await admin.query("SELECT datname FROM pg_database WHERE datname ~ '^einfo_(old|restore)_[a-f0-9]{24}$'")).rows)
+        await admin.query('DROP DATABASE "'+row.datname+'"');
       for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
       for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"])
         await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);
