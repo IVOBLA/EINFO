@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext, businessFieldsForMail } from "../utils/geschaeftsbuch.mjs";
-import { parseCsvRecords, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
-import { mayDownloadJournals, hasJournalPermission, listJournals, listJournalsWithPeriod, downloadJournal,projectOperationalJournalRows } from "../utils/journalDownloads.mjs";
+import { businessCsv, BUSINESS_COLUMNS } from "../utils/geschaeftsbuch.mjs";
+import { parseCsvRecords, protocolHistoryCsv, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
+import { mayDownloadJournals, hasJournalPermission, listJournalsWithPeriod, downloadJournal,projectOperationalJournalRows } from "../utils/journalDownloads.mjs";
 
 const first = {
   nr: 1, id: "uuid-1", datum: "2026-12-03", zeit: "10:15", createdBy: "Meldestelle",
@@ -54,37 +54,30 @@ test("Protokollrechte: Standard Admin, explizites none, view/edit, mehrere Rolle
   assert.throws(() => mayDownloadJournals({ role: "Admin" }, {}), /Rollenrichtlinie/);
 });
 
-test("Downloads: gespeicherter Bestand, unveränderte Originalhistorie, erlaubte Dateien und aktuelle Rechte", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-journal-download-"));
-  const jsonFile = path.join(dir, "protocol.json");
-  const rolesFile = path.join(dir, "user", "User_roles.json");
-  const raw = Buffer.from("Original;Historie\r\n");
-  const direct = fn => fn();
-  try {
-    await fs.mkdir(path.dirname(rolesFile));
-    await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "view" } }] }));
-    assert.equal(await hasJournalPermission({ role: "MS" }, ()=>fs.readFile(rolesFile,"utf8").then(JSON.parse)), true);
-    await fs.writeFile(rolesFile, JSON.stringify({ roles: [{ id: "MS", apps: { protokolle: "none" } }] }));
-    assert.equal(await hasJournalPermission({ role: "MS" }, ()=>fs.readFile(rolesFile,"utf8").then(JSON.parse)), false);
-    await fs.writeFile(jsonFile, JSON.stringify([first]));
-    await fs.writeFile(path.join(dir, "protocol.csv"), raw);
-    await fs.writeFile(path.join(dir, "Aufg_log_S2.csv"), "Aufgaben\r\n");
-    await fs.writeFile(path.join(dir, "password.csv"), "geheim");
-    await fs.writeFile(path.join(dir, "scenario_config.json"), '{"scenarioId":"new","einsatztitel":"Neu"}');
-    assert.deepEqual(await captureBusinessContext(dir), { scenarioId: "new", einsatztitel: "Neu", stab: null });
-    if (process.platform !== "win32") await fs.symlink(path.join(dir, "password.csv"), path.join(dir, "Aufg_log_SECRET.csv"));
-    assert.deepEqual((await listJournals(dir)).filter(j => j.available).map(j => j.id), ["etb", "geschaeftsbuch", "meldungsverlauf", "Aufg_log_S2.csv"]);
-    const output = await downloadJournal(dir, "geschaeftsbuch", direct);
-    assert.equal(output.filename, "Geschaeftsbuch.csv");
-    assert.deepEqual(parseCsvRecords(output.body.toString("utf8")), parseCsvRecords(businessCsv([first])));
-    assert.deepEqual(await downloadJournal(dir, "meldungsverlauf", direct), { filename: "protocol.csv", body: raw });
-    assert.deepEqual(await fs.readFile(path.join(dir, "protocol.csv")), raw);
-    assert.equal((await downloadJournal(dir, "Aufg_log_S2.csv", direct)).body.toString(), "Aufgaben\r\n");
-    for (const forbidden of ["password.csv", "../protocol.json", "Aufg_log_SECRET.csv", "kontakte"])
-      assert.equal(await downloadJournal(dir, forbidden, direct), null);
-    await fs.writeFile(jsonFile, "{");
-    await assert.rejects(downloadJournal(dir, "geschaeftsbuch", direct), /JSON-Datei nicht lesbar/);
-  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+function journalFixture(items,operationalRows=[]){
+  return {snapshot:fn=>fn({scenario_id:"workspace"},{protocolEntries:async()=>structuredClone(items),
+    lifecycleJournal:async()=>[],operationalJournalRows:async()=>structuredClone(operationalRows)})};
+}
+const emptyEtb={list:async()=>({entries:[]})};
+const noContacts={csv:async()=>{throw Error("Kontakt-Datenbank nicht verfügbar");}};
+test("Downloads: unveränderte SQL-Historie, ausschließlich erlaubte Journalfamilien und aktuelle Rechte",async()=>{
+  let rolePolicy={roles:[{id:"MS",apps:{protokolle:"view"}}]};
+  const getRoles=()=>rolePolicy;
+  assert.equal(await hasJournalPermission({role:"MS"},getRoles),true);
+  rolePolicy={roles:[{id:"MS",apps:{protokolle:"none"}}]};
+  assert.equal(await hasJournalPermission({role:"MS"},getRoles),false);
+  const prior=structuredClone(first),domain=journalFixture([first],[{family:"task",entity_id:"task",recorded_at:"2026-12-03T11:00:00Z",actor_label:"S2",action:"create",snapshot:{role_id:"S2",title:"Aufgabe",status:"Neu"}}]);
+  const download=id=>downloadJournal("/not-existing",id,null,emptyEtb,domain,noContacts);
+  const gz=await download("geschaeftsbuch");
+  assert.equal(gz.filename,"Geschaeftsbuch.csv");
+  assert.deepEqual(parseCsvRecords(gz.body.toString()),parseCsvRecords(businessCsv([first])));
+  assert.deepEqual((await download("meldungsverlauf")).body,Buffer.from(protocolHistoryCsv([first])));
+  assert.deepEqual(first,prior);
+  assert.match((await download("Aufg_log_S2.csv")).body.toString(),/Aufgabe/);
+  for(const forbidden of ["password.csv","../protocol.json","Aufg_log_SECRET.csv"])
+    assert.equal(await download(forbidden),null);
+  await assert.rejects(download("kontakte"),/Kontakt-Datenbank nicht verfügbar/);
+  await assert.rejects(downloadJournal("/not-existing","geschaeftsbuch",null,emptyEtb),/SQL journal domain/);
 });
 
 test("Upgrade von protocol.csv: jede bisherige Zeile bleibt erhalten; neue Änderungen enthalten Betreff und Anmerkungen", async () => {
@@ -109,52 +102,35 @@ test("Upgrade von protocol.csv: jede bisherige Zeile bleibt erhalten; neue Ände
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
-test("ETB und Geschäftsbuch: unabhängige Daten, Spalten, Nummern, Zeiträume und kein Fallback", async () => {
-  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-separate-"));
-  const read=fn=>fn(), original={...first, nr:42, betreff:"Nur Geschäftsbuch"};
+test("ETB und Geschäftsbuch: unabhängige SQL-Projektionen, Spalten, Nummern und Zeiträume",async()=>{
+  const original={...first,nr:42,betreff:"Nur Geschäftsbuch"},domain=journalFixture([original]);
   let entries=[];
-  const etb={list:async()=>({entries})};
-  try {
-    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([original]));
-    await fs.writeFile(path.join(dir,"protocol.csv"),"ZEITPUNKT;AKTION\r\n03.12.2026, 08:00:00;create\r\n03.12.2026, 11:23:45;update\r\n");
-    const gz=await downloadJournal(dir,"geschaeftsbuch",read,etb);
-    const empty=await downloadJournal(dir,"etb",read,etb);
-    assert.equal(empty.filename,"Einsatztagebuch.csv");
-    assert.deepEqual(parseCsvRecords(empty.body.toString()),[["LFD. NR.","DATUM","UHRZEIT","EIN","AUS","ABSENDER / EMPFÄNGER DER INFORMATION","INFORMATION","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"]]);
-    entries=[{nr:1,registered_at:"2026-12-03T10:00:00Z",direction:"intern",actor_name:"Anna",actor_roles:["S3"],information:"Nur ETB: Entscheidung",notes:"Grund",gz:42,stab:"Stab",event:"Hochwasser"}];
-    const filled=await downloadJournal(dir,"etb",read,etb);
-    assert.deepEqual(parseCsvRecords(filled.body.toString())[1],["1","03.12.2026","11:00:00","","","S3 – Anna","Nur ETB: Entscheidung","siehe Ablage GZ 42; Grund","Stab","Hochwasser"]);
-    assert.ok(!filled.body.toString().includes("Nur Geschäftsbuch"));
-    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
-    assert.ok(!gz.body.toString().includes("Nur ETB"));
-    const periods=Object.fromEntries((await listJournalsWithPeriod(dir,read,etb)).map(j=>[j.id,j.period]));
-    assert.deepEqual(periods.etb,{status:"complete",from:"03.12.2026 11:00:00",to:"03.12.2026 11:00:00",entryCount:1});
-    assert.deepEqual(periods.geschaeftsbuch,{status:"complete",from:"01.01.1970 01:00:01",to:"01.01.1970 01:00:01",entryCount:1});
-    assert.deepEqual(periods.meldungsverlauf,{status:"complete",from:"03.12.2026 08:00:00",to:"03.12.2026 11:23:45",entryCount:2});
-    await assert.rejects(downloadJournal(dir,"etb",read,{list:async()=>({entries:[original]})}),/Ungültige Einsatztagebuch/);
-    await assert.rejects(downloadJournal(dir,"etb",read,{list:async()=>{throw new Error("DB unavailable")}}),/DB unavailable/);
-    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",read,etb),gz);
-  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+  const etb={list:async()=>({entries})},contacts={csv:async()=>"timestamp;user;roles;action;contact_id;result;detail\n"};
+  const download=(id,service=etb)=>downloadJournal("/not-existing",id,null,service,domain,contacts);
+  const gz=await download("geschaeftsbuch"),empty=await download("etb");
+  assert.equal(empty.filename,"Einsatztagebuch.csv");
+  assert.deepEqual(parseCsvRecords(empty.body.toString()),[["LFD. NR.","DATUM","UHRZEIT","EIN","AUS","ABSENDER / EMPFÄNGER DER INFORMATION","INFORMATION","ANMERKUNGEN","DIENSTSTELLE","EREIGNIS"]]);
+  entries=[{nr:1,registered_at:"2026-12-03T10:00:00Z",direction:"intern",actor_name:"Anna",actor_roles:["S3"],information:"Nur ETB: Entscheidung",notes:"Grund",gz:42,stab:"Stab",event:"Hochwasser"}];
+  const filled=await download("etb");
+  assert.deepEqual(parseCsvRecords(filled.body.toString())[1],["1","03.12.2026","11:00:00","","","S3 – Anna","Nur ETB: Entscheidung","siehe Ablage GZ 42; Grund","Stab","Hochwasser"]);
+  assert.ok(!filled.body.toString().includes("Nur Geschäftsbuch"));
+  assert.deepEqual(await download("geschaeftsbuch"),gz);
+  assert.ok(!gz.body.toString().includes("Nur ETB"));
+  const periods=Object.fromEntries((await listJournalsWithPeriod("/not-existing",null,etb,domain,contacts)).map(j=>[j.id,j.period]));
+  assert.deepEqual(periods.etb,{status:"complete",from:"03.12.2026 11:00:00",to:"03.12.2026 11:00:00",entryCount:1});
+  assert.deepEqual(periods.geschaeftsbuch,{status:"complete",from:"01.01.1970 01:00:01",to:"01.01.1970 01:00:01",entryCount:1});
+  assert.equal(periods.meldungsverlauf.entryCount,3);
+  await assert.rejects(download("etb",{list:async()=>({entries:[original]})}),/Ungültige Einsatztagebuch/);
+  await assert.rejects(download("etb",{list:async()=>{throw Error("DB unavailable");}}),/DB unavailable/);
+  assert.deepEqual(await download("geschaeftsbuch"),gz);
 });
 
-test("Codex P1/P2: Altbestand ohne ID und Mail-Betreff mit Ereigniskontext",async()=>{
-  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"journal-legacy-mail-"));
-  try {
-    const file=path.join(dir,"protocol.json");
-    const legacy={nr:7,information:"Alt",history:[{action:"create",ts:1000}]};
-    await fs.writeFile(file,JSON.stringify([legacy]));
-    const first=await downloadJournal(dir,"geschaeftsbuch",fn=>fn());
-    const migrated=JSON.parse(await fs.readFile(file,"utf8"))[0];
-    assert.ok(migrated.id);assert.equal(migrated.nr,7);assert.deepEqual(migrated.history,legacy.history);
-    assert.deepEqual(await downloadJournal(dir,"geschaeftsbuch",fn=>fn()),first);
-    assert.equal(JSON.parse(await fs.readFile(file,"utf8"))[0].id,migrated.id);
-    assert.equal(parseCsvRecords(first.body.toString())[1][0],"7");
-    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"event-7",einsatztitel:"Hochwasser",dienststelle:"Stab"}));
-    const fields=await businessFieldsForMail(dir,"Wichtiger E-Mail-Betreff","Davon abweichender Mailtext");
-    assert.deepEqual(fields,{betreff:"Wichtiger E-Mail-Betreff",anmerkungen:"",businessContext:{scenarioId:"event-7",einsatztitel:"Hochwasser",stab:"Stab"}});
-    const row=parseCsvRecords(businessCsv([{...migrated,...fields}]))[1];
-    assert.equal(row[6],"Wichtiger E-Mail-Betreff");assert.deepEqual(row.slice(8),["Stab","Hochwasser"]);
-  }finally{await fs.rm(dir,{recursive:true,force:true});}
+test("Mail-Betreff und autoritativer SQL-Ereigniskontext bleiben im Geschäftsbuch erhalten",async()=>{
+  const message={...first,betreff:"Wichtiger E-Mail-Betreff",information:"Davon abweichender Mailtext",
+    businessContext:{scenarioId:"event-7",einsatztitel:"Hochwasser",stab:"Stab"}};
+  const result=await downloadJournal("/not-existing","geschaeftsbuch",null,emptyEtb,journalFixture([message]));
+  const row=parseCsvRecords(result.body.toString())[1];
+  assert.equal(row[6],"Wichtiger E-Mail-Betreff");assert.deepEqual(row.slice(8),["Stab","Hochwasser"]);
 });
 
 test("SQL journal mode uses one scoped snapshot and does not inspect legacy operative contents",async()=>{

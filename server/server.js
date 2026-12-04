@@ -2858,12 +2858,6 @@ app.use(
   createAdminMaintenanceRoutes({
     baseDir: DATA_DIR,
     domain:operationalDomain,
-    onSetupComplete: async () => {
-
-      if (typeof invalidateVehiclesCache === "function") {
-        invalidateVehiclesCache();
-      }
-    },
   })
 );
 

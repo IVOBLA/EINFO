@@ -58,6 +58,7 @@ test("incident import updates a coordinate match without changing its sort order
   const result=await service.incidents({scope,items:[input,input],recordedAt:at});
   assert.equal(result.updated,1);
   assert.equal(writes[0].id,"old");
+  assert.deepEqual(writes[0].actor,{id:"system:fetcher",label:"EinsatzInfo"});
   assert.equal(writes[0].expectedRevision,3);
   assert.equal(writes[0].input.sortOrder,4);
   assert.equal(writes[0].input.details.externalId,"x");

@@ -2,10 +2,8 @@ import express from "express";
 import crypto from "node:crypto";
 import path from "node:path";
 import fsSync from "node:fs";
-import fs from "node:fs/promises";
 import multer from "multer";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
-import { appendCsvRow } from "../auditLog.mjs";
 import {pipeline} from "node:stream/promises";
 import {Readable} from "node:stream";
 import {expectedScope,scopeOf,actorOf,scopeHeader} from "./operationalHttp.mjs";
@@ -18,16 +16,6 @@ const MAX_TTL_MIN = 12 * 60; // 720
 const MAX_FILENAME_LENGTH = 120;
 const MAX_FILE_SIZE_MB = Number(process.env.INCIDENT_UPLOAD_MAX_FILE_SIZE_MB) || 20;
 const MAX_FILES_PER_REQUEST = Number(process.env.INCIDENT_UPLOAD_MAX_FILES_PER_REQUEST) || 10;
-const INCIDENT_HEADERS = [
-  "Zeitpunkt",
-  "Benutzer",
-  "Aktion",
-  "Einsatz",
-  "Notiz",
-];
-
-const INCIDENT_UPLOAD_LOG_FILE = path.join(DATA_ROOT, "Einsatz_upload_log.csv");
-const INCIDENT_UPLOAD_DIR = path.join(DATA_ROOT, "Einsatz");
 const INCIDENT_UPLOAD_SECRET_FILE = path.join(DATA_ROOT, ".incident_upload_invite_secret");
 
 export function resolveIncidentUploadInviteSecret() {
@@ -95,19 +83,6 @@ function sanitizeFileName(raw) {
   return name;
 }
 
-function safeJoin(base, ...parts) {
-  const resolved = path.resolve(base, ...parts);
-  const normalizedBase = path.resolve(base) + path.sep;
-  const normalizedResolved = path.resolve(resolved);
-  if (
-    normalizedResolved !== path.resolve(base) &&
-    !normalizedResolved.startsWith(normalizedBase)
-  ) {
-    throw Object.assign(new Error("Path traversal detected"), { status: 400 });
-  }
-  return normalizedResolved;
-}
-
 function encodeToken(payload) {
   const json = JSON.stringify(payload);
   const data = Buffer.from(json, "utf8").toString("base64url");
@@ -160,18 +135,6 @@ function getBaseUrl(req) {
   return "";
 }
 
-async function appendIncidentAudit({ actionLabel, incidentId, note }, req) {
-  const payload = {
-    Aktion: actionLabel,
-    Einsatz: incidentId,
-    Notiz: note,
-  };
-  await appendCsvRow(INCIDENT_UPLOAD_LOG_FILE, INCIDENT_HEADERS, payload, req, {
-    autoTimestampField: "Zeitpunkt",
-    autoUserField: "Benutzer",
-  });
-}
-
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -200,7 +163,8 @@ function mimeTypeForFile(fileName) {
   return map[ext] || "application/octet-stream";
 }
 
-export function createIncidentUploadsRoutes({domain=null,requireAuth=User_requireAuth,onCommitted=()=>{}}={}){
+export function createIncidentUploadsRoutes({domain,requireAuth=User_requireAuth,onCommitted=()=>{}}={}){
+if(!domain)throw new TypeError("SQL incident upload domain required");
 const router=express.Router();
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const coreScope=req=>expectedScope(req.query.coreScope?{get:()=>req.query.coreScope}:req);
@@ -211,7 +175,7 @@ function sameScope(state,scope){
 }
 function checkedToken(req){
   const parsed=decodeAndVerifyToken(String(req.query?.t||req.get("x-upload-token")||""));
-  if(domain){
+  {
     const scope=parsed.scope;
     if(!scope)throw fail("Upload-Einladung nicht mehr gültig",403);
     expectedScope({get:()=>JSON.stringify(scope)});
@@ -249,7 +213,7 @@ router.post("/api/incidents/:incidentId/upload-invite", requireAuth, async (req,
 
     const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
     let scope,displayId=incidentId;
-    if(domain){
+    {
       scope=expectedScope(req);
       displayId=await domain.atomic({scope,board:true},async tx=>{
         const card=await tx.incidents.item({id:incidentId});
@@ -259,18 +223,12 @@ router.post("/api/incidents/:incidentId/upload-invite", requireAuth, async (req,
         return card.humanId;
       });
     }
-    const token = encodeToken({ incidentId, exp: expiresAt,...(domain?{scope,displayId}:{}) });
+    const token = encodeToken({ incidentId, exp: expiresAt,scope,displayId });
     const baseUrl = getBaseUrl(req);
     if (!baseUrl) {
       return res.status(500).json({ ok: false, error: "base_url_missing" });
     }
     const uploadUrl = `${baseUrl}/m/einsatz-upload?t=${encodeURIComponent(token)}`;
-
-    if(!domain)await appendIncidentAudit({
-      actionLabel: "incident_upload_invite_created",
-      incidentId,
-      note: `incidentId=${incidentId}; ttlMinutes=${ttlMinutes}; expiresAt=${new Date(expiresAt).toISOString()}`,
-    }, req);
 
     res.json({ ok: true, incidentId:displayId, expiresAt, ttlMinutes, uploadUrl });
   } catch (err) {
@@ -417,7 +375,7 @@ router.post("/api/incident-upload", (req,res,next)=>{
       return res.status(400).json({ ok: false, error: "files_missing" });
     }
 
-    if(domain){
+    {
       const actor={id:"system:incident-upload",label:"Mobiler Einsatzupload"};
       const uploaded=await domain.atomic({scope,board:true},async tx=>{
         const card=await tx.incidents.item({id:incidentId});
@@ -435,31 +393,6 @@ router.post("/api/incident-upload", (req,res,next)=>{
       try{await onCommitted({scope,actor,result:uploaded,req});}catch(e){console.warn("[core incident upload notification]",e.message);}
       return res.json({ok:true,files:uploaded});
     }
-    const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
-    await fs.mkdir(incidentDir, { recursive: true });
-
-    const uploaded = [];
-    for (const file of files) {
-      const sanitizedName = sanitizeFileName(file.originalname || file.fieldname || "upload.bin");
-      if (!sanitizedName) continue;
-      const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${sanitizedName}`;
-      const targetFile = safeJoin(incidentDir, uniqueName);
-      await fs.writeFile(targetFile, file.buffer);
-
-      await appendIncidentAudit({
-        actionLabel: "incident_upload_file_uploaded",
-        incidentId,
-        note: `incidentId=${incidentId}; filename=${uniqueName}; size=${file.size}`,
-      }, req);
-
-      uploaded.push({
-        name: uniqueName,
-        size: file.size,
-        url: `/api/incidents/${encodeURIComponent(incidentId)}/uploads/${encodeURIComponent(uniqueName)}`,
-      });
-    }
-
-    res.json({ ok: true, files: uploaded });
   } catch (err) {
     const status = Number(err?.status) || (String(err?.message).includes("expired") ? 403 : 400);
     res.status(status).json({ ok: false, error: err?.message || String(err) });
@@ -471,36 +404,11 @@ router.get("/api/incidents/:incidentId/uploads", requireAuth, async (req, res) =
     const incidentId = sanitizeIncidentId(req.params.incidentId);
     if (!incidentId) return res.status(400).json({ ok: false, error: "incident_id_invalid" });
 
-    if(domain){
+    {
       const {scope,rows}=await readIncident(req,async(read,scope)=>({scope,rows:await read.payloads.list({parent:parent(req.params.incidentId)})}));
       res.set(scopeHeader,JSON.stringify(scope)).set("Cache-Control","private,no-store");
       return res.json(rows.map(row=>describe(row,req.params.incidentId,scope)));
     }
-    const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
-    let entries;
-    try {
-      entries = await fs.readdir(incidentDir, { withFileTypes: true });
-    } catch (err) {
-      if (err?.code === "ENOENT") return res.json([]);
-      throw err;
-    }
-
-    const files = [];
-    for (const entry of entries) {
-      if (!entry.isFile()) continue;
-      const filePath = safeJoin(incidentDir, entry.name);
-      const stat = await fs.stat(filePath);
-      files.push({
-        name: entry.name,
-        size: stat.size,
-        mtime: stat.mtimeMs,
-        kind: detectKind(entry.name),
-        url: `/api/incidents/${encodeURIComponent(incidentId)}/uploads/${encodeURIComponent(entry.name)}`,
-      });
-    }
-
-    files.sort((a, b) => b.mtime - a.mtime);
-    res.json(files);
   } catch (err) {
     res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
   }
@@ -514,7 +422,7 @@ router.get("/api/incidents/:incidentId/uploads/:filename", requireAuth, async (r
       return res.status(400).json({ ok: false, error: "invalid_parameters" });
     }
 
-    if(domain){
+    {
       const opened=await readIncident(req,read=>read.payloads.openVerified({parent:parent(req.params.incidentId),id:req.params.filename}));
       try{
         const name=opened.ref.original_name;
@@ -525,17 +433,6 @@ router.get("/api/incidents/:incidentId/uploads/:filename", requireAuth, async (r
         return;
       }finally{await opened.handle.close().catch(()=>{});}
     }
-    const incidentDir = safeJoin(INCIDENT_UPLOAD_DIR, incidentId);
-    const filePath = safeJoin(incidentDir, safeFileName);
-
-    try {
-      await fs.access(filePath);
-    } catch {
-      return res.status(404).json({ ok: false, error: "not_found" });
-    }
-
-    res.setHeader("Content-Type", mimeTypeForFile(safeFileName));
-    res.sendFile(filePath);
   } catch (err) {
     const status = Number(err?.status) || 500;
     res.status(status).json({ ok: false, error: err?.message || String(err) });
@@ -566,4 +463,4 @@ router.use((err, _req, res, _next) => {
 
 return router;
 }
-export default createIncidentUploadsRoutes();
+export default createIncidentUploadsRoutes;

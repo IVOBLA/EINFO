@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import puppeteer from "puppeteer";
-import { User_authMiddleware, User_requireAuth } from "../User_auth.mjs";
+import { User_requireAuth } from "../User_auth.mjs";
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { expectedScope,expectedRevision } from "./operationalHttp.mjs";
@@ -15,7 +15,6 @@ const __dirname = path.dirname(__filename);
 const INCIDENT_PDF_DIR = EINSATZ_PDF_DIR;
 await ensurePdfDirectories(INCIDENT_PDF_DIR);
 
-const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const BODY_LIMIT = "4mb";
 
@@ -60,16 +59,14 @@ async function renderIncidentPdf(html, outPath) {
   }
 }
 
-export function createIncidentPrintRouter({domain=null,render=renderIncidentPdf,deliver=sendMail,mailConfigured=isMailConfigured,requireAuth=User_requireAuth,pdfDir=INCIDENT_PDF_DIR}={}){
+export function createIncidentPrintRouter({domain,render=renderIncidentPdf,deliver=sendMail,mailConfigured=isMailConfigured,requireAuth=User_requireAuth,pdfDir=INCIDENT_PDF_DIR}={}){
+if(!domain)throw new TypeError("SQL incident print domain required");
 const router=express.Router();
-if(domain)router.use(requireAuth);
-else router.use(User_authMiddleware({secureCookies:SECURE_COOKIES}));
+router.use(requireAuth);
 function context(req){
-  if(!domain)return null;
   return {scope:expectedScope(req),revision:expectedRevision(req,true),id:req.params.incidentId};
 }
 async function checked(context,work){
-  if(!context)return work(null);
   return domain.atomic({scope:context.scope,board:true},async tx=>{
     const row=await tx.incidents.get({id:context.id});
     if(row.revision!==context.revision)throw Object.assign(Error("Einsatzstelle wurde geändert. Bitte neu laden."),{status:409});
@@ -92,11 +89,6 @@ router.post(
       }
 
       const ctx=context(req);
-      if(!ctx){
-        const fileName=`${incidentId}.pdf`,outPath=path.join(pdfDir,fileName);
-        await render(html,outPath);
-        return res.json({ok:true,file:fileName,filePath:outPath});
-      }
       await checked(ctx,()=>null);
       const buffer=await render(html,null);
       const saved=await checked(ctx,async()=>{
