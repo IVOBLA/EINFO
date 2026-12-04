@@ -37,8 +37,14 @@ if [[ -z "${EINFO_DEPLOY_EXEC_SOURCE_DIR:-}" ]]; then
     exec_dir="$(mktemp -d "${HOME}/.cache/einfo-deploy-tmp/deploy.XXXXXXXX")"
     trap 'rm -rf -- "$exec_dir"' EXIT
     cp -- "$0" "$exec_dir/deploy.sh"
-    EINFO_DEPLOY_EXEC_SOURCE_DIR="$source_dir" bash "$exec_dir/deploy.sh" "$@"
-    exit $?
+    # Separate whole-deployment lock, also for --skip-git. --close prevents
+    # long-running child processes from inheriting the lock descriptor.
+    lock_dir="$(cd "$source_dir/.." && pwd)/.git"
+    [[ -d "$lock_dir" ]] || lock_dir="${HOME}/.cache/einfo-deploy-tmp"
+    rc=0
+    EINFO_DEPLOY_EXEC_SOURCE_DIR="$source_dir" flock -n -E 75 --close "$lock_dir/einfo-deploy.lock" bash "$exec_dir/deploy.sh" "$@" || rc=$?
+    if (( rc == 75 )); then echo "Ein anderes EINFO-Deployment läuft bereits." >&2; fi
+    exit "$rc"
 fi
 SCRIPT_DIR="$EINFO_DEPLOY_EXEC_SOURCE_DIR"
 unset EINFO_DEPLOY_EXEC_SOURCE_DIR
@@ -432,8 +438,8 @@ deploy_stop_runtime_writers() {
     pid="$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" || return 1
     node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" || return 1
     [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
-    # Only after the live process's actual data root has been verified can
-    # the default path safely be used for status, backup and checkout guard.
+    # Only after the live process's startup-resolved data root has been
+    # verified can the default path be used for status, backup and guard.
     deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
     einfo_deploy_begin_runtime_guard "$PROJECT_DIR" || return 1
     [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1

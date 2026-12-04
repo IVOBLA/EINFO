@@ -123,28 +123,63 @@ test("guard is acquired before moving data; parallel command cannot claim it",{s
   assert.throws(()=>assertDeployRuntimeRestored(path.join(root,"server")),/Unterbrochenes Deployment/);
 });
 
-test("configured DATA_DIR or legacy KANBAN_DATA_DIR is rejected before stopping the live service",{skip:!canRun},async t=>{
+test("startup-resolved data root, not edited dotenv contents, determines deployment admission",{skip:!canRun},async t=>{
   const {root}=fixture(t), server=path.join(root,"server");
-  const check=fileURLToPath(new URL("../checkDeployDataRoot.mjs",import.meta.url));
+  const helper=fileURLToPath(new URL("../checkDeployDataRoot.mjs",import.meta.url));
   fs.mkdirSync(path.join(server,"utils"));
-  for(const name of ["pdfPaths.mjs","loadEnv.mjs"])fs.copyFileSync(fileURLToPath(new URL("../../server/utils/"+name,import.meta.url)),path.join(server,"utils",name));
+  for(const name of ["pdfPaths.mjs","loadEnv.mjs","deployRuntimeGuard.mjs"])fs.copyFileSync(fileURLToPath(new URL("../../server/utils/"+name,import.meta.url)),path.join(server,"utils",name));
   fs.symlinkSync(fileURLToPath(new URL("../../node_modules",import.meta.url)),path.join(root,"node_modules"),"dir");
   const env={...process.env};
   delete env.DATA_DIR;delete env.KANBAN_DATA_DIR;
-  const runCheck=async extra=>{
-    const child=spawn(process.execPath,["-e","setTimeout(()=>{},10000)"],{cwd:server,env:{...env,...extra},stdio:"ignore"});
+  const marker=path.join(server,".deploy-runtime-identity.json");
+  const runChild=async(extra,code,fn)=>{
+    const child=spawn(process.execPath,["--input-type=module","-e",code],{cwd:server,env:{...env,...extra},stdio:["ignore","pipe","ignore"]});
     try{
-      await new Promise((resolve,reject)=>{child.once("spawn",resolve);child.once("error",reject);});
-      return spawnSync(process.execPath,[check,root,String(child.pid)],{encoding:"utf8",env});
+      await new Promise((resolve,reject)=>{
+        child.stdout.once("data",resolve);
+        child.once("error",reject);
+        child.once("exit",()=>reject(Error("child ended before readiness")));
+      });
+      const check=()=>spawnSync(process.execPath,[helper,root,String(child.pid)],{encoding:"utf8",env});
+      await fn(check,child);
     }finally{child.kill();}
   };
-  assert.equal((await runCheck({})).status,0);
-  assert.notEqual((await runCheck({DATA_DIR:"another"})).status,0);
-  assert.notEqual((await runCheck({KANBAN_DATA_DIR:"another"})).status,0);
-  fs.writeFileSync(path.join(server,".env"),"DATA_DIR=external-data\n");
-  assert.notEqual((await runCheck({})).status,0);
-  // Dotenv override matches the running server's precedence.
-  fs.writeFileSync(path.join(server,".env"),"DATA_DIR=data\n");
-  assert.equal((await runCheck({DATA_DIR:"another"})).status,0);
-  assert.notEqual(spawnSync(process.execPath,[check,root,"0"]).status,0);
+  const code=`import {DATA_ROOT} from "./utils/pdfPaths.mjs";
+    import {publishDeployRuntimeIdentity} from "./utils/deployRuntimeGuard.mjs";
+    publishDeployRuntimeIdentity(process.cwd(),DATA_ROOT);
+    process.stdout.write("ready");setTimeout(()=>{},10000);`;
+  await runChild({},code,async check=>{
+    assert.equal(check().status,0);
+    // Editing dotenv after startup cannot change the recorded live path.
+    fs.writeFileSync(path.join(server,".env"),"DATA_DIR=external-data\n");
+    assert.equal(check().status,0);
+  });
+  await runChild({},code,async check=>{
+    assert.notEqual(check().status,0);
+    fs.writeFileSync(path.join(server,".env"),"DATA_DIR=data\n");
+    assert.notEqual(check().status,0,"path recorded at startup remains external");
+  });
+  fs.unlinkSync(path.join(server,".env"));
+  for(const extra of [{DATA_DIR:"another"},{KANBAN_DATA_DIR:"another"}]){
+    await runChild(extra,code,async check=>assert.notEqual(check().status,0));
+  }
+  // A stale record from a different process cannot authorize a stop.
+  await runChild({},"process.stdout.write('ready');setTimeout(()=>{},10000)",async check=>assert.notEqual(check().status,0));
+  fs.unlinkSync(marker);
+  await runChild({},"process.stdout.write('ready');setTimeout(()=>{},10000)",async check=>assert.notEqual(check().status,0));
+  assert.notEqual(spawnSync(process.execPath,[helper,root,"0"]).status,0);
+});
+
+test("whole-deployment lock also blocks a concurrent skip-git invocation",{skip:!canRun},async t=>{
+  const {root}=fixture(t);
+  const scriptDir=path.join(root,"script");fs.mkdirSync(scriptDir);
+  for(const name of ["deploy.sh","deployRuntimeData.sh"])fs.copyFileSync(fileURLToPath(new URL("../"+name,import.meta.url)),path.join(scriptDir,name));
+  const lock=path.join(root,".git","einfo-deploy.lock");
+  const child=spawn("flock",["-n",lock,"bash","-c","echo locked; sleep 2"],{stdio:["ignore","pipe","ignore"]});
+  try{
+    await new Promise((resolve,reject)=>{child.stdout.once("data",resolve);child.once("error",reject);child.once("exit",()=>reject(Error("lock failed")));});
+    const result=spawnSync("bash",[path.join(scriptDir,"deploy.sh"),"--skip-git","--dry-run"],{cwd:root,encoding:"utf8",env:{...process.env,HOME:root}});
+    assert.equal(result.status,75,result.stderr);
+    assert.match(result.stderr,/anderes EINFO-Deployment/);
+  }finally{child.kill();}
 });

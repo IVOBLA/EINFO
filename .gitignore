@@ -44,3 +44,7 @@ server/data/scenario_config.json
 server/data/conf/stab_status.json
 server/data/conf/postgres-restore-recovery.json
 server/data/conf/*.tmp-*
+
+# Deployment-local data holds and process identity (never versioned).
+server/.deploy-runtime.*/
+server/.deploy-runtime-identity.json*
