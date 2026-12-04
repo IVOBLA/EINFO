@@ -34,6 +34,12 @@ test("only role-specific DML and marker-read rights are granted", async () => {
     assert.match(all,/GRANT SELECT ON einfo_meta\.database_identity/);
     assert.doesNotMatch(all,/GRANT (?:ALL|CREATE|TRUNCATE)|GRANT .*UPDATE.*einfo_meta/);
     if (role!=="core") assert.doesNotMatch(all,/GRANT .*public\.einfo_etb_candidates/);
+    if(role==="core"){
+      assert.match(all,/GRANT SELECT, UPDATE ON TABLE public\.scenario_state/);
+      assert.match(all,/GRANT SELECT, INSERT ON TABLE public\.incident_history/);
+      assert.match(all,/GRANT UPDATE\(state\) ON TABLE public\.attachment_references/);
+      assert.doesNotMatch(all,/GRANT [^\n]*(?:DELETE|UPDATE)[^\n]*public\.(?:operational_audit|incident_history|task_history|protocol_history|protocol_print_history)/);
+    }
     if (role!=="config") assert.doesNotMatch(all,/GRANT .*public\.contacts/);
   }
 });

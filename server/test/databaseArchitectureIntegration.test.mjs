@@ -1394,8 +1394,29 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const resetCommand={requestId:randomUUID(),expectedScope:{id:nextStart.id,generation:nextStart.generation},
         newWorkspace:{id:"reset-"+randomUUID(),title:"Normalbetrieb",stab:"CI"},actor};
       await assert.rejects(initialSetup.reset(resetCommand),{status:409});
+      await registry.withCoreDbClient(async c=>{
+        assert.equal((await c.query("SELECT scenario_id FROM public.scenario_state WHERE singleton")).rows[0].scenario_id,nextStart.id);
+        await assert.rejects(c.query("DELETE FROM public.incident_history WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("UPDATE public.operational_audit SET snapshot='{}' WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("DELETE FROM public.scenarios WHERE false"),{code:"42501"});
+      });
+      const runtimeDomain=createOperationalDomain({transaction:registry.coreTransaction,dataDir:payloadDir});
+      await runtimeDomain.snapshot(async(state,read)=>{
+        assert.equal(state.scenario_id,nextStart.id);
+        await Promise.all([read.board(),read.protocolEntries(),read.resourceView(),read.taskBoards({roleIds:["S3"]})]);
+      });
+      const runtimeScope={id:nextStart.id,generation:nextStart.generation};
+      const runtimeCard=randomUUID();
+      await assert.rejects(runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>{
+        assert.ok(Array.isArray(await tx.incidents.list()));
+        assert.ok(Array.isArray(await tx.resources.groups()));
+        const created=await tx.incidents.create({id:runtimeCard,actor,input:{title:"Runtime",columnId:"neu",sortOrder:0}});
+        assert.equal(created.incident.id,runtimeCard);
+        throw Error("runtime rollback probe");
+      }),/runtime rollback probe/);
+      assert.ok(!(await runtimeDomain.snapshot((_state,r)=>r.incidents.list())).some(row=>row.id===runtimeCard));
       await scenarios.end(nextStart);
-      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.scenario_state"),{code:"42501"}));
+      await assert.rejects(runtimeDomain.atomic({scope:runtimeScope,board:true},async()=>{}),{status:409});
       await transaction(async owner=>{
         await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);
         await owner.query("INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status) VALUES($1,$2,'S3','S3','Test','open')",[taskId,scenarioId]);
@@ -1435,7 +1456,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const opened=await payloads.openVerified({scenarioId,parent,id:first.id});
       try{assert.equal((await opened.handle.readFile()).toString(),"first");}
       finally{await opened.handle.close();}
-      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.attachment_references"),{code:"42501"}));
+      await registry.withCoreDbClient(async c=>{
+        assert.equal(await count(c,"public.attachment_references"),2);
+        await assert.rejects(c.query("UPDATE public.attachment_references SET sha256=sha256 WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("DELETE FROM public.attachment_references WHERE false"),{code:"42501"});
+      });
       await assert.rejects(initialSetup.reset(resetCommand),{status:409});
       await transaction(c=>c.query("UPDATE public.attachment_backup_sets SET expires_at=clock_timestamp()-interval '1 minute'"));
       const payloadPath=path.join(payloadDir,first.storage_key,first.version+"-"+first.id);
@@ -1552,7 +1577,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         expectedScope:{id:startCommand.newWorkspace.id,generation:startCommand.start.generation},
         newWorkspace:{...startCommand.newWorkspace,id:"reused-"+randomUUID()}}),{status:409});
       await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
-      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
+      await registry.withCoreDbClient(async c=>{
+        assert.ok((await count(c,"public.initialsetup_history"))>0);
+        await assert.rejects(c.query("DELETE FROM public.initialsetup_history WHERE false"),{code:"42501"});
+      });
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // Mailbox credentials, cursor, bodies and binary attachments share the
     // restricted Config runtime transaction; the other roles cannot see them.

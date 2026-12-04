@@ -813,3 +813,24 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   Gruppenalarm und Zuordnung sowie die weiterhin begrenzte Abfragezahl.
   Die vorbereiteten Befehle müssen noch beim gemeinsamen HTTP-/Worker-
   Cutover eingebunden werden.
+
+### AP4 – Core-Runtime-Rechte und HTTP-Integrationsstand
+
+- Der Installer vergibt ausschließlich die für aktuelle operative Befehle
+  benötigten Tabellenrechte erneut bei Installation und Update. Aktuelle
+  Entitäten sind les-/änderbar; unveränderliche Einsatz-, Aufgaben-, Meldungs-,
+  Druck-, Audit- und Positionshistorien sind nur les-/anfügbar.
+- Bei Dateireferenzen ist die nachträgliche Änderung auf die Statusspalte
+  beschränkt. Kein Runtime-Zugriff auf Schema-DDL, Eigentümerrechte,
+  Identitätsmarker-Änderungen, TRUNCATE oder physisches Löschen dieser
+  Historien. Der Chatbot erhält weiterhin kein direktes Core-Konto.
+- PostgreSQL-Integration prüft mit dem tatsächlichen Runtime-Konto konsistente
+  Projektionen, einen transaktionalen Kartenbefehl inklusive Rollback und
+  verweigerte historische Änderungen. Die destruktive AP6-Rücksetzung
+  benötigt noch eine explizite, abgesicherte Runtime-Ausführungsgrenze.
+- Der gemeinsame HTTP-Router enthält Board/Ressourcen, Aufgaben, Meldestelle,
+  Szenariobefehle, Aufgabenanhänge und den authentifizierten Fetcher-Eingang.
+  Print- und Journalmodule unterstützen SQL als Quelle. Der produktive
+  Router ist weiterhin nicht global umgeschaltet: Hintergrundschreiber,
+  Mailbox-Verknüpfungen, Uploads, Simulation und weitere operative Leser
+  müssen zuerst dieselbe Autorität verwenden. Keine JSON/SQL-Doppelhaltung.

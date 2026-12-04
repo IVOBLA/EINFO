@@ -12,6 +12,15 @@ function identifier(value) {
 const grants = {
   core: [
     ["SELECT, INSERT, UPDATE", "public.einfo_etb, public.einfo_etb_candidates"],
+    // Scope pointer, counters and operative current state. History remains
+    // append-only; removal is logical except replaceable linkage/lease rows.
+    ["SELECT, UPDATE", "public.scenario_state"],
+    ["SELECT, INSERT, UPDATE", "public.scenarios, public.scenario_sequences, public.incidents, public.tasks, public.unit_status, public.unit_assignments, public.group_status, public.protocol_entries"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.protocol_actions, public.protocol_edit_locks"],
+    ["SELECT, INSERT, DELETE", "public.protocol_recipients, public.task_protocol_links"],
+    ["SELECT, INSERT", "public.incident_history, public.task_history, public.protocol_history, public.protocol_print_history, public.operational_audit, public.vehicle_positions, public.attachment_references, public.attachment_backup_pins, public.attachment_backup_sets"],
+    ["UPDATE(state)", "public.attachment_references"],
+    ["SELECT", "public.board_columns, public.initialsetup_history, public.archived_scope_ids"],
   ],
   config: [
     ["SELECT, INSERT, UPDATE, DELETE", "public.contacts, public.contact_channels, public.contact_field_options"],
