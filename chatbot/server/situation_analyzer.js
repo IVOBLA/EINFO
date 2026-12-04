@@ -1,3 +1,4 @@
+import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/situation_analyzer.js
 //
 // Situationsanalyse-System: Generiert rollenspezifische Handlungsvorschläge
@@ -39,7 +40,6 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 const LEARNED_SUGGESTIONS_FILE = path.resolve(ANALYSIS_DIR, "learned_suggestions.json");
-const AI_ANALYSIS_CFG_FILE = path.resolve(__dirname, CONFIG.dataDir, "conf", "ai-analysis.json");
 const SCENARIO_CONFIG_FILE = path.resolve(__dirname, "../../server/data/scenario_config.json");
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
@@ -106,6 +106,7 @@ let cacheLoaded = false;
 // Analyse-Intervall (Default: 5 Minuten)
 let analysisIntervalMs = 5 * 60 * 1000;
 let analysisIntervalId = null;
+let configPollTimer=null,configSyncing=null;
 
 // Flag um gleichzeitige Analysen zu verhindern (Stream muss fertig sein bevor nächste Analyse startet)
 let analysisInProgress = false;
@@ -205,62 +206,6 @@ function sanitizeAnalysisIntervalMinutes(value) {
   return Math.floor(parsed);
 }
 
-async function readAnalysisConfig() {
-  try {
-    const raw = await fsPromises.readFile(AI_ANALYSIS_CFG_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return {
-      enabled: parsed?.enabled !== false,
-      intervalMinutes: sanitizeAnalysisIntervalMinutes(parsed?.intervalMinutes),
-      // NEU: Context-Modus (rules oder llm)
-      contextMode: parsed?.contextMode || "rules",
-      // NEU: RAG-Kontext für Analyse verwenden
-      useRagContext: !!parsed?.useRagContext,
-      // NEU: LLM-Summarization Konfiguration
-      llmSummarization: {
-        enabled: parsed?.llmSummarization?.enabled || false,
-        model: parsed?.llmSummarization?.model || "llama3.1:8b",
-        maxTokens: parsed?.llmSummarization?.maxTokens || 1500,
-        temperature: parsed?.llmSummarization?.temperature || 0.3,
-        timeout: parsed?.llmSummarization?.timeout || 60000
-      }
-    };
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Lesen der Analyse-Konfiguration", { error: String(err) });
-    }
-    return {
-      enabled: true,
-      intervalMinutes: AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES,
-      contextMode: "rules",
-      useRagContext: false,
-      llmSummarization: {
-        enabled: false,
-        model: "llama3.1:8b",
-        maxTokens: 1500,
-        temperature: 0.3,
-        timeout: 60000
-      }
-    };
-  }
-}
-
-/**
- * Speichert die Analyse-Konfiguration
- */
-export async function saveAnalysisConfig(config) {
-  try {
-    const dir = path.dirname(AI_ANALYSIS_CFG_FILE);
-    await fsPromises.mkdir(dir, { recursive: true });
-    await fsPromises.writeFile(AI_ANALYSIS_CFG_FILE, JSON.stringify(config, null, 2), "utf8");
-    logInfo("Analyse-Konfiguration gespeichert", { config });
-    return { success: true };
-  } catch (err) {
-    logError("Fehler beim Speichern der Analyse-Konfiguration", { error: String(err) });
-    return { success: false, error: String(err) };
-  }
-}
-
 /**
  * Gibt die aktuelle Analyse-Konfiguration zurück
  */
@@ -304,6 +249,11 @@ export async function initSituationAnalyzer() {
     logError("Fehler beim Initialisieren des Situationsanalyse-Systems", {
       error: String(err)
     });
+  } finally {
+    if(!configPollTimer){
+      configPollTimer=setInterval(()=>syncAnalysisLoop().catch(()=>{}),10000);
+      configPollTimer.unref?.();
+    }
   }
 }
 
@@ -346,7 +296,9 @@ export function getAnalysisStatus() {
  */
 export function setAnalysisInterval(minutes) {
   const normalizedMinutes = sanitizeAnalysisIntervalMinutes(minutes);
-  analysisIntervalMs = normalizedMinutes * 60 * 1000;
+  const nextMs=normalizedMinutes*60*1000;
+  if(analysisIntervalMs===nextMs)return;
+  analysisIntervalMs=nextMs;
   logInfo("Analyse-Intervall geändert", {
     intervalMinutes: normalizedMinutes,
     mode: normalizedMinutes === 0 ? "nur-manuell" : "automatisch"
@@ -1431,6 +1383,8 @@ export function startAnalysisLoop() {
     // analysisInProgress wird in analyzeAllRoles() geprüft
     // Falls vorherige Analyse noch läuft (Stream nicht fertig), wird übersprungen
     try {
+      const cfg=await readAnalysisConfig();
+      if(!cfg.enabled||cfg.intervalMinutes===0){stopAnalysisLoop();return;}
       await analyzeAllRoles(true);
     } catch (err) {
       logError("Fehler bei automatischer Gesamtanalyse", { error: String(err) });
@@ -1458,25 +1412,18 @@ export function stopAnalysisLoop() {
   }
 }
 
-export async function syncAnalysisLoop() {
-  const cfg = await readAnalysisConfig();
-  setAnalysisInterval(cfg.intervalMinutes);
-  // Loop nur starten wenn: enabled=true UND intervalMinutes > 0
-  // Bei intervalMinutes=0: nur manuelle Auslösung möglich
-  if (cfg.enabled && cfg.intervalMinutes > 0) {
-    startAnalysisLoop();
-  } else {
-    stopAnalysisLoop();
-    if (cfg.enabled && cfg.intervalMinutes === 0) {
-      logInfo("KI-Analyse aktiviert aber Intervall=0: Nur manuelle Auslösung möglich");
-    }
-  }
-  return {
-    enabled: cfg.enabled,
-    intervalMinutes: cfg.intervalMinutes,
-    running: Boolean(analysisIntervalId),
-    manualOnly: cfg.intervalMinutes === 0
-  };
+export async function syncAnalysisLoop(){
+  if(configSyncing)return configSyncing;
+  configSyncing=(async()=>{
+    try{
+      const cfg=await readAnalysisConfig();
+      setAnalysisInterval(cfg.intervalMinutes);
+      if(cfg.enabled&&cfg.intervalMinutes>0)startAnalysisLoop();
+      else stopAnalysisLoop();
+      return {enabled:cfg.enabled,intervalMinutes:cfg.intervalMinutes,running:Boolean(analysisIntervalId),manualOnly:cfg.intervalMinutes===0};
+    }catch(error){stopAnalysisLoop();throw error;}
+  })().finally(()=>{configSyncing=null;});
+  return configSyncing;
 }
 
 // Export des aktuellen Disaster-Contexts

@@ -1,3 +1,4 @@
+import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
@@ -212,7 +213,6 @@ const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
 const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
 const autoPrintConfigStore = createConfigModuleStore("autoPrint");
 const LINE_PRINT_STATE_FILE = path.join(DATA_DIR, "conf", "line-print-state.json");
-const AI_ANALYSIS_CFG_FILE = path.join(DATA_DIR, "conf", "ai-analysis.json");
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
   process.env.KANBAN_PROTOKOLL_PRINT_DIR || path.join(DATA_DIR, "prints", "protokoll"),
 );
@@ -242,7 +242,6 @@ const VEHICLE_CACHE_TTL_MS = parseIntervalEnv("VEHICLE_CACHE_TTL_MS", 10_000, { 
 const AUTO_IMPORT_DEFAULT_INTERVAL_SEC = parseIntervalEnv("AUTO_IMPORT_DEFAULT_INTERVAL_SEC", 30);
 const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT_INTERVAL_MINUTES", 10);
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
-const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES", 5);
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const FF_ACTIVITY_SWEEP_INTERVAL_MS = parseIntervalEnv("FF_ACTIVITY_SWEEP_INTERVAL_MS", 60_000);
 const MAIL_INBOX_POLL_INTERVAL_SEC = parseIntervalEnv("MAIL_INBOX_POLL_INTERVAL_SEC", null);
@@ -3615,46 +3614,8 @@ async function writeAutoCfg(next,actor){
 // ===================================================================
 // =                 KI-Analyse (Situationsanalyse)                   =
 // ===================================================================
-const AI_ANALYSIS_DEFAULT = {
-  enabled: true,
-  intervalMinutes: AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES,
-  useRagContext: false, // RAG-Informationen in KI-Analyse einbeziehen
-};
-
-// Intervall 0 = nur manuelle Auslösung (kein automatischer Loop)
-function sanitizeAiAnalysisInterval(value, fallback = AI_ANALYSIS_DEFAULT.intervalMinutes) {
-  const fallbackValue = Number.isFinite(Number(fallback)) ? Number(fallback) : AI_ANALYSIS_DEFAULT.intervalMinutes;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return Math.max(0, Math.floor(fallbackValue));
-  }
-  // 0 ist erlaubt (nur manuelle Auslösung), sonst Minimum 1 Minute
-  if (parsed > 0 && parsed < AI_ANALYSIS_MIN_INTERVAL_MINUTES) {
-    return AI_ANALYSIS_MIN_INTERVAL_MINUTES;
-  }
-  return Math.floor(parsed);
-}
-
-async function readAiAnalysisCfg() {
-  const cfg = await readJson(AI_ANALYSIS_CFG_FILE, AI_ANALYSIS_DEFAULT);
-  return {
-    enabled: !!cfg?.enabled,
-    intervalMinutes: sanitizeAiAnalysisInterval(cfg?.intervalMinutes, AI_ANALYSIS_DEFAULT.intervalMinutes),
-    useRagContext: !!cfg?.useRagContext, // RAG-Informationen in KI-Analyse einbeziehen
-  };
-}
-
-async function writeAiAnalysisCfg(next) {
-  const current = await readAiAnalysisCfg();
-  const merged = { ...current, ...next };
-  const sanitized = {
-    enabled: !!merged.enabled,
-    intervalMinutes: sanitizeAiAnalysisInterval(merged.intervalMinutes, current.intervalMinutes),
-    useRagContext: !!merged.useRagContext, // RAG-Informationen in KI-Analyse einbeziehen
-  };
-  await writeJson(AI_ANALYSIS_CFG_FILE, sanitized);
-  return sanitized;
-}
+const readAiAnalysisCfg=aiAnalysisConfigStore.get;
+const writeAiAnalysisCfg=aiAnalysisConfigStore.save;
 
 // ===================================================================
 // =                   AUTO-DRUCK (PROTOKOLL)                        =
@@ -4488,8 +4449,8 @@ app.post("/api/import/auto-config", async (req,res)=>{
 });
 
 app.get("/api/situation/analysis-config", User_requireAuth, async (_req, res) => {
-  const cfg = await readAiAnalysisCfg();
-  res.json(cfg);
+  try{res.json(await readAiAnalysisCfg());}
+  catch(err){res.status(err?.status||503).json({ok:false,error:"ai_analysis_config_unavailable"});}
 });
 
 app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) => {
@@ -4520,7 +4481,7 @@ app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) =>
     if (body.useRagContext !== undefined) {
       update.useRagContext = !!body.useRagContext;
     }
-    const next = await writeAiAnalysisCfg(update);
+    const next = await writeAiAnalysisCfg(update,req.user?.id);
     try {
       await syncAiAnalysisLoop();
     } catch (err) {
@@ -4528,7 +4489,7 @@ app.post("/api/situation/analysis-config", User_requireAuth, async (req, res) =>
     }
     res.json(next);
   } catch (err) {
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 

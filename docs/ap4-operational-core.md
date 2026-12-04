@@ -256,3 +256,14 @@ Deaktivierung und Config-Ausfall verhindern neue Verarbeitungsschritte;
 ein separater Polling-Timer ermöglicht die Wiederaufnahme ohne Prozessneustart.
 Das Szenariointervall kann das konfigurierte Basisintervall weiterhin
 überschreiben. Keine zusätzlichen Datenbankzugangsdaten für Worker.
+
+### AP5 – Situationsanalyse und Filterregeln
+
+Config-Schema 7 stellt die KI-Analyseoptionen und Regeldefinitionen für beide
+bisherigen Server-Admin-Endpunkte sowie den Chatbot bereit. Der Chatbot
+liest nur eine auf die beiden Module begrenzte View; keine Schreibrechte.
+Partielle Änderungen erhalten die übrigen Einstellungen, und die
+Filterregeln werden nicht durch eine leere/unfilternde Vorgabe bei DB-Ausfall
+ersetzt. Automatische Analysen starten nach Wiederkehr von Config erneut.
+Operative KI-Ergebnisse, gelernte Vorschläge und Analysehistorie sind
+weiterhin getrennt abzubilden.

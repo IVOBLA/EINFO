@@ -158,6 +158,7 @@ export default function FilteringRulesPanel({ locked = false }) {
 
   // NEU: AI-Analyse-Konfiguration (LLM-Summarization)
   const [aiConfig, setAiConfig] = useState(null);
+  const [aiConfigError,setAiConfigError]=useState("");
   const [aiConfigSaving, setAiConfigSaving] = useState(false);
   const [aiConfigMsg, setAiConfigMsg] = useState("");
   // Szenario-Konfiguration
@@ -208,21 +209,11 @@ export default function FilteringRulesPanel({ locked = false }) {
       if (!res.ok || data.error) throw new Error(data.error || "Laden fehlgeschlagen");
       setAiConfig(data);
       setAiConfigServer(data);
+      setAiConfigError("");
     } catch (ex) {
-      console.warn("AI-Analyse-Konfiguration laden fehlgeschlagen:", ex.message);
-      // Default-Konfiguration setzen
-      setAiConfig({
-        enabled: true,
-        intervalMinutes: 5,
-        contextMode: "rules",
-        llmSummarization: {
-          enabled: false,
-          model: "llama3.1:8b",
-          maxTokens: 1500,
-          temperature: 0.3,
-          timeout: 60000
-        }
-      });
+      setAiConfig(null);
+      setAiConfigServer(null);
+      setAiConfigError(ex.message||"AI-Analyse-Konfiguration nicht verfügbar");
     }
   }
 
@@ -512,6 +503,7 @@ export default function FilteringRulesPanel({ locked = false }) {
       )}
 
       {/* NEU: Context-Modus Auswahl (Regelbasiert vs. LLM-Zusammenfassung) */}
+      {aiConfigError && <div role="alert" className="p-3 border rounded text-red-700">KI-Konfiguration nicht verfügbar: {aiConfigError} <button type="button" onClick={loadAiConfig} className="underline">Erneut laden</button></div>}
       {aiConfig && (
         <div className="border rounded p-4 bg-gradient-to-r from-purple-50 to-blue-50">
           <div className="flex items-center justify-between mb-3">
@@ -572,7 +564,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   </div>
                   <div className="mt-2 text-xs text-purple-600">
                     Modell: <strong>{aiConfig.llmSummarization?.model || "llama3.1:8b"}</strong> |
-                    Temp: {aiConfig.llmSummarization?.temperature || 0.3} |
+                    Temp: {aiConfig.llmSummarization?.temperature ?? 0.3} |
                     Max Tokens: {aiConfig.llmSummarization?.maxTokens || 1500}
                   </div>
                 </div>
@@ -612,8 +604,8 @@ export default function FilteringRulesPanel({ locked = false }) {
                       min="0"
                       max="1"
                       step="0.1"
-                      value={aiConfig.llmSummarization?.temperature || 0.3}
-                      onChange={(e) => saveAiConfig({ llmSummarization: { temperature: parseFloat(e.target.value) || 0.3 } })}
+                      value={aiConfig.llmSummarization?.temperature ?? 0.3}
+                      onChange={(e) => saveAiConfig({ llmSummarization: { temperature: Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0.3 } })}
                       className="mt-1 w-full px-2 py-1 border rounded"
                       disabled={aiConfigSaving || locked}
                     />

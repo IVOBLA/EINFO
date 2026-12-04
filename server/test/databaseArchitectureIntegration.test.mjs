@@ -218,6 +218,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await contactRegistry.withConfigDbClient(async c=>{
         assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='worker'")).rows[0].revision,"2");
       });
+      const {aiAnalysisConfigStore}=await import("../services/aiAnalysisConfigStore.mjs");
+      assert.equal((await aiAnalysisConfigStore.get()).intervalMinutes,30);
+      await aiAnalysisConfigStore.save({intervalMinutes:0,llmSummarization:{temperature:0}},42);
+      assert.equal((await aiAnalysisConfigStore.get()).llmSummarization.model,"llama3.1:8b");
+      await assert.rejects(aiAnalysisConfigStore.save({intervalMinutes:99999},42),{status:400});
+      const filteringRules=createConfigModuleStore("filteringRules");
+      assert.equal((await filteringRules.get()).rules.R5_STABS_FOKUS.enabled,true);
+      await filteringRules.update(rules=>({...rules,rules:{...rules.rules,R5_STABS_FOKUS:{...rules.rules.R5_STABS_FOKUS,enabled:false}}}),42);
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -284,6 +292,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      const analysisRows=(await c.query("SELECT module,settings FROM public.chatbot_analysis_config ORDER BY module")).rows;
+      assert.deepEqual(analysisRows.map(r=>r.module),["aiAnalysis","filteringRules"]);
+      assert.equal(analysisRows[0].settings.intervalMinutes,0);
+      assert.equal(analysisRows[0].settings.llmSummarization.temperature,0);
+      assert.equal(analysisRows[1].settings.rules.R5_STABS_FOKUS.enabled,false);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_analysis_config','UPDATE') AS allowed")).rows[0].allowed,false);
       const options=(await c.query("SELECT settings FROM public.chatbot_postgis_options")).rows[0].settings;
       assert.equal(options.logSql,true);
       assert.equal(options.availability.okTtlMs,1234);

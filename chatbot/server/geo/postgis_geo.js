@@ -2,16 +2,15 @@
 // PostGIS-Client für Live-Geo-Abfragen aus OSM-Daten
 // Verwendet die Views aus feldkirchen-adressen/postgis_pipeline/06_create_views.sql
 
-import pg from "pg";
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
-import { createDatabaseRegistry, readDatabaseBootstrap } from "../../../server/db/registry.mjs";
+import {readDatabaseBootstrap} from "../../../server/db/registry.mjs";
+import {chatbotDatabaseRegistry as registry} from "../database_registry.js";
 import { cleanPostgisOptions } from "../../../server/utils/postgisOptions.mjs";
 import { fileURLToPath } from "url";
 import { logDebug, logError, logInfo } from "../logger.js";
 
-const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -19,7 +18,6 @@ const __dirname = path.dirname(__filename);
 // Connection Pool (Singleton) + Config-File-Sharing
 // ============================================================
 
-const registry = createDatabaseRegistry({ Pool, roles: ["geo", "config"] });
 let connectionChecked = false;
 let connectionAvailable = false;
 
