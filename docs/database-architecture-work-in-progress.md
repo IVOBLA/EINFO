@@ -497,3 +497,11 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Noch keine HTTP-Umstellung; Adapter und atomare Protokoll-/Aufgabenoperationen werden in der PostgreSQL-Integration getestet.
 
 - Einsatzboard: `operationalIncidents.move` übernimmt Drag-and-drop als eine transaktionale Revision inklusive Quellspalten-/Revisionsprüfung, relativer Zielposition und bestehender Abschlusslogik. Erste Einheitenzuweisung verschiebt die Karte wie bisher an den Anfang der Spalte „In Bearbeitung“.
+
+### AP4 – Gruppenverfügbarkeit (Fortsetzung)
+- SQL-Gruppenverfügbarkeit übernimmt wie die bestehende HTTP-Funktion die
+  Verfügbarkeit sämtlicher Gruppenmitglieder einschließlich wiederholter
+  Gruppenbefehle. Status, Einheiten und Audit werden atomar gespeichert.
+- Ein reiner Alarmierungsbefehl verändert keine Einzelverfügbarkeit.
+- Gruppenprojektion einschließlich Ablaufzeit und Alarmstatus im gemeinsamen
+  Core-Snapshot verfügbar. Der gemeinsame produktive HTTP-Cutover bleibt offen.

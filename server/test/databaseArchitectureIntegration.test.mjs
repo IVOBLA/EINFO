@@ -700,6 +700,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok((await getResources(future)).every(r=>!r.effective_available&&r.group_alerted));
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await getResources(future)).every(r=>r.effective_available&&r.group_alerted));
+      // Group availability is a bulk member command, including a repeated
+      // "available" command after an individual member was disabled.
+      await resources.setUnitAvailability({...availabilityCommand,until:null});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",alerted:false});
+      assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").unit_available,false);
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
+      assert.ok((await getResources(now)).every(r=>r.unit_available));
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,until:future});
+      assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available));
+      assert.deepEqual((await resources.groups({scenarioId:active.id,at:now})).map(g=>[g.organization_label,g.available,g.unavailable_until.toISOString(),g.alerted]),[["CI",false,future.replace("Z",".000Z"),false]]);
+      assert.ok((await resources.groups({scenarioId:active.id,at:future})).every(g=>g.available&&g.unavailable_until===null));
+      assert.deepEqual(await resources.groups({scenarioId:otherScenario,at:now}),[]);
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       const position={scope:active,actor,unitId:"unit-1",channel:"override",source:"manual",recordedAt:"2026-12-04T12:00:00Z",lat:46.7,lon:14.1};
       assert.equal((await resources.recordPosition(position)).replayed,false);
       assert.equal((await resources.recordPosition(position)).replayed,true);

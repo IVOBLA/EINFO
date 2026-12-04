@@ -53,7 +53,19 @@ export function createOperationalResourceState({scenarios,transaction}){
       if(!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 LIMIT 1",[scope.id,organization])).rowCount)throw fail("Organisation nicht gefunden",404);
       const old=(await client.query("SELECT * FROM public.group_status WHERE scenario_id=$1 AND organization_label=$2",[scope.id,organization])).rows[0]??{available:true,unavailable_until:null,alerted:false};
       const merged={available:next?.available??old.available,unavailable_until:next?next.unavailable_until:old.unavailable_until,alerted:alerted??old.alerted};
-      if(Object.keys(merged).every(k=>isDeepStrictEqual(merged[k],old[k])))return old;
+      const groupChanged=!Object.keys(merged).every(k=>isDeepStrictEqual(merged[k],old[k]));
+      // The existing group command explicitly sets every member's availability,
+      // even when the group flag itself is unchanged. An alert-only command
+      // must never alter a member's independent availability.
+      if(next){
+        const members=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,changed_at=clock_timestamp()
+          WHERE scenario_id=$1 AND organization_label=$2
+          AND (available IS DISTINCT FROM $3 OR unavailable_until IS DISTINCT FROM $4)
+          RETURNING unit_id,available,unavailable_until`,[scope.id,organization,next.available,next.unavailable_until])).rows;
+        for(const member of members)await audit(client,scope,"unit",member.unit_id,"group-availability",by,
+          {organization,available:member.available,unavailable_until:member.unavailable_until});
+      }
+      if(!groupChanged)return old;
       const row=(await client.query(`INSERT INTO public.group_status(scenario_id,organization_label,available,unavailable_until,alerted)
         VALUES($1,$2,$3,$4,$5) ON CONFLICT(scenario_id,organization_label) DO UPDATE SET available=EXCLUDED.available,
         unavailable_until=EXCLUDED.unavailable_until,alerted=EXCLUDED.alerted,changed_at=clock_timestamp() RETURNING *`,
@@ -90,6 +102,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       (u.available OR u.unavailable_until <= $2) IS TRUE AS unit_available,
       (COALESCE(g.available,true) OR g.unavailable_until <= $2) IS TRUE AS group_available,
       COALESCE(g.alerted,false) AS group_alerted,
+      g.unavailable_until AS group_unavailable_until,
       CASE WHEN gps.latitude IS NOT NULL THEN gps.latitude ELSE ov.latitude END AS latitude,
       CASE WHEN gps.longitude IS NOT NULL THEN gps.longitude ELSE ov.longitude END AS longitude,
       CASE WHEN gps.latitude IS NOT NULL THEN gps.source WHEN ov.latitude IS NOT NULL THEN ov.source END AS position_source
@@ -102,10 +115,22 @@ export function createOperationalResourceState({scenarios,transaction}){
         ORDER BY recorded_at DESC LIMIT 1) ov ON true
       WHERE u.scenario_id=$1 ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available})));
   }
+  async function groups({scenarioId,at=new Date()}){
+    text(scenarioId,"Ereignis-ID");const time=timestamp(at);
+    return transaction(async client=>(await client.query(`SELECT names.organization_label,
+      (COALESCE(g.available,true) OR g.unavailable_until <= $2) IS TRUE AS available,
+      CASE WHEN NOT g.available AND (g.unavailable_until IS NULL OR g.unavailable_until > $2)
+        THEN g.unavailable_until END AS unavailable_until,
+      COALESCE(g.alerted,false) AS alerted
+      FROM (SELECT organization_label FROM public.unit_status WHERE scenario_id=$1
+        UNION SELECT organization_label FROM public.group_status WHERE scenario_id=$1) names
+      LEFT JOIN public.group_status g ON g.scenario_id=$1 AND g.organization_label=names.organization_label
+      ORDER BY names.organization_label`,[scenarioId,time])).rows);
+  }
   async function positionHistory({scenarioId,unitId,limit=500}){
     text(scenarioId,"Ereignis-ID");text(unitId,"Einheiten-ID");
     if(!Number.isInteger(limit)||limit<1||limit>5000)throw fail("Limit ungültig");
     return transaction(async client=>(await client.query("SELECT * FROM public.vehicle_positions WHERE scenario_id=$1 AND unit_id=$2 ORDER BY recorded_at DESC,channel LIMIT $3",[scenarioId,unitId,limit])).rows);
   }
-  return Object.freeze({setUnitAvailability,setGroupStatus,recordPosition,list,positionHistory});
+  return Object.freeze({setUnitAvailability,setGroupStatus,recordPosition,list,groups,positionHistory});
 }

@@ -27,7 +27,7 @@ function scopedRead(services,scenarioId){
   return Object.freeze({
     incidents:methods(services.incidents,["list","history"],adapt),
     units:methods(services.units,["list"],adapt),
-    resources:methods(services.resources,["list","positionHistory"],adapt),
+    resources:methods(services.resources,["list","groups","positionHistory"],adapt),
     tasks:methods(services.tasks,["list","history"],adapt),
     protocol:methods(services.protocol,["list","history","journal"],adapt),
     payloads:methods(services.payloads,["openVerified"],adapt)
