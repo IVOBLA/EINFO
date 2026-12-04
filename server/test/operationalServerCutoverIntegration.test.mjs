@@ -92,6 +92,22 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     assert.equal(imported.result.created,1);assert.equal(imported.result.createdIds.length,1);
     assert.equal((await request("/api/board")).result.columns.neu.items.length,2);
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const config=await connect("einfo_config");
+    try{await config.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by)
+      SELECT 'mailInbox',1,jsonb_set(settings,'{allowedFrom}','["ci@example.invalid"]'),'ci-fixture'
+      FROM public.module_defaults WHERE module='mailInbox'`);}
+    finally{await config.end();}
+    await fs.mkdir(path.join(data,"mail","inbox"),{recursive:true});
+    await fs.writeFile(path.join(data,"mail","inbox","test.eml"),"From: ci@example.invalid\r\nTo: inbox@example.invalid\r\nSubject: CI Meldung\r\n\r\nCI Meldungstext\r\n");
+    await request("/api/mail/inbox");
+    const messages=(await request("/api/protocol")).result.items;
+    assert.equal(messages.length,1);
+    assert.equal(messages[0].information,"CI Meldungstext");
+    await request("/api/mail/inbox");
+    assert.equal((await request("/api/protocol")).result.items.length,1);
+
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
     const generation=randomUUID();

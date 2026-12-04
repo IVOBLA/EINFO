@@ -29,7 +29,7 @@ import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs"
 import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
 import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
 import {downloadJournal} from "./utils/journalDownloads.mjs";
-import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
+import { businessFieldsForMail,subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
@@ -220,6 +220,7 @@ if(operationalDomain){
       ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
       ||p==="/api/lagekarte/markers"||p==="/api/activity/status"
       ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
+      ||/^\/api\/mail\/inbox(?:\/|$)/.test(p)
       ||req.method==="GET"&&/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
     return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
   });
@@ -518,13 +519,20 @@ async function pollMailInboxOnce() {
     const cfg=await getMailInboxConfig();
     if(!cfg.enabled||Date.now()-lastInboxPollAt<cfg.pollSeconds*1000)return;
     lastInboxPollAt=Date.now();
-    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,consume:async({mails,acknowledge})=>{
+    const scope=operationalDomain?scopeOf(await operationalDomain.lifecycle.read()):null;
+    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,scope,consume:consumeMailInbox});
+  } catch (err) {
+    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
+  }
+}
+async function consumeMailInbox({mails,acknowledge,rules}){
+    const committed=[];
     // ALLE Mails von MAIL_ALLOWED_FROM sind bereits mit score=1 bewertet
     const relevant = mails.filter((m) => (m.evaluation?.score ?? 0) > 0);
 
     if (!relevant.length) {
       console.log("[mail-poll] Keine relevanten Mails gefunden");
-      return;
+      return {mails,rules};
     }
 
     const ids = relevant.map((m) => m.id).join(", ");
@@ -535,7 +543,8 @@ async function pollMailInboxOnce() {
     for (const mail of relevant) {
       try {
         if(!await archiveRelevantMail(mail))continue;
-        await appendProtocolEntryFromMail(mail, acknowledge);
+        const applied=await appendProtocolEntryFromMail(mail, acknowledge);
+        if(!operationalDomain||applied)committed.push(mail);
       } catch (err) {
         console.error("[mail-poll] Fehler beim Erzeugen des Protokolleintrags", {
           id: mail.id,
@@ -546,7 +555,7 @@ async function pollMailInboxOnce() {
 
     // 3) Wetterwarnungs-Dateien anhand der gleichen Mails erzeugen
     try {
-      const warningDates = collectWarningDatesFromMails(relevant);
+      const warningDates = collectWarningDatesFromMails(committed);
       await generateWeatherFileIfWarning(warningDates);
       console.log("[mail-poll] Wetterwarnungs-Dateien aktualisiert");
     } catch (err) {
@@ -555,10 +564,7 @@ async function pollMailInboxOnce() {
         err?.message || err
       );
     }
-    }});
-  } catch (err) {
-    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
-  }
+    return {mails,rules};
 }
 
 
@@ -647,6 +653,43 @@ async function ensureWeatherMailTasks(entry){
 
 // Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
 async function appendProtocolEntryFromMail(mail, acknowledge) {
+  if(operationalDomain){
+    if(!mail._inboxKey||!mail._inboxId)throw Error("Dauerhafte Mail-ID fehlt");
+    const scope=mail._inboxScope,current=scopeOf(await operationalDomain.lifecycle.read());
+    if(!scope||scope.id!==current.id||scope.generation!==current.generation){
+      // Keep the archived raw mail, but never insert evidence into a new
+      // workspace merely because delivery/retry outlasted the old one.
+      await acknowledge(mail._inboxId,scope?"stale":"unbound");
+      console.warn("[mail-poll] Mail ohne aktuellen Arbeitsbereich archiviert",mail._inboxId);
+      return false;
+    }
+    const mailDate=new Date(mail.date??mail._inboxQueuedAt);
+    if(!Number.isFinite(mailDate.getTime())||!mail._inboxQueuedAt)throw Error("Dauerhafter Mailzeitpunkt fehlt");
+    const subject=String(mail.subject??"").trim(),information=(String(mail.text||mail.body||subject).trim()||"(ohne Text)").slice(0,2000);
+    const fromAddress=senderAddress(mail),sender=(fromAddress?"Von "+fromAddress:"Mail-Eingang").slice(0,500);
+    const weather=collectWarningDatesFromMails([mail]).length>0;
+    const dueMinutes=weather?await getDefaultDueOffsetMinutes():0;
+    const actor={id:"system:mail-auto",label:"MAIL-AUTO"};
+    const result=await operationalDomain.atomic({scope,roleIds:weather?["S2"]:[]},async tx=>{
+      const result=await tx.protocol.create({actor,requestKey:"mail-"+crypto.createHash("sha256").update(mail._inboxKey).digest("hex"),input:{
+        eventAt:mailDate.toISOString(),direction:"ein",channel:"MAIL",messageType:"Lagemeldung",sender,content:information,status:"open",
+        actions:weather?Array.from({length:5},(_,i)=>({action:"",responsibility:i===0?"S2":null,status:"open"})):[],
+        recipients:[{id:"LTSTB",label:"LtStb"},{id:"S2",label:"S2"}],
+        details:{betreff:subject||subjectFromInformation(information),anmerkungen:"",verantwortliche:weather?["S2"]:[],
+          otherRecipientConfirmation:{confirmed:false,by:null,byRole:null,at:null},
+          meta:{createdVia:weather?"weather-mail":"mail",mailInboxSourceKey:mail._inboxKey}}
+      }});
+      if(weather&&!result.replayed)await tx.tasks.ensureFromProtocol({roleId:"S2",taskId:crypto.randomUUID(),actor,input:{
+        title:sender,roleLabel:"S2",responsibleId:"S2",responsibleLabel:"S2",description:information,status:"Neu",
+        originProtocolId:result.entry.id,protocolIds:[],dueAt:new Date(Date.now()+dueMinutes*60000).toISOString(),
+        details:{type:"Lagemeldung",meta:{source:"protokoll",protoNr:result.entry.gz}}
+      }});
+      return result;
+    });
+    await acknowledge(mail._inboxId,"committed");
+    if(!result.replayed)await onCoreCommitted({result:{nr:result.entry.gz},kind:"mail"});
+    return true;
+  }
   return withScenarioLifecycleLock(DATA_DIR, async () => {
     await withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
     await acknowledge(mail._inboxId);
@@ -777,8 +820,8 @@ function startMailInboxPolling(){
   void runner();mailInboxPollTimer=setInterval(runner,5000);mailInboxPollTimer.unref?.();
 }
 
+startMailInboxPolling();
 if(!operationalDomain){
-  startMailInboxPolling();
   attachPrintRoutes(app, "/api/protocol");
   attachIncidentPrintRoutes(app, "/api/incidents");
 }
@@ -2278,7 +2321,7 @@ const apiSchedule = createApiScheduleRunner({
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
-app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR}));
+app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR,...(operationalDomain?{captureScope:async()=>scopeOf(await operationalDomain.lifecycle.read()),consume:consumeMailInbox}:{})}));
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
 app.use("/api/admin/web-search", createAdminWebSearchRoutes());

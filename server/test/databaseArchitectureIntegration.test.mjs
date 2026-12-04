@@ -274,17 +274,24 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await autoInbox.get()).imap.pass,"ci-inbox-secret");
       assert.equal(publicMailInbox(inboxConfig).imap.passwordSet,true);
       assert.equal(JSON.stringify(publicMailInbox(inboxConfig)).includes("ci-inbox-secret"),false);
-      const inboxTracker=await autoInbox.tracker(inboxConfig);
+      const mailScope={id:"mail-workspace-ci",generation:randomUUID()};
+      const inboxTracker=await autoInbox.tracker(inboxConfig,2000,mailScope);
       await inboxTracker.stage("CI message",Buffer.from("Subject: CI\n\nbody"));
       assert.equal((await inboxTracker.queued(10))[0].raw,"Subject: CI\n\nbody");
       await assert.rejects(autoInbox.save(inboxDefault,42),{status:409});
-      const inboxRestart=await autoInbox.tracker(await autoInbox.get());
+      const inboxRestart=await autoInbox.tracker(await autoInbox.get(),2000,{id:"different-workspace",generation:null});
       assert.equal((await inboxRestart.queued(10))[0].id,"CI message");
-      await inboxRestart.acknowledge("CI message");
+      assert.deepEqual((await inboxRestart.queued(10))[0].scope,mailScope);
+      assert.ok(Number.isFinite(Date.parse((await inboxRestart.queued(10))[0].queuedAt)));
+      await inboxRestart.stage("CI message",Buffer.from("Subject: CI\n\nbody"));
+      assert.deepEqual((await inboxRestart.queued(10))[0].scope,mailScope);
+      await inboxRestart.acknowledge("CI message","stale");
       assert.equal((await inboxRestart.queued(10)).length,0);
       assert.equal((await autoInbox.tracker(inboxConfig)).has("CI message"),true);
       await contactRegistry.withConfigDbClient(async c=>{
-        const row=(await c.query("SELECT raw FROM public.mail_inbox_processed")).rows[0];
+        const row=(await c.query("SELECT raw,scope_id,scope_generation,disposition FROM public.mail_inbox_processed")).rows[0];
+        assert.deepEqual({id:row.scope_id,generation:row.scope_generation},mailScope);
+        assert.equal(row.disposition,"stale");
         assert.equal(row.raw.toString(),"Subject: CI\n\nbody");
         const cfg=(await c.query("SELECT settings FROM public.module_settings WHERE module='mailInbox'")).rows[0].settings;
         assert.equal(JSON.stringify(cfg).includes("ci-inbox-secret"),false);
