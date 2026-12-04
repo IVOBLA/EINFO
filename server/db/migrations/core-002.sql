@@ -50,3 +50,8 @@ CREATE INDEX unit_assignment_incident_active_idx ON public.unit_assignments(scen
 -- Unique historical unit IDs come from the assignment table.
 ALTER TABLE public.incidents ADD COLUMN closed_personnel bigint CHECK(closed_personnel>=0);
 CREATE INDEX unit_assignment_incident_history_idx ON public.unit_assignments(scenario_id,incident_id,unit_id);
+-- Section color is canonical, child cards derive their display color.
+ALTER TABLE public.incidents ADD COLUMN section_color text,
+  ADD CONSTRAINT incident_section_color_check CHECK(
+    (card_kind='section' AND section_color IS NOT NULL AND section_color ~ '^#[0-9a-f]{6}$')
+    OR (card_kind<>'section' AND section_color IS NULL));

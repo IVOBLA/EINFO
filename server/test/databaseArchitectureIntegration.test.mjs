@@ -283,7 +283,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(allUnits.find(x=>x.unit_id==="unit-2").incident_id,null);
       assert.deepEqual(await units.list({scenarioId:otherScenario}),[]);
       const sectionId=randomUUID(),childId=randomUUID(),areaId=randomUUID();
-      const sectionInput={...incidentInput,title:"Abschnitt",cardKind:"section"};
+      const sectionInput={...incidentInput,title:"Abschnitt",cardKind:"section",areaColor:"#abc"};
       const childInput={...incidentInput,title:"Einsatz im Abschnitt",areaCardId:sectionId};
       const areaInput={...incidentInput,title:"Freier Bereich",cardKind:"area",areaCardId:sectionId};
       for(const [id,input] of [[sectionId,sectionInput],[childId,childInput],[areaId,areaInput]])
@@ -302,6 +302,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       };
       let sectionResult=await readSection();
       assert.equal(sectionResult.section.active_section_units,3);
+      assert.ok(sectionResult.cards.every(x=>x.area_color==="#aabbcc"));
+      assert.equal(sectionResult.area.section_color,null);
       assert.equal(sectionResult.section.active_section_personnel,9);
       assert.equal(sectionResult.cards.reduce((sum,x)=>sum+x.active_direct_personnel,0),9);
       await incidents.revise({scope:active,id:areaId,actor,expectedRevision:1,input:{...areaInput,columnId:"in-bearbeitung",manualPersonnel:5}});
@@ -332,7 +334,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await readSection()).area.area_card_id,sectionId);
       await incidents.revise(demote);
       sectionResult=await readSection();
-      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null));
+      assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null&&x.area_color===null));
       assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
       const protocol=createOperationalProtocol({scenarios,transaction});
       const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};

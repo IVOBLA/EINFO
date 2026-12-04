@@ -60,7 +60,9 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   Abgeschlossene Karten speichern den direkten Personalstand beim Abschluss;
   abgeschlossene Abschnitte deduplizieren historische Einheiten über ihre
   abgeschlossenen Kindkarten. Verfügbarkeit, Klone, Gruppenregeln,
-  Farben, Archivierung und Positionsverlauf bleiben noch anzubinden.
+  Abschnittsfarben werden aus dem Elternabschnitt abgeleitet und nicht
+  redundant in Kindkarten gespeichert. Archivierung und Positionsverlauf
+  bleiben noch anzubinden.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.

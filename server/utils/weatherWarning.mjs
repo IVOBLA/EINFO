@@ -48,11 +48,11 @@ function normalizeCategories(raw = []) {
     .filter((item) => Boolean(item.normalized));
 }
 
-async function readCategories(file) {
+async function readCategories(file,catalogs=configCatalogs) {
   // A file may only be supplied explicitly by isolated test callers. Runtime
   // always uses the Config catalog, with no file fallback.
   if (file !== undefined) return normalizeCategories(JSON.parse(await fsp.readFile(file,"utf8")));
-  return normalizeCategories(await configCatalogs.weatherCategories());
+  return normalizeCategories(await catalogs.weatherCategories());
 }
 
 // Datumsangaben aus E-Mail-Text extrahieren
@@ -254,6 +254,7 @@ export async function generateWeatherFileIfWarning(warningDates = []) {
 export async function appendWeatherIncidentFromBoardEntry(entry, options = {}) {
   const {
     categoryFile,
+    catalogs = configCatalogs,
     outFile = WEATHER_INCIDENTS_FILE,
     warningDateFile = WARNING_DATE_FILE,
     now = new Date(),
@@ -265,7 +266,7 @@ export async function appendWeatherIncidentFromBoardEntry(entry, options = {}) {
     return { appended: false, reason: "no-active-warning" };
   }
 
-  const categories = await readCategories(categoryFile);
+  const categories = await readCategories(categoryFile,catalogs);
   const matchedCategory = findCategoryForEntry(entry, categories);
   if (!matchedCategory) {
     return { appended: false, reason: "no-weather-category" };
@@ -324,6 +325,7 @@ export async function isWeatherWarningToday() {
 export async function handleNewIncidentCard(card, { source = "unknown" } = {}, options = {}) {
   const {
     categoryFile,
+    catalogs = configCatalogs,
     outFile = WEATHER_INCIDENTS_FILE,
     warningDateFile = WARNING_DATE_FILE,
     now = new Date(),
@@ -345,7 +347,7 @@ export async function handleNewIncidentCard(card, { source = "unknown" } = {}, o
   }
 
   // Gate 2: Kategorie matcht?
-  const categories = await readCategories(categoryFile);
+  const categories = await readCategories(categoryFile,catalogs);
   const matchedCategory = findCategoryForEntry(card, categories);
   if (!matchedCategory) {
     const result = { appended: false, reason: "no-weather-category", source };
@@ -455,7 +457,7 @@ export async function handleWeatherIncidentAndSvgForNewCard(card, { source = "un
     // or misclassify it as non-weather merely because Config is unavailable.
     const result = { appended:false, reason:"weather-catalog-unavailable", source };
     pushHookLog({ ts:new Date().toISOString(), source, reason:result.reason });
-    console.warn("[weather-hook] Wetterkatalog nicht verfügbar");
+    console.warn("[weather-hook] Wetterkatalog nicht verfügbar", { code:err.cause?.code??err.code });
     return result;
   }
 }
