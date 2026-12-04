@@ -1135,6 +1135,54 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(firstEnsure.item.originProtocolNr,taskLinked.gz);
       assert.deepEqual(await taskCommands.ensure(ensureApi),{ok:true,created:false,item:null});
 
+      // Retries must validate the original intent without depending on a
+      // mutable/deleted task, while preserving all ownership checks.
+      const originApi=(await taskCommands.create({scope:active,roleId:"S6",actor,payload:{title:"Ursprung",responsible:"S6"}})).item;
+      const originRequest={scope:active,actor,actorRole:"S6",requestKey:randomUUID(),
+        payload:{...intakePayload,information:"Replay "+randomUUID()},originTask:{roleId:"S6",taskId:originApi.id}};
+      const firstOrigin=await intake.create(originRequest);
+      await taskCommands.edit({scope:active,roleId:"S6",taskId:originApi.id,actor,payload:{responsible:"S3"}});
+      assert.deepEqual(await intake.create(originRequest),{...firstOrigin,duplicate:"request"});
+      await taskCommands.remove({scope:active,roleId:"S6",taskId:originApi.id,actor});
+      assert.deepEqual(await intake.create(originRequest),{...firstOrigin,duplicate:"request"});
+      await assert.rejects(intake.create({...originRequest,payload:{...originRequest.payload,information:"Abweichend"}}),{status:409});
+      await assert.rejects(intake.create({...originRequest,actor:{id:999,label:"Fremd"}}),{status:403});
+
+      const {createOperationalProtocolCommands}=await import("../services/operationalProtocolCommands.mjs");
+      const protocolCommands=createOperationalProtocolCommands({domain,getDefaultDueMinutes:async()=>30,isPrimaryOnline:async()=>false});
+      const msActor={...actor,roles:["MS"],username:"ci"};
+      const otherActor={id:999,label:"Other",roles:["S3"]};
+      const outgoing=await intake.create({scope:active,actor:msActor,actorRole:"MS",requestKey:randomUUID(),
+        payload:{...intakePayload,uebermittlungsart:{aus:true,kanalNr:"Funk"},infoTyp:"Information",information:"Ausgehend "+randomUUID(),
+          massnahmen:[],ergehtAn:[],ergehtAnText:"Externe Stelle"}});
+      const editCommand={scope:active,nr:outgoing.nr,actor:msActor,expectedRevision:0};
+      const locked=await protocolCommands.acquire(editCommand);
+      assert.equal(locked.lock.userId,String(msActor.id));
+      await assert.rejects(protocolCommands.acquire({...editCommand,actor:otherActor}),{status:423});
+      await assert.rejects(protocolCommands.release({...editCommand,actor:otherActor}),{status:423});
+      await protocolCommands.release(editCommand);
+      assert.equal((await protocolCommands.acquire({...editCommand,actor:otherActor})).lock.userId,"999");
+      await protocolCommands.releaseForActor({scope:active,actor:otherActor});
+      await protocolCommands.edit({...editCommand,payload:{massnahmen:[{massnahme:"Prüfen",verantwortlich:"S3"}]}});
+      const createdRoleTasks=await tasks.list({scenarioId:active.id,roleId:"S3"});
+      assert.ok(createdRoleTasks.some(task=>task.protocol_id===outgoing.id));
+      await assert.rejects(protocolCommands.edit({...editCommand,payload:{information:"Veraltet"}}),{status:409});
+      await protocolCommands.recordPrint({scope:active,actor:msActor,id:outgoing.id,revision:1,attemptId:randomUUID(),success:true,pageCount:1,mode:"single",recipients:["S3"]});
+      await assert.rejects(protocolCommands.edit({...editCommand,expectedRevision:1,payload:{information:"Nach Druck"}}),{status:409,message:"CORE_LOCKED"});
+      await protocolCommands.edit({...editCommand,expectedRevision:1,payload:{anmerkungen:"Hinweis",directCommunication:{role:"FAKE"},createdBy:"FAKE"}});
+      await assert.rejects(protocolCommands.finalize({...editCommand,expectedRevision:2}),{status:409,message:"CONFIRM_REQUIRED"});
+      await assert.rejects(protocolCommands.finalize({...editCommand,actor:otherActor}),{status:403});
+      const finalized=await protocolCommands.finalize({...editCommand,expectedRevision:2,manualLtStbConfirm:true});
+      assert.equal(finalized.item.DuMeBest,true);
+      assert.equal(finalized.item.msManualLtStbConfirmation.by,msActor.label);
+      assert.equal(finalized.item.directCommunication,undefined);
+      assert.equal(finalized.item.revision,4);
+      assert.ok(finalized.item.history.some(h=>h.action==="ms_manual_ltstb_confirm"));
+      assert.ok(finalized.item.history.some(h=>h.action==="ms_done"));
+      await assert.rejects(protocolCommands.edit({...editCommand,expectedRevision:4,payload:{anmerkungen:"Final"}}),{status:409,message:"FINALIZED"});
+      const oneEntry=await domain.snapshot((_state,read)=>read.protocolEntry({nr:outgoing.nr}));
+      assert.deepEqual(oneEntry,finalized.item);
+
       // The future Core ETB worker can consume committed SQL sources with
       // no file access, even if the old JSON journals are entirely absent.
       const {DEFAULT_ETB_RULES}=await import("../utils/etbAutomation.mjs");

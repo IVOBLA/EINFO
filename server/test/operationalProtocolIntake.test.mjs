@@ -17,7 +17,7 @@ test("Meldestelle intake creates all responsible roles and S2 safety net in one 
   const calls=[],id=randomUUID(),requestKey=randomUUID();
   const domain={atomic:async(options,fn)=>{
     assert.deepEqual(options,{scope,roleIds:["S3","S2"]});
-    return fn({protocol:{async createIntake(command){
+    return fn({protocol:{findIntakeReplay:async()=>null,async createIntake(command){
       calls.push(command);
       assert.equal(command.input.eventAt,"2026-12-04T10:00:00.000Z");
       assert.equal(command.input.details.meta.clientRequestUserId,"1");
@@ -36,7 +36,7 @@ test("task-origin intake links only the verified origin task and does not create
   const id=randomUUID(),taskId=randomUUID(),calls=[];
   const domain={atomic:async(options,fn)=>{
     assert.deepEqual(options,{scope,roleIds:["S4"]});
-    return fn({protocol:{async createIntake(command){
+    return fn({protocol:{findIntakeReplay:async()=>null,async createIntake(command){
       assert.equal(command.input.details.meta.originTaskId,taskId);
       assert.equal(command.input.details.meta.originTaskRole,"S4");
       assert.ok(command.input.actions.some(a=>a.responsibility==="S4"));
@@ -46,4 +46,18 @@ test("task-origin intake links only the verified origin task and does not create
   const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>assert.fail("No auto tasks")});
   await intake.create({scope,payload,actor,actorRole:"S4",requestKey:randomUUID(),originTask:{taskId,roleId:"S4"}});
   assert.deepEqual(calls,[{roleId:"S4",taskId,protocolId:id,actor}]);
+});
+
+test("task-origin replay does not consult changed or deleted origin task",async()=>{
+  const id=randomUUID(),taskId=randomUUID(),requestKey=randomUUID();
+  const domain={atomic:async(_options,fn)=>fn({protocol:{
+    findIntakeReplay:async command=>{
+      assert.equal(command.requestInput.details.meta.originTaskId,taskId);
+      assert.equal(command.requestInput.actions.some(a=>a.responsibility==="S4"),false);
+      return {entry:{id,gz:3,details:{zu:""}},replayed:true};
+    },
+    createIntake:async()=>assert.fail("Replay must not create")
+  },tasks:{get:async()=>assert.fail("Replay must not read mutable task")}})};
+  const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>assert.fail("No task defaults")});
+  assert.deepEqual(await intake.create({scope,payload,actor,actorRole:"S4",requestKey,originTask:{taskId,roleId:"S4"}}),{ok:true,nr:3,id,zu:"",duplicate:"request"});
 });

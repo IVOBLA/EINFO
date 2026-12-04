@@ -746,3 +746,31 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Core v13; Config v29 und Geo v1 unverändert. Produktive Registrierungs-,
   GPS-, Gruppenalarm- und Router-Anbindung sowie Freigabe manueller
   Positionsüberschreibungen bei Zuweisungen bleiben ausständig.
+
+### Core v14 – Meldestellenbefehle, Druck- und Journaladapter
+
+- Die Datenbank hält eine zeitbegrenzte Bearbeitungssperre je unveränderlicher
+  Meldungs-ID. Fremde Bearbeiter erhalten 423; Sperren verschiedener
+  Arbeitsbereiche können nicht kollidieren. Ablauf und Freigabe werden mit
+  der Meldungszeile serialisiert, ebenso erfolgreiche Drucknachweise.
+- Änderungen prüfen die Revision, Druck- und Erledigtgrenze, Bestätigungsrechte
+  sowie Rollenboards. Neue Maßnahmenaufgaben werden gemeinsam mit der
+  Meldungsrevision gespeichert; ein Fehler rollt sämtliche Teilbefehle zurück.
+- Einzeldrucke sperren die Inhaltsfelder ebenso wie Sammeldrucke. Bei
+  ausgehenden externen Meldungen verlangt der Abschluss eine gültige
+  Bestätigung; eine manuelle MS-Bestätigung und der Abschluss erhalten
+  unabhängige Historienrevisionen. Ursprüngliche Identität, Direktkommunikation
+  und Arbeitsbereich sind nicht über den Browser veränderbar.
+- Die PDF-Ausgabe verwendet nur die persistierte, konkrete Revision.
+  Renderfehler werden als erfolglose Druckversuche erfasst; Druckdateinamen
+  sind reine Basenames. Geschäftsbuch und Meldungshistorie werden aus einem
+  konsistenten SQL-Snapshot im bisherigen CSV-Format gebildet.
+- Codex-P2: Wiederholungen einer Meldung aus einer vorhandenen Aufgabe
+  werden unter dem Request-Key-Lock anhand der unveränderlichen
+  ursprünglichen Nutzdaten und des Akteurs geprüft, bevor die aktuelle
+  Aufgabe zum Anreichern geladen wird. Auch nach Verantwortungswechsel
+  oder Löschung der Aufgabe bleibt die Wiederholung idempotent.
+- Wiederverwendete Bestätigungsregeln bleiben auch im alten Router
+  identisch. Core v14 ist vorbereitet und Restore prüft die neuen
+  Tabellen/Felder; produktiver HTTP-/Druck-/Mailbox-/Worker-Cutover und
+  Runtime-Grants folgen gemeinsam, ohne zusätzliche operative Spiegelung.

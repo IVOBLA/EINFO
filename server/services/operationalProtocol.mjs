@@ -1,3 +1,4 @@
+import {lockProtocolEntry} from "./operationalProtocolLocks.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 persistence boundary for normalized, authorized protocol commands.
 // Existing HTTP contracts, duplicate confirmation, role checks, task effects,
@@ -72,6 +73,7 @@ async function snapshots(client,scenarioId,ids=null,numbers=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
+      EXISTS(SELECT 1 FROM public.protocol_print_history p WHERE p.entry_id=e.id AND p.success) AS has_print,
       COALESCE((SELECT sum(p.page_count) FROM public.protocol_print_history p WHERE p.entry_id=e.id
         AND p.success AND p.print_mode='bundle'),0) AS print_count,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('action',a.action,'responsibility',a.responsibility,'status',a.status) ORDER BY a.position,a.id)
@@ -93,7 +95,7 @@ async function snapshot(client,scenarioId,id){
 }
 async function auditHistory(client,row,actor,action){
   await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key])=>key!=="print_count")))]);
+    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key])=>key!=="print_count"&&key!=="has_print")))]);
 }
 // Task completion must update its linked message measures and the protocol
 // history in the same Core transaction. Caller holds the scenario state
@@ -118,25 +120,34 @@ export async function completeProtocolActionsInTransaction(client,{scenarioId,pr
   await client.query(`UPDATE public.protocol_entries SET revision=revision+1
     WHERE scenario_id=$1 AND id=ANY($2::uuid[])`,[scenarioId,changedIds]);
   const rows=await snapshots(client,scenarioId,changedIds);
-  const history=rows.map(({print_count,...row})=>row);
+  const history=rows.map(({print_count,has_print,...row})=>row);
   await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
     SELECT (h.value->>'id')::uuid,(h.value->>'revision')::bigint,'task-completed',$1,$2,h.value
     FROM jsonb_array_elements($3::jsonb) AS h(value)`,[...by,JSON.stringify(history)]);
 }
 export function createOperationalProtocol({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
-  async function create({scope,actor,requestKey,input},duplicatePolicy=null){
-    const identity=actorValues(actor),d=normalize(input);
+  function requestIdentity(actor,requestKey,input){
     if(!requestKey||sanitizeClientRequestId(requestKey)!==requestKey)throw fail("Meldungsanfrage-ID ungültig");
-    const digest=createHash("sha256").update(JSON.stringify(d)).digest("hex");
+    return {identity:actorValues(actor),digest:createHash("sha256").update(JSON.stringify(normalize(input))).digest("hex")};
+  }
+  async function lockReplay(client,scope,requestKey,identity,digest){
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71359))",[JSON.stringify([scope.id,requestKey])]);
+    const old=(await client.query("SELECT id,created_by,request_digest FROM public.protocol_entries WHERE scenario_id=$1 AND request_key=$2",[scope.id,requestKey])).rows[0];
+    if(!old)return null;
+    if(old.created_by!==identity[0])throw fail("Anfrage gehört anderem Benutzer",403);
+    if(old.request_digest!==digest)throw fail("Anfrage enthält abweichende Meldungsdaten",409);
+    return {entry:await snapshot(client,scope.id,old.id),replayed:true};
+  }
+  async function findIntakeReplay({scope,actor,requestKey,requestInput}){
+    const {identity,digest}=requestIdentity(actor,requestKey,requestInput);
+    return scenarios.withOperational(scope,({client})=>lockReplay(client,scope,requestKey,identity,digest));
+  }
+  async function create({scope,actor,requestKey,input,requestInput},duplicatePolicy=null){
+    const d=normalize(input),{identity,digest}=requestIdentity(actor,requestKey,duplicatePolicy&&requestInput?requestInput:input);
     return scenarios.withOperational(scope,async({client,next})=>{
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71359))",[JSON.stringify([scope.id,requestKey])]);
-      const old=(await client.query("SELECT id,created_by,request_digest FROM public.protocol_entries WHERE scenario_id=$1 AND request_key=$2",[scope.id,requestKey])).rows[0];
-      if(old){
-        if(old.created_by!==identity[0])throw fail("Anfrage gehört anderem Benutzer",403);
-        if(old.request_digest!==digest)throw fail("Anfrage enthält abweichende Meldungsdaten",409);
-        return {entry:await snapshot(client,scope.id,old.id),replayed:true};
-      }
+      const replay=await lockReplay(client,scope,requestKey,identity,digest);
+      if(replay)return replay;
       if(duplicatePolicy?.windowMinutes>0){
         // The request key serializes retries; the content fingerprint
         // serializes even different request IDs submitted concurrently.
@@ -169,13 +180,19 @@ export function createOperationalProtocol({scenarios,transaction}){
       throw fail("Dublettenprüfung ungültig");
     return create(command,{confirmed:confirmDuplicate,windowMinutes:duplicateWindowMinutes});
   }
+  async function getLocked({scope,nr}){
+    return scenarios.withOperational(scope,async({client})=>{
+      const id=await lockProtocolEntry(client,scope.id,nr);
+      return snapshot(client,scope.id,id);
+    });
+  }
   async function revise({scope,id,expectedRevision,actor,input,action="edit"}){
     if(!uuid.test(id)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Meldungsrevision ungültig");
     const identity=actorValues(actor),d=normalize(input);
     str(action,"Aktion",{max:100});
     if(action==="create")throw fail("Bearbeitung darf keine zweite Anlage erzeugen");
     return scenarios.withOperational(scope,async({client})=>{
-      const r=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id]);
+      const r=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scope.id,id]);
       if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
       if(Number(r.rows[0].revision)!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
       await client.query(`UPDATE public.protocol_entries SET event_at=$3,direction=$4,channel=$5,message_type=$6,sender=$7,content=$8,
@@ -205,11 +222,24 @@ export function createOperationalProtocol({scenarios,transaction}){
     if(!Array.isArray(numbers)||numbers.length>500||numbers.some(n=>!Number.isSafeInteger(n)||n<=0))throw fail("Geschäftszahlen ungültig");
     return [...new Set(numbers)];
   }
+  async function resolveGzRows(client,scenarioId,gz){
+    return (await prepared(client,"core-protocol-resolve-gz-v12","SELECT id,gz FROM public.protocol_entries WHERE scenario_id=$1 AND gz=ANY($2::bigint[]) ORDER BY gz",[scenarioId,gz])).rows;
+  }
   async function resolveGz({scenarioId,numbers}){
     const gz=validatedGz(scenarioId,numbers);
     if(!gz.length)return [];
-    return transaction(async client=>(await prepared(client,"core-protocol-resolve-gz-v12",
-      "SELECT id,gz FROM public.protocol_entries WHERE scenario_id=$1 AND gz=ANY($2::bigint[]) ORDER BY gz",[scenarioId,gz])).rows.map(row=>({...row,gz:Number(row.gz)})));
+    return transaction(async client=>(await resolveGzRows(client,scenarioId,gz)).map(row=>({...row,gz:Number(row.gz)})));
+  }
+  async function completeActions({scope,numbers,roleId,actor}){
+    const gz=validatedGz(scope.id,numbers);
+    str(roleId,"Rollen-ID",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      if(!gz.length)return {ok:true};
+      const ids=(await resolveGzRows(client,scope.id,gz)).map(row=>row.id);
+      if(ids.length!==gz.length)throw fail("Meldungsbezug nicht gefunden",404);
+      await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:ids,responsibility:roleId,actor});
+      return {ok:true};
+    });
   }
   async function listByGz({scenarioId,numbers}){
     const gz=validatedGz(scenarioId,numbers);
@@ -244,7 +274,7 @@ export function createOperationalProtocol({scenarios,transaction}){
       return result.rows.map(row=>({...row,printed_revision:Number(row.printed_revision)}));
     });
   }
-  async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success,pageCount,mode="bundle",recipients=[]}){
+  async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success,pageCount,mode="bundle",recipients=[],fileName=null}){
     if(!uuid.test(id)||!uuid.test(attemptId)||!Number.isSafeInteger(revision)||revision<0||typeof success!=="boolean"||
        !Number.isInteger(pageCount)||pageCount>2147483647||(success?pageCount<1:pageCount!==0)||
        !["bundle","single"].includes(mode)||!Array.isArray(recipients)||recipients.length>200)
@@ -252,20 +282,25 @@ export function createOperationalProtocol({scenarios,transaction}){
     const identity=actorValues(actor);
     const targets=recipients.map(r=>str(r,"Druckempfänger",{optional:true,max:500})??"");
     str(printer,"Drucker",{optional:true,max:500});
+    if(fileName!==null&&(typeof fileName!=="string"||!fileName.trim()||fileName.length>500||(fileName.includes("/")||fileName.includes(String.fromCharCode(92)))||fileName.includes("\0")))
+      throw fail("Druckdateiname ungültig");
     return scenarios.withOperational(scope,async({client})=>{
+      // Serialize a successful print acknowledgement with guarded edits.
+      if(!(await client.query("SELECT 1 FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scope.id,id])).rowCount)
+        throw fail("Meldung nicht gefunden",404);
       const exists=await client.query(`SELECT 1 FROM public.protocol_history h JOIN public.protocol_entries e ON e.id=h.entry_id
         WHERE e.scenario_id=$1 AND h.entry_id=$2 AND h.revision=$3`,[scope.id,id,revision]);
       if(!exists.rowCount)throw fail("Meldungsrevision nicht gefunden",404);
-      const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success,page_count,print_mode,recipients,actor_label)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING RETURNING ${columns(protocolPrintColumns)}`,
-        [attemptId,id,revision,identity[0],printer,success,pageCount,mode,targets,identity[1]]);
+      const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success,page_count,print_mode,recipients,actor_label,file_name)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING RETURNING ${columns(protocolPrintColumns)}`,
+        [attemptId,id,revision,identity[0],printer,success,pageCount,mode,targets,identity[1],fileName]);
       const row=r.rows[0]??(await client.query(`SELECT ${columns(protocolPrintColumns)} FROM public.protocol_print_history WHERE id=$1`,[attemptId])).rows[0];
       if(row.entry_id!==id||Number(row.printed_revision)!==revision||row.actor_id!==identity[0]||
          row.printer!==printer||row.success!==success||row.page_count!==pageCount||row.print_mode!==mode||
-         JSON.stringify(row.recipients)!==JSON.stringify(targets))
+         row.file_name!==fileName||JSON.stringify(row.recipients)!==JSON.stringify(targets))
         throw fail("Abweichender Drucknachweis",409);
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,createIntake,revise,history,list,listByGz,resolveGz,journal,printHistory,printJournal,recordPrint});
+  return Object.freeze({create,createIntake,findIntakeReplay,getLocked,revise,completeActions,history,list,listByGz,resolveGz,journal,printHistory,printJournal,recordPrint});
 }

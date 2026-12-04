@@ -7,6 +7,7 @@ import {createOperationalIncidents} from "./operationalIncidents.mjs";
 import {createOperationalUnits} from "./operationalUnits.mjs";
 import {createOperationalResourceState} from "./operationalResourceState.mjs";
 import {createOperationalProtocol} from "./operationalProtocol.mjs";
+import {createOperationalProtocolLocks} from "./operationalProtocolLocks.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
@@ -21,7 +22,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const scenarios=verifiedLifecycle??createOperationalScenarios({transaction});
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
-    resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),tasks:createOperationalTasks(options),
+    resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
     payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
@@ -56,6 +57,11 @@ function scopedRead(services,state,ensureOpen){
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
+    protocolEntry:async({nr})=>{
+      const [row]=await protocol.listByGz({numbers:[nr]});
+      if(!row)throw Object.assign(Error("NOT_FOUND"),{status:404});
+      return projectOperationalProtocol([row],await protocol.history({id:row.id}),await protocol.printHistory({id:row.id}),state)[0];
+    },
     // A verified file handle is a resource, not cacheable data.
     payloads:methods(services.payloads,["openVerified"],adapt)
   });
@@ -143,7 +149,7 @@ export function createOperationalDomain({transaction,dataDir}){
           units:methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:Object.freeze({
-            ...methods(bound.tasks,["create","ensureFromProtocol","get","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
             item:async({roleId,taskId})=>invoke(async()=>{
               requireRole({roleId});
               const rows=await bound.tasks.listByRoles({scenarioId:expected.id,roleIds:[roleId],taskId});
@@ -151,9 +157,16 @@ export function createOperationalDomain({transaction,dataDir}){
               return projectOperationalTaskBoards(rows,[roleId],expected.id)[roleId].items[0];
             }),
           }),
+          protocolLocks:methods(bound.protocolLocks,["acquire","release","releaseForActor"],adapt,invoke),
           protocol:Object.freeze({
-            ...methods(bound.protocol,["create","createIntake","revise","recordPrint"],adapt,invoke),
+            ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint"],adapt,invoke),
             ...methods(bound.protocol,["resolveGz"],args=>({...args,scenarioId:expected.id}),invoke),
+            item:async({nr})=>invoke(async()=>{
+              const [row]=await bound.protocol.listByGz({scenarioId:expected.id,numbers:[nr]});
+              if(!row)throw Object.assign(Error("NOT_FOUND"),{status:404});
+              return projectOperationalProtocol([row],await bound.protocol.history({scenarioId:expected.id,id:row.id}),
+                await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
+            }),
           }),
           payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
         });

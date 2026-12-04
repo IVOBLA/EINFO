@@ -22,7 +22,7 @@ const hash=value=>createHash("sha256").update(value).digest("hex");
 export const OPERATIVE_TABLES=Object.freeze([
   "attachment_backup_pins","attachment_backup_sets","attachment_references",
   "einfo_etb_candidates","einfo_etb","task_protocol_links","task_history","tasks",
-  "protocol_actions","protocol_recipients","protocol_print_history","protocol_history","protocol_entries",
+  "protocol_edit_locks","protocol_actions","protocol_recipients","protocol_print_history","protocol_history","protocol_entries",
   "vehicle_positions","unit_assignments","group_status","unit_status",
   "incident_assignments","incident_sections","incident_history","incidents",
   "staff_assignments","operational_audit","scenario_sequences","scenarios",

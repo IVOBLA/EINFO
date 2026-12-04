@@ -86,6 +86,10 @@ export function migrationsForRole(role) {
     version:13, description:"Scoped extra units and retired split vehicles",
     async up(client){await client.query(await readFile(new URL("./migrations/core-013.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:14, description:"Scoped protocol edit leases",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-014.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -129,6 +129,13 @@ export function createOperationalTasks({scenarios,transaction}){
       return insertTask(client,{scope,taskId,roleId,d,by,actor});
     });
   }
+  async function exists({scope,taskId,roleId}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      return (await client.query("SELECT 1 FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL",[scope.id,roleId,taskId])).rowCount>0;
+    });
+  }
   async function get({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     return scenarios.withOperational(scope,async({client})=>{
@@ -268,5 +275,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,get,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

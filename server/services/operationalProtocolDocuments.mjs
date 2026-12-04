@@ -1,0 +1,49 @@
+// SQL-only document inputs for PDF generation and journal downloads. PDF
+// rendering is outside the database transaction; only the immutable
+// revision actually rendered is recorded as a successful print receipt.
+import {randomUUID} from "node:crypto";
+import {businessCsv} from "../utils/geschaeftsbuch.mjs";
+import {protocolHistoryCsv} from "../utils/protocolCsv.mjs";
+import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
+const fail=(message,status=400)=>Object.assign(Error(message),{status});
+function verify(state,scope){
+  if(!state||state.scenario_id!==scope.id||state.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+}
+export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
+  async function print({scope,nr,actor,recipients=[],mode="bundle",internalAutoPrint=false,outputDir,printer=null}){
+    if(!["bundle","single"].includes(mode)||typeof internalAutoPrint!=="boolean")throw fail("Druckmodus ungültig");
+    const targets=mode==="single"?[""]:recipients;
+    if(!Array.isArray(targets)||targets.length<1||targets.length>200||targets.some(r=>typeof r!=="string"||r.length>500))
+      throw fail("Keine oder ungültige Empfänger");
+    const item=await domain.snapshot(async(state,read)=>{
+      verify(state,scope);
+      return read.protocolEntry({nr});
+    });
+    if(mode==="bundle"&&!internalAutoPrint){
+      if(!item.DuMeBest)throw fail("NOT_FINALIZED",409);
+      if(needsProtocolConfirmation(item)&&!item.otherRecipientConfirmation?.confirmed&&!item.msManualLtStbConfirmation?.confirmed)
+        throw fail("CONFIRM_REQUIRED",409);
+    }
+    const command={id:item.id,revision:item.revision,attemptId:randomUUID(),actor,printer,mode,recipients:targets};
+    let rendered;
+    try{
+      rendered=await renderBundlePdf(item,targets,nr,{outputDir,singleCopy:mode==="single"});
+      if(!rendered||typeof rendered.fileName!=="string"||!Number.isSafeInteger(rendered.pageCount)||rendered.pageCount<1||
+        (mode==="single"&&rendered.pageCount!==1))throw fail("Ungültiges Druckergebnis",503);
+    }catch(error){
+      // Do not convert a renderer failure into a successful print.
+      await domain.atomic({scope},tx=>tx.protocol.recordPrint({...command,success:false,pageCount:0}));
+      throw error;
+    }
+    await domain.atomic({scope},tx=>tx.protocol.recordPrint({...command,success:true,pageCount:rendered.pageCount,fileName:rendered.fileName}));
+    return {ok:true,file:rendered.fileName,fileUrl:`/api/protocol/${nr}/print/file/${encodeURIComponent(rendered.fileName)}`,pages:rendered.pageCount};
+  }
+  async function journals({scope}){
+    return domain.snapshot(async(state,read)=>{
+      verify(state,scope);
+      const items=await read.protocolEntries();
+      return {geschaeftsbuch:businessCsv(items),meldungsverlauf:protocolHistoryCsv(items)};
+    });
+  }
+  return Object.freeze({print,journals});
+}
