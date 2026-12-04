@@ -30,3 +30,16 @@ test("Core backup status accepts only a verified authoritative reply and fails c
   assert.equal(status.active,false);
   assert.equal((await readCoreBackupStatus({read:null,env,fetchImpl:async()=>({ok:false,status:503})})).active,null);
 });
+
+test("regular standalone backup process cannot trust a retired idle status file",async t=>{
+  const {spawnSync}=await import("node:child_process");
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-standalone-backup-"));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  await fs.mkdir(path.join(root,"conf"));
+  await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":false}');
+  const module=new URL("../services/backupPressure.mjs",import.meta.url).href;
+  const result=spawnSync(process.execPath,["--input-type=module","-e",`import {readBackupStabStatus} from ${JSON.stringify(module)}; console.log(JSON.stringify(await readBackupStabStatus(process.argv[1])));`,root],
+    {encoding:"utf8",env:{...process.env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"1",EINFO_BACKUP_CORE_SCOPE:"0",EINFO_BACKUP_STATUS_TOKEN:""}});
+  assert.equal(result.status,0);
+  assert.equal(JSON.parse(result.stdout).active,null);
+});
