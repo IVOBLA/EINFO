@@ -164,18 +164,24 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     };
     try{
       const scenarios=createOperationalScenarios({transaction});
-      const actor={id:"ci",label:"CI"};
+      const actor={id:"ci",label:"CI",roles:["S3"]};
       const startParams={id:"ap4-scenario-"+randomUUID(),generation:randomUUID(),title:"CI Szenario",stab:"CI",exercise:true,actor};
       assert.equal((await scenarios.read()).active,false);
       const secondStart={...startParams,id:"ap4-scenario-"+randomUUID(),generation:randomUUID()};
       rollbackNext=true;
       await assert.rejects(scenarios.start(startParams),/injected before commit/);
       assert.equal((await scenarios.read()).active,false);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),0);
       const starts=await Promise.allSettled([scenarios.start(startParams),scenarios.start(secondStart)]);
       assert.equal(starts.filter(s=>s.status==="fulfilled").length,1);
       assert.equal(starts.find(s=>s.status==="rejected").reason.status,409);
       const active=starts[0].status==="fulfilled"?startParams:secondStart;
       assert.equal((await scenarios.start(active)).generation,active.generation);
+      const startEtb=(await transaction(owner=>owner.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1",[active.id]))).rows;
+      assert.equal(startEtb.length,1);
+      assert.equal(startEtb[0].id,active.generation);
+      assert.equal(startEtb[0].request_payload.lifecycleStartedAt,new Date((await scenarios.read()).started_at).toISOString());
+      assert.equal(startEtb[0].sender,"S3 – CI");
       await assert.rejects(scenarios.start({...active,title:"wrong"}),{status:409});
       await assert.rejects(scenarios.withActive({...active,generation:randomUUID()},()=>assert.fail()),{status:409});
       const useNumber=(kind,abort=false)=>scenarios.withActive(active,async({client,next})=>{
@@ -210,6 +216,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(history[1].snapshot.actions[0].status,"done");
       assert.equal(history[0].snapshot.recipients[0].id,"S3");
       await assert.rejects(protocol.history({scenarioId:otherScenario,id:entry.id}),{status:404});
+      rollbackNext=true;
+      await assert.rejects(scenarios.end(active),/injected before commit/);
+      assert.equal((await scenarios.read()).active,true);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),1);
       let started, release;
       const writing=new Promise(resolve=>{started=resolve;});
       const gate=new Promise(resolve=>{release=resolve;});
@@ -224,6 +234,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await activeWrite;
       assert.equal((await ending).active,false);
       assert.equal((await scenarios.end(active)).status,"ended");
+      const lifecycle=(await transaction(owner=>owner.query("SELECT nr,lifecycle_key,sender FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[active.id]))).rows;
+      assert.deepEqual(lifecycle.map(x=>[x.nr,x.lifecycle_key,x.sender]),[[1,"start","S3 – CI"],[2,"end","S3 – CI"]]);
       await assert.rejects(useNumber("gz"),{status:409});
       await assert.rejects(scenarios.start(active),{status:409});
       await assert.rejects(scenarios.start({...active,id:"ap4-gen-"+randomUUID()}),{status:409});

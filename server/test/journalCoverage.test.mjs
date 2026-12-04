@@ -32,7 +32,7 @@ const writerFamilies = {
 };
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
-  "server/services/operationalScenarios.mjs":{tables:["operational_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalScenarios.mjs":{tables:["operational_audit","einfo_etb"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalProtocol.mjs":{tables:["protocol_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/databaseAudit.mjs":{tables:["system_audit"],test:"server/test/databaseAudit.test.mjs"},
   // The installer inserts rule defaults, not an ETB entry.
