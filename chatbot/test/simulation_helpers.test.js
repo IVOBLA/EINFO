@@ -143,7 +143,6 @@ describe('Simulation Helpers', () => {
 it('standalone production chatbot never falls back even with legacy flags', async()=>{
   vi.stubEnv('NODE_ENV','production');
   vi.stubEnv('EINFO_CORE_CHATBOT','0');
-  vi.stubEnv('EINFO_LEGACY_FIXTURE','1');
   vi.stubEnv('EINFO_INTERNAL_SERVICE_TOKEN','');
   try {
     expect(usesOperationalCore()).toBe(true);

@@ -87,8 +87,8 @@ im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch model
   unverändert: 600 ms Sortieren, 700 ms Suchen, 1.500 ms für moderierte
   parallele Anlage, 500 ms Long Task, 3.500 ms Übersichts-Laden.
 * **Journale als harte Abnahmekriterien:** Nach Ende von Normal-, Groß- und Langzeitlast
-  werden die tatsächlich geschriebenen Dateien im isolierten Testordner gelesen.
-  `protocol.csv` muss vollständig mit jeder JSON-Historienaktion und deren Feldern
+  werden die dauerhaft gespeicherten SQL-Zeilen und der CSV-Download verglichen.
+  `protocol.csv` muss vollständig mit jeder SQL-Historienaktion und deren Feldern
   übereinstimmen (einschließlich Anlage, Abschluss, Bestätigung und Druck);
   zusätzlich werden die erfolgreich ausgeführten Aktionen unabhängig erfasst.
   `Aufg_log_<ROLLE>.csv` und `contacts_audit.csv` werden mit den erwarteten
@@ -149,7 +149,7 @@ Bestands samt Fehler-/Wiederanlauf- und Parallelitätsszenario hinzuzufügen.
 
 ### SQL-Core-Browserprüfung (AP4)
 
-Der CI-Funktionstest startet zusätzlich zum historischen Testfixture eine
+Der CI-Funktionstest startet eine
 eigene, frisch provisionierte PostgreSQL-/PostGIS-Instanz mit
 `E2E_CORE_SQL=1` und `E2E_CI_CONTACTS_DB=1`. Der reguläre SQL-Server
 wird ohne operative JSON-Seeds gestartet; vier Altdateien enthalten
@@ -158,5 +158,4 @@ Meldungsanlage mit *Speichern/Neu*, Folgeaufgaben, Rollen-Aufgabenboard,
 sitzungsübergreifende Board-Aktualisierung, Ressourcen und Revisionen sowie
 den Stabsstart/-abschluss und den Schutz vor alten Schreibaufträgen.
 Die Altdateien müssen beim Herunterfahren unverändert vorliegen.
-Der separate historische Testlauf ist nur eine temporäre AP7-Fixture,
-keine produktive Alternative. Lasttests sind nicht Teil dieses CI-Jobs.
+Es gibt keinen historischen Runtime-Start mehr. Lasttests sind nicht Teil dieses CI-Jobs.

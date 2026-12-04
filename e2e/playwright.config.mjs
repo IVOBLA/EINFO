@@ -1,13 +1,4 @@
 import { defineConfig } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import os from "node:os";
-import path from "node:path";
-
-// Shared only with the fresh local test-server launcher and workers.
-if (process.env.E2E_CORE_SQL !== "1" && process.env.E2E_REALISTIC_MODE && process.env.E2E_PERF_FIXTURE === "1") {
-  process.env.E2E_JOURNAL_MANIFEST ??= path.join(os.tmpdir(), "einfo-journal-" + randomUUID() + ".txt");
-}
-
 const PORT = Number(process.env.E2E_PORT || 4141);
 export const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${PORT}`;
 // Gegen eine bereits laufende Instanz testen (z. B. Staging-NUC): E2E_BASE_URL=http://host:4000 E2E_NO_SERVER=1

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 // Reject unsafe CI configuration before any filesystem changes.
 const coreSql=process.env.E2E_CORE_SQL==="1";
 const perf=process.env.E2E_PERF_FIXTURE==="1";
-if((coreSql||perf)&&process.env.E2E_CI_CONTACTS_DB!=="1"||perf&&!coreSql)
+if(!coreSql||process.env.E2E_CI_CONTACTS_DB!=="1")
   throw new Error("Core browser and load tests require a fresh isolated SQL CI database");
 if (process.env.E2E_CI_CONTACTS_DB === "1" &&
     (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR ||
@@ -69,21 +69,9 @@ if(process.env.E2E_PERF_FIXTURE==="1" &&
 const data = process.env.E2E_DATA_DIR ? path.resolve(process.env.E2E_DATA_DIR) : path.join(root, "data");
 fs.mkdirSync(data, { recursive: true });
 fs.cpSync(path.join(SERVER, "data", "conf"), path.join(data, "conf"), { recursive: true });
-const initial = path.join(SERVER, "data", "initial");
-if(!coreSql){
-for (const f of fs.readdirSync(initial)) {
-  if (/^User_/i.test(f)||/\.enc\.json$/i.test(f)) continue;
-  fs.cpSync(path.join(initial, f), path.join(data, f), { recursive: true });
-}
-fs.mkdirSync(path.join(data, "user"), { recursive: true });
-fs.writeFileSync(path.join(data, "protocol.json"), "[]");
-fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:false}));
-}else{
-  // Poison legacy state, never seed operative SQL from JSON. Startup must
-  // provision an empty workspace and all browser actions must use Core.
-  for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
-    fs.writeFileSync(path.join(data,f),"retired operational file");
-}
+// Poison retired files; normal test operations must never touch them.
+for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+  fs.writeFileSync(path.join(data,f),"retired operational file");
 let databaseEnv={},cleanupDb=async()=>{};
 if (process.env.E2E_CI_CONTACTS_DB === "1") {
   const {default:pg}=await import("pg");
@@ -95,7 +83,10 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     databaseEnv=await provisionDatabaseArchitecture({admin,connectOwner:connect});
   }finally{await admin.end();}
   const policyDb=await connect("einfo_config");
-  try{await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");}
+  try{
+    await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");
+    await policyDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,$1::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",[JSON.stringify({enabled:false})]);
+  }
   finally{await policyDb.end();}
   const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
   if(perf){
@@ -124,15 +115,6 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   };
 }
 
-// Private, unique handoff of the actual isolated data directory to load-test workers.
-const manifest = !coreSql && process.env.E2E_PERF_FIXTURE === "1" && process.env.E2E_REALISTIC_MODE
-  ? process.env.E2E_JOURNAL_MANIFEST : null;
-if (manifest) {
-  if (path.dirname(manifest) !== os.tmpdir() || !/^einfo-journal-[0-9a-f-]{36}\.txt$/i.test(path.basename(manifest)))
-    throw new Error("Ungültiger Journal-Manifestpfad");
-  fs.writeFileSync(manifest, data, { mode: 0o600, flag: "wx" });
-  process.on("exit", () => { try { fs.unlinkSync(manifest); } catch {} });
-}
 console.log(`[e2e] Datenordner: ${data}`);
 
 const env = {
@@ -141,7 +123,6 @@ const env = {
   PORT,
   DATA_DIR: data,
   NODE_ENV:"test",
-  EINFO_LEGACY_FIXTURE:coreSql?"0":"1",
   KANBAN_COOKIE_SECURE: "0",
   // Keine externen Abhängigkeiten im Test
   FF_ONCE: "1",
@@ -157,7 +138,7 @@ if(process.platform==="win32")process.on("SIGBREAK",stop);
 process.on("SIGTERM",stop);process.on("SIGINT",stop);
 child.on("exit",async code=>{
   let failed=false;
-  if(coreSql)for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"]){
+  for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"]){
     try{if(fs.readFileSync(path.join(data,f),"utf8")!=="retired operational file")throw Error("changed");}
     catch{failed=true;console.error("[e2e] SQL browser fixture changed a retired operational file:",f);}
   }

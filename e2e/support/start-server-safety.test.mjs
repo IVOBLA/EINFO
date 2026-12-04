@@ -13,7 +13,7 @@ test("CI contacts guard preserves an existing data directory", () => {
     const original = '[{"nr":42}]';
     fs.writeFileSync(file, original);
     const result = spawnSync(process.execPath, [fileURLToPath(new URL("./start-server.mjs", import.meta.url))], {
-      env: { ...process.env, GITHUB_ACTIONS: "true", E2E_CORE_SQL:"0", E2E_CI_CONTACTS_DB: "1", E2E_PERF_FIXTURE: "0", E2E_DATA_DIR: dir },
+      env: { ...process.env, GITHUB_ACTIONS: "true", E2E_CORE_SQL:"1", E2E_CI_CONTACTS_DB: "1", E2E_PERF_FIXTURE: "0", E2E_DATA_DIR: dir },
       encoding: "utf8", timeout: 10000,
     });
     assert.equal(result.status, 1);

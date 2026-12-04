@@ -896,10 +896,7 @@ keine DB-übergreifende Transaktion.
 Der gemeinsame Core-Domain-Router ist im normalen Serverstart aktiviert.
 Die unabhängigen Config-, Admin-, Mailbox- und Zeitplanpfade bleiben
 verfügbar. Fehlende DB-Verbindungen führen nicht zum Rückfall auf
-operative JSON-Dateien. Nur die isolierte historische Testfixture darf
-vorübergehend die alten Handler mit `NODE_ENV=test` und
-`EINFO_LEGACY_FIXTURE=1` ausführen; der reguläre Start weist dieses Flag
-zurück. Diese Fixture ist vor AP7-Abschluss zu ersetzen.
+operative JSON-Dateien. Auch die isolierte Funktionstest-Fixture verwendet den SQL-Core; der historische Runtime-Schalter ist entfernt.
 
 Die manuelle Archivierung erfolgt über den authentifizierten Admin-POST
 mit erwartetem Arbeitsbereich und Startgeneration und ist nur bei
