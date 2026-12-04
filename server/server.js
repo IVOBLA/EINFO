@@ -2205,7 +2205,7 @@ const autoPrintInitializer=createRetryInitializer({
   },
   onError:err=>appendError("auto-print/start",err),
 });
-async function startAutoPrintTimer(options){return autoPrintInitializer.start(options);}
+async function startAutoPrintTimer(options,policy){return autoPrintInitializer.start(options,policy);}
 
 // ----------------- Variante 2: Zeilendruck (jede Meldung einzeln) -----------------
 function clearLinePrintTimer(){
@@ -2229,7 +2229,7 @@ async function runLinePrintCycle(){
 }
 
 const linePrintInitializer=createRetryInitializer({
-  async initialize(_options,isCurrent){
+  async initialize({immediate=true}={},isCurrent){
     clearLinePrintTimer();
     const cfg=await readAutoPrintCfg();
     if(!isCurrent()||!cfg.lineEnabled||!cfg.linePrinter)return;
@@ -2239,11 +2239,11 @@ const linePrintInitializer=createRetryInitializer({
     };
     linePrintTimer=setInterval(runner,cfg.linePollSec*1000);
     linePrintTimer.unref?.();
-    await runner(); // beim ersten Mal wird nur der aktuelle Stand gemerkt
+    if(immediate)await runner(); // During restore, no side effect before gate release.
   },
   onError:err=>appendError("auto-print/line-start",err),
 });
-async function startLinePrintTimer(){return linePrintInitializer.start();}
+async function startLinePrintTimer(options,policy){return linePrintInitializer.start(options,policy);}
 
 
 async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
@@ -2274,7 +2274,7 @@ function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=nu
 async function startAutoTimer(config){
   clearAutoTimer();
   const cfg=config??await readAutoCfg();
-  if(!cfg.enabled||!cfg.demoMode) return;
+  if(!cfg.enabled||!cfg.demoMode){autoNextAt=null;return;}
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
@@ -2737,7 +2737,7 @@ app.get("/api/wms", async (req, res) => {
 app.get("/api/lagekarte/markers", User_requireAuth, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsBoardSnapshot}) });
+    res.json({ markers: await loadWmsBoardFeatures({readSnapshot:readWmsBoardSnapshot}) });
   } catch (err) {
     console.error("[Lagekarte] Markerinformationen:", err.message);
     res.status(500).json({ error: "Markerinformationen nicht verfügbar" });
@@ -2868,6 +2868,25 @@ import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
+// Restore the actual timer configuration without dispatching work inside
+// maintenance. Strict initialization must not silently schedule a retry and
+// announce a successful restore while services are not yet initialized.
+async function restartConfigTimers({strict=false}={}){
+  const policy={retry:!strict};
+  linePrintLastRunAt=null;
+  for(const [label,fn] of [
+    ["auto-import",()=>startAutoTimer()],
+    ["auto-print",()=>startAutoPrintTimer({immediate:false},policy)],
+    ["line-print",()=>startLinePrintTimer({immediate:false},policy)],
+    ["mail-schedule",()=>startMailScheduleTimer({immediate:false})],
+    ["api-schedule",()=>startApiScheduleTimer({immediate:false})],
+    ["ai-analysis",()=>syncAiAnalysisLoop()],
+  ]){
+    try{await fn();}
+    catch(e){if(strict)throw e;console.warn(`[backup] Neustart ${label}:`,e?.message);}
+  }
+}
+
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
   async enter() {
@@ -2898,7 +2917,12 @@ const databaseQuiesce = {
       // the application gate still closed before invalidating sessions.
       User_lockMaster();
       await resumePostgresPools();
+      invalidateRequestData();
       await User_invalidateAllSessions();
+      await mailboxService.reload({force:true});
+      filesService.invalidate();
+      await textInputService.loadConfig();
+      await restartConfigTimers({strict:true});
       maintenanceDiagnostics.clear();
       io.disconnectSockets(true);
     }
@@ -2939,17 +2963,7 @@ const backupService = createBackupService({
     // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
     // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.
     try { await textInputService.loadConfig(); } catch (e) { console.warn("[backup] textInput loadConfig:", e?.message); }
-    // Timer-gesteuerte Dienste aus der wiederhergestellten Konfiguration neu starten (Starter räumen alte Timer selbst ab)
-    for (const [label, fn] of [
-      ["auto-import", () => startAutoTimer()],
-      ["auto-print", () => startAutoPrintTimer()],
-      ["line-print", () => startLinePrintTimer()],
-      ["mail-schedule", () => startMailScheduleTimer({ immediate: false })],
-      ["api-schedule", () => startApiScheduleTimer({ immediate: false })],
-      ["ai-analysis", () => syncAiAnalysisLoop()],
-    ]) {
-      try { await fn(); } catch (e) { console.warn(`[backup] Neustart ${label}:`, e?.message); }
-    }
+    await restartConfigTimers();
   },
 });
 app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));

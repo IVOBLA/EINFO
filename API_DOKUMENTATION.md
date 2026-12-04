@@ -1,5 +1,8 @@
 # EINFO - API & Konfigurations-Dokumentation
 
+**Historische Referenz vor der SQL-Umstellung:** Beschreibungen früherer JSON-/CSV-Quellen sind keine Anweisungen für den heutigen Betrieb. Maßgeblich sind die aktuelle SQL-Architektur und das Installationshandbuch unter `docs/`.
+
+
 ## Inhaltsverzeichnis
 
 1. [Systemübersicht](#systemübersicht)

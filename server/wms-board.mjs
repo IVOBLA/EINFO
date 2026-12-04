@@ -224,7 +224,7 @@ app.get("/wms", async (req, res) => {
     const proj = projPixel(CRS, BBOX, WIDTH, HEIGHT);
 
     // Dieselben Positionen wie die Markerinformationen der Lagekarte.
-    const markers = await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsSnapshot});
+    const markers = await loadWmsBoardFeatures({readSnapshot:readWmsSnapshot});
     for (const marker of markers) {
       if (marker.kind === "incident" && (LAYER === "lage:incidents" || LAYER === "lage:all")) {
         const [x,y] = proj([marker.lng, marker.lat]);

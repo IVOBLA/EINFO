@@ -9,7 +9,6 @@ import {syncAiAnalysisLoop} from "../chatbotRunner.js";
 
 import express from "express";
 import { withScenarioLifecycleLock } from "../utils/scenarioLifecycle.mjs";
-import { writeFileAtomic } from "../utils/atomicFile.mjs";
 import fsPromises from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -22,7 +21,6 @@ const router = express.Router();
 const rulesStore=createConfigModuleStore("filteringRules");
 const learnedStore=createConfigModuleStore("learnedFilters");
 const ANALYSIS_STATUS_FILE = path.resolve(__dirname, "../data/last_analysis_status.json");
-const SCENARIO_CONFIG_FILE = path.resolve(__dirname, "../data/scenario_config.json");
 
 // Vordefinierte Standard-Regeln (R1-R5)
 const DEFAULT_RULES = {
@@ -408,108 +406,5 @@ router.post("/reset-learned", User_requireAdmin, async (req, res) => {
   }
 });
 
-/**
- * GET /api/admin/filtering-rules/scenario
- * Gibt aktuelle Szenario-Konfiguration zurück
- */
-router.get("/scenario", async (req, res) => {
-  try {
-    const raw = await fsPromises.readFile(SCENARIO_CONFIG_FILE, "utf8");
-    const config = JSON.parse(raw);
-    // Defaults für neue Felder
-    if (config.einsatztitel === undefined) config.einsatztitel = "";
-    if (config.ausgangslage === undefined) config.ausgangslage = "";
-    if (config.bbox === undefined) config.bbox = null;
-    res.json(config);
-  } catch (err) {
-    // Datei existiert nicht - Default-Werte zurückgeben
-    res.json({
-      einsatztitel: "",
-      ausgangslage: "",
-      scenarioId: null,
-      artDesEreignisses: "Unbekannt",
-      geografischerBereich: "Nicht definiert",
-      zeit: null,
-      wetter: null,
-      infrastruktur: null,
-      bbox: null
-    });
-  }
-});
-
-/**
- * PUT /api/admin/filtering-rules/scenario
- * Aktualisiert Szenario-Konfiguration
- */
-router.put("/scenario", async (req, res) => {
-  try {
-    const {
-      artDesEreignisses,
-      geografischerBereich,
-      zeit,
-      wetter,
-      infrastruktur,
-      einsatztitel,
-      ausgangslage,
-      bbox
-    } = req.body;
-
-    await withScenarioLifecycleLock(path.dirname(SCENARIO_CONFIG_FILE),async()=>{
-    // Lade bestehende Config oder erstelle neue
-    let config = {};
-    try {
-      const raw = await fsPromises.readFile(SCENARIO_CONFIG_FILE, "utf8");
-      config = JSON.parse(raw);
-    } catch {
-      // Datei existiert nicht
-    }
-
-    // Aktualisiere nur übergebene Felder
-    if (einsatztitel !== undefined) config.einsatztitel = einsatztitel;
-    if (ausgangslage !== undefined) config.ausgangslage = ausgangslage;
-    if (artDesEreignisses !== undefined) config.artDesEreignisses = artDesEreignisses;
-    if (geografischerBereich !== undefined) config.geografischerBereich = geografischerBereich;
-    if (zeit !== undefined) config.zeit = zeit;
-    if (wetter !== undefined) config.wetter = wetter;
-    if (infrastruktur !== undefined) config.infrastruktur = infrastruktur;
-    if (bbox !== undefined) {
-      if (bbox === null) {
-        config.bbox = null;
-      } else if (Array.isArray(bbox) && bbox.length === 4 && bbox.every(Number.isFinite)) {
-        const [minLon, minLat, maxLon, maxLat] = bbox;
-        if (!(minLon < maxLon && minLat < maxLat)) {
-          return res.status(400).json({ error: "Ungültige BBox" });
-        }
-        config.bbox = bbox;
-      } else {
-        return res.status(400).json({ error: "Ungültige BBox" });
-      }
-    }
-
-    // Setze scenarioId wenn nicht vorhanden
-    if (!config.scenarioId) {
-      config.scenarioId = `scenario_${Date.now()}`;
-    }
-
-    // Verzeichnis erstellen falls nötig
-    await ensureDir(SCENARIO_CONFIG_FILE);
-
-    // Speichern
-    await writeFileAtomic(SCENARIO_CONFIG_FILE,JSON.stringify(config,null,2));
-
-    res.json({
-      success: true,
-      message: "Szenario-Konfiguration aktualisiert",
-      config
-    });
-    });
-  } catch (err) {
-    console.error("Fehler beim Speichern der Szenario-Konfiguration:", err);
-    res.status(500).json({
-      error: "Fehler beim Speichern",
-      details: String(err)
-    });
-  }
-});
-
+// Scenario GET/PUT are owned by operationalLifecycleRoutes.mjs.
 export default router;

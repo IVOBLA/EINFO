@@ -1,6 +1,3 @@
-import fsp from "node:fs/promises";
-import path from "node:path";
-import { configCatalogs } from "../services/configCatalogs.mjs";
 import { cardKind } from "./boardResources.mjs";
 
 // Gemeinsame Positionslogik für WMS-Punkte und Lagekarten-Tooltips.
@@ -27,33 +24,6 @@ function offsetLatLng(origin, meters, bearingDeg) {
   )) * 180 / Math.PI;
 
   return { lat: lat2, lng: lng2 };
-}
-
-/* ---------- IO ---------- */
-async function readJson(file, fallback) {
-  try {
-    const txt = await fsp.readFile(file, "utf8");
-    return JSON.parse(txt);
-  } catch {
-    return fallback;
-  }
-}
-
-/* ---------- Datenaufbereitung (MapModal-kompatibel) ---------- */
-export async function readLegacyWmsSnapshot(dataDir,readUnitTemplates=configCatalogs.unitTemplates) {
-  const BOARD_FILE = path.join(dataDir, "board.json");
-  const VEH_EXTRA = path.join(dataDir, "vehicles-extra.json");
-  const GPS_FILE = path.join(dataDir, "vehicles_gps.json");
-  const OVERRIDES = path.join(dataDir, "vehicles-overrides.json");
-  const board = await readJson(BOARD_FILE, { columns: { "neu": { items: [] }, "in-bearbeitung": { items: [] }, "erledigt": { items: [] } } });
-  const vehiclesA = await readUnitTemplates();
-  const vehiclesB = await readJson(VEH_EXTRA, []);
-  const vehicles = [...vehiclesA, ...vehiclesB];
-
-  const gpsList = await readJson(GPS_FILE, []); // [{ realname, lat, lng }, ...]
-  const overrides = await readJson(OVERRIDES, {}); // { [id]: {lat,lng,source,incidentId?,ts} }
-
-  return {board,vehicles,gpsList,overrides};
 }
 
 // The renderer doesn't know where the authoritative snapshot came from.
@@ -120,7 +90,8 @@ export function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overri
 }
 
 // Nur Karten und Fahrzeuge mit tatsächlich im WMS gezeichneten Positionen.
-export async function loadWmsBoardFeatures(dataDir,{readUnitTemplates=configCatalogs.unitTemplates,readSnapshot=()=>readLegacyWmsSnapshot(dataDir,readUnitTemplates)}={}) {
+export async function loadWmsBoardFeatures({readSnapshot}) {
+  if(typeof readSnapshot!=="function")throw TypeError("Core snapshot required");
   const data = prepareWmsData(await readSnapshot());
   const { activeCards, incidents, incidentPos, vehicles, assignedById } = data;
   // Für Orbit: pro Incident deterministic ordering (wie MapModal: sort by vehicle id)

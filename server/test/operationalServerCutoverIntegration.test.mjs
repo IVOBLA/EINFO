@@ -263,6 +263,11 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
     const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
+    // Store an enabled line-printer configuration in the package, then
+    // disable it in the running installation. The newly reset, empty workspace cannot
+    // dispatch physical printer jobs. After restore the timer must run again.
+    if(packageType==="system")await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:5}});
+
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
@@ -272,6 +277,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
+    if(packageType==="system")await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:false}});
     const packageFile=path.join(jobDir,"package.tar");
     const verifyRoot=path.join(root,"package-verification");await fs.mkdir(verifyRoot,{mode:0o700});
     const verified=await stageVerifiedSystemPackage({file:packageFile,sha256:completed.sha256,stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID});
@@ -332,6 +338,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       }
       assert.deepEqual(await oids(),beforeRestore);
       assert.equal((await request("/api/operational/status")).result.active,false);
+
     }finally{await verified.cleanup();}
 
     await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
@@ -368,6 +375,16 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
       cookie=login.headers.get("set-cookie").split(";")[0];
       assert.equal((await request("/api/operational/status")).result.active,false);
+      const restoredPrint=(await request("/api/protocol/auto-print-config")).result;
+      assert.equal(restoredPrint.lineEnabled,true);
+      let lineRun=null;
+      for(let n=0;n<100;n++){
+        lineRun=(await request("/api/protocol/auto-print-config")).result.lineLastRunAt;
+        if(Number.isFinite(lineRun))break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      assert.ok(Number.isFinite(lineRun),"restored line-printer timer did not start");
+
       // Repeating the same complete package is permitted, with identical
       // immutable objects and no additional archive receipt.
       const repeated=await sendRestore(completed.sha256);

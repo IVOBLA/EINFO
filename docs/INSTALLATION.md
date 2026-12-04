@@ -1,6 +1,6 @@
 # ESAS/EINFO – Installation auf einem leeren Ubuntu-Server
 
-Installationshandbuch für Systemadministratoren und IT-Verantwortliche (S6). Version 2.0, Stand 11/2026.
+Installationshandbuch für Systemadministratoren und IT-Verantwortliche (S6). Version 2.0, Stand 12/2026.
 
 Diese Datei ist die **einzige Quelle** des Handbuchs. `Installationshandbuch_ESAS.docx` und
 `Installationshandbuch_ESAS.pdf` im Repository-Wurzelverzeichnis werden daraus erzeugt
@@ -148,7 +148,14 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--token-file DATEI` | GitHub-Token aus einer Datei lesen (erste Zeile). **Empfohlen**, siehe 3.1 |
 | `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `--token-file`. |
 | `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
-| `-y` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
+| `--mit-whisper` / `--ohne-whisper` | Lokale Spracheingabe unabhängig von KI installieren oder abwählen. |
+| `--whisper-model NAME` | Nur das gewählte Whisper-Modell laden, statt aller Modelle. |
+| `--nur-whisper` | Spracheingabe für eine bestehende Installation nachrüsten. |
+| `--restore-operator-file DATEI` | Bereits autorisierte Restore-Operatoren aus geschützter Datei konfigurieren (Abschnitt 10). |
+| `--nur-restore-operator` | Nur Operator für eine bestehende Installation konfigurieren; Dienstneustart. |
+| `--restore-operator-off` | Zusammen mit `--nur-restore-operator`: verwaltete Operator-Konfiguration entfernen. |
+| `-h`, `--help` | Vollständige Installer-Hilfe anzeigen. |
+| `-y`, `--yes` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
 ### 3.3 Ablauf und Dauer
 
@@ -178,7 +185,7 @@ sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y 
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
-Der CI-Job `fullsetup-ubuntu` führt `deploy.sh --fullsetup` auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer.
+Der CI-Job `fullsetup-ubuntu` führt `deploy.sh --fullsetup` auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer. Der zusätzliche Abnahmejob `fullsetup-ubuntu-optional` installiert KI (Ollama-Modelle), Geo (OSM/PostGIS), Hydro (INSPIRE) und Whisper ohne Mock-Downloads auf einem separaten Runner.
 
 ### 3.4 Neustart und Aufräumen
 
@@ -539,6 +546,8 @@ sind in `Config-Datenbank (Modul weather)` konfigurierbar. Details: [WETTER.md](
 
 ## 9. Updates
 
+Nur im bestätigten Normalbetrieb bzw. vor oder nach der Stabsarbeit aktualisieren. Das reguläre Deployment prüft den SQL-Stabsstatus, hält die operativen Dienste kontrolliert an, aktualisiert Code und Schema und startet erst nach erfolgreicher Prüfung neu. Unbekannter Stabsstatus, nicht reproduzierbare Datenbankidentität oder ein Recovery-Marker sind Abbruchgründe; keinen Start erzwingen und keine alten JSON-Dateien zurückkopieren. Bei einem abgebrochenen Update die Fehlermeldung und Systemjournale prüfen und das Update nach Behebung kontrolliert erneut ausführen.
+
 Als `bfkdo` (**ohne** `sudo`, sonst stimmen die Git-Rechte nicht mehr):
 
 ```bash
@@ -586,8 +595,7 @@ sudo bash script/backupBootstrap.sh <GPG-Fingerprint> <Dienstgruppe>
 Eine TAR-Kopie des Datenverzeichnisses kann keinen SQL-Systemstand
 darstellen. Für die vollständige Wiederherstellung ist die gemeinsame
 DB-/Dateikonsistenz erforderlich. Einzel-Dumps können unter bestätigter
-Wartung typisiert zurückgespielt werden; die Paket-Vorprüfung und der
-aktuelle Stand der koordinierten Rücksicherung sind in
+Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von Core, Config und referenzierten Dateien sowie die Recovery-Prüfung sind in
 [PostgreSQL-Rücksicherung](postgresql-full-restore.md) dokumentiert.
 
 ### 10.1 Automatische Sicherung im Adminpanel
@@ -645,7 +653,7 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 | Chatbot | `/home/bfkdo/kanban/chatbot/logs/chatbot.log` |
 | nginx | `/var/log/nginx/error.log`, `/var/log/nginx/access.log` |
 | Datensicherung | `/var/log/esas-backup.log` (bei Cron-Sicherung, Abschnitt 10) |
-| Lage- und Aufgabenprotokoll | `server/data/Lage_log.csv`, `server/data/Aufg_log_S2.csv` |
+| Lage- und Aufgabenprotokoll | Adminpanel → Protokolle: SQL-basierte CSV-Downloads, keine fortgeschriebenen CSV-Dateien |
 
 ---
 
@@ -679,8 +687,7 @@ Lauf erhalten. Im verwalteten Dienst hat die installierte `.env` Vorrang vor den
 | `FF_LIST_PATH`, `FF_GPS_PATH` | `/list`, `/status/gps` | Endpunkte am Feed |
 | `FF_DEBUG` | `1` | ausführliche Logs des Abrufs |
 
-Die Zugangsdaten zum Feed werden im Admin-Panel hinterlegt und verschlüsselt in `ff-credentials.enc.json`
-gespeichert, nicht in `server/.env`.
+Die Zugangsdaten zum Feed werden im Adminpanel hinterlegt und in der Config-Datenbank verschlüsselt gespeichert, nicht in `server/.env` oder einer operativen Datei.
 
 ### 12.3 WMS-Kartendienst
 
@@ -696,8 +703,7 @@ System-SMTP über Adminpanel → E-Mail / SMTP konfigurieren. Die Einstellungen
 und Versandzeitpläne liegen in Config; das Passwort wird unabhängig
 verschlüsselt gespeichert. Kein System-SMTP-Fallback auf MAIL-Umgebungsvariablen
 oder eine alte Konfigurationsdatei. Neue Installationen haben zunächst keinen
-SMTP-Host und keine Zugangsdaten. Die separat noch dateibasierten
-Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
+SMTP-Host und keine Zugangsdaten. Auch Postfach-/Inbound-Regeln und deren Anmeldeinformationen werden in der Config-Datenbank verwaltet.
 
 ### 12.5 KI (nur mit `--mit-ki`)
 
@@ -819,7 +825,7 @@ cd /home/bfkdo/kanban && node docs/build_handbuch.mjs
 cd /home/bfkdo/kanban && npm test        # Server (node --test) + Chatbot (vitest)
 ```
 
-Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest der Einzugsgebiete aktivierst du mit
+Die lokalen Unit-Tests brauchen kein Ollama und überwiegend kein PostgreSQL. Die SQL-Integrations-, Browser-, Installations-, Restore- und Lasttests verwenden ausdrücklich isolierte Datenbanken; nie Zugangsdaten eines Stabsservers einsetzen. Den optionalen Datenbanktest der Einzugsgebiete aktivierst du mit
 `HYDRO_TEST_PG='{"host":"127.0.0.1","database":"…","user":"…","password":"…"}'`.
 
 ---

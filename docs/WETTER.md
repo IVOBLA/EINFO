@@ -132,7 +132,7 @@ wird das Paket halbiert und erneut abgefragt (bis 5 Punkte). Im Status steht dan
 
 ## Wetter an der Einsatzstelle
 
-Aktive Einsätze aus `board.json` (Spalten `incidents.columns`, Standard „neu“ und „in-bearbeitung“, nur mit Koordinaten,
+Aktive Einsätze aus dem autoritativen Core-SQL-Snapshot (Spalten `incidents.columns`, Standard „neu“ und „in-bearbeitung“, nur mit Koordinaten,
 höchstens `incidents.maxIncidents`) bekommen die Werte des nächsten Rasterpunkts und die Warnungen ihrer Gemeinde
 (Zuordnung über die Gemeindefläche, ohne Grenzen über den nächsten Abfragepunkt).
 

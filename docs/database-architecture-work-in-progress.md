@@ -1,5 +1,7 @@
 # EINFO3 – Drei-Datenbank-Architektur (PR A / AP 1–3)
 
+**Historischer Entwicklungsstand AP1–3, nicht die aktuelle Betriebsanleitung.** Die produktive SQL-Architektur und die aktuellen Installations-/Restore-Abläufe sind in [AP4 Core](ap4-operational-core.md), [Installation/Betrieb](INSTALLATION.md) und [Rücksicherung](postgresql-full-restore.md) beschrieben.
+
 Basis: main `0c62ded4cad04f9316200cc9f8164a057377167d` (PR #939).
 Dieses Dokument beschreibt den Entwicklungsbranch. **Keine Installation auf
 einem bestehenden Stabsserver, keine Übernahme alter Daten, keine Freigabe

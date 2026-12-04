@@ -1,7 +1,7 @@
 # Vollständige manuelle PostgreSQL-Rücksicherung
 
 ## Admin-Bedienung
-Unter Sicherung → PostgreSQL die konfigurierte Datenbank manuell als Custom-Dump herunterladen. Keine automatische PostgreSQL-Sicherung, auch nicht unmittelbar vor Restore; die normal geplanten Dateisicherungen sind unverändert. Nur einen selbst erstellten und vertrauenswürdigen EINFO-Dump verwenden: ein Dump kann ausführbaren SQL-Code enthalten. PGDMP-Signatur und Inhaltsverzeichnis sind Formatprüfungen, keine Vertrauensprüfung.
+Unter Sicherung → PostgreSQL die konfigurierte Datenbank manuell als Custom-Dump herunterladen. Die internen und externen SQL-Systempaket-Zeitpläne können separat im Adminpanel konfiguriert werden. Keine automatische Sicherung unmittelbar vor einem Restore; laufende Sicherungen und Transfers werden bei aktiver oder nicht verifizierbarer Stabsarbeit verschoben bzw. abgebrochen. Nur einen selbst erstellten und vertrauenswürdigen EINFO-Dump verwenden: ein Dump kann ausführbaren SQL-Code enthalten. PGDMP-Signatur und Inhaltsverzeichnis sind Formatprüfungen, keine Vertrauensprüfung.
 
 Für die Rücksicherung den Dump auswählen, Herkunft bestätigen und den angezeigten aktiven Datenbanknamen eingeben. Sämtliche bisherigen Daten und Objekte der Zieldatenbank werden ersetzt. EINFO geht in Wartung. Die API nutzt dieselbe konfigurierte DB, nicht einen Client-Zielparameter als Verbindungsquelle. Das bisherige EINFO_DB_RESTORE_TARGET wird ignoriert und kann entfernt werden. In der UI auf bestätigten Erfolg warten; nach Unterbrechung nicht blind wiederholen.
 

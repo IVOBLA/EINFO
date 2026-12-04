@@ -20,7 +20,7 @@ test("WMS and WMS-lite SQL provider reads a single scoped snapshot, no JSON fall
       ];}}
     });
   }};
-  const markers=await loadWmsBoardFeatures("/does-not-exist",{readSnapshot:()=>readOperationalWmsSnapshot(domain)});
+  const markers=await loadWmsBoardFeatures({readSnapshot:()=>readOperationalWmsSnapshot(domain)});
   assert.deepEqual(calls,["snapshot","board","units"]);
   assert.deepEqual(markers.filter(m=>m.kind==="vehicle").map(m=>[m.id,m.lat,m.lng,m.source]),[
     ["a",46.8,14.4,"gps"],["b",46.9,14.5,"manual"]]);
