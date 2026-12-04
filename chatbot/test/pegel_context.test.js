@@ -5,6 +5,7 @@ import path from "path";
 
 let dir;
 let mod;
+const readPolicy=async()=>({enabled:true,situation:true,simulation:false});
 
 const summary = (over = {}) => ({
   generatedAt: new Date().toISOString(),
@@ -52,29 +53,31 @@ describe("Pegel-Kontext für die KI", () => {
 
   it("hebt gefragtes Gewässer hervor und nennt Einzugsgebiet und Niederschlag oberhalb", async () => {
     await write(summary());
-    const ctx = await mod.getPegelContext({ query: "Wie ist der Wasserstand an der Tiebel?" });
+    const ctx = await mod.getPegelContext({readPolicy, query: "Wie ist der Wasserstand an der Tiebel?" });
     expect(ctx).toContain("GEFRAGTE PEGEL/GEWÄSSER");
     expect(ctx).toContain("Pegel Himmelberg (Tiebel): Abfluss 12 m³/s; Wasserstand 180 cm, steigend (+12 cm in 60 min)");
     expect(ctx).toContain("Gebietsniederschlag oberhalb: 24 h 35 mm");
     expect(ctx).toContain("KEINE Abflussprognose");
-    expect(await mod.getPegelContext({ query: "Wie spät ist es?" })).toBe("");
+    expect(await mod.getPegelContext({readPolicy, query: "Wie spät ist es?" })).toBe("");
   });
 
   it("Kurzfassung, Konfiguration, alte Daten, fehlende Datei", async () => {
     await write(summary());
-    const brief = await mod.getPegelBrief({ purpose: "situation" });
+    const brief = await mod.getPegelBrief({readPolicy, purpose: "situation" });
     expect(brief).toContain("Wasserführung HQ1–HQ5");
-    expect(await mod.getPegelBrief({ purpose: "simulation" })).toBe("");
+    expect(await mod.getPegelBrief({readPolicy, purpose: "simulation" })).toBe("");
     // frischer Abruf, aber alte Messung -> trotzdem Warnung (Messzeit zählt)
     const oldGauge = { ...summary().gauges[0], time: new Date(Date.now() - 5 * 3600e3).toISOString() };
     await write(summary({ gauges: [oldGauge], hints: [] }));
-    const ctx = await mod.getPegelContext({ query: "Pegel Tiebel?" });
+    const ctx = await mod.getPegelContext({readPolicy, query: "Pegel Tiebel?" });
     expect(ctx).toContain("ACHTUNG: neueste Pegelmessung vor 5 h");
     expect(ctx).toContain("ACHTUNG Messung vor 5 h, nicht aktuell");
-    const b = await mod.getPegelBrief({ purpose: "situation" });
+    const b = await mod.getPegelBrief({readPolicy, purpose: "situation" });
     expect(b).toContain("nicht beurteilbar");
     expect(b).not.toContain("keine erhöhte Wasserführung");
+    expect(await mod.getPegelBrief({purpose:"situation",readPolicy:async()=>{throw Error("database unavailable");}})).toBe("");
+    expect(await mod.getPegelContext({query:"Pegel Tiebel",readPolicy:async()=>({enabled:false})})).toBe("");
     await fs.rm(path.join(dir, "pegel_ai.json"));
-    expect(await mod.getPegelContext({ query: "Pegel Tiebel" })).toContain("Keine Werte erfinden");
+    expect(await mod.getPegelContext({readPolicy, query: "Pegel Tiebel" })).toContain("Keine Werte erfinden");
   });
 });

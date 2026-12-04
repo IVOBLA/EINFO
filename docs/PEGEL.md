@@ -7,7 +7,7 @@ Hochwasserprognosen und -warnungen kommen vom zuständigen Hydrographischen Dien
 ## Datenquellen
 
 Die Quelle ist **umschaltbar**: im Admin-Panel unter *Karte & Geodaten → Pegel-Quelle* (wirkt sofort, ohne Neustart)
-oder in `server/data/conf/pegel.json` mit `"source"`. Mehrere Quellen gleichzeitig sind möglich.
+oder über die Admin-API `PUT /api/pegel/admin/settings` mit `settings.source`. Mehrere Quellen gleichzeitig sind möglich.
 
 | Name | Inhalt | Adresse | Lizenz / Quellenangabe |
 |---|---|---|---|
@@ -35,7 +35,7 @@ Ein neues Format (z. B. CSV oder XML eines Landes) braucht nur eine neue Datei i
 
 ### Andere Bundesländer: eigene Quelle ergänzen
 
-In `server/data/conf/pegel.json` eine Quelle unter neuem Namen anlegen und aktivieren, z. B.:
+Über `PUT /api/pegel/admin/settings` den folgenden JSON-Abschnitt als `settings` senden (Admin-Login erforderlich):
 
 ```json
 {
@@ -74,7 +74,7 @@ Danach erscheint die Quelle im Admin-Panel. Die Rohdaten zur Kontrolle der Feldn
 | `series` | mitgelieferter Verlauf: Pfade der Listen (`level`, `flow`) und der Felder darin (`time`, `value`) |
 | nur `wfs`: `params`, `autoFallback`, `fields.candidates` | WFS-Parameter, Ausweichvarianten, Kandidaten zur Feldnamenerkennung |
 
-Ältere `pegel.json` mit `wfs`/`fields` auf oberster Ebene werden automatisch der Quelle `ehyd-wfs` zugeordnet.
+Alte Laufzeitdateien werden nicht migriert oder gelesen.
 
 ## Was ESAS daraus macht
 
@@ -95,15 +95,16 @@ Ohne PostGIS/Hydro-Tabellen fehlen nur Einzugsgebiet und Niederschlag oberhalb.
 - **Lagekarte:** Schalter „Pegel (aktuell)“ im ESAS-Bedienfeld (`server/public/esas/pegel-layer.js`). Marker mit **Abfluss in m³/s**
   und dessen Trendpfeil (Seen ohne Abfluss: Wasserstand in cm; mit `display.value: "level"` überall Wasserstand), Farbe nach Wasserführung; Popup mit Abfluss und Mittelwert, Wasserführung und nächstem Kennwert,
   Wassertemperatur, Messzeit, Einzugsgebiet, Niederschlag oberhalb und Verlauf. Ältere Messungen (> 3 h) werden blass dargestellt.
-- **KI** (`chatbot/server/pegel/pegel_context.js`, liest nur `server/data/pegel/pegel_ai.json`):
+- **KI** (`chatbot/server/pegel/pegel_context.js`, liest Messdaten aus `server/data/pegel/pegel_ai.json`; die aktuelle Freigabe aus der eingeschränkten Config-View):
   - Chat: bei Pegel-/Hochwasserfragen; gefragte Pegel/Gewässer/Seen werden mit Kennwerten hervorgehoben.
   - Lageanalyse: Hinweise (erhöhte Wasserführung, Anstieg ≥ 10 cm im Fenster).
   - Simulation: nur mit `ai.includeInSimulation: true`.
 
 ## Konfiguration (allgemein)
 
-Standard: `server/services/pegel/pegel.defaults.json` (nicht ändern). Eigene Werte: `server/data/conf/pegel.json`
-(oder `PEGEL_CONFIG_FILE`), nur abweichende Schlüssel; Änderungen gelten ohne Neustart.
+Installationsseed: `server/services/pegel/pegel.defaults.json`. Laufzeit: Config-Modul `pegel` (PostgreSQL).
+`GET /api/pegel/admin/settings` liest die aktuelle Konfiguration, PUT aktualisiert Teilwerte revisionspflichtig mit Audit.
+Bei DB-Ausfall werden keine Ersatzkonfiguration und keine KI-Freigaben verwendet.
 
 | Schlüssel | Bedeutung |
 |---|---|

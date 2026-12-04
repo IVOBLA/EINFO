@@ -1,5 +1,5 @@
 /**
- * Pegel-Quellen: Verzeichnis der Adapter. Welche Quelle(n) aktiv sind, steht in pegel.json unter
+ * Pegel-Quellen: Verzeichnis der Adapter. Welche Quelle(n) aktiv sind, steht in Config-Modul pegel unter
  * "source" (Name oder Liste von Namen aus "sources"); umschaltbar im Admin-Panel ohne Neustart.
  *
  * Ein Adapter ist ein Modul mit

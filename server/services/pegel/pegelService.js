@@ -10,12 +10,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  initPegelConfig, getPegelConfig, pegelConfigFile, pegelConfigError, readUserPegelConfig, writeUserPegelConfig,
+  initPegelConfig, getPegelConfig, pegelConfigFile, pegelConfigError, effectivePegelConfig, pegelDefaults, readUserPegelConfig, updatePegelConfig,
 } from "./pegelConfig.js";
 import { inBbox } from "./pegelClient.js";
 import { loadSource, rawSource } from "./sources/index.js";
 import { initPegelAreas, gaugeCatchments } from "./pegelAreas.js";
-import { getWeatherConfig } from "../weather/weatherConfig.js";
+import { deepMerge, getWeatherConfig } from "../weather/weatherConfig.js";
 import { getWeatherGrid } from "../weather/weatherService.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
 
@@ -34,7 +34,6 @@ const emptyState = () => ({
   gauges: [], history: {}, catchments: {}, catchKey: "", catchAt: 0, disabled: false,
 });
 let state = emptyState();
-let summary = null;
 
 const nowIso = () => new Date().toISOString();
 const r1 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
@@ -232,7 +231,7 @@ async function save(cfg) {
   try {
     await fs.mkdir(dir, { recursive: true });
     await writeFileAtomic(path.join(dir, "pegel_cache.json"), JSON.stringify(state));
-    summary = buildPegelSummary(state, cfg, safeGrid());
+    const summary = buildPegelSummary(state, cfg, safeGrid());
     const ai = { ...cfg.ai, enabled: cfg.enabled && cfg.ai.enabled };
     await writeFileAtomic(path.join(dir, "pegel_ai.json"), JSON.stringify({ ...summary, disabled: !cfg.enabled, ai }, null, 1));
   } catch (err) {
@@ -308,7 +307,7 @@ function isDue(cfg, now = Date.now()) {
 }
 
 async function runCycle({ force = false } = {}) {
-  const cfg = getPegelConfig();
+  const cfg = await getPegelConfig();
   if (!cfg.enabled) {
     if (!state.disabled) { state = { ...emptyState(), disabled: true }; await save(cfg); }
     return;
@@ -318,7 +317,7 @@ async function runCycle({ force = false } = {}) {
     await refresh(cfg);
     state.activeKey = JSON.stringify(cfg.source);
     await save(cfg);
-  } else summary = buildPegelSummary(state, cfg, safeGrid()); // Niederschlag des Wetters laufend nachführen (nur im Speicher)
+  }
 }
 
 function tick(opts) {
@@ -327,15 +326,14 @@ function tick(opts) {
   return busy;
 }
 
-export async function startPegel({ dataDir, runBackground: run = fn => fn() }) {
+export async function startPegel({ dataDir, runBackground: run = fn => fn(), configStore }) {
   runBackground = run;
   if (started) return;
   started = true;
   dir = path.join(dataDir, "pegel");
-  initPegelConfig(dataDir);
+  initPegelConfig({store:configStore});
   initPegelAreas(dataDir);
   await loadCache();
-  try { summary = buildPegelSummary(state, getPegelConfig(), safeGrid()); } catch { /* leer */ }
   setTimeout(() => tick(), 8000).unref?.();
   timer = setInterval(() => tick(), TICK_MS);
   timer.unref?.();
@@ -346,6 +344,7 @@ export function stopPegel() { if (timer) clearInterval(timer); timer = null; sta
 export async function refreshPegelNow() {
   if (busy) await busy;
   state.catchAt = 0;
+  await getPegelConfig();
   await tick({ force: true });
   return getPegelStatus();
 }
@@ -355,8 +354,8 @@ export async function refreshPegelNow() {
 // ---------------------------------------------------------------------------
 const sourceView = (name, s) => ({ name, type: s.type, label: s.label, url: s.url, kind: s.kind, attribution: s.attribution, error: s.error });
 
-export function getPegelStatus() {
-  const cfg = getPegelConfig();
+export async function getPegelStatus() {
+  const cfg = await getPegelConfig();
   return {
     enabled: cfg.enabled, configFile: pegelConfigFile(), configError: pegelConfigError() || (cfg.sourceErrors.join("; ") || null),
     attribution: cfg.attribution,
@@ -370,9 +369,9 @@ export function getPegelStatus() {
   };
 }
 
-export function getPegelGeoJSON() {
-  const cfg = getPegelConfig();
-  const s = summary || buildPegelSummary(state, cfg, safeGrid());
+export async function getPegelGeoJSON() {
+  const cfg = await getPegelConfig();
+  const s = buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(), cfg, safeGrid());
   return {
     type: "FeatureCollection", enabled: cfg.enabled, updatedAt: s.updatedAt, error: s.error,
     attribution: s.attribution, attributionUrl: s.attributionUrl,
@@ -394,20 +393,20 @@ export function getPegelGeoJSON() {
 
 /** Rohdaten zur Kontrolle der Feldzuordnung (Admin): erste aktive Quelle oder ?source=<name>. */
 export async function getPegelRaw(name) {
-  const cfg = getPegelConfig();
+  const cfg = await getPegelConfig();
   const n = name || cfg.source[0];
   const src = cfg.sources[n];
   if (!src) throw new Error(`Quelle "${n}" ist nicht definiert`);
   return rawSource(n, src, { http: cfg.http, classes: cfg.classes });
 }
 
-export function getPegelSummary() { return summary || buildPegelSummary(state, getPegelConfig(), safeGrid()); }
+export async function getPegelSummary() { const cfg=await getPegelConfig(); return buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(),cfg,safeGrid()); }
 
 // ---------------------------------------------------------------------------
 // Admin: aktive Quelle(n) umschalten
 // ---------------------------------------------------------------------------
-export function getPegelSourceAdmin() {
-  const cfg = getPegelConfig();
+export async function getPegelSourceAdmin() {
+  const cfg = await getPegelConfig();
   return {
     enabled: cfg.enabled,
     source: cfg.source,
@@ -418,27 +417,57 @@ export function getPegelSourceAdmin() {
 }
 
 /** body: { source: "name" | ["name", …], enabled? } oder { reset: true } (Standard der Auslieferung). */
-export async function setPegelSource(body = {}) {
-  const fail = (m) => { const e = new Error(m); e.status = 400; throw e; };
-  let user;
-  try { user = readUserPegelConfig(); } catch (err) { fail(`pegel.json fehlerhaft: ${err.message}`); }
-  if (body.reset) delete user.source;
-  else {
-    const list = (Array.isArray(body.source) ? body.source : [body.source]).map((x) => String(x ?? "").trim()).filter(Boolean);
-    if (!list.length) fail("mindestens eine Quelle wählen");
-    const cfg = getPegelConfig();
-    const unknown = list.filter((n) => !cfg.sources[n]);
-    if (unknown.length) fail(`unbekannte Quelle: ${unknown.join(", ")}`);
-    const broken = list.filter((n) => cfg.sources[n].error);
-    if (broken.length) fail(`Quelle fehlerhaft konfiguriert: ${broken.map((n) => `${n} (${cfg.sources[n].error})`).join(", ")}`);
-    user.source = list.length === 1 ? list[0] : list;
-  }
-  if (typeof body.enabled === "boolean") user.enabled = body.enabled;
-  writeUserPegelConfig(user);
-  return refreshPegelNow().then(() => getPegelSourceAdmin());
+export async function setPegelSource(body = {}, actor) {
+  const fail = m => { throw Object.assign(new Error(m), {status:400}); };
+  await updatePegelConfig(user => {
+    const next=structuredClone(user);
+    if(body.reset) next.source=pegelDefaults().source;
+    else {
+      const list = (Array.isArray(body.source) ? body.source : [body.source]).map(x=>String(x??"").trim()).filter(Boolean);
+      if(!list.length) fail("mindestens eine Quelle wählen");
+      const cfg=effectivePegelConfig(next);
+      const unknown=list.filter(n=>!Object.hasOwn(cfg.sources,n));
+      if(unknown.length) fail(`unbekannte Quelle: ${unknown.join(", ")}`);
+      const broken=list.filter(n=>cfg.sources[n].error);
+      if(broken.length) fail(`Quelle fehlerhaft konfiguriert: ${broken.map(n=>`${n} (${cfg.sources[n].error})`).join(", ")}`);
+      next.source=list.length===1?list[0]:list;
+    }
+    if(typeof body.enabled==="boolean")next.enabled=body.enabled;
+    return next;
+  },actor);
+  await refreshPegelNow();
+  return getPegelSourceAdmin();
+}
+
+// Other operator options (including custom providers) remain available through
+// the authenticated Admin API rather than an untracked runtime file.
+export async function getPegelSettingsAdmin(){return {settings:await readUserPegelConfig(),defaults:pegelDefaults()};}
+export async function setPegelSettingsAdmin(settings,actor){
+  const fail=m=>{throw Object.assign(new Error(m),{status:400});};
+  if(!settings||typeof settings!=="object"||Array.isArray(settings))fail("Ungültige Pegel-Einstellungen");
+  const check=value=>{
+    if(!value||typeof value!=="object")return;
+    for(const [key,child] of Object.entries(value)){
+      if(["__proto__","constructor","prototype"].includes(key))fail("Ungültiger Konfigurationsschlüssel");
+      check(child);
+    }
+  };
+  check(settings);
+  const d=pegelDefaults();
+  for(const key of Object.keys(settings))if(!Object.hasOwn(d,key))fail("Unbekannte Pegel-Einstellung: "+key);
+  // Merge with latest persisted state inside the audited transaction.
+  await updatePegelConfig(current=>{
+    const next=deepMerge(current,settings);
+    const effective=effectivePegelConfig(next);
+    if(effective.sourceErrors.length||effective.source.some(n=>effective.sources[n].error))fail("Ungültige aktive Pegelquelle");
+    // The chatbot view expects explicit booleans, exactly as used by the server.
+    next.enabled=effective.enabled;next.ai=effective.ai;
+    return next;
+  },actor);
+  await refreshPegelNow();
+  return getPegelSettingsAdmin();
 }
 
 export function resetPegelDbCache() {
   state.catchAt = 0; state.catchKey = ""; state.catchments = {};
-  summary = null;
 }

@@ -388,3 +388,13 @@ aktuelle DB-Konfiguration; bei Ausfall wird kein alter Freigabestand
 verwendet. Der lokale Whisper-Prozess wird serialisiert an die
 Konfiguration angepasst. Binärdatei-/Modellpfade bleiben Betreiberwerte,
 keine `speech.json`-Übernahme.
+
+### Pegel-Konfiguration (Config v15)
+
+Quellenauswahl und Betreiberoptionen liegen im revisionspflichtigen Config-Modul
+`pegel` mit vollständigem Installationsseed. Admin-API und Hintergrundabrufe
+lesen ausschließlich Config; die alte Laufzeitdatei wird nicht importiert oder
+gelesen. Andere Quellen bleiben über die Admin-Settings-API konfigurierbar.
+Der Chatbot erhält lediglich drei Freigabebits über eine dedizierte read-only
+View. Pegel-Messungen und Cache-Dateien bleiben externe Datenprodukte;
+bei fehlender Config-Verbindung wird kein alter AI-Freigabestand verwendet.

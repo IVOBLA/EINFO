@@ -135,7 +135,7 @@ export async function load(src, { http, classes, name }) {
   const passing = list.filter((it) => matchesFilter(it.properties, src.filter)).length;
   if (passing && !gauges.length) {
     const sample = Object.keys(list[0].properties || {}).slice(0, 20).join(", ");
-    throw new Error(`keine Station lesbar – Feldzuordnung in pegel.json unter sources.${name}.fields prüfen (vorhanden: ${sample || "keine"})`);
+    throw new Error(`keine Station lesbar – Feldzuordnung in Config-Modul pegel unter sources.${name}.fields prüfen (vorhanden: ${sample || "keine"})`);
   }
   return { gauges, total: list.length, fields: src.fields, variant: null };
 }

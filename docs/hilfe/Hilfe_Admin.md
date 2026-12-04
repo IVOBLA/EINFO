@@ -290,7 +290,7 @@ Eigene Werte sind als „eigener Wert“ markiert; **Standard** setzt einen Wert
 
 Woher die Pegelstände kommen; mehrere Quellen gleichzeitig möglich (z. B. Land Kärnten Flüsse und Seen, eHYD-WFS).
 Je Quelle stehen Adresse, Stand und Fehler. **Auf Standard zurücksetzen** stellt die Auslieferung wieder her. Weitere
-Quellen (anderes Bundesland) werden in `server/data/conf/pegel.json` ergänzt.
+Quellen (anderes Bundesland) werden in `Config-Modul pegel` ergänzt.
 
 ### DJI Live
 

@@ -146,6 +146,14 @@ export function migrationsForRole(role) {
     version:14, description:"Speech assistance and role permission defaults",
     async up(client){await client.query(await readFile(new URL("./migrations/config-014.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:15, description:"Pegel configuration and restricted AI policy",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("../services/pegel/pegel.defaults.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('pegel',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query(await readFile(new URL("./migrations/config-015.sql",import.meta.url),"utf8"));
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

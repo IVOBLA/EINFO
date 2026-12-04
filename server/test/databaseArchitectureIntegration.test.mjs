@@ -342,6 +342,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='speech.update'")).rows[0];
         assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
       });
+      const {getPegelConfig,updatePegelConfig}=await import("../services/pegel/pegelConfig.js");
+      assert.deepEqual((await getPegelConfig()).source,["ktn-abfluss","ktn-see"]);
+      await assert.rejects(updatePegelConfig(v=>v),{status:401});
+      await updatePegelConfig(v=>({...v,source:["ktn-abfluss"],ai:{...v.ai,includeInSimulation:true}}),42);
+      assert.deepEqual((await getPegelConfig()).source,["ktn-abfluss"]);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='pegel.update'")).rows[0];
+        assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -408,6 +417,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
+        {enabled:true,situation:true,simulation:true});
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_pegel_policy','UPDATE') AS allowed")).rows[0].allowed,false);
       const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
       assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);
