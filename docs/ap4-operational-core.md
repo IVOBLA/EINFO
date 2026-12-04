@@ -31,8 +31,11 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   Bearbeitungen mit veralteter Revision werden abgewiesen, jede neue
   Revision erzeugt einen eigenen unveränderlichen Historieneintrag mit
   derselben GZ. Noch keine Einbindung in HTTP-, Mail-, Druck- oder
-  Aufgabenpfade; Normalbetrieb ohne aktiven Stab ist gesondert
-  abzubilden, bevor der bestehende API-Vertrag umgestellt wird.
+  Aufgabenpfade. Ein explizit vorbereiteter Normalbetriebs-Arbeitsbereich
+  (Status planned, keine ETB-Startgeneration) erlaubt Core-Fachschreibvorgänge,
+  aber keine ETB-Writes. Nach einem neuen Stabsstart sind alte Schreibaufträge
+  gesperrt. Keine automatische Erzeugung eines fiktiven Einsatzes; AP6 muss
+  die Vorbereitung und Archivierung mit Initialsetup verbinden.
 - `operationalIncidents.mjs`: atomare Vergabe der Einsatznummer, wiederholbare
   Anlage per UUID, Koordinatenvalidierung, Spaltenwechsel und Wiedereröffnung,
   optimistische Revision und vollständige Änderungshistorie. Sortierter,

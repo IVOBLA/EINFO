@@ -59,11 +59,11 @@ async function record(client,row,actor,action){
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
 export function createOperationalTasks({scenarios,transaction}){
-  if(typeof scenarios?.withActive!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
-    return scenarios.withActive(scope,async({client})=>{
+    return scenarios.withOperational(scope,async({client})=>{
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
       if(old){
@@ -88,7 +88,7 @@ export function createOperationalTasks({scenarios,transaction}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
-    return scenarios.withActive(scope,async({client})=>{
+    return scenarios.withOperational(scope,async({client})=>{
       const old=(await client.query("SELECT revision,status FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);

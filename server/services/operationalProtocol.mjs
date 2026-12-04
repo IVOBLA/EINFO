@@ -93,12 +93,12 @@ export async function completeProtocolActionsInTransaction(client,{scenarioId,pr
   }
 }
 export function createOperationalProtocol({scenarios,transaction}){
-  if(typeof scenarios?.withActive!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,actor,requestKey,input}){
     const identity=actorValues(actor),d=normalize(input);
     if(!requestKey||sanitizeClientRequestId(requestKey)!==requestKey)throw fail("Meldungsanfrage-ID ungültig");
     const digest=createHash("sha256").update(JSON.stringify(d)).digest("hex");
-    return scenarios.withActive(scope,async({client,next})=>{
+    return scenarios.withOperational(scope,async({client,next})=>{
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71359))",[JSON.stringify([scope.id,requestKey])]);
       const old=(await client.query("SELECT id,created_by,request_digest FROM public.protocol_entries WHERE scenario_id=$1 AND request_key=$2",[scope.id,requestKey])).rows[0];
       if(old){
@@ -122,7 +122,7 @@ export function createOperationalProtocol({scenarios,transaction}){
     const identity=actorValues(actor),d=normalize(input);
     str(action,"Aktion",{max:100});
     if(action==="create")throw fail("Bearbeitung darf keine zweite Anlage erzeugen");
-    return scenarios.withActive(scope,async({client})=>{
+    return scenarios.withOperational(scope,async({client})=>{
       const r=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id]);
       if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
       if(Number(r.rows[0].revision)!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);

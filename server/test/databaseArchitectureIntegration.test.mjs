@@ -302,6 +302,26 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start(active),{status:409});
       await assert.rejects(scenarios.start({...active,id:"ap4-gen-"+randomUUID()}),{status:409});
       assert.equal(await transaction(owner=>count(owner,"public.operational_audit")),2);
+      const normalParams={id:"normal-"+randomUUID(),title:"Normalbetrieb",stab:"CI",actor};
+      rollbackNext=true;
+      await assert.rejects(scenarios.prepareNormal(normalParams),/injected before commit/);
+      assert.equal((await scenarios.read()).status,"ended");
+      const normal=await scenarios.prepareNormal(normalParams);
+      assert.equal(normal.status,"planned");assert.equal(normal.active,false);assert.equal(normal.generation,null);
+      assert.equal((await scenarios.prepareNormal(normalParams)).scenario_id,normalParams.id);
+      await assert.rejects(scenarios.prepareNormal({...normalParams,id:"other-normal"}),{status:409});
+      const normalScope={id:normalParams.id,generation:null};
+      await assert.rejects(scenarios.withActive(normalScope,()=>assert.fail()),{status:400});
+      await assert.rejects(scenarios.withOperational(active,()=>assert.fail()),{status:409});
+      const normalMessage=(await protocol.create({...create,scope:normalScope,requestKey:randomUUID()})).entry;
+      assert.equal(normalMessage.gz,1);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),2);
+      const nextStart={...startParams,id:"next-"+randomUUID(),generation:randomUUID()};
+      assert.equal((await scenarios.start(nextStart)).active,true);
+      await assert.rejects(protocol.create({...create,scope:normalScope,requestKey:randomUUID()}),{status:409});
+      await assert.rejects(scenarios.prepareNormal(normalParams),{status:409});
+      assert.equal((await protocol.history({scenarioId:normalParams.id,id:normalMessage.id})).length,1);
+      await scenarios.end(nextStart);
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.scenario_state"),{code:"42501"}));
       await transaction(async owner=>{
         await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);

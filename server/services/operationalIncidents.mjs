@@ -39,10 +39,10 @@ async function record(client,row,actor,action){
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
 export function createOperationalIncidents({scenarios,transaction}){
-  if(typeof scenarios?.withActive!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,id,input,actor}){
     checkId(id);const d=normalize(input),by=identity(actor);
-    return scenarios.withActive(scope,async({client,next})=>{
+    return scenarios.withOperational(scope,async({client,next})=>{
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71360))",[id]);
       const old=(await client.query("SELECT * FROM public.incidents WHERE id=$1",[id])).rows[0];
       if(old){
@@ -64,7 +64,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function revise({scope,id,expectedRevision,input,actor}){
     checkId(id); const d=normalize(input),by=identity(actor);
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
-    return scenarios.withActive(scope,async({client})=>{
+    return scenarios.withOperational(scope,async({client})=>{
       await column(client,d.column_id);
       const old=(await client.query("SELECT revision,column_id FROM public.incidents WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id])).rows[0];
       if(!old)throw fail("Einsatzstelle nicht gefunden",404);

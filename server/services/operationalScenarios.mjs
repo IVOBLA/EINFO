@@ -44,7 +44,7 @@ async function state(client,lock=" FOR SHARE"){
   const row=rows[0];
   const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at,title,stab FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
   if((row.scenario_id!==null&&!result)||(row.active && (result?.status!=="active"||!row.generation||!result.started_at||result.ended_at))||
-      (!row.active&&result?.status==="active"))throw fail("Inkonsistenter Stabsstatus",503);
+      (!row.active&&result?.status==="active")||(!row.active&&result?.status==="planned"&&(row.generation||result.started_at||result.ended_at)))throw fail("Inkonsistenter Stabsstatus",503);
   return {...row,status:result?.status??null,started_at:result?.started_at??null,ended_at:result?.ended_at??null,title:result?.title??null,stab:result?.stab??null};
 }
 async function audit(client,id,actor,action,generation,snapshot){
@@ -55,6 +55,28 @@ async function audit(client,id,actor,action,generation,snapshot){
 export function createOperationalScenarios({transaction}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
   async function read(){return transaction(client=>state(client));}
+  // An explicit normal-operation workspace is not a Stabsstart. Initialsetup
+  // will call this only after the requested archive/reset has completed.
+  // It has no ETB boundary or generation; never synthesize a scenario from
+  // a timestamp or turn a normal-operation request into an active Stab.
+  async function prepareNormal({id,title,stab,actor}){
+    required(id,"Arbeitsbereich-ID");required(title,"Arbeitsbereichstitel",1000);required(stab,"Dienststelle");
+    const identity=actorIdentity(actor);
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.active)throw fail("Stab bereits aktiv",409);
+      if(current.status==="planned"){
+        if(current.scenario_id!==id||current.title!==title||current.stab!==stab)throw fail("Normalbetrieb bereits vorbereitet",409);
+        return current;
+      }
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
+      await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+      await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton",[id]);
+      await audit(client,id,identity,"prepare-normal",null,{title,stab});
+      return state(client);
+    });
+  }
   async function start({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,details={},actor}){
     required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
     if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
@@ -106,12 +128,15 @@ export function createOperationalScenarios({transaction}){
   // Hold the state lock until the caller's domain insert/history commits. No
   // sequence reservations in independent transactions; failures roll back GZ.
   // All writers take the scenario_state lock *before* entity/sequence locks.
-  async function withActive({id,generation},fn){
-    required(id,"Ereignis-ID");generationId(generation);
+  async function withScope({id,generation},fn,activeOnly){
+    required(id,"Ereignis-ID");
+    if(activeOnly||generation!==null)generationId(generation);
     if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
     return transaction(async client=>{
       const current=await state(client," FOR SHARE");
-      if(!current.active||current.scenario_id!==id||current.generation!==generation)throw fail("Stab nicht aktiv oder Startgeneration veraltet",409);
+      const active=current.active&&current.generation===generation;
+      const normal=!activeOnly&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
+      if(current.scenario_id!==id||(!active&&!normal))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       const next=async kind=>{
         const column=kind==="gz"?"next_gz":kind==="incident"?"next_incident":null;
         if(!column)throw fail("Nummernkreis ungültig");
@@ -123,5 +148,7 @@ export function createOperationalScenarios({transaction}){
       return fn({client,next,scenario:current});
     });
   }
-  return Object.freeze({read,start,end,withActive});
+  const withActive=(scope,fn)=>withScope(scope,fn,true);
+  const withOperational=(scope,fn)=>withScope(scope,fn,false);
+  return Object.freeze({read,prepareNormal,start,end,withActive,withOperational});
 }
