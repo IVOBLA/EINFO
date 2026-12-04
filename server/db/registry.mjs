@@ -6,7 +6,7 @@ export const DATABASE_ROLES = Object.freeze(["core", "geo", "config"]);
 export const ARCHITECTURE_VERSION = 1;
 // Exact role-specific supported versions. Backup and restore operators must
 // verify the same version as the application, not a global constant.
-export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:11, config:27, geo:1});
+export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:11, config:28, geo:1});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -116,11 +116,12 @@ async function runTransaction(client, fn, discard) {
  * Pool is injected so the server and stand-alone chatbot can use their own pg
  * package. Registry owns all connections and supports explicit maintenance.
  */
-export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROLES, schemaVersions = {} }) {
+export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROLES, schemaVersions = {}, onConfigCacheInvalidation = null }) {
   const allowed = new Set(roles.map(assertDatabaseRole));
   const targets = loadTargets ?? (() => readDatabaseBootstrap(process.env, [...allowed]));
   const active = new Map();
   const draining = new Set();
+  const subscriptions=new WeakSet();
   let paused = false;
   let generation = 0;
 
@@ -156,7 +157,8 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
       options: "-c search_path=pg_catalog,public",
     });
     // pg emits errors on idle clients; avoid leaking secrets or crashing the worker.
-    pool.on("error", () => {});
+    pool.on("error", () => {if(role==="config"&&onConfigCacheInvalidation)onConfigCacheInvalidation?.();});
+    if(role==="config"&&onConfigCacheInvalidation)pool.on("remove",()=>onConfigCacheInvalidation?.());
     entry = { pool, target, key };
     active.set(role, entry);
     return entry;
@@ -180,6 +182,13 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
         await verifyDatabaseIdentity(client, entry.target, {
           minSchemaVersion: schemaVersion, maxSchemaVersion: schemaVersion,
         });
+        if(role==="config"&&onConfigCacheInvalidation&&!subscriptions.has(client)){
+          // Use existing verified pooled connections, not a separate listener
+          // that would survive maintenance or block a database restore.
+          client.on("notification",event=>{if(event.channel==="einfo_config_cache")onConfigCacheInvalidation?.();});
+          await client.query("LISTEN einfo_config_cache");
+          subscriptions.add(client);
+        }
       } catch (error) { discard = true; throw error; }
       if (paused || generation !== epoch || active.get(role) !== entry) {
         throw fail("Datenbankwartung aktiv");
@@ -212,6 +221,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
   async function pauseAndDrain() {
     if (shutdown) return shutdown;
     paused = true;
+    onConfigCacheInvalidation?.();
     generation++;
     // Block new acquisitions before draining the current and retired pools.
     const entries = [...active.values()];
@@ -225,6 +235,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     if (!paused) return;
     await shutdown; // Failed drain is fail-closed.
     shutdown = undefined;
+    onConfigCacheInvalidation?.();
     paused = false;
   }
 

@@ -22,15 +22,15 @@ export function createConfigFilesStore({transaction=configTransaction}={}){
       // All file operations see one committed snapshot. A competing process
       // cannot interleave a permission check and publication/removal.
       await client.query("SELECT pg_advisory_xact_lock(71363,71367)");
-      const rows=(await client.query("SELECT * FROM public.file_metadata")).rows;
+      const rows=(await client.query("SELECT id,storage_key,attributes,is_folder,payload_id,byte_count,sha256 FROM public.file_metadata")).rows;
       const before=Object.fromEntries(rows.map(row=>[row.storage_key,decode(row)]));
       const state=Object.assign(Object.create(null),structuredClone(before));
       const result=await fn(state);
-      const ids=new Set(Object.values(state).map(x=>x.id)),changes=[];
+      const ids=new Set(Object.values(state).map(x=>x.id)),changes=[],removed=[],upserts=[];
       if(ids.size!==Object.keys(state).length)throw unavailable();
       for(const [key,old] of Object.entries(before)){
         if(!ids.has(old.id)){
-          await client.query("DELETE FROM public.file_metadata WHERE id=$1",[old.id]);changes.push({id:old.id,operation:"remove"});
+          removed.push(old.id);changes.push({id:old.id,operation:"remove"});
         }
       }
       // Rename/move preserve ID. New logical names never overwrite a different
@@ -45,11 +45,14 @@ export function createConfigFilesStore({transaction=configTransaction}={}){
         changes.push({id,operation:old?(old.key===key?"update":"move"):"create"});
         const name=key.split("/").at(-1);
         const owner=/^[1-9][0-9]*$/.test(String(attrs.byId))?String(attrs.byId):null;
-        await client.query(`INSERT INTO public.file_metadata(id,storage_key,original_name,sha256,byte_count,owner_id,payload_id,attributes,is_folder)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
-          ON CONFLICT(id) DO UPDATE SET storage_key=EXCLUDED.storage_key,original_name=EXCLUDED.original_name,
-            attributes=EXCLUDED.attributes`,[id,key,name,sha256,bytes,owner,payloadId,JSON.stringify(attrs),folder]);
+        upserts.push({id,storage_key:key,original_name:name,sha256,byte_count:bytes,owner_id:owner,payload_id:payloadId,attributes:attrs,is_folder:folder});
       }
+      if(removed.length)await client.query("DELETE FROM public.file_metadata WHERE id=ANY($1::uuid[])",[removed]);
+      if(upserts.length)await client.query(`INSERT INTO public.file_metadata(id,storage_key,original_name,sha256,byte_count,owner_id,payload_id,attributes,is_folder)
+        SELECT id,storage_key,original_name,sha256,byte_count,owner_id,payload_id,attributes,is_folder
+        FROM jsonb_to_recordset($1::jsonb) AS x(id uuid,storage_key text,original_name text,sha256 text,byte_count bigint,owner_id bigint,payload_id uuid,attributes jsonb,is_folder boolean)
+        ON CONFLICT(id) DO UPDATE SET storage_key=EXCLUDED.storage_key,original_name=EXCLUDED.original_name,attributes=EXCLUDED.attributes`,
+        [JSON.stringify(upserts)]);
       if(changes.length){
         const actorId=String(actor?.id??actor?.username??"");
         if(!actorId||actorId.length>200||actorId.includes("\0"))throw Object.assign(Error("Benutzer-ID fehlt"),{status:401});

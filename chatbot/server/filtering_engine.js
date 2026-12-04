@@ -1,3 +1,4 @@
+import {readUnitTemplates} from "../../server/services/configCatalogRepository.mjs";
 import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {readAnalysisModule} from "./analysis_config_db.js";
 import {validateFilteringRules} from "../../server/utils/filteringRulesConfig.mjs";
@@ -30,7 +31,7 @@ export function invalidateRulesCache(){} // compatibility; no rules cache remain
 export async function loadVehicles({read=chatbotDatabaseRegistry.withConfigDbClient,readExtra=()=>fsPromises.readFile(VEHICLES_EXTRA_FILE,"utf8")}={}) {
   const vehicleMap = new Map();
   let totalMannschaft = 0;
-  const vehicles=await read(async client=>(await client.query("SELECT id,label,ort,mannschaft FROM public.chatbot_unit_templates ORDER BY sort_order,id")).rows);
+  const vehicles=await read(client=>readUnitTemplates(client,{chatbot:true}));
   for(const v of vehicles){
     vehicleMap.set(v.id,v.mannschaft);
     vehicleMap.set(v.label,v.mannschaft);

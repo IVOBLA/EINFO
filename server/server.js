@@ -25,8 +25,8 @@ import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
-import {createConfigModuleStore} from "./services/configModuleStore.mjs";
-import {operationalPolicy,resolveNearbyRadius} from "./services/configOperationalPolicy.mjs";
+import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
+import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
 import {authorizedWmsRequest,wmsToken} from "./utils/wmsCatalogClient.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
@@ -101,6 +101,7 @@ import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
+import {openRequestDataCache,cachedRequestData,invalidateRequestData} from "./utils/requestDataCache.mjs";
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
@@ -239,7 +240,6 @@ function parseIntervalEnv(name, fallback, { min = 1, allowZero = false } = {}) {
 const BOARD_CACHE_MAX_AGE_MS = parseIntervalEnv("BOARD_CACHE_MAX_AGE_MS", 5_000, { min: 0, allowZero: true });
 const UI_STATUS_POLL_INTERVAL_MS = parseIntervalEnv("UI_STATUS_POLL_INTERVAL_MS", 3_000);
 const UI_ACTIVITY_POLL_INTERVAL_MS = parseIntervalEnv("UI_ACTIVITY_POLL_INTERVAL_MS", 1_000);
-const VEHICLE_CACHE_TTL_MS = parseIntervalEnv("VEHICLE_CACHE_TTL_MS", 10_000, { min: 0, allowZero: true });
 const AUTO_IMPORT_DEFAULT_INTERVAL_SEC = parseIntervalEnv("AUTO_IMPORT_DEFAULT_INTERVAL_SEC", 30);
 const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT_INTERVAL_MINUTES", 10);
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
@@ -330,9 +330,6 @@ function stripArchivedFromBoard(board) {
   return result;
 }
 
-let vehiclesCacheValue = null;
-let vehiclesCacheExpiresAt = 0;
-let vehiclesCachePromise = null;
 
 const EINSATZ_HEADERS = [
 "Zeitpunkt",
@@ -1037,21 +1034,7 @@ async function readExtraVehiclesRaw() {
 }
 
 function invalidateVehiclesCache() {
-  vehiclesCacheValue = null;
-  vehiclesCacheExpiresAt = 0;
-  vehiclesCachePromise = null;
-}
-
-function snapshotVehiclesData(source) {
-  if (!source) {
-    return { base: [], extra: [], extraRaw: [], labelIndex: new Map() };
-  }
-  return {
-    base: [...source.base],
-    extra: [...source.extra],
-    extraRaw: [...source.extraRaw],
-    labelIndex: new Map(source.labelIndex),
-  };
+  invalidateRequestData("operational.vehicles","config.catalog.unitTemplates");
 }
 
 function buildVehicleLabelIndex(baseList = [], extraList = []) {
@@ -1113,35 +1096,11 @@ function applyCloneMetadata(extraList, labelIndex) {
 }
 
 async function getVehiclesData() {
-  const now = Date.now();
-  if (vehiclesCacheValue && vehiclesCacheExpiresAt > now) {
-    return snapshotVehiclesData(vehiclesCacheValue);
-  }
-
-  if (!vehiclesCachePromise) {
-    vehiclesCachePromise = (async () => {
-      const base = await configCatalogs.unitTemplates();
-      const extraRaw = await readExtraVehiclesRaw();
-      const labelIndex = buildVehicleLabelIndex(base, extraRaw);
-      const extra = applyCloneMetadata(extraRaw, labelIndex);
-      return { base, extra, extraRaw, labelIndex };
-    })();
-  }
-
-  const pending=vehiclesCachePromise;
-  try {
-    const loaded = await pending;
-    if(vehiclesCachePromise===pending){
-      vehiclesCacheValue = loaded;
-      vehiclesCacheExpiresAt = Date.now() + VEHICLE_CACHE_TTL_MS;
-    }
-    return snapshotVehiclesData(loaded);
-  } catch (error) {
-    if(vehiclesCachePromise===pending){vehiclesCacheValue = null;vehiclesCacheExpiresAt = 0;}
-    throw error;
-  } finally {
-    if(vehiclesCachePromise===pending)vehiclesCachePromise = null;
-  }
+  return cachedRequestData("operational.vehicles",async()=>{
+    const [base,extraRaw]=await Promise.all([configCatalogs.unitTemplates(),readExtraVehiclesRaw()]);
+    const labelIndex=buildVehicleLabelIndex(base,extraRaw);
+    return {base,extra:applyCloneMetadata(extraRaw,labelIndex),extraRaw,labelIndex};
+  });
 }
 
 function boardHasVehicle(board, vehicleId) {
@@ -1845,6 +1804,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((_req,res,next)=>openRequestDataCache(close=>{res.once("finish",close);res.once("close",close);next();}));
 app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
 
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
@@ -2045,7 +2005,7 @@ app.get("/api/activity/status", async (_req,res)=>{
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
   let autoCfg,policy;
-  try {[autoCfg,policy]=await Promise.all([readAutoCfg(),operationalPolicy.get()]);}catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
+  try {const config=await getConfigModules(["autoImport","operationalPolicy"]);autoCfg=normalizeAutoCfg(config.autoImport);policy=validateOperationalPolicy(config.operationalPolicy);}catch(e){return res.status(503).json({ok:false,error:e.message});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),

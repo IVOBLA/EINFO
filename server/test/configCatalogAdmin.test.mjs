@@ -16,7 +16,7 @@ test("catalog writes reject a stale editor and use the same lock as learned type
     if(sql.includes("pg_advisory_xact_lock"))return {rows:[]};
     if(sql.startsWith("SELECT name FROM public.incident_types"))return {rows:items.map(name=>({name}))};
     if(sql.startsWith("DELETE FROM public.incident_types")){items=[];return {rows:[]};}
-    if(sql.startsWith("INSERT INTO public.incident_types")){items.push(args[0]);return {rows:[]};}
+    if(sql.startsWith("INSERT INTO public.incident_types")){items.push(...args[0]);return {rows:[]};}
     if(sql.startsWith("INSERT INTO public.system_audit"))return {rows:[]};
     throw Error("unexpected query "+sql);
   }};

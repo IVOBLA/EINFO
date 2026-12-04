@@ -2,6 +2,8 @@
 // common lock with automatic incident-type learning, and transactional audit.
 import {createHash,randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
+import {loadCatalogItems as load} from "./configCatalogRepository.mjs";
+import {cachedRequestData,invalidateRequestData} from "../utils/requestDataCache.mjs";
 const invalid=(message,status=400)=>Object.assign(Error(message),{status});
 const unavailable=cause=>Object.assign(Error("Stammdaten nicht verfügbar"),{cause,status:503,code:"EINFO_DATABASE_UNAVAILABLE"});
 const names=new Set(["incidentTypes","groupLocations","weatherCategories","unitTemplates"]);
@@ -34,19 +36,10 @@ export function validateCatalogItems(key,value){
   return items;
 }
 export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=configTransaction,beforeUpdate=async()=>{}}={}){
-  async function load(client,key){
-    if(key==="unitTemplates")return (await client.query("SELECT id,label,organization AS ort,crew AS mannschaft FROM public.unit_templates ORDER BY sort_order,id")).rows;
-    if(key==="incidentTypes")return (await client.query("SELECT name FROM public.incident_types ORDER BY sort_order,name")).rows.map(row=>row.name);
-    if(key==="groupLocations")return (await client.query("SELECT name,lat,lon FROM public.group_locations ORDER BY name")).rows;
-    const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings FROM public.module_defaults d
-      LEFT JOIN public.module_settings s ON s.module=d.module WHERE d.module='weatherCategories'`)).rows[0];
-    if(!Array.isArray(row?.settings))throw unavailable();
-    return row.settings;
-  }
   const state=items=>({items,revision:revision(items)});
   async function get(key){
     catalog(key);
-    try{return await read(async client=>state(await load(client,key)));}catch(error){throw unavailable(error);}
+    try{return state(await cachedRequestData("config.catalog."+key,()=>read(client=>load(client,key))));}catch(error){throw unavailable(error);}
   }
   async function update(key,input,actor){
     catalog(key);
@@ -54,7 +47,7 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
     if(typeof input?.revision!=="string"||!(/^[a-f0-9]{64}$/).test(input.revision))throw invalid("Versionsstand fehlt");
     if(Number.isSafeInteger(actor)&&actor>0)actor=String(actor);
     if(typeof actor!=="string"||!actor.trim()||actor.length>200)throw invalid("Benutzer-ID fehlt",401);
-    try{return await transaction(async client=>{
+    try{const result=await transaction(async client=>{
       if(key==="incidentTypes")await client.query("SELECT pg_advisory_xact_lock(71362,1)");
       else if(key==="groupLocations")await client.query("SELECT pg_advisory_xact_lock(71362,2)");
       else await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[key]);
@@ -63,13 +56,17 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
       await beforeUpdate(key,current,next);
       if(key==="unitTemplates"){
         await client.query("DELETE FROM public.unit_templates");
-        for(const [i,item] of next.entries())await client.query("INSERT INTO public.unit_templates(id,label,organization,crew,sort_order) VALUES($1,$2,$3,$4,$5)",[item.id,item.label,item.ort,item.mannschaft,i]);
+        await client.query(`INSERT INTO public.unit_templates(id,label,organization,crew,sort_order)
+          SELECT id,label,ort,mannschaft,position FROM jsonb_to_recordset($1::jsonb)
+          AS x(id text,label text,ort text,mannschaft integer,position integer)`,[JSON.stringify(next.map((item,position)=>({...item,position})))]);
       }else if(key==="incidentTypes"){
         await client.query("DELETE FROM public.incident_types");
-        for(const [i,item] of next.entries())await client.query("INSERT INTO public.incident_types(name,sort_order) VALUES($1,$2)",[item,i]);
+        await client.query(`INSERT INTO public.incident_types(name,sort_order)
+          SELECT name,(position-1)::integer FROM unnest($1::text[]) WITH ORDINALITY AS x(name,position)`,[next]);
       }else if(key==="groupLocations"){
         await client.query("DELETE FROM public.group_locations");
-        for(const item of next)await client.query("INSERT INTO public.group_locations(name,lat,lon) VALUES($1,$2,$3)",[item.name,item.lat,item.lon]);
+        await client.query(`INSERT INTO public.group_locations(name,lat,lon)
+          SELECT name,lat,lon FROM jsonb_to_recordset($1::jsonb) AS x(name text,lat double precision,lon double precision)`,[JSON.stringify(next)]);
       }else{
         await client.query(`INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES($1,1,$2::jsonb,$3)
           ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1,
@@ -79,7 +76,7 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
       await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
         VALUES($1,$2,'config','completed',$3,$4::jsonb)`,[actor,"catalog."+key+".update",randomUUID(),JSON.stringify({before:current,after:saved,revision:revision(saved)})]);
       return state(saved);
-    });}catch(error){if([400,401,404,409].includes(error?.status))throw error;throw unavailable(error);}
+    });invalidateRequestData("config.catalog."+key,...(key==="unitTemplates"?["operational.vehicles"]:[]));return result;}catch(error){if([400,401,404,409].includes(error?.status))throw error;throw unavailable(error);}
   }
   return Object.freeze({get,update});
 }

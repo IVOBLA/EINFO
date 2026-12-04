@@ -67,21 +67,11 @@ function normalizeOptionValue(value) {
   return String(value ?? "").trim();
 }
 
-async function upsertContactFieldOption(client, fieldName, value) {
-  const normalizedFieldName = String(fieldName ?? "").trim().toLowerCase();
-  const normalizedValue = normalizeOptionValue(value);
-  if (!normalizedFieldName || !normalizedValue) return;
-  await client.query(
-    `INSERT INTO contact_field_options (field_name, value)
-     VALUES ($1, $2)
-     ON CONFLICT (field_name, value) DO NOTHING`,
-    [normalizedFieldName, normalizedValue]
-  );
-}
-
 async function persistOptionsForPayload(client, payload) {
-  await upsertContactFieldOption(client, "role_function", payload.role_function);
-  await upsertContactFieldOption(client, "organization", payload.organization);
+  const options=[["role_function",normalizeOptionValue(payload.role_function)],["organization",normalizeOptionValue(payload.organization)]].filter(([,value])=>value);
+  if(options.length)await client.query(`INSERT INTO public.contact_field_options(field_name,value)
+    SELECT field_name,value FROM unnest($1::text[],$2::text[]) AS x(field_name,value)
+    ON CONFLICT(field_name,value) DO NOTHING`,[options.map(([field])=>field),options.map(([,value])=>value)]);
 }
 
 /**
@@ -281,13 +271,11 @@ async function updateContactRow(client, id, payload) {
 
 async function replaceChannels(client, contactId, channels) {
   await client.query("DELETE FROM contact_channels WHERE contact_id = $1", [contactId]);
-  for (const channel of channels) {
-    await client.query(
-      `INSERT INTO contact_channels (contact_id, type, value, label, priority, is_primary, availability, verified_at, verification_source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9)`,
-      [contactId, channel.type, channel.value, channel.label, channel.priority, channel.is_primary, channel.availability || "unknown", channel.verified_at || null, channel.verification_source || null]
-    );
-  }
+  if(channels.length)await client.query(`INSERT INTO public.contact_channels
+    (contact_id,type,value,label,priority,is_primary,availability,verified_at,verification_source)
+    SELECT $1,type,value,label,priority,is_primary,COALESCE(availability,'unknown'),verified_at,verification_source
+    FROM jsonb_to_recordset($2::jsonb) AS x(type text,value text,label text,priority integer,is_primary boolean,availability text,verified_at date,verification_source text)`,
+    [contactId,JSON.stringify(channels)]);
 }
 
 export async function createContact(input, { creatorRoleIds = [] } = {}) {

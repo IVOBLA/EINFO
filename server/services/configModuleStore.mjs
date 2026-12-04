@@ -3,7 +3,8 @@
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 
-const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks","promptTemplates","experimentalScenarioConfig","scenarioPacks","thesaurus","operationalPolicy"]);
+import {cachedRequestDataMany,invalidateRequestData} from "../utils/requestDataCache.mjs";
+const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks","promptTemplates","experimentalScenarioConfig","scenarioPacks","thesaurus","operationalPolicy","learnedFilters"]);
 const arrayModules=new Set(["mailSchedule","apiSchedule"]);
 const validSettings=(module,value)=>!!value&&typeof value==="object"&&Array.isArray(value)===arrayModules.has(module);
 const unavailable=(module,cause)=>Object.assign(new Error("Config-Modul nicht verfügbar: "+module,{cause}),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
@@ -13,24 +14,33 @@ function actorId(value){
     throw Object.assign(new Error("Benutzer-ID fehlt"),{status:401});
   return value;
 }
+const cachePrefix="config.module.";
+async function loadModules(client,modules){
+  const rows=(await client.query({name:"config-module-settings-v1",text:`SELECT d.module,COALESCE(s.settings,d.settings) AS settings
+    FROM public.module_defaults d LEFT JOIN public.module_settings s ON s.module=d.module
+    WHERE d.module=ANY($1::text[])`,values:[modules]})).rows;
+  const result=Object.fromEntries(rows.map(row=>[row.module,row.settings]));
+  for(const module of modules)if(!validSettings(module,result[module]))throw unavailable(module);
+  return result;
+}
+export async function getConfigModules(modules,{read=withConfigDbClient}={}){
+  const names=[...new Set(modules)];
+  if(names.some(module=>!supported.has(module)))throw Error("Unbekanntes Config-Modul");
+  try{
+    const values=await cachedRequestDataMany(names.map(module=>cachePrefix+module),async missing=>{
+      const result=await read(client=>loadModules(client,missing.map(key=>key.slice(cachePrefix.length))));
+      return Object.fromEntries(Object.entries(result).map(([module,settings])=>[cachePrefix+module,settings]));
+    });
+    return Object.fromEntries(names.map(module=>[module,values[cachePrefix+module]]));
+  }catch(err){if(err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;throw unavailable(names.join(", "),err);}
+}
 export function createConfigModuleStore(module,{read=withConfigDbClient,transaction=configTransaction}={}){
   if(!supported.has(module))throw new Error("Unbekanntes Config-Modul");
-  async function load(client){
-    const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings
-      FROM public.module_defaults d LEFT JOIN public.module_settings s ON s.module=d.module
-      WHERE d.module=$1`,[module])).rows[0];
-    if(!validSettings(module,row?.settings))throw unavailable(module);
-    return row.settings;
-  }
-  async function get(){
-    try{return await read(load);}catch(err){
-      if(err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;
-      throw unavailable(module,err);
-    }
-  }
+  async function load(client){return (await loadModules(client,[module]))[module];}
+  async function get(){return (await getConfigModules([module],{read}))[module];}
   async function update(transform,actor){
     actor=actorId(actor);
-    try{return await transaction(async client=>{
+    try{const result=await transaction(async client=>{
       // Serialize read-modify-write even before the first override exists.
       // The seed/default remains read-only for the runtime role.
       await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[module]);
@@ -48,7 +58,7 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
       await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
         VALUES($1,$2,'config','completed',$3,$4::jsonb)`,[actor,module+".update",randomUUID(),JSON.stringify({module,revision:Number(row.revision)})]);
       return row.settings;
-    });}catch(err){
+    });invalidateRequestData("config.module."+module);return result;}catch(err){
       if([400,401,404,409].includes(err?.status)||err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;
       throw unavailable(module,err);
     }

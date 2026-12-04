@@ -33,23 +33,32 @@ export function createConfigMailboxStore({read=withConfigDbClient,transaction=co
       const keys=Object.keys(next.mailboxes);
       if(keys.length>100)throw fail("Zu viele Postfächer",400);
       await c.query("UPDATE public.mailboxes SET configured=false,enabled=false,index_revision=index_revision+1 WHERE configured AND NOT(role_key=ANY($1::text[]))",[keys]);
+      for(const role of keys)validRole(role);
+      const roles=(await c.query("SELECT id FROM public.roles WHERE id=ANY($1::text[])",[keys])).rows;
+      if(roles.length!==keys.length)throw fail("Unbekannte Postfachrolle",400);
+      const settings=[],secrets=[];
       for(const [role,mb] of Object.entries(next.mailboxes)){
-        validRole(role);
-        if(!(await c.query("SELECT 1 FROM public.roles WHERE id=$1",[role])).rowCount)throw fail("Unbekannte Postfachrolle",400);
         const copy=structuredClone(mb);
         const pass=JSON.stringify({imap:copy.imap.pass,smtp:copy.smtp.pass});
         delete copy.imap.pass;delete copy.smtp.pass;
         const encrypted=encryptConfigSecret(pass,module,role,env);
-        await c.query(`INSERT INTO public.encrypted_module_secrets(module,name,key_version,ciphertext) VALUES($1,$2,$3,$4)
-          ON CONFLICT(module,name) DO UPDATE SET key_version=EXCLUDED.key_version,ciphertext=EXCLUDED.ciphertext,changed_at=clock_timestamp()`,[module,role,encrypted.keyVersion,encrypted.ciphertext]);
-        await c.query(`INSERT INTO public.mailboxes(role_key,label,settings,enabled) VALUES($1,$2,$3::jsonb,$4)
-          ON CONFLICT(role_key) DO UPDATE SET label=EXCLUDED.label,settings=EXCLUDED.settings,enabled=EXCLUDED.enabled,configured=true,revision=mailboxes.revision+1,
-          index_revision=mailboxes.index_revision+1,
-          uid_validity=CASE WHEN NOT mailboxes.configured OR mailboxes.settings#>>'{imap,host}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,host}'
-            OR mailboxes.settings#>>'{imap,user}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,user}'
-            OR mailboxes.settings#>>'{imap,mailbox}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,mailbox}' THEN NULL ELSE mailboxes.uid_validity END`,
-          [role,mb.displayName||role,JSON.stringify(copy),mb.enabled]);
+        secrets.push({name:role,key_version:encrypted.keyVersion,ciphertext:encrypted.ciphertext.toString("base64")});
+        settings.push({role_key:role,label:mb.displayName||role,settings:copy,enabled:mb.enabled});
       }
+      await c.query(`INSERT INTO public.encrypted_module_secrets(module,name,key_version,ciphertext)
+        SELECT $1,name,key_version,decode(ciphertext,'base64')
+        FROM jsonb_to_recordset($2::jsonb) AS x(name text,key_version integer,ciphertext text)
+        ON CONFLICT(module,name) DO UPDATE SET key_version=EXCLUDED.key_version,ciphertext=EXCLUDED.ciphertext,changed_at=clock_timestamp()`,
+        [module,JSON.stringify(secrets)]);
+      await c.query(`INSERT INTO public.mailboxes(role_key,label,settings,enabled)
+        SELECT role_key,label,settings,enabled FROM jsonb_to_recordset($1::jsonb)
+        AS x(role_key text,label text,settings jsonb,enabled boolean)
+        ON CONFLICT(role_key) DO UPDATE SET label=EXCLUDED.label,settings=EXCLUDED.settings,enabled=EXCLUDED.enabled,configured=true,revision=mailboxes.revision+1,
+        index_revision=mailboxes.index_revision+1,
+        uid_validity=CASE WHEN NOT mailboxes.configured OR mailboxes.settings#>>'{imap,host}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,host}'
+          OR mailboxes.settings#>>'{imap,user}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,user}'
+          OR mailboxes.settings#>>'{imap,mailbox}' IS DISTINCT FROM EXCLUDED.settings#>>'{imap,mailbox}' THEN NULL ELSE mailboxes.uid_validity END`,
+        [JSON.stringify(settings)]);
       const {rows:[policy]}=await c.query("UPDATE public.mailbox_policy SET poll_seconds=$1,revision=revision+1 WHERE singleton RETURNING revision",[next.pollSeconds]);
       await c.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
         VALUES($1,'mailbox.update','config','completed',$2,$3::jsonb)`,[String(actor),randomUUID(),JSON.stringify({roles:keys,revision:Number(policy.revision)})]);
@@ -74,14 +83,19 @@ export function createConfigMailboxStore({read=withConfigDbClient,transaction=co
       if(!row||row.index_revision!==idx.revision)throw fail("Postfach wurde gleichzeitig geändert",409);
       const ids=idx.messages.map(m=>m.id);
       await c.query("DELETE FROM public.mailbox_messages WHERE mailbox_id=$1 AND NOT(id=ANY($2::uuid[]))",[row.id,ids]);
+      const newMessages=[],attachmentIds=[],ordinals=[],contents=[];
       for(const m of idx.messages){
         const pending=idx.pending.get(m.id);
-        if(pending){
-          await c.query(`INSERT INTO public.mailbox_messages(id,mailbox_id,source_id,received_at,metadata,body)
-            VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,[m.id,row.id,m.id,m.date||null,JSON.stringify(m),JSON.stringify(pending.body)]);
-          for(const [ordinal,content] of pending.attachments) await c.query("INSERT INTO public.mailbox_attachments(message_id,ordinal,content) VALUES($1,$2,$3)",[m.id,ordinal,content]);
-        }
+        if(!pending)continue;
+        newMessages.push({id:m.id,received_at:m.date||null,metadata:m,body:pending.body});
+        for(const [ordinal,content] of pending.attachments){attachmentIds.push(m.id);ordinals.push(ordinal);contents.push(content);}
       }
+      if(newMessages.length)await c.query(`INSERT INTO public.mailbox_messages(id,mailbox_id,source_id,received_at,metadata,body)
+        SELECT id,$1,id::text,received_at,metadata,body FROM jsonb_to_recordset($2::jsonb)
+        AS x(id uuid,received_at timestamptz,metadata jsonb,body jsonb)`,[row.id,JSON.stringify(newMessages)]);
+      if(contents.length)await c.query(`INSERT INTO public.mailbox_attachments(message_id,ordinal,content)
+        SELECT message_id,ordinal,content FROM unnest($1::uuid[],$2::integer[],$3::bytea[]) AS x(message_id,ordinal,content)`,
+        [attachmentIds,ordinals,contents]);
       await c.query(`UPDATE public.mailbox_messages m SET metadata=v.metadata FROM
         jsonb_to_recordset($2::jsonb) AS v(id uuid,metadata jsonb)
         WHERE m.mailbox_id=$1 AND m.id=v.id AND m.metadata IS DISTINCT FROM v.metadata`,[row.id,JSON.stringify(idx.messages.map(m=>({id:m.id,metadata:m})))]);

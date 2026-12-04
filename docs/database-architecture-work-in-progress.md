@@ -559,3 +559,29 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   verwenden die einmal unter Sperre verifizierte Lebenszyklusidentität.
 - AP3.1-Messberichte erfassen P50, P95 und P99, die bisherigen Budgets bleiben
   unverändert. Ein realer Lastnachweis am finalen Commit bleibt erforderlich.
+
+### Config v28 – Repository-Batching und Request-Cache
+
+- Der HTTP-Request und jeder über Restore-Gate geschützte Hintergrundlauf
+  besitzen einen gemeinsamen, begrenzten AsyncLocalStorage-Cache. Parallele
+  Verbraucher teilen identische Leseoperationen; Kopien verhindern
+  ungewollte Änderungen an den zwischengespeicherten Werten.
+- Rollen, Module und Kataloge lesen aus ihrem zentralen Repository.
+  Mehrere Module können in einer einzigen parametrisierten Abfrage geladen
+  werden. Der Aktivitätsstatus verwendet diese Abfrage bereits.
+- Config-Schreibvorgänge invalidieren nach erfolgreichem Commit. Config v28
+  sendet zusätzlich transaktionsgebundene PostgreSQL-Benachrichtigungen für
+  Rollen, Modul-Einstellungen und Kataloge. Die geprüften Config-Pool-
+  Verbindungen abonnieren diese Nachrichten; bei Verbindungsverlust und
+  Wartung werden alle lokalen Request-Einträge verworfen. Die WMS- und
+  Chatbot-Verbraucher halten keine dauerhaft gecachten Fahrzeugstammdaten.
+- Die Adminanzeige und der Reset gelernter Filtergewichte verwenden jetzt
+  ausschließlich das Config-Modul learnedFilters. Kein Import alter JSON-Daten.
+- Rollenrechte, Benutzer-Rollenzuordnungen, Kontaktkanäle, Kataloge, Postfachkonfiguration,
+  Nachrichten/Anhänge sowie Dateimetadaten nutzen mengenbasierte Writes.
+  Authentifizierungsreads liefern explizite Spalten; das Passwort-Hash wird
+  nur bei tatsächlicher Authentifizierung oder Passwortpflege gelesen.
+- Lasttests (isolated-load und vollständige active-backup-load-Matrix) werden
+  auf dem fertiggestellten PR-Stand per ap-backup-load-ready oder manuell
+  gestartet, nicht bei Zwischencommits; funktionale Playwright-Tests
+  einschließlich Journalintegrität laufen weiterhin regulär.

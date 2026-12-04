@@ -17,7 +17,7 @@ import { createOperationalIncidents } from "../services/operationalIncidents.mjs
 import { createOperationalProtocol } from "../services/operationalProtocol.mjs";
 import { createOperationalScenarios } from "../services/operationalScenarios.mjs";
 import { createOperationalPayloads } from "../services/operationalPayloads.mjs";
-import { DATABASE_ROLES, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
+import { DATABASE_ROLES, DATABASE_SCHEMA_VERSIONS, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
 import { applyDatabaseMigrations } from "../db/schema.mjs";
 import { migrationsForRole } from "../db/migrations.mjs";
 import { provisionDatabaseArchitecture } from "../db/provision.mjs";
@@ -54,7 +54,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,10);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,DATABASE_SCHEMA_VERSIONS.core);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -93,6 +93,45 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
     const {createUiThemeStore}=await import("../services/uiThemeDb.mjs");
     const {configCatalogs}=await import("../services/configCatalogs.mjs");
+    const {runRequestDataCache}=await import("../utils/requestDataCache.mjs");
+    const {getConfigModules}=await import("../services/configModuleStore.mjs");
+    await runRequestDataCache(async()=>{
+      let queries=0;
+      const read=fn=>contactRegistry.withConfigDbClient(client=>fn({query:(...args)=>{queries++;return client.query(...args);}}));
+      const config=await getConfigModules(["autoImport","operationalPolicy"],{read});
+      assert.equal(queries,1);
+      assert.deepEqual(await getConfigModules(["operationalPolicy"],{read}),{operationalPolicy:config.operationalPolicy});
+      assert.equal(queries,1);
+    });
+    // A separate Config writer must invalidate a live request only after
+    // commit. The listener uses a verified pooled connection, not a second
+    // permanently held connection that would block a restore.
+    const listener=await contactRegistry.configPool.connect();
+    const owner=await connectOwner("einfo_config");
+    try{
+      await runRequestDataCache(async()=>{
+        const initial=await configCatalogs.unitTemplates();
+        const first=initial[0],next=first.label+" [CI]";
+        let notificationTimer;
+        const notified=new Promise((resolve,reject)=>{
+          notificationTimer=setTimeout(()=>reject(Error("Config cache notification missing")),3000);
+          listener.once("notification",resolve);
+        });
+        try{
+          await owner.query("BEGIN");
+          await owner.query("UPDATE public.unit_templates SET label=$2 WHERE id=$1",[first.id,next]);
+          assert.equal((await configCatalogs.unitTemplates())[0].label,first.label);
+          await owner.query("COMMIT");
+          assert.equal((await notified).channel,"einfo_config_cache");
+          assert.equal((await configCatalogs.unitTemplates())[0].label,next);
+        }finally{
+          clearTimeout(notificationTimer);
+          await owner.query("ROLLBACK").catch(()=>{});
+          await owner.query("UPDATE public.unit_templates SET label=$2 WHERE id=$1",[first.id,first.label]);
+        }
+      });
+    }finally{listener.release();await owner.end();}
+
     try {
       assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
       assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
@@ -173,6 +212,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const learned=createConfigModuleStore("learnedFilters");
+      const learnedDefault=await learned.get();
+      assert.equal(learnedDefault.context_effectiveness.contexts_analyzed,0);
+      await learned.update(current=>({...current,last_updated:12345}),42);
+      assert.equal((await learned.get()).last_updated,12345);
+      await learned.update(()=>learnedDefault,42);
       const thesaurus=createConfigModuleStore("thesaurus");
       const dictionary=await thesaurus.get();
       assert.ok(dictionary.entries.some(e=>e.kurz==="TLF"));

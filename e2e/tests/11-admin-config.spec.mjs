@@ -203,3 +203,20 @@ test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Gelernte Filtergewichte werden im Config-Store gelesen und nur durch Admin zurückgesetzt",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const base="/api/admin/filtering-rules";
+  try{
+    expect((await s2.api.get(base+"/learned")).status()).toBe(403);
+    expect((await s2.api.post(base+"/reset-learned",{data:{confirmReset:true}})).status()).toBe(403);
+    expect((await admin.api.get(base+"/learned")).ok()).toBeTruthy();
+    expect((await admin.api.post(base+"/reset-learned",{data:{confirmReset:false}})).status()).toBe(400);
+    expect((await admin.api.post(base+"/reset-learned",{data:{confirmReset:true}})).ok()).toBeTruthy();
+    const learned=await (await admin.api.get(base+"/learned")).json();
+    expect(learned.learned_weights.protocol_factors["Offene Fragen"].current_weight).toBe(1.2);
+    const status=await (await admin.api.get(base+"/status")).json();
+    expect(status.learned.last_updated).toBe(learned.last_updated);
+  }finally{await Promise.all([admin.close(),s2.close()]);}
+});
