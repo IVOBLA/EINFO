@@ -719,6 +719,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});
       const targetCard=(await incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,title:"Ziel"}})).incident;
       const transfer={scope:active,actor,unitIds:["unit-1","unit-2"],targetId:targetCard.id,expectedSources:{"unit-1":null,"unit-2":null}};
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false});
+      await assert.rejects(units.transfer(transfer),{status:409});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:true});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false});
+      await assert.rejects(units.transfer(transfer),{status:409});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
+      assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
       rollbackNext=true;
       await assert.rejects(units.transfer(transfer),/injected before commit/);
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
@@ -867,6 +874,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(th.map(x=>[x.revision,x.action,x.snapshot.status]),[[0,"create","Neu"],[1,"status","Erledigt"],[2,"delete","Erledigt"]]);
       assert.ok(th[2].snapshot.deleted_at);
       await assert.rejects(tasks.history({scenarioId:active.id,roleId:"S1",taskId:taskCreate.taskId}),{status:404});
+      const ensureInput={...taskInput,roleLabel:"S2",responsibleId:"S2",originProtocolId:taskLinked.id,protocolIds:[],incidentId:null};
+      const ensureCommand={scope:active,actor,roleId:"S2",input:ensureInput};
+      rollbackNext=true;
+      await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()}),/injected before commit/);
+      const ensured=await Promise.all([tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()}),tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()})]);
+      assert.equal(ensured[0].task.id,ensured[1].task.id);
+      assert.equal(ensured.filter(x=>x.replayed).length,1);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S2"})).length,1);
+      assert.equal((await tasks.history({scenarioId:active.id,roleId:"S2",taskId:ensured[0].task.id})).length,1);
+      await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID(),input:{...ensureInput,originProtocolId:null}}),{status:400});
       const reorderMessage=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[{action:"S4 prüfen",responsibility:"S4",status:"open"}]}})).entry;
       const ordering=[randomUUID(),randomUUID(),randomUUID()];
       for(const [index,taskId] of ordering.entries())await tasks.create({scope:active,actor,roleId:"S4",taskId,input:{...taskInput,title:"Order "+index,roleLabel:"S4",responsibleId:"S4",protocolIds:index===0?[reorderMessage.id]:[],originProtocolId:null,incidentId:null}});
@@ -885,6 +902,31 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(orderedHistory.map(h=>h.action),["create","reorder","reorder"]);
       assert.equal(orderedHistory[1].snapshot.before_id,ordering[2]);
       assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
+      const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
+      const domain=createOperationalDomain({transaction,dataDir:payloadDir});
+      const {messagesBefore,taskCountBefore}=await domain.snapshot(async(state,read)=>{
+        assert.equal(state.scenario_id,active.id);
+        return {messagesBefore:(await read.protocol.list()).length,taskCountBefore:(await read.tasks.list({roleId:"S5"})).length};
+      });
+      const atomicRequest=randomUUID();
+      const atomicCommand=()=>domain.atomic({scope:active,roleIds:["S5"]},async tx=>{
+        const {entry}=await tx.protocol.create({actor,requestKey:atomicRequest,input});
+        const {task}=await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",
+          input:{...taskInput,originProtocolId:entry.id,protocolIds:[],roleLabel:"S5",responsibleId:"S5"}});
+        return {entry,task};
+      });
+      rollbackNext=true;
+      await assert.rejects(atomicCommand(),/injected before commit/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S5"})).length,taskCountBefore);
+      const committed=await atomicCommand();
+      assert.equal(committed.task.protocol_id,committed.entry.id);
+      const replayed=await atomicCommand();assert.equal(replayed.task.id,committed.task.id);
+      await assert.rejects(domain.atomic({scope:active},async tx=>{
+        await tx.protocol.create({actor,requestKey:randomUUID(),input});
+        try{await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",input:taskInput});}catch{}
+      }),/Rollenboard-Sperre/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore+1);
       const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
       assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
       assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);

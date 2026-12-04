@@ -58,11 +58,16 @@ export function createOperationalUnits({scenarios,transaction}){
       const changes=[],affected=new Set();
       // Verify the entire batch first. Any stale source rejects every unit.
       for(const unitId of ids){
-        const unit=(await client.query("SELECT * FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2",[scope.id,unitId])).rows[0];
+        const unit=(await client.query(`SELECT u.*,
+          ((u.available OR u.unavailable_until<=clock_timestamp()) IS TRUE AND
+           (COALESCE(g.available,true) OR g.unavailable_until<=clock_timestamp()) IS TRUE) AS effective_available
+          FROM public.unit_status u LEFT JOIN public.group_status g ON g.scenario_id=u.scenario_id AND g.organization_label=u.organization_label
+          WHERE u.scenario_id=$1 AND u.unit_id=$2`,[scope.id,unitId])).rows[0];
         if(!unit)throw fail("Einheit nicht gefunden",404);
         const old=(await client.query("SELECT id,incident_id FROM public.unit_assignments WHERE scenario_id=$1 AND unit_id=$2 AND released_at IS NULL",[scope.id,unitId])).rows[0];
         const source=old?.incident_id??null;
         if(source!==sources.get(unitId))throw fail("Einheitenzuordnung wurde bereits geändert",409);
+        if(targetId&&source!==targetId&&!unit.effective_available)throw fail("Einheit nicht verfügbar",409);
         if(source!==targetId)changes.push({unitId,unit,source,oldId:old?.id??null});
       }
       for(const change of changes){

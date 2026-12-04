@@ -1,0 +1,112 @@
+// Composition boundary for the production cutover. Every command uses the
+// same verified Core transaction and immutable workspace identity, never a
+// file or a different database. HTTP/worker permission checks stay outside.
+import {createOperationalScenarios} from "./operationalScenarios.mjs";
+import {createOperationalIncidents} from "./operationalIncidents.mjs";
+import {createOperationalUnits} from "./operationalUnits.mjs";
+import {createOperationalResourceState} from "./operationalResourceState.mjs";
+import {createOperationalProtocol} from "./operationalProtocol.mjs";
+import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
+import {createOperationalPayloads} from "./operationalPayloads.mjs";
+import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
+import {lockOperationalBoard} from "./operationalBoardLock.mjs";
+
+const fail=message=>Object.assign(Error(message),{status:409});
+function factories(transaction,dataDir){
+  const scenarios=createOperationalScenarios({transaction});
+  const options={scenarios,transaction};
+  return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
+    resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),tasks:createOperationalTasks(options),
+    payloads:createOperationalPayloads({dataDir,transaction})});
+}
+function methods(service,names,adapt,invoke=(work=>work())){
+  return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
+}
+function scopedRead(services,scenarioId){
+  const adapt=args=>({...args,scenarioId});
+  return Object.freeze({
+    incidents:methods(services.incidents,["list","history"],adapt),
+    units:methods(services.units,["list"],adapt),
+    resources:methods(services.resources,["list","positionHistory"],adapt),
+    tasks:methods(services.tasks,["list","history"],adapt),
+    protocol:methods(services.protocol,["list","history","journal"],adapt),
+    payloads:methods(services.payloads,["openVerified"],adapt)
+  });
+}
+export function createOperationalDomain({transaction,dataDir}){
+  if(typeof transaction!=="function")throw new TypeError("Core transaction required");
+  const lifecycle=createOperationalScenarios({transaction});
+  const initialSetup=createOperationalInitialSetup({dataDir,transaction});
+  // One coherent snapshot for all read models; do not open a new transaction
+  // for each service. The lifecycle state is locked until the snapshot ends.
+  async function snapshot(fn){
+    return transaction(async client=>{
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      let closed=false;
+      const bound=factories(work=>{
+        if(closed)throw fail("Operativer Lesezugriff beendet");
+        return work(client);
+      },dataDir);
+      try{
+        const state=await bound.scenarios.read();
+        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state.scenario_id));
+      }finally{closed=true;}
+    });
+  }
+  // Cross-domain side effects are committed with the originating command.
+  // The caller declares board/role locks in advance to preserve the existing
+  // lifecycle -> board -> role board -> entity/protocol lock order.
+  async function atomic({scope,board=false,roleIds=[]},fn){
+    if(typeof board!=="boolean"||!Array.isArray(roleIds)||roleIds.some(r=>typeof r!=="string"||!r.trim()||r.length>200))
+      throw fail("Operative Sperrbereiche ungültig");
+    const roles=[...new Set(roleIds)].sort();
+    const expected=Object.freeze({id:scope?.id,generation:scope?.generation});
+    return transaction(async client=>{
+      const lifecycle=createOperationalScenarios({transaction:work=>work(client)});
+      return lifecycle.withOperational(expected,async({scenario})=>{
+        if(board)await lockOperationalBoard(client,expected.id);
+        for(const role of roles)await lockOperationalTaskBoard(client,expected.id,role);
+        let tail=Promise.resolve(),failed,closed=false;
+        const inFlight=new Set();
+        // Nested services reuse this client. Serialize commands even if a
+        // caller invokes several concurrently. A caught nested error poisons
+        // the whole unit of work rather than committing a partial change.
+        const nested=work=>{
+          if(closed)return Promise.reject(fail("Operativer Transaktionsbereich beendet"));
+          const result=tail.then(async()=>{
+            if(failed)throw failed;
+            try{return await work(client);}catch(e){failed=e;throw e;}
+          });
+          tail=result.then(()=>undefined,()=>undefined);
+          return result;
+        };
+        const bound=factories(nested,dataDir);
+        const adapt=args=>({...args,scope:expected});
+        const invoke=work=>{
+          const pending=(async()=>{try{if(closed)throw fail("Operativer Transaktionsbereich beendet");return await work();}catch(e){failed??=e;throw e;}})();
+          inFlight.add(pending);
+          pending.then(()=>inFlight.delete(pending),()=>inFlight.delete(pending));
+          return pending;
+        };
+        const drain=async()=>{while(inFlight.size)await Promise.allSettled([...inFlight]);await tail;};
+        const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
+        const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
+        const command=Object.freeze({
+          incidents:methods(bound.incidents,["create","revise","archive"],requireBoard,invoke),
+          units:methods(bound.units,["register","transfer"],requireBoard,invoke),
+          resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
+          tasks:methods(bound.tasks,["create","ensureFromProtocol","revise","remove","reorder"],requireRole,invoke),
+          protocol:methods(bound.protocol,["create","revise","recordPrint"],adapt,invoke),
+          payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
+        });
+        try{
+          const value=await fn(command,scenario);
+          await drain();
+          if(failed)throw failed;
+          return value;
+        }finally{closed=true;await drain();}
+      });
+    });
+  }
+  return Object.freeze({lifecycle,initialSetup,snapshot,atomic});
+}

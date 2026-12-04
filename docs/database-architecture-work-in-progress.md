@@ -489,3 +489,9 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Fehlenden Drag-and-drop-Befehl im SQL-Fachdienst `operationalTasks` ergänzt: dauerhaft sortierte Aufgaben je Arbeitsbereich, Stabsrolle und Statusspalte, Einfügen neuer Karten oben, Verschieben relativ zu einer Zielkarte oder ans Spaltenende.
 - Rollenboard-Lock und Revisionsprüfung verhindern verlorene Änderungen. Umsortieren, Statuswechsel, Maßnahmenabschluss in der verknüpften Meldung und Aufgabenhistorie committen gemeinsam.
 - Noch kein HTTP-Cutover: die produktiven Endpunkte werden erst zusammen mit den übrigen operativen Verbrauchern auf SQL umgestellt.
+
+### AP4 – Transaktionskomposition
+- Gemeinsamer `operationalDomain`-Adapter für die vorhandenen SQL-Fachdienste, Lebenszyklus und Initialsetup. Lesemodelle können denselben PostgreSQL-Snapshot verwenden; fachliche Schreiboperationen teilen eine Transaktion und einen unveränderlichen Arbeitsbereich.
+- Vorab deklarierte Board-/Rollenboard-Sperren vermeiden wechselnde Sperrreihenfolgen. Fehler in Teiloperationen führen auch dann zum Rollback, wenn der Aufrufer sie abfängt.
+- Automatische Aufgaben aus Meldungen werden anhand von Arbeitsbereich, Meldungs-ID und Rolle idempotent erzeugt. Ein wiederholter Abruf reserviert weder eine zusätzliche Aufgabe noch eine weitere GZ.
+- Noch keine HTTP-Umstellung; Adapter und atomare Protokoll-/Aufgabenoperationen werden in der PostgreSQL-Integration getestet.

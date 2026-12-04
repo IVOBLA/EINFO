@@ -65,7 +65,7 @@ async function record(client,row,actor,action){
 }
 // Serialize all task mutations for one role board, including allocation
 // of a position when a new task is inserted or moves between columns.
-async function lockRoleBoard(client,scope,role){
+export async function lockOperationalTaskBoard(client,scope,role){
   await client.query("SELECT pg_advisory_xact_lock(71361,hashtext($1))",[JSON.stringify([scope,role])]);
 }
 async function edgePosition(client,scope,role,status,front){
@@ -82,7 +82,7 @@ export function createOperationalTasks({scenarios,transaction}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
-      await lockRoleBoard(client,scope.id,roleId);
+      await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
       if(old){
@@ -95,13 +95,35 @@ export function createOperationalTasks({scenarios,transaction}){
         if(task.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
         return {task,replayed:true};
       }
-      const position=await edgePosition(client,scope.id,roleId,d.status,true);
-      await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15)`,[taskId,scope.id,roleId,...fields(d),position]);
-      await replaceLinks(client,scope.id,taskId,d.protocol_ids);
-      if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
-        protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
-      const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
+      return insertTask(client,{scope,taskId,roleId,d,by,actor});
+    });
+  }
+  async function insertTask(client,{scope,taskId,roleId,d,by,actor}){
+    const position=await edgePosition(client,scope.id,roleId,d.status,true);
+    await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15)`,[taskId,scope.id,roleId,...fields(d),position]);
+    await replaceLinks(client,scope.id,taskId,d.protocol_ids);
+    if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+      protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
+    const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
+  }
+  // Existing protocol side effects may be retried after an uncertain response
+  // and may be triggered concurrently by multiple authorized actors. The
+  // semantic idempotency key is (workspace, origin message, role), not the
+  // generated task UUID. Manual independent task commands remain distinct.
+  async function ensureFromProtocol({scope,taskId,roleId,input,actor}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    const d=normalize(input),by=actorInfo(actor);
+    if(!d.protocol_id||d.responsible_id!==roleId)throw fail("Meldungsbezug und verantwortliche Rolle erforderlich");
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const existing=(await client.query(`SELECT id FROM public.tasks
+        WHERE scenario_id=$1 AND role_id=$2 AND protocol_id=$3 AND responsible_id=$2 AND deleted_at IS NULL
+        ORDER BY created_at,id LIMIT 1`,[scope.id,roleId,d.protocol_id])).rows[0];
+      if(existing)return {task:await snapshot(client,scope.id,roleId,existing.id),replayed:true};
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
+      if((await client.query("SELECT 1 FROM public.tasks WHERE id=$1",[taskId])).rowCount)throw fail("Aufgaben-ID bereits vergeben",409);
+      return insertTask(client,{scope,taskId,roleId,d,by,actor});
     });
   }
   async function change({scope,taskId,roleId,expectedRevision,input,actor},remove=false){
@@ -109,7 +131,7 @@ export function createOperationalTasks({scenarios,transaction}){
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
-      await lockRoleBoard(client,scope.id,roleId);
+      await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT revision,status,sort_order FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
@@ -133,7 +155,7 @@ export function createOperationalTasks({scenarios,transaction}){
       throw fail("Aufgabenreihenfolge ungültig");
     const by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
-      await lockRoleBoard(client,scope.id,roleId);
+      await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT * FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
@@ -167,5 +189,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise:args=>change(args),remove:args=>change(args,true),list,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,history,reorder});
 }
