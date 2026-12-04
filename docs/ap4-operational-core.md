@@ -21,6 +21,18 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   nach Commit. Unklare Commits behalten verwaiste Bytes; noch keine GC.
   Backuppins erfassen veröffentlichte Versionen in einem SQL-Statement,
   ersetzen aber noch keinen konsistenten DB-/Dateipaket-Snapshot.
+- `core-002.sql`: additive Core-Schemaversion 2 (Config/Geo unverändert);
+  Schemaidentität, Sicherung, Restore und Runtime verifizieren die
+  jeweils exakte unterstützte Version. Keine Änderungen an ETB-Daten.
+- `operationalProtocol.mjs`: Speicherung normalisierter Meldungen mit
+  GZ, Maßnahmen, Empfängern und tatsächlichen Zustandsabbildern je
+  Revision. Wiederholte Erstellung mit derselben Request-ID vergibt
+  keine zweite GZ; abweichender Inhalt/Benutzer wird abgewiesen.
+  Bearbeitungen mit veralteter Revision werden abgewiesen, jede neue
+  Revision erzeugt einen eigenen unveränderlichen Historieneintrag mit
+  derselben GZ. Noch keine Einbindung in HTTP-, Mail-, Druck- oder
+  Aufgabenpfade; Normalbetrieb ohne aktiven Stab ist gesondert
+  abzubilden, bevor der bestehende API-Vertrag umgestellt wird.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.

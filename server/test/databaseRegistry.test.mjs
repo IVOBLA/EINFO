@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DATABASE_ROLES, createDatabaseRegistry, readDatabaseBootstrap, publicDatabaseTarget } from "../db/registry.mjs";
+import { DATABASE_SCHEMA_VERSIONS, DATABASE_ROLES, createDatabaseRegistry, readDatabaseBootstrap, publicDatabaseTarget } from "../db/registry.mjs";
 
 const ID = "95f750bb-2277-4a86-9410-075a53e9ab21";
 const env = () => ({
@@ -28,7 +28,7 @@ function setup() {
           if (sql.includes("database_identity")) return { rows: [{
             database: pool.config.database, logical_role: pool.markerRole ?? role,
             installation_id: pool.markerId ?? ID, architecture_version: 1,
-            schema_version: pool.markerVersion ?? 1,
+            schema_version: pool.markerVersion ?? DATABASE_SCHEMA_VERSIONS[role],
           }] };
           return { rows: [] };
         },
@@ -78,7 +78,7 @@ test("all clients go to the role-specific pool and verify marker before work", a
 test("wrong role, wrong installation or incompatible schema never invokes callback", async () => {
   const { registry, instances } = setup();
   await registry.withCoreDbClient(() => {});
-  for (const [key, value] of [["markerRole", "geo"], ["markerId", "other"], ["markerVersion", 2]]) {
+  for (const [key, value] of [["markerRole", "geo"], ["markerId", "other"], ["markerVersion", 3], ["markerVersion", 1]]) {
     instances[0][key] = value;
     await assert.rejects(registry.withCoreDbClient(() => assert.fail("unexpected work")), { code: "EINFO_DATABASE_UNAVAILABLE" });
     assert.equal(instances[0].clients.at(-1).released, true);

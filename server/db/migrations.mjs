@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { assertDatabaseRole } from "./registry.mjs";
+import { DATABASE_SCHEMA_VERSIONS, assertDatabaseRole } from "./registry.mjs";
 import { seedConfigDefaults } from "./seedData.mjs";
 import { DEFAULT_ETB_RULES } from "../utils/etbAutomation.mjs";
 
@@ -12,7 +12,7 @@ const descriptions = Object.freeze({
 
 export function migrationsForRole(role) {
   assertDatabaseRole(role);
-  return [{
+  const migrations = [{
     version: 1,
     description: descriptions[role],
     async up(client) {
@@ -24,4 +24,13 @@ export function migrationsForRole(role) {
       }
     },
   }];
+  if (role === "core") migrations.push({
+    version: 2,
+    description: "Operational scenario and protocol persistence",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-002.sql", import.meta.url), "utf8"));
+    },
+  });
+  if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
+  return migrations;
 }

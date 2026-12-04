@@ -34,18 +34,21 @@ async function audit(client,id,actor,action,generation,snapshot){
 export function createOperationalScenarios({transaction}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
   async function read(){return transaction(client=>state(client));}
-  async function start({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,actor}){
+  async function start({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,details={},actor}){
     required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
     if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
     const identity=actorIdentity(actor);
-    const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather};
+    if(!details||Array.isArray(details)||Object.getPrototypeOf(details)!==Object.prototype)throw fail("Szenariometadaten ungültig");
+    const serializedDetails=JSON.stringify(details);
+    if(serializedDetails.length>500000)throw fail("Szenariometadaten zu groß");
+    const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather,details};
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
       if(current.active){
         if(current.scenario_id!==id||current.generation!==generation)throw fail("Stab bereits aktiv",409);
         const result=await client.query(`SELECT 1 FROM public.scenarios WHERE id=$1 AND title=$2 AND stab=$3 AND exercise=$4
           AND event_type IS NOT DISTINCT FROM $5 AND initial_situation IS NOT DISTINCT FROM $6
-          AND weather IS NOT DISTINCT FROM $7::jsonb`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather)]);
+          AND weather IS NOT DISTINCT FROM $7::jsonb AND details=$8::jsonb`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
         if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
         return current;
       }
@@ -53,9 +56,9 @@ export function createOperationalScenarios({transaction}){
       if(existing.rowCount)throw fail("Ereignis-ID bereits vergeben",409);
       const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1",[generation]);
       if(oldGeneration.rowCount)throw fail("Startgeneration bereits vergeben",409);
-      await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,status,started_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,'active',clock_timestamp())`,
-      [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather)]);
+      await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,'active',clock_timestamp())`,
+      [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
       await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
       await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
       await audit(client,id,identity,"start",generation,data);

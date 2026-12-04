@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { Readable } from "node:stream";
+import { createOperationalProtocol } from "../services/operationalProtocol.mjs";
 import { createOperationalScenarios } from "../services/operationalScenarios.mjs";
 import { createOperationalPayloads } from "../services/operationalPayloads.mjs";
 import { DATABASE_ROLES, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
@@ -34,6 +35,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
   };
   await admin.connect();
   try {
+    // Prove a marked v1 Core schema upgrades without replacing an existing
+    // ETB record. This temporary DB is created by this test, never adopted.
+    await admin.query("CREATE DATABASE einfo_core TEMPLATE template0");
+    try {
+      const owner=await connectOwner("einfo_core");
+      try {
+        const installationId=randomUUID(),etbId=randomUUID();
+        await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core").slice(0,1)});
+        await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
+        await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
+        assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,2);
+        assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
+      }finally{await owner.end();}
+    }finally{await admin.query("DROP DATABASE einfo_core");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
     const installationId=env.EINFO_DB_INSTALLATION_ID;
     for(const role of DATABASE_ROLES){
@@ -173,6 +189,27 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const numbers=await Promise.all(Array.from({length:8},()=>useNumber("gz")));
       assert.deepEqual(numbers.sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
       assert.equal(await useNumber("incident"),1);
+      const protocol=createOperationalProtocol({scenarios,transaction});
+      const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};
+      const create={scope:active,actor,requestKey:randomUUID(),input};
+      rollbackNext=true;
+      await assert.rejects(protocol.create(create),/injected before commit/);
+      const [p1,p2]=await Promise.all([protocol.create(create),protocol.create(create)]);
+      const entry=p1.entry;
+      assert.equal(entry.id,p2.entry.id);
+      assert.equal(entry.gz,9);
+      assert.equal([p1,p2].filter(p=>p.replayed).length,1);
+      await assert.rejects(protocol.create({...create,input:{...input,content:"anders"}}),{status:409});
+      await assert.rejects(protocol.create({...create,actor:{id:"other",label:"Other"}}),{status:403});
+      const edit={scope:active,id:entry.id,expectedRevision:0,actor,input:{...input,status:"done",actions:[{...input.actions[0],status:"done"}]},action:"status"};
+      const edits=await Promise.allSettled([protocol.revise(edit),protocol.revise(edit)]);
+      assert.equal(edits.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(edits.find(x=>x.status==="rejected").reason.status,409);
+      const history=await protocol.history({scenarioId:active.id,id:entry.id});
+      assert.deepEqual(history.map(h=>[h.revision,h.snapshot.gz,h.snapshot.status]),[[0,9,"open"],[1,9,"done"]]);
+      assert.equal(history[1].snapshot.actions[0].status,"done");
+      assert.equal(history[0].snapshot.recipients[0].id,"S3");
+      await assert.rejects(protocol.history({scenarioId:otherScenario,id:entry.id}),{status:404});
       let started, release;
       const writing=new Promise(resolve=>{started=resolve;});
       const gate=new Promise(resolve=>{release=resolve;});
@@ -214,6 +251,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(second.storage_key,first.storage_key);
       // The composite FK rejects binding a file to an entity in another scenario.
       await assert.rejects(publish("wrong scenario",{scenarioId:otherScenario}),{code:"23503"});
+      const emptyBackupId=randomUUID(),expiresAt=new Date(Date.now()+60_000);
+      assert.deepEqual(await payloads.pinScenario({scenarioId:otherScenario,backupId:emptyBackupId,expiresAt}),[]);
+      await assert.rejects(payloads.pinScenario({scenarioId,backupId:emptyBackupId,expiresAt}),{status:409});
       const backupId=randomUUID();
       const manifest=await payloads.pinScenario({scenarioId,backupId,expiresAt:new Date(Date.now()+60_000)});
       assert.deepEqual(manifest.map(x=>x.id),[first.id,second.id]);

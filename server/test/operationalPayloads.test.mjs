@@ -25,9 +25,10 @@ async function fixture(t, options={}) {
       rows.push(row);
       return {rows:[row]};
     }
-    if(sql.startsWith("SELECT 1 FROM public.attachment_backup_pins")) return {rowCount:pins.has(p[0])?1:0};
+    if(sql.startsWith("SELECT 1 FROM public.attachment_backup_sets")) return {rowCount:pins.has(p[0])?1:0};
     if(sql.startsWith("SELECT 1 FROM public.scenarios")) return {rowCount:p[0]===scenarioId?1:0};
-    if(sql.includes("WITH pinned AS")){pins.add(p[0]);return {rows:rows.filter(r=>r.scenario_id===p[1])};}
+    if(sql.startsWith("INSERT INTO public.attachment_backup_sets")){pins.add(p[0]);return {rowCount:1};}
+    if(sql.includes("WITH pinned AS")){return {rows:rows.filter(r=>r.scenario_id===p[1])};}
     assert.fail("unexpected SQL: "+sql);
   }};
   const svc=createOperationalPayloads({dataDir,transaction:fn=>fn(db),...options});

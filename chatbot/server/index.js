@@ -1,3 +1,4 @@
+import "../../server/utils/deployRuntimeGuard.mjs";
 // chatbot/server/index.js
 
 import express from "express";

@@ -107,10 +107,11 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
   }
 
   async function verifiedFile(ref) {
-    await existingDirectory(root);
-    await existingDirectory(path.join(dataDir, ref.storage_key));
-    const handle = await fs.open(path.join(dataDir, rowPath(ref)), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    let handle;
     try {
+      await existingDirectory(root);
+      await existingDirectory(path.join(dataDir, ref.storage_key));
+      handle = await fs.open(path.join(dataDir, rowPath(ref)), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size !== ref.byte_count) throw fail("Datei beschädigt oder unvollständig", 503);
       const hash = createHash("sha256");
@@ -126,8 +127,9 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
       if (hash.digest("hex") !== ref.sha256) throw fail("Dateiprüfsumme stimmt nicht", 503);
       return { ref, handle };
     } catch (error) {
-      await handle.close().catch(() => {});
-      throw error;
+      await handle?.close().catch(() => {});
+      if (error.status) throw error;
+      throw fail("Referenzierte Datei nicht lesbar", 503);
     }
   }
   async function publish({ scenarioId, parent, originalName, source, requestId, previousId = null }) {
@@ -221,8 +223,9 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
     if (!Number.isFinite(deadline) || deadline <= now || deadline > now + 24 * 60 * 60 * 1000) throw fail("Ungültige Pin-Gültigkeit");
     return transaction(async db => {
       await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71357))", [backupId]);
-      if ((await db.query("SELECT 1 FROM public.attachment_backup_pins WHERE backup_id=$1 LIMIT 1", [backupId])).rowCount) throw fail("Backup-ID bereits verwendet", 409);
+      if ((await db.query("SELECT 1 FROM public.attachment_backup_sets WHERE backup_id=$1", [backupId])).rowCount) throw fail("Backup-ID bereits verwendet", 409);
       if (!(await db.query("SELECT 1 FROM public.scenarios WHERE id=$1", [scenarioId])).rowCount) throw fail("Ereignis nicht gefunden", 404);
+      await db.query("INSERT INTO public.attachment_backup_sets(backup_id,scenario_id,expires_at) VALUES($1,$2,$3)",[backupId,scenarioId,new Date(deadline).toISOString()]);
       const rows = (await db.query(`WITH pinned AS (
         INSERT INTO public.attachment_backup_pins(backup_id,attachment_id,expires_at)
         SELECT $1,id,$3 FROM public.attachment_references WHERE scenario_id=$2 AND state='published'

@@ -1,0 +1,22 @@
+-- AP4 protocol persistence. The initial AP4 tables had no runtime access.
+-- Keep v1 ETB data untouched; add only fields needed for the Core domain.
+ALTER TABLE public.protocol_entries
+  ADD COLUMN request_key text CHECK(request_key IS NULL OR (length(request_key) BETWEEN 1 AND 100 AND request_key ~ '^[A-Za-z0-9._:-]+$')),
+  ADD COLUMN request_digest text CHECK(request_digest IS NULL OR request_digest ~ '^[0-9a-f]{64}$'),
+  ADD CONSTRAINT protocol_request_pair CHECK((request_key IS NULL)=(request_digest IS NULL));
+CREATE UNIQUE INDEX protocol_request_unique ON public.protocol_entries(scenario_id,request_key) WHERE request_key IS NOT NULL;
+ALTER TABLE public.protocol_actions ADD COLUMN position integer CHECK(position>=0);
+ALTER TABLE public.protocol_recipients ADD COLUMN position integer CHECK(position>=0);
+CREATE UNIQUE INDEX protocol_action_position ON public.protocol_actions(entry_id,position) WHERE position IS NOT NULL;
+CREATE UNIQUE INDEX protocol_recipient_position ON public.protocol_recipients(entry_id,position) WHERE position IS NOT NULL;
+ALTER TABLE public.scenarios ADD COLUMN details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(details)='object');
+-- Snapshot IDs are reserved even for empty manifests; a retry must not
+-- silently pin data that appeared after the original snapshot.
+CREATE TABLE public.attachment_backup_sets (
+  backup_id uuid PRIMARY KEY,
+  scenario_id text NOT NULL REFERENCES public.scenarios(id),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE public.attachment_backup_pins
+  ADD CONSTRAINT attachment_backup_set_fk FOREIGN KEY(backup_id) REFERENCES public.attachment_backup_sets(backup_id);

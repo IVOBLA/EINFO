@@ -1,0 +1,132 @@
+// AP4 persistence boundary for normalized, authorized protocol commands.
+// Existing HTTP contracts, duplicate confirmation, role checks, task effects,
+// print and mail integration must all be migrated before wiring these methods.
+// Core is the only storage backend here; CSV will be a projection of history.
+import {createHash,randomUUID} from "node:crypto";
+import {sanitizeClientRequestId} from "../utils/protocolDuplicates.mjs";
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function str(value,label,{optional=false,max=128000}={}){
+  if(optional&&value==null)return null;
+  if(typeof value!=="string"||value.length>max||value.includes("\0")||(!optional&&!value.trim()))throw fail(label+" ungültig");
+  return value;
+}
+function date(value,label,optional=false){
+  if(optional&&value==null)return null;
+  if(!(value instanceof Date)&&!(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&/(?:Z|[+-]\d{2}:\d{2})$/.test(value)))throw fail(label+" ungültig");
+  const d=new Date(value);if(!Number.isFinite(d.getTime()))throw fail(label+" ungültig");return d.toISOString();
+}
+function actorValues(actor){return [str(actor?.id,"Benutzer-ID",{max:200}),str(actor?.label,"Benutzername",{max:200})];}
+function json(value){
+  // Normalized plain JSON only; stable across request property ordering.
+  if(value===null||typeof value==="boolean"||typeof value==="string"||typeof value==="number"&&Number.isFinite(value))return value;
+  if(Array.isArray(value))return value.map(json);
+  if(value&&Object.getPrototypeOf(value)===Object.prototype){
+    return Object.fromEntries(Object.keys(value).sort().map(k=>[k,json(value[k])]));
+  }
+  throw fail("Ungültige JSON-Metadaten");
+}
+function normalize(input){
+  if(!input||typeof input!=="object")throw fail("Meldung ungültig");
+  if(!["ein","aus","intern","both"].includes(input.direction))throw fail("Meldungsrichtung ungültig");
+  if(input.incidentId!=null&&!uuid.test(input.incidentId))throw fail("Einsatz-ID ungültig");
+  if(!Array.isArray(input.actions)||input.actions.length>200||!Array.isArray(input.recipients)||input.recipients.length>200)throw fail("Maßnahmen oder Empfänger ungültig");
+  const details=json(input.details??{});
+  if(!details||Array.isArray(details)||typeof details!=="object"||JSON.stringify(details).length>500000)throw fail("Meldungsmetadaten ungültig");
+  const recipients=input.recipients.map(r=>({
+    id:str(r?.id,"Empfänger-ID",{max:200}),label:str(r?.label,"Empfänger",{max:200}),
+    acknowledgedAt:date(r?.acknowledgedAt,"Empfangszeit",true),
+  }));
+  if(new Set(recipients.map(r=>r.id)).size!==recipients.length)throw fail("Doppelte Empfänger");
+  const actions=input.actions.map(a=>({
+    action:str(a?.action,"Maßnahme",{optional:true,max:8000})??"",
+    responsibility:str(a?.responsibility,"Verantwortung",{optional:true,max:200}),
+    status:str(a?.status,"Maßnahmenstatus",{optional:true,max:200}),
+  }));
+  return {eventAt:date(input.eventAt,"Meldungszeit"),direction:input.direction,
+    channel:str(input.channel,"Kanal",{optional:true,max:200}),messageType:str(input.messageType,"Meldungstyp",{optional:true,max:200}),
+    sender:str(input.sender,"Absender",{max:500}),content:str(input.content,"Information"),
+    responsibility:str(input.responsibility,"Verantwortung",{optional:true,max:200}),status:str(input.status,"Status",{max:200}),
+    acknowledgedAt:date(input.acknowledgedAt,"Empfangszeit",true),completedAt:date(input.completedAt,"Erledigungszeit",true),
+    incidentId:input.incidentId??null,details,actions,recipients};
+}
+const fields=d=>[d.eventAt,d.direction,d.channel,d.messageType,d.sender,d.content,d.responsibility,d.status,d.acknowledgedAt,d.completedAt,d.incidentId,JSON.stringify(d.details)];
+async function replaceChildren(client,id,d){
+  await client.query("DELETE FROM public.protocol_actions WHERE entry_id=$1",[id]);
+  await client.query("DELETE FROM public.protocol_recipients WHERE entry_id=$1",[id]);
+  for(const [i,a] of d.actions.entries())await client.query(
+    "INSERT INTO public.protocol_actions(entry_id,position,action,responsibility,status) VALUES($1,$2,$3,$4,$5)",[id,i,a.action,a.responsibility,a.status]);
+  for(const [i,r] of d.recipients.entries())await client.query(
+    "INSERT INTO public.protocol_recipients(entry_id,position,recipient_id,recipient_label,acknowledged_at) VALUES($1,$2,$3,$4,$5)",[id,i,r.id,r.label,r.acknowledgedAt]);
+}
+async function snapshot(client,scenarioId,id){
+  // Single SQL statement gives the parent and children from one snapshot.
+  const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
+      e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('action',a.action,'responsibility',a.responsibility,'status',a.status) ORDER BY a.position,a.id)
+        FROM public.protocol_actions a WHERE a.entry_id=e.id),'[]') AS actions,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.recipient_id,'label',r.recipient_label,'acknowledgedAt',r.acknowledged_at) ORDER BY r.position,r.recipient_id)
+        FROM public.protocol_recipients r WHERE r.entry_id=e.id),'[]') AS recipients
+    FROM public.protocol_entries e WHERE scenario_id=$1 AND id=$2`,[scenarioId,id]);
+  if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
+  const row=r.rows[0];
+  return {...row,gz:Number(row.gz),revision:Number(row.revision)};
+}
+async function auditHistory(client,row,actor,action){
+  await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
+    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
+}
+export function createOperationalProtocol({scenarios,transaction}){
+  if(typeof scenarios?.withActive!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  async function create({scope,actor,requestKey,input}){
+    const identity=actorValues(actor),d=normalize(input);
+    if(!requestKey||sanitizeClientRequestId(requestKey)!==requestKey)throw fail("Meldungsanfrage-ID ungültig");
+    const digest=createHash("sha256").update(JSON.stringify(d)).digest("hex");
+    return scenarios.withActive(scope,async({client,next})=>{
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71359))",[JSON.stringify([scope.id,requestKey])]);
+      const old=(await client.query("SELECT id,created_by,request_digest FROM public.protocol_entries WHERE scenario_id=$1 AND request_key=$2",[scope.id,requestKey])).rows[0];
+      if(old){
+        if(old.created_by!==identity[0])throw fail("Anfrage gehört anderem Benutzer",403);
+        if(old.request_digest!==digest)throw fail("Anfrage enthält abweichende Meldungsdaten",409);
+        return {entry:await snapshot(client,scope.id,old.id),replayed:true};
+      }
+      const gz=await next("gz"),id=randomUUID();
+      await client.query(`INSERT INTO public.protocol_entries
+        (id,scenario_id,gz,request_key,request_digest,created_by,created_by_label,event_at,direction,channel,message_type,sender,
+         content,responsibility,status,acknowledged_at,completed_at,incident_id,details)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb)`,
+        [id,scope.id,gz,requestKey,digest,...identity,...fields(d)]);
+      await replaceChildren(client,id,d);
+      const row=await snapshot(client,scope.id,id);await auditHistory(client,row,identity,"create");
+      return {entry:row,replayed:false};
+    });
+  }
+  async function revise({scope,id,expectedRevision,actor,input,action="edit"}){
+    if(!uuid.test(id)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Meldungsrevision ungültig");
+    const identity=actorValues(actor),d=normalize(input);
+    str(action,"Aktion",{max:100});
+    if(action==="create")throw fail("Bearbeitung darf keine zweite Anlage erzeugen");
+    return scenarios.withActive(scope,async({client})=>{
+      const r=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id]);
+      if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
+      if(Number(r.rows[0].revision)!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
+      await client.query(`UPDATE public.protocol_entries SET event_at=$3,direction=$4,channel=$5,message_type=$6,sender=$7,content=$8,
+        responsibility=$9,status=$10,acknowledged_at=$11,completed_at=$12,incident_id=$13,details=$14::jsonb,revision=revision+1
+        WHERE scenario_id=$1 AND id=$2`,[scope.id,id,...fields(d)]);
+      await replaceChildren(client,id,d);
+      const row=await snapshot(client,scope.id,id);await auditHistory(client,row,identity,action);
+      return row;
+    });
+  }
+  async function history({scenarioId,id}){
+    if(!uuid.test(id))throw fail("Meldungs-ID ungültig");
+    str(scenarioId,"Ereignis-ID",{max:200});
+    return transaction(async client=>{
+      const r=await client.query(`SELECT h.revision,h.recorded_at,h.action,h.actor_id,h.actor_label,h.snapshot
+        FROM public.protocol_history h JOIN public.protocol_entries e ON e.id=h.entry_id WHERE e.scenario_id=$1 AND e.id=$2 ORDER BY h.revision`,[scenarioId,id]);
+      if(!r.rowCount)throw fail("Meldungshistorie nicht gefunden",404);
+      return r.rows.map(row=>({...row,revision:Number(row.revision)}));
+    });
+  }
+  return Object.freeze({create,revise,history});
+}
