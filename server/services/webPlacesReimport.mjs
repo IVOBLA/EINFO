@@ -22,9 +22,9 @@ export function selectWebPlacesData(toc){
     throw fail("Kein ausschließlich bestätigte Web-Orte enthaltender Dump",400);
   return data[0]+"\n";
 }
-export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,env=process.env}){
+export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,env=process.env,readStatus=readStabStatus}){
   if(confirmed!==true||trusted!==true||!/^[a-f0-9]{64}$/.test(sha256||"")||!dataDir)throw fail("Wartungs-, Vertrauens- und Prüfsummenbestätigung erforderlich",400);
-  if((await readStabStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
+  if((await readStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
   const {cfg,operator}=resolveTypedRestore("geo","einfo_geo",env);
   const location=path.resolve(file),st=await fs.lstat(location);
   if(!st.isFile()||st.isSymbolicLink()||st.size<5||st.size>2*1024**3)throw fail("Ungültige Teilsicherung",400);
@@ -67,7 +67,7 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
     const invalid=(await source.query(`SELECT count(*)::int AS n FROM einfo_local.web_places WHERE id<=0 OR btrim(street)='' OR confirmed_by IS NULL OR btrim(confirmed_by)='' OR NOT public.ST_IsValid(geom)
       OR public.ST_SRID(geom)<>4326 OR abs(public.ST_X(geom)-lon)>1e-9 OR abs(public.ST_Y(geom)-lat)>1e-9`)).rows[0].n;
     if(invalid)throw fail("Ungültige oder unbestätigte Web-Orte");
-    if((await readStabStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
+    if((await readStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
     await dest.query("BEGIN");transaction=true;
     await dest.query("SET LOCAL lock_timeout='1000ms'");
     await dest.query("LOCK TABLE einfo_local.web_places IN SHARE ROW EXCLUSIVE MODE");
@@ -82,7 +82,7 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
       }
       cursor=batch.at(-1).id;
     }
-    if((await readStabStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
+    if((await readStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");
     await dest.query("COMMIT");transaction=false;
     return {ok:true,target:"webplaces",sourceRows:n,inserted,existing:n-inserted};
   }finally{

@@ -40,4 +40,7 @@ test("Ubuntu fullsetup uses a real SQL readiness probe and deployment uses the l
   assert.doesNotMatch(status,/stab_status\.json/);
   assert.match(ci,/fullsetup-ubuntu:/);
   assert.match(ci,/freshUbuntuFullsetup\.sh/);
+  const webPlaces=await read("server/scripts/reimportWebPlaces.mjs");
+  assert.match(webPlaces,/checkDeployStab\.sh/);
+  assert.match(webPlaces,/stdout.trim\(\)!=="inactive"/);
 });
