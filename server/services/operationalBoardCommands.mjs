@@ -110,12 +110,13 @@ export function createOperationalBoardCommands({domain}){
       return {ok:true,card:await tx.incidents.item({id}),from,to};
     });
   }
-  async function assign({scope,actor,id,payload={},group=false}){
+  async function assign({scope,actor,id,payload={},group=false,expectedRevision}){
     const unitId=text(payload.vehicleId),groupName=text(payload.groupName),expected=payload.expectedSources??{};
     if(group?!groupName:!unitId)throw fail("Ungültige Zuweisung");
     if(!expected||typeof expected!=="object"||Object.getPrototypeOf(expected)!==Object.prototype)throw fail("Ungültige Quellzuordnung");
     return domain.atomic({scope,board:true},async tx=>{
       const card=await tx.incidents.get({id});
+      revision(card,expectedRevision);
       if(card.column_id==="erledigt")throw fail("Erledigte Kachel kann keine Einheiten aufnehmen",409);
       const units=await tx.units.list();
       const selected=units.filter(u=>group?u.organization_label===groupName&&u.origin!=="clone":u.unit_id===unitId);
@@ -133,11 +134,11 @@ export function createOperationalBoardCommands({domain}){
       return {ok:true,card:await tx.incidents.item({id}),changedIds:[...new Set([id,...result.incidentIds])]};
     });
   }
-  async function unassign({scope,actor,id,payload={}}){
+  async function unassign({scope,actor,id,payload={},expectedRevision}){
     const unitId=text(payload.vehicleId);
     if(!unitId)throw fail("Einheit fehlt");
     return domain.atomic({scope,board:true},async tx=>{
-      await tx.incidents.get({id});
+      revision(await tx.incidents.get({id}),expectedRevision);
       const unit=(await tx.units.list()).find(u=>u.unit_id===unitId);
       if(!unit)throw fail("Einheit nicht gefunden",404);
       if(unit.incident_id!==id)throw fail("Einheitenzuordnung wurde bereits geändert",409);

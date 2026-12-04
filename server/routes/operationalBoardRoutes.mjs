@@ -10,7 +10,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   const router=protectAsyncHandlers(express.Router());
   const board=createOperationalBoardCommands({domain}),resources=createOperationalResourceCommands({domain});
   const read=project=>[requireAuth,operationalRead(domain,project)];
-  const write=(permission,command)=>[requireAuth,permission,operationalWrite(command,{onCommitted})];
+  const write=(permission,command,requireRevision=false)=>[requireAuth,permission,operationalWrite(command,{onCommitted,requireRevision})];
   router.get("/board",...read(r=>r.board()));
   router.get("/vehicles",...read(async r=>(await r.resourceView()).vehicles));
   router.get("/gps",...read(async r=>(await r.resources.list()).filter(v=>v.position_channel==="gps"&&v.latitude!=null&&v.longitude!=null)
@@ -19,13 +19,13 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.get("/groups/alerted",...read(async r=>({alerted:(await r.resourceView()).alerted})));
   router.post("/cards",...write(requireBoardEdit,c=>board.create(c)));
   router.post("/cards/:id/move",...write(requireBoardEdit,(c,req)=>board.move({...c,id:req.params.id,
-    from:c.payload.from,to:c.payload.to,toIndex:c.payload.toIndex})));
-  router.post("/cards/:id/assign",...write(requireBoardEdit,(c,req)=>board.assign({...c,id:req.params.id})));
-  router.post("/cards/:id/assign-fire-brigade",...write(requireBoardEdit,(c,req)=>board.assign({...c,id:req.params.id,group:true})));
-  router.post("/cards/:id/unassign",...write(requireBoardEdit,(c,req)=>board.unassign({...c,id:req.params.id})));
+    from:c.payload.from,to:c.payload.to,toIndex:c.payload.toIndex}),true));
+  router.post("/cards/:id/assign",...write(requireBoardEdit,(c,req)=>board.assign({...c,id:req.params.id}),true));
+  router.post("/cards/:id/assign-fire-brigade",...write(requireBoardEdit,(c,req)=>board.assign({...c,id:req.params.id,group:true}),true));
+  router.post("/cards/:id/unassign",...write(requireBoardEdit,(c,req)=>board.unassign({...c,id:req.params.id}),true));
   router.patch("/cards/:id/personnel",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id,
-    payload:{manualPersonnel:c.payload.manualPersonnel??null}})));
-  router.patch("/cards/:id",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id})));
+    payload:{manualPersonnel:c.payload.manualPersonnel??null}}),true));
+  router.patch("/cards/:id",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id}),true));
   router.delete("/cards/erledigt",...write(requireBoardEdit,c=>board.archiveCompleted(c)));
   router.post("/vehicles",...write(requireFreeUnitsEdit,c=>resources.createExtra({...c,cloneSourceId:c.payload.cloneOf||null})));
   router.patch("/vehicles/:id/availability",...write(requireFreeUnitsEdit,(c,req)=>resources.unitAvailability({...c,unitId:req.params.id})));

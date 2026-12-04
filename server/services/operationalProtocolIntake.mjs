@@ -47,9 +47,12 @@ export function plannedProtocolTasks(payload){
   return [...roles.entries()].map(([roleId,role])=>({roleId,...role,desc}));
 }
 export function createOperationalProtocolIntake({domain,getDefaultDueMinutes}){
-  async function create({scope,payload,actor,actorRole,requestKey,confirmDuplicate=false,originTask=null}){
+  async function create({scope,payload,actor,actorRole,requestKey,confirmDuplicate=false,originTask=null,replayOnly=false,authorizeConfirmation=null}){
     if(!payload||!actor?.id||!sanitizeClientRequestId(requestKey))throw fail("Meldungsauftrag ungültig");
     const normalized=structuredClone(payload);
+    // Persist the user intent, not the server-generated confirmation time,
+    // in the replay digest. Only the authorized confirmation is stored.
+    if(authorizeConfirmation)normalized.otherRecipientConfirmation={confirmed:normalized.otherRecipientConfirmation?.confirmed===true};
     if(!originTask)ensureS2InNextFreeRow(normalized);
     const plan=originTask?[]:plannedProtocolTasks(normalized);
     const roleIds=originTask?[originTask.roleId]:plan.map(t=>t.roleId);
@@ -63,6 +66,8 @@ export function createOperationalProtocolIntake({domain,getDefaultDueMinutes}){
       const requestInput=protocolInputFor(normalized,meta);
       const replay=await tx.protocol.findIntakeReplay({actor,requestKey,requestInput});
       if(replay)return {ok:true,nr:replay.entry.gz,id:replay.entry.id,zu:replay.entry.details?.zu??"",duplicate:"request"};
+      if(replayOnly)throw fail("EDIT_FORBIDDEN",403);
+      if(authorizeConfirmation)normalized.otherRecipientConfirmation=await authorizeConfirmation(normalized.otherRecipientConfirmation);
       const dueMinutes=plan.length?await getDefaultDueMinutes():0;
       if(!Number.isFinite(dueMinutes)||dueMinutes<0)throw fail("Aufgabenfrist ungültig",503);
       if(originTask){

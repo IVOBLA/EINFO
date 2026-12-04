@@ -26,17 +26,17 @@ export function actorOf(req){
     typeof r==="string"?r:r?.id??r?.role).filter(r=>typeof r==="string"&&r.trim()).map(r=>r.trim().toUpperCase()))];
   return Object.freeze({id,label,username:user.username??null,roles:Object.freeze(roles)});
 }
-export function expectedRevision(req){
+export function expectedRevision(req,required=false){
   const revision=req.body?.revision;
-  if(revision===undefined)return undefined;
+  if(revision===undefined){if(required)throw fail("Entitätsrevision erforderlich",428);return undefined;}
   if(!Number.isSafeInteger(revision)||revision<0)throw fail("Revision ungültig");
   return revision;
 }
-export function operationalRead(domain,project){
+export function operationalRead(domain,project,{allowEmpty=false}={}){
   return async(req,res)=>{
     const result=await domain.snapshot(async(state,read)=>{
       const scope=scopeOf(state);
-      if(!read)throw fail("Arbeitsbereich noch nicht eingerichtet",503);
+      if(!read&&!allowEmpty)throw fail("Arbeitsbereich noch nicht eingerichtet",503);
       return {scope,body:await project(read,state,req,res)};
     });
     res.set(scopeHeader,JSON.stringify(result.scope));
@@ -44,10 +44,10 @@ export function operationalRead(domain,project){
     res.json(result.body);
   };
 }
-export function operationalWrite(command,{onCommitted=()=>{},allowEmpty=false}={}){
+export function operationalWrite(command,{onCommitted=()=>{},allowEmpty=false,requireRevision=false}={}){
   return async(req,res)=>{
     const scope=expectedScope(req,{allowEmpty}),actor=actorOf(req);
-    const result=await command({scope,actor,payload:req.body??{},expectedRevision:expectedRevision(req)},req);
+    const result=await command({scope,actor,payload:req.body??{},expectedRevision:expectedRevision(req,requireRevision)},req);
     // Notification is not part of the database write. A notification error
     // must not turn a committed transaction into an apparent failed write.
     try{await onCommitted({scope,actor,result,req});}catch(error){console.warn("[core notification]",error.message);}

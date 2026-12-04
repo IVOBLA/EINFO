@@ -29,7 +29,7 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     if(await requireAufgabenEdit(req,res))next();
   };
   const read=project=>[requireAuth,select,operationalRead(domain,(r,s,req)=>project(r,s,req,req.operationalTaskRole))];
-  const write=command=>[requireAuth,select,edit,operationalWrite((c,req)=>command({...c,roleId:req.operationalTaskRole},req),{onCommitted})];
+  const write=(command,requireRevision=false)=>[requireAuth,select,edit,operationalWrite((c,req)=>command({...c,roleId:req.operationalTaskRole},req),{onCommitted,requireRevision})];
   router.get("/config",requireAuth,select,async(_req,res)=>res.json({defaultDueOffsetMinutes:await getDefaultDueMinutes()}));
   router.get("/",...read(async(r,_s,_req,role)=>(await r.taskBoards({roleIds:[role]}))[role]));
   router.get("/protocols",...read(async(r,s,req,role)=>{
@@ -43,7 +43,7 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     const taskId=id??itemId??cardId,target=toStatus??status??to??columnId;
     if(!taskId||!target)throw fail("id oder toStatus fehlt");
     return tasks.reorder({...c,taskId,toStatus:target,beforeId:beforeId??previousId??null});
-  }));
+  },true));
   router.post("/ensure",requireAuth,async(req,res,next)=>{
     const role=userRoleFromReq(req);
     if(!role)return res.status(401).json({error:"unauthorized (no role)"});
@@ -55,11 +55,11 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     if(!roleId||!c.payload.protoNr)throw fail("protoNr and roleId required");
     return tasks.ensure({...c,roleId});
   },{onCommitted}));
-  router.post("/:id/edit",...write((c,req)=>tasks.edit({...c,taskId:req.params.id})));
+  router.post("/:id/edit",...write((c,req)=>tasks.edit({...c,taskId:req.params.id}),true));
   router.post("/:id/status",...write((c,req)=>{
     const toStatus=c.payload.status??c.payload.toStatus??c.payload.columnId??c.payload.to;
     if(!toStatus)throw fail("id oder status fehlt");
     return tasks.changeStatus({...c,taskId:req.params.id,toStatus});
-  }));
+  },true));
   return router;
 }

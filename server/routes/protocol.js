@@ -21,7 +21,7 @@ import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../u
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, readJsonArrayStrict, withProtocolLock } from "../utils/atomicFile.mjs";
-import { captureBusinessContext, subjectFromInformation } from "../utils/geschaeftsbuch.mjs";
+import { sanitizeZu, captureBusinessContext, subjectFromInformation } from "../utils/geschaeftsbuch.mjs";
 import { requireJournalPermission } from "./journalDownloads.js";
 import { allocateNextNr, findDuplicateNrs } from "../utils/protocolNr.mjs";
 import { runInitialSetup } from "../utils/initialsetup.mjs";
@@ -39,7 +39,7 @@ import { sanitizeDirectCommunication } from "../utils/directCommunication.mjs";
 import {normalizeConfirmation,sanitizeProtocolConfirmation,needsProtocolConfirmation,defaultConfirmation} from "../utils/protocolConfirmation.mjs";
 
 const normalizeRoleValue = (value) => (typeof value === "string" ? value.trim() : "");
-const sanitizeZu = (value) => (typeof value === "string" ? value.trim() : "");
+
 const splitLegacyProtocolNumber = (value) => {
   if (value == null) return null;
   const raw = typeof value === "number" ? String(value) : String(value || "").trim();
@@ -136,7 +136,7 @@ async function userHasAppEditPermission(req, appId) {
   return false;
 }
 
-async function userHasProtocolEditPermission(req) {
+export async function userHasProtocolEditPermission(req) {
   if (await userHasAppEditPermission(req, PROTOCOL_APP_ID)) {
     return true;
   }
@@ -152,7 +152,7 @@ async function userHasProtocolEditPermission(req) {
   return !ltStbAvailable;
 }
 
-async function userHasAufgabenboardEditPermission(req) {
+export async function userHasAufgabenboardEditPermission(req) {
   return userHasAppEditPermission(req, AUFGABEN_APP_ID);
 }
 
@@ -1355,7 +1355,7 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
 
 const SCENARIO_CONFIG_FILE = path.join(DATA_DIR, "scenario_config.json");
 
-async function stabRoleCheck(req) {
+export async function stabRoleCheck(req) {
   const actorRoles = collectActorRoles(req);
   const isLtStb = actorRoles.has("LTSTB") || actorRoles.has("LTSTBSTV");
   if (isLtStb) return { ok: true, actorRoles };

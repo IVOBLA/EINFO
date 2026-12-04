@@ -9,21 +9,27 @@ const active={id:"active_fixture",generation:"fa0a3db9-9226-4900-8fb0-2e45ddc3de
 const cardId="fa0a3db9-9226-4900-8fb0-2e45ddc3de5e";
 function fixture(){
   const calls=[],notifications=[];
+  const replays=new Map();
   let current=scope;
-  const state=()=>({scenario_id:current.id,generation:current.generation});
+  const state=()=>({scenario_id:current.id,generation:current.generation,active:current.generation!==null});
   const read={board:async()=>({columns:{neu:{items:[]}}}),resourceView:async()=>({vehicles:[],availability:{},alerted:{}}),
     resources:{list:async()=>[{unit_id:"a",unit_label:"TLF",organization_label:"FF",position_channel:"gps",latitude:46.6,longitude:14.2},
       {unit_id:"b",position_channel:"override",latitude:46.6,longitude:14.2}]},
+    protocolEntries:async()=>[],
     taskBoards:async({roleIds})=>Object.fromEntries(roleIds.map(id=>[id,{items:[]}]))};
   const domain={
     snapshot:fn=>fn(state(),read),
+    initialSetup:{resetAndStart:async command=>{calls.push(command);return {active:true,new_generation:command.start.generation};}},
     atomic:async(options,fn)=>{
       calls.push(options);
       if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
       return fn({
         incidents:{create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
-        tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId})}
+        tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2"}),linkFromProtocol:async()=>{}},
+        protocol:{findIntakeReplay:async c=>replays.get(c.requestKey)??null,createIntake:async c=>{
+          calls.push(c);const result={entry:{id:cardId,gz:1},replayed:false};replays.set(c.requestKey,{...result,replayed:true});return result;
+        }}
       },state());
     }
   };
@@ -41,7 +47,10 @@ function fixture(){
   });
   const onCommitted=event=>notifications.push(event);
   app.use("/api",createOperationalCoreRoutes({domain,permissions:{requireAuth,requireBoardEdit,requireFreeUnitsEdit,targetRoleOrSend,
-    requireAufgabenEdit:async()=>true,userRoleFromReq:req=>req.user.role,isPrimaryOnline:async()=>false},getDefaultDueMinutes:async()=>30,onCommitted}).router);
+    requireAufgabenEdit:async()=>true,userRoleFromReq:req=>req.user.role,isPrimaryOnline:async()=>false,
+    requireAdmin:requireBoardEdit,requireJournalPermission:requireAuth,canEditProtocol:async req=>req.user.role==="MS",
+    canEditTaskBoard:async()=>true,canManageStab:async req=>req.user.role==="LTSTB"},getDefaultDueMinutes:async()=>30,
+    loadTemplates:async()=>[],loadEtbPolicy:async()=>({}),defaultStab:"BFKDO",onCommitted}).router);
   app.use((error,req,res,next)=>res.status(error.status??500).json({error:error.message}));
   return {app,calls,notifications,changeScope:next=>{current=next;}};
 }
@@ -49,8 +58,8 @@ async function withServer(fn){
   const f=fixture(),server=f.app.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port;
   try{
-    await fn({...f,request:async(path,{role="S2",scope:expected,body,method="GET"}={})=>{
-      const headers={"Content-Type":"application/json",...(role?{"x-test-role":role}:{}),
+    await fn({...f,request:async(path,{role="S2",scope:expected,body,method="GET",extraHeaders={}}={})=>{
+      const headers={...extraHeaders,"Content-Type":"application/json",...(role?{"x-test-role":role}:{}),
         ...(expected!==undefined?{[scopeHeader]:typeof expected==="string"?expected:JSON.stringify(expected)}:{})};
       return fetch(url+"/api"+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
     }});
@@ -84,6 +93,27 @@ test("Core task HTTP never writes to a different role board and checks entity re
   assert.equal(forbidden.status,403);assert.equal(calls.length,0);
   const res=await request("/aufgaben",{method:"POST",scope,body});
   assert.equal(res.status,200);assert.deepEqual(calls[0].roleIds,["S2"]);assert.equal(calls[1].roleId,"S2");
+  assert.equal((await request("/cards/"+cardId,{method:"PATCH",scope,body:{title:"Test"}})).status,428);
   const stale=await request("/cards/"+cardId,{method:"PATCH",scope,body:{title:"Test",revision:1}});
   assert.equal(stale.status,409);assert.equal(notifications.length,1);
+}));
+
+test("Meldestelle intake ignores forged direct-communication and confirmation identities",()=>withServer(async({request,calls})=>{
+  const payload={datum:"2026-12-04",zeit:"10:00",uebermittlungsart:{ein:true},anvon:"FF",infoTyp:"Information",information:"Test",
+    massnahmen:[],ergehtAn:[],clientRequestId:"req-1",directCommunication:{role:"S4"},otherRecipientConfirmation:{confirmed:true,by:"fake"}};
+  assert.equal((await request("/protocol",{method:"POST",body:payload,scope,role:"S1"})).status,403);
+  assert.equal((await request("/protocol",{method:"POST",body:payload,scope,role:"MS"})).status,403);
+  delete payload.otherRecipientConfirmation;
+  const ok=await request("/protocol",{method:"POST",body:payload,scope,role:"MS"});
+  assert.equal(ok.status,200);assert.equal(calls.at(-1).input.details.directCommunication,undefined);
+  assert.equal(calls.at(-1).input.details.otherRecipientConfirmation.confirmed,false);
+}));
+test("Lifecycle endpoints read scope and reject unauthorized or unkeyed starts",()=>withServer(async({request,calls})=>{
+  const status=await request("/operational/status");
+  assert.deepEqual(JSON.parse(status.headers.get(scopeHeader)),scope);
+  const body={einsatztitel:"Übung"};
+  assert.equal((await request("/protocol/stab/hochfahren",{method:"POST",scope,body,role:"S2"})).status,403);
+  assert.equal((await request("/protocol/stab/hochfahren",{method:"POST",scope,body,role:"LTSTB"})).status,400);
+  const ok=await request("/protocol/stab/hochfahren",{method:"POST",scope,body,role:"LTSTB",extraHeaders:{"X-EINFO-Lifecycle-Request":active.generation}});
+  assert.equal(ok.status,200);assert.deepEqual(calls.at(-1).expectedScope,scope);assert.equal(calls.at(-1).start.generation,active.generation);
 }));
