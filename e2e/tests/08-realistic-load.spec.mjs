@@ -3,11 +3,11 @@
 import { test, expect, request } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import pg from "pg";
 import { performance } from "node:perf_hooks";
-import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq } from "../support/helpers.mjs";
+import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
-import { loadJournalDirectory, readJournal, PROTOCOL_COLUMNS, TASK_COLUMNS, CONTACT_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv } from "../support/journal-integrity.mjs";
+import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv } from "../support/journal-integrity.mjs";
 
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const backupMode=process.env.E2E_BACKUP_LOAD_MODE||null;
@@ -23,7 +23,7 @@ const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds
 const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
 const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
 const records = Number(process.env.E2E_PERF_N || profile.records);
-if (ENABLED && (process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
+if (ENABLED && (process.env.GITHUB_ACTIONS!=="true"||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
     process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
   throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
 }
@@ -59,7 +59,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const measure=(name,t0)=>{if(!byOperation.has(name))byOperation.set(name,[]);byOperation.get(name).push(now()-t0);};
   let backupAdmin,backupProbe;
   const originalIds = new Set(), createdIds = new Set(), finalizedNrs = new Set();
-  let journalData;
+  let journalAdmin,coreDb;
   const originalByNr = new Map();
   const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
   const expectedContacts = [];
@@ -82,9 +82,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   async function createTask(role) {
     const api = sessions.find((session) => session.role === role).api;
     const title = uniq("Last-Aufgabe");
-    const response = await isOk(await api.post(route(role), {
-      data: { title, desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" },
-    }), "Aufgabe anlegen " + role);
+    const response = await isOk(await api.post(route(role), await operationalOptions(api,{ title, desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" })), "Aufgabe anlegen " + role);
     const item = (await response.json()).item;
     if (!item?.id) throw new Error("Aufgabe ohne ID angelegt");
     if (item.title !== title || item.desc !== "Isolierter Nachtlasttest" || item.status !== "Neu" || item.type !== "Auftrag")
@@ -117,7 +115,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       name = "protocol_finalize_MS";
       if (!pendingFinalize.length) return await operateRead(general, "protocol_read_fallback");
       const nr = pendingFinalize.shift();
-      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", { data: { manualLtStbConfirm: true } }), "Protokoll finalisieren " + nr);
+      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", await protocolOptions(ms,nr,{manualLtStbConfirm:true})), "Protokoll finalisieren " + nr);
       finalizedNrs.add(nr);
       const original = originalByNr.get(nr);
       if (original?.uebermittlungsart?.aus && original.ergehtAnText && !original.otherRecipientConfirmation?.confirmed)
@@ -129,8 +127,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       if (!pendingPrint.length) return await operateRead(general, "protocol_read_fallback");
       const nr = pendingPrint.shift();
       const response = await isOk(await ms.post("/api/protocol/" + nr + "/print", {
-        data: { recipients: ["S2"], data: { nr } },
-        timeout: 60000,
+        ...await protocolOptions(ms,nr,{recipients:["S2"],data:{nr}}),timeout:60000
       }), "PDF-Druck " + nr);
       if (!(await response.json()).file) throw new Error("PDF-Dateiname fehlt");
       expectedProtocolActions.push({ nr, action: "print" });
@@ -144,9 +141,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       if (!taskQueues.get(role).length) await createTask(role);
       const id = taskQueues.get(role).shift();
       const api = sessions.find((session) => session.role === role).api;
-      await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, {
-        data: { status: "In Bearbeitung" },
-      }), "Aufgabenstatus " + role);
+      await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, await taskOptions(api,role,id,{status:"In Bearbeitung"})), "Aufgabenstatus " + role);
       expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Status geändert", taskItems.get(id), "Neu", "In Bearbeitung"));
     } else {
       return await operateRead(general, "contacts_read");
@@ -169,8 +164,17 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     measure(name+":"+sessions.find(s=>s.api===api)?.role,t0);
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
+  const download=async(id,name,optional=false)=>{
+    const response=await journalAdmin.get("/api/protokolle/"+encodeURIComponent(id)+"/download");
+    if(optional&&response.status()===404)return [];
+    return validateJournalCsv(await(await isOk(response,"Journal "+name)).text(),name);
+  };
   try {
-    journalData = loadJournalDirectory();
+    journalAdmin=await request.newContext({baseURL:BASE_URL});
+    const journalUser=user("ADMIN");
+    await isOk(await journalAdmin.post("/api/user/login",{data:{username:journalUser.username,password:journalUser.password}}),"Journal-Login");
+    coreDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
+    await coreDb.connect();
     const count = clients;
     for (let i = 0; i < count; i++) {
       const role = roleOrder[i % roleOrder.length];
@@ -196,9 +200,9 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       await viewer.page.goto("/#/protokoll", { timeout: 60000 });
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }
-    const protocolBefore = readJournal(journalData, "protocol.csv", PROTOCOL_COLUMNS);
-    const tasksBefore = new Map(taskRoles.map(role => [role, readJournal(journalData, "Aufg_log_" + role + ".csv", TASK_COLUMNS, true)]));
-    const contactsBefore = readJournal(journalData, "contacts_audit.csv", CONTACT_COLUMNS, true);
+    const protocolBefore=await download("meldungsverlauf","protocol.csv");
+    const tasksBefore=new Map(await Promise.all(taskRoles.map(async role=>[role,await download("Aufg_log_"+role+".csv","Aufg_log_"+role+".csv",true)])));
+    const contactsBefore=await download("kontakte","contacts_audit.csv",true);
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
     started = Date.now();
     end = started + seconds * 1000;
@@ -285,40 +289,48 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     for (const nr of finalizedNrs) if (!after.some((item) => Number(item.nr) === nr && item.DuMeBest === true)) {
       result.integrityErrors.push("Abschluss verloren: " + nr);
     }
-    // Verify the actual files, not a newly generated export. No repair/rewrite here.
+    // Audit the exported CSV against independent expected actions and actual
+    // persisted SQL rows, never against a retired JSON or CSV store.
     try {
-      const protocolAfter = readJournal(journalData, "protocol.csv", PROTOCOL_COLUMNS);
-      const persisted = JSON.parse(fs.readFileSync(path.join(journalData, "protocol.json"), "utf8"));
-      result.integrityErrors.push(...compareRows("protocol.json ↔ API-Historie", protocolRows(after), protocolRows(persisted)));
-      result.integrityErrors.push(...compareRows("protocol.csv ↔ vollständige JSON-Historie", protocolRows(persisted), protocolAfter));
-      result.integrityErrors.push(...checkUnchangedPrefix("protocol.csv", protocolBefore, protocolAfter));
-      const written = protocolAfter.slice(protocolBefore.length);
-      for (const event of expectedProtocolActions) {
-        const matches = written.filter(row => row[1] === event.action && Number(row[2]) === event.nr &&
-          (!event.id || row[PROTOCOL_COLUMNS.indexOf("ID")] === event.id) && (!event.information || row[13] === event.information));
-        if (matches.length !== 1 || matches[0][7] !== user("MS").displayName)
-          result.integrityErrors.push("protocol.csv: erwartete Aktion " + event.action + " für Nr. " + event.nr + " fehlt, ist falsch oder doppelt");
+      const protocolAfter=await download("meldungsverlauf","protocol.csv");
+      const persisted=(await coreDb.query(`SELECT p.id,p.gz,p.revision,p.content,p.completed_at
+        FROM public.protocol_entries p JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
+        ORDER BY p.gz`)).rows;
+      result.integrityErrors.push(...compareRows("SQL ↔ HTTP-Meldungen",
+        persisted.map(p=>[p.id,Number(p.gz),Number(p.revision),p.content,!!p.completed_at]),
+        after.map(p=>[p.id,Number(p.nr),p.revision,p.information,p.DuMeBest===true])));
+      const storedHistory=(await coreDb.query(`SELECT h.entry_id,h.action,h.actor_label,h.snapshot->>'content' AS content
+        FROM public.protocol_history h JOIN public.protocol_entries p ON p.id=h.entry_id
+        JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
+        UNION ALL
+        SELECT h.entry_id,CASE h.print_mode WHEN 'single' THEN 'print_single_non_ms' WHEN 'auto' THEN 'auto_print' WHEN 'line' THEN 'line_print' ELSE 'print' END,COALESCE(h.actor_label,h.actor_id),v.snapshot->>'content'
+        FROM public.protocol_print_history h JOIN public.protocol_history v ON v.entry_id=h.entry_id AND v.revision=h.printed_revision
+        JOIN public.protocol_entries p ON p.id=h.entry_id JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
+        WHERE h.success`)).rows;
+      const action=a=>["create","ms_done","finalize","ms_manual_ltstb_confirm","print","print_single_non_ms","auto_print","line_print"].includes(a)?a:"update";
+      result.integrityErrors.push(...compareRows("SQL ↔ CSV Historie",
+        storedHistory.map(r=>[r.entry_id,action(r.action),r.actor_label,r.content]),
+        protocolAfter.filter(r=>r[2]!=="0").map(r=>[r[36],r[1],r[7],r[13]])));
+      result.integrityErrors.push(...compareRows("CSV ↔ vollständige HTTP-Historie",protocolRows(after),protocolAfter.filter(r=>r[2]!=="0")));
+      result.integrityErrors.push(...checkUnchangedPrefix("protocol.csv",protocolBefore,protocolAfter));
+      const written=protocolAfter.slice(protocolBefore.length);
+      for(const event of expectedProtocolActions){
+        const matches=written.filter(row=>row[1]===event.action&&Number(row[2])===event.nr&&
+          (!event.id||row[PROTOCOL_COLUMNS.indexOf("ID")]===event.id)&&(!event.information||row[13]===event.information));
+        if(matches.length!==1||matches[0][7]!==user("MS").displayName)
+          result.integrityErrors.push("protocol.csv: erwartete Aktion "+event.action+" für Nr. "+event.nr+" fehlt, ist falsch oder doppelt");
       }
-      // Compare a real HTTP download, not a CSV generated by the test.
-      const admin = await request.newContext({ baseURL: BASE_URL });
-      try {
-        const u = user("ADMIN");
-        await isOk(await admin.post("/api/user/login", { data: { username: u.username, password: u.password } }), "Journal-Login");
-        const gz = await isOk(await admin.get("/api/protokolle/geschaeftsbuch/download"), "Geschäftsbuch herunterladen");
-        result.integrityErrors.push(...verifyBusinessCsv(await gz.text(), persisted));
-        const raw = await isOk(await admin.get("/api/protokolle/meldungsverlauf/download"), "Meldungshistorie herunterladen");
-        if (!Buffer.from(await raw.body()).equals(fs.readFileSync(path.join(journalData, "protocol.csv"))))
-          result.integrityErrors.push("protocol.csv: Download weicht von der dauerhaft gespeicherten Datei ab");
-      } finally { await admin.dispose(); }
+      const gz=await isOk(await journalAdmin.get("/api/protokolle/geschaeftsbuch/download"),"Geschäftsbuch herunterladen");
+      result.integrityErrors.push(...verifyBusinessCsv(await gz.text(),after));
       result.journals = { geschaeftsbuch: { expected: persisted.length }, protocol: { before: protocolBefore.length, after: protocolAfter.length, expectedActions: expectedProtocolActions.length }, tasks: {} };
       for (const role of taskRoles) {
         const name = "Aufg_log_" + role + ".csv";
-        const prior = tasksBefore.get(role), rows = readJournal(journalData, name, TASK_COLUMNS, true);
+        const prior=tasksBefore.get(role),rows=await download(name,name,true);
         result.integrityErrors.push(...checkUnchangedPrefix(name, prior, rows));
         result.integrityErrors.push(...compareRows(name, expectedTasks.get(role), withoutTimestamp(rows.slice(prior.length))));
         result.journals.tasks[role] = { expected: expectedTasks.get(role).length, actual: rows.length - prior.length };
       }
-      const contactsAfter = readJournal(journalData, "contacts_audit.csv", CONTACT_COLUMNS, true);
+      const contactsAfter=await download("kontakte","contacts_audit.csv",true);
       result.integrityErrors.push(...checkUnchangedPrefix("contacts_audit.csv", contactsBefore, contactsAfter));
       result.integrityErrors.push(...compareRows("contacts_audit.csv", expectedContacts, withoutTimestamp(contactsAfter.slice(contactsBefore.length))));
       result.journals.contacts = { expected: expectedContacts.length, actual: contactsAfter.length - contactsBefore.length };
@@ -339,7 +351,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   } finally {
     polling = false;
     if (ticker) clearInterval(ticker);
-    await backupProbe?.catch(()=>{});await backupAdmin?.dispose();
+    await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});
     tick();
     // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
     await Promise.allSettled([...viewers.map((viewer) => viewer.close()), ...sessions.map((session) => session.api.dispose())]);

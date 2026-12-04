@@ -25,12 +25,12 @@ test("CI contacts guard preserves an existing data directory", () => {
   }
 });
 
-test("SQL browser fixture cannot use a non-isolated database or load fixture",()=>{
-  for(const extra of [{E2E_CI_CONTACTS_DB:"0",E2E_PERF_FIXTURE:"0"},{E2E_CI_CONTACTS_DB:"1",E2E_PERF_FIXTURE:"1"}]){
+test("SQL browser and load fixtures require an isolated SQL database",()=>{
+  for(const extra of [{E2E_CI_CONTACTS_DB:"0",E2E_PERF_FIXTURE:"0"},{E2E_CI_CONTACTS_DB:"0",E2E_PERF_FIXTURE:"1"},{E2E_CORE_SQL:"0",E2E_CI_CONTACTS_DB:"1",E2E_PERF_FIXTURE:"1"}]){
     const result=spawnSync(process.execPath,[fileURLToPath(new URL("./start-server.mjs",import.meta.url))],{
       env:{...process.env,GITHUB_ACTIONS:"true",E2E_CORE_SQL:"1",...extra},encoding:"utf8",timeout:10000
     });
     assert.equal(result.status,1);
-    assert.match(result.stderr,/Core browser tests require a fresh isolated CI database without load fixtures/);
+    assert.match(result.stderr,/Core browser and load tests require a fresh isolated SQL CI database/);
   }
 });

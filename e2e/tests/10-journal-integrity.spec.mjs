@@ -12,7 +12,7 @@ import { loadJournalDirectory, journalContract, readJournal, validateJournalCsv,
   compareRows, checkUnchangedPrefix, protocolRows, assertJournalCoverage, taskRow } from "../support/journal-integrity.mjs";
 
 test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Zeilen und identische Downloads @journals", async () => {
-  test.skip(process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST ||
+  test.skip(process.env.E2E_CORE_SQL === "1" || process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST ||
     process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1" || process.env.E2E_NO_SERVER === "1",
     "Ausschließlich frischer isolierter Testserver mit Journal-Manifest");
   test.setTimeout(120000);

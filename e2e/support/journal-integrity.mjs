@@ -158,7 +158,7 @@ export function protocolRows(items) {
       const confirmation = event.changes?.some(c => String(c.path).startsWith("otherRecipientConfirmation")) &&
         s.otherRecipientConfirmation?.confirmed ? event.by : "";
       return strings([dateFormat.format(new Date(event.ts)), event.action, item.nr, s.zu,
-        x(Number(s.printCount) > 0), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
+        x(Number(s.printCount) > 0 || event.action==="print"), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
         x(u.ein), x(u.aus), u.kanalNr ?? u.kanal ?? u.art, s.anvon, x(s.prioritaet), s.information,
         s.rueckmeldung1, s.lagebericht, s.infoTyp, s.ergehtAn?.join(", "), s.ergehtAnText, x(s.DuMeBest),
         ...measures, confirmation, item.id, event.after.betreff, event.after.anmerkungen]);

@@ -6,7 +6,6 @@
 // Server-Root (ohne dot.env/.env/data) und starten server.js daraus.
 // Windows-tauglich: Dateien werden KOPIERT (Datei-Symlinks brauchen unter Windows Adminrechte),
 // nur node_modules/dist werden als Verzeichnis-Junction verlinkt (ohne Adminrechte möglich).
-import { randomUUID } from "node:crypto";
 import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,8 +14,9 @@ import { fileURLToPath } from "node:url";
 
 // Reject unsafe CI configuration before any filesystem changes.
 const coreSql=process.env.E2E_CORE_SQL==="1";
-if(coreSql&&(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE==="1"))
-  throw new Error("Core browser tests require a fresh isolated CI database without load fixtures");
+const perf=process.env.E2E_PERF_FIXTURE==="1";
+if((coreSql||perf)&&process.env.E2E_CI_CONTACTS_DB!=="1"||perf&&!coreSql)
+  throw new Error("Core browser and load tests require a fresh isolated SQL CI database");
 if (process.env.E2E_CI_CONTACTS_DB === "1" &&
     (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR ||
      process.env.E2E_BASE_URL || process.env.E2E_REUSE === "1" ||
@@ -84,17 +84,6 @@ fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({activ
   for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
     fs.writeFileSync(path.join(data,f),"retired operational file");
 }
-if(process.env.E2E_PERF_FIXTURE==="1"){
-  // Direct fixture preparation ONLY in a new, private temporary test server. No endpoint or production flag.
-  const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
-  await seedPerformanceFixture(data,Number(process.env.E2E_PERF_N||300));
-  // Exclude external network traffic from the reproducible local benchmark.
-  for(const name of ["weather","pegel"]){
-    const file=path.join(data,"conf",name+".json");
-    const cfg=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):{};
-    fs.writeFileSync(file,JSON.stringify({...cfg,enabled:false}));
-  }
-}
 let databaseEnv={},cleanupDb=async()=>{};
 if (process.env.E2E_CI_CONTACTS_DB === "1") {
   const {default:pg}=await import("pg");
@@ -109,29 +98,16 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   try{await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");}
   finally{await policyDb.end();}
   const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
-  if(backupMode){
-    if(!["baseline","internal","external","both"].includes(backupMode)||process.env.E2E_PERF_FIXTURE!=="1")throw Error("Isolierter Backup-Lasttest erforderlich");
-    const {createDatabaseBackupJobs}=await import("../../server/services/databaseBackupJobs.mjs");
-    const {backupDatabaseTarget}=await import("../../server/db/backupTargets.mjs");
-    const jobs=createDatabaseBackupJobs({dataDir:data,resolveTarget:(target,kind)=>backupDatabaseTarget(target,kind,databaseEnv),reserve:()=>()=>{}});
-    const {checkBackupPressure}=await import("../../server/services/backupPressure.mjs");
-    for(let i=0;;i++){try{await checkBackupPressure(data);break;}catch(e){if(i>=60)throw e;await new Promise(r=>setTimeout(r,2000));}}
-    const job=await jobs.start("core","manual");
-    if((await jobs.wait(job.id)).status!=="completed")throw Error("Isolierter echter Ausgangsdump fehlgeschlagen");
-    const scenarioId="load-"+randomUUID(),generation=randomUUID(),startedAt=new Date().toISOString();
-    const core=await connect("einfo_core");
-    try{await core.query(`INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender)
-      VALUES($1,$2,1,'intern','Teststab','Stabsarbeit aufgenommen','','Teststab','Lasttest','fixture','Teststab',ARRAY['LTSTB'],$3,$4,'start','Teststab')`,[generation,scenarioId,randomUUID(),JSON.stringify({kind:"start",lifecycleStartedAt:startedAt})]);}finally{await core.end();}
-    fs.writeFileSync(path.join(data,"scenario_config.json"),JSON.stringify({scenarioId,dienststelle:"Teststab",einsatztitel:"Lasttest"}));
-    fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:true,scenarioId,generation,startedAt}));
-    const schedule={};
-    for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
+  if(perf){
+    if(backupMode&&!["baseline","internal","external","both"].includes(backupMode))throw Error("Ungültiger Backup-Lasttest");
     const configDb=await connect("einfo_config");
     try{
-      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('databaseBackupSchedule',1,$1::jsonb,'fixture')",
-        [JSON.stringify(schedule)]);
-      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('fileBackup',1,$1::jsonb,'fixture')",
-        [JSON.stringify({enabled:false,external:{enabled:false}})]);
+      const schedule={};
+      for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:false};
+      for(const [module,settings] of [["databaseBackupSchedule",schedule],["fileBackup",{enabled:false,external:{enabled:false}}],["pegel",{enabled:false}]]){
+        await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES($1,1,$2::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",
+          [module,JSON.stringify(settings)]);
+      }
     }finally{await configDb.end();}
   }
   cleanupDb=async()=>{
@@ -149,7 +125,7 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
 }
 
 // Private, unique handoff of the actual isolated data directory to load-test workers.
-const manifest = process.env.E2E_PERF_FIXTURE === "1" && process.env.E2E_REALISTIC_MODE
+const manifest = !coreSql && process.env.E2E_PERF_FIXTURE === "1" && process.env.E2E_REALISTIC_MODE
   ? process.env.E2E_JOURNAL_MANIFEST : null;
 if (manifest) {
   if (path.dirname(manifest) !== os.tmpdir() || !/^einfo-journal-[0-9a-f-]{36}\.txt$/i.test(path.basename(manifest)))

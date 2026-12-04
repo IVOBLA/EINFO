@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 // Shared only with the fresh local test-server launcher and workers.
-if (process.env.E2E_REALISTIC_MODE && process.env.E2E_PERF_FIXTURE === "1") {
+if (process.env.E2E_CORE_SQL !== "1" && process.env.E2E_REALISTIC_MODE && process.env.E2E_PERF_FIXTURE === "1") {
   process.env.E2E_JOURNAL_MANIFEST ??= path.join(os.tmpdir(), "einfo-journal-" + randomUUID() + ".txt");
 }
 

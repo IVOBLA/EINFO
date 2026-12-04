@@ -127,19 +127,19 @@ npm run test:realistic --prefix e2e
 
 ### Journal-Verträge – verpflichtend bei neuen Journalen
 
-`npm run test:journals --prefix e2e` ist in der PR-CI mit dem isolierten Testserver, Test-PostGIS
-und `E2E_PERF_FIXTURE=1`, `E2E_REALISTIC_MODE=normal` aktiviert. Der Test prüft alle derzeit
-geführten CSV-Journalfamilien, auch die im Protokolle-Schirm ausgeblendeten. Die Testfälle
-führen echte API-Aktionen aus; sie vergleichen das persistierte Original, die tatsächlich
-ausgelieferten CSV-Dateien und unabhängige Sollwerte (nicht dieselbe Exportfunktion).
-Geprüft werden die exakte Spaltenreihenfolge, alle Felder, Anzahl, Duplikate,
-unveränderte Altzeilen, Zuordnung/Benutzer/Zeitstempelformat und vollständige CSV-Datensätze.
-Für das Geschäftsbuch erfolgt der Vergleich nach GZ mit dem aktuellen persistenten
-Meldungsbestand, für `protocol.csv` mit sämtlichen einzelnen Änderungen.
+Die SQL-Journaltests laufen im regulären PR-Funktionsjob ohne Lastprofil.
+`npm run test:journals --prefix e2e` wählt die SQL-Download-, Journal- und
+ETB-Tests (`E2E_CORE_SQL=1`, isolierte CI-PostGIS-Instanz).
+Sie vergleichen tatsächliche API-Aktionen, dauerhaft gespeicherte SQL-Zeilen,
+CSV-Downloads und unabhängige Sollwerte. Der realistische Lasttest verwendet
+dieselbe SQL-Autorität; sein Startbestand wird über die reguläre API angelegt.
+Ein Altdatei-Manifest ist für die SQL-Lastprofile nicht erforderlich.
+Die historische Testspezifikation 10 bleibt bis zum vollständigen
+fachlichen Abgleich als Referenz erhalten, nicht als SQL-Abnahme.
 
 **Neue Journale dürfen nicht ohne Test eingeführt werden:** Prüfvertrag in
 `support/journal-integrity.mjs`, tatsächliches Aktion-/Inhaltsszenario in
-`tests/10-journal-integrity.spec.mjs`, Zuordnung der neuen Schreiber in
+`tests/10b-sql-journal-integrity.spec.mjs` bzw. `tests/12-core-cutover.spec.mjs`, Zuordnung der neuen Schreiber in
 `server/test/journalCoverage.test.mjs`. Unbekannte Download-Journale, neue
 CSV-Journaldateien im isolierten Testdatenordner und neue Aufrufer bekannter
 Schreibprimitive ohne Zuordnung lassen die CI fehlschlagen. Für neue Speicherformate

@@ -107,6 +107,10 @@ async function prepare(config) {
 
 export default async function globalSetup(config) {
   await prepare(config);
+  if(process.env.E2E_PERF_FIXTURE==="1"){
+    const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
+    await seedPerformanceFixture(config.projects[0].use.baseURL,Number(process.env.E2E_PERF_N||300));
+  }
   // Gemeinsame Laufkennung + Startzeit für das Nachspielen (alle Worker erben diese Variablen)
   process.env.E2E_SIM_RUN ??= `TL${Date.now().toString(36)}`;
   process.env.E2E_SIM_START = String(Date.now() + 6000);
