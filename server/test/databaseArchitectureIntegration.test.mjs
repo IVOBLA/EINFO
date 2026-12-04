@@ -2,6 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { Readable } from "node:stream";
+import { createOperationalScenarios } from "../services/operationalScenarios.mjs";
+import { createOperationalPayloads } from "../services/operationalPayloads.mjs";
 import { DATABASE_ROLES, createDatabaseRegistry, databaseName, readDatabaseBootstrap } from "../db/registry.mjs";
 import { applyDatabaseMigrations } from "../db/schema.mjs";
 import { migrationsForRole } from "../db/migrations.mjs";
@@ -41,6 +47,30 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         if(role==="config")assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.users")).rows[0].n,0);
         await assert.rejects(applyDatabaseMigrations(owner,{role,installationId:randomUUID(),migrations:migrationsForRole(role)}),/Inkompatible/);
       }finally{await owner.end();}
+    }
+    // Exercise the contact service using the actual Config runtime pool,
+    // including the exact paginated request made by the contacts UI.
+    const savedEnv=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+    Object.assign(process.env,env);
+    const { databaseRegistry: contactRegistry }=await import("../db/runtime.mjs");
+    const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
+    try {
+      assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
+      assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
+      const contactId=await createContact({display_name:"AP4 test",role_function:"Test",organization:"Test",visible_roles:["S3"],channels:[{type:"email",value:"test@example.invalid"}]},{creatorRoleIds:["ADMIN"]});
+      const contacts=await listContacts({roleIds:["ADMIN"],limit:51,offset:0});
+      assert.equal(contacts.length,1);
+      assert.equal(String(contacts[0].id),String(contactId));
+      assert.equal(contacts[0].channels[0].value,"test@example.invalid");
+      assert.deepEqual(await listContacts({roleIds:["S1"],limit:51,offset:0}),[]);
+      assert.equal((await listContacts({roleIds:["S3"],limit:51,offset:0})).length,1);
+      assert.deepEqual(await listContactFieldOptions(),{role_function:["Test"],organization:["Test"]});
+      assert.equal(await deleteContact(contactId),true);
+    }finally{
+      await contactRegistry.pauseAndDrain();
+      for(const [key,value] of Object.entries(savedEnv)){
+        if(value===undefined)delete process.env[key];else process.env[key]=value;
+      }
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
@@ -98,6 +128,102 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
       await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
     }finally{await importer.end();}
+    // AP4 payload boundary uses the pre-provisioned Core relational schema.
+    // No production runtime grants until the corresponding module cutover.
+    const payloadDir=await fs.mkdtemp(path.join(process.env.EINFO_TEST_TMPDIR||os.tmpdir(),"einfo-ap4-core-"));
+    const scenarioId="ap4-test-"+randomUUID(),otherScenario="ap4-test-"+randomUUID(),taskId=randomUUID();
+    let rollbackNext=false;
+    const transaction=async fn=>{
+      const owner=await connectOwner("einfo_core");
+      try{
+        await owner.query("BEGIN");
+        const result=await fn(owner);
+        if(rollbackNext){rollbackNext=false;throw Error("injected before commit");}
+        await owner.query("COMMIT");
+        return result;
+      }catch(error){
+        await owner.query("ROLLBACK").catch(()=>{});
+        throw error;
+      }finally{await owner.end();}
+    };
+    try{
+      const scenarios=createOperationalScenarios({transaction});
+      const actor={id:"ci",label:"CI"};
+      const startParams={id:"ap4-scenario-"+randomUUID(),generation:randomUUID(),title:"CI Szenario",stab:"CI",exercise:true,actor};
+      assert.equal((await scenarios.read()).active,false);
+      const secondStart={...startParams,id:"ap4-scenario-"+randomUUID(),generation:randomUUID()};
+      rollbackNext=true;
+      await assert.rejects(scenarios.start(startParams),/injected before commit/);
+      assert.equal((await scenarios.read()).active,false);
+      const starts=await Promise.allSettled([scenarios.start(startParams),scenarios.start(secondStart)]);
+      assert.equal(starts.filter(s=>s.status==="fulfilled").length,1);
+      assert.equal(starts.find(s=>s.status==="rejected").reason.status,409);
+      const active=starts[0].status==="fulfilled"?startParams:secondStart;
+      assert.equal((await scenarios.start(active)).generation,active.generation);
+      await assert.rejects(scenarios.start({...active,title:"wrong"}),{status:409});
+      await assert.rejects(scenarios.withActive({...active,generation:randomUUID()},()=>assert.fail()),{status:409});
+      const useNumber=(kind,abort=false)=>scenarios.withActive(active,async({client,next})=>{
+        const nr=await next(kind);
+        if(abort)throw Error("rollback sequence");
+        if(kind==="incident")await client.query("INSERT INTO public.incidents(scenario_id,human_id,title,column_id,sort_order) VALUES($1,$2,'CI','neu',0)",[active.id,nr]);
+        if(kind==="gz")await client.query("INSERT INTO public.protocol_entries(scenario_id,gz,event_at,direction,sender,content,status,created_by,created_by_label) VALUES($1,$2,now(),'intern','CI','CI','open','ci','CI')",[active.id,nr]);
+        return nr;
+      });
+      await assert.rejects(useNumber("gz",true),/rollback sequence/);
+      const numbers=await Promise.all(Array.from({length:8},()=>useNumber("gz")));
+      assert.deepEqual(numbers.sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
+      assert.equal(await useNumber("incident"),1);
+      let started, release;
+      const writing=new Promise(resolve=>{started=resolve;});
+      const gate=new Promise(resolve=>{release=resolve;});
+      const activeWrite=scenarios.withActive(active,async()=>{started();await gate;});
+      await writing;
+      let ended=false;
+      const ending=scenarios.end(active).then(result=>{ended=true;return result;});
+      try{
+        await new Promise(resolve=>setTimeout(resolve,50));
+        assert.equal(ended,false,"lifecycle end must await in-flight domain write");
+      }finally{release();}
+      await activeWrite;
+      assert.equal((await ending).active,false);
+      assert.equal((await scenarios.end(active)).status,"ended");
+      await assert.rejects(useNumber("gz"),{status:409});
+      await assert.rejects(scenarios.start(active),{status:409});
+      await assert.rejects(scenarios.start({...active,id:"ap4-gen-"+randomUUID()}),{status:409});
+      assert.equal(await transaction(owner=>count(owner,"public.operational_audit")),2);
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.scenario_state"),{code:"42501"}));
+      await transaction(async owner=>{
+        await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);
+        await owner.query("INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status) VALUES($1,$2,'S3','S3','Test','open')",[taskId,scenarioId]);
+      });
+      const payloads=createOperationalPayloads({dataDir:payloadDir,transaction,maxBytes:1024});
+      const parent={kind:"task",id:taskId};
+      const publish=(bytes,extra={})=>payloads.publish({scenarioId,parent,originalName:"test.txt",source:Readable.from([Buffer.from(bytes)]),requestId:randomUUID(),...extra});
+      const requestId=randomUUID();
+      rollbackNext=true;
+      await assert.rejects(publish("first",{requestId}),/injected before commit/);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_references")),0);
+      const first=await publish("first",{requestId});
+      assert.equal(first.id,requestId);
+      assert.equal((await publish("first",{requestId})).id,first.id);
+      const contenders=await Promise.allSettled(["second A","second B"].map(bytes=>publish(bytes,{previousId:first.id})));
+      assert.equal(contenders.filter(x=>x.status==="fulfilled").length,1);
+      assert.equal(contenders.find(x=>x.status==="rejected").reason.status,409);
+      const second=contenders.find(x=>x.status==="fulfilled").value;
+      assert.equal(second.version,2);
+      assert.equal(second.storage_key,first.storage_key);
+      // The composite FK rejects binding a file to an entity in another scenario.
+      await assert.rejects(publish("wrong scenario",{scenarioId:otherScenario}),{code:"23503"});
+      const backupId=randomUUID();
+      const manifest=await payloads.pinScenario({scenarioId,backupId,expiresAt:new Date(Date.now()+60_000)});
+      assert.deepEqual(manifest.map(x=>x.id),[first.id,second.id]);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_backup_pins")),2);
+      assert.equal(await transaction(owner=>count(owner,"public.attachment_references")),2);
+      const opened=await payloads.openVerified({scenarioId,parent,id:first.id});
+      try{assert.equal((await opened.handle.readFile()).toString(),"first");}
+      finally{await opened.handle.close();}
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.attachment_references"),{code:"42501"}));
+    }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // The same installer entry point must preserve changed defaults.
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{

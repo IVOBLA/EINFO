@@ -1,0 +1,101 @@
+// AP4 SQL boundary. Caller must use verified Core transactions; do not combine
+// these writes with legacy file writes. Runtime remains file-authoritative
+// until all scenario/lifecycle consumers have been switched together.
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+function required(value,label,max=200){
+  if(typeof value!=="string"||!value.trim()||value.length>max||value.includes("\0"))throw fail(label+" ungültig");
+  return value;
+}
+function generationId(value){
+  if(typeof value!=="string"||!uuidPattern.test(value))throw fail("Startgeneration ungültig");
+  return value;
+}
+function actorIdentity(actor){
+  return [required(actor?.id,"Benutzer-ID"),required(actor?.label,"Benutzername")];
+}
+async function state(client,lock=" FOR SHARE"){
+  // Lock first, then read the referenced row in a new statement. Under
+  // READ COMMITTED a concurrent start may change the pointer while we wait;
+  // a single joined SELECT would still have the old join snapshot.
+  const {rows}=await client.query("SELECT active,scenario_id,generation,changed_at FROM public.scenario_state WHERE singleton=true"+lock);
+  if(rows.length!==1)throw fail("Stabsstatus fehlt",503);
+  const row=rows[0];
+  const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
+  if((row.scenario_id!==null&&!result)||(row.active && (result?.status!=="active"||!row.generation||!result.started_at||result.ended_at))||
+      (!row.active&&result?.status==="active"))throw fail("Inkonsistenter Stabsstatus",503);
+  return {...row,status:result?.status??null,started_at:result?.started_at??null,ended_at:result?.ended_at??null};
+}
+async function audit(client,id,actor,action,generation,snapshot){
+  await client.query(`INSERT INTO public.operational_audit
+    (scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
+    VALUES($1,$2,$3,'scenario',$1,$4,$5,$6::jsonb)`,[id,...actor,action,generation,JSON.stringify(snapshot)]);
+}
+export function createOperationalScenarios({transaction}){
+  if(typeof transaction!=="function")throw new TypeError("Core transaction required");
+  async function read(){return transaction(client=>state(client));}
+  async function start({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,actor}){
+    required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
+    if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
+    const identity=actorIdentity(actor);
+    const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather};
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.active){
+        if(current.scenario_id!==id||current.generation!==generation)throw fail("Stab bereits aktiv",409);
+        const result=await client.query(`SELECT 1 FROM public.scenarios WHERE id=$1 AND title=$2 AND stab=$3 AND exercise=$4
+          AND event_type IS NOT DISTINCT FROM $5 AND initial_situation IS NOT DISTINCT FROM $6
+          AND weather IS NOT DISTINCT FROM $7::jsonb`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather)]);
+        if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
+        return current;
+      }
+      const existing=await client.query("SELECT status FROM public.scenarios WHERE id=$1",[id]);
+      if(existing.rowCount)throw fail("Ereignis-ID bereits vergeben",409);
+      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1",[generation]);
+      if(oldGeneration.rowCount)throw fail("Startgeneration bereits vergeben",409);
+      await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,status,started_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,'active',clock_timestamp())`,
+      [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather)]);
+      await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+      await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
+      await audit(client,id,identity,"start",generation,data);
+      return state(client);
+    });
+  }
+  async function end({id,generation,actor}){
+    required(id,"Ereignis-ID");generationId(generation);const identity=actorIdentity(actor);
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(current.scenario_id!==id||current.generation!==generation)throw fail("Veralteter Stabsstatus",409);
+      if(!current.active){
+        if(current.status==="ended")return current;
+        throw fail("Stab nicht aktiv",409);
+      }
+      await client.query("UPDATE public.scenarios SET status='ended',ended_at=clock_timestamp() WHERE id=$1",[id]);
+      await client.query("UPDATE public.scenario_state SET active=false,changed_at=clock_timestamp() WHERE singleton");
+      await audit(client,id,identity,"end",generation,{status:"ended"});
+      return state(client);
+    });
+  }
+  // Hold the state lock until the caller's domain insert/history commits. No
+  // sequence reservations in independent transactions; failures roll back GZ.
+  // All writers take the scenario_state lock *before* entity/sequence locks.
+  async function withActive({id,generation},fn){
+    required(id,"Ereignis-ID");generationId(generation);
+    if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
+    return transaction(async client=>{
+      const current=await state(client," FOR SHARE");
+      if(!current.active||current.scenario_id!==id||current.generation!==generation)throw fail("Stab nicht aktiv oder Startgeneration veraltet",409);
+      const next=async kind=>{
+        const column=kind==="gz"?"next_gz":kind==="incident"?"next_incident":null;
+        if(!column)throw fail("Nummernkreis ungültig");
+        const result=await client.query(`UPDATE public.scenario_sequences SET ${column}=${column}+1
+          WHERE scenario_id=$1 AND ${column} < 9007199254740991 RETURNING ${column}-1 AS value`,[id]);
+        if(result.rowCount!==1)throw fail("Nummernkreis fehlt oder erschöpft",503);
+        return Number(result.rows[0].value);
+      };
+      return fn({client,next,scenario:current});
+    });
+  }
+  return Object.freeze({read,start,end,withActive});
+}
