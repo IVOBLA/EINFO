@@ -11,6 +11,19 @@ import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAp
 
 import { readStabStatus, setStabStatus } from "../utils/stabStatus.mjs";
 
+const configFixtures=new Map();
+function testConfigStore(dir){
+  if(!configFixtures.has(dir)){
+    let value=sanitizeConfig({});
+    const store={
+      async get(){if(value instanceof Error)throw value;return structuredClone(value);},
+      async update(fn){if(value instanceof Error)throw value;value=fn(structuredClone(value));return structuredClone(value);},
+      fail(error){value=error;}, recover(){value=sanitizeConfig({});},
+    };
+    configFixtures.set(dir,store);
+  }
+  return configFixtures.get(dir);
+}
 const quiet = { log() {}, warn() {}, error() {} };
 async function setup(audit) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
@@ -20,7 +33,7 @@ async function setup(audit) {
   await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
   await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
   let restored = 0;
-  const svc = createBackupService({checkPressure:async()=>{}, dataDir: dir, logger: quiet, audit, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
+  const svc = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet, audit, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
   return { dir, svc, restored: () => restored };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -225,7 +238,7 @@ test("Rücksicherung hält Schreiber über quiesce an und gibt sie auch bei Fehl
   await fs.mkdir(path.join(dir, "conf"), { recursive: true });
   await fs.writeFile(path.join(dir, "protocol.json"), "[]");
   const ev = [];
-  const svc = createBackupService({checkPressure:async()=>{}, dataDir: dir, logger: quiet, quiesce: { enter: async () => { ev.push("enter"); }, leave: () => { ev.push("leave"); } } });
+  const svc = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet, quiesce: { enter: async () => { ev.push("enter"); }, leave: () => { ev.push("leave"); } } });
   const b = await svc.createBackup({ kind: "manual", external: false });
   await svc.restoreBackup(b.name);
   assert.deepEqual(ev, ["enter", "leave"]);
@@ -297,12 +310,14 @@ async function walk(d) {
 test("Defekte Sicherungskonfiguration wird gemeldet, nicht still durch Standardwerte ersetzt", async () => {
   const { dir, svc } = await setup();
   await svc.saveConfig({ enabled: false, keep: 2 });
-  await fs.writeFile(path.join(dir, "conf", "backup.json"), "{kaputt");
+  testConfigStore(dir).fail(Error("Sicherungskonfiguration beschädigt"));
   await assert.rejects(svc.createBackup({ kind: "auto", external: false }), /beschädigt/);
   const st = await svc.getState();
   assert.match(st.configError, /beschädigt/); assert.equal(st.nextRunAt, null);
   assert.equal((await svc.listBackups()).length, 0);
-  const fixed = await svc.saveConfig({ enabled: false, keep: 2 }); // Speichern repariert die Datei
+  await assert.rejects(svc.saveConfig({enabled:false,keep:2}),/beschädigt/);
+  testConfigStore(dir).recover();
+  const fixed = await svc.saveConfig({ enabled: false, keep: 2 });
   assert.equal(fixed.keep, 2);
   assert.equal((await svc.getState()).configError, null);
 });
@@ -417,7 +432,7 @@ test("Stab-Status über Neustart und Rücksicherung: echtes Start/Ende statt Sim
   let state = await svc.getState();
   assert.equal(state.stabStatus.active, true);
   assert.ok(Date.parse(state.nextRunAt) <= Date.now() + 1000, "Start löst zeitnahe Sicherung aus");
-  const restarted = createBackupService({checkPressure:async()=>{}, dataDir: dir, logger: quiet });
+  const restarted = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet });
   assert.equal((await restarted.getState()).effectiveIntervalMinutes, 2);
   await assert.rejects(restarted.createBackup({kind:"auto"}),/Stabsbetrieb/);
   await assert.rejects(restarted.restoreBackup(old.name),/Stabsbetrieb/);
@@ -561,7 +576,7 @@ test("Rücksicherung: erzwungener Rename-Fehler rollt bereits ersetzte Dateien z
 test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfade an Hook", async () => {
   const { dir } = await setup();
   const calls = [];
-  const svc = createBackupService({checkPressure:async()=>{}, dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
+  const svc = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
   try {
     await fs.mkdir(path.join(dir, "user"));
     await fs.writeFile(path.join(dir, "user", "User_roles.json"), '{"roles":[]}');
@@ -658,7 +673,7 @@ test("Dateisicherung: täglicher lokaler und externer Termin wird nicht überspr
   const last=new Date(2026,11,4,2,0,15).getTime();
   await fs.writeFile(path.join(dir,"conf","backup-runtime-state.json"),JSON.stringify({
     lastAutoAt:last,status:{lastExternal:{at:new Date(last).toISOString()}}}));
-  const state=await createBackupService({checkPressure:async()=>{},dataDir:dir,logger:quiet}).getState();
+  const state=await createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{},dataDir:dir,logger:quiet}).getState();
   const expected=new Date(2026,11,5,2).toISOString();
   assert.equal(state.nextRunAt,expected);
   assert.equal(state.nextExternalAt,expected);
@@ -674,7 +689,7 @@ test("Verschobene externe Sicherung bleibt nach Stabsende und Neustart fällig",
   const stateFile=path.join(dir,"conf","backup-runtime-state.json");
   const previous={at:new Date(2026,11,3,2,0,15).toISOString(),name:"old",ok:true};
   await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:previous,lastExternalSuccess:previous}}));
-  const before=createBackupService({checkPressure:async()=>{},dataDir:dir,logger:quiet});
+  const before=createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{},dataDir:dir,logger:quiet});
   await setStabStatus(dir,true);
   await assert.rejects(before.runExternalNow(undefined,undefined,"scheduled-external"),/Stabsbetrieb/);
   const active=await before.getState();
@@ -686,13 +701,13 @@ test("Verschobene externe Sicherung bleibt nach Stabsende und Neustart fällig",
   assert.equal((await before.getState()).lastExternal.scheduled,false);
   t.mock.timers.setTime(new Date(2026,11,4,2,30).getTime());
   await setStabStatus(dir,false);
-  const restarted=createBackupService({checkPressure:async()=>{},dataDir:dir,logger:quiet});
+  const restarted=createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{},dataDir:dir,logger:quiet});
   const after=await restarted.getState();
   assert.equal(Date.parse(after.nextExternalAt),deferredAt.getTime()+60000);
   assert.ok(Date.parse(after.nextExternalAt)<=Date.now());
   // A deferred first scheduled attempt is not lost either.
   await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:active.lastExternal}}));
-  const first=await createBackupService({checkPressure:async()=>{},dataDir:dir,logger:quiet}).getState();
+  const first=await createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{},dataDir:dir,logger:quiet}).getState();
   assert.ok(Date.parse(first.nextExternalAt)<=Date.now());
 });
 
@@ -809,7 +824,7 @@ test("Erzwungener Abbruch des Sicherungsworkers gibt Board-Sperre sofort frei",a
 test("Datenträgerlast wird vor Start des Sicherungsworkers als Aufschub gemeldet",async()=>{
   const {dir}=await setup();
   try{
-    const svc=createBackupService({dataDir:dir,logger:quiet,checkPressure:async()=>{
+    const svc=createBackupService({configStore:testConfigStore(dir),dataDir:dir,logger:quiet,checkPressure:async()=>{
       throw Object.assign(Error("Sicherung verschoben: Datenträgerlast"),{code:"EINFO_BACKUP_DEFERRED",status:409});
     }});
     await assert.rejects(svc.createBackup({kind:"manual"}),{code:"EINFO_BACKUP_DEFERRED"});

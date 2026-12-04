@@ -58,6 +58,10 @@ export function migrationsForRole(role) {
     description:"Atomic archive-and-start receipts",
     async up(client){await client.query(await readFile(new URL("./migrations/core-006.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:7, description:"Durable reservation of all archived workspace identifiers",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-007.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -129,6 +133,10 @@ export function migrationsForRole(role) {
     version:11,
     description:"Master metadata and ordered identity/session lifecycle",
     async up(client){await client.query(await readFile(new URL("./migrations/config-011.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:12, description:"File backup policy and transfer destination defaults",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-012.sql",import.meta.url),"utf8"));},
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;

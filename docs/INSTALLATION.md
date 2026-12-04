@@ -599,7 +599,7 @@ Adminpanel -> **Sicherung**.
   bleiben die letzten 3). Dann werden die Dateien einzeln atomar ersetzt (Protokoll unter Sperre). Dateien, die nicht
   im Archiv sind, bleiben unverändert. Danach die Seiten neu laden.
 - Nicht enthalten: PostgreSQL-Datenbank, `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
-  die Sicherungseinstellungen selbst (`conf/backup.json`) sowie der aktuelle Stabsstatus (`conf/stab_status.json`).
+  die Sicherungseinstellungen selbst (Config-Datenbank, Modul `fileBackup`) sowie der aktuelle Stabsstatus (`conf/stab_status.json`).
 - Notabschaltung der Automatik ohne Adminpanel: `BACKUP_AUTO=off` in der Umgebung des Dienstes.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):

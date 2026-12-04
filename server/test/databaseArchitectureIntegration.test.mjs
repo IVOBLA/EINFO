@@ -54,7 +54,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,6);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,7);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -293,6 +293,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           assert.equal(row.actor_id,"42");assert.equal(row.metadata.revision,1);
         });
       }finally{await fs.rm(scheduleDir,{recursive:true,force:true});}
+      const {createBackupService,DEFAULT_CONFIG}=await import("../services/backupService.js");
+      const fileDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-filebackup-db-"));
+      try{
+        await fs.mkdir(path.join(fileDir,"conf"));
+        await fs.writeFile(path.join(fileDir,"conf","backup.json"),JSON.stringify({enabled:false,keep:1}));
+        const files=createBackupService({dataDir:fileDir});
+        assert.deepEqual(await files.loadConfig(),DEFAULT_CONFIG);
+        await assert.rejects(files.saveConfig({keep:2}),{status:401});
+        await Promise.all([files.saveConfig({keep:2},42),files.saveConfig({intervalMinutes:60},42)]);
+        const cfg=await createBackupService({dataDir:fileDir}).loadConfig();
+        assert.equal(cfg.keep,2);assert.equal(cfg.intervalMinutes,60);
+        await assert.rejects(files.saveConfig({external:{enabled:true}},42),{status:400});
+        assert.deepEqual(await files.loadConfig(),cfg);
+        assert.equal(JSON.parse(await fs.readFile(path.join(fileDir,"conf","backup.json"))).keep,1);
+        await contactRegistry.withConfigDbClient(async c=>{
+          const rows=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='fileBackup.update' ORDER BY (metadata->>'revision')::int")).rows;
+          assert.deepEqual(rows.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
+        });
+      }finally{await fs.rm(fileDir,{recursive:true,force:true});}
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -750,6 +769,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(seq,{next_gz:"1",next_incident:"1"});
       });
       assert.equal((await initialSetup.reset(resetCommand)).archive_name,receipt.archive_name);
+      const oldReservations=await transaction(c=>c.query("SELECT kind,value FROM public.archived_scope_ids"));
+      for(const [kind,value] of [["scenario",active.id],["generation",active.generation],["scenario",normalParams.id],["scenario",nextStart.id],["generation",nextStart.generation]]){
+        assert.ok(oldReservations.rows.some(row=>row.kind===kind&&row.value===value),kind+":"+value);
+      }
+      await assert.rejects(initialSetup.reset({...resetCommand,requestId:randomUUID(),
+        expectedScope:{id:resetCommand.newWorkspace.id,generation:null},newWorkspace:{...resetCommand.newWorkspace,id:active.id}}),{status:409});
+      await assert.rejects(scenarios.start({...startParams,id:"old-generation-"+randomUUID(),generation:active.generation}),{status:409});
       await assert.rejects(initialSetup.reset({...resetCommand,newWorkspace:{...resetCommand.newWorkspace,title:"Anders"}}),{status:409});
       // The Stabsstart variant archives the current normal workspace AND
       // commits active scenario, ETB boundary and fresh sequences together.
@@ -760,6 +786,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(initialSetup.resetAndStart(startCommand),/injected before commit/);
       assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);
       assert.equal((await scenarios.read()).active,false);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),start:{...startCommand.start,generation:active.generation}}),{status:409});
       const startReceipt=await initialSetup.resetAndStart(startCommand);
       assert.equal(startReceipt.active,true);
       assert.equal(startReceipt.new_generation,startCommand.start.generation);
@@ -774,6 +801,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await initialSetup.resetAndStart(startCommand)).archive_name,startReceipt.archive_name);
       await assert.rejects(initialSetup.resetAndStart({...startCommand,start:{...startCommand.start,details:{changed:true}}}),{status:409});
       await scenarios.end({id:startCommand.newWorkspace.id,generation:startCommand.start.generation,actor});
+      await assert.rejects(scenarios.prepareNormal({...normalParams,id:active.id}),{status:409});
       assert.equal((await initialSetup.resetAndStart(startCommand)).active,false);
       await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),
         expectedScope:{id:startCommand.newWorkspace.id,generation:startCommand.start.generation},

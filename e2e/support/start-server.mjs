@@ -117,8 +117,9 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     try{
       await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('databaseBackupSchedule',1,$1::jsonb,'fixture')",
         [JSON.stringify(schedule)]);
+      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('fileBackup',1,$1::jsonb,'fixture')",
+        [JSON.stringify({enabled:false,external:{enabled:false}})]);
     }finally{await configDb.end();}
-    fs.writeFileSync(path.join(data,"conf","backup.json"),JSON.stringify({enabled:false,external:{enabled:false}}));
   }
   cleanupDb=async()=>{
     const db=await connect("einfo_ci");

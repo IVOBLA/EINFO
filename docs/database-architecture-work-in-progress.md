@@ -106,7 +106,7 @@ Die Backups sind keine Cluster-/Rollenbackups. Logische DB-Identität und
 Ziel-ACLs werden separat geprüft.
 
 Datenbank-Zeitpläne in Config (Modul `databaseBackupSchedule`), Datei-Plan separat
-in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
+in Config (Modul `fileBackup`); Schalter für Normal-/Stabsbetrieb, Startzeit,
 Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
 Externe Fälligkeit nutzt passende verifizierte lokale Stände (Datenzeitpunkt neuer als letzter erfolgreicher Stand; Wiederholung des ausgewählten Artefakts, solange frisch) oder erzeugt
 einen eigenen Stand. Datei-Zwischenarchive haben eine separate lokale Aufbewahrung;
@@ -345,3 +345,26 @@ prüft die parallele Ersteinrichtung, Login/Rollen, Widerruf, Verschlüsselung
 und die Sperre gegen Server-/Chatbot-Zugriffe. Die bisherigen HTTP-,
 Socket-, Online-Rollen- und Restore-Pfade müssen gemeinsam wechseln;
 es wird kein alter Benutzerbestand importiert.
+
+
+### Dateisicherungs-Konfiguration (Config v12)
+
+Datei-Sicherungszeitplan, Aufbewahrung und SSH-Ziel sind als separate
+Config-Einstellung revisionspflichtig und atomar auditiert. Alte
+`conf/backup.json`-Dateien werden nicht gelesen, übernommen oder
+zurückgesichert. Ausführungsstatus verbleibt in
+`conf/backup-runtime-state.json`, Schlüsseldatei und Known-Hosts auf
+dem geschützten lokalen Dateisystem. Bei Config-Ausfall werden keine
+automatischen Dateisicherungen/Rotationen ausgelöst; die Oberfläche
+zeigt den Fehler ohne aktive Ersatzkonfiguration. Der komprimierende
+Worker erhält weiterhin keine DB-Secrets.
+
+
+### Dauerhafte ID-Sperre (Core v7)
+
+Vor dem Löschen der operativen Tabellen werden **alle** archivierten
+Szenario-IDs und Startgenerationen in einer nicht-operativen Registry
+`archived_scope_ids` reserviert. Die Registry bleibt über weitere
+Initialsetups erhalten und wird gemeinsam mit Archivbeleg und Reset
+committet. Alle drei Start-/Reset-Pfade prüfen sie. Damit können auch
+frühere, nicht zuletzt aktive Szenarien nicht erneut angelegt werden.

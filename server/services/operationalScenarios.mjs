@@ -93,7 +93,7 @@ export function createOperationalScenarios({transaction}){
         if(current.scenario_id!==id||current.title!==title||current.stab!==stab)throw fail("Normalbetrieb bereits vorbereitet",409);
         return current;
       }
-      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
       await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
       await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
       await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton",[id]);
@@ -114,9 +114,9 @@ export function createOperationalScenarios({transaction}){
         if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
         return current;
       }
-      const existing=await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id]);
+      const existing=await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id]);
       if(existing.rowCount)throw fail("Ereignis-ID bereits vergeben",409);
-      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1",[generation]);
+      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='generation' AND value=$1::uuid::text",[generation]);
       if(oldGeneration.rowCount)throw fail("Startgeneration bereits vergeben",409);
       return insertOperationalStart(client,command);
     });

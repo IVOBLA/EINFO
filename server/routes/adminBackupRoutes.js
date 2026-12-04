@@ -117,7 +117,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.put("/config", async (req, res) => {
-    try { res.json({ ok: true, config: await service.saveConfig(req.body || {}) }); } catch (e) { fail(res, e); }
+    try { res.json({ ok: true, config: await service.saveConfig(req.body || {},req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   router.post("/run", async (_req, res) => {

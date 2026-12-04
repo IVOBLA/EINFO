@@ -147,10 +147,17 @@ export function createOperationalInitialSetup({dataDir,transaction}){
       // No table DML lock is taken while the Stab is active.
       await client.query("LOCK TABLE "+[...OPERATIVE_TABLES].sort().map(t=>"public."+t).join(",")+" IN SHARE ROW EXCLUSIVE MODE");
       if((await client.query("SELECT 1 FROM public.attachment_backup_sets WHERE expires_at>clock_timestamp() LIMIT 1")).rowCount)throw fail("Laufende Dateisicherung verhindern Initialsetup",409);
-      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
-      if(command&&(await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1",[command.generation])).rowCount)
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      if(command&&(await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='generation' AND value=$1::uuid::text",[command.generation])).rowCount)
         throw fail("Startgeneration bereits vergeben",409);
       const archive=await publishArchive(client,dataDir,requestId);
+      // Reserve every archived scenario, not merely the current scope. These
+      // reservations survive row deletion and are committed with the receipt.
+      await client.query(`INSERT INTO public.archived_scope_ids(kind,value)
+        SELECT 'scenario',id FROM public.scenarios
+        UNION SELECT 'generation',correlation_id::text FROM public.operational_audit
+          WHERE entity_type='scenario' AND action='start' AND correlation_id IS NOT NULL
+        ON CONFLICT DO NOTHING`);
       await client.query("UPDATE public.scenario_state SET scenario_id=NULL,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton");
       for(const table of OPERATIVE_TABLES)await client.query("DELETE FROM public."+table);
       if(command){
