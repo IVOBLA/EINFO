@@ -889,3 +889,22 @@ Paket veröffentlicht wird. Die getrennte Core-DB-Rücksicherung prüft
 auch die historischen Archivbelege. Unabhängige DB-Dumps bleiben
 Einzelstände; ein Systempaket bleibt ein bestätigtes Wartungsfenster,
 keine DB-übergreifende Transaktion.
+
+
+### AP4 – Regulärer SQL-Serverstart (Core v17, Config v30)
+
+Der gemeinsame Core-Domain-Router ist im normalen Serverstart aktiviert.
+Die unabhängigen Config-, Admin-, Mailbox- und Zeitplanpfade bleiben
+verfügbar. Fehlende DB-Verbindungen führen nicht zum Rückfall auf
+operative JSON-Dateien. Nur die isolierte historische Testfixture darf
+vorübergehend die alten Handler mit `NODE_ENV=test` und
+`EINFO_LEGACY_FIXTURE=1` ausführen; der reguläre Start weist dieses Flag
+zurück. Diese Fixture ist vor AP7-Abschluss zu ersetzen.
+
+Die manuelle Archivierung erfolgt über den authentifizierten Admin-POST
+mit erwartetem Arbeitsbereich und Startgeneration und ist nur bei
+inaktivem Stab zulässig. Der veröffentlichte ZIP-Inhalt und seine referenzierten
+Dateien werden geprüft; der SQL-Auditbeleg verweist auf SHA-256 und Größe.
+Der alte mutierende GET-Download ist nicht verfügbar. Der Paket- und
+Core-Restore prüft auch manuelle Archivbelege. Historische Aussagen über
+einen noch offenen Router-Cutover beschreiben den damaligen Stand.

@@ -13,7 +13,7 @@ import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 
-test("real server mounts one SQL Core authority and rejects unconverted routes",{
+test("normal server startup uses one SQL Core authority and rejects legacy paths",{
   skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
@@ -44,7 +44,7 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
     const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
     child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
-      ...process.env,...env,NODE_ENV:"test",EINFO_CORE_CUTOVER_TEST:"1",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
+      ...process.env,...env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"0",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
     },stdio:["ignore","pipe","pipe"]});
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
@@ -153,6 +153,14 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    // Config and independent admin routes remain available on the same
+    // default SQL runtime, and the manual archive never reads poison files.
+    await request("/api/admin/filtering-rules");
+    await request("/api/user/admin/chatbot/status");
+    await request("/api/user/admin/archive",{method:"POST",expected:428});
+    const manualArchive=(await request("/api/user/admin/archive",{method:"POST",scope:activeScope})).result;
+    assert.match(manualArchive.file,/^core-[a-f0-9-]+\.zip$/);
+    assert.ok((await fs.stat(path.join(data,"archive","operational-core",manualArchive.file))).size>0);
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;

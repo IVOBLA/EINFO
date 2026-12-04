@@ -13,6 +13,7 @@ export function payloadValidationQueries(role){
   if(role==="core")return [
     "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.attachment_references WHERE state IN ('published','delete_pending') OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id",
     "SELECT json_build_object('kind','archive','id',substring(archive_name from 6 for 36),'name',archive_name,'bytes',archive_bytes::text,'sha256',archive_sha256)::text AS ref FROM public.initialsetup_history ORDER BY archive_name",
+    "SELECT json_build_object('kind','archive','id',substring((snapshot->>'archive_name') from 6 for 36),'name',snapshot->>'archive_name','bytes',snapshot->>'archive_bytes','sha256',snapshot->>'archive_sha256')::text AS ref FROM public.operational_audit WHERE entity_type='scenario' AND action='manual-archive' ORDER BY id",
   ];
   return [];
 }

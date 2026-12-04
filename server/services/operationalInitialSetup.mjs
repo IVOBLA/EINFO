@@ -180,9 +180,23 @@ export function createOperationalInitialSetup({dataDir,transaction}){
       return {...receipt,replayed:false,...(command?{active:true,generation:command.generation}:{})};
     });
   }
+  async function archive({scope,actor,requestId=randomUUID()}){
+    const id=text(scope?.id,"Arbeitsbereich-ID"),generation=scope?.generation;
+    if(generation!==null&&!uuid.test(generation||""))throw fail("Startgeneration ungültig");
+    const actorId=text(operationalActorId(actor?.id),"Benutzer-ID"),actorLabel=text(actor?.label,"Benutzername");
+    if(!uuid.test(requestId))throw fail("Archiv-Auftrags-ID ungültig");
+    return transaction(async client=>{
+      try{await client.query("SELECT public.lock_operational_archive($1,$2)",[id,generation]);}
+      catch(error){if(error.code==="P0001")throw fail(error.message,409);throw error;}
+      const receipt=await publishArchive(client,dataDir,requestId);
+      await client.query(`INSERT INTO public.operational_audit(scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
+        VALUES($1,$2,$3,'scenario',$1,'manual-archive',$4,$5::jsonb)`,[id,actorId,actorLabel,requestId,JSON.stringify(receipt)]);
+      return receipt;
+    });
+  }
   async function resetAndStart(input){
     if(!input?.start)throw fail("Stabsstart-Auftrag fehlt");
     return reset(input);
   }
-  return Object.freeze({reset,resetAndStart});
+  return Object.freeze({reset,resetAndStart,archive});
 }

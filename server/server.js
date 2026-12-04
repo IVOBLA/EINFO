@@ -200,32 +200,15 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
-// Temporary integration-test entry point, not a production configuration.
-// Until every remaining background consumer is switched, the SQL test
-// instance must reject all unconverted operations rather than use JSON.
-const coreCutoverTest=process.env.EINFO_CORE_CUTOVER_TEST==="1";
-if(coreCutoverTest&&process.env.NODE_ENV!=="test")throw Error("Core-Umschalttest nur in isolierten Tests");
-const operationalDomain=coreCutoverTest?createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR}):null;
+// The normal runtime has one authoritative SQL Core. Only the historical
+// fixture suite can explicitly exercise legacy handlers in NODE_ENV=test;
+// this harness must be removed with the remaining AP7 test-fixture migration.
+const legacyFixture=process.env.EINFO_LEGACY_FIXTURE==="1";
+if(legacyFixture&&process.env.NODE_ENV!=="test")throw Error("JSON-Testfixture außerhalb isolierter Tests unzulässig");
+const operationalDomain=legacyFixture?null:createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
 if(operationalDomain){
   configureChatbotOperationalCore(true);
   configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
-  app.use((req,res,next)=>{
-    const p=req.path;
-    if(!p.startsWith("/api/"))return next();
-    // Operative SQL paths, independent auth/config reads and internal
-    // transports. Everything else remains closed during integration tests.
-    if(/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|protokolle|operational|mailbox)(?:\/|$)/.test(p)
-      ||/^\/api\/user\/(master|login|logout|me|roles|users|online-roles)(?:\/|$)/.test(p)
-      ||p==="/api/user/admin/initialsetup"||p==="/api/admin/filtering-rules/scenario"
-      ||p==="/api/admin/etb-rules"||p==="/api/log.csv"||p==="/api/types"||p==="/api/nearby"||p==="/api/export/pdf"
-      ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads|print|mail)(?:\/|$)/.test(p)
-      ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
-      ||p==="/api/lagekarte/markers"||p==="/api/activity/status"||p==="/api/print/server"
-      ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
-      ||/^\/api\/mail\/inbox(?:\/|$)/.test(p)
-      ||/^\/api\/admin\/(catalogs|backup)(?:\/|$)/.test(p))return next();
-    return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
-  });
 }
 
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);
@@ -4801,8 +4784,8 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
       linePrintLastRunAt = null;
     }
     if(operationalDomain&&(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled)){
-      const scope=scopeOf(await operationalDomain.lifecycle.read());
-      await operationalDomain.atomic({scope},async tx=>{
+      const state=await operationalDomain.lifecycle.read(),scope=scopeOf(state);
+      if(state.status!=="ended")await operationalDomain.atomic({scope},async tx=>{
         const entries=await tx.protocol.list();
         const lastNr=entries.reduce((max,item)=>Math.max(max,item.gz),0);
         for(const mode of ["auto","line"]){
@@ -5152,10 +5135,8 @@ httpServer.listen(PORT, async ()=>{
   console.log("[auto-import] beim Start automatisch deaktiviert");
   await startAutoPrintTimer();
   await startLinePrintTimer();
-  if(!operationalDomain){
-    await startMailScheduleTimer({ immediate: true });
-    await startApiScheduleTimer({ immediate: true });
-  }
+  await startMailScheduleTimer({ immediate: true });
+  await startApiScheduleTimer({ immediate: true });
 });
 
 // Routen aus Aufgaben-Board
@@ -5167,11 +5148,12 @@ if(!operationalDomain){
  // Admin-Maintenance: DATA_DIR an Routes durchreichen (synchron zu server.js)
  process.env.DATA_DIR = DATA_DIR;
 import createAdminMaintenanceRoutes from "./routes/userAdminMaintenanceRoutes.js";
-if(!operationalDomain)app.use(
+app.use(
   "/api/user/admin",
   User_requireAdmin,
   createAdminMaintenanceRoutes({
     baseDir: DATA_DIR,
+    domain:operationalDomain,
     onSetupComplete: async () => {
       invalidateBoardCache();
       if (typeof invalidateVehiclesCache === "function") {
@@ -5276,7 +5258,7 @@ if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupServic
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";
-if(!operationalDomain)app.use("/api/admin/filtering-rules", User_requireAuth, adminFilteringRouter);
+app.use("/api/admin/filtering-rules",User_requireAuth,adminFilteringRouter);
 
 // PostGIS (Geo-Pipeline) Admin-Konfiguration
 import createAdminPostgisRoutes from "./routes/adminPostgis.js";
@@ -5306,7 +5288,7 @@ app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesServic
 // E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)
 app.use("/api/mailbox", User_requireAuth, createMailboxRoutes({ service: mailboxService, files: filesService }));
 app.use("/api/admin/mailbox", User_requireAuth, createAdminMailboxRoutes({ service: mailboxService }));
-if(!operationalDomain)mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
+if(!restoreGate.active)mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
 
 // Texteingabe-Hilfen: Wortvorschläge (österreichische Wortliste) + Rechtschreibprüfung, im Adminpanel schaltbar
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";

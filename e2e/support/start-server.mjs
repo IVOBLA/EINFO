@@ -154,6 +154,8 @@ const env = {
   ...databaseEnv,
   PORT,
   DATA_DIR: data,
+  NODE_ENV:"test",
+  EINFO_LEGACY_FIXTURE:process.env.E2E_CORE_SQL==="1"?"0":"1",
   KANBAN_COOKIE_SECURE: "0",
   // Keine externen Abhängigkeiten im Test
   FF_ONCE: "1",

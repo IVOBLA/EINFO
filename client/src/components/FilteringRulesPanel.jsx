@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import {attachOperationalScope,operationalHeaders} from "../utils/operationalScope.js";
 import { useAdminSave } from "./admin/AdminSave.jsx";
 
 const DEFAULT_FACTOR_STATE = { name: "", keywords: "", weight: 0.2 };
@@ -169,7 +170,8 @@ export default function FilteringRulesPanel({ locked = false }) {
   const [aiConfigServer, setAiConfigServer] = useState(null); // zuletzt gespeicherter Stand (Basis für "geändert")
 
   async function putJson(url, body) {
-    const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+    const {operationalScope,scenarioId,dienststelle,...payload}=body??{};
+    const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json",...operationalHeaders(body) }, credentials: "include", body: JSON.stringify(operationalScope?payload:body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) throw new Error(data.error || "Speichern fehlgeschlagen");
     return data;
@@ -275,8 +277,9 @@ export default function FilteringRulesPanel({ locked = false }) {
       const res = await fetch("/api/admin/filtering-rules/scenario", { credentials: "include" });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Laden fehlgeschlagen");
-      setScenario(data);
-      setEditedScenario(data);
+      const scoped=attachOperationalScope(data,res.headers);
+      setScenario(scoped);
+      setEditedScenario(scoped);
     } catch (ex) {
       console.warn("Szenario laden fehlgeschlagen:", ex.message);
     }
