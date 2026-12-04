@@ -51,6 +51,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     const inactive=await (await ok(await admin.get("/api/protokolle/etb/proposals"),"Inaktives Szenario")).json();
     expect(inactive.automationStatus).toBe("inactive");
     expect(inactive.proposals).toEqual([]);
+    expect(await (await ok(await admin.get("/api/protokolle/etb/access"),"ETB-Transfer vor Stabsbeginn")).json()).toEqual({canEdit:false});
     expect(process.env.GITHUB_ACTIONS).toBe("true");
     const generation=randomUUID(),startedAt=new Date(Date.now()-1000).toISOString();
     const fixtureDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
@@ -220,6 +221,8 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     const s3=await login("S3");
     try {
       await ok(await admin.put("/api/user/roles",{data:{roles:configured}}),"ETB-Rechte setzen");
+      expect(await (await ok(await s3.get("/api/protokolle/etb/access"),"Aktiver Stab, S3 darf übernehmen")).json()).toEqual({canEdit:true});
+      expect(await (await ok(await admin.get("/api/protokolle/etb/access"),"Aktiver Stab, Admin nur Leserecht")).json()).toEqual({canEdit:false});
       // The matching active lifecycle permits real import and message proposals.
       const importCfg=(await (await ok(await admin.get("/api/import/auto-config"),"Import-Einstellungen")).json());
       const importFile=path.join(dir,"list_filtered.json");
@@ -406,6 +409,7 @@ test("Alle Journalarten: tatsächliche API-Aktionen, vollständig gespeicherte Z
     expect(endRows.map(r=>r[0])).toEqual(["1","2","3","4"]);
     expect(endRows.at(-1)[6]).toBe("Stabsarbeit beendet");
     expect(endRows.at(-1)[5]).toContain(user("LTSTB").displayName);
+    expect(await (await ok(await admin.get("/api/protokolle/etb/access"),"ETB-Transfer nach Stabsende")).json()).toEqual({canEdit:false});
     const lifecycleDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
     await lifecycleDb.connect();
     try{expect((await lifecycleDb.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[started.scenarioId])).rows[0].n).toBe(4);}finally{await lifecycleDb.end();}
