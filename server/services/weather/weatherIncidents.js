@@ -1,11 +1,10 @@
 /**
  * Wetter an den Einsatzstellen.
- * Liest die aktiven Einsätze aus board.json (Spalten laut incidents.columns, nur mit Koordinaten)
+ * Liest die aktiven Einsätze aus einem operativen Board-Snapshot (Spalten laut incidents.columns, nur mit Koordinaten)
  * und ordnet ihnen die Rasterwerte (nächster Rasterpunkt) und die Warnungen der nächstgelegenen
  * Gemeinde zu. Ergebnis geht in die Zusammenfassung (weather_ai.json) – damit hat die KI das Wetter
  * je Einsatzstelle – und ist über /api/weather/at für den Einsatz-Dialog abrufbar.
  */
-import fs from "node:fs/promises";
 import { nearestIndex } from "./weatherGrid.js";
 
 /** Werte, die je Einsatzstelle ausgegeben werden (Schlüssel aus VALUE_META). */
@@ -31,10 +30,9 @@ export function pointInGeometry(geom, lon, lat) {
 }
 
 /** Aktive Einsätze mit Koordinaten: [{ id, humanId, title, ort, lat, lon, column }] (sortiert, begrenzt). */
-export async function readActiveIncidents(boardFile, { columns = ["neu", "in-bearbeitung"], max = 30 } = {}) {
-  let board;
-  try { board = JSON.parse(await fs.readFile(boardFile, "utf8")); }
-  catch { return []; } // Board fehlt/gerade in Arbeit: ohne Einsatzstellen weiter
+export async function readActiveIncidents(readBoard, { columns = ["neu", "in-bearbeitung"], max = 30 } = {}) {
+  if(typeof readBoard!=="function")throw new TypeError("Operativer Board-Snapshot erforderlich");
+  const board = await readBoard();
   const out = [];
   for (const col of columns) {
     for (const c of board?.columns?.[col]?.items || []) {

@@ -15,21 +15,24 @@ const cfg = normalizeWeatherConfig({}, defaults);
 
 const square = (w, s, e, n) => ({ type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });
 
-test("aktive Einsätze aus board.json: nur mit Koordinaten, nur gewählte Spalten", async (t) => {
+test("aktive Einsätze aus Core-Snapshot: nur mit Koordinaten, nur gewählte Spalten", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wx-inc-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "board.json");
-  await fs.writeFile(file, JSON.stringify({ columns: {
+  await fs.writeFile(file,"{kaputt");
+  const board = { columns: {
     neu: { items: [{ id: "a", humanId: "E2", content: "Baum über Straße", ort: "Himmelberg", latitude: 46.75, longitude: 14.03 },
       { id: "b", humanId: "E3", content: "ohne Koordinaten", latitude: null, longitude: null }] },
     "in-bearbeitung": { items: [{ id: "c", humanId: "E1", content: "Keller", latitude: "46.72", longitude: "14.09" }] },
     erledigt: { items: [{ id: "d", humanId: "E0", latitude: 46.7, longitude: 14.0 }] },
-  } }));
-  const list = await readActiveIncidents(file, { columns: ["neu", "in-bearbeitung"], max: 10 });
+  } };
+  const readBoard=async()=>board;
+  const list = await readActiveIncidents(readBoard, { columns: ["neu", "in-bearbeitung"], max: 10 });
   assert.deepEqual(list.map((x) => x.humanId), ["E1", "E2"]);
   assert.equal(list[0].lat, 46.72);
-  assert.equal((await readActiveIncidents(file, { max: 1 })).length, 1);
-  assert.deepEqual(await readActiveIncidents(path.join(dir, "fehlt.json")), []);
+  assert.equal((await readActiveIncidents(readBoard, { max: 1 })).length, 1);
+  assert.deepEqual(await readActiveIncidents(async()=>({columns:{}})), []);
+  await assert.rejects(readActiveIncidents(async()=>{throw Error("Core offline");}),/Core offline/);
 });
 
 test("Gemeinde über die Fläche, Warnungen und Werte am nächsten Rasterpunkt", () => {

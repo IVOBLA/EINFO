@@ -15,7 +15,6 @@
  */
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
-import path from "node:path";
 import { getWeatherConfig } from "./weather/weatherConfig.js";
 import { readActiveIncidents } from "./weather/weatherIncidents.js";
 
@@ -54,8 +53,7 @@ function validateStart(start) {
   }
   return normalizeStart(s);
 }
-export function createLagekarteStart({dataDir,read=withConfigDbClient,transaction=configTransaction}={}){
-  const boardFile=dataDir?path.join(dataDir,"board.json"):null;
+export function createLagekarteStart({readOperationalBoard,read=withConfigDbClient,transaction=configTransaction}={}){
   const describe=start=>({start,configFile:"einfo_config",configError:null});
   async function getStartConfig(){
     return read(async client=>{
@@ -83,7 +81,7 @@ export function createLagekarteStart({dataDir,read=withConfigDbClient,transactio
   }
   async function getStartView(config){
     const {start}=config??await getStartConfig();
-    return computeView(start,boardFile);
+    return computeView(start,readOperationalBoard);
   }
   return Object.freeze({getStartConfig,saveStartConfig,getStartView});
 }
@@ -101,12 +99,12 @@ async function weatherArea() {
  * Startansicht für die Lagekarte: { enabled, mode, source, name, bbox: [W,S,O,N], maxZoom, count? }.
  * source = woher das Rechteck tatsächlich stammt (incidents ohne Einsätze -> area).
  */
-async function computeView(start,boardFile) {
+async function computeView(start,readOperationalBoard) {
   if (start.mode === "off") return { enabled: false, mode: "off" };
   const base = { enabled: true, mode: start.mode, maxZoom: start.maxZoom };
   if (start.mode === "bbox") return { ...base, source: "bbox", name: "eigenes Rechteck", bbox: start.bbox };
-  if (start.mode === "incidents" && boardFile) {
-    const inc = await readActiveIncidents(boardFile, { columns: start.incidentColumns, max: 500 });
+  if (start.mode === "incidents") {
+    const inc = await readActiveIncidents(readOperationalBoard, { columns: start.incidentColumns, max: 500 });
     if (inc.length) {
       const lons = inc.map((x) => x.lon), lats = inc.map((x) => x.lat);
       return { ...base, source: "incidents", name: `${inc.length} aktive Einsatzstelle(n)`, count: inc.length,

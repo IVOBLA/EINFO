@@ -23,7 +23,7 @@ const RETRY_AFTER_ERROR_MS = 10 * 60 * 1000; // nach Fehler frühestens in 10 mi
 const WARN_REQUEST_GAP_MS = 150;              // Abstand zwischen Einzelabfragen der Warn-API
 
 let cacheDir = "";
-let boardFile = ""; // Wetter: board.json für die Einsatzstellen
+let readBoard; // gemeinsamer operativer Snapshot
 let timer = null;
 let busy = null;
 let started = false;
@@ -329,8 +329,8 @@ async function runCycle({ force = false } = {}) {
     if (force || switched || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
   }
   // Wetter: aktive Einsätze (neu/geändert/erledigt) -> Zusammenfassung für Dialog und KI neu schreiben
-  const incidents = cfg.incidents.enabled && boardFile
-    ? await readActiveIncidents(boardFile, { columns: cfg.incidents.columns, max: cfg.incidents.maxIncidents }) : [];
+  const incidents = cfg.incidents.enabled
+    ? await readActiveIncidents(readBoard, { columns: cfg.incidents.columns, max: cfg.incidents.maxIncidents }) : [];
   if (JSON.stringify(incidents) !== JSON.stringify(state.incidents)) { state.incidents = incidents; changed = true; }
 
   // Wetter: Messstationen (Quellen aus providers.stations)
@@ -354,12 +354,12 @@ function tick(opts) {
   return busy;
 }
 
-export async function startWeather({ dataDir, runBackground: run = fn => fn(), configStore }) {
+export async function startWeather({ dataDir, runBackground: run = fn => fn(), configStore, readOperationalBoard }) {
   runBackground = run;
   if (started) return;
   started = true;
   cacheDir = path.join(dataDir, "weather");
-  boardFile = path.join(dataDir, "board.json");
+  readBoard = readOperationalBoard;
   initWeatherConfig({configStore});
   initWeatherAreas(dataDir);
   await loadCache();
