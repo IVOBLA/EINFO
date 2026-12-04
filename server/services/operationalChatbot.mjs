@@ -1,9 +1,7 @@
 // Simulations use the same scoped operational domain as human operators.
 // The LLM result is an untrusted proposal, not a write-capable snapshot.
 import {createHash} from "node:crypto";
-import {calculateRoles} from "../../chatbot/server/roles_sync.js";
-import {isAllowedOperation} from "../../chatbot/server/simulation_helpers.js";
-import {normalizeRole} from "../../chatbot/server/field_mapper.js";
+import {calculateRoles,isAllowedOperation,normalizeRole} from "../utils/simulationRolePolicy.mjs";
 import {incidentInputFromRow} from "./operationalBoardCommands.mjs";
 import {protocolInputFromRow} from "./operationalProtocolCommands.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";

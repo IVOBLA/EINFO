@@ -28,10 +28,8 @@ const ONLINE_ROLES_ENDPOINT = "/api/user/online-roles";
 const DATA_DIR = process.env.EINFO_DATA_DIR || path.resolve(__dirname, "../../server/data");
 const ROLES_FILE = path.join(DATA_DIR, "roles.json");
 
-// Stabsstellen die simuliert werden können (aus Anforderung)
-const SIMULATABLE_ROLES = new Set([
-  "LTSTB", "LTSTBSTV", "S1", "S2", "S3", "S4", "S5", "S6"
-]);
+import {SIMULATABLE_ROLES,calculateRoles} from "../../server/utils/simulationRolePolicy.mjs";
+export {calculateRoles} from "../../server/utils/simulationRolePolicy.mjs";
 
 // Einfacher Logger (falls kein externer Logger verfügbar)
 const log = (level, msg, data) => {
@@ -156,33 +154,6 @@ export async function fetchOnlineRoles() {
  *       missing: ["LTSTBSTV", "S1", "S3", "S4", "S5", "S6"] 
  *     }
  */
-export function calculateRoles(onlineRoles) {
-  // Online-Rollen als Set für schnellen Lookup
-  const onlineSet = new Set(
-    onlineRoles.map(r => String(r).toUpperCase())
-  );
-
-  const active = [];
-  const missing = [];
-
-  // Jede simulierbare Rolle prüfen
-  for (const role of SIMULATABLE_ROLES) {
-    if (onlineSet.has(role)) {
-      // Rolle ist online → aktiv (wird NICHT simuliert)
-      active.push(role);
-    } else {
-      // Rolle ist offline → missing (wird simuliert)
-      missing.push(role);
-    }
-  }
-
-  // Alphabetisch sortieren für konsistente Ausgabe
-  active.sort();
-  missing.sort();
-
-  return { active, missing };
-}
-
 // ============================================================
 // roles.json synchronisieren
 // ============================================================

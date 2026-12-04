@@ -34,6 +34,8 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
       await fs.cp(path.join(source,file),path.join(server,file),{recursive:true});
     }
     await fs.symlink(path.join(source,"..","node_modules"),path.join(root,"node_modules"),"junction");
+    if(await fs.stat(path.join(source,"node_modules")).catch(()=>null))
+      await fs.symlink(path.join(source,"node_modules"),path.join(server,"node_modules"),"junction");
     // Any accidental legacy access will fail; no old data is imported.
     const poison="not JSON: legacy access is forbidden";
     for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
@@ -82,7 +84,13 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     const db=await connect("einfo_core");
     try{assert.equal((await db.query("SELECT title FROM public.incidents WHERE id=$1",[created.id])).rows[0].title,"SQL-Einsatz");}
     finally{await db.end();}
-    await request("/api/import/trigger",{method:"POST",expected:503});
+    await request("/api/import/trigger",{method:"POST",expected:428});
+    await request("/api/admin/backup",{expected:503});
+    await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci",type:"T1 Demo",latitude:46.8,longitude:14.1}]));
+    await request("/api/import/auto-config",{method:"POST",body:{demoMode:true,enabled:false}});
+    const imported=await request("/api/import/trigger",{method:"POST",scope});
+    assert.equal(imported.result.created,1);assert.equal(imported.result.createdIds.length,1);
+    assert.equal((await request("/api/board")).result.columns.neu.items.length,2);
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];

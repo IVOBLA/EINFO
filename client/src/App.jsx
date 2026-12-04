@@ -68,7 +68,7 @@ import {
   updateVehicleAvailability,
   updateGroupAvailability,
 } from "./api";
-import { sameOperationalScope, parseOperationalScope } from "./utils/operationalScope.js";
+import { sameOperationalScope, parseOperationalScope, operationalHeaders } from "./utils/operationalScope.js";
 
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
@@ -1166,7 +1166,7 @@ try {
   const oldIds = new Set(prevIdsRef.current);
   const oldBoard = prevBoardRef.current;
 
-  const res = await fetch("/api/import/trigger", { method: "POST", credentials: "include" });
+  const res = await fetch("/api/import/trigger", { method: "POST", credentials: "include", headers:operationalHeaders(oldBoard) });
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
     throw new Error(`Import fehlgeschlagen (HTTP ${res.status}) ${txt}`);

@@ -22,6 +22,8 @@ import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
 import protocolRouter,{userHasProtocolEditPermission,userHasAufgabenboardEditPermission,stabRoleCheck} from "./routes/protocol.js";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
+import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
+import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
 import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
 import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
@@ -217,6 +219,7 @@ if(operationalDomain){
       ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads)(?:\/|$)/.test(p)
       ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
       ||p==="/api/lagekarte/markers"||p==="/api/activity/status"
+      ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
       ||req.method==="GET"&&/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
     return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
   });
@@ -1994,11 +1997,15 @@ app.use((req,res,next)=>{
     res.once("finish",()=>{if(res.statusCode<400)triggerEtbSync();});
   next();
 });
-function onCoreCommitted({result}){
+async function onCoreCommitted({result,kind}){
   markActivity("core:commit");
   triggerEtbSync();
   emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
   emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  if(kind==="incidents"){
+    importLastLoadedAt=Date.now();importLastFile=AUTO_DEFAULT_FILENAME;
+    for(const card of result.weatherCards??[])try{await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});}catch(e){console.warn("[core weather hook]",e.message);}
+  }
 }
 if(operationalDomain){
   attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
@@ -4274,7 +4281,8 @@ async function markGroupAlertedResolved(groupName) {
   }
 }
 
-async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
+async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
+  const context=operationalDomain?{scope:scope??scopeOf(await operationalDomain.lifecycle.read()),recordedAt:new Date().toISOString()}:null;
   const full=path.join(DATA_DIR,filename);
   let arr;
   try{
@@ -4286,6 +4294,13 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME){
     return { ok:false, error:`Kann ${filename} nicht lesen: ${e.message}` };
   }
 
+  if(operationalDomain){
+    const result=await createOperationalFetcher({domain:operationalDomain}).incidents({...context,items:arr});
+    if(!result.stale)await onCoreCommitted({result,kind:"incidents",scope:context.scope});
+    importLastFile=filename;
+    const {weatherCards,...publicResult}=result;
+    return {...publicResult,file:filename};
+  }
   const weatherCards = [];
   const result = await withBoardMutation(async tx => {
     const board=await ensureBoard();
@@ -4391,12 +4406,12 @@ function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=nu
 async function startAutoTimer(config){
   clearAutoTimer();
   const cfg=config??await readAutoCfg();
-  if(!cfg.enabled) return;
+  if(!cfg.enabled||operationalDomain&&!cfg.demoMode) return;
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
       const current=await readAutoCfg();
-      if(!current.enabled)return;
+      if(!current.enabled||operationalDomain&&!current.demoMode)return;
       const r=await importFromFileOnce(current.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
       if(!r.ok){
@@ -4436,7 +4451,7 @@ app.post("/api/import/auto-config", async (req,res)=>{
 
           const it = await User_getGlobalFetcher(); // <— GLOBAL
           if (it?.creds?.username && it?.creds?.password) {
-            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs });
+            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs, coreFetcher:!!operationalDomain });
             markActivity("auto-config:enable-or-restart");
             importLastLoadedAt = null; importLastFile = AUTO_DEFAULT_FILENAME; autoNextAt = null;
           } else {
@@ -4617,11 +4632,13 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
   }
 });
 
-async function triggerOnce(_req,res){
+async function triggerOnce(req,res){
   try{
+    const scope=operationalDomain?expectedScope(req):null;
+    if(operationalDomain)await operationalDomain.atomic({scope},async()=>{});
     const cfg = await readAutoCfg();
     const status = ffStatus();
-    const fetcherBusy = status.running || status.starting || status.stopping;
+    const fetcherBusy = status.running || status.starting || status.stopping || status.onceRunning;
     const shouldTriggerFetcherBeforeImport = !cfg.demoMode && !fetcherBusy;
 
     if (shouldTriggerFetcherBeforeImport) {
@@ -4632,26 +4649,32 @@ async function triggerOnce(_req,res){
 
       try {
         const pollMs = resolveAutoIntervalMs(cfg.intervalSec);
-        await ffRunOnce({
+        const run=await ffRunOnce({
           username: creds.creds.username,
           password: creds.creds.password,
-          pollIntervalMs: pollMs,
+          pollIntervalMs: pollMs,coreFetcher:!!operationalDomain,expectedScope:scope,
         });
         markActivity("fetcher:run-once");
+        if(operationalDomain)return res.json({...run.result,file:AUTO_DEFAULT_FILENAME});
       } catch (err) {
         await appendError("triggerOnce/fetcher-once", err);
         return res.status(500).json({ ok:false, error: err.message || "Fetcher konnte nicht gestartet werden" });
       }
     }
 
-    const r = await importFromFileOnce(cfg.filename);
+    if(operationalDomain&&!cfg.demoMode){
+      // The active worker already writes its feed to Core; do not replay a
+      // staging file or report other users' new cards as this import's cards.
+      return res.json({ok:true,created:0,createdIds:[],updated:0,skipped:0,alreadyRunning:true,file:AUTO_DEFAULT_FILENAME});
+    }
+    const r = await importFromFileOnce(cfg.filename,scope);
     if(!r.ok) return res.status(400).json(r);
     markActivity("import:manual");
     res.json(r);
   }catch(e){
     await appendError("triggerOnce", e);
     if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
-    res.status(400).json({ ok:false, error:e.message||"Fehler beim Import" });
+    res.status(e.status||400).json({ ok:false, error:e.message||"Fehler beim Import" });
   }
 }
 app.post("/api/import/trigger", triggerOnce);
@@ -4702,7 +4725,7 @@ app.post("/api/ff/start", async (_req,res)=>{
     const st = await ffStart({
       username: it.creds.username,
       password: it.creds.password,
-      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec)
+      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:!!operationalDomain
     });
     markActivity("ff/start");
     importLastLoadedAt = null;

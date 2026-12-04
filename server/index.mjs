@@ -237,8 +237,13 @@ async function loop() {
 
       // 1) /list → Einsätze (unverändert)
       const context = coreFetcher ? await coreFetcher.capture() : null;
+      if(coreFetcher&&process.env.EINFO_FETCHER_EXPECTED_SCOPE){
+        const expected=JSON.parse(process.env.EINFO_FETCHER_EXPECTED_SCOPE);
+        if(context.scope.id!==expected.id||context.scope.generation!==expected.generation)throw Error("Arbeitsbereich veraltet");
+      }
       const data = await fetchListOnce();
-      if(coreFetcher) await coreFetcher.submit("incidents",context,data);
+      let coreResult;
+      if(coreFetcher) coreResult=await coreFetcher.submit("incidents",context,data);
       else await writeFileAtomic(OUT_FILE, JSON.stringify(data, null, 2), "utf8");
 
       // 2) /status/gps → Live-Fahrzeugpositionen (NEU)
@@ -250,6 +255,8 @@ async function loop() {
         console.error(`[ERROR] ${nowIso()} – GPS-Fehler: ${e.message}`);
         if(coreFetcher&&RUN_ONCE)throw e;
       }
+      if(coreFetcher&&RUN_ONCE&&process.send)
+        await new Promise((resolve,reject)=>process.send({kind:"core-fetcher-result",result:coreResult},error=>error?reject(error):resolve()));
       if (DEBUG) console.error(`[DEBUG] ${nowIso()} – fetch+write OK; next in ${POLL_MS} ms`);
     } catch (e) {
       console.error(`[ERROR] ${nowIso()} – Polling-Fehler: ${e.message}`);

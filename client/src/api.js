@@ -165,7 +165,7 @@ export async function purgeErledigtCards(context) {
 }
 
 // ---- Import (Button + Auto) ----
-export async function triggerImport(){ return j("POST","/api/import/trigger",{}); }
+export async function triggerImport(context){ return j("POST","/api/import/trigger",{},undefined,context); }
 export async function getAutoImportConfig(){ return j("GET","/api/import/auto-config"); }
 export async function setAutoImportConfig({enabled,intervalSec}){
   return j("POST","/api/import/auto-config",{ enabled, intervalSec });

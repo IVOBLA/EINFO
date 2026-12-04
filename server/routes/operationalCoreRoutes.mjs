@@ -38,7 +38,7 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     const scope=expectedScope(req);
     const result=await fetcher[kind]({scope,items:req.body?.items,recordedAt:req.body?.recordedAt});
     if(!result.stale)try{await onFetcherCommitted?.({scope,result,kind,req});}catch(e){console.warn("[core fetcher notification]",e.message);}
-    res.json({ok:true,created:result.created,updated:result.updated,skipped:result.skipped,stale:!!result.stale});
+    res.json({ok:true,created:result.created,createdIds:result.createdIds,updated:result.updated,skipped:result.skipped,stale:!!result.stale});
   });
   router.post("/reset",permissions.requireAuth,permissions.requireAdmin,operationalWrite(({scope,actor})=>
     domain.atomic({scope,board:true},async tx=>({ok:true,...await tx.incidents.archive({actor,completedOnly:false})})),{onCommitted}));
