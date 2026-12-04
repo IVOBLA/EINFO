@@ -510,8 +510,7 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
   doppelte Protokolleinträge – für die Postfächer eigene Adressen verwenden.
 * **Stab hochfahren / Initialsetup:** Das Protokoll beginnt neu bei 1 – die Verknüpfungen Mail ↔ Protokollnummer werden
   gelöst, die Mails bleiben.
-* Ablage: `server/data/mailbox/` (Liste, Texte – in der automatischen Sicherung), Anhänge in `server/data/mailbox-files/`
-  (nicht in der Sicherung, sie liegen am Mailserver). Zugangsdaten in `server/data/conf/mailboxes.json` (Rechte 600).
+* Postfach-Konfiguration, Nachrichten, IMAP-Abrufstand und Anhänge werden in `einfo_config` gesichert. IMAP-/SMTP-Passwörter sind mit dem installereigenen Config-Schlüssel verschlüsselt; im Adminpanel können sie nur gesetzt, nicht ausgelesen werden. Konfigurationsänderungen werden mit der Admin-ID protokolliert.
   Anhänge lassen sich mit „in Ablage“ in die Dateiablage übernehmen.
 
 ### 8.7 Dateiablage (Menü „D“)

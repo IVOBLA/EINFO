@@ -942,6 +942,45 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
+    // Mailbox credentials, cursor, bodies and binary attachments share the
+    // restricted Config runtime transaction; the other roles cannot see them.
+    const {createConfigMailboxStore}=await import("../services/configMailboxStore.mjs");
+    const {sanitizeMailboxConfig,publicMailboxConfig}=await import("../services/mailboxService.js");
+    const mailbox=createConfigMailboxStore({read:registry.withConfigDbClient,transaction:registry.configTransaction,env});
+    const mailboxConfig=await mailbox.getConfig();
+    assert.equal(mailboxConfig.pollSeconds,60);
+    const config=await mailbox.saveConfig(old=>sanitizeMailboxConfig({pollSeconds:90,mailboxes:{
+      S2:{imap:{host:"imap.example.test",user:"s2",pass:"ci-imap-secret"},smtp:{host:"smtp.example.test",pass:"ci-smtp-secret"}},
+      MS:{imap:{host:"imap.example.test",user:"ms",pass:"ci-ms-secret"},smtp:{}}
+    }},old),1);
+    assert.equal(config.revision,1);
+    assert.equal((await mailbox.getConfig()).mailboxes.S2.imap.pass,"ci-imap-secret");
+    assert.equal(publicMailboxConfig(config).mailboxes.S2.imap.pass,"");
+    await registry.withConfigDbClient(async c=>{
+      const settings=(await c.query("SELECT settings FROM public.mailboxes WHERE role_key='S2'")).rows[0].settings;
+      assert.equal(Object.hasOwn(settings.imap,"pass"),false);
+      const secret=(await c.query("SELECT ciphertext FROM public.encrypted_module_secrets WHERE module='mailbox' AND name='S2'")).rows[0].ciphertext;
+      assert.equal(secret.includes(Buffer.from("ci-imap-secret")),false);
+      const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='mailbox.update' ORDER BY recorded_at DESC LIMIT 1")).rows[0];
+      assert.equal(audit.actor_id,"1");
+      assert.equal(audit.metadata.revision,1);
+      assert.equal(JSON.stringify(audit.metadata).includes("ci-imap-secret"),false);
+    });
+    const id=randomUUID(),index=await mailbox.readIndex("S2"),stale=await mailbox.readIndex("S2");
+    index.uidValidity="7";index.lastUid=12;
+    index.messages.push({id,date:new Date().toISOString(),folder:"inbox",attachments:[{n:0,filename:"test.txt",size:7}]});
+    index.pending.set(id,{body:{text:"CI mail",html:""},attachments:new Map([[0,Buffer.from("payload")]])});
+    await mailbox.writeIndex("S2",index);
+    assert.equal((await mailbox.readBody("S2",id)).text,"CI mail");
+    assert.equal((await mailbox.readAttachment("S2",id,0)).toString(),"payload");
+    assert.equal((await mailbox.readIndex("S2")).lastUid,12);
+    await assert.rejects(mailbox.readAttachment("MS",id,0),{status:404});
+    await assert.rejects(mailbox.writeIndex("S2",stale),{status:409});
+    index.messages=[];await mailbox.writeIndex("S2",index);
+    await assert.rejects(mailbox.readAttachment("S2",id,0),{status:404});
+    await mailbox.saveConfig(old=>sanitizeMailboxConfig({mailboxes:{}},old),1);
+    assert.deepEqual((await mailbox.getConfig()).mailboxes,{});
+
     // Identity now runs using the restricted application role, never the owner.
     const withIdentityOwner=async fn=>{
       const c=await connectOwner("einfo_config");

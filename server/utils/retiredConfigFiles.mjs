@@ -7,11 +7,12 @@ const names=new Set([
   "api-schedule.json","assetproxy.json","postgis-options.json","worker_config.json",
   "ai-analysis.json","filtering_rules.json","lagekarte.json","print_copies.json",
   "mail.json","web_sources.json","textinput.json","speech.json","pegel.json","weather.json",
-  "ff-credentials.enc.json","user_master.json","user_users.enc.json","user_authindex.json","user_transaction.json","user_fetcher.enc.json",
+  "mailboxes.json","ff-credentials.enc.json","user_master.json","user_users.enc.json","user_authindex.json","user_transaction.json","user_fetcher.enc.json",
 ]);
 export function isRetiredConfigPath(relativePath){
   const parts=relativePath.toLowerCase().split("/");
   if(parts[0]==="initial")parts.shift();
+  if(["mailbox","mailbox-files"].includes(parts[0]))return true;
   if(parts.length===2&&["conf","user"].includes(parts[0]))parts.shift();
   return parts.length===1&&names.has(parts[0]);
 }

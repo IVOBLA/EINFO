@@ -435,3 +435,9 @@ mitgelieferten Pack-Inhalte an Config an. Aktivierung, NLU, NPC-Regeln,
 Simulationsbudgets und Pack-Vorlagen sind im Adminpanel editierbar. Die
 Szenariovorlage referenziert einen stabilen logischen Pack-Schlüssel; der
 Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
+
+### Config v21 – Postfächer
+- Postfachkonfiguration und Abrufintervall sind in Config gespeichert. IMAP-/SMTP-Passwörter werden getrennt verschlüsselt; das bestehende Adminpanel nutzt einen revisionspflichtigen Schreibpfad und einen Audit-Eintrag.
+- Nachrichtenindex, IMAP-UID-Cursor, Nachrichtentexte und binäre Anhänge werden atomar in Config geschrieben. Die lokale Dateiablage erhält Anhänge weiterhin über den autorisierten Dateiablage-Dienst.
+- Die Dateipfade des abgelösten Mailbox-Stores werden nicht mehr in Datei-Backup oder Initialsetup eingebunden. Keine Altdatenmigration.
+- Protokollverknüpfung und Versandbestätigung nutzen weiterhin das bisherige Protokoll bis zum gemeinsamen AP4-Cutover. Initialsetup löst diese Links weiterhin auf. AP4, Dateimetadaten und SQL-Initialsetup bleiben offen.

@@ -5014,7 +5014,7 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); await mailboxService.reload(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({

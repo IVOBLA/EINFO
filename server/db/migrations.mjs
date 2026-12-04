@@ -211,6 +211,10 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-020.sql",import.meta.url),"utf8"));
     },
   });
+  if(role==="config") migrations.push({
+    version:21, description:"Role mailboxes and durable SQL mail messages",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-021.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

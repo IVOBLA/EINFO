@@ -1,10 +1,9 @@
 // server/services/mailboxService.js
 //
 // E-Mail-Postfächer je Stabsstelle (Rolle):
-//   - Konfiguration in conf/mailboxes.json (je Postfach eigener IMAP- und SMTP-Server, im Adminpanel)
+//   - Konfiguration in Config (je Postfach eigener IMAP- und SMTP-Server, im Adminpanel)
 //   - Abruf per IMAP im Hintergrund (Nachrichten bleiben am Mailserver, werden NICHT als gelesen markiert)
-//   - lokale Ablage: mailbox/<Rolle>/index.json (+ msg/<id>.json), Anhänge in mailbox-files/<Rolle>/<id>/
-//     (mailbox-files ist von der automatischen Sicherung ausgenommen – die Mails liegen am Mailserver)
+//   - Nachrichten, Abrufstatus und Anhänge transaktional in Config
 //   - Versand per SMTP (eigenes Konto je Postfach), Kopie in "Gesendet" (lokal + IMAP, wenn möglich)
 //   - Protokoll: "Ins Protokoll" beim Empfang/Senden legt einen Eintrag ein/aus an. Kommt eine Antwort auf eine
 //     protokollierte GESENDETE Mail (In-Reply-To/References), wird automatisch ein Eintrag "ein" angelegt,
@@ -17,11 +16,11 @@
 //     (nur über 127.0.0.1 mit einem zufälligen, nur im Speicher gehaltenen Schlüssel).
 
 import crypto from "crypto";
-import fs from "fs";
 import sanitizeHtml from "sanitize-html";
 import { convert as htmlToText } from "html-to-text";
 import fsp from "fs/promises";
 import path from "path";
+import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 export const MAX_SEND_ATTACHMENT_BYTES = 15 * 1024 * 1024;
@@ -96,7 +95,7 @@ export function sanitizeMailboxConfig(input, prev = DEFAULT_MAILBOX_CONFIG) {
   const mailboxes = {};
   for (const [rawId, mb] of Object.entries(src.mailboxes && typeof src.mailboxes === "object" ? src.mailboxes : {})) {
     const roleId = String(rawId).trim();
-    if (!ROLE_KEY_RE.test(roleId) || !mb || typeof mb !== "object") continue;
+    if (!ROLE_KEY_RE.test(roleId) || ["__proto__","constructor","prototype"].includes(roleId) || !mb || typeof mb !== "object") continue;
     const old = prevBoxes[roleId] || {};
     // Genau EINE Vorlage je Postfach (Stabsstelle) – wird beim Schreiben automatisch eingesetzt.
     // Übernahme aus der früheren Liste "templates" (erste Vorlage), falls noch keine "template" gespeichert ist.
@@ -176,12 +175,6 @@ function localDatumZeit(date) {
 }
 const safeFile = (name) => String(name || "anhang").replace(/[\\/\0<>:"|?*\x00-\x1f]+/g, "_").slice(0, 120) || "anhang";
 
-async function writeJsonAtomic(file, data, mode) {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(3).toString("hex")}`;
-  await fsp.writeFile(tmp, JSON.stringify(data, null, 1), mode ? { mode } : undefined);
-  await fsp.rename(tmp, file);
-}
 async function readJson(file, dflt) {
   try { return JSON.parse(await fsp.readFile(file, "utf8")); } catch { return dflt; }
 }
@@ -224,6 +217,7 @@ export function buildProtocolPayload({ msg, text, dir, roleId, infoTyp, zu = "" 
 export function createMailboxService({
   runBackground = fn => fn(),
   dataDir,
+  store = createConfigMailboxStore(),
   sendMail,                       // (options) -> { messageId, raw }
   parseMail,                      // (Buffer) -> mailparser-ähnliches Objekt
   imapFactory,                    // (options) -> ImapFlow-kompatibler Client
@@ -232,11 +226,9 @@ export function createMailboxService({
   emit = () => {},
   logger = console,
 }) {
-  const CONF_FILE = path.join(dataDir, "conf", "mailboxes.json");
-  const BASE = path.join(dataDir, "mailbox");
-  const FILES = path.join(dataDir, "mailbox-files");
   const internalToken = crypto.randomBytes(32).toString("hex");
   let config = sanitizeMailboxConfig(DEFAULT_MAILBOX_CONFIG);
+  let configAvailable=false;
   const status = {};       // roleId -> { lastPollAt, lastError, lastNew, polling }
   const locks = new Map(); // roleId -> Promise (je Postfach nacheinander)
   let timer = null;
@@ -247,67 +239,76 @@ export function createMailboxService({
     locks.set(roleId, next.catch(() => {}));
     return next;
   };
-  const dirOf = (roleId) => { if (!ROLE_KEY_RE.test(roleId)) throw Object.assign(new Error("Ungültiges Postfach"), { status: 400 }); return path.join(BASE, roleId); };
-  const indexFile = (roleId) => path.join(dirOf(roleId), "index.json");
-  const msgFile = (roleId, id) => path.join(dirOf(roleId), "msg", `${id}.json`);
-  const attDir = (roleId, id) => path.join(FILES, roleId, id);
-  // Ausgehende Anhänge liegen im gesicherten mailbox-Verzeichnis, nicht im IMAP-Cache.
-  const outAttDir = (roleId, id) => path.join(dirOf(roleId), "outgoing-attachments", id);
-  const messageAttDir = (roleId, entry) => entry.outgoingAttachmentSnapshot ? outAttDir(roleId,entry.id) : attDir(roleId,entry.id);
-  const readIndex = (roleId) => readJson(indexFile(roleId), { uidValidity: null, lastUid: 0, messages: [] });
+  const readIndex = roleId => store.readIndex(roleId);
+  const writeIndex = (roleId,idx) => store.writeIndex(roleId,idx);
 
   async function loadConfig() {
-    config = sanitizeMailboxConfig(await readJson(CONF_FILE, DEFAULT_MAILBOX_CONFIG));
-    return config;
-  }
-  async function saveConfig(input) {
-    const next = sanitizeMailboxConfig(input, config);
-    await writeJsonAtomic(CONF_FILE, next, 0o600);
-    config = next;
-    restartTimer();
-    return config;
-  }
-  const getConfig = () => config;
-  const mailboxIds = () => Object.keys(config.mailboxes).filter((id) => config.mailboxes[id].enabled);
-
-  // ---- Ablage ------------------------------------------------------------------
-  async function storeMessage(roleId, idx, meta, body, attachments = []) {
-    const id = crypto.randomUUID();
-    const files = [];
     try {
-    if (attachments.length) {
-      const dir = meta.folder === "sent" ? outAttDir(roleId,id) : attDir(roleId,id);
-      await fsp.mkdir(dir, { recursive: true });
-      for (let i = 0; i < attachments.length; i++) {
-        const a = attachments[i];
-        if (!a?.content) continue;
-        const filename = safeFile(a.filename || `anhang-${i + 1}`);
-        await fsp.writeFile(path.join(dir, String(i)), a.content);
-        files.push({ n: i, filename, size: a.size || a.content.length || 0, contentType: str(a.contentType, 100) || "application/octet-stream" });
-      }
+      const saved=await store.getConfig();
+      config={...sanitizeMailboxConfig(saved),revision:saved.revision};
+      configAvailable=true;
+      return config;
+    }catch(error){
+      configAvailable=false;
+      config=sanitizeMailboxConfig(DEFAULT_MAILBOX_CONFIG);
+      throw error;
     }
-    const entry = { id, ...meta, attachments: files, ...(meta.folder === "sent" && files.length ? {outgoingAttachmentSnapshot:true} : {}), seen: meta.folder === "sent" };
-    await writeJsonAtomic(msgFile(roleId, id), {
-      text: body.text || "", html: body.html ? String(body.html).slice(0, 500_000) : "",
-      ...(body.out ? { out: body.out } : {}), // Versanddaten (nur wartende Mails der Meldestelle)
+  }
+  async function saveConfig(input, actor) {
+    // Serialize admin changes against in-flight IMAP/SMTP operations. An old
+    // worker must not publish its cursor after an account has been changed.
+    return withLock("__config__",async()=>{
+      const roles=[...new Set([...Object.keys(config.mailboxes),...Object.keys(input?.mailboxes||{})])].filter(role=>role!=="__config__").sort();
+      const save=async()=>{
+        config = await store.saveConfig(previous => {
+          if(!input||typeof input!=="object"||!input.mailboxes||Array.isArray(input.mailboxes)||typeof input.mailboxes!=="object")
+            throw Object.assign(Error("Ungültige Postfach-Konfiguration"),{status:400});
+          if(previous.revision!==undefined&&input.revision!==previous.revision)
+            throw Object.assign(Error("Postfach-Konfiguration wurde geändert. Bitte neu laden."),{status:409});
+          const next=sanitizeMailboxConfig(input,previous);
+          if(Object.keys(next.mailboxes).length!==Object.keys(input.mailboxes).length)
+            throw Object.assign(Error("Ungültige Postfachrolle"),{status:400});
+          return next;
+        },actor);
+        configAvailable=true;
+        restartTimer();
+        return config;
+      };
+      const lock=idx=>idx===roles.length?save():withLock(roles[idx],()=>lock(idx+1));
+      return lock(0);
     });
+  }
+  const getConfig = () => {
+    if(!configAvailable)throw Object.assign(Error("Postfach-Konfiguration nicht verfügbar"),{status:503});
+    return config;
+  };
+  const mailboxIds = () => Object.keys(config.mailboxes).filter(id => config.mailboxes[id].enabled);
+
+  // Persist metadata, body, attachment bytes and cursor in one transaction.
+  async function storeMessage(roleId,idx,meta,body,attachments=[]){
+    const id=crypto.randomUUID();
+    const files=[],payload=new Map();
+    let total=0;
+    for(let i=0;i<attachments.length;i++){
+      const a=attachments[i];
+      if(!Buffer.isBuffer(a?.content))continue;
+      total+=a.content.length;
+      if(total>MAX_FETCH_BYTES)throw Object.assign(Error("Mail-Anhänge zu groß"),{status:413});
+      files.push({n:i,filename:safeFile(a.filename||`anhang-${i+1}`),size:a.content.length,contentType:str(a.contentType,100)||"application/octet-stream"});
+      payload.set(i,a.content);
+    }
+    const entry={id,...meta,attachments:files,seen:meta.folder==="sent"};
+    idx.pending.set(id,{body:{text:body.text||"",html:body.html?String(body.html).slice(0,500000):"",...(body.out?{out:body.out}:{})},attachments:payload});
     idx.messages.push(entry);
     return entry;
-    } catch(e) {
-      await fsp.rm(meta.folder === "sent" ? outAttDir(roleId,id) : attDir(roleId,id),{recursive:true,force:true}).catch(()=>{});
-      await fsp.rm(msgFile(roleId,id),{force:true}).catch(()=>{});
-      throw e;
-    }
   }
-
-  async function prune(roleId, idx) {
-    if (idx.messages.length <= MAX_MESSAGES) return;
-    idx.messages.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-    const drop = idx.messages.splice(0, idx.messages.length - MAX_MESSAGES);
-    for (const m of drop) {
-      await fsp.rm(msgFile(roleId, m.id), { force: true }).catch(() => {});
-      await fsp.rm(messageAttDir(roleId,m), { recursive: true, force: true }).catch(() => {});
-    }
+  async function prune(_roleId,idx){
+    if(idx.messages.length<=MAX_MESSAGES)return;
+    // Never discard a message still awaiting approval or with uncertain SMTP outcome.
+    const droppable=idx.messages.filter(m=>!["pending","sending"].includes(m.status)).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+    const drop=new Set(droppable.slice(0,idx.messages.length-MAX_MESSAGES).map(m=>m.id));
+    idx.messages=idx.messages.filter(m=>!drop.has(m.id));
+    for(const id of drop)idx.pending.delete(id);
   }
 
   // ---- Protokoll ---------------------------------------------------------------
@@ -376,9 +377,9 @@ export function createMailboxService({
   }
 
   async function poll(roleId) {
-    const mb = config.mailboxes[roleId];
-    if (!imapReady(mb)) return { new: 0 };
     return withLock(roleId, async () => {
+      const mb=config.mailboxes[roleId];
+      if(!imapReady(mb))return {new:0};
       const st = (status[roleId] ||= {});
       st.polling = true;
       let added = 0;
@@ -417,10 +418,10 @@ export function createMailboxService({
                 };
               } else {
                 const raw = await client.fetchOne(String(h.uid), { uid: true, source: true }, { uid: true });
-                try { p = await parseMail(raw?.source); } catch (e) { logger.warn?.(`[mailbox] ${roleId}: Nachricht ${h.uid} unlesbar: ${e.message}`); await writeJsonAtomic(indexFile(roleId), idx); continue; }
+                try { p = await parseMail(raw?.source); } catch (e) { logger.warn?.(`[mailbox] ${roleId}: Nachricht ${h.uid} unlesbar: ${e.message}`); await writeIndex(roleId, idx); continue; }
               }
               const messageId = normId(p.messageId) || `uid-${idx.uidValidity}-${h.uid}@local`;
-              if (known.has(messageId)) { await writeJsonAtomic(indexFile(roleId), idx); continue; }
+              if (known.has(messageId)) { await writeIndex(roleId, idx); continue; }
               known.add(messageId);
               const meta = {
                 folder: "inbox", uid: h.uid, uidValidity: idx.uidValidity, messageId,
@@ -432,12 +433,13 @@ export function createMailboxService({
               const entry = await storeMessage(roleId, idx, meta, { text: p.text || "", html: p.html || "" }, p.attachments || []);
               await autoProtocolReply(roleId, idx, entry, p.text || "");
               added += 1;
-              // nach jeder Nachricht sichern: ein Absturz führt nicht zu endlosem Neuladen derselben Mail
-              await writeJsonAtomic(indexFile(roleId), idx);
+              // Retention before committing each cursor prevents a burst exceeding the SQL index bound.
+              await prune(roleId,idx);
+              await writeIndex(roleId, idx);
             }
           }
           await prune(roleId, idx);
-          await writeJsonAtomic(indexFile(roleId), idx);
+          await writeIndex(roleId, idx);
         } finally {
           lock.release();
         }
@@ -502,8 +504,8 @@ export function createMailboxService({
       const idx = await readIndex(roleId);
       const m = idx.messages.find((x) => x.id === id);
       if (!m) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
-      if (markSeen && !m.seen) { m.seen = true; await writeJsonAtomic(indexFile(roleId), idx); }
-      const body = await readJson(msgFile(roleId, id), { text: "", html: "" });
+      if (markSeen && !m.seen) { m.seen = true; await writeIndex(roleId, idx); }
+      const body = await store.readBody(roleId,id);
       // HTML nur bereinigt ausliefern (Anzeige im abgeschotteten Rahmen ohne Skripte)
       return { ...m, text: body.text, html: body.html ? cleanHtml(body.html) : "" };
     });
@@ -513,9 +515,9 @@ export function createMailboxService({
     const m = idx.messages.find((x) => x.id === id);
     const a = m?.attachments?.find((x) => x.n === Number(n));
     if (!a) throw Object.assign(new Error("Anhang nicht gefunden"), { status: 404 });
-    const file = path.join(messageAttDir(roleId,m), String(a.n));
-    if (!fs.existsSync(file)) throw Object.assign(new Error("Anhang nicht mehr vorhanden"), { status: 404 });
-    return { file, ...a };
+    const content=await store.readAttachment(roleId,id,a.n);
+    if(content.length!==a.size)throw Object.assign(Error("Anhang beschädigt"),{status:503});
+    return {...a,content};
   }
 
   // ---- Senden -----------------------------------------------------------------------
@@ -553,11 +555,8 @@ export function createMailboxService({
     const attachments = [];
     let total = 0;
     for (const a of entry.attachments || []) {
-      const file = path.join(messageAttDir(roleId,entry),String(a.n));
-      const st = await fsp.stat(file);
-      if (!st.isFile() || st.size !== a.size || total + st.size > MAX_SEND_ATTACHMENT_BYTES) throw new Error("Anhang fehlt oder hat sich verändert");
-      const content = await fsp.readFile(file);
-      if (content.length !== a.size) throw new Error("Anhang hat sich verändert");
+      const content=await store.readAttachment(roleId,entry.id,a.n);
+      if(content.length!==a.size||total+content.length>MAX_SEND_ATTACHMENT_BYTES)throw Error("Anhang fehlt oder hat sich verändert");
       total += content.length;
       attachments.push({filename:a.filename,content,contentType:a.contentType});
     }
@@ -612,6 +611,7 @@ export function createMailboxService({
 
     // 1) Nachricht anlegen (bei Bestätigungspflicht noch NICHT versenden)
     const entry = await withLock(roleId, async () => {
+      if(config.mailboxes[roleId]!==mb)throw Object.assign(Error("Postfach wurde geändert. Bitte erneut versuchen."),{status:409});
       const idx = await readIndex(roleId);
       const e = await storeMessage(roleId, idx, {
         folder: "sent", status: needsConfirm ? "pending" : "sending", messageId: null,
@@ -621,18 +621,19 @@ export function createMailboxService({
         subject: subj, date: new Date().toISOString(), snippet: str(body.replace(/\s+/g, " "), 160),
         sentBy: user?.displayName || user?.username || "",
       }, { text: body, html: bodyHtml, out }, attachments);
+      await prune(roleId,idx);
+      await writeIndex(roleId,idx);
       if (!needsConfirm) {
         try { await deliver(roleId, e, out); }
         catch (err) {
           // nicht versendet -> Eintrag wieder entfernen, Fehler melden
           idx.messages = idx.messages.filter((m) => m.id !== e.id);
-          await fsp.rm(msgFile(roleId, e.id), { force: true }).catch(() => {});
-          await fsp.rm(messageAttDir(roleId,e),{recursive:true,force:true}).catch(()=>{});
+          await writeIndex(roleId,idx);
           throw err;
         }
       }
       await prune(roleId, idx);
-      await writeJsonAtomic(indexFile(roleId), idx);
+      await writeIndex(roleId, idx);
       return e;
     });
     emit("mailbox:changed", { role: roleId });
@@ -678,17 +679,21 @@ export function createMailboxService({
           if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
           const pe = await protocolEntry(m.protocolNr);
           if (!isConfirmed(pe)) continue;
-          const body = await readJson(msgFile(roleId, m.id), {});
+          const body = await store.readBody(roleId,m.id);
           if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
+          m.status="sending";
+          await writeIndex(roleId,idx);
           try {
             await deliver(roleId, m, body.out);
             m.confirmedBy = pe?.otherRecipientConfirmation?.by || pe?.msManualLtStbConfirmation?.by || "";
           } catch (e) {
-            m.sendError = e.message;   // bleibt "pending", nächster Versuch beim nächsten Durchlauf
+            m.status="pending";
+            m.sendError = e.message;   // next retry only after the state is durably committed
           }
+          await writeIndex(roleId,idx);
           changed = true;
         }
-        if (changed) { await writeJsonAtomic(indexFile(roleId), idx); emit("mailbox:changed", { role: roleId }); }
+        if (changed) { await writeIndex(roleId, idx); emit("mailbox:changed", { role: roleId }); }
       }).catch((e) => logger.warn?.(`[mailbox] ${roleId}: Versand nach Bestätigung: ${e.message}`));
     }
   }
@@ -702,9 +707,7 @@ export function createMailboxService({
       const found = idx.messages.find((x) => x.id === id);
       if (!found) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
       idx.messages = idx.messages.filter((x) => x.id !== id);
-      await writeJsonAtomic(indexFile(roleId), idx);
-      await fsp.rm(msgFile(roleId, id), { force: true }).catch(() => {});
-      await fsp.rm(messageAttDir(roleId,found), { recursive: true, force: true }).catch(() => {});
+      await writeIndex(roleId, idx);
       return { ...found, idxValidity: idx.uidValidity };
     });
     let server = null;
@@ -738,7 +741,7 @@ export function createMailboxService({
       const m = idx.messages.find((x) => x.id === id);
       if (!m) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
       if (m.protocolNr) return { ok: true, nr: m.protocolNr, existing: true };
-      const body = await readJson(msgFile(roleId, id), { text: "" });
+      const body = await store.readBody(roleId,id);
       const dir = m.folder === "sent" ? "aus" : "ein";
       let zuNr = zu;
       if (!zuNr && m.folder === "inbox" && m.inReplyTo) {
@@ -752,7 +755,7 @@ export function createMailboxService({
       }
       const r = await createProtocol(payload, { cookie, clientRequestId: `mail-${m.id}`, confirmDuplicate });
       Object.assign(m, { protocolNr: r.nr, protocolInfoTyp: payload.infoTyp, protocolAuto: false, protocolZu: zuNr ? String(zuNr) : "", protocolError: null });
-      await writeJsonAtomic(indexFile(roleId), idx);
+      await writeIndex(roleId, idx);
       emit("mailbox:changed", { role: roleId });
       return { ok: true, nr: r.nr, zu: zuNr };
     });
@@ -760,10 +763,7 @@ export function createMailboxService({
 
   /** Initialsetup: Protokoll beginnt neu -> Verknüpfungen lösen (Mails bleiben erhalten) */
   async function clearProtocolLinks() {
-    let ids = [];
-    try { ids = (await fsp.readdir(BASE, { withFileTypes: true })).filter((d) => d.isDirectory() && ROLE_KEY_RE.test(d.name)).map((d) => d.name); }
-    catch { return; }
-    for (const roleId of ids) {
+    for (const roleId of await store.allRoles()) {
       await withLock(roleId, async () => {
         const idx = await readIndex(roleId);
         let changed = false;
@@ -772,7 +772,7 @@ export function createMailboxService({
             if (k in m) { delete m[k]; changed = true; }
           }
         }
-        if (changed) await writeJsonAtomic(indexFile(roleId), idx);
+        if (changed) await writeIndex(roleId, idx);
       });
     }
     emit("mailbox:changed", { role: null });

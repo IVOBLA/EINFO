@@ -46,6 +46,31 @@ function fakeImap() {
   return { server, factory, add: (source, extra = {}) => server.messages.push({ uid: (server.messages.at(-1)?.uid || 0) + 1, source, ...extra }) };
 }
 
+// Test-only SQL store double. Production always uses the verified Config registry.
+function memoryStore(){
+  let config={version:1,pollSeconds:60,mailboxes:{}};
+  const indexes=new Map(),bodies=new Map();
+  const key=(role,id)=>role+":"+id;
+  return {
+    async getConfig(){return structuredClone(config);},
+    async saveConfig(transform){config=transform(structuredClone(config));return structuredClone(config);},
+    async readIndex(role){return {...structuredClone(indexes.get(role)||{uidValidity:null,lastUid:0,revision:0,messages:[]}),pending:new Map()};},
+    async writeIndex(role,idx){
+      const previous=indexes.get(role);
+      assert.equal(idx.revision,previous?.revision||0);
+      for(const m of previous?.messages||[])if(!idx.messages.some(n=>n.id===m.id))bodies.delete(key(role,m.id));
+      for(const [id,value] of idx.pending)bodies.set(key(role,id),structuredClone(value));
+      const {pending,...rest}=idx;
+      idx.revision++;
+      indexes.set(role,structuredClone({...rest,revision:idx.revision}));
+      pending.clear();
+    },
+    async readBody(role,id){const item=bodies.get(key(role,id));if(!item)throw Error("Nachricht nicht gefunden");return structuredClone(item.body);},
+    async readAttachment(role,id,n){const value=bodies.get(key(role,id))?.attachments.get(n);if(!value)throw Error("Anhang nicht gefunden");return Buffer.from(value);},
+    async allRoles(){return [...indexes.keys()];}
+  };
+}
+
 function setup() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mbx-"));
   const imap = fakeImap();
@@ -53,7 +78,7 @@ function setup() {
   const protocol = [];
   let nr = 100;
   const svc = createMailboxService({
-    dataDir,
+    dataDir,store:memoryStore(),
     imapFactory: imap.factory,
     parseMail: (src) => simpleParser(src),
     sendMail: async (opts) => { sent.push(opts); const messageId = `<out-${sent.length}@stab.at>`; return { messageId, raw: `Message-ID: ${messageId}\r\n\r\n${opts.text}` }; },
@@ -109,7 +134,7 @@ test("Abruf: erste Übernahme, danach nur neue, Anhänge, Duplikate", async () =
   const withAtt = items.find((m) => m.messageId === "m2@x");
   assert.equal(withAtt.attachments[0].filename, "plan.pdf");
   const a = await svc.attachment("S2", withAtt.id, 0);
-  assert.match(fs.readFileSync(a.file, "utf8"), /PDF-1.4/);
+  assert.match(a.content.toString("utf8"), /PDF-1.4/);
   const full = await svc.get("S2", withAtt.id);
   assert.match(full.text, /Mit Plan/);
   assert.equal((await svc.list("S2")).unread, 2);              // gelesen markiert
@@ -349,12 +374,11 @@ test("Ausgehende Anhänge: persistenter Snapshot und Versand erst nach Bestätig
   const result=await svc.send("MS",{to:"a@b.at",subject:"Lage",text:"Anbei",protocol:{infoTyp:"Information"},attachments:[{filename:"Lage.txt",content:Buffer.from("original")}]},{cookie:"c"});
   assert.equal(sent.length,0);
   const a=await svc.attachment("MS",result.message.id,0);
-  assert.ok(a.file.startsWith(path.join(dataDir,"mailbox")));
-  assert.equal(fs.readFileSync(a.file,"utf8"),"original");
+  assert.equal(a.content.toString("utf8"),"original");
   fs.writeFileSync(path.join(dataDir,"protocol.json"),JSON.stringify([{nr:result.protocol.nr,otherRecipientConfirmation:{confirmed:true,by:"Chef"}}]));
   await svc.deliverConfirmed();
   assert.equal(sent.length,1);assert.equal(sent[0].attachments[0].content.toString(),"original");
   await svc.deliverConfirmed();assert.equal(sent.length,1);
-  await svc.remove("MS",result.message.id);assert.equal(fs.existsSync(a.file),false);
+  await svc.remove("MS",result.message.id);await assert.rejects(svc.attachment("MS",result.message.id,0),/Anhang nicht gefunden/);
  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
