@@ -4,6 +4,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // The caller resolves Config templates and authorizes the complete command.
 import {normalizeOperationalUnit as normalize,registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {isDeepStrictEqual} from "node:util";
+import {clearAssignmentOverrides,resolveAssignmentGroups} from "./operationalResourceEffects.mjs";
 import {retireReleasedClones} from "./operationalUnitLifecycle.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 import {recordIncidentHistoriesInTransaction} from "./operationalIncidents.mjs";
@@ -82,6 +83,8 @@ export function createOperationalUnits({scenarios,transaction}){
       }
       const releases=changes.filter(c=>c.oldId);
       if(releases.length)await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE id=ANY($1::uuid[])",[releases.map(c=>c.oldId)]);
+      await clearAssignmentOverrides(client,scope.id,changes.map(c=>c.unitId),by);
+      if(targetId)await resolveAssignmentGroups(client,scope.id,changes.map(c=>c.unit.organization_label),by);
       if(!targetId)await retireReleasedClones(client,scope.id,releases.filter(c=>c.unit.origin==="clone").map(c=>c.unitId),by);
       if(targetId&&changes.length)await client.query(`INSERT INTO public.unit_assignments(scenario_id,unit_id,incident_id)
         SELECT $1,u.unit_id,$3 FROM unnest($2::text[]) AS u(unit_id)`,[scope.id,changes.map(c=>c.unitId),targetId]);

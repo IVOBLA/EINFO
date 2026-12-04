@@ -793,3 +793,23 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Der Archivtest prüft nun auch den zusätzlichen Meldestellen-Drucknachweis.
   Die SQL-Adapter sind noch nicht als produktive Router verdrahtet; bestehende
   Dateiautorität bleibt bis zur vollständigen gemeinsamen Umschaltung bestehen.
+
+### AP4 – Vollständige Zuweisungsbefehle und Ressourcenfolgen
+
+- Einzel- und Sammelzuweisung sowie Freigabe verwenden dieselbe SQL-
+  Boardtransaktion wie die Kartenänderung. Die Gruppe wird dabei aus
+  aktuell registrierten Nicht-Clone-Einheiten gebildet. Explizit bestätigte
+  Quellkarten werden vor der Änderung geprüft; eine fremde Zuordnung wird
+  niemals stillschweigend entfernt.
+- Bei tatsächlicher Zuweisungsänderung wird eine bestehende manuelle
+  Fahrzeugposition durch einen neuen, auditierten Positions-Clear-Eintrag
+  aufgehoben. GPS-Positionen und frühere manuelle Positionen bleiben
+  unverändert erhalten. Auch Abschluss und Archivierung geben die
+  entsprechenden Positionen transaktional frei.
+- Gruppenalarme werden bei Zuweisung bzw. Einsatzabschluss innerhalb
+  desselben Commits beendet, ohne die unabhängige Fahrzeugverfügbarkeit
+  zu überschreiben. Batch-Verarbeitung statt Abfrage pro Einheit.
+- Der Test der echten Core-Datenbank prüft Rollback von Positionen,
+  Gruppenalarm und Zuordnung sowie die weiterhin begrenzte Abfragezahl.
+  Die vorbereiteten Befehle müssen noch beim gemeinsamen HTTP-/Worker-
+  Cutover eingebunden werden.

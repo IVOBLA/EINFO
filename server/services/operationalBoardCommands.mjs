@@ -110,8 +110,43 @@ export function createOperationalBoardCommands({domain}){
       return {ok:true,card:await tx.incidents.item({id}),from,to};
     });
   }
+  async function assign({scope,actor,id,payload={},group=false}){
+    const unitId=text(payload.vehicleId),groupName=text(payload.groupName),expected=payload.expectedSources??{};
+    if(group?!groupName:!unitId)throw fail("Ungültige Zuweisung");
+    if(!expected||typeof expected!=="object"||Object.getPrototypeOf(expected)!==Object.prototype)throw fail("Ungültige Quellzuordnung");
+    return domain.atomic({scope,board:true},async tx=>{
+      const card=await tx.incidents.get({id});
+      if(card.column_id==="erledigt")throw fail("Erledigte Kachel kann keine Einheiten aufnehmen",409);
+      const units=await tx.units.list();
+      const selected=units.filter(u=>group?u.organization_label===groupName&&u.origin!=="clone":u.unit_id===unitId);
+      if(!selected.length)throw fail("Keine Fahrzeuge gefunden",404);
+      // Legacy clients list only actively moved units in expectedSources.
+      // Explicit null, if supplied, also guards against a newly assigned unit.
+      const sources=[];
+      for(const unit of selected){
+        const source=unit.incident_id??null,key=unit.unit_id;
+        if(source!==id&&(source!==null||has(expected,key))&&expected[key]!==source)
+          throw fail("Fahrzeugzuordnung wurde inzwischen geändert",409);
+        sources.push([key,source]);
+      }
+      const result=await tx.units.transfer({actor,unitIds:selected.map(u=>u.unit_id),targetId:id,expectedSources:Object.fromEntries(sources)});
+      return {ok:true,card:await tx.incidents.item({id}),changedIds:[...new Set([id,...result.incidentIds])]};
+    });
+  }
+  async function unassign({scope,actor,id,payload={}}){
+    const unitId=text(payload.vehicleId);
+    if(!unitId)throw fail("Einheit fehlt");
+    return domain.atomic({scope,board:true},async tx=>{
+      await tx.incidents.get({id});
+      const unit=(await tx.units.list()).find(u=>u.unit_id===unitId);
+      if(!unit)throw fail("Einheit nicht gefunden",404);
+      if(unit.incident_id!==id)throw fail("Einheitenzuordnung wurde bereits geändert",409);
+      await tx.units.transfer({actor,unitIds:[unitId],targetId:null,expectedSources:{[unitId]:id}});
+      return {ok:true,card:await tx.incidents.item({id})};
+    });
+  }
   async function archiveCompleted({scope,actor}){
     return domain.atomic({scope,board:true},async tx=>({ok:true,...await tx.incidents.archive({actor,completedOnly:true})}));
   }
-  return Object.freeze({create,edit,move,archiveCompleted});
+  return Object.freeze({create,edit,move,assign,unassign,archiveCompleted});
 }

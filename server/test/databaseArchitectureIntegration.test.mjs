@@ -858,10 +858,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(units.transfer(transfer),/injected before commit/);
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
       await assert.rejects(units.transfer({...transfer,expectedSources:{"unit-1":null,"unit-2":incidentCreate.id}}),{status:409});
+      // Assignment clears pending group alarm and only the manual location,
+      // never GPS. Both side effects must roll back with the board.
+      const overrideTime=new Date(Math.max(Date.now(),Date.parse("2026-12-04T13:30:00Z")+1));
+      await resources.recordPosition({...position,recordedAt:overrideTime});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",alerted:true});
+      rollbackNext=true;
+      await assert.rejects(units.transfer(transfer),/injected before commit/);
+      assert.ok((await resources.groups({scenarioId:active.id})).find(g=>g.organization_label==="CI").alerted);
+      assert.equal((await resources.positionHistory({scenarioId:active.id,unitId:"unit-1"}))[0].source,"manual");
       observedQueries=0;
       assert.deepEqual((await units.transfer(transfer)).changed,["unit-1","unit-2"]);
       const transferQueries=observedQueries;observedQueries=null;
-      assert.ok(transferQueries<=14,"Sammelzuordnung muss Abfragen bündeln: "+transferQueries);
+      assert.ok(transferQueries<=19,"Sammelzuordnung inkl. Gruppen-/Positionsfolgen muss Abfragen bündeln: "+transferQueries);
+      assert.equal((await resources.groups({scenarioId:active.id})).find(g=>g.organization_label==="CI").alerted,false);
+      assert.equal((await resources.positionHistory({scenarioId:active.id,unitId:"unit-1"}))[0].source,"assignment-clear");
+      assert.equal((await resources.positionHistory({scenarioId:active.id,unitId:"unit-1"})).filter(p=>p.channel==="gps").length,3);
       const targetHistory=await incidents.history({scenarioId:active.id,id:targetCard.id});
       assert.equal(targetHistory[1].snapshot.column_id,"in-bearbeitung");
       assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.column_id==="in-bearbeitung").id,targetCard.id);
@@ -1301,6 +1313,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await boardCommands.move({scope:active,actor,id:sectionCard.id,from:"in-bearbeitung",to:"erledigt",expectedRevision:sectionBeforeClose.revision});
       assert.ok(!(await units.list({scenarioId:active.id})).some(row=>row.unit_id==="clone-close"));
       assert.ok((await units.list({scenarioId:active.id})).some(row=>row.unit_id==="extra-ci"));
+
+      const assignmentCard=(await boardCommands.create({scope:active,actor,payload:{title:"Zuweisungs-API",columnId:"neu"}})).card;
+      const assignment={scope:active,actor,id:assignmentCard.id,payload:{vehicleId:"extra-ci"}};
+      const assigned=await boardCommands.assign(assignment);
+      assert.deepEqual(assigned.card.assignedVehicles,["extra-ci"]);
+      assert.deepEqual((await boardCommands.assign(assignment)).card.assignedVehicles,["extra-ci"]);
+      await assert.rejects(boardCommands.unassign({...assignment,id:sectionCard.id}),{status:409});
+      const unassigned=await boardCommands.unassign(assignment);
+      assert.deepEqual(unassigned.card.assignedVehicles,[]);
 
       const archivedCompleted=await boardCommands.archiveCompleted({scope:active,actor});
       assert.ok(archivedCompleted.incidentIds.includes(childCard.id));

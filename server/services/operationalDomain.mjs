@@ -150,7 +150,8 @@ export function createOperationalDomain({transaction,dataDir}){
               return projectOperationalCard(rows[0]);
             }),
           }),
-          units:methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
+          units:Object.freeze({...methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
+            list:()=>invoke(()=>{requireBoard({});return bound.units.list({scenarioId:expected.id});})}),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),

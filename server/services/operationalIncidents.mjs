@@ -3,6 +3,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
 import {incidentColumns,incidentFields,columns,appendOperationalAudit,prepared} from "./operationalRepository.mjs";
+import {clearAssignmentOverrides,resolveAssignmentGroups} from "./operationalResourceEffects.mjs";
 import {retireReleasedClones} from "./operationalUnitLifecycle.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -160,6 +161,10 @@ export function createOperationalIncidents({scenarios,transaction}){
       WHERE scenario_id=$1 AND id=$2 RETURNING ${incidentFields}`,[scope.id,id,...values(d)]);
     if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
       const released=(await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL RETURNING unit_id",[scope.id,id])).rows;
+      await clearAssignmentOverrides(client,scope.id,released.map(a=>a.unit_id),by);
+      const groups=(await client.query("SELECT DISTINCT u.organization_label FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id) WHERE a.scenario_id=$1 AND a.incident_id=$2",[scope.id,id])).rows.map(r=>r.organization_label);
+      const alerted=typeof d.details.alerted==="string"?d.details.alerted.split(/[,;\r\n•◆●■◦▪◉]|\s+[/|·]\s+/).map(name=>name.trim()):[];
+      await resolveAssignmentGroups(client,scope.id,[...groups,...alerted],by);
       await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
     }
     const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,historyAction??(old.column_id===d.column_id?"update":"status"));
@@ -212,6 +217,7 @@ export function createOperationalIncidents({scenarios,transaction}){
       const released=(await client.query(`UPDATE public.unit_assignments SET released_at=clock_timestamp()
         WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[]) AND released_at IS NULL RETURNING unit_id,incident_id`,[scope.id,ids])).rows;
       await appendOperationalAudit(client,scope.id,"unit",by,released.map(a=>({entity_id:a.unit_id,action:"archive-release",snapshot:{from:a.incident_id,to:null}})));
+      await clearAssignmentOverrides(client,scope.id,released.map(a=>a.unit_id),by);
       await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
       return {count:ids.length,incidentIds:ids};
     });
