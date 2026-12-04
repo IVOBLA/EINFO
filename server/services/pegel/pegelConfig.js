@@ -175,7 +175,7 @@ export function normalizePegelConfig(raw, defaults) {
 const defaults = JSON.parse(fs.readFileSync(DEFAULTS_FILE, "utf8"));
 export const pegelDefaults = () => structuredClone(strip(defaults));
 export const effectivePegelConfig = raw => normalizePegelConfig(raw, defaults);
-export async function readUserPegelConfig() { return configStore.get(); }
+export async function readUserPegelConfig() { return strip(await configStore.get()); }
 export async function getPegelConfig() {
   const raw=await readUserPegelConfig();
   if(typeof raw?.enabled!=="boolean"||!isObj(raw.ai)||["enabled","includeInSituation","includeInSimulation"].some(k=>typeof raw.ai[k]!=="boolean"))
@@ -183,5 +183,5 @@ export async function getPegelConfig() {
   return effectivePegelConfig(raw);
 }
 export async function updatePegelConfig(transform, actor) {
-  return configStore.update(transform, actor);
+  return configStore.update(current=>transform(strip(current)), actor);
 }

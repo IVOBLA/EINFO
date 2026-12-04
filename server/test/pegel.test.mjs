@@ -237,6 +237,12 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   const svc = await import("../services/pegel/pegelService.js");
   t.after(async () => { svc.stopPegel(); globalThis.fetch = real; await fs.rm(dir, { recursive: true, force: true }); });
   await svc.startPegel({ dataDir: dir, configStore });
+  // Fresh database seed contains installer-only comment fields.
+  assert.ok(stored._info);
+  const fresh=await svc.getPegelSettingsAdmin();
+  assert.ok(!Object.hasOwn(fresh.settings,"_info"));
+  await svc.setPegelSettingsAdmin(fresh.settings,42);
+  assert.ok(!Object.hasOwn(stored,"_info"));
 
   const st = await svc.refreshPegelNow();
   assert.equal(st.error, null);
@@ -274,6 +280,12 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.equal(both.find((f) => f.properties.source === "ehyd-wfs").properties.attributionUrl, "https://ehyd.gv.at", "Link je Quelle");
   await svc.setPegelSource({ reset: true },42);
   assert.deepEqual((await svc.getPegelSourceAdmin()).source, ["ktn-abfluss", "ktn-see"]);
+  const adminSettings=await svc.getPegelSettingsAdmin();
+  assert.ok(!Object.keys(adminSettings.settings).some(k=>k.startsWith("_")));
+  adminSettings.settings.trend.steadyCm=3;
+  const roundTrip=await svc.setPegelSettingsAdmin(adminSettings.settings,42);
+  assert.equal(roundTrip.settings.trend.steadyCm,3);
+  assert.deepEqual(roundTrip.settings.source,["ktn-abfluss","ktn-see"]);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,"conf","pegel.json"),"utf8")),{enabled:false});
   unavailable=true;
   await assert.rejects(svc.getPegelGeoJSON(),{status:503});
