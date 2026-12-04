@@ -694,3 +694,8 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Der bestehende Router benötigt beim gemeinsamen Cutover weiterhin die
   Anbindung seiner Autorisierungs-, Bestätigungs- und Sperrlogik sowie
   nachgelagerten Socket-/Mail-/Druckpfade. Keine duale Dateipersistenz.
+
+- Systemseitig fixierte Meldungsverweise und die Ursprungsmeldung bleiben
+  bei einer Aufgabenrevision erhalten. Die GZ-Auflösung erfolgt innerhalb
+  der Rollenboard-Transaktion und ausschließlich im aktiven Scope;
+  vom Client gelieferte Metadaten können keine festen Verweise erfinden.

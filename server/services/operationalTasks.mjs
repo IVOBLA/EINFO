@@ -82,6 +82,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function create({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
+    if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
@@ -115,6 +116,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function ensureFromProtocol({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
+    if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
     if(!d.protocol_id||d.responsible_id!==roleId)throw fail("Meldungsbezug und verantwortliche Rolle erforderlich");
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
@@ -163,11 +165,25 @@ export function createOperationalTasks({scenarios,transaction}){
     const d=remove?null:normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
-      const old=(await client.query("SELECT revision,status,sort_order FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      const old=(await client.query("SELECT revision,status,sort_order,protocol_id,details FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
       if(remove)await client.query("UPDATE public.tasks SET deleted_at=clock_timestamp(),changed_at=clock_timestamp(),revision=revision+1 WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId]);
       else{
+        // Origin and system-fixed links must survive even a complete
+        // replacement of the editable link list or metadata. Resolve the
+        // protected GZs inside the same role-board transaction.
+        d.protocol_id=old.protocol_id;
+        const fixed=Array.isArray(old.details?.meta?.fixedProtocolNrs)?old.details.meta.fixedProtocolNrs.map(String):[];
+        const meta={...d.details.meta};
+        delete meta.fixedProtocolNrs;
+        if(fixed.length){
+          const locked=(await client.query("SELECT id FROM public.protocol_entries WHERE scenario_id=$1 AND gz=ANY($2::bigint[])",[scope.id,fixed])).rows;
+          if(locked.length!==new Set(fixed).size)throw fail("Fester Meldungsbezug fehlt",503);
+          d.protocol_ids=[...new Set([...d.protocol_ids,...locked.map(p=>p.id)])].sort();
+          meta.fixedProtocolNrs=fixed;
+        }
+        if(Object.hasOwn(d.details,"meta")||fixed.length)d.details={...d.details,meta};
         const position=old.status===d.status?old.sort_order:await edgePosition(client,scope.id,roleId,d.status,false);
         await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,sort_order=$15,changed_at=clock_timestamp(),revision=revision+1
           WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d),position]);

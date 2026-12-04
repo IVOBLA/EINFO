@@ -1095,6 +1095,18 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(projectedProtocol.history.filter(h=>h.action==="print_single_non_ms").length,1);
       assert.equal(projectedProtocol.history.find(h=>h.action==="print").after.revision,0);
 
+      const fixedTask=await tasks.linkFromProtocol({scope:active,roleId:"S4",taskId:ordering[1],protocolId:reorderMessage.id,actor});
+      assert.deepEqual(fixedTask.details.meta.fixedProtocolNrs,[String(reorderMessage.gz)]);
+      assert.equal((await tasks.linkFromProtocol({scope:active,roleId:"S4",taskId:ordering[1],protocolId:reorderMessage.id,actor})).revision,fixedTask.revision);
+      const protectedEdit=await tasks.revise({scope:active,roleId:"S4",taskId:ordering[1],actor,expectedRevision:fixedTask.revision,
+        input:{...taskInput,roleLabel:"S4",responsibleId:"S4",originProtocolId:entry.id,protocolIds:[],details:{meta:{fixedProtocolNrs:["999999"]}}}});
+      assert.equal(protectedEdit.protocol_id,null,"new origin cannot be injected by edit");
+      assert.deepEqual(protectedEdit.protocol_ids,[reorderMessage.id]);
+      assert.deepEqual(protectedEdit.details.meta.fixedProtocolNrs,[String(reorderMessage.gz)]);
+      const originEdit=await tasks.revise({scope:active,roleId:"S2",taskId:ensured[0].task.id,actor,expectedRevision:0,
+        input:{...ensureInput,originProtocolId:null}});
+      assert.equal(originEdit.protocol_id,taskLinked.id,"origin cannot be removed by edit");
+
       // The future Core ETB worker can consume committed SQL sources with
       // no file access, even if the old JSON journals are entirely absent.
       const {DEFAULT_ETB_RULES}=await import("../utils/etbAutomation.mjs");
