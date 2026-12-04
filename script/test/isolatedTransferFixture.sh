@@ -3,7 +3,15 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || exit 1
 umask 077
 root="$(mktemp -d "$RUNNER_TEMP/einfo-transfer.XXXXXX")"
-trap 'if [[ -f "$root/sshd.pid" ]]; then sudo kill "$(sudo cat "$root/sshd.pid")" || true; fi; rm -rf "$root"' EXIT
+cleanup() {
+  status=$?
+  if (( status != 0 )) && [[ -f "$root/sshd.log" ]]; then
+    sudo cat "$root/sshd.log" || true
+  fi
+  if [[ -f "$root/sshd.pid" ]]; then sudo kill "$(sudo cat "$root/sshd.pid")" || true; fi
+  rm -rf "$root"
+}
+trap cleanup EXIT
 mkdir "$root/gnupg"
 export GNUPGHOME="$root/gnupg"
 gpg --batch --passphrase '' --quick-generate-key 'EINFO isolated CI <einfo-ci@example.invalid>' rsa2048 encr 0
@@ -22,11 +30,20 @@ AuthorizedKeysFile $root/authorized_keys
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
+AuthenticationMethods publickey
+# Hosted runner users may have a locked password; PAM permits key-only login.
+UsePAM yes
+LogLevel VERBOSE
 PermitRootLogin no
 AllowUsers $USER
 StrictModes no
 Subsystem sftp internal-sftp
 CFG
-sudo /usr/sbin/sshd -f "$root/sshd_config"
+sudo /usr/sbin/sshd -t -f "$root/sshd_config"
+sudo /usr/sbin/sshd -E "$root/sshd.log" -f "$root/sshd_config"
+# Validate the fixture independently of application transfer code.
+ssh -i "$root/id" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$root/known_hosts" \
+  -p 22222 -- "$USER@127.0.0.1" true
 export EINFO_TRANSFER_TEST_DIR="$root" EINFO_RUN_TRANSFER_TEST=1
 node --test server/test/databaseTransferIntegration.test.mjs
