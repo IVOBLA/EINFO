@@ -142,7 +142,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await configCatalogAdmin.update("weatherCategories",{...newerWeather,items:baseWeather.items},42);
       await contactRegistry.withConfigDbClient(async c=>{
         const audits=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'catalog.%'")).rows;
-        assert.equal(audits.length,6);
+        assert.equal(audits.length,8);
+        for(const key of ["incidentTypes","groupLocations","weatherCategories","unitTemplates"])
+          assert.equal(audits.filter(a=>a.action==="catalog."+key+".update").length,2);
         assert.ok(audits.every(row=>row.actor_id==="42"&&Array.isArray(row.metadata.before)&&Array.isArray(row.metadata.after)));
       });
       const {createLagekarteStart}=await import("../services/lagekarteStart.js");
@@ -644,11 +646,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     // No production runtime grants until the corresponding module cutover.
     const payloadDir=await fs.mkdtemp(path.join(process.env.EINFO_TEST_TMPDIR||os.tmpdir(),"einfo-ap4-core-"));
     const scenarioId="ap4-test-"+randomUUID(),otherScenario="ap4-test-"+randomUUID(),taskId=randomUUID();
-    let rollbackNext=false;
+    let rollbackNext=false,observedQueries=null;
     const transaction=async fn=>{
       const owner=await connectOwner("einfo_core");
       try{
         await owner.query("BEGIN");
+        if(observedQueries!==null){
+          const query=owner.query.bind(owner);
+          owner.query=(...args)=>{observedQueries++;return query(...args);};
+        }
         const result=await fn(owner);
         if(rollbackNext){rollbackNext=false;throw Error("injected before commit");}
         await owner.query("COMMIT");
@@ -771,11 +777,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(units.transfer(transfer),/injected before commit/);
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
       await assert.rejects(units.transfer({...transfer,expectedSources:{"unit-1":null,"unit-2":incidentCreate.id}}),{status:409});
+      observedQueries=0;
       assert.deepEqual((await units.transfer(transfer)).changed,["unit-1","unit-2"]);
+      const transferQueries=observedQueries;observedQueries=null;
+      assert.ok(transferQueries<=14,"Sammelzuordnung muss Abfragen bündeln: "+transferQueries);
       const targetHistory=await incidents.history({scenarioId:active.id,id:targetCard.id});
       assert.equal(targetHistory[1].snapshot.column_id,"in-bearbeitung");
       assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.column_id==="in-bearbeitung").id,targetCard.id);
       assert.deepEqual(targetHistory[1].snapshot.assigned_unit_ids,["unit-1","unit-2"]);
+      assert.ok(Date.parse(targetHistory[1].snapshot.status_since)>=Date.parse(targetHistory[0].snapshot.status_since));
+      assert.deepEqual(targetHistory[1].snapshot.ever_unit_labels["unit-1"],{label:"unit-1",ort:"CI"});
+      await transaction(c=>c.query("UPDATE public.unit_status SET unit_label='temporarily renamed' WHERE scenario_id=$1 AND unit_id='unit-1'",[active.id]));
+      assert.equal((await incidents.list({scenarioId:active.id})).find(r=>r.id===targetCard.id).ever_unit_labels["unit-1"].label,"unit-1");
+      await transaction(c=>c.query("UPDATE public.unit_status SET unit_label='unit-1' WHERE scenario_id=$1 AND unit_id='unit-1'",[active.id]));
       await assert.rejects(units.transfer(transfer),{status:409});
       const move={...transfer,unitIds:["unit-1"],targetId:incidentCreate.id,expectedSources:{"unit-1":targetCard.id}};
       await units.transfer(move);
@@ -976,18 +990,41 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         try{await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",input:taskInput});}catch{}
       }),/Rollenboard-Sperre/);
       assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore+1);
+      const importedId=randomUUID(),independentId=randomUUID();
+      await incidents.create({scope:active,actor,id:importedId,input:{...incidentInput,origin:"import",details:{externalId:"CI-EXT",ort:"FF CI",location:"CI-Straße"}}});
+      await incidents.create({scope:active,actor,id:independentId,input:{...incidentInput,cardKind:"area",areaColor:"#112233",sortOrder:0}});
+      observedQueries=0;
+      let closedRead;
+      const projected=await domain.snapshot(async(_state,read)=>{
+        closedRead=read;
+        const board=await read.board();
+        const rows=await read.incidents.list();
+        assert.ok(rows.some(row=>row.id===importedId));
+        return board;
+      });
+      const snapshotQueries=observedQueries;observedQueries=null;
+      assert.ok(snapshotQueries<=5,"Identische Snapshot-Abfragen müssen gecacht werden: "+snapshotQueries);
+      assert.throws(()=>closedRead.incidents.list(),{status:409});
+      assert.equal(projected.columns.neu.items[0].id,independentId);
+      assert.equal(projected.columns.neu.items[0].areaColor,"#112233");
+      assert.match(projected.columns.neu.items[0].humanId,/^B-/);
+      const imported=projected.columns.neu.items.find(c=>c.id===importedId);
+      assert.match(imported.humanId,/^E-/);assert.equal(imported.externalId,"CI-EXT");assert.equal(imported.createdBy,null);
+      assert.equal(imported.location,"CI-Straße");
       const movingId=randomUUID();
       const moving=(await incidents.create({scope:active,actor,id:movingId,input:{...incidentInput,title:"Verschieben"}})).incident;
       const commandMove={scope:active,actor,id:moving.id,expectedRevision:0,fromColumnId:"neu",toColumnId:"in-bearbeitung",toIndex:0};
       rollbackNext=true;
       await assert.rejects(incidents.move(commandMove),/injected before commit/);
       assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.id===movingId).column_id,"neu");
-      await incidents.move(commandMove);
+      const moved=await incidents.move(commandMove);
+      assert.ok(moved.status_since>=moving.status_since);
       assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung")[0].id,movingId);
       await assert.rejects(incidents.move(commandMove),{status:409});
       const reordered=await incidents.move({...commandMove,expectedRevision:1,fromColumnId:"in-bearbeitung",toIndex:999});
       assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung").at(-1).id,movingId);
       assert.equal(reordered.revision,2);
+      assert.equal(reordered.status_since.getTime(),moved.status_since.getTime());
       assert.equal((await incidents.history({scenarioId:active.id,id:movingId})).at(-1).action,"reorder");
       const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
       assert.ok(boardReset.incidentIds.includes(incidentCreate.id));

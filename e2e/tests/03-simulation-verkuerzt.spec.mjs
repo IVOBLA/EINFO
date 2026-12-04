@@ -63,6 +63,9 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
         if (done.has(e.nr)) continue;
         await sleep(rnd(200, 1200)); // liest erst, dann handelt
         const c = await st.LTSTB.api.put(`/api/protocol/${e.nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+        // Real concurrent editing is allowed to hold a transient lock. The
+        // final confirmation and timeout still fail if it never becomes free.
+        if(c.status()===423)continue;
         expect(c.ok(), `Bestätigung Nr ${e.nr}: ${c.status()} ${await c.text()}`).toBeTruthy();
         const idx = Number(/Lage (\d+)/.exec(e.information)?.[1]) - 1;
         const a = await createProtocolApi(st.LTSTB.api, {

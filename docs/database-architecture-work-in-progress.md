@@ -536,3 +536,26 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   ab und unterliegt dem Wartungsmodus des Hauptservers.
 - Die operativen Fahrzeugzusätze, Positionen und Verfügbarkeiten sind
   weiterhin Teil des ausstehenden gemeinsamen AP4-Cutovers.
+
+
+### Core v11 – Board-Lesemodell
+- Statusdauer wird bei einem tatsächlichen Spaltenwechsel (auch bei erster
+  Ressourcenzuweisung) vom Core aktualisiert, nicht bei einer Umsortierung.
+- Gemeinsamer Einsatzstellennummernkreis mit Herkunft (E/M) und Kartentyp (B),
+  unabhängige Bereichsfarben und stabile Einfügepositionen.
+- Historische Fahrzeugbezeichnungen werden bei Zuweisung eingefroren; die
+  SQL-Projektion liefert aktive und historische Zuordnungen unabhängig von
+  späteren Stammdatenänderungen.
+- `operationalDomain.snapshot(...read.board())` bildet das bestehende
+  Board-API-Datenformat aus einem einzigen Core-Snapshot ab. Die produktive
+  HTTP-Verwendung folgt erst gemeinsam mit den Schreibpfaden.
+
+- Neue Core-Repositories verwenden explizite Spaltenlisten und benannte,
+  parametrisierte Kernabfragen. Gruppen- und Fahrzeugzuweisungen, Freigaben,
+  Revisions- sowie Audit-Historien werden mengenbasiert geschrieben. Die
+  Composite-Indizes entsprechen dem Scope und der Karten-/Historienreihenfolge.
+- Der Snapshot dedupliziert identische Reads für seinen eigenen Durchlauf;
+  kein prozessübergreifend veraltender Core-State-Cache. Atomare Kommandos
+  verwenden die einmal unter Sperre verifizierte Lebenszyklusidentität.
+- AP3.1-Messberichte erfassen P50, P95 und P99, die bisherigen Budgets bleiben
+  unverändert. Ein realer Lastnachweis am finalen Commit bleibt erforderlich.

@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {projectOperationalBoard,projectOperationalCard} from "../services/operationalBoardProjection.mjs";
+const row={id:"id",column_id:"neu",human_id:4,card_kind:"incident",origin:"import",title:"Einsatz",created_at:new Date("2026-12-04T12:00Z"),status_since:new Date("2026-12-04T13:00Z"),assigned_unit_ids:["v"],ever_unit_ids:["v","old"],ever_unit_labels:{old:{label:"Historisch",ort:"FF"}},closed_personnel:null,latitude:46.7,longitude:14.1,description:"Beschreibung",incident_type:"Brand",address:"Straße",area_card_id:null,area_color:null,manual_personnel:null,creator_label:"Benutzer",revision:2,details:{ort:"Feldkirchen",externalId:"external",statusSince:"forged",id:"forged",timestamp:"2026-12-04T12:00Z",alerted:"FF"}};
+test("SQL board projection retains public shape, source identity and historical resources",()=>{
+  const card=projectOperationalCard(row);
+  assert.equal(card.id,"id");assert.equal(card.humanId,"E-4");assert.equal(card.createdBy,null);
+  assert.equal(card.statusSince,"2026-12-04T13:00:00.000Z");
+  assert.equal(card.ort,"Feldkirchen");assert.equal(card.location,"Straße");
+  assert.deepEqual(card.everVehicles,["v","old"]);
+  assert.equal(card.everVehicleLabels.old.label,"Historisch");
+  assert.equal(card.externalId,"external");assert.equal(card.alerted,"FF");
+  assert.equal(projectOperationalCard({...row,origin:"manual"}).humanId,"M-4");
+  assert.equal(projectOperationalCard({...row,origin:"manual"}).createdBy,"Benutzer");
+  assert.equal(projectOperationalCard({...row,card_kind:"area",area_color:"#00aa00"}).humanId,"B-4");
+  const board=projectOperationalBoard([row,{...row,id:"done",column_id:"erledigt",closed_personnel:5,assigned_unit_ids:[]}]);
+  assert.equal(board.columns.neu.items.length,1);
+  assert.equal(board.columns["in-bearbeitung"].items.length,0);
+  assert.equal(board.columns.erledigt.items[0].everPersonnel,5);
+  assert.deepEqual(board.columns.erledigt.items[0].assignedVehicles,[]);
+});
