@@ -15,9 +15,19 @@ const managedRestore = restoreKeys.slice(2).some(key=>process.env[key]!==undefin
   ? restoreKeys.map(key=>[key,process.env[key]]) : null;
 
 // A managed DB binding is indivisible; dotenv must not override or complete it.
-const managedDatabase = process.env.EINFO_DB_INSTALLATION_ID !== undefined
+const managedDatabase = (process.env.EINFO_DB_INSTALLATION_ID !== undefined ||
+  process.env.EINFO_WMS_CATALOG_TOKEN !== undefined)
   ? Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("EINFO_DB_"))) : null;
-const envFiles = [".env", ".ENV", "dot.env"];
+// Managed Linux services must honor the installed .env rather than the
+// checkout's development defaults (notably DATA_DIR and HTTPS cookies).
+// Keep the historical order for unmanaged development installations.
+const managedService = managedDatabase !== null || process.env.NODE_ENV === "production" ||
+  process.env.EINFO_WMS_CATALOG_TOKEN !== undefined;
+const serviceBinding = managedService ? new Map(
+  ["NODE_ENV", "EINFO_WMS_CATALOG_TOKEN", "EINFO_BACKUP_BOOTSTRAP_ENVELOPE"]
+    .map(key => [key, process.env[key]])
+) : null;
+const envFiles = managedService ? ["dot.env", ".ENV", ".env"] : [".env", ".ENV", "dot.env"];
 let loaded = false;
 
 for (const file of envFiles) {
@@ -44,4 +54,11 @@ if (managedDatabase) {
     if (key.startsWith("EINFO_DB_")) delete process.env[key];
   }
   Object.assign(process.env, managedDatabase);
+}
+
+if (serviceBinding) {
+  for (const [key, value] of serviceBinding) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 }

@@ -655,7 +655,7 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 
 `fullinstall.sh` legt `server/.env` aus der Vorlage `script/dot.env.linux` an (Rechte 600) und setzt `PORT`,
 `DATA_DIR`, `EINFO_AI_ENABLED` und mit Domain `KANBAN_COOKIE_SECURE=1`. Bestehende Werte bleiben bei einem erneuten
-Lauf erhalten. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS-Werte: `kanban-wms`).
+Lauf erhalten. Im verwalteten Dienst hat die installierte `.env` Vorrang vor den Entwicklungsvorgaben in `dot.env`; geschützte SQL-/Systemd-Bindungen bleiben unverändert. Relative Druckpfade sind relativ zu `server/`, beispielsweise `./data/prints/meldung`. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS-Werte: `kanban-wms`).
 
 ### 12.1 Allgemein
 
