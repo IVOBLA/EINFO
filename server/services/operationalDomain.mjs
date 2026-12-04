@@ -192,7 +192,7 @@ export function createOperationalDomain({transaction,dataDir}){
                 await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
             }),
           }),
-          payloads:methods(bound.payloads,["publish","list","remove"],args=>({...args,scenarioId:expected.id}),invoke),
+          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>({...args,scenarioId:expected.id}),invoke),
         });
         try{
           const value=await fn(command,scenario);

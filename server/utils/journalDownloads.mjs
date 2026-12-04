@@ -57,10 +57,13 @@ function stamp(value){
 }
 const asCsv=(headers,rows)=>"\uFEFF"+[headers,...rows.map(row=>headers.map(h=>row[h]))].map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n";
 export function projectOperationalJournalRows(rows){
-  const board=[],tasks=new Map();
+  const board=[],tasks=new Map(),uploads=[];
   for(const row of rows){
     const s=row.snapshot??{},p=row.previous??{},base={Zeitpunkt:stamp(row.recorded_at),Benutzer:row.actor_label};
-    if(row.family==="attachment"&&s.parent?.kind==="task"){
+    if(row.family==="attachment"&&s.parent?.kind==="incident"){
+      uploads.push({...base,Aktion:row.action==="invite"?"incident_upload_invite_created":"incident_upload_file_uploaded",
+        Einsatz:s.parentLabel??s.parent.id,Notiz:row.action==="invite"?`expiresAt=${s.expiresAt}`:`filename=${s.name}; size=${s.size}`});
+    }else if(row.family==="attachment"&&s.parent?.kind==="task"){
       const role=s.role_id;
       if(typeof role!=="string"||!/^[A-Za-z0-9_-]+$/.test(role))continue;
       const records=tasks.get(role)??[];
@@ -86,7 +89,7 @@ export function projectOperationalJournalRows(rows){
         Bemerkung:card?"":JSON.stringify(s),InternID:row.entity_id});
     }
   }
-  return {lage:asCsv(BOARD_LOG_HEADERS,board),tasks:new Map([...tasks].map(([role,records])=>[role,asCsv(AUFG_HEADERS,records)]))};
+  return {lage:asCsv(BOARD_LOG_HEADERS,board),uploads:uploads.length?asCsv(["Zeitpunkt","Benutzer","Aktion","Einsatz","Notiz"],uploads):null,tasks:new Map([...tasks].map(([role,records])=>[role,asCsv(AUFG_HEADERS,records)]))};
 }
 async function operationalJournals(domain){
   return domain.snapshot(async(state,read)=>{
@@ -94,7 +97,7 @@ async function operationalJournals(domain){
     const [items,lifecycle,rows]=await Promise.all([read.protocolEntries(),read.lifecycleJournal(),read.operationalJournalRows()]);
     const journals=projectOperationalJournalRows(rows);
     return new Map([["geschaeftsbuch",businessCsv(items)],["meldungsverlauf",protocolHistoryCsv([...items,...projectLifecycleJournal(lifecycle)])],
-      ["lage",journals.lage],...[...journals.tasks].map(([role,csv])=>["Aufg_log_"+role+".csv",csv])]);
+      ["lage",journals.lage],...(journals.uploads?[["einsatzimport",journals.uploads]]:[]),...[...journals.tasks].map(([role,csv])=>["Aufg_log_"+role+".csv",csv])]);
   });
 }
 export async function listJournals(dataDir,sql=null) {

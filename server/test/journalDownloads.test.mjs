@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { businessCsv, BUSINESS_COLUMNS, captureBusinessContext, businessFieldsForMail } from "../utils/geschaeftsbuch.mjs";
 import { parseCsvRecords, CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, joinCsvRow } from "../utils/protocolCsv.mjs";
-import { mayDownloadJournals, hasJournalPermission, listJournals, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
+import { mayDownloadJournals, hasJournalPermission, listJournals, listJournalsWithPeriod, downloadJournal,projectOperationalJournalRows } from "../utils/journalDownloads.mjs";
 
 const first = {
   nr: 1, id: "uuid-1", datum: "2026-12-03", zeit: "10:15", createdBy: "Meldestelle",
@@ -184,4 +184,17 @@ test("SQL journal mode uses one scoped snapshot and does not inspect legacy oper
     assert.match(task.body.toString(),/Neu;Erledigt/);
     assert.match(task.body.toString(),/Datei hochgeladen/);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("SQL incident upload journal preserves human incident labels and action names",()=>{
+  const at="2026-12-04T10:00:00Z";
+  const rows=[{family:"attachment",entity_id:"uuid",recorded_at:at,actor_label:"MS",action:"invite",
+    snapshot:{parent:{kind:"incident",id:"uuid"},parentLabel:"E-42",expiresAt:at}},
+    {family:"attachment",entity_id:"file",recorded_at:at,actor_label:"Mobil",action:"upload",
+    snapshot:{parent:{kind:"incident",id:"uuid"},parentLabel:"E-42",name:"plan.pdf",size:51}}];
+  const {uploads,lage}=projectOperationalJournalRows(rows);
+  assert.match(uploads,/incident_upload_invite_created;E-42/);
+  assert.match(uploads,/incident_upload_file_uploaded;E-42/);
+  assert.match(uploads,/plan.pdf/);
+  assert.doesNotMatch(lage,/plan.pdf/);
 });

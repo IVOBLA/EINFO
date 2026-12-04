@@ -134,7 +134,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
       throw fail("Referenzierte Datei nicht lesbar", 503);
     }
   }
-  async function publish({ scenarioId, parent, originalName, source, requestId, previousId = null, actor=null, roleId=null }) {
+  async function publish({ scenarioId, parent, originalName, source, requestId, previousId = null, actor=null, roleId=null, parentLabel=null }) {
     scenario(scenarioId);
     name(originalName);
     const fields = parentFields(parent);
@@ -194,7 +194,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
           VALUES($1,$2,$3,$4,$5,$6,$7,'published',$8,$9,$10) RETURNING *`,
           [id, scenarioId, key, version, staged.sha256, staged.bytes, originalName, ...fields])).rows[0];
         if(actor)await appendOperationalAudit(db,scenarioId,"attachment",[operationalActorId(actor.id),actor.label],[{
-          entity_id:id,action:"upload",snapshot:{parent,role_id:roleId,name:originalName,size:staged.bytes}
+          entity_id:id,action:"upload",snapshot:{parent,parentLabel,role_id:roleId,name:originalName,size:staged.bytes}
         }]);
         return descriptor(inserted);
       });
@@ -203,6 +203,13 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
     }
   }
 
+  async function auditInvite({scenarioId,parent,actor,expiresAt,parentLabel}){
+    scenario(scenarioId);parentFields(parent);
+    if(parent.kind!=="incident"||!Number.isFinite(Number(expiresAt)))throw fail("Upload-Einladung ungültig");
+    return transaction(db=>appendOperationalAudit(db,scenarioId,"attachment",[operationalActorId(actor.id),actor.label],[{
+      entity_id:parent.id,action:"invite",snapshot:{parent,parentLabel,expiresAt:new Date(expiresAt).toISOString()}
+    }]));
+  }
   // Return only the latest visible version of each logical file. A deleted
   // latest version must never reveal an older published version.
   async function list({scenarioId,parent}){
@@ -276,5 +283,5 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
     });
   }
 
-  return Object.freeze({ publish, openVerified, pinScenario, list, remove });
+  return Object.freeze({ publish, openVerified, pinScenario, list, remove, auditInvite });
 }
