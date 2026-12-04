@@ -35,6 +35,7 @@ import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
 import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
+import {createAdminWebSearchRoutes} from "./routes/adminWebSearch.js";
 import createAdminMailConfigRoutes from "./routes/adminMail.js";
 import createAdminAssetProxyRoutes from "./routes/adminAssetProxy.js";
 import createMailInboxRouter from "./routes/mailInbox.js";
@@ -2149,6 +2150,7 @@ const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApi
 app.use("/api/mail/inbox", createMailInboxRouter());
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
+app.use("/api/admin/web-search", createAdminWebSearchRoutes());
 app.use("/api/admin/assetproxy", createAdminAssetProxyRoutes());
 
 app.get("/api/mail/schedule", async (req, res) => {

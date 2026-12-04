@@ -5,6 +5,8 @@ import os from "os";
 import path from "path";
 
 let tmpDir;
+let cfg;
+const readConfig=async()=>cfg;
 
 beforeAll(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-web-"));
@@ -41,11 +43,14 @@ describe("extractAddressCandidates", () => {
 });
 
 describe("web_config", () => {
-  it("legt web_sources.json an und ist standardmäßig deaktiviert", async () => {
-    const { getWebConfig } = await import("../server/web/web_config.js");
-    const cfg = getWebConfig();
+  it("liest geprüfte Config; DB-Ausfall schreibt keine Datei und deaktiviert Online-Dienste", async () => {
+    const {getWebConfig,DEFAULT_WEB_CONFIG}=await import("../server/web/web_config.js");
+    cfg=await getWebConfig(async()=>({rows:[{settings:DEFAULT_WEB_CONFIG}]}));
     expect(cfg.enabled).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, "conf", "web_sources.json"))).toBe(true);
+    const unavailable=await getWebConfig(async()=>{throw Error("offline");});
+    expect(unavailable.enabled).toBe(false);
+    expect(unavailable.geocoding.nominatimEnabled).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir,"conf","web_sources.json"))).toBe(false);
   });
 
   it("erkennt zeitgebundene Inhalte", async () => {
@@ -56,8 +61,7 @@ describe("web_config", () => {
 
   it("sortiert vorrangige Quellen nach Priorität", async () => {
     const { matchPrioritySources } = await import("../server/web/web_search.js");
-    const { getWebConfig } = await import("../server/web/web_config.js");
-    const src = matchPrioritySources("Hochwasser und Unwetter Warnung", getWebConfig());
+    const src = matchPrioritySources("Hochwasser und Unwetter Warnung", cfg);
     expect(src.map((s) => s.id)).toEqual(["hydrographie-kaernten", "geosphere"]);
   });
 });
@@ -65,23 +69,16 @@ describe("web_config", () => {
 describe("getWebContext", () => {
   it("liefert leeren Kontext, wenn deaktiviert", async () => {
     const { getWebContext } = await import("../server/web/web_search.js");
-    const res = await getWebContext("Wetter morgen?");
+    const res = await getWebContext("Wetter morgen?",{readConfig});
     expect(res.used).toBe(false);
   });
 
   it("bricht offline nicht ab (fetch wirft)", async () => {
-    const confFile = path.join(tmpDir, "conf", "web_sources.json");
-    const cfg = JSON.parse(fs.readFileSync(confFile, "utf8"));
-    cfg.enabled = true;
-    cfg.ollamaApiKey = "test";
-    cfg.decision = "always";
-    fs.writeFileSync(confFile, JSON.stringify(cfg));
-    const future = new Date(Date.now() + 5000);
-    fs.utimesSync(confFile, future, future);
+    cfg={...cfg,enabled:true,ollamaApiKey:"test",decision:"always"};
 
     const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("fetch failed"));
     const { getWebContext } = await import("../server/web/web_search.js");
-    const res = await getWebContext("Pegel Tiebel aktuell?");
+    const res = await getWebContext("Pegel Tiebel aktuell?",{readConfig});
     expect(res.used).toBe(false);
     expect(res.context).toBe("");
     spy.mockRestore();
@@ -92,7 +89,7 @@ describe("getWebContext", () => {
       results: [{ title: "Pegel Tiebel", url: "https://hydrographie.ktn.gv.at/pegel/tiebel", content: "Wasserstand 120 cm" }]
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const { getWebContext } = await import("../server/web/web_search.js");
-    const res = await getWebContext("Wie hoch ist der Pegel?");
+    const res = await getWebContext("Wie hoch ist der Pegel?",{readConfig});
     expect(res.used).toBe(true);
     expect(res.results[0].zeitgebunden).toBe(true);
     expect(res.sources[0]).toMatchObject({ type: "web", zeitgebunden: true });
@@ -104,8 +101,6 @@ describe("getWebContext", () => {
 describe("Datenschutz und Kontextgrenzen (Codex-Review)", () => {
   it("buildSafeQuery lässt nur Positivliste durch (Codex-Beispiele)", async () => {
     const { buildSafeQuery } = await import("../server/web/web_search.js");
-    const { getWebConfig } = await import("../server/web/web_config.js");
-    const cfg = getWebConfig();
     const q = buildSafeQuery("Wetter bei Einsatz Hauptstraße 12, vermisste Person Max Muster, Tel 0664 1234567, test@x.at", cfg);
     expect(q).toBe("wetter");
     // Einrichtung + Ort ohne Themenwort -> gar keine Suche
@@ -123,18 +118,13 @@ describe("Datenschutz und Kontextgrenzen (Codex-Review)", () => {
   });
 
   it("gibt nur Ergebnisse zurück, die in den Kontext passen", async () => {
-    const confFile = path.join(tmpDir, "conf", "web_sources.json");
-    const cfg = JSON.parse(fs.readFileSync(confFile, "utf8"));
-    Object.assign(cfg, { enabled: true, ollamaApiKey: "k", decision: "always", maxContextChars: 1500 });
-    fs.writeFileSync(confFile, JSON.stringify(cfg));
-    const future = new Date(Date.now() + 10000);
-    fs.utimesSync(confFile, future, future);
+    cfg={...cfg,enabled:true,ollamaApiKey:"k",decision:"always",maxContextChars:1500};
 
     const many = Array.from({ length: 5 }, (_, i) => ({ title: `Seite ${i}`, url: `https://ex${i}.at/a`, content: "x".repeat(1500) }));
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       new Response(JSON.stringify({ results: many }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const { getWebContext } = await import("../server/web/web_search.js");
-    const res = await getWebContext("Telefonnummer der Bezirkshauptmannschaft Feldkirchen bei Einsatz Hauptstraße 12?");
+    const res = await getWebContext("Telefonnummer der Bezirkshauptmannschaft Feldkirchen bei Einsatz Hauptstraße 12?",{readConfig});
     expect(res.used).toBe(true);
     expect(res.results.length).toBe(1);
     expect(res.sources.length).toBe(1);

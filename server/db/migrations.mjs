@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { DATABASE_SCHEMA_VERSIONS, assertDatabaseRole } from "./registry.mjs";
 import { seedConfigDefaults } from "./seedData.mjs";
@@ -99,6 +100,17 @@ export function migrationsForRole(role) {
     description: "Neutral SMTP settings with independent encrypted secrets",
     async up(client) {
       await client.query(await readFile(new URL("./migrations/config-008.sql", import.meta.url), "utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:9,
+    description:"Installer web-search seed and narrow chatbot projection",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/web-search.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('webSearch',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/web-search.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-009.sql",import.meta.url),"utf8"));
     },
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");

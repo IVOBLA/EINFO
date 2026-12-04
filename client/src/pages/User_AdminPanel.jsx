@@ -6,6 +6,7 @@ import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
 import LLMModelManager from "../components/LLMModelManager.jsx";
+import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
@@ -33,7 +34,7 @@ const ADMIN_AREAS = [
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
-    ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"]] },
+    ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
@@ -3096,6 +3097,9 @@ export default function User_AdminPanel() {
                 <div className="mt-3">
                   <FilteringRulesPanel locked={locked} />
                 </div>
+              </AdminSection>
+              <AdminSection id={sectionDomId("websearch")} title="Websuche">
+                <WebSearchAdminPanel locked={locked} />
               </AdminSection>
             </>
           )}

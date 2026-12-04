@@ -214,7 +214,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | `/home/bfkdo/kanban/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
 | `/home/bfkdo/kanban/server/data/` | Laufzeitdaten: Board, Protokoll, Aufgaben, Benutzer |
 | `/home/bfkdo/kanban/server/data/conf/postgis.json` | Datenbankzugang (Kontakte, Geo, Einzugsgebiete) |
-| `/home/bfkdo/kanban/server/data/conf/web_sources.json` | Websuche des Chats (wird beim ersten Chat angelegt) |
+| Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
 | `/home/bfkdo/kanban/chatbot/server/data/task-config.local.json` | Modell-Einstellungen aus dem Admin-Panel |
 | `/home/bfkdo/.einfo_db_pass` | Passwort des DB-Benutzers `einfo` |
 | `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
@@ -352,11 +352,11 @@ Sicherung jetzt, Initialsetup) bleiben eigene Knöpfe im jeweiligen Abschnitt.
 
 ### 8.1 Websuche im Chat (nur Chat, nie Simulation)
 
-Datei `server/data/conf/web_sources.json` (wird beim ersten Chat angelegt, Websuche ist darin **aus**):
-
-```json
-{ "enabled": true, "provider": "ollama", "ollamaApiKey": "<Key von ollama.com>" }
-```
+Adminpanel → KI & Chatbot → Websuche. Die ausgelieferten Einstellungen
+liegen in Config und die Websuche ist zunächst **aus**. Dort `enabled` und
+`provider` bearbeiten. Den Ollama-API-Schlüssel ausschließlich in der
+geschützten Dienstumgebung als `OLLAMA_API_KEY` bereitstellen, nicht in der
+JSON-Einstellung oder im Repository.
 
 * Vorrangige Quellen: `sources[]` mit `keywords`, `type` (`site`/`fetch`), `priority`, `zeitgebunden`.
   Die mitgelieferten Domains sind Beispiele. **Vor dem Einsatz prüfen.**
@@ -706,7 +706,7 @@ Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
 |---|---|---|
 | `EINFO_AI_ENABLED` | `1` mit KI, sonst `0` | Hauptschalter aller KI-Funktionen (Abschnitt 7) |
 | `WEB_SEARCH_ENABLED` | leer | `0` schaltet die Websuche des Chats hart ab (Abschnitt 8.1) |
-| `OLLAMA_API_KEY` | leer | alternativ zu `ollamaApiKey` in `web_sources.json` |
+| `OLLAMA_API_KEY` | leer | geschützter Provider-Schlüssel für die Websuche (nicht in DB-Einstellungen) |
 | `LLM_BASE_URL` | `http://127.0.0.1:11434` | Ollama-Adresse |
 | `LLM_EMBED_MODEL` | `mxbai-embed-large` | Modell für den RAG-Index |
 | `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
@@ -744,9 +744,9 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 | `prints/` | erzeugte Drucke |
 | `conf/vehicles.json` | Einheiten mit Ausgangsstandort (bis Core-Cutover); Einsatzarten: Config-Datenbank |
 | `conf/postgis.json` | Datenbankzugang |
-| `conf/web_sources.json` | Websuche des Chats |
+| Config-Datenbank: `webSearch` | Websuche des Chats |
 | `conf/auto-import.json`, `conf/auto-print.json` | Auto-Import und Auto-Druck |
-| `conf/mail-rules.json`, `conf/mail-schedule.json` | E-Mail-Regeln |
+| Config-Datenbank: `mailRules`, `mailSchedule` | E-Mail-Regel-Seed und aktive Versandzeitpläne |
 
 Alle Dateien sichert `script/backup.sh` (Abschnitt 10). Nicht bei laufendem Server von Hand bearbeiten: Der Server
 überschreibt Änderungen. Vorher `sudo systemctl stop kanban-server`.

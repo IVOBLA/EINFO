@@ -271,6 +271,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       try{await assert.rejects(loadMailConfig(),{status:503});await assert.rejects(saveMailConfig({port:587},42),{status:503});}
       finally{process.env.EINFO_DB_CONFIG_SECRET_KEY=env.EINFO_DB_CONFIG_SECRET_KEY;}
       assert.equal((await loadMailConfig()).port,465);
+      const {cleanWebSearchConfig}=await import("../utils/webSearchConfig.mjs");
+      const webStore=createConfigModuleStore("webSearch");
+      const web=cleanWebSearchConfig(await webStore.get());
+      assert.equal(web.enabled,false);
+      await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
+      await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -337,6 +343,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
+      assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);
       const analysisRows=(await c.query("SELECT module,settings FROM public.chatbot_analysis_config ORDER BY module")).rows;
       assert.deepEqual(analysisRows.map(r=>r.module),["aiAnalysis","filteringRules"]);
       assert.equal(analysisRows[0].settings.intervalMinutes,0);

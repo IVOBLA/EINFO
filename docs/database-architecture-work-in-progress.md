@@ -292,3 +292,13 @@ Ciphertext. Für Wiederherstellung auf demselben Installationsziel wird der
 Passwort-Schlüssel aus dem zugehörigen geschützten bzw. verschlüsselten
 Bootstrap benötigt. Schlüsselverlust führt zu geschlossenem Fehlerzustand,
 nicht zur Ersetzung/Entschlüsselung mit einem Ersatzwert.
+
+### Websuche (Config v9)
+
+`webSearch` ist ein installer-eigenes Modul mit deaktiviertem neutralem
+Ausgangszustand, Adminpanel und atomarem Revisions-/Audit-Pfad.
+Der Chatbot erhält ausschließlich die schreibgeschützte Sicht
+`chatbot_web_config`. Ein fehlender oder ungültiger DB-Stand deaktiviert
+Websuche und Online-Geocoding ohne Datei-/Altwert-Fallback. Der Provider-Token
+bleibt außerhalb des Moduls in der geschützten Dienstumgebung
+(`OLLAMA_API_KEY`); API- und DB-Konfiguration enthalten diesen nicht.
