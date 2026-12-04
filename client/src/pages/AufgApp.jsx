@@ -1,3 +1,4 @@
+import {createLiveRefresh,subscribeOperationalRefresh} from "../utils/liveSocket.js";
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   DndContext,
@@ -473,10 +474,8 @@ export default function AufgApp() {
  useEffect(() => {
     const controller = new AbortController();
     void loadIncidents(controller.signal);
-    const timer = setInterval(() => { void loadIncidents(controller.signal); }, 30_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
     };
   }, [loadIncidents]);
 
@@ -572,16 +571,21 @@ export default function AufgApp() {
     void load();
   }, [roleId]);
   
-   // Auto-Reload alle 30s (nur wenn eine Rolle vorhanden ist)
-   // Nach einem Drag-Drop 5s Karenzzeit, um optimistisches Update nicht zu überschreiben
- useEffect(() => {
-   if (!roleId) return;
-   const t = setInterval(() => {
-     const sinceDrag = Date.now() - dragTimestampRef.current;
-     if (!loading && sinceDrag > 5000) void load();
-   }, 30_000);
-   return () => clearInterval(t);
- }, [roleId, loading]);
+  // Role-board refreshes are serialized; the event carries no role data.
+  // Server-side authorization still applies to every refreshed snapshot.
+  const liveLoadRef=useRef(load),liveLoadingRef=useRef(loading);
+  liveLoadRef.current=load;liveLoadingRef.current=loading;
+  useEffect(()=>{
+    if(!roleId)return;
+    const controller=new AbortController();
+    const refresh=createLiveRefresh(async()=>{
+      if(controller.signal.aborted)return;
+      await Promise.all([liveLoadRef.current(),loadIncidents(controller.signal),loadProtocols(controller.signal)]);
+    },{defer:()=>Math.max(liveLoadingRef.current?250:0,5000-(Date.now()-dragTimestampRef.current))});
+    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request());
+    const timer=setInterval(()=>refresh.request(),30_000);
+    return()=>{controller.abort();refresh.close();unsubscribe();clearInterval(timer);};
+  },[roleId,loadIncidents,loadProtocols]);
 
   const updateItemOnServer = useCallback(async (patch, context) => {
     if(context?.boardRole!==roleId)throw new Error("Rollenboard wurde gewechselt.");

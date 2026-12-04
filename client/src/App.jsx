@@ -1,3 +1,4 @@
+import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -646,75 +647,36 @@ useEffect(() => {
   })();
 }, [unlocked, autoEnabled, autoInterval]);
 
-  // Polling (Board-Refresh unabhängig vom Countdown)
+  // The existing polling fallback and authenticated invalidation events
+  // share a single refresh scheduler. An active drag is never overwritten.
   useEffect(() => {
     if (!unlocked) return undefined;
-    let cancelled = false;
-    let timer = null;
-    let fetchSeq = 0;
-    const period = Math.max(5, Math.min(60, autoEnabled ? 8 : 15));
-    const tick = async () => {
-      // Nach einem Drag-Drop 5s lang kein Polling, um optimistisches Update nicht zu überschreiben
-      const sinceDrag = Date.now() - dragTimestampRef.current;
-      if (sinceDrag < 5000) {
-        if (!cancelled) timer = setTimeout(tick, period * 1000);
-        return;
+    let cancelled=false;
+    const period=Math.max(5,Math.min(60,autoEnabled?8:15));
+    const refresh=createLiveRefresh(async()=>{
+      const oldIds=new Set(prevIdsRef.current),oldBoard=prevBoardRef.current;
+      const nb=await fetchBoard();
+      if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+      if(nb.operationalScope){
+        // Each independently authorized read must still match the board's
+        // displayed scope; a lifecycle change can happen between requests.
+        const [v,g,ga]=await Promise.all([fetchVehicles(),fetchGroupAvailability(),fetchGroupAlerted()]);
+        if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+        if(![v,g,ga].every(x=>sameOperationalScope(nb,x))){refresh.request();return;}
+        setVehicles(v);
+        applyGroupAvailabilityResponse(g);
+        applyGroupAlertedResponse(ga);
+      }else{
+        try{const ga=await fetchGroupAlerted();if(!cancelled)applyGroupAlertedResponse(ga);}catch{}
       }
-      const seq = ++fetchSeq;
-      try {
-        const oldIds = new Set(prevIdsRef.current);
-        const oldBoard = prevBoardRef.current;
-        const nb = await fetchBoard();
-        if (!cancelled && seq === fetchSeq) {
-          if (typeof requestIdleCallback === "function") {
-            requestIdleCallback(() => {
-              setBoard(nb);
-              updatePulseForNewBoard({ oldIds, oldBoard, newBoard: nb, pulseMs: 8000 });
-            });
-          } else {
-            setBoard(nb);
-            updatePulseForNewBoard({ oldIds, oldBoard, newBoard: nb, pulseMs: 8000 });
-          }
-        }
-      } catch {}
-      if (!cancelled) {
-        timer = setTimeout(tick, period * 1000);
-      }
-    };
-    timer = setTimeout(tick, period * 1000);
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
+      if(cancelled||Date.now()-dragTimestampRef.current<5000)return;
+      setBoard(nb);
+      updatePulseForNewBoard({oldIds,oldBoard,newBoard:nb,pulseMs:8000});
+    },{defer:()=>Math.max(0,5000-(Date.now()-dragTimestampRef.current))});
+    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request());
+    const timer=setInterval(()=>refresh.request(),period*1000);
+    return()=>{cancelled=true;refresh.close();unsubscribe();clearInterval(timer);};
   }, [unlocked, autoEnabled]);
-
-  useEffect(() => {
-    if (!unlocked) return undefined;
-    let cancelled = false;
-    let timer = null;
-    let fetchSeq = 0;
-    const period = Math.max(5, Math.min(60, autoEnabled ? 8 : 15));
-
-    const tick = async () => {
-      const seq = ++fetchSeq;
-      try {
-        const data = await fetchGroupAlerted();
-        if (!cancelled && seq === fetchSeq) {
-          applyGroupAlertedResponse(data);
-        }
-      } catch {}
-      if (!cancelled) {
-        timer = setTimeout(tick, period * 1000);
-      }
-    };
-
-    tick();
-
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [unlocked, autoEnabled, applyGroupAlertedResponse]);
 
   // Hotkey Alt+E
   useEffect(() => {

@@ -49,3 +49,36 @@ export function createLiveSocketPool(createSocket=async()=>{
 const pool=createLiveSocketPool();
 export const acquireLiveSocket=pool.acquire;
 export const resetLiveSockets=pool.reset;
+
+// Coalesce bursts of generic Core invalidations without losing an event
+// arriving while a prior HTTP snapshot is being loaded. Polling callers may
+// use the same scheduler; the event is never treated as authoritative data.
+export function createLiveRefresh(refresh,{delay=200,defer=()=>0}={}){
+  let timer=null,running=false,pending=false,closed=false;
+  function schedule(){
+    if(closed||running||timer!==null||!pending)return;
+    timer=setTimeout(async()=>{
+      timer=null;
+      if(closed)return;
+      const wait=defer();
+      if(wait>0){timer=setTimeout(()=>{timer=null;schedule();},wait);return;}
+      pending=false;running=true;
+      try{await refresh();}catch{}finally{running=false;schedule();}
+    },delay);
+  }
+  return {
+    request(){if(!closed){pending=true;schedule();}},
+    close(){closed=true;pending=false;clearTimeout(timer);timer=null;},
+  };
+}
+export function subscribeOperationalRefresh(request){
+  let closed=false,socket=null;
+  acquireLiveSocket().then(lease=>{
+    if(closed){lease.disconnect();return;}
+    socket=lease;
+    socket.on("operational:changed",request);
+    socket.on("connect",request);
+    socket.connect();
+  }).catch(()=>{});
+  return ()=>{closed=true;socket?.disconnect();};
+}

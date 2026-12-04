@@ -2095,11 +2095,22 @@ app.use((req,res,next)=>{
     res.once("finish",()=>{if(res.statusCode<400)triggerEtbSync();});
   next();
 });
-async function onCoreCommitted({result,kind}){
+async function onCoreCommitted({result,kind,req,actor,scope}){
   markActivity("core:commit");
-  triggerEtbSync();
+  const url=req?.originalUrl?.split("?")[0]??"";
+  const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
+  if(!lockOnly)triggerEtbSync();
   emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
-  emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  if(!lockOnly)emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
+    await ensureTypeKnown(result.card.typ,actor?.id);
+    try{
+      await operationalDomain.atomic({scope,board:true},async tx=>{
+        await tx.incidents.get({id:result.card.id});
+        await handleWeatherIncidentAndSvgForNewCard(result.card,{source:"ui"});
+      });
+    }catch(e){console.warn("[core weather hook]",e.message);}
+  }
   if(kind==="incidents"){
     importLastLoadedAt=Date.now();importLastFile=AUTO_DEFAULT_FILENAME;
     for(const card of result.weatherCards??[])try{await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});}catch(e){console.warn("[core weather hook]",e.message);}
