@@ -102,6 +102,10 @@ export function migrationsForRole(role) {
     version:17, description:"Safe retirement of removed Config unit templates",
     async up(client){await client.query(await readFile(new URL("./migrations/core-017.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:18, description:"Durable idempotent manual archive receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-018.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -304,6 +304,7 @@ export default function User_AdminPanel() {
   const [loading, setLoading] = useState(true);
   const [printingBlank, setPrintingBlank] = useState(false);
   const blankPrintFrame = useRef(null);
+  const pendingArchive = useRef(null);
   useEffect(() => () => blankPrintFrame.current?.remove(), []);
   const [msg, setMsg]         = useState("");
   const [err, setErrState]    = useState("");
@@ -3939,8 +3940,12 @@ export default function User_AdminPanel() {
                       onClick={async () => {
                         setErr(""); setMsg(""); setLoading(true);
                         try {
-                          const context=await loadMaintenanceScope();
-                          const r = await post("/admin/archive",undefined,operationalHeaders(context));
+                          const context=pendingArchive.current?.context??await loadMaintenanceScope();
+                          if(context?.operationalScope&&!pendingArchive.current)
+                            pendingArchive.current={context,requestId:newLifecycleRequestId()};
+                          const r = await post("/admin/archive",undefined,{...operationalHeaders(context),
+                            ...(pendingArchive.current?{"X-EINFO-Archive-Request":pendingArchive.current.requestId}:{})});
+                          pendingArchive.current=null;
                           const fn = r?.file || r?.filename || "archive.zip";
                           setMsg(`Archiv erstellt: ${fn}`);
 
@@ -3953,6 +3958,9 @@ export default function User_AdminPanel() {
                           a.click();
                           a.remove();
                         } catch (ex) {
+                          // A lost or uncertain response may represent a committed
+                          // archive. Retry with the original request and scope.
+                          if(ex.status>=400&&ex.status<500)pendingArchive.current=null;
                           setErr(ex.message || "Archiv-Erstellung fehlgeschlagen");
                         } finally {
                           setLoading(false);

@@ -1623,6 +1623,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await registry.withCoreDbClient(async c=>{
         assert.ok((await count(c,"public.initialsetup_history"))>0);
         await assert.rejects(c.query("DELETE FROM public.initialsetup_history WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("DELETE FROM public.manual_archive_history WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("UPDATE public.manual_archive_history SET actor_label='x' WHERE false"),{code:"42501"});
         await assert.rejects(c.query("SELECT public.lock_operational_archive($1,$2)",["foreign-workspace",null]),{code:"P0001"});
       });
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}

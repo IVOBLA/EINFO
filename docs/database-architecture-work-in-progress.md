@@ -908,3 +908,16 @@ Dateien werden geprüft; der SQL-Auditbeleg verweist auf SHA-256 und Größe.
 Der alte mutierende GET-Download ist nicht verfügbar. Der Paket- und
 Core-Restore prüft auch manuelle Archivbelege. Historische Aussagen über
 einen noch offenen Router-Cutover beschreiben den damaligen Stand.
+
+### Core v18 – Dauerhafte manuelle Archivaufträge
+
+Manuelle Archivierung im inaktiven Arbeitsbereich benötigt den geladenen
+Scope sowie die UUID im Header `X-EINFO-Archive-Request`. Die SQL-Tabelle
+`manual_archive_history` speichert Arbeitsbereich, Startgeneration, Akteur,
+ZIP-Größe, SHA-256 und Zeilenzahlen. Runtime-Rollen dürfen Belege lesen und
+anlegen, aber weder ändern noch löschen. Ein identischer Auftrag wird auch
+nach Initialsetup als verifizierter Beleg zurückgegeben; abweichender
+Scope/Akteur führt zu HTTP 409. Fehlende oder beschädigte Archive werden
+bei Wiederholung und Download abgewiesen. Systempakete und Restore
+prüfen diese dauerhaft referenzierten Archive unabhängig vom operativen Audit.
+Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.

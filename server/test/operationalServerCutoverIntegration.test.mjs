@@ -158,9 +158,41 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/admin/filtering-rules");
     await request("/api/user/admin/chatbot/status");
     await request("/api/user/admin/archive",{method:"POST",expected:428});
-    const manualArchive=(await request("/api/user/admin/archive",{method:"POST",scope:activeScope})).result;
+    await request("/api/user/admin/archive",{method:"POST",scope:activeScope,expected:428});
+    const archiveHeaders={"X-EINFO-Archive-Request":randomUUID()};
+    const archiveOptions={method:"POST",scope:activeScope,headers:archiveHeaders};
+    const parallel=await Promise.all([request("/api/user/admin/archive",archiveOptions),request("/api/user/admin/archive",archiveOptions)]);
+    const [manualArchive,replayedArchive]=parallel.map(x=>x.result).sort((a,b)=>Number(a.replayed)-Number(b.replayed));
+    assert.deepEqual(replayedArchive,{...manualArchive,replayed:true});
     assert.match(manualArchive.file,/^core-[a-f0-9-]+\.zip$/);
-    assert.ok((await fs.stat(path.join(data,"archive","operational-core",manualArchive.file))).size>0);
+    assert.match(manualArchive.sha256,/^[a-f0-9]{64}$/);
+    assert.equal(manualArchive.replayed,false);
+    const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
+    const bytes=await fs.readFile(archivePath);
+    assert.equal(bytes.length,manualArchive.size);
+    const replay=(await request("/api/user/admin/archive",archiveOptions)).result;
+    assert.deepEqual(replay,{...manualArchive,replayed:true});
+    const damaged=Buffer.from(bytes);damaged[0]^=1;
+    await fs.writeFile(archivePath,damaged);
+    await request("/api/user/admin/archive",{...archiveOptions,expected:503});
+    await request("/api/user/admin/archive/download/"+manualArchive.file,{expected:503});
+    await fs.writeFile(archivePath,bytes);
+    const download=await fetch(base+"/api/user/admin/archive/download/"+manualArchive.file,{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
+    assert.equal(download.status,200);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
+    await request("/api/user/admin/initialsetup",{method:"POST",scope:activeScope,
+      headers:{"X-EINFO-Lifecycle-Request":randomUUID()}});
+    const changedScope=JSON.parse((await request("/api/board")).headers.get(scopeHeader));
+    assert.notEqual(changedScope.id,activeScope.id);
+    const afterReset=(await request("/api/user/admin/archive",archiveOptions)).result;
+    assert.deepEqual(afterReset,{...manualArchive,replayed:true});
+    await request("/api/user/admin/archive",{...archiveOptions,scope:changedScope,expected:409});
+    await request("/api/user/admin/archive",{...archiveOptions,headers:{"X-EINFO-Archive-Request":randomUUID()},expected:409});
+    const receiptsDb=await connect("einfo_core");
+    try{
+      assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+      assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE action='manual-archive'")).rows[0].n,0);
+    }finally{await receiptsDb.end();}
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
@@ -175,6 +207,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
     const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});
     assert.match(entries,/archive\/operational-core\/core-[a-f0-9-]+\.zip/);
+    assert.ok(entries.split("\n").some(line=>line.endsWith("archive/operational-core/"+manualArchive.file)));
     assert.doesNotMatch(entries,/\/(?:board|protocol|vehicles-extra|vehicles-overrides)\.json/);
     assert.ok((await fs.stat(path.join(staged,"core","database.dump"))).size>0);
     for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])

@@ -1,6 +1,6 @@
 # AP4 – Operativer Core: Entwicklungsverlauf
 
-**Aktueller Stand (Core v17, Config v30, Geo v1):** Der reguläre
+**Aktueller Stand (Core v18, Config v30, Geo v1):** Der reguläre
 Serverstart verwendet ausschließlich die SQL-Core-Runtime. Alte operative
 JSON-/CSV-Daten werden nicht importiert und sind keine Fehler-Fallbacks.
 Nur isolierte historische Funktionstest-Fixtures dürfen vorübergehend

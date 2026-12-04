@@ -18,7 +18,7 @@ const grants = {
     ["SELECT, INSERT, UPDATE", "public.scenarios, public.scenario_sequences, public.incidents, public.tasks, public.unit_status, public.unit_assignments, public.group_status, public.protocol_entries"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.protocol_actions, public.protocol_edit_locks"],
     ["SELECT, INSERT, DELETE", "public.protocol_recipients, public.task_protocol_links"],
-    ["SELECT, INSERT", "public.incident_history, public.task_history, public.protocol_history, public.protocol_print_history, public.operational_audit, public.vehicle_positions, public.attachment_references, public.attachment_backup_pins, public.attachment_backup_sets"],
+    ["SELECT, INSERT", "public.incident_history, public.task_history, public.protocol_history, public.protocol_print_history, public.operational_audit, public.manual_archive_history, public.vehicle_positions, public.attachment_references, public.attachment_backup_pins, public.attachment_backup_sets"],
     ["UPDATE(state)", "public.attachment_references"],
     ["SELECT", "public.board_columns, public.initialsetup_history, public.archived_scope_ids, public.incident_assignments, public.incident_sections, public.staff_assignments"],
   ],

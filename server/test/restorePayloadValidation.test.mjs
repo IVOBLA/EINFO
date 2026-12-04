@@ -47,7 +47,7 @@ test("Core-Restore prüft Versionen, verweigert Pfadtraversal und unvollständig
 test("Core database restore also validates the immutable initialsetup archive receipts",async()=>{
   const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"core-archive-check-"));
   try{
-    const {marker,sql}=payloadValidationCommand("core");assert.match(sql,/initialsetup_history/);
+    const {marker,sql}=payloadValidationCommand("core");assert.match(sql,/initialsetup_history/);assert.match(sql,/manual_archive_history/);
     const id=randomUUID(),name="core-"+id+".zip",bytes=Buffer.from("verified archive");
     const ref={kind:"archive",id,name,bytes:String(bytes.length),sha256:sha256(bytes)},file=path.join(dataDir,"manifest");
     const dir=path.join(dataDir,"archive","operational-core"),target=path.join(dir,name);

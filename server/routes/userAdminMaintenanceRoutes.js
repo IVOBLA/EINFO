@@ -150,8 +150,11 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete,
   router.post("/archive", async (req, res) => {
     try {
       if(domain){
-        const result=await domain.initialSetup.archive({scope:expectedScope(req),actor:actorOf(req)});
-        return res.json({ok:true,file:result.archive_name,size:result.archive_bytes,count:Object.values(result.row_counts).reduce((a,b)=>a+b,0),message:"Core-Archiv erstellt"});
+        const scope=expectedScope(req),requestId=req.get("X-EINFO-Archive-Request");
+        if(!requestId)return res.status(428).json({ok:false,error:"Archiv-Auftrags-ID erforderlich"});
+        const result=await domain.initialSetup.archive({scope,actor:actorOf(req),requestId});
+        return res.json({ok:true,file:result.archive_name,size:result.archive_bytes,sha256:result.archive_sha256,
+          replayed:result.replayed,count:Object.values(result.row_counts).reduce((a,b)=>a+b,0),message:"Core-Archiv erstellt"});
       }
       await ensureDir(BASE_DIR);
       await ensureDir(ARCHIVE_DIR);
@@ -231,15 +234,23 @@ export default function createAdminMaintenanceRoutes({ baseDir, onSetupComplete,
   router.get("/archive/download/:file", async (req, res) => {
     try {
       const file = path.basename(String(req.params.file || ""));
-      if(domain&&!/^core-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.zip$/.test(file))return res.status(404).json({ok:false,error:"Datei nicht gefunden"});
-      const abs=safeJoin(domain?path.join(ARCHIVE_DIR,"operational-core"):ARCHIVE_DIR,file);
+      if(domain){
+        if(file!==req.params.file)return res.status(404).json({ok:false,error:"Datei nicht gefunden"});
+        const opened=await domain.initialSetup.openArchive(file);
+        try{
+          setZipHeaders(res,file,opened.size);
+          await pipe(opened.handle.createReadStream({start:0,autoClose:false}),res);
+        }finally{await opened.handle.close();}
+        return;
+      }
+      const abs=safeJoin(ARCHIVE_DIR,file);
       const st=await fs.lstat(abs);
       if(!st.isFile()||st.isSymbolicLink())return res.status(404).json({ok:false,error:"Datei nicht gefunden"});
       setZipHeaders(res, file, st.size);
       await pipe(createReadStream(abs), res);
     } catch (err) {
       console.error("Archive download error:", err);
-      if (!res.headersSent) res.status(404).json({ ok: false, error: "Datei nicht gefunden" });
+      if (!res.headersSent) res.status(err.status||404).json({ ok: false, error: err.status===503?"Archiv nicht verfügbar oder beschädigt":"Datei nicht gefunden" });
     }
   });
 
