@@ -139,3 +139,20 @@ bisherigen Reader.
 Die operative Druckhistorie, Zeilen-Cursor und die eigentlichen Importdaten
 bleiben bis AP4 in der jeweiligen bisherigen Datenhoheit. Die vollständige
 AP4–7-Abnahme ist dadurch noch nicht erreicht.
+
+### AP4 – Ressourcenstatus und Positionshistorie (SQL-Domäne)
+
+Core-Schema v3 ergänzt szenariobezogene Verfügbarkeit je Einheit und Gruppe,
+Gruppen-Alarmierungsstatus sowie getrennte, unveränderliche GPS- und
+Override-Positionsereignisse. Verfügbarkeit läuft anhand des Zeitpunkts ab,
+ohne einen Hintergrund-Schreibvorgang zu benötigen. GPS hat Vorrang vor
+manuellen Positionen; ein explizites Clear-Ereignis entfernt nur den
+betreffenden effektiven Kanal, nicht die Historie. Verspätet eintreffende
+GPS-Punkte überschreiben keinen jüngeren Stand; Wiederholungen sind
+idempotent, abweichende Wiederholungen werden abgewiesen. Fachliche
+Änderungen und Audit liegen in einer Core-Transaktion; keine neuen
+Runtime-Rechte und noch keine Umstellung der HTTP-/Fetcher-Pfade.
+
+AP5: PDF- und Zeilendruck-Initialisierung wiederholt bei Config-Ausfall
+kontrolliert den DB-Abruf. Ein neuer Startauftrag entwertet eine alte
+asynchrone Initialisierung bzw. deren Wiederholungs-Timer.

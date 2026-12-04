@@ -78,7 +78,7 @@ test("all clients go to the role-specific pool and verify marker before work", a
 test("wrong role, wrong installation or incompatible schema never invokes callback", async () => {
   const { registry, instances } = setup();
   await registry.withCoreDbClient(() => {});
-  for (const [key, value] of [["markerRole", "geo"], ["markerId", "other"], ["markerVersion", 3], ["markerVersion", 1]]) {
+  for (const [key, value] of [["markerRole", "geo"], ["markerId", "other"], ["markerVersion", DATABASE_SCHEMA_VERSIONS.core+1], ["markerVersion", DATABASE_SCHEMA_VERSIONS.core-1]]) {
     instances[0][key] = value;
     await assert.rejects(registry.withCoreDbClient(() => assert.fail("unexpected work")), { code: "EINFO_DATABASE_UNAVAILABLE" });
     assert.equal(instances[0].clients.at(-1).released, true);

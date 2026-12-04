@@ -31,6 +31,13 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/core-002.sql", import.meta.url), "utf8"));
     },
   });
+  if (role === "core") migrations.push({
+    version: 3,
+    description: "Scenario-scoped availability and position history",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-003.sql", import.meta.url), "utf8"));
+    },
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -21,6 +21,7 @@ import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore} from "./services/configModuleStore.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
@@ -4000,27 +4001,23 @@ async function runAutoPrintCycle(){
   }
 }
 
-async function startAutoPrintTimer({ immediate = false } = {}){
-  clearAutoPrintTimer();
-  try {
-    const cfg = await readAutoPrintCfg();
-    if (!cfg.enabled) return;
-    const intervalMinutes = Math.max(cfg.intervalMinutes, AUTO_PRINT_MIN_INTERVAL_MINUTES);
-    const intervalMs = intervalMinutes * 60_000;
-    const runner = async () => {
-      try {
-        await restoreGate.run(runAutoPrintCycle,"auto-print");
-      } catch (err) {
-        await appendError("auto-print/run", err);
-      }
+const autoPrintInitializer=createRetryInitializer({
+  async initialize({immediate=false}={},isCurrent){
+    clearAutoPrintTimer();
+    const cfg=await readAutoPrintCfg();
+    if(!isCurrent()||!cfg.enabled)return;
+    const intervalMs=Math.max(cfg.intervalMinutes,AUTO_PRINT_MIN_INTERVAL_MINUTES)*60_000;
+    const runner=async()=>{
+      try{await restoreGate.run(runAutoPrintCycle,"auto-print");}
+      catch(err){await appendError("auto-print/run",err);}
     };
-    autoPrintTimer = setInterval(runner, intervalMs);
+    autoPrintTimer=setInterval(runner,intervalMs);
     autoPrintTimer.unref?.();
-    if (immediate) await runner();
-  } catch (err) {
-    await appendError("auto-print/start", err);
-  }
-}
+    if(immediate)await runner();
+  },
+  onError:err=>appendError("auto-print/start",err),
+});
+async function startAutoPrintTimer(options){return autoPrintInitializer.start(options);}
 
 // ----------------- Variante 2: Zeilendruck (jede Meldung einzeln) -----------------
 function clearLinePrintTimer(){
@@ -4052,25 +4049,22 @@ async function runLinePrintCycle(){
   }
 }
 
-async function startLinePrintTimer(){
-  clearLinePrintTimer();
-  try {
-    const cfg = await readAutoPrintCfg();
-    if (!cfg.lineEnabled || !cfg.linePrinter) return;
-    const runner = async () => {
-      try {
-        await restoreGate.run(runLinePrintCycle,"line-print");
-      } catch (err) {
-        await appendError("auto-print/line", err, { printer: cfg.linePrinter });
-      }
+const linePrintInitializer=createRetryInitializer({
+  async initialize(_options,isCurrent){
+    clearLinePrintTimer();
+    const cfg=await readAutoPrintCfg();
+    if(!isCurrent()||!cfg.lineEnabled||!cfg.linePrinter)return;
+    const runner=async()=>{
+      try{await restoreGate.run(runLinePrintCycle,"line-print");}
+      catch(err){await appendError("auto-print/line",err,{printer:cfg.linePrinter});}
     };
-    linePrintTimer = setInterval(runner, cfg.linePollSec * 1000);
+    linePrintTimer=setInterval(runner,cfg.linePollSec*1000);
     linePrintTimer.unref?.();
-    await runner(); // sofort einmal: beim ersten Mal wird nur der aktuelle Stand gemerkt
-  } catch (err) {
-    await appendError("auto-print/line-start", err);
-  }
-}
+    await runner(); // beim ersten Mal wird nur der aktuelle Stand gemerkt
+  },
+  onError:err=>appendError("auto-print/line-start",err),
+});
+async function startLinePrintTimer(){return linePrintInitializer.start();}
 
 function normalizeGroupNameForAlert(value) {
   if (typeof value !== "string") return "";
