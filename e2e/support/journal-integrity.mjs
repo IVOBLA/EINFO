@@ -1,6 +1,5 @@
 // Independent assertions for the persisted audit journals of the isolated load test.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
@@ -51,7 +50,7 @@ export function parseJournalCsv(raw, label = "CSV") {
 }
 
 // Future user-facing journals must receive an explicit, independently maintained
-// contract and an actual action scenario in 10-journal-integrity.spec.mjs.
+// contract and an actual action scenario in 10b-sql-journal-integrity.spec.mjs or 12-core-cutover.spec.mjs.
 export function journalContract(name) {
   const columns = { "protocol.csv": PROTOCOL_COLUMNS, "Geschaeftsbuch.csv": BUSINESS_COLUMNS,
     "Einsatztagebuch.csv": ETB_COLUMNS, "Lage_log.csv": BOARD_COLUMNS, "contacts_audit.csv": CONTACT_COLUMNS, "Einsatz_upload_log.csv": UPLOAD_COLUMNS };
@@ -65,17 +64,6 @@ export function assertJournalCoverage(downloads, exercised) {
     const family = /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(name) ? "Aufg_log_<ROLLE>.csv" : name;
     if (!exercised.has(family)) throw new Error("Journal ohne ausgeführtes Inhaltsszenario: " + name);
   }
-}
-
-export function loadJournalDirectory() {
-  if (process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST)
-    throw new Error("Journalprüfung benötigt den isolierten Testserver");
-  const data = fs.realpathSync(fs.readFileSync(process.env.E2E_JOURNAL_MANIFEST, "utf8"));
-  const root = path.dirname(data);
-  if (path.basename(data) !== "data" || !path.basename(root).startsWith("esas-e2e-") ||
-      path.dirname(root) !== fs.realpathSync(os.tmpdir()))
-    throw new Error("Journalprüfung verweigert nicht-isolierten Datenordner");
-  return data;
 }
 
 export function readJournal(data, name, columns, optional = false) {

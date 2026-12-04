@@ -1022,7 +1022,6 @@ import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from 
 const mailboxService = createMailboxService({
   domain:operationalDomain,
   runBackground: fn=>restoreGate.run(fn,"mailbox"),
-  dataDir: DATA_DIR,
   sendMail,
   parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
   imapFactory: (options) => new ImapFlow(options),

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {randomUUID} from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { simpleParser } from "mailparser";
@@ -73,14 +74,18 @@ function memoryStore(){
   };
 }
 
+const TEST_SCOPE={id:"mail-ci",generation:randomUUID()};
 function setup(options={}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mbx-"));
   const imap = fakeImap();
   const sent = [];
   const protocol = [];
   let nr = 100;
+  const coreRows=new Map();
+  const domain={snapshot:async fn=>fn({scenario_id:TEST_SCOPE.id,generation:TEST_SCOPE.generation},{protocol:{listByGz:async({numbers})=>numbers.map(n=>coreRows.get(n)).filter(Boolean)}})};
+  const confirmation=(gz,value)=>{coreRows.get(gz).details.otherRecipientConfirmation={confirmed:value,by:"Chef"};};
   const svc = createMailboxService({
-    dataDir,store:memoryStore(),
+    domain,store:memoryStore(),
     imapFactory: imap.factory,
     parseMail: (src) => simpleParser(src),
     sendMail: async (opts) => { sent.push(opts); const messageId = `<out-${sent.length}@stab.at>`; return { messageId, raw: `Message-ID: ${messageId}\r\n\r\n${opts.text}` }; },
@@ -89,11 +94,14 @@ function setup(options={}) {
       const body = JSON.parse(init.body);
       protocol.push({ url, headers: init.headers, body });
       const existing = protocol.find((p) => p !== protocol.at(-1) && p.body.clientRequestId === body.clientRequestId);
-      return { ok: true, status: 200, json: async () => ({ ok: true, nr: existing ? existing.nr : (protocol.at(-1).nr = ++nr) }) };
+      const gz=existing?.nr??++nr;protocol.at(-1).nr=gz;
+      const row=coreRows.get(gz)??{id:randomUUID(),gz,details:{}};coreRows.set(gz,row);
+      assert.deepEqual(JSON.parse(init.headers["X-EINFO-Operational-Scope"]),TEST_SCOPE);
+      return {ok:true,status:200,headers:new Headers({"X-EINFO-Operational-Scope":JSON.stringify(TEST_SCOPE)}),json:async()=>({ok:true,nr:gz,id:row.id})};
     },
     logger: { warn() {}, log() {} },...options,
   });
-  return { dataDir, imap, sent, protocol, svc };
+  return { dataDir, imap, sent, protocol, svc,confirmation };
 }
 
 const S2 = {
@@ -145,7 +153,7 @@ test("Abruf: erste Übernahme, danach nur neue, Anhänge, Duplikate", async () =
 test("Senden mit 'Ins Protokoll' -> Eintrag aus; Antwort -> automatisch Eintrag ein mit ZU und gleichem Infotyp", async () => {
   const { imap, sent, protocol, svc } = setup();
   await svc.saveConfig({ mailboxes: { S2 } });
-  const r = await svc.send("S2", { to: "Leitstelle <lst@feuerwehr.at>", subject: "Bitte Pumpen", text: "Wir brauchen 2 Pumpen.", protocol: { infoTyp: "Auftrag" } }, { cookie: "User_sid=abc" });
+  const r = await svc.send("S2", { to: "Leitstelle <lst@feuerwehr.at>", subject: "Bitte Pumpen", text: "Wir brauchen 2 Pumpen.", protocol: { infoTyp: "Auftrag" } }, { cookie: "User_sid=abc",scope:TEST_SCOPE });
   assert.equal(sent[0].config.host, "smtp.x");
   assert.equal(sent[0].config.from.address, "s2@stab.at");
   assert.equal(r.protocol.nr, 101);
@@ -186,12 +194,12 @@ test("Antworten auf protokollierte Mail: In-Reply-To/References und ZU der Antwo
   imap.add(raw({ id: "in1@lst.at", subject: "Anfrage" }));
   await svc.poll("S2");
   const msg = (await svc.list("S2")).items[0];
-  const p = await svc.logToProtocol("S2", msg.id, { infoTyp: "Lagemeldung" }, { cookie: "c" });
+  const p = await svc.logToProtocol("S2", msg.id, { infoTyp: "Lagemeldung" }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(p.nr, 101);
   assert.equal(protocol[0].body.uebermittlungsart.ein, true);
   assert.deepEqual(protocol[0].body.ergehtAn, ["S2"]);
-  assert.equal((await svc.logToProtocol("S2", msg.id, { infoTyp: "Information" }, { cookie: "c" })).existing, true); // nicht doppelt
-  await svc.send("S2", { to: "lst@feuerwehr.at", subject: "AW: Anfrage", text: "ok", replyTo: msg.id, protocol: { infoTyp: "Information" } }, { cookie: "c" });
+  assert.equal((await svc.logToProtocol("S2", msg.id, { infoTyp: "Information" }, { cookie: "c",scope:TEST_SCOPE })).existing, true); // nicht doppelt
+  await svc.send("S2", { to: "lst@feuerwehr.at", subject: "AW: Anfrage", text: "ok", replyTo: msg.id, protocol: { infoTyp: "Information" } }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(sent[0].headers["In-Reply-To"], "<in1@lst.at>");
   assert.equal(protocol[1].body.zu, "101");
 });
@@ -199,7 +207,7 @@ test("Antworten auf protokollierte Mail: In-Reply-To/References und ZU der Antwo
 test("Interner Benutzer nur mit Schlüssel, über 127.0.0.1 und für eingerichtete Postfächer", async () => {
   const { svc, protocol } = setup();
   await svc.saveConfig({ mailboxes: { S2 } });
-  await svc.send("S2", { to: "a@b.at", subject: "x", text: "y", protocol: { infoTyp: "Information" } }, { cookie: "c" });
+  await svc.send("S2", { to: "a@b.at", subject: "x", text: "y", protocol: { infoTyp: "Information" } }, { cookie: "c",scope:TEST_SCOPE });
   const { imap: _i } = {};
   // Schlüssel aus einem automatischen Eintrag holen
   const tokenReq = { headers: { [INTERNAL_HEADER]: "0".repeat(64), "x-einfo-internal-role": "S2" }, socket: { remoteAddress: "127.0.0.1" } };
@@ -213,7 +221,7 @@ test("Initialsetup löst Protokoll-Verknüpfungen, Mails bleiben", async () => {
   imap.add(raw({ id: "a@x" }));
   await svc.poll("S2");
   const m = (await svc.list("S2")).items[0];
-  await svc.logToProtocol("S2", m.id, { infoTyp: "Information" }, { cookie: "c" });
+  await svc.logToProtocol("S2", m.id, { infoTyp: "Information" }, { cookie: "c",scope:TEST_SCOPE });
   await svc.clearProtocolLinks();
   const after = (await svc.list("S2")).items[0];
   assert.equal(after.protocolNr, undefined);
@@ -276,22 +284,21 @@ test("Senden: Rückfall auf IMAP-Server/-Benutzer, sonst klarer Grund", async ()
 });
 
 test("Meldestelle: Versand erst nach Bestätigung durch LtStb", async () => {
-  const { dataDir, sent, protocol, svc } = setup();
+  const { sent, protocol, svc,confirmation } = setup();
   await svc.saveConfig({ mailboxes: { MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true } } });
   await assert.rejects(svc.send("MS", { to: "a@b.at", subject: "x", text: "y" }), { status: 400 }); // ohne Protokoll nicht möglich
-  const r = await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lagebericht", html: "<p>Lage stabil</p>", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  const r = await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lagebericht", html: "<p>Lage stabil</p>", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(r.pending, true);
   assert.equal(sent.length, 0);                                    // noch nicht versendet
   assert.equal(protocol[0].body.uebermittlungsart.aus, true);
   const nr = r.protocol.nr;
   // Protokoll: noch nicht bestätigt
-  fs.writeFileSync(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr, otherRecipientConfirmation: { confirmed: false } }]));
+  confirmation(nr,false);
   await svc.deliverConfirmed();
   assert.equal(sent.length, 0);
   assert.equal((await svc.list("MS", { folder: "sent" })).items[0].status, "pending");
   // LtStb bestätigt
-  await new Promise((res) => setTimeout(res, 20));
-  fs.writeFileSync(path.join(dataDir, "protocol.json"), JSON.stringify([{ nr, otherRecipientConfirmation: { confirmed: true, by: "Chef" } }]));
+  confirmation(nr,true);
   await svc.deliverConfirmed();
   assert.equal(sent.length, 1);
   assert.match(sent[0].html, /Lage stabil/);
@@ -339,7 +346,7 @@ test("Direkt kommuniziert: Stabsstelle sendet -> kein LtStb nötig; MS mit Best�
   const { protocol, svc } = setup();
   await svc.saveConfig({ mailboxes: { S2, MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true }, MSX: { ...S2, address: "x@stab.at" } } });
   const before = Date.now();
-  await svc.send("S2", { to: "bh@ktn.gv.at", subject: "Lage", text: "stabil", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  await svc.send("S2", { to: "bh@ktn.gv.at", subject: "Lage", text: "stabil", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c",scope:TEST_SCOPE });
   const p = protocol[0];
   assert.equal(p.body.directCommunication.role, "S2");
   assert.ok(p.body.directCommunication.at >= before);
@@ -347,7 +354,7 @@ test("Direkt kommuniziert: Stabsstelle sendet -> kein LtStb nötig; MS mit Best�
   assert.equal(p.headers["x-einfo-internal-role"], undefined);  // Ersteller bleibt der angemeldete Benutzer
   assert.equal(p.headers.cookie, "c");
   // Meldestelle mit Bestätigungspflicht: kein directCommunication (LtStb bestätigt)
-  await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lage", text: "x", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c" });
+  await svc.send("MS", { to: "bh@ktn.gv.at", subject: "Lage", text: "x", protocol: { infoTyp: "Lagemeldung" } }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(protocol[1].body.directCommunication, undefined);
   // signierter Aufruf wird erkannt, fremder nicht
   const tok = p.headers[INTERNAL_HEADER];
@@ -370,14 +377,14 @@ test("Codex #843: Suche über alle aufbewahrten Nachrichten inkl. Cc", async () 
 });
 
 test("Ausgehende Anhänge: persistenter Snapshot und Versand erst nach Bestätigung",async()=>{
- const {dataDir,svc,sent}=setup();
+ const {dataDir,svc,sent,confirmation}=setup();
  try{
   await svc.saveConfig({mailboxes:{MS:{...S2,address:"ms@stab.at",confirmBeforeSend:true}}});
-  const result=await svc.send("MS",{to:"a@b.at",subject:"Lage",text:"Anbei",protocol:{infoTyp:"Information"},attachments:[{filename:"Lage.txt",content:Buffer.from("original")}]},{cookie:"c"});
+  const result=await svc.send("MS",{to:"a@b.at",subject:"Lage",text:"Anbei",protocol:{infoTyp:"Information"},attachments:[{filename:"Lage.txt",content:Buffer.from("original")}]},{cookie:"c",scope:TEST_SCOPE});
   assert.equal(sent.length,0);
   const a=await svc.attachment("MS",result.message.id,0);
   assert.equal(a.content.toString("utf8"),"original");
-  fs.writeFileSync(path.join(dataDir,"protocol.json"),JSON.stringify([{nr:result.protocol.nr,otherRecipientConfirmation:{confirmed:true,by:"Chef"}}]));
+  confirmation(result.protocol.nr,true);
   await svc.deliverConfirmed();
   assert.equal(sent.length,1);assert.equal(sent[0].attachments[0].content.toString(),"original");
   await svc.deliverConfirmed();assert.equal(sent.length,1);

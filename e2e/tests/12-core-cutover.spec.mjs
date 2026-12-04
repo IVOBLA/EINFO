@@ -2,7 +2,7 @@ import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import pg from "pg";
 import {user} from "../support/credentials.mjs";
-import {validateJournalCsv,assertJournalWorkbook} from "../support/journal-integrity.mjs";
+import {validateJournalCsv,assertJournalWorkbook,verifyBusinessCsv} from "../support/journal-integrity.mjs";
 import {asRole,createProtocolApi,createProtocolUI,fuelleUndSpeichereProtokoll,listProtocols,neueAufgabeUI,
   aufgabeWeiterschaltenUI,listAufgaben,uniq} from "../support/helpers.mjs";
 
@@ -187,7 +187,23 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     expect(csv.ok()).toBe(true);
     const csvText=await csv.text();
     const rows=validateJournalCsv(csvText,"Einsatztagebuch.csv");
-    expect(rows.map(r=>[Number(r[0]),r[6]])).toEqual(stored.map(e=>[e.nr,e.information]));
+    const date=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric"});
+    const time=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    // Every CSV cell must match the independently queried PostgreSQL row.
+    // All fixture values are literal text, with no CSV formula escapes needed.
+    expect(rows).toEqual(stored.map(e=>[
+      String(e.nr),date.format(e.registered_at),time.format(e.registered_at),
+      e.direction==="ein"?"x":"",e.direction==="aus"?"x":"",
+      e.direction==="aus"?e.sender+" → "+e.address:e.sender,e.information,
+      [e.gz!=null?"siehe Ablage GZ "+e.gz:"",e.event_time?"Ereigniszeit: "+date.format(e.event_time)+" "+time.format(e.event_time):"",
+        e.source_mode==="auto"?"Automatischer ETB-Eintrag":"",e.incident_id?"Einsatzstelle "+e.incident_label:"",
+        e.correction_of?"Korrektur zu ETB "+e.correction_of:"",e.notes].filter(Boolean).join("; "),e.stab,e.event]));
+    const messages=await listProtocols(s2.api);
+    expect(messages.map(m=>m.id)).toEqual([message.id]);
+    const business=await lt.api.get("/api/protokolle/geschaeftsbuch/download");
+    expect(business.ok()).toBe(true);
+    expect(verifyBusinessCsv(await business.text(),messages)).toEqual([]);
+
     const xlsx=await lt.api.get("/api/protokolle/etb/download?format=xlsx");
     expect(xlsx.ok()).toBe(true);
     assertJournalWorkbook(await xlsx.body(),csvText,"Einsatztagebuch.csv",{etb:true,stab:"Teststab",event:title});
