@@ -105,7 +105,7 @@ verschlüsselten persistenten Datenträger liegen; keine RAM-Dateisysteme.
 Die Backups sind keine Cluster-/Rollenbackups. Logische DB-Identität und
 Ziel-ACLs werden separat geprüft.
 
-Zeitpläne in `conf/database-backup-schedule.json`, Datei-Plan separat
+Datenbank-Zeitpläne in Config (Modul `databaseBackupSchedule`), Datei-Plan separat
 in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
 Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
 Externe Fälligkeit nutzt passende verifizierte lokale Stände (Datenzeitpunkt neuer als letzter erfolgreicher Stand; Wiederholung des ausgewählten Artefakts, solange frisch) oder erzeugt
@@ -302,3 +302,15 @@ Der Chatbot erhält ausschließlich die schreibgeschützte Sicht
 Websuche und Online-Geocoding ohne Datei-/Altwert-Fallback. Der Provider-Token
 bleibt außerhalb des Moduls in der geschützten Dienstumgebung
 (`OLLAMA_API_KEY`); API- und DB-Konfiguration enthalten diesen nicht.
+
+
+### Datenbank-Sicherungszeitpläne (Config v10)
+
+Sechs getrennte Zeitpläne (Core, Config und System jeweils intern/extern)
+sind Config-revisionspflichtig und per Admin-Aktion auditiert. Ausführungsbelege,
+Artefakt-ID und Retry-Fortschritt verbleiben absichtlich ausschließlich in
+`conf/database-backup-runtime-state.json`, außerhalb der restorebaren
+Bestände. Damit wird kein historischer Retry-Zustand aus einem DB-Dump
+reaktiviert. Alte Zeitplan-Dateien werden weder übernommen noch als Fallback
+gelesen. Config-Ausfall verhindert automatische Sicherungsaufträge, nicht
+den manuell autorisierten Wiederherstellungspfad.

@@ -44,6 +44,7 @@ done
 ionice -c 3 nice -n 15 tar -C / --exclude="$APP_DIR/server/data/archive" --exclude="${APP_DIR#/}/server/data/archive" \
  --exclude="${APP_DIR#/}/server/data/backups" --exclude='*/conf/backup-audit' \
  --exclude='*/backup-runtime-state.json' \
+ --exclude='*/database-backup-runtime-state.json' \
  -czf - "${roots[@]}" | gpg --batch --yes --trust-model always --recipient "$RECIPIENT" --encrypt --output "$stage/$name"
 for service in kanban-server.service kanban-wms.service; do
   [[ "$(systemctl show -p ActiveState --value "$service")" == inactive ]] || exit 1

@@ -113,7 +113,11 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:true,scenarioId,generation,startedAt}));
     const schedule={};
     for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
-    fs.writeFileSync(path.join(data,"conf","database-backup-schedule.json"),JSON.stringify({config:schedule,state:{}}));
+    const configDb=await connect("einfo_config");
+    try{
+      await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('databaseBackupSchedule',1,$1::jsonb,'fixture')",
+        [JSON.stringify(schedule)]);
+    }finally{await configDb.end();}
     fs.writeFileSync(path.join(data,"conf","backup.json"),JSON.stringify({enabled:false,external:{enabled:false}}));
   }
   cleanupDb=async()=>{

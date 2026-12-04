@@ -277,6 +277,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(web.enabled,false);
       await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
       await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
+      const {sanitizeDatabaseSchedules,createDatabaseSchedules}=await import("../services/databaseSchedules.mjs");
+      const scheduleStore=createConfigModuleStore("databaseBackupSchedule");
+      assert.deepEqual(await scheduleStore.get(),sanitizeDatabaseSchedules());
+      const scheduleDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-schedule-db-"));
+      try{
+        const service=createDatabaseSchedules({dataDir:scheduleDir,reserve:()=>()=>{}});
+        const next=sanitizeDatabaseSchedules({"core:internal":{normalMinutes:30}});
+        assert.deepEqual((await service.saveConfig(next,42)).config,next);
+        assert.deepEqual((await createDatabaseSchedules({dataDir:scheduleDir,reserve:()=>()=>{}}).getState()).config,next);
+        await assert.rejects(fs.stat(path.join(scheduleDir,"conf","database-backup-runtime-state.json")),{code:"ENOENT"});
+        await contactRegistry.withConfigDbClient(async c=>{
+          const row=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='databaseBackupSchedule.update'")).rows[0];
+          assert.equal(row.actor_id,"42");assert.equal(row.metadata.revision,1);
+        });
+      }finally{await fs.rm(scheduleDir,{recursive:true,force:true});}
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
