@@ -183,7 +183,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await editForm.getByLabel("Information",{exact:true}).fill("Bearbeiteter Eintrag");
     // The real dictionary offers "Eintragung". Saving must work while the
     // suggestion popup is still open, not only after an Escape/forced click.
-    await expect(editForm.getByRole("listbox").getByRole("option",{name:/Eintragung/})).toBeVisible();
+    await expect(editForm.getByRole("listbox").getByRole("option",{name:"Wort Eintragung",exact:true})).toBeVisible();
     await editForm.getByRole("button",{name:"Änderungen speichern"}).click();
     await expect(editForm).toHaveCount(0);
     await expect(list.getByRole("row").nth(1)).toContainText("Bearbeiteter Eintrag");
