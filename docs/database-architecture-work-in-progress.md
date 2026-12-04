@@ -122,9 +122,9 @@ privatem Schlüsselpfad, begrenzter Transferrate. Verschlüsselte Artefakte
 und Manifest werden auf dem Ziel gehasht, erst dann publiziert. Private
 GPG-Entschlüsselungsschlüssel gehören auf ein separates Recovery-System,
 nicht in die Anwendung. Sicherungs-/Datenzeitpunkt und Transferzeit
-unterscheiden. Root-Dateisicherung `script/backup.sh` nur manuell
-außerhalb aktiver Stabszeit im ausdrücklich bestätigten Wartungsfenster,
-ohne einen Dienst selbst anzuhalten.
+unterscheiden. Der historische Einstieg `script/backup.sh` ist stillgelegt; stattdessen
+SQL-Systempakete über das Adminpanel und den geschützten Bootstrap über
+`script/backupBootstrap.sh` verwenden.
 
 ### Vorrang der Stabsarbeit
 

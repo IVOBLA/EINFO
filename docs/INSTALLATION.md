@@ -570,37 +570,40 @@ cd ~/kanban && bash script/deploy.sh
 
 ## 10. Datensicherung und Wiederherstellung
 
-Das Skript `script/backup.sh` sichert ausschließlich Anwendungsdateien (einschließlich Uploads und Konfiguration). PostgreSQL und das Einsatzarchiv `server/data/archive/` sind ausgeschlossen; vorhandene DB-Dumps werden weder erstellt noch rotiert. Sicherungsverzeichnisse werden nicht rekursiv mitgesichert.
+Die reguläre Installation verwendet drei eindeutig identifizierte Datenbanken:
+`einfo_core` (operative Daten), `einfo_config` (Benutzer, Rollen und
+Konfiguration) und `einfo_geo` (Geodaten). Es gibt keine operative
+Altdatenmigration und keinen JSON-Fallback.
+
+Im Adminpanel unter **Sicherung** stehen getrennte DB-Dumps,
+Dateisicherungen und zusammengehörige SQL-Pakete zur Verfügung.
+Systempakete umfassen Core, Config und die referenzierten Dateien;
+Vollpakete zusätzlich Geo. Geo und bestätigte Web-Orte nur manuell sichern.
+Für ein Systempaket muss der verschlüsselte Bootstrap separat vorbereitet
+werden:
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/backup.sh /backup
+sudo bash script/backupBootstrap.sh <GPG-Fingerprint> <Dienstgruppe>
 ```
 
-Die Dateikopie wird auf Größe, Änderungszeit und gültiges JSON geprüft; bei laufenden Änderungen bricht die Sicherung ab. Das Skript kann per Cron ausgeführt werden:
-
-```bash
-echo '15 2 * * * root KEEP_DAYS=14 bash /home/bfkdo/kanban/script/backup.sh /backup >> /var/log/esas-backup.log 2>&1' | sudo tee /etc/cron.d/esas-backup
-```
-
-PostgreSQL ausschließlich manuell über Adminpanel → Sicherung → Gesamte DB herunterladen sichern. Der Dump umfasst alle Schemas der konfigurierten DB. Der Admin kann die aktive konfigurierte Datenbank vollständig durch einen vertrauenswürdigen Custom-Dump ersetzen. Voraussetzungen und Ablauf siehe [PostgreSQL-Rücksicherung](postgresql-full-restore.md). Kein automatischer DB-Dump, keine automatischen GRANTs. DB-Dumps getrennt von Datei-Backups aufbewahren. Externe oder getrennt gestartete Chatbot-Dienste benötigen dasselbe geheim gehaltene `EINFO_INTERNAL_SERVICE_TOKEN` wie der Hauptserver; automatisch gestartete Kindprozesse erben es.
-
-Dateiwiederherstellung: Dienste anhalten, nur vertrauenswürdige Dateisicherung entpacken und Dienste wieder starten. Bei älteren Sicherungen mit Archivinhalt oder DB-Konfiguration die Inhalte vorab prüfen und das Einsatzarchiv nicht überschreiben.
+`script/backup.sh` ist stillgelegt; alte Cron-Einträge dafür entfernen.
+Eine TAR-Kopie des Datenverzeichnisses kann keinen SQL-Systemstand
+darstellen. Für die vollständige Wiederherstellung ist die gemeinsame
+DB-/Dateikonsistenz erforderlich. Einzel-Dumps können unter bestätigter
+Wartung typisiert zurückgespielt werden; die Paket-Vorprüfung und der
+aktuelle Stand der koordinierten Rücksicherung sind in
+[PostgreSQL-Rücksicherung](postgresql-full-restore.md) dokumentiert.
 
 ### 10.1 Automatische Sicherung im Adminpanel
 
-Zusätzlich zu `backup.sh` sichert der Server die **Betriebsdaten** (`server/data`: Protokoll, Einsatzboard, Aufgaben,
-Rollen, Konfiguration, Uploads) selbst, ohne root und ohne Dienste anzuhalten. Einstellungen und Rücksicherung:
-Adminpanel -> **Sicherung**.
-
-- Die interne Automatik hat ein Normalintervall (5 Min. bis 7 Tage, Standard 60) und ein kürzeres Stabsintervall (ab 1 Min., Standard 5; kleiner als Normalintervall). Aufbewahrung standardmäßig 5.
-- Die vorhandenen Aktionen „Stab hochfahren“ und „Einsatz beenden“ speichern den Betriebsstatus serverseitig in `conf/stab_status.json`. Der Status bleibt bei Neustart erhalten; Initialsetup aus dem Adminpanel setzt ihn zurück. Bei fehlendem Status mit vorhandener Szenario-Datei oder beschädigtem Status gilt vorsorglich das kürzere Intervall. Der Backup-Dienst prüft den Status alle 5 Sekunden.
-  Die Archive liegen in `server/data/backups/` (`esas-backup-<Zeit>-auto|manual|external|pre-restore.tar.gz`).
-- **Rücksicherung:** Vor jeder Rücksicherung wird automatisch der aktuelle Stand gesichert (Typ `pre-restore`, es
-  bleiben die letzten 3). Dann werden die Dateien einzeln atomar ersetzt (Protokoll unter Sperre). Dateien, die nicht
-  im Archiv sind, bleiben unverändert. Danach die Seiten neu laden.
-- Nicht enthalten: PostgreSQL-Datenbank, `archive/`, `prints/`, `assetcache/`, Sperr-/Temp-Dateien und
-  die Sicherungseinstellungen selbst (Config-Datenbank, Modul `fileBackup`) sowie der aktuelle Stabsstatus (`conf/stab_status.json`).
-- Notabschaltung der Automatik ohne Adminpanel: `BACKUP_AUTO=off` in der Umgebung des Dienstes.
+- Interne und externe Termine werden unabhängig in Config konfiguriert.
+- Der autoritative Stabsstatus stammt ausschließlich aus Core; bei aktivem,
+  unbekanntem oder beginnendem Stab werden schwere Sicherungen verschoben.
+- Dateipakete enthalten keine operative JSON-/CSV-Autorität, aber
+  unveränderliche SQL-referenzierte Payloads und Core-Archivbelege.
+- Kein automatisches Vor-Restore-Backup. Eine unsichere Wiederaufnahme
+  hält die Wartung aktiv.
+- Notabschaltung der Automatik: `BACKUP_AUTO=off` im Dienst.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
 
@@ -732,23 +735,20 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 
 | Datei / Ordner | Inhalt |
 |---|---|
-| `board.json` | Einsatzboard (Einsatzstellen, Spalten, zugeordnete Einheiten) |
-| `protocol.json`, `protocol.csv` | Meldungsprotokoll |
-| `Aufg_board_<Rolle>.json` | Aufgaben je Stabsstelle (`S1`–`S6`, `LTSTB`, `LTSTBSTV`) |
-| PostgreSQL Config (nicht im Datenverzeichnis) | Benutzer, Rollen, Master-Verifier, Sitzungen und verschlüsselte Fetcher-Zugangsdaten |
-| `list_filtered.json`, `vehicles_gps.json` | importierte Einsätze und Fahrzeugpositionen |
-| `group_locations.json`, `group-availability.json`, `vehicles-availability.json` | Standorte und Verfügbarkeit |
-| `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
-| `initial/` | Ausgangszustand für den Reset einer Übung |
+| PostgreSQL Core (außerhalb des Datenverzeichnisses) | Einsatzboard, Aufgaben, Meldungen, Geschäftsnummern, Fahrzeugstatus, GPS, ETB, Historien, Archivbelege |
+| PostgreSQL Config (außerhalb des Datenverzeichnisses) | Benutzer, Rollen, Stammdaten, Zugangsdaten, Modulkonfiguration, technisches Audit |
+| PostgreSQL Geo (außerhalb des Datenverzeichnisses) | Geodaten und bestätigte Web-Orte |
+| `operational-payloads/` | unveränderliche referenzierte Core-Dateien |
+| `files/.objects/` | unveränderliche referenzierte Config-Dateien |
+| `archive/operational-core/` | ZIP-Archive mit SQL-Nachweis und SHA-256 |
 | `prints/` | erzeugte Drucke |
-| `conf/vehicles.json` | Einheiten mit Ausgangsstandort (bis Core-Cutover); Einsatzarten: Config-Datenbank |
-| `conf/postgis.json` | Datenbankzugang |
-| Config-Datenbank: `webSearch` | Websuche des Chats |
-| `conf/auto-import.json`, `conf/auto-print.json` | Auto-Import und Auto-Druck |
-| Config-Datenbank: `mailRules`, `mailSchedule` | E-Mail-Regel-Seed und aktive Versandzeitpläne |
+| `backups/` | lokale Sicherungsartefakte und Paketmanifeste |
+| `list_filtered.json` | optionaler, ausdrücklich ausgewählter Demo-Import-Payload, keine Datenautorität |
 
-Alle Dateien sichert `script/backup.sh` (Abschnitt 10). Nicht bei laufendem Server von Hand bearbeiten: Der Server
-überschreibt Änderungen. Vorher `sudo systemctl stop kanban-server`.
+Nicht mehr zulässig als operative Quelle: `board.json`, `protocol.json`,
+`Aufg_board_*.json`, GPS-/Fahrzeugstatusdateien und `conf/stab_status.json`.
+Konfiguration wird ausschließlich über das Adminpanel geändert; Dateien
+nicht als Ersatz für die Datenbank bearbeiten.
 
 ---
 
@@ -780,7 +780,8 @@ ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Ra
 |---|---|
 | `script/fullinstall.sh` | Neuinstallation, KI nachrüsten, KI-Profil wechseln (`--nur-modelle`); Abschnitte 3 und 7 |
 | `script/deploy.sh` | Update aus Git, Build, Neustart der Dienste; Abschnitt 9 |
-| `script/backup.sh` | Dateisicherung ohne Datenbank und Einsatzarchiv; Abschnitt 10 |
+| `script/backupBootstrap.sh` | Geschützten, verschlüsselten Bootstrap für SQL-Systempakete erzeugen; Abschnitt 10 |
+| `script/backup.sh` | Stillgelegter Einstieg: bricht ausdrücklich ab statt alte Dateisicherung zu erzeugen |
 | `script/run_tests.sh` | Tests (`--server`, `--chatbot`, `--coverage`) |
 | `script/feldkirchen-map-example.sh` | lädt die SVG-Übersichtskarte vom Server (Test) |
 | `chatbot/setup_kanban_models.sh` | baut `einfo-balanced`/`einfo-analysis` (von `fullinstall.sh` aufgerufen) |

@@ -53,16 +53,28 @@ case "$mode" in
     mv -f -- "$runtime_tmp" "$RUNTIME"
     mv -f -- "$import_tmp" "$IMPORT"
     mv -f -- "$wms_tmp" "$WMS"
-    # Existing installer-managed WMS services must pick up the new scoped
-    # credential on the next deploy restart. Do not give WMS runtime.env.
-    if [[ "$mode" == upgrade && -d /run/systemd/system && -f /etc/systemd/system/kanban-wms.service ]]; then
-      dropin=/etc/systemd/system/kanban-wms.service.d
-      install -d -o root -g root -m 755 "$dropin"
-      wms_unit_tmp="$(mktemp "$dropin/.einfo-wms-catalog.XXXXXXXX")"
-      printf '[Service]\nEnvironmentFile=%s\n' "$WMS" >"$wms_unit_tmp"
-      chmod 644 "$wms_unit_tmp"
-      mv -f -- "$wms_unit_tmp" "$dropin/10-einfo-wms-catalog.conf"
-      systemctl daemon-reload
+    # Existing managed services must receive the same protected environment
+    # as a fresh installation. Never expose runtime credentials to WMS.
+    if [[ "$mode" == upgrade && -d /run/systemd/system ]]; then
+      changed=0
+      for service in kanban-server kanban-wms; do
+        [[ -f "/etc/systemd/system/$service.service" ]] || continue
+        dropin="/etc/systemd/system/$service.service.d"
+        [[ ! -L "$dropin" ]] || die "Unsicherer systemd-Dropin-Pfad."
+        install -d -o root -g root -m 755 "$dropin"
+        unit_tmp="$(mktemp "$dropin/.einfo-db-env.XXXXXXXX")"
+        if [[ "$service" == kanban-server ]]; then
+          printf '[Service]\nEnvironmentFile=%s\nEnvironmentFile=-%s/restore.env\nEnvironment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg\n' "$RUNTIME" "$PRIVATE" >"$unit_tmp"
+          unit_name=10-einfo-db-runtime.conf
+        else
+          printf '[Service]\nEnvironmentFile=%s\n' "$WMS" >"$unit_tmp"
+          unit_name=10-einfo-wms-catalog.conf
+        fi
+        chmod 644 "$unit_tmp"
+        mv -f -- "$unit_tmp" "$dropin/$unit_name"
+        changed=1
+      done
+      if [[ "$changed" == 1 ]]; then systemctl daemon-reload; fi
     fi
     echo "EINFO-DB: Core, Config, Geo und getrennte Zugangsrollen geprüft."
     ;;

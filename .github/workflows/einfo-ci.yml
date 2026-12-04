@@ -113,7 +113,15 @@ jobs:
           test "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo_local.web_places')" = 0
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_config -c "UPDATE public.unit_templates SET crew=0 WHERE id='KLFA-1'"
           before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
+          # Exercise the managed-service upgrade adapter without starting a
+          # real service or exposing database credentials in a unit file.
+          for unit in kanban-server kanban-wms; do
+            printf '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n' | sudo tee "/etc/systemd/system/$unit.service" >/dev/null
+          done
           sudo bash script/databaseSetup.sh upgrade
+          sudo grep -Fx 'EnvironmentFile=/etc/einfo/database/runtime.env' /etc/systemd/system/kanban-server.service.d/10-einfo-db-runtime.conf
+          sudo grep -Fx 'EnvironmentFile=/etc/einfo/database/wms.env' /etc/systemd/system/kanban-wms.service.d/10-einfo-wms-catalog.conf
+          ! sudo grep -F 'runtime.env' /etc/systemd/system/kanban-wms.service.d/10-einfo-wms-catalog.conf
           test "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" = "$before"
           test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
           sudo bash script/databaseSetup.sh geo rebuild auto
