@@ -190,11 +190,15 @@ export function createWhisperService({ env = process.env, logger = console, spaw
     });
   }
 
-  async function transcribe(wav, { signal, low = false } = {}) {
-    await loadConfig();
+  async function transcribe(wav, { signal, low = false, authorize } = {}) {
+    async function checkPermission(){
+      const verified=await loadConfig();
+      if(authorize&&!authorize(verified))throw fail(403,"Spracheingabe ist für Ihre Rolle nicht mehr freigegeben");
+    }
+    await checkPermission();
     if (!config.whisper.enabled || status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
     return queue.push(async () => {
-      await loadConfig();
+      await checkPermission();
       if (!config.whisper.enabled || status !== "running") throw fail(503, "Whisper-Dienst läuft nicht");
       const w = config.whisper;
       const form = new FormData();

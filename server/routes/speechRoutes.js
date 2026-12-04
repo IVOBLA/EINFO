@@ -62,7 +62,7 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       const ac = new AbortController();
       res.on("close", () => { if (!res.writableEnded) ac.abort(); });
       try {
-        const text = await service.transcribe(req.body, { signal: ac.signal });
+        const text = await service.transcribe(req.body, { signal: ac.signal, authorize: cfg => speechAccessForUser(cfg, req.user, hasRole).whisper });
         res.json({ ok: true, text, seconds: Math.round(wav.seconds * 10) / 10 });
       } catch (e) {
         if (e?.code === "QUEUE_FULL") return res.status(429).json({ ok: false, error: "Whisper ausgelastet – bitte gleich nochmal versuchen" });
@@ -79,6 +79,7 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
     const uidOf = (req) => String(req.user?.id ?? req.user?.username ?? "anon");
 
     router.post("/files", async (req, res) => {
+      const actor=req.user;
       const cfg = await service.getConfig();
       const access = speechAccessForUser(cfg, req.user, hasRole);
       if (!access.files || !cfg.whisper.enabled) return res.status(403).json({ ok: false, error: "Audiodateien sind für Ihre Rolle nicht freigegeben" });
@@ -102,7 +103,7 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
         }
         if (!req.file) return res.status(400).json({ ok: false, error: "Keine Datei übermittelt (Feld „file“)" });
         try {
-          const job = files.submit({ userId: uidOf(req), tmpPath: req.file.path, name: req.file.originalname });
+          const job = files.submit({ userId: uidOf(req), tmpPath: req.file.path, name: req.file.originalname, authorize: cfg => speechAccessForUser(cfg, actor, hasRole).files });
           res.status(202).json({ ok: true, job });
         } catch (e) {
           fs.promises.rm(req.file.path, { force: true }).catch(() => {});
@@ -112,12 +113,14 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       });
     });
 
-    router.get("/files", (req, res) => {
+    router.get("/files", async (req, res) => {
+      if(!speechAccessForUser(await service.getConfig(),req.user,hasRole).files)return res.status(403).json({ok:false,error:"Audiodateien sind für Ihre Rolle nicht freigegeben"});
       res.set("Cache-Control", "no-store");
       res.json({ ok: true, job: files.latestFor(uidOf(req)) });
     });
 
-    router.get("/files/:id", (req, res) => {
+    router.get("/files/:id", async (req, res) => {
+      if(!speechAccessForUser(await service.getConfig(),req.user,hasRole).files)return res.status(403).json({ok:false,error:"Audiodateien sind für Ihre Rolle nicht freigegeben"});
       const job = files.get(req.params.id, uidOf(req));
       if (!job) return res.status(404).json({ ok: false, error: "Auftrag nicht gefunden" });
       res.set("Cache-Control", "no-store");
@@ -131,8 +134,8 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
 
   // Fehler von express.raw (zu groß o. Ä.) als JSON statt HTML
   router.use((err, _req, res, _next) => {
-    const status = err?.status === 413 ? 413 : 400;
-    res.status(status).json({ ok: false, error: status === 413 ? "Aufnahme zu groß" : "Ungültige Anfrage" });
+    const status = err?.status === 503 || err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : err?.status === 413 ? 413 : 400;
+    res.status(status).json({ ok: false, error: status === 503 ? "Spracheingabe-Konfiguration nicht verfügbar" : status === 413 ? "Aufnahme zu groß" : "Ungültige Anfrage" });
   });
 
   return router;

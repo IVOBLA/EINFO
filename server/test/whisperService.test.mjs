@@ -122,3 +122,20 @@ test("Installierte Modelle: nur vollständige ggml-*.bin, nach Größe sortiert"
   assert.deepEqual(svc.getStatus().installed.models.map((m) => m.name), ["tiny", "medium-q5_0", "small"]);
   assert.equal(svc.getStatus().installed.model, true); // Standardmodell "small" vorhanden
 });
+
+
+test("Whisper prüft die Rollenfreigabe beim tatsächlichen Queue-Start erneut",{skip},async()=>{
+  const {svc}=setup();
+  try{
+    const port=freePort();
+    await svc.applyConfig({whisper:{enabled:true,port,maxQueue:2},roles:{S2:{whisper:true}}});
+    const a=svc.transcribe(Buffer.alloc(100));
+    let checked;
+    const initialCheck=new Promise(resolve=>checked=resolve);
+    const b=svc.transcribe(Buffer.alloc(100),{authorize:cfg=>{checked();return cfg.roles.S2?.whisper===true;}});
+    const denied=assert.rejects(b,{status:403});
+    await initialCheck;
+    await svc.applyConfig({whisper:{enabled:true,port,maxQueue:2},roles:{}});
+    await a;await denied;
+  }finally{await svc.stop();}
+});

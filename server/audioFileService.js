@@ -78,7 +78,12 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
     const out = `${job.tmpPath}.wav`;
     try {
       if (job.cancelled) return;
-      const maxSec = (await getConfig()).files.maxMinutes * 60;
+      const checkPermission=async()=>{
+        const cfg=await getConfig();
+        if(job.authorize&&(!cfg.whisper.enabled||!job.authorize(cfg)))throw fail(403,"Audiodateien sind für Ihre Rolle nicht mehr freigegeben");
+        return cfg;
+      };
+      const maxSec = (await checkPermission()).files.maxMinutes * 60;
       job.status = "converting";
       await convert(job.tmpPath, out, maxSec);
       const wav = await fsp.readFile(out);
@@ -96,7 +101,8 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
       const texts = [];
       for (const [a, b] of segments) {
         if (job.cancelled) return;
-        texts.push(await whisper.transcribe(makeWav16kMono(pcm.subarray(a, b)), { low: true }));
+        await checkPermission();
+        texts.push(await whisper.transcribe(makeWav16kMono(pcm.subarray(a, b)), { low: true, authorize:job.authorize }));
         job.progress.done++;
       }
       job.text = texts.filter(Boolean).join(" ");
@@ -108,6 +114,7 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
       logger.warn?.("[speech] Audiodatei fehlgeschlagen:", job.error);
     } finally {
       job.finishedAt = Date.now();
+      delete job.authorize;
       fsp.rm(job.tmpPath, { force: true }).catch(() => {});
       fsp.rm(out, { force: true }).catch(() => {});
     }
@@ -118,7 +125,7 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
     text: j.status === "done" ? j.text : undefined, error: j.status === "error" ? j.error : undefined,
   });
 
-  function submit({ userId, tmpPath, name }) {
+  function submit({ userId, tmpPath, name, authorize }) {
     for (const j of jobs.values()) {
       if (j.userId === userId && (j.status === "queued" || j.status === "converting" || j.status === "transcribing")) {
         throw fail(429, "Es läuft bereits eine Audiodatei – bitte warten oder abbrechen");
@@ -131,12 +138,13 @@ export function createAudioFileService({ whisper, getConfig, env = process.env, 
     }
     const job = {
       id: crypto.randomBytes(12).toString("hex"), userId, name: String(name || "Audio").slice(0, 120), tmpPath,
-      status: "queued", progress: { done: 0, total: 0 }, text: "", error: "", cancelled: false, createdAt: Date.now(), finishedAt: null,
+      authorize, status: "queued", progress: { done: 0, total: 0 }, text: "", error: "", cancelled: false, createdAt: Date.now(), finishedAt: null,
     };
     jobs.set(job.id, job);
     // run() fängt Fehler selbst ab; sollte der Auftrag trotzdem nie laufen, wird er sauber beendet (Datei löschen)
     runQueue.push(() => run(job)).catch((e) => {
       job.status = "error"; job.error = e?.message || "Auftrag konnte nicht gestartet werden"; job.finishedAt = Date.now();
+      delete job.authorize;
       fsp.rm(job.tmpPath, { force: true }).catch(() => {});
     });
     return view(job);
