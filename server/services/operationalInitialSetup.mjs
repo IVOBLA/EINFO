@@ -1,3 +1,4 @@
+import {normalizeOperationalStart,insertOperationalStart} from "./operationalScenarios.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP6 coordinator for the SQL domain only. Enable at HTTP cutover, never
 // alongside legacy file authorities. Archive is durable before row deletion;
@@ -114,7 +115,7 @@ async function publishArchive(client,dataDir,requestId){
 }
 export function createOperationalInitialSetup({dataDir,transaction}){
   if(!path.isAbsolute(dataDir)||typeof transaction!=="function")throw new TypeError("Core archive configuration required");
-  async function reset({requestId,expectedScope,newWorkspace,actor}){
+  async function reset({requestId,expectedScope,newWorkspace,actor,start=null}){
     if(!uuid.test(requestId||""))throw fail("Initialsetup-Auftrags-ID ungültig");
     if(!expectedScope||!Object.hasOwn(expectedScope,"id")||!Object.hasOwn(expectedScope,"generation"))throw fail("Erwarteter Arbeitsbereich fehlt");
     const oldId=expectedScope.id===null?null:text(expectedScope.id,"Arbeitsbereich-ID");
@@ -122,39 +123,56 @@ export function createOperationalInitialSetup({dataDir,transaction}){
     if(oldGen!==null&&!uuid.test(oldGen||""))throw fail("Startgeneration ungültig");
     const id=text(newWorkspace?.id,"Neuer Arbeitsbereich"),title=text(newWorkspace?.title,"Titel",1000),stab=text(newWorkspace?.stab,"Dienststelle");
     const actorId=text(operationalActorId(actor?.id),"Benutzer-ID"),actorLabel=text(actor?.label,"Benutzername");
-    const digest=hash(JSON.stringify({oldId,oldGen,id,title,stab,actorId,actorLabel}));
+    // Same receipt format for normal reset; archive-and-start binds the entire
+    // start command, including generation and authorizing roles, to the request.
+    const command=start===null?null:normalizeOperationalStart({...start,id,title,stab,actor});
+    const digest=hash(JSON.stringify({oldId,oldGen,id,title,stab,actorId,actorLabel,...(command?{start:command}:{} )}));
     return transaction(async client=>{
       const current=(await client.query("SELECT active,scenario_id,generation FROM public.scenario_state WHERE singleton FOR UPDATE")).rows[0];
-      if(!current||current.active)throw fail("Initialsetup während Stabsarbeit gesperrt",409);
+      if(!current)throw fail("Stabsstatus fehlt",503);
       const previous=(await client.query("SELECT * FROM public.initialsetup_history WHERE request_id=$1",[requestId])).rows[0];
       if(previous){
-        if(previous.request_digest!==digest||current.scenario_id!==id)throw fail("Abweichender oder veralteter Initialsetup-Auftrag",409);
+        if(previous.request_digest!==digest||current.scenario_id!==id||previous.new_generation!==(command?.generation??null)||current.generation!==(command?.generation??null))throw fail("Abweichender oder veralteter Initialsetup-Auftrag",409);
         if(!/^core-[0-9a-f-]{36}\.zip$/.test(previous.archive_name))throw fail("Archivbeleg ungültig",503);
         const dir=path.join(dataDir,"archive","operational-core");
         await checkedDir(path.join(dataDir,"archive"));await checkedDir(dir,true);
         const archive=path.join(dir,previous.archive_name),stat=await fs.lstat(archive);
         if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==Number(previous.archive_bytes)||await shaFile(archive)!==previous.archive_sha256)
           throw fail("Initialsetup-Archiv nicht verfügbar oder beschädigt",503);
-        return {...previous,replayed:true};
+        return {...previous,replayed:true,...(command?{active:current.active,generation:current.generation}:{})};
       }
+      if(current.active)throw fail("Initialsetup während Stabsarbeit gesperrt",409);
       if(current.scenario_id!==oldId||current.generation!==oldGen)throw fail("Arbeitsbereich inzwischen geändert",409);
       // Defense in depth until all domain writers share the lifecycle lock.
       // No table DML lock is taken while the Stab is active.
       await client.query("LOCK TABLE "+[...OPERATIVE_TABLES].sort().map(t=>"public."+t).join(",")+" IN SHARE ROW EXCLUSIVE MODE");
       if((await client.query("SELECT 1 FROM public.attachment_backup_sets WHERE expires_at>clock_timestamp() LIMIT 1")).rowCount)throw fail("Laufende Dateisicherung verhindern Initialsetup",409);
-      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE new_scenario_id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      if(command&&(await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1",[command.generation])).rowCount)
+        throw fail("Startgeneration bereits vergeben",409);
       const archive=await publishArchive(client,dataDir,requestId);
       await client.query("UPDATE public.scenario_state SET scenario_id=NULL,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton");
       for(const table of OPERATIVE_TABLES)await client.query("DELETE FROM public."+table);
-      await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
-      await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
-      await client.query("UPDATE public.scenario_state SET scenario_id=$1,changed_at=clock_timestamp() WHERE singleton",[id]);
+      if(command){
+        // The archived old workspace, new active scenario, ETB start row,
+        // numbering and reset receipt form one Core commit. No active period
+        // without its ETB start, nor separate file publication.
+        await insertOperationalStart(client,command);
+      }else{
+        await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
+        await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+        await client.query("UPDATE public.scenario_state SET scenario_id=$1,changed_at=clock_timestamp() WHERE singleton",[id]);
+      }
       const receipt=(await client.query(`INSERT INTO public.initialsetup_history(request_id,previous_scenario_id,previous_generation,new_scenario_id,
-        actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts,request_digest)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11) RETURNING *`,
-        [requestId,oldId,oldGen,id,actorId,actorLabel,archive.archive_name,archive.archive_sha256,archive.archive_bytes,JSON.stringify(archive.row_counts),digest])).rows[0];
-      return {...receipt,replayed:false};
+        actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts,request_digest,new_generation)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,
+        [requestId,oldId,oldGen,id,actorId,actorLabel,archive.archive_name,archive.archive_sha256,archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];
+      return {...receipt,replayed:false,...(command?{active:true,generation:command.generation}:{})};
     });
   }
-  return Object.freeze({reset});
+  async function resetAndStart(input){
+    if(!input?.start)throw fail("Stabsstart-Auftrag fehlt");
+    return reset(input);
+  }
+  return Object.freeze({reset,resetAndStart});
 }

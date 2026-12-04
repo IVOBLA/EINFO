@@ -314,3 +314,16 @@ Bestände. Damit wird kein historischer Retry-Zustand aus einem DB-Dump
 reaktiviert. Alte Zeitplan-Dateien werden weder übernommen noch als Fallback
 gelesen. Config-Ausfall verhindert automatische Sicherungsaufträge, nicht
 den manuell autorisierten Wiederherstellungspfad.
+
+### Archivierung und Beginn der Stabsarbeit (Core v6)
+
+Der AP6-SQL-Koordinator unterstützt nun zwei getrennte Befehle:
+normales Initialsetup (neuer geplanter Arbeitsbereich) und `resetAndStart`.
+Letzterer veröffentlicht zuerst das verifizierte Archiv und anschließend
+innerhalb **einer** Core-Transaktion neue Szenario-ID, aktive Generation,
+ETB-Aufnahmeeintrag, neue Nummernkreise, Audit und Archivbeleg. Die
+Auftrags-ID ist idempotent; eine Wiederholung nach Ende der Stabsarbeit
+meldet den bereits abgeschlossenen Auftrag und startet nicht erneut.
+Archivierte Szenario-IDs und Startgenerationen werden nicht neu vergeben.
+Diese Fachtransaktion ist noch nicht mit den produktiven HTTP-Aktionen
+verbunden, solange die operativen Datei-Schreibpfade bestehen.

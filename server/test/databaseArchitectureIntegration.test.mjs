@@ -53,7 +53,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,5);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,6);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -750,6 +750,34 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       });
       assert.equal((await initialSetup.reset(resetCommand)).archive_name,receipt.archive_name);
       await assert.rejects(initialSetup.reset({...resetCommand,newWorkspace:{...resetCommand.newWorkspace,title:"Anders"}}),{status:409});
+      // The Stabsstart variant archives the current normal workspace AND
+      // commits active scenario, ETB boundary and fresh sequences together.
+      const startCommand={requestId:randomUUID(),expectedScope:{id:resetCommand.newWorkspace.id,generation:null},
+        newWorkspace:{id:"staff-"+randomUUID(),title:"Hochwasser",stab:"CI"},actor,
+        start:{generation:randomUUID(),exercise:false,eventType:"Hochwasser",initialSituation:"Test",weather:{description:"Regen"},details:{bbox:[14,46,15,47]}}};
+      rollbackNext=true;
+      await assert.rejects(initialSetup.resetAndStart(startCommand),/injected before commit/);
+      assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);
+      assert.equal((await scenarios.read()).active,false);
+      const startReceipt=await initialSetup.resetAndStart(startCommand);
+      assert.equal(startReceipt.active,true);
+      assert.equal(startReceipt.new_generation,startCommand.start.generation);
+      assert.equal((await scenarios.read()).active,true);
+      assert.equal((await scenarios.read()).generation,startCommand.start.generation);
+      await transaction(async c=>{
+        const rows=(await c.query("SELECT id,scenario_id,lifecycle_key,nr FROM public.einfo_etb")).rows;
+        assert.equal(rows.length,1);assert.equal(rows[0].id,startCommand.start.generation);
+        assert.equal(rows[0].scenario_id,startCommand.newWorkspace.id);assert.equal(rows[0].lifecycle_key,"start");
+        assert.equal(await count(c,"public.initialsetup_history"),2);
+      });
+      assert.equal((await initialSetup.resetAndStart(startCommand)).archive_name,startReceipt.archive_name);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,start:{...startCommand.start,details:{changed:true}}}),{status:409});
+      await scenarios.end({id:startCommand.newWorkspace.id,generation:startCommand.start.generation,actor});
+      assert.equal((await initialSetup.resetAndStart(startCommand)).active,false);
+      await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),
+        expectedScope:{id:startCommand.newWorkspace.id,generation:startCommand.start.generation},
+        newWorkspace:{...startCommand.newWorkspace,id:"reused-"+randomUUID()}}),{status:409});
+      await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // The same installer entry point must preserve changed defaults.

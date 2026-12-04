@@ -53,6 +53,29 @@ async function audit(client,id,actor,action,generation,snapshot){
     (scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
     VALUES($1,$2,$3,'scenario',$1,$4,$5,$6::jsonb)`,[id,...actor,action,generation,JSON.stringify(snapshot)]);
 }
+// Shared by ordinary scenario start and the AP6 archive-and-start transaction.
+export function normalizeOperationalStart({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,details={},actor}){
+  required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
+  if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
+  const identity=actorIdentity(actor),roles=rolesOf(actor);
+  if(!details||Array.isArray(details)||Object.getPrototypeOf(details)!==Object.prototype)throw fail("Szenariometadaten ungültig");
+  const serializedDetails=JSON.stringify(details);
+  if(serializedDetails.length>500000)throw fail("Szenariometadaten zu groß");
+  const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather,details};
+  return {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles};
+}
+// The caller owns the singleton lifecycle lock and validates the current scope.
+export async function insertOperationalStart(client,command){
+  const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles}=command;
+  const created=await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,'active',clock_timestamp()) RETURNING started_at`,
+    [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
+  await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+  await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
+  await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
+  await audit(client,id,identity,"start",generation,data);
+  return state(client);
+}
 export function createOperationalScenarios({transaction}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
   async function read(){return transaction(client=>state(client));}
@@ -70,7 +93,7 @@ export function createOperationalScenarios({transaction}){
         if(current.scenario_id!==id||current.title!==title||current.stab!==stab)throw fail("Normalbetrieb bereits vorbereitet",409);
         return current;
       }
-      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
+      if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
       await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
       await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
       await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton",[id]);
@@ -78,14 +101,9 @@ export function createOperationalScenarios({transaction}){
       return state(client);
     });
   }
-  async function start({id,generation,title,stab,exercise,eventType=null,initialSituation=null,weather=null,details={},actor}){
-    required(id,"Ereignis-ID");generationId(generation);required(title,"Einsatztitel",1000);required(stab,"Dienststelle");
-    if(typeof exercise!=="boolean")throw fail("Übungsstatus ungültig");
-    const identity=actorIdentity(actor),roles=rolesOf(actor);
-    if(!details||Array.isArray(details)||Object.getPrototypeOf(details)!==Object.prototype)throw fail("Szenariometadaten ungültig");
-    const serializedDetails=JSON.stringify(details);
-    if(serializedDetails.length>500000)throw fail("Szenariometadaten zu groß");
-    const data={title,stab,exercise,event_type:eventType,initial_situation:initialSituation,weather,details};
+  async function start(input){
+    const command=normalizeOperationalStart(input);
+    const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails}=command;
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
       if(current.active){
@@ -96,18 +114,11 @@ export function createOperationalScenarios({transaction}){
         if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
         return current;
       }
-      const existing=await client.query("SELECT status FROM public.scenarios WHERE id=$1",[id]);
+      const existing=await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1",[id]);
       if(existing.rowCount)throw fail("Ereignis-ID bereits vergeben",409);
-      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1",[generation]);
+      const oldGeneration=await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1",[generation]);
       if(oldGeneration.rowCount)throw fail("Startgeneration bereits vergeben",409);
-      const created=await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,'active',clock_timestamp()) RETURNING started_at`,
-      [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
-      await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
-      await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
-      await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
-      await audit(client,id,identity,"start",generation,data);
-      return state(client);
+      return insertOperationalStart(client,command);
     });
   }
   async function end({id,generation,actor}){

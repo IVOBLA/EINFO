@@ -53,6 +53,11 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/core-005.sql", import.meta.url), "utf8"));
     },
   });
+  if(role==="core") migrations.push({
+    version:6,
+    description:"Atomic archive-and-start receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-006.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
