@@ -131,6 +131,23 @@ jobs:
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE einfo_restore_ci LOGIN SUPERUSER PASSWORD 'einfo_restore_ci_only'"
           sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 EINFO_RUN_DB_RESTORE_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'
 
+  fullsetup-ubuntu:
+    # Dedicated disposable host, not the DB adapter job. Exercise the actual
+    # fullinstall on Ubuntu with no prior EINFO bootstrap, data or service.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fresh Ubuntu fullsetup and restart smoke
+        run: bash script/test/freshUbuntuFullsetup.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
+
   encrypted-transfer:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

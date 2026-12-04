@@ -137,7 +137,7 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--mit-ki` / `--ohne-ki` | KI installieren oder nicht. Ohne Angabe fragt das Skript. |
 | `--mit-geo` / `--ohne-geo` | PostGIS und OSM-Adressen/POI. Standard: wie die KI-Auswahl. |
 | `--ohne-hydro` | Einzugsgebiete nicht laden. Standard: **immer laden**, auch ohne KI und ohne Geo (nur PostGIS + INSPIRE-Download ca. 100 MB, 2–5 min). |
-| `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Ältere Installationen ohne `/home/bfkdo/.einfo_db_pass`: `EINFO_DB_PASS=... sudo -E bash fullinstall.sh --nur-hydro` |
+| `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
 | `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
 | `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
@@ -177,7 +177,8 @@ sudo bash /tmp/einfo/script/fullinstall.sh --token-file /tmp/gh_token -y --mit-k
 | NVIDIA-Treiber (nur mit NVIDIA-GPU), Ollama, Modelle (11–40 GB je Profil) | 15–60 min |
 | RAG-Index (mit KI) | 5–15 min |
 
-Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten.
+Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
+Der CI-Job `fullsetup-ubuntu` führt den echten Installer auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung und Dienstneustart.
 
 ### 3.4 Neustart und Aufräumen
 
@@ -186,8 +187,8 @@ sudo reboot                      # nur nötig, wenn das Skript es meldet (NVIDIA
 rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token
 ```
 
-Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüsten. Vorhandene `server/.env`,
-`postgis.json`, `deploy.conf` und das DB-Passwort bleiben dabei erhalten.
+Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüsten. Vorhandene Installationsidentität, Datenbankinhalte und `deploy.conf` bleiben erhalten.
+Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.env`. Der reguläre Betrieb ist ausschließlich SQL-basiert.
 
 ---
 
@@ -200,7 +201,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | Benutzer `bfkdo` (Mitglied der Gruppe `sudo`) | ✓ | ✓ | `deploy.sh` braucht sudo für nginx und Dateirechte |
 | Server + Client, Dienst `kanban-server` | ✓ | ✓ | Port 4040 |
 | WMS-Dienst `kanban-wms` (`wms-board.mjs`) | ✓ | ✓ | Port 8090, Einsätze und Fahrzeuge in der Lagekarte |
-| **PostgreSQL** (DB `einfo_osm`, User `einfo`) | ✓ | ✓ | **Pflicht für „Kontakte“** |
+| **PostgreSQL/PostGIS** (`einfo_core`, `einfo_config`, `einfo_geo`) | ✓ | ✓ | **Pflicht für das Gesamtsystem**, getrennte Rollen und Schema-Versionen |
 | PostGIS, OSM-Import | mit `--mit-geo` | ✓ | |
 | PostGIS, Einzugsgebiete (INSPIRE, Gewässer) | ✓ (außer `--ohne-hydro`) | ✓ | Lagekarte-Layer, Gewässersuche, Chatbot |
 | Ollama, Modelle je KI-Profil, RAG-Index | – | ✓ | NVIDIA-Treiber nur, wenn eine NVIDIA-GPU erkannt wird |
@@ -212,11 +213,11 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 |---|---|
 | `/home/bfkdo/kanban` | Programm (Git-Checkout) |
 | `/home/bfkdo/kanban/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
-| `/home/bfkdo/kanban/server/data/` | Laufzeitdaten: Board, Protokoll, Aufgaben, Benutzer |
-| `/home/bfkdo/kanban/server/data/conf/postgis.json` | Datenbankzugang (Kontakte, Geo, Einzugsgebiete) |
+| `/home/bfkdo/kanban/server/data/` | Referenzierte Datei-Payloads, Archive, Sicherungen, technische Daten und statische Ressourcen; keine operative JSON-Autorität |
+| `/etc/einfo/database/bootstrap.json` | Geschützte Installationsidentität und Zugangsdaten (root:root, 0600) |
+| `/etc/einfo/database/runtime.env`, `import.env`, `wms.env` | Getrennte geschützte Dienstumgebungen für SQL-Runtime, Geo-Import und WMS-Token |
 | Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
 | Config-Datenbank, Modul `llmTasks` | Modell-Einstellungen aus dem Admin-Panel |
-| `/home/bfkdo/.einfo_db_pass` | Passwort des DB-Benutzers `einfo` |
 | `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
 
 ### Dienste und Ports
@@ -256,16 +257,16 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 systemctl status kanban-server kanban-wms nginx postgresql --no-pager
 curl -s http://127.0.0.1:4040/api/chatbot/available        # {"ok":true,"ready":...,"aiEnabled":...}
 curl -s "http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetCapabilities" | head -3
-export PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass)
-psql -h 127.0.0.1 -U einfo -d einfo_osm -c "select current_user;"   # DB-Zugang für Kontakte
-# Die Kontakte-Tabellen legt der Server beim ersten Öffnen der Kontakte an.
+curl -fsS http://127.0.0.1:4040/api/user/master/state
+for role in core config geo; do
+  sudo -u postgres psql -X -d "einfo_$role" -c 'SELECT logical_role, schema_version FROM einfo_meta.database_identity'
+done
 ```
 
 Mit Geo bzw. Einzugsgebieten:
 
 ```bash
-psql -h 127.0.0.1 -U einfo -d einfo_osm -c "select count(*) from einfo.addr_src;"
-psql -h 127.0.0.1 -U einfo -d einfo_osm -f /home/bfkdo/kanban/feldkirchen-adressen/postgis_pipeline/11_check_hydro.sql
+sudo bash /home/bfkdo/kanban/script/databaseSetup.sh geo status
 ```
 
 Mit KI:
@@ -370,12 +371,7 @@ JSON-Einstellung oder im Repository.
 ### 8.2 Einzugsgebiete neu laden
 
 ```bash
-cd /home/bfkdo/kanban/feldkirchen-adressen/postgis_pipeline
-export EINFO_DB_PASS=$(sudo cat /home/bfkdo/.einfo_db_pass) PGPASSWORD=$(sudo cat /home/bfkdo/.einfo_db_pass)
-bash 09_load_hydro_static.sh
-psql -h 127.0.0.1 -U einfo -d einfo_osm -f 10_build_hydro_catchments.sql
-psql -h 127.0.0.1 -U einfo -d einfo_osm -f 11_check_hydro.sql
-sudo systemctl restart kanban-server            # Cache der Einzugsgebiete leeren
+sudo bash /home/bfkdo/kanban/script/fullinstall.sh --nur-hydro
 ```
 
 * Vor dem ersten Lauf die Spaltennamen prüfen (`\d einfo.hydro_basins_raw`, `\d einfo.hydro_flowlines_raw`).
@@ -633,7 +629,7 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 | KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
 | Ollama bricht ab / „out of memory“ | Profil zu groß für den RAM: kleineres Profil wählen (Abschnitt 7) |
 | Chat antwortet nicht / Zeitüberschreitung | Admin-Panel: Chatbot starten; `ollama list` prüfen; das erste Laden von `gemma4:26b` dauert bis zu 1 min |
-| Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
+| Kontakte: Fehler beim Laden | Geschützte Config-SQL-Anbindung und `systemctl status postgresql kanban-server` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
 | Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `Config-Datenbank (Modul weather)` prüfen ([WETTER.md](WETTER.md)) |
@@ -818,7 +814,7 @@ Die Tests brauchen weder Ollama noch PostgreSQL. Den optionalen Datenbanktest de
   WMS und Chatbot lauschen nur lokal.
 * **HTTPS:** Mit Domain richtet das Skript Let's Encrypt ein. Die Erneuerung läuft automatisch
   (`systemctl list-timers | grep certbot`).
-* **Geheimnisse:** `server/.env`, `deploy.conf`, `.einfo_db_pass` und `conf/postgis.json` haben die Rechte 600.
+* **Geheimnisse:** `server/.env`, `deploy.conf` und die Dateien unter `/etc/einfo/database/` haben die Rechte 600; SQL-Bootstrap ausschließlich root.
   Keine echten Passwörter oder API-Schlüssel in die Vorlagen im Repository (`script/dot.env.linux`,
   `client/index.html`) schreiben, sondern nur in die installierten Dateien.
 * **GitHub-Token:** nur Leserecht auf `IVOBLA/EINFO`, mit Ablaufdatum. Er steht nur in `deploy.conf`.
@@ -865,9 +861,9 @@ PostgreSQL-Clientwerkzeuge: `pg_dump`, `pg_restore` und für Restore `psql` müs
 
 ### Einsatzboard und Einsatzlog
 
-Server, verwalteter Chatbot-Worker und S2-Simulation verwenden dieselbe Dateisperre für board.json. Ein gemeinsam publiziertes Journal `board-transaction.json` enthält den Zielstand von Board und Lage_log.csv; bei Prozessabbruch wird es vor dem nächsten Zugriff/Serverstart erneut angewendet. Journal nicht manuell löschen. Bei ausstehender Materialisierung zuerst Fehler am Dateisystem beheben, nicht den Einsatz erneut anlegen. Das integrierte Datei-Backup hält die Board-Sperre während der Snapshot-Kopie, schließt das Journal selbst aus und enthält nur einen materialisierten Stand. Externe Skripte und manuelle direkte Dateizugriffe müssen im Wartungsfenster gestoppt sein; das Shell-Backup ist nicht an diese Sperre angeschlossen. Andere Dateien (z. B. Fahrzeuge, Gruppenalarmierung und Wetter-Nebenwirkungen) sind nicht Bestandteil dieser Transaktion. Vollständiges CSV-Rewrite kann bei großen Logs zusätzliche I/O verursachen; Lastprüfung erforderlich. Keine Änderungen an der manuellen PostgreSQL-Sicherung und am Archiv-Ausschluss.
+Server, Fetcher, verwalteter Chatbot-Worker, S2-Simulation und WMS arbeiten mit SQL-Core und Config. Operative Mutationen verwenden die passende Arbeitsbereichs-ID, Startgeneration und gegebenenfalls Entitätsrevision. Journal-CSV und XLSX sind Exporte aus SQL; ein historisches Board-Journal oder JSON-Fallback ist im regulären Betrieb unzulässig.
 
-**Datei-Restore:** Wurde eine gezählte API-Verbindung vor dem vollständigen Senden der Antwort abgebrochen, bleibt der Datei-Restore bis zu einem kontrollierten Neustart gesperrt. Externe Schreiber müssen weiterhin gestoppt sein. Die Shell-Dateisicherung kopiert `board.json` und `Lage_log.csv` gemeinsam unter der Board-Dateisperre und bricht bei einem ausstehenden Board-Journal ab (keine Recovery als root). Andere Anwendungsdateien werden nicht als gemeinsame globale Transaktion gesichert. Archiv und PostgreSQL bleiben von automatischer Sicherung ausgeschlossen.
+Datei-Payloads werden getrennt und mit Referenzen/Prüfsummen verwaltet. Konsistente Systempakete kombinieren SQL-Dumps und die zugehörigen Dateien im Wartungsfenster. Der alte Shell-Backup-Pfad ist stillgelegt. Ein Einzeldatei-Restore ersetzt keine vollständige SQL-Rücksicherung.
 
 **Master-Setup:** Bei einer Neuinstallation legt das Adminpanel Master-Verifier und erstes Admin-Konto atomar in der Config-Datenbank an. Kein Import alter Identitätsdateien. Ein bereits vorhandener Master oder Benutzerbestand verhindert ein erneutes Setup (HTTP 409). Bei nicht erreichbarer Config-Datenbank wird der Zugriff mit HTTP 503 abgewiesen. Nach Config-Restore müssen sich alle Benutzer neu anmelden und der Master muss erneut entsperrt werden.
 

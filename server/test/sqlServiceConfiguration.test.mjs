@@ -27,3 +27,17 @@ test("obsolete offline backup fails before reading or touching data", {skip:proc
   assert.match(result.stderr,/stillgelegt/);
   assert.match(result.stderr,/Adminpanel/);
 });
+test("Ubuntu fullsetup uses a real SQL readiness probe and deployment uses the local SQL identity",async()=>{
+  const fresh=await read("script/fullinstall.sh"),deploy=await read("script/deploy.sh"),status=await read("script/checkDeployStab.sh"),ci=await read(".github/workflows/einfo-ci.yml");
+  assert.match(fresh,/verify_core_services\(\)/);
+  assert.match(fresh,/api\/user\/master\/state/);
+  assert.match(fresh,/REQUEST=GetMap/);
+  assert.match(fresh,/89504e470d0a1a0a/);
+  assert.match(deploy,/sudo bash "\$SCRIPT_DIR\/checkDeployStab.sh"/);
+  assert.match(status,/BEGIN READ ONLY/);
+  assert.match(status,/einfo_meta\.database_identity/);
+  assert.match(status,/public\.scenario_state/);
+  assert.doesNotMatch(status,/stab_status\.json/);
+  assert.match(ci,/fullsetup-ubuntu:/);
+  assert.match(ci,/freshUbuntuFullsetup\.sh/);
+});

@@ -15,7 +15,7 @@
 #     CUPS (Druck: Serverdruck, Auto-Druck, Zeilendrucker), openssh-client (externe Sicherung),
 #     ffmpeg (Audiodateien -> Text, sobald Whisper installiert ist),
 #     systemd-Dienste kanban-server + kanban-wms (Lagekarte),
-#     PostgreSQL (Pflicht für das Modul "Kontakte"!)
+#     PostgreSQL/PostGIS (Pflicht: Core, Config und Geo; keine operative Altdatei)
 #   --mit-geo  (Standard bei --mit-ki): PostGIS + OSM-Import (Adressen/POI) -> Geo-Abfragen
 #   Einzugsgebiete (INSPIRE, Standard: immer, auch OHNE KI/Geo): PostGIS + Gewässer/
 #              Einzugsgebiete -> Lagekarte-Layer + Gewässersuche. Abwählen: --ohne-hydro,
@@ -318,7 +318,7 @@ install_base() {
 }
 
 install_node() {
-  if command -v node >/dev/null && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge "$NODE_MAJOR" ]]; then
+  if [[ -x /usr/bin/node && -x /usr/bin/npm ]] && [[ "$(/usr/bin/node -p 'process.versions.node.split(".")[0]')" -ge "$NODE_MAJOR" ]]; then
     ok "Node.js $(node --version) vorhanden"; return
   fi
   info "Node.js ${NODE_MAJOR} LTS installieren ..."
@@ -365,7 +365,7 @@ ASKPASS
 
 ensure_repo_access() {
   # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
-  if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
+  if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
     return
   fi
   if [[ -z "$GH_TOKEN" ]] && ! $ASSUME_YES; then
@@ -375,7 +375,7 @@ ensure_repo_access() {
   if [[ -z "$GH_TOKEN" ]]; then
     die "Kein GitHub-Token (weder --token-file noch GH_TOKEN; GH_TOKEN gilt nur in der Shell, in der er exportiert wurde, und ältere sudo-rs-Versionen reichen ihn nicht weiter). Token-Datei anlegen und mit --token-file übergeben (docs/INSTALLATION.md, Abschnitt 3.1) oder ohne -y starten – dann fragt das Skript danach."
   fi
-  git_as_with_token root ls-remote --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
+  git_as_with_token root ls-remote --exit-code --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1 \
     || die "Kein Zugriff auf $REPO_URL (Branch $BRANCH) mit dem angegebenen Token (${#GH_TOKEN} Zeichen). Token abgelaufen, falsch kopiert oder ohne Zugriff auf IVOBLA/EINFO? (docs/INSTALLATION.md, Abschnitt 1)"
 }
 
@@ -406,6 +406,11 @@ setup_app() {
     info "Repository klonen ($BRANCH) ..."
     # URL ohne Token -> .git/config bleibt frei; Token nur in deploy.conf (chmod 600)
     git_as_with_token "$APP_USER" clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
+    # Only this newly cloned checkout is disposable. Keep static map assets and
+    # dictionaries, never seed production data from old tracked test fixtures.
+    local data="$APP_DIR/server/data"
+    rm -f -- "$data"/{board,protocol,vehicles_gps,vehicles-availability,group-availability,stab_messages_in,last_analysis_status,llm_action_history,list_filtered,Aufg_board_LTSTB,Aufg_board_LTSTBSTV,Aufg_board_S1,Aufg_board_S2,Aufg_board_S3,Aufg_board_S4,Aufg_board_S5,Aufg_board_S6}.json
+    rm -f -- "$data/conf"/{group-alerted,group-availability,vehicles}.json "$data/initial/"*.json
   else
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
@@ -664,7 +669,8 @@ EOF
   systemctl daemon-reload
   systemctl enable --now kanban-server
   systemctl enable --now kanban-wms
-  ok "Dienste kanban-server (Port $APP_PORT) und kanban-wms (Port 8090) aktiv"
+  verify_core_services
+  ok "Dienste kanban-server (Port $APP_PORT) und kanban-wms (Port 8090) bereit"
   # deploy.sh darf die Dienste ohne Passwort neu starten (sonst hängt es an der polkit-Abfrage)
   bash "$APP_DIR/script/install_polkit_rule.sh" "$APP_USER" || warn "polkit-Regel nicht angelegt – Updates fragen beim Neustart nach dem Passwort"
 
@@ -806,6 +812,25 @@ setup_web() {
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
 }
 
+# systemd Type=simple reports "active" before database connection / HTTP
+# readiness. Never report a successful full installation on that evidence alone.
+verify_core_services() {
+  local attempt state image
+  image="$(mktemp)"
+  for ((attempt=0;attempt<60;attempt++)); do
+    if systemctl is-active --quiet kanban-server kanban-wms &&
+       state="$(curl -fsS --max-time 5 "http://127.0.0.1:${APP_PORT}/api/user/master/state" 2>/dev/null)" &&
+       jq -e '.hasMaster | type == "boolean"' <<<"$state" >/dev/null &&
+       curl -fsS --max-time 8 -o "$image" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&CRS=EPSG:3857&BBOX=0,0,100,100&WIDTH=16&HEIGHT=16&FORMAT=image/png' 2>/dev/null &&
+       [[ "$(od -An -tx1 -N8 "$image" | tr -d ' \n')" == 89504e470d0a1a0a ]]; then
+      rm -f "$image"; return 0
+    fi
+    sleep 2
+  done
+  rm -f "$image"
+  die "SQL-Server oder SQL-WMS nicht bereit. systemctl status kanban-server kanban-wms und journalctl prüfen."
+}
+
 # ------------------------------------------- Spracheingabe (Whisper, optional) --
 setup_whisper() {
   local opts=(--model "$WHISPER_MODEL") label="Modell $WHISPER_MODEL"
@@ -872,6 +897,7 @@ setup_service
 if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web
+verify_core_services
 
 echo ""
 ok "Installation abgeschlossen."
