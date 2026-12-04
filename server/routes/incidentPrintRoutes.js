@@ -2,7 +2,10 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import puppeteer from "puppeteer";
-import { User_authMiddleware } from "../User_auth.mjs";
+import { User_authMiddleware, User_requireAuth } from "../User_auth.mjs";
+import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { expectedScope,expectedRevision } from "./operationalHttp.mjs";
 import { isMailConfigured, sendMail } from "../utils/mailClient.mjs";
 import { EINSATZ_PDF_DIR, ensurePdfDirectories } from "../utils/pdfPaths.mjs";
 
@@ -13,8 +16,6 @@ const INCIDENT_PDF_DIR = EINSATZ_PDF_DIR;
 await ensurePdfDirectories(INCIDENT_PDF_DIR);
 
 const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
-const router = express.Router();
-router.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 
 const BODY_LIMIT = "4mb";
 
@@ -59,6 +60,22 @@ async function renderIncidentPdf(html, outPath) {
   }
 }
 
+export function createIncidentPrintRouter({domain=null,render=renderIncidentPdf,deliver=sendMail,mailConfigured=isMailConfigured,requireAuth=User_requireAuth,pdfDir=INCIDENT_PDF_DIR}={}){
+const router=express.Router();
+if(domain)router.use(requireAuth);
+else router.use(User_authMiddleware({secureCookies:SECURE_COOKIES}));
+function context(req){
+  if(!domain)return null;
+  return {scope:expectedScope(req),revision:expectedRevision(req,true),id:req.params.incidentId};
+}
+async function checked(context,work){
+  if(!context)return work(null);
+  return domain.atomic({scope:context.scope,board:true},async tx=>{
+    const row=await tx.incidents.get({id:context.id});
+    if(row.revision!==context.revision)throw Object.assign(Error("Einsatzstelle wurde geändert. Bitte neu laden."),{status:409});
+    return work(row);
+  });
+}
 router.post(
   "/:incidentId/print",
   express.json({ limit: BODY_LIMIT }),
@@ -74,15 +91,23 @@ router.post(
         return res.status(400).json({ ok: false, error: "HTML-Inhalt fehlt." });
       }
 
-      const fileName = `${incidentId}.pdf`;
-      const outPath = path.join(INCIDENT_PDF_DIR, fileName);
-
-      await renderIncidentPdf(html, outPath);
-
-      res.json({ ok: true, file: fileName, filePath: outPath });
+      const ctx=context(req);
+      if(!ctx){
+        const fileName=`${incidentId}.pdf`,outPath=path.join(pdfDir,fileName);
+        await render(html,outPath);
+        return res.json({ok:true,file:fileName,filePath:outPath});
+      }
+      await checked(ctx,()=>null);
+      const buffer=await render(html,null);
+      const saved=await checked(ctx,async()=>{
+        const fileName=`${ctx.id}-r${ctx.revision}-${randomUUID()}.pdf`,outPath=path.join(pdfDir,fileName);
+        await fs.writeFile(outPath,buffer,{flag:"wx",mode:0o600});
+        return {ok:true,file:fileName,filePath:outPath};
+      });
+      res.json(saved);
     } catch (err) {
       console.error("[incident-print] Fehler beim Speichern", err);
-      res.status(500).json({ ok: false, error: err?.message || String(err) });
+      res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
     }
   },
 );
@@ -92,7 +117,7 @@ router.post(
   express.json({ limit: BODY_LIMIT }),
   async (req, res) => {
     try {
-      if (!(await isMailConfigured())) return res.status(503).json({ ok: false, error: "mail_not_configured" });
+      if (!(await mailConfigured())) return res.status(503).json({ ok: false, error: "mail_not_configured" });
     }catch(err){
       return res.status(503).json({ok:false,error:"mail_config_unavailable"});
     }
@@ -120,8 +145,10 @@ router.post(
         return res.status(400).json({ ok: false, error: "mail_missing_recipient" });
       }
 
-      const pdfBuffer = await renderIncidentPdf(html, null);
-      const filename = `${incidentIdParam}.pdf`;
+      const ctx=context(req);
+      const row=await checked(ctx,value=>value);
+      const pdfBuffer = await render(html, null);
+      const filename = `${sanitizeIncidentId(row?.human_id)||incidentIdParam}.pdf`;
 
       const subjectRaw = typeof req.body?.subject === "string" ? req.body.subject.trim() : "";
       const textBodyRaw = typeof req.body?.textBody === "string" ? req.body.textBody : "";
@@ -134,7 +161,7 @@ router.post(
         ? htmlBodyRaw
         : `<p>Im Anhang finden Sie die Einsatzkarte <strong>${incidentIdParam}</strong>.</p>`;
 
-      const mailResult = await sendMail({
+      const mailResult = await checked(ctx,()=>deliver({
         to: recipients,
         cc,
         bcc,
@@ -148,18 +175,21 @@ router.post(
             contentType: "application/pdf",
           },
         ],
-      });
+      }));
 
       res.json({ ok: true, messageId: mailResult.messageId, accepted: mailResult.accepted, rejected: mailResult.rejected });
     } catch (err) {
       console.error("[incident-print] mail send failed", err);
-      res.status(500).json({ ok: false, error: "mail_send_failed", detail: err?.message || String(err) });
+      res.status(err.status||500).json({ ok: false, error: "mail_send_failed", detail: err?.message || String(err) });
     }
   },
 );
 
-export function attachIncidentPrintRoutes(app, base = "/api/incidents") {
-  app.use(base, router);
+return router;
+}
+
+export function attachIncidentPrintRoutes(app, base = "/api/incidents", options={}) {
+  app.use(base, createIncidentPrintRouter(options));
 }
 
 export default attachIncidentPrintRoutes;

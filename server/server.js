@@ -216,7 +216,7 @@ if(operationalDomain){
       ||/^\/api\/user\/(master|login|logout|me|roles|users|online-roles)(?:\/|$)/.test(p)
       ||p==="/api/user/admin/initialsetup"||p==="/api/admin/filtering-rules/scenario"
       ||p==="/api/admin/etb-rules"||p==="/api/log.csv"||p==="/api/types"||p==="/api/nearby"||p==="/api/export/pdf"
-      ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads)(?:\/|$)/.test(p)
+      ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads|print|mail)(?:\/|$)/.test(p)
       ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
       ||p==="/api/lagekarte/markers"||p==="/api/activity/status"||p==="/api/print/server"
       ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
@@ -2052,6 +2052,7 @@ async function onCoreCommitted({result,kind}){
 }
 if(operationalDomain){
   attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
+  attachIncidentPrintRoutes(app,"/api/incidents",{domain:operationalDomain});
   const {router}=createOperationalCoreRoutes({
     domain:operationalDomain,permissions:{
       requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
