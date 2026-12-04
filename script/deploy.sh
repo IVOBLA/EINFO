@@ -29,7 +29,19 @@ WMS_SERVICE_NAME="${WMS_SERVICE_NAME:-kanban-wms}"
 # Neue Versionen heißen ESASV1.x, ältere ELIS_V1.x. Überschreibbar in deploy.conf.
 VERSION_TAG_PATTERNS="${VERSION_TAG_PATTERNS:-ESASV* ELIS_*}"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# The Git update can replace this very script. Execute a private stable copy
+# so Bash never resumes reading a different revision halfway through a deploy.
+if [[ -z "${EINFO_DEPLOY_EXEC_SOURCE_DIR:-}" ]]; then
+    source_dir="$(cd "$(dirname "$0")" && pwd)"
+    (umask 077; mkdir -p -- "${HOME}/.cache/einfo-deploy-tmp")
+    exec_dir="$(mktemp -d "${HOME}/.cache/einfo-deploy-tmp/deploy.XXXXXXXX")"
+    trap 'rm -rf -- "$exec_dir"' EXIT
+    cp -- "$0" "$exec_dir/deploy.sh"
+    EINFO_DEPLOY_EXEC_SOURCE_DIR="$source_dir" bash "$exec_dir/deploy.sh" "$@"
+    exit $?
+fi
+SCRIPT_DIR="$EINFO_DEPLOY_EXEC_SOURCE_DIR"
+unset EINFO_DEPLOY_EXEC_SOURCE_DIR
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-${HOME}/einfo-backups/deploy-$(date +%Y%m%d-%H%M%S)}"
 # /tmp kann ein tmpfs mit eigener Quota sein. Auch Git-Askpass benötigt daher
@@ -46,6 +58,11 @@ HYDRO_MODE=auto        # auto = nur wenn sich die Hydro-Pipeline geändert hat |
 OLD_HEAD=""
 NEW_HEAD=""
 HYDRO_LOG="/tmp/einfo-hydro-rebuild.log"
+# Loaded before any Git changes, so the recovery trap remains available.
+source "$SCRIPT_DIR/deployRuntimeData.sh"
+DEPLOY_STOPPED_SERVICES=()
+DEPLOY_GIT_TOUCHED=false
+
 # nginx-Upload-Grenze: Audiodateien sind im Adminpanel bis 200 MB einstellbar (+ Reserve für den Formular-Rahmen)
 NGINX_UPLOAD_MB=210
 # Nur für den exakten PostgreSQL-Restore-Endpunkt, passend zum EINFO-Standard (20 GiB).
@@ -253,19 +270,29 @@ git_pull() {
         git remote set-url origin "$fetch_url"
     fi
 
-    if [[ -n "$(git status --porcelain)" ]]; then
-        log_warn "Lokale Änderungen gefunden:"
-        git status --short
+    # Runtime changes are neither discarded nor stashed. Only unrelated
+    # source/build changes require the existing confirmation.
+    if [[ -n "$(git status --porcelain -- . ':(exclude)server/data')" ]]; then
+        log_warn "Lokale Code-Änderungen gefunden:"
+        git status --short -- . ':(exclude)server/data'
 
-        read -p "Fortfahren und Änderungen überschreiben? (y/N) " -n 1 -r
+        read -p "Fortfahren und Code-Änderungen überschreiben? (y/N) " -n 1 -r
         echo
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then
             log_error "Abgebrochen"
             exit 1
         fi
+    fi
 
-        git stash push -m "Auto-stash vor Deployment $(date +%Y%m%d-%H%M%S)"
-        log_info "Lokale Änderungen wurden gestasht"
+    # The services have been stopped and a separate backup created. Keep the
+    # original directory itself, including untracked/ignored files, outside
+    # all checkout paths. The EXIT trap restores it even on Git failure.
+    einfo_deploy_hold_runtime_data "$PROJECT_DIR"
+    DEPLOY_GIT_TOUCHED=true
+    einfo_deploy_prepare_checkout "$PROJECT_DIR"
+    if [[ -n "$(git status --porcelain --untracked-files=no -- . ':(exclude)server/data')" ]]; then
+        git stash push -m "Auto-stash vor Deployment $(date +%Y%m%d-%H%M%S)" -- . ':(exclude)server/data'
+        log_info "Lokale Code-Änderungen wurden gestasht"
     fi
 
     # GIT_TERMINAL_PROMPT=0 verhindert interaktive Passwortabfrage
@@ -279,7 +306,8 @@ git_pull() {
     git_with_creds fetch --tags --force "$fetch_url" || log_warn "Tags konnten nicht geholt werden – Versionsanzeige evtl. veraltet"
 
     NEW_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
-    log_success "Code aktualisiert auf $(git rev-parse --short HEAD)"
+    einfo_deploy_restore_runtime_data
+    log_success "Laufzeitdaten unverändert erhalten; Code aktualisiert auf $(git rev-parse --short HEAD)"
 }
 
 # Einzugsgebiete (einfo.hydro_*) aus den vorhandenen Rohdaten neu aufbauen, wenn sich die
@@ -380,13 +408,72 @@ svc() {
     sudo systemctl "$@"
 }
 
+# Never interrupt a known active/starting/unknown Stab for a code update.
+# Check once before stopping, and again after all known writers are stopped.
+deploy_inactive_stab() {
+    node --input-type=module - "$PROJECT_DIR" <<'NODE'
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+const project=process.argv[2];
+const {readBackupStabStatus}=await import(pathToFileURL(path.join(project,"server/services/backupPressure.mjs")));
+const status=await readBackupStabStatus(path.join(project,"server/data"));
+if(status.active!==false) process.exitCode=1;
+NODE
+}
+
+deploy_stop_runtime_writers() {
+    [[ "$SKIP_GIT" != true ]] || return 0
+    deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
+    local name state load
+    if [[ "$(systemctl show -p LoadState --value "$SERVICE_NAME" 2>/dev/null)" != loaded ]]; then
+        log_error "Kein eindeutig verwalteter Serverdienst; Laufzeitdaten nicht sicher stilllegbar."
+        return 1
+    fi
+    for name in "$SERVICE_NAME" "$WMS_SERVICE_NAME" "$CHATBOT_SERVICE_NAME"; do
+        load="$(systemctl show -p LoadState --value "$name" 2>/dev/null)" || [[ "$load" == not-found ]] || return 1
+        [[ "$load" == not-found || "$load" == masked ]] && continue
+        [[ "$load" == loaded ]] || return 1
+        state="$(systemctl show -p ActiveState --value "$name" 2>/dev/null)" || return 1
+        case "$state" in
+            inactive|failed) ;;
+            active)
+                DEPLOY_STOPPED_SERVICES+=("$name")
+                svc stop "$name" || return 1
+                state="$(systemctl show -p ActiveState --value "$name" 2>/dev/null)" || return 1
+                [[ "$state" == inactive || "$state" == failed ]] || return 1
+                if [[ "$name" == "$CHATBOT_SERVICE_NAME" ]]; then RESTART_CHATBOT=true; fi
+                ;;
+            *) log_error "Dienstzustand $name ($state) nicht eindeutig; kein Deployment."; return 1 ;;
+        esac
+    done
+    deploy_inactive_stab || { log_error "Stabsstatus hat sich geändert; Deployment abgebrochen." ; return 1; }
+}
+
+deploy_cleanup() {
+    local rc=$? name
+    trap - EXIT
+    if ! einfo_deploy_restore_runtime_data; then
+        log_error "Laufzeitdaten nicht zurückgestellt. Sicherung: $BACKUP_DIR; temporärer Datenpfad: $EINFO_DEPLOY_RUNTIME_HOLD. Keine Dienste neu starten!"
+        exit 1
+    fi
+    if (( rc != 0 )) && (( ${#DEPLOY_STOPPED_SERVICES[@]} > 0 )); then
+        if [[ "$DEPLOY_GIT_TOUCHED" == false ]]; then
+            # No checkout touched: resume the services that were active.
+            for name in "${DEPLOY_STOPPED_SERVICES[@]}"; do svc start "$name" || true; done
+        else
+            log_error "Deployment unvollständig. Laufzeitdaten sind zurückgestellt; Dienste bleiben vorsorglich gestoppt. Erst Code-/DB-Stand prüfen."
+        fi
+    fi
+    exit "$rc"
+}
+
 restart_service() {
     log_info "Starte $SERVICE_NAME Service neu..."
 
     if systemctl is-active --quiet "$SERVICE_NAME"; then
         if svc restart "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service neu gestartet"
         else log_error "Neustart fehlgeschlagen – der alte Server läuft weiter! Manuell: sudo systemctl restart $SERVICE_NAME"; return 1; fi
-    elif systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null; then
+    elif systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null || [[ " ${DEPLOY_STOPPED_SERVICES[*]} " == *" $SERVICE_NAME "* ]]; then
         if svc start "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service gestartet"
         else log_error "Start fehlgeschlagen – manuell: sudo systemctl start $SERVICE_NAME"; return 1; fi
     else
@@ -400,7 +487,7 @@ restart_service() {
     fi
 
     # WMS-Dienst (Lagekarte) mit neu starten, falls eingerichtet (script/LinuxServiceWms)
-    if systemctl is-enabled --quiet "$WMS_SERVICE_NAME" 2>/dev/null; then
+    if systemctl is-enabled --quiet "$WMS_SERVICE_NAME" 2>/dev/null || [[ " ${DEPLOY_STOPPED_SERVICES[*]} " == *" $WMS_SERVICE_NAME "* ]]; then
         svc restart "$WMS_SERVICE_NAME" && log_success "$WMS_SERVICE_NAME Service neu gestartet" \
             || log_warn "$WMS_SERVICE_NAME konnte nicht neu gestartet werden – manuell: sudo systemctl restart $WMS_SERVICE_NAME"
     fi
@@ -413,9 +500,9 @@ restart_chatbot() {
 
     log_info "Starte Chatbot Service neu..."
 
-    if systemctl is-active --quiet "$CHATBOT_SERVICE_NAME"; then
+    if [[ "$(systemctl show -p LoadState --value "$CHATBOT_SERVICE_NAME" 2>/dev/null)" == loaded ]]; then
         if svc restart "$CHATBOT_SERVICE_NAME"; then log_success "Chatbot Service neu gestartet"
-        else log_error "Chatbot-Neustart fehlgeschlagen – manuell: sudo systemctl restart $CHATBOT_SERVICE_NAME"; fi
+        else log_error "Chatbot-Neustart fehlgeschlagen – manuell: sudo systemctl restart $CHATBOT_SERVICE_NAME"; return 1; fi
     else
         log_warn "Chatbot Service nicht als systemd Service gefunden"
         if [[ -f "$PROJECT_DIR/chatbot/start_ubuntu.sh" ]]; then
@@ -759,6 +846,7 @@ if [[ "$DRY_RUN" == true ]]; then
     echo ""
     echo "Geplante Aktionen:"
     echo "  1. Voraussetzungen prüfen"
+    [[ "$SKIP_GIT" == true ]] || echo "  Vor Git-Update: inaktiven Stab prüfen, Dienste stilllegen, Laufzeitdaten schützen"
     echo "  2. Backup der Daten"
     [[ "$SKIP_GIT" != true ]]    && echo "  3. Git pull (Branch: $GIT_BRANCH)"
     echo "  4. npm ci --workspaces und Drei-Datenbank-Schema prüfen"
@@ -782,6 +870,10 @@ if ! sudo test -s /etc/einfo/database/bootstrap.json; then
     log_error "Keine Drei-Datenbank-Installation. Neue Architektur benötigt Neuinstallation; kein automatischer Altimport."
     exit 1
 fi
+trap deploy_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+deploy_stop_runtime_writers
 backup_data
 git_pull
 install_dependencies

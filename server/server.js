@@ -1,3 +1,4 @@
+import "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
