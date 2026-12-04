@@ -102,6 +102,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(afterTypes.length,7);
       assert.equal(afterTypes[6].toLowerCase(),"test-einsatz");
       assert.equal(await configCatalogs.rememberIncidentType(" BRAND ","ci-admin"),false);
+      const {createLagekarteStart}=await import("../services/lagekarteStart.js");
+      const startStore=createLagekarteStart();
+      assert.equal((await startStore.getStartConfig()).start.mode,"area");
+      const changed=await startStore.saveStartConfig({mode:"bbox",bbox:[13,46,14,47]},"ci-admin");
+      assert.equal((await startStore.getStartView(changed)).source,"bbox");
+      assert.equal((await startStore.getStartConfig()).start.mode,"bbox");
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT changed_by,revision FROM public.module_settings WHERE module='lagekarteStart'")).rows[0];
+        assert.equal(row.changed_by,"ci-admin");assert.equal(Number(row.revision),1);
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='lagekarte-start.update'")).rows;
+        assert.equal(a.length,1);assert.equal(a[0].actor_id,"ci-admin");assert.equal(a[0].metadata.revision,1);
+      });
+      await assert.rejects(startStore.saveStartConfig({mode:"bbox",bbox:[1,2]},"ci-admin"),{status:400});
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

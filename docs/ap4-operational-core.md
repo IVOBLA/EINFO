@@ -97,6 +97,11 @@ Gruppenstandorte für die Umkreissuche und Alarmierungsstatus werden
 aus `group_locations` gelesen. Die WMS-Lite-Variante hatte die Datei
 ohne Einfluss auf die Positionierung gelesen; dieser Zugriff entfällt.
 Fehlende Config-Verbindung in der Umkreissuche führt zu HTTP 503.
+Config-Schema v2 installiert zusätzlich die neutrale Startansicht der
+Lagekarte. Der Admin speichert deren Einstellung inklusive Revision
+und Audit im Config-Modul; die alte `lagekarte.json` wird nicht
+gelesen. Die Vorschau nutzt bis zum Board-Cutover weiterhin dessen
+bisherigen Reader.
 
 ## Noch offene produktive Umschaltung
 
