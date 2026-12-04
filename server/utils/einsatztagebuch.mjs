@@ -1,4 +1,9 @@
-import {publishEtbSourceBatch,etbFields} from "../services/operationalEtbRepository.mjs";
+import {AsyncLocalStorage} from "node:async_hooks";
+import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
+import {createOperationalIncidents} from "../services/operationalIncidents.mjs";
+import {createOperationalProtocol} from "../services/operationalProtocol.mjs";
+import {projectOperationalCard} from "../services/operationalBoardProjection.mjs";
+import {publishEtbSourceBatch,etbFields,syncOperationalEtbInTransaction} from "../services/operationalEtbRepository.mjs";
 import { readStabStatus } from "./stabStatus.mjs";
 import { readPendingStabStart } from "./stabStartTransition.mjs";
 import { ETB_RULES, validateRules, collectEtbEvents, eventInActiveWindow, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
@@ -98,24 +103,60 @@ export function validateEtbInput(body={}) {
     scenarioId:str(body.scenarioId,200,"Ereignis-ID")||null,gzId:str(body.gzId,200,"Meldungs-ID")||null,incidentId:str(body.incidentId,200,"Einsatzstellen-ID")||null};
 }
 
-export function createEtbService({dataDir,withClient,withConfigClient,withTransaction,withBoardLock=fn=>fn()}) {
-  // DDL is installer-only. All ETB modifications share the Core transaction
-  // advisory lock, in addition to the cross-process scenario lifecycle lock.
-  const transaction=fn=>withTransaction ? withTransaction(async db=>{
-    await db.query("SELECT pg_advisory_xact_lock(71356, 31)");
-    return fn(db);
-  }) : withClient(async db=>{
-    await db.query("BEGIN");
-    try {
+export function createEtbService({dataDir,withClient,withConfigClient,withTransaction,withBoardLock=fn=>fn(),operational=false}) {
+  if(operational&&typeof withTransaction!=="function")throw TypeError("Core transaction required");
+  const runtimeScope=new AsyncLocalStorage();
+  // The SQL path owns the lifecycle lock before taking the ETB advisory
+  // lock and keeps both until all source/entry operations have completed.
+  // The old service still runs only until the common AP4 activation.
+  const scoped=(work,{scope,write=false}={})=>{
+    if(!operational)return withScenarioLifecycleLock(dataDir,work);
+    const expected=scope&&Object.freeze({id:scope.id,generation:scope.generation});
+    return withTransaction(async db=>{
+      const scenarios=createOperationalScenarios({transaction:fn=>fn(db)});
+      const state=await scenarios.read();
+      if(write&&(!expected||!state.active||expected.id!==state.scenario_id||expected.generation!==state.generation))
+        throw fail("Arbeitsbereich oder Startgeneration veraltet oder Stab nicht aktiv",409);
+      return runtimeScope.run({db,state,scenarios},work);
+    });
+  };
+  const currentContext=()=>{
+    if(!operational)return captureBusinessContext(dataDir);
+    const state=runtimeScope.getStore()?.state;
+    if(!state)throw Error("ETB ohne Core-Lebenszykluskontext");
+    return {scenarioId:state.scenario_id,einsatztitel:state.title,stab:state.stab};
+  };
+  const transaction=fn=>{
+    if(operational){
+      const db=runtimeScope.getStore()?.db;
+      if(!db)throw Error("ETB ohne Core-Transaktionskontext");
+      return (async()=>{await db.query("SELECT pg_advisory_xact_lock(71356, 31)");return fn(db);})();
+    }
+    return withTransaction ? withTransaction(async db=>{
       await db.query("SELECT pg_advisory_xact_lock(71356, 31)");
-      const result=await fn(db);
-      await db.query("COMMIT");
-      return result;
-    } catch(err) { await db.query("ROLLBACK").catch(()=>{}); throw err; }
-  });
+      return fn(db);
+    }) : withClient(async db=>{
+      await db.query("BEGIN");
+      try {
+        await db.query("SELECT pg_advisory_xact_lock(71356, 31)");
+        const result=await fn(db);
+        await db.query("COMMIT");
+        return result;
+      } catch(err) { await db.query("ROLLBACK").catch(()=>{}); throw err; }
+    });
+  };
 
-  async function fileWindow(context) {
+  async function lifecycleWindow(context) {
     if (!context.scenarioId) return {status:"no-scenario"};
+    if(operational){
+      const state=runtimeScope.getStore()?.state;
+      if(!state)throw Error("ETB ohne Core-Lebenszykluskontext");
+      if(!state.active)return {status:state.status==="ended"?"ended":"inactive"};
+      const start=new Date(state.started_at).getTime();
+      if(state.scenario_id!==context.scenarioId||!state.generation||!Number.isFinite(start)||start>Date.now())
+        throw fail("Inkonsistenter Stabsstatus",503);
+      return {status:"active",start,generation:state.generation};
+    }
     const pending=await readPendingStabStart(dataDir);
     if (pending) return {status:"start-pending"};
     const state=await readStabStatus(dataDir);
@@ -127,7 +168,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     return {status:"active",start,generation:state.generation};
   }
   async function activeWindow(db, context) {
-    const state=await fileWindow(context);
+    const state=await lifecycleWindow(context);
     if(state.status!=="active")return state;
     const rows=(await db.query("SELECT id,lifecycle_key,request_payload FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
     if(rows.some(row=>row.lifecycle_key==="end"))return {status:"ended"};
@@ -142,21 +183,23 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     return window;
   }
   async function writableLocked(context) {
-    if((await fileWindow(context)).status!=="active")return false;
+    if((await lifecycleWindow(context)).status!=="active")return false;
     return transaction(async db=>(await activeWindow(db,context)).status==="active");
   }
-  async function list() { return withScenarioLifecycleLock(dataDir,listLocked); }
+  async function list() { return scoped(listLocked); }
   async function listLocked() {
-    const context=await captureBusinessContext(dataDir);
-    if(!context.scenarioId)return {context,entries:[],writable:false};
+    const context=await currentContext();
+    const state=runtimeScope.getStore()?.state;
+    const scope=operational?{scope:{id:state.scenario_id,generation:state.generation}}:{};
+    if(!context.scenarioId)return {context,entries:[],writable:false,...scope};
     const entries=await transaction(async db=>(await db.query(
-      "SELECT id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,request_payload,revision,revision_history FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[context.scenarioId])).rows);
-    return {context,entries:entries.map(publicEntry),writable:await writableLocked(context)};
+      `SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr`,[context.scenarioId])).rows);
+    return {context,entries:entries.map(publicEntry),writable:await writableLocked(context),...scope};
   }
-  async function withAttachmentEntry(id,scenarioId,fn,{write=false}={}) {
+  async function withAttachmentEntry(id,scenarioId,fn,{write=false,scope}={}) {
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!scenarioId||typeof scenarioId!=="string")throw fail("Ungültiger ETB-Anhangsbezug");
-    return withScenarioLifecycleLock(dataDir,async()=>{
-      const context=await captureBusinessContext(dataDir);
+    return scoped(async()=>{
+      const context=await currentContext();
       if(context.scenarioId!==scenarioId)throw fail("Einsatz wurde gewechselt",409);
       const row=await transaction(async db=>{
         if(write)await requireActive(db,context);
@@ -164,24 +207,31 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       });
       if(!row)throw fail("ETB-Eintrag nicht gefunden",404);
       return fn(row);
-    });
+    },{scope,write});
   }
-  async function add(body,user) {
+  async function add(body,user,scope) {
     const input=validateEtbInput(body);
-    return withScenarioLifecycleLock(dataDir,()=>addLocked(input,user));
+    return scoped(()=>addLocked(input,user),{scope,write:true});
   }
   async function addLocked(input,user) {
-    const context=await captureBusinessContext(dataDir);
+    const context=await currentContext();
     if(!context.scenarioId)throw fail("Zuerst einen Einsatz eröffnen",409);
     if(!input.scenarioId||input.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt. Fenster neu öffnen.",409);
-    if((await fileWindow(context)).status!=="active")throw fail("Stab ist nicht hochgefahren",409);
+    if((await lifecycleWindow(context)).status!=="active")throw fail("Stab ist nicht hochgefahren",409);
     const actorId=String(user?.id??"");
     if(!actorId)throw fail("Nicht angemeldet",401);
     const roleId=r=>typeof r==="string"?r:r?.id;
     const roles=[...new Set([user.role,...(Array.isArray(user.roles)?user.roles:[])].map(roleId).filter(Boolean))];
     const protocolFile=path.join(dataDir,"protocol.json");
     // Do not nest board and protocol locks; lifecycle lock protects the event boundary.
-    const incident=input.incidentId?await withBoardLock(async()=>{
+    const incident=input.incidentId?await (operational?async()=>{
+      const {db,scenarios}=runtimeScope.getStore();
+      const incidents=createOperationalIncidents({scenarios,transaction:fn=>fn(db)});
+      const [row]=await incidents.list({scenarioId:context.scenarioId,incidentId:input.incidentId,includeArchived:true});
+      if(!row)return null;
+      const card=projectOperationalCard(row);
+      return {id:card.id,label:card.humanId};
+    }:()=>withBoardLock(async()=>{
       let board;
       try{board=JSON.parse(await fs.readFile(path.join(dataDir,"board.json"),"utf8"));}
       catch(error){if(error.code==="ENOENT")return null;throw error;}
@@ -189,10 +239,11 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       const card=cards.find(x=>String(x.id)===input.incidentId);
       if(!card)return null;
       return {id:String(card.id),label:String(card.humanId||card.id)};
-    }):null;
+    }))():null;
     // Lock the GZ snapshot against simultaneous edits or reset while resolving the reference.
-    return withProtocolLock(protocolFile,()=>transaction(async db=>{
-      if((await captureBusinessContext(dataDir)).scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
+    const lockProtocol=operational?fn=>fn():fn=>withProtocolLock(protocolFile,fn);
+    return lockProtocol(()=>transaction(async db=>{
+      if((await currentContext()).scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
       await requireActive(db,context);
       const replay=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND actor_id=$2 AND request_id=$3`,
         [context.scenarioId,actorId,input.requestId])).rows[0];
@@ -205,8 +256,14 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       if(input.incidentId&&!incident)throw fail("Einsatzstelle nicht gefunden",404);
       let source=null;
       if(input.gz!==null){
-        const records=await readJsonArrayStrict(protocolFile,{allowMissing:false});
-        source=records.find(x=>Number(x.nr)===input.gz);
+        if(operational){
+          const {scenarios}=runtimeScope.getStore();
+          const protocol=createOperationalProtocol({scenarios,transaction:fn=>fn(db)});
+          [source]=await protocol.listByGz({scenarioId:context.scenarioId,numbers:[input.gz]});
+        }else{
+          const records=await readJsonArrayStrict(protocolFile,{allowMissing:false});
+          source=records.find(x=>Number(x.nr)===input.gz);
+        }
         if(!source||!source.id||(input.gzId&&source.id!==input.gzId)||(source.businessContext?.scenarioId&&source.businessContext.scenarioId!==context.scenarioId))
           throw fail("Geschäftszahl gehört nicht zum aktuellen Einsatz",404);
       }
@@ -225,7 +282,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       return {entry:result.rows[0],replay:false};
     }));
   }
-  async function edit(id,body,user) {
+  async function edit(id,body,user,scope) {
     if(!user?.id)throw fail("Nicht angemeldet",401);
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw fail("Ungültige ETB-ID");
     if(!Number.isSafeInteger(body?.revision)||body.revision<0)throw fail("Ungültige Revision");
@@ -236,8 +293,8 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     if(input.direction==="ein"&&input.address!==sender)throw fail("Absender stimmt nicht überein");
     const next={direction:input.direction,sender,address:input.direction==="aus"?input.address:sender,
       information:input.information,notes:input.notes,event_time:input.eventTime};
-    return withScenarioLifecycleLock(dataDir,async()=>{
-      const context=await captureBusinessContext(dataDir);
+    return scoped(async()=>{
+      const context=await currentContext();
       if(context.scenarioId!==input.scenarioId)throw fail("Einsatz wurde gewechselt",409);
       return transaction(async db=>{
         await requireActive(db,context);
@@ -258,14 +315,15 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
           [input.scenarioId,id,next.direction,next.sender,next.address,next.information,next.notes,next.event_time,JSON.stringify([revision])])).rows[0];
         return {entry:publicEntry(updated)};
       });
-    });
+    },{scope,write:true});
   }
   // Lifecycle router holds the same lock over the reset, scenario file and state change.
   // Preflight the database before any destructive reset.
-  const preflight=()=>transaction(async()=>undefined);
+  const preflight=()=>operational?scoped(()=>transaction(async()=>undefined)):transaction(async()=>undefined);
   async function recordLifecycleLocked(kind,user,context,startedAt=null) {
+    if(operational)throw fail("SQL-Lebenszyklus wird von der Core-Domain verwaltet",409);
     if(!["start","end"].includes(kind)||!context?.scenarioId)throw fail("Ungültiger ETB-Lebenszyklus",409);
-    const current=await captureBusinessContext(dataDir);
+    const current=await currentContext();
     if(current.scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
     const pending=await readPendingStabStart(dataDir);
     if(kind==="start") {
@@ -299,7 +357,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
   async function rules() { return {...await readRuleSet(),labels:ETB_RULES}; }
   async function saveRules(value,user) {
     const next=validateRules(value);
-    return withScenarioLifecycleLock(dataDir,async()=>{
+    return scoped(async()=>{
       // Finish events with previous settings before changing the rule set.
       await syncLocked();
       return withConfigClient(async db=>{
@@ -323,9 +381,19 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     return row;
   }
   async function syncLocked() {
-    const context=await captureBusinessContext(dataDir);
-    const state=await fileWindow(context);
+    const context=await currentContext();
+    const state=await lifecycleWindow(context);
     if(state.status!=="active")return {processed:0,scenarioId:context.scenarioId,status:state.status};
+    if(operational){
+      const {db,state:authoritative}=runtimeScope.getStore();
+      // Keep rule reads and source publishing under the ETB lock so a rule
+      // change cannot race another collection.
+      return transaction(async()=>{
+        const {rules:policy,version}=await readRuleSet();
+        const processed=await syncOperationalEtbInTransaction(db,authoritative,policy,version);
+        return {processed,scenarioId:context.scenarioId,status:"active"};
+      });
+    }
     const window=await transaction(db=>activeWindow(db,context));
     const result={processed:0,scenarioId:context.scenarioId,status:window.status};
     if(window.status!=="active")return result;
@@ -341,23 +409,25 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       return {...result,processed};
     });
   }
-  const sync=()=>withScenarioLifecycleLock(dataDir,syncLocked);
+  const sync=()=>scoped(syncLocked);
   async function proposals() {
-    return withScenarioLifecycleLock(dataDir,async()=>{
-      const context=await captureBusinessContext(dataDir);
-      if(!context.scenarioId)return {scenarioId:null,proposals:[]};
-      return transaction(async db=>({scenarioId:context.scenarioId,proposals:(await db.query(
+    return scoped(async()=>{
+      const context=await currentContext();
+      const state=runtimeScope.getStore()?.state;
+      const scope=operational?{scope:{id:state.scenario_id,generation:state.generation}}:{};
+      if(!context.scenarioId)return {scenarioId:null,proposals:[],...scope};
+      return transaction(async db=>({scenarioId:context.scenarioId,...scope,proposals:(await db.query(
         "SELECT source_key,payload,created_at FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND status='pending' ORDER BY payload->>'eventTime',source_key",[context.scenarioId])).rows.map(row=>({...row,payload:{...row.payload,sender:etbSourceSender(row.payload)}}))}));
     });
   }
-  async function decide(body,user) {
+  async function decide(body,user,scope) {
     const key=str(body?.sourceKey,200,"Quell-ID"), expected=str(body?.scenarioId,200,"Ereignis-ID");
     if(!expected||!key||!["accept","reject"].includes(body?.decision))throw fail("Ungültige Vorschlagsentscheidung");
     if(!user?.id)throw fail("Nicht angemeldet",401);
     const note=str(body.notes,9000,"Anmerkungen");
     if(body.decision==="reject"&&!note)throw fail("Begründung für Verwerfen erforderlich");
-    return withScenarioLifecycleLock(dataDir,async()=>{
-      const context=await captureBusinessContext(dataDir);
+    return scoped(async()=>{
+      const context=await currentContext();
       if(context.scenarioId!==expected)throw fail("Einsatz wurde gewechselt",409);
       return transaction(async db=>{
         const window=await requireActive(db,context);
@@ -376,8 +446,8 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
           WHERE scenario_id=$1 AND source_key=$2`,[expected,key,entry?"accepted":"rejected",String(user.id),note,entry?.nr??null]);
         return {entry};
       });
-    });
+    },{scope,write:true});
   }
-  const writable=()=>withScenarioLifecycleLock(dataDir,async()=>writableLocked(await captureBusinessContext(dataDir)));
-  return {writable,list,add,edit,withAttachmentEntry,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
+  const writable=()=>scoped(async()=>writableLocked(await currentContext()));
+  return {operational,writable,list,add,edit,withAttachmentEntry,preflight,recordLifecycleLocked,rules,saveRules,sync,syncLocked,proposals,decide};
 }

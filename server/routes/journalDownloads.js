@@ -1,4 +1,5 @@
 import { Router } from "express";
+import {expectedScope,scopeHeader} from "./operationalHttp.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import multer from "multer";
@@ -23,6 +24,7 @@ export function requireJournalPermission(dataDir) {
 
 export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, etb = createEtbService({dataDir,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock}) }) {
   const router = Router();
+  const writeScope=req=>etb.operational?expectedScope(req):undefined;
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
   router.get("/access", (_req, res) => res.sendStatus(204));
@@ -43,6 +45,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
     try {
       const sync=await etb.sync();
       const inbox=await etb.proposals();
+      if(inbox.scope)res.set(scopeHeader,JSON.stringify(inbox.scope));
       res.json({...inbox,automationStatus:sync.scenarioId===inbox.scenarioId?sync.status:null});
     }
     catch(error){console.error("[etb proposals]",error);res.status(503).json({error:"ETB-Vorschläge nicht verfügbar"});}
@@ -50,24 +53,24 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   router.post("/etb/proposals/decision", async (req,res)=>{
     try{
       if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
-      res.json(await etb.decide(req.body,req.user));
+      res.json(await etb.decide(req.body,req.user,writeScope(req)));
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
   router.get("/etb/entries", async (req,res) => {
-    try { const result=await etb.list(); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user) }); }
+    try { const result=await etb.list(); if(result.scope)res.set(scopeHeader,JSON.stringify(result.scope)); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user) }); }
     catch (error) { console.error("[etb]", error); res.status(503).json({error:"Einsatztagebuch-Datenbank nicht verfügbar"}); }
   });
   router.post("/etb/entries", async (req,res) => {
     try {
       if (!(await hasJournalEditPermission(req.user))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
-      const result = await etb.add(req.body,req.user);
+      const result = await etb.add(req.body,req.user,writeScope(req));
       res.status(result.replay?200:201).json(result);
     } catch(error) { if(!error.status)console.error("[etb]",error); res.status(error.status||503).json({error:error.status?error.message:"Einsatztagebuch konnte nicht gespeichert werden"}); }
   });
   router.put("/etb/entries/:id", async (req,res) => {
     try {
       if (!(await hasJournalEditPermission(req.user))) return res.status(403).json({error:"Keine Schreibberechtigung für Einsatztagebuch"});
-      res.json(await etb.edit(req.params.id,req.body,req.user));
+      res.json(await etb.edit(req.params.id,req.body,req.user,writeScope(req)));
     } catch(error) { if(!error.status)console.error("[etb edit]",error); res.status(error.status||503).json({error:error.status?error.message:"ETB-Eintrag konnte nicht bearbeitet werden"}); }
   });
   // All attachment routes use the journal permission gate and a server-verified
@@ -110,7 +113,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
       const uploads=(req.files||[]).map(f=>({name:Buffer.from(f.originalname,"latin1").toString("utf8"),path:f.path,size:f.size}));
       if(!uploads.length)return res.status(400).json({error:"Keine Datei ausgewählt"});
       if(uploads.reduce((total,f)=>total+f.size,0)>maxBytes)return res.status(413).json({error:"Anhänge insgesamt zu groß (max. 200 MB)"});
-      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().addEtbAttachments(entry,uploads,req.user,uploadId),{write:true});
+      const files=await etb.withAttachmentEntry(req.params.id,req.query.scenarioId,entry=>fileService().addEtbAttachments(entry,uploads,req.user,uploadId),{write:true,scope:writeScope(req)});
       res.status(201).json({files});
     }catch(error){attachmentError(res,error);}
     finally{if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});}
