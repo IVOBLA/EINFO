@@ -116,6 +116,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
     return domain.atomic({scope,roleIds:[roleId]},async tx=>{
       const row=await tx.tasks.get({roleId,taskId});
       checkRevision(row,expectedRevision);
+      if(row.status!=="Neu")throw Object.assign(fail("Löschen nur bei Status Neu möglich",409),{taskStatus:row.status});
       await tx.tasks.remove({roleId,taskId,actor,expectedRevision:row.revision});
       return {ok:true};
     });

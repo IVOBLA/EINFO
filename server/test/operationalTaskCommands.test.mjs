@@ -4,13 +4,14 @@ import {randomUUID} from "node:crypto";
 import {createOperationalTaskCommands} from "../services/operationalTaskCommands.mjs";
 const scope={id:"workspace",generation:null},actor={id:1,label:"CI"};
 const roleId="S3",taskId=randomUUID(),protocolId=randomUUID();
-function fixture({existing=null}={}){
-  const calls=[],row={id:taskId,role_label:"S3",title:"Old",description:"Description",status:"Neu",revision:2,details:{meta:{safe:true}},protocol_ids:[protocolId]};
+function fixture({existing=null,status="Neu"}={}){
+  const calls=[],row={id:taskId,role_label:"S3",title:"Old",description:"Description",status,revision:2,details:{meta:{safe:true}},protocol_ids:[protocolId]};
   const tx={tasks:{
     findByClientId:async cmd=>{calls.push(["find",cmd]);return existing;},
     item:async cmd=>({id:cmd.taskId}),
     create:async cmd=>calls.push(["create",cmd]),
     revise:async cmd=>calls.push(["revise",cmd]),
+    remove:async cmd=>calls.push(["remove",cmd]),
     get:async()=>row,
     ensureFromProtocol:async cmd=>{calls.push(["ensure",cmd]);return {task:{id:taskId},replayed:!!existing};},
   },protocol:{resolveGz:async cmd=>{calls.push(["resolve",cmd]);return cmd.numbers.filter(n=>n!==999).map(gz=>({id:protocolId,gz}));}}};
@@ -50,4 +51,15 @@ test("ensure returns null on replay and uses the resolved origin on the initial 
   assert.equal(calls.at(-1)[1].input.originProtocolId,protocolId);
   const replay=fixture({existing:taskId});
   assert.deepEqual(await replay.commands.ensure(command),{ok:true,created:false,item:null});
+});
+
+test("task deletion requires current revision and Neu status",async()=>{
+  const command={scope,roleId,taskId,actor,expectedRevision:2};
+  const {commands,calls}=fixture();
+  await assert.rejects(commands.remove({...command,expectedRevision:1}),{status:409});
+  await commands.remove(command);
+  assert.equal(calls.at(-1)[0],"remove");
+  const running=fixture({status:"In Bearbeitung"});
+  await assert.rejects(running.commands.remove(command),{status:409,taskStatus:"In Bearbeitung"});
+  assert.ok(!running.calls.some(c=>c[0]==="remove"));
 });

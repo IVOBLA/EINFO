@@ -29,7 +29,7 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     if(await requireAufgabenEdit(req,res))next();
   };
   const read=project=>[requireAuth,select,operationalRead(domain,(r,s,req)=>project(r,s,req,req.operationalTaskRole))];
-  const write=(command,requireRevision=false)=>[requireAuth,select,edit,operationalWrite((c,req)=>command({...c,roleId:req.operationalTaskRole},req),{onCommitted,requireRevision})];
+  const write=(command,requireRevision=false)=>[requireAuth,select,edit,operationalWrite((c,req)=>command({...c,roleId:req.operationalTaskRole},req),{onCommitted,requireRevision,echoScope:true})];
   router.get("/config",requireAuth,select,async(_req,res)=>res.json({defaultDueOffsetMinutes:await getDefaultDueMinutes()}));
   router.get("/",...read(async(r,_s,_req,role)=>(await r.taskBoards({roleIds:[role]}))[role]));
   router.get("/protocols",...read(async(r,s,req,role)=>{
@@ -55,11 +55,19 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     if(!roleId||!c.payload.protoNr)throw fail("protoNr and roleId required");
     return tasks.ensure({...c,roleId});
   },{onCommitted}));
+  router.delete("/:role/:id",...write((c,req)=>{
+    if(roleKey(req.params.role)!==roleKey(c.roleId))throw fail("Rollenboard stimmt nicht überein",403);
+    return tasks.remove({...c,taskId:req.params.id});
+  },true));
   router.post("/:id/edit",...write((c,req)=>tasks.edit({...c,taskId:req.params.id}),true));
   router.post("/:id/status",...write((c,req)=>{
     const toStatus=c.payload.status??c.payload.toStatus??c.payload.columnId??c.payload.to;
     if(!toStatus)throw fail("id oder status fehlt");
     return tasks.changeStatus({...c,taskId:req.params.id,toStatus});
   },true));
+  router.use((err,_req,res,next)=>{
+    if(err.taskStatus)return res.status(409).json({ok:false,error:err.message,status:err.taskStatus});
+    next(err);
+  });
   return router;
 }

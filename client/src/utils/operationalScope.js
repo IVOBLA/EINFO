@@ -16,6 +16,7 @@ export function attachOperationalScope(body, headers) {
   for (const column of Object.values(body.columns || {})) (column.items || []).forEach(attach);
   (body.items || []).forEach?.(attach);
   attach(body.card);
+  attach(body.item);
   attach(body.vehicle);
   if (body.board) attachOperationalScope(body.board, headers);
   return body;
