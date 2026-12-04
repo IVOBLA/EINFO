@@ -99,12 +99,12 @@ import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
-import { createRestoreGate, isRestoreReadOnlyStream } from "./utils/restoreGate.mjs";
+import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -130,6 +130,7 @@ const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
+const maintenanceDiagnostics = createMaintenanceDiagnostics();
 // Persist a recovery marker before any database connection/name change. A
 // process crash cannot silently resume writes against an uncertain target.
 const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
@@ -1825,11 +1826,8 @@ app.use(backupPressure.middleware);
 
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
-// Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
-// API-Aufrufe werden gezählt, auch GET wegen möglicher Cache-Migrationen und Metadaten.
-const RESTORE_GATE_EXEMPT = new Set([
-  "/api/user/logout", "/api/user/me", "/api/user/master/state",
-]);
+// Auch Auth-Aufrufe können Sitzungen verändern und müssen vor dem Freeze ablaufen.
+// Nur explizite Diagnosen, Restore-Steuerung und vorhandene Statusstreams bleiben ausgenommen.
 app.use((req, res, next) => {
   const p = req.path;
   // Read-only admin diagnostics must also be available after an uncertain restore.
@@ -1837,7 +1835,7 @@ app.use((req, res, next) => {
   if (restoreGate.active && p.startsWith("/api/admin/backup") &&
       !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target","/api/admin/backup/database/packages"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
-  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
+  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup")) return next();
   if (isRestoreReadOnlyStream(req.method,p)) return next(); // only verified read-only status streams
   // Auch GET kann Cache-Migrationen, Metadaten oder Druckdateien schreiben.
   const readOnly = req.method === "OPTIONS";
@@ -1855,7 +1853,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active}));
+app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
 
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
@@ -4994,7 +4992,8 @@ const databaseQuiesce = {
     try {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
-    } catch(e) { restoreGate.leave(); throw e; }
+      await maintenanceDiagnostics.capture();
+    } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {
@@ -5011,10 +5010,11 @@ const databaseQuiesce = {
       User_lockMaster();
       await resumePostgresPools();
       await User_invalidateAllSessions();
+      maintenanceDiagnostics.clear();
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -5027,9 +5027,10 @@ const backupService = createBackupService({
       try {
         assertRestoreProcessesStopped({ fetcher:ffStatus(), ...chatbotStatus() });
         if (process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber müssen vor Rücksicherung gestoppt und EINFO_EXTERNAL_WRITERS für das Wartungsfenster deaktiviert werden"),{status:409});
-      } catch(e) { restoreGate.leave(); throw e; }
+        await maintenanceDiagnostics.capture();
+      } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     },
-    leave: restoreGate.leave,
+    leave: () => { maintenanceDiagnostics.clear(); restoreGate.leave(); },
   },
   onRestored: async ({ files = [] } = {}) => {
     invalidateBoardCache();

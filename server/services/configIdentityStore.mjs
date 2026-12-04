@@ -230,6 +230,14 @@ export function createConfigIdentityStore({read,transaction}){
       return {session:row,user:publicUser(user)};
     });
   }
+  // Capture only currently valid Admin sessions after the application has
+  // drained writers, before the Config pool is suspended. No raw tokens.
+  async function diagnosticSessions(){
+    return read(async c=>(await c.query(`SELECT s.token_digest,s.user_id,s.created_at,s.last_seen_at,s.expires_at
+      FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
+      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
+      AND EXISTS (SELECT 1 FROM public.user_roles r WHERE r.user_id=u.id AND lower(r.role_id)='admin')`)).rows);
+  }
   async function pruneExpiredSessions(){
     return transaction(async c=>{
       const expired=(await c.query(`UPDATE public.user_sessions SET revoked_at=clock_timestamp()
@@ -254,5 +262,5 @@ export function createConfigIdentityStore({read,transaction}){
   async function revokeAll(){
     return transaction(async c=>(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL RETURNING token_digest,user_id")).rows);
   }
-  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,readSession,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
+  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,readSession,diagnosticSessions,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
 }

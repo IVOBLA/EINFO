@@ -894,8 +894,11 @@ rotiert (vier Generationen zusätzlich zur aktiven Datei):
 Der Admin-Download enthält diese Dateien samt Rotationen, bestehende Logdateien
 (einschließlich Mail/WMS/Chatbot), das alte `data/Log.txt` sofern vorhanden und
 `log-status.json` mit der Übersicht auch dann, wenn noch keine Logs existieren.
-Der technische Download darf auch bei aktivem DB-Wartungsmodus erfolgen, bleibt
-aber ausschließlich Admins vorbehalten. Die bestehenden optionalen Debug-Logs
+Der technische Download und die Restore-Zielanzeige sind auch im DB-Wartungsmodus
+für vor der Sperre gültige Admin-Sitzungen bis zu deren unveränderter Ablaufzeit
+verfügbar. Nach erfolgreichem Config-Restore oder einem Prozessneustart wird diese
+Berechtigung verworfen. Bei unklarem Wiederherstellungszustand nach einem Neustart
+bleibt der geschützte serverseitige Zugriff über das Systemjournal verfügbar. Die bestehenden optionalen Debug-Logs
 können personenbezogene Daten enthalten; ZIP daher vertraulich behandeln.
 Ungefilterte Konsolenausgaben bleiben unverändert im Systemjournal für die
 Serveradministration (`journalctl -u kanban-server`, `journalctl -u kanban-wms`).

@@ -137,6 +137,22 @@ export async function User_readSession(token){
   const result=await identityStore.readSession(token);
   return result?{...result,session:sessionRecord(result.session,result.user,token)}:null;
 }
+// In-memory, read-only authorization for exact maintenance diagnostics.
+// Never authorize application requests, extend sessions, or trust a restored DB.
+export function createMaintenanceDiagnostics(identity=identityStore){
+  let sessions=new Map();
+  return {
+    async capture(){
+      sessions=new Map((await identity.diagnosticSessions()).map(row=>[row.token_digest,row]));
+    },
+    clear(){sessions.clear();},
+    read(token){
+      const row=sessions.get(digest(token));
+      if(!row||new Date(row.expires_at).getTime()<=Date.now())return null;
+      return {session:row,user:{id:Number(row.user_id),role:"Admin",roles:["Admin"]}};
+    }
+  };
+}
 export function User_authMiddleware(options = {}){
   const secureCookies=options.secureCookies??(String(process.env.KANBAN_COOKIE_SECURE||"")==="1");
   const identity=options.identity??identityStore;
@@ -144,16 +160,17 @@ export function User_authMiddleware(options = {}){
     const sid=readCookie(req,"User_sid");
     req.session=null;req.sessionId=null;req.sessionInfo=null;req.user=null;
     if(!sid||!(/^[a-f0-9]{48}$/.test(sid)))return next();
-    if(options.maintenance?.()) {
+    const maintenance=!!options.maintenance?.();
+    if(maintenance && !options.diagnosticPath?.(req)) {
       if(!res)throw Error("MAINTENANCE");
       return res.status(503).json({error:"MAINTENANCE"});
     }
     try{
-      const hit=await identity.touchSession(sid,SESSION_IDLE_TIMEOUT_MS);
+      const hit=maintenance ? options.diagnostics?.read(sid) : await identity.touchSession(sid,SESSION_IDLE_TIMEOUT_MS);
       if(!hit)return next();
       const session=sessionRecord(hit.session,hit.user,sid);
       req.user=hit.user;req.session=session;req.sessionId=sid;req.sessionInfo=sessionExpiryInfo(session);
-      if(res&&typeof res.setHeader==="function"&&!res.headersSent)
+      if(!maintenance&&res&&typeof res.setHeader==="function"&&!res.headersSent)
         setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:SESSION_IDLE_TIMEOUT_SECONDS});
       return next();
     }catch(err){

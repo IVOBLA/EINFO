@@ -1,3 +1,7 @@
+// Only these exact GET routes need offline Admin diagnostic access.
+export function isRestoreDiagnostic(method,path){
+  return method==="GET" && ["/api/user/admin/logs/download","/api/admin/backup/database/restore-target"].includes(path);
+}
 // Gemeinsame Eintrittssperre für HTTP-Schreiber und explizit eingebundene Hintergrundjobs.
 // These endpoints only observe in-memory status/events, never initiate a write.
 // Match exact GET endpoints rather than arbitrary streams or all GET requests.

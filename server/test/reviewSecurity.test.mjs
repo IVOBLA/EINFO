@@ -65,3 +65,35 @@ test("Session middleware reads Config, never grants expired or unavailable sessi
   mode="expired";const expired=await invoke();assert.equal(expired.req.user,null);assert.equal(expired.next,true);
   mode="offline";const offline=await invoke();assert.equal(offline.req.user,null);assert.equal(offline.res.statusCode,503);assert.equal(offline.next,false);
 });
+
+test("maintenance diagnostics retain only pre-freeze Admin authorization without renewing a session",async()=>{
+  const {createMaintenanceDiagnostics,User_requireAdmin}=await import("../User_auth.mjs");
+  const {isRestoreDiagnostic}=await import("../utils/restoreGate.mjs");
+  const {createHash}=await import("node:crypto");
+  const token="a".repeat(48),expiredToken="b".repeat(48),otherToken="c".repeat(48),now=Date.now();
+  const row=(sid,expiry)=>({token_digest:createHash("sha256").update(sid).digest("hex"),user_id:1,
+    created_at:new Date(now-10000),last_seen_at:new Date(now-1000),expires_at:new Date(expiry)});
+  const identity={diagnosticSessions:async()=>[row(token,now+60000),row(expiredToken,now-1)],
+    touchSession:async()=>assert.fail("maintenance must not write to the DB")};
+  const diagnostics=createMaintenanceDiagnostics(identity);await diagnostics.capture();
+  const middleware=User_authMiddleware({identity,maintenance:()=>true,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics});
+  async function invoke(sid,method,path){
+    const req={method,path,headers:{cookie:"User_sid="+sid}};
+    const res={statusCode:200,setHeader(){assert.fail("must not renew cookie");},status(n){this.statusCode=n;return this;},json(){}};
+    await middleware(req,res,()=>User_requireAdmin(req,res,()=>{}));
+    return {req,res};
+  }
+  for(const path of ["/api/user/admin/logs/download","/api/admin/backup/database/restore-target"]){
+    const allowed=await invoke(token,"GET",path);
+    assert.equal(allowed.res.statusCode,200);
+    assert.equal(allowed.req.user.role,"Admin");
+    assert.equal(allowed.req.session.expiresAt,now+60000);
+    assert.equal((await invoke(expiredToken,"GET",path)).res.statusCode,401);
+    assert.equal((await invoke(otherToken,"GET",path)).res.statusCode,401);
+    assert.equal((await invoke(token,"POST",path)).res.statusCode,503);
+  }
+  assert.equal((await invoke(token,"GET","/api/user/admin/logs/download/extra")).res.statusCode,503);
+  assert.equal((await invoke(token,"GET","/api/board")).res.statusCode,503);
+  diagnostics.clear();
+  assert.equal((await invoke(token,"GET","/api/user/admin/logs/download")).res.statusCode,401);
+});
