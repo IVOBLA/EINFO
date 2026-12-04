@@ -131,7 +131,7 @@ export function createOperationalDomain({transaction,dataDir}){
           incidents:methods(bound.incidents,["create","revise","move","archive"],requireBoard,invoke),
           units:methods(bound.units,["register","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
-          tasks:methods(bound.tasks,["create","ensureFromProtocol","revise","remove","reorder"],requireRole,invoke),
+          tasks:methods(bound.tasks,["create","ensureFromProtocol","get","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
           protocol:methods(bound.protocol,["create","createIntake","revise","recordPrint"],adapt,invoke),
           payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
         });

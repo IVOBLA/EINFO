@@ -1065,6 +1065,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
       const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
       const domain=createOperationalDomain({transaction,dataDir:payloadDir});
+      const {createOperationalProtocolIntake}=await import("../services/operationalProtocolIntake.mjs");
+      const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>60});
+      const intakePayload={datum:"2026-12-04",zeit:"11:00",uebermittlungsart:{ein:true,kanalNr:"Funk"},
+        anvon:"Von: CI",infoTyp:"Lage",information:"CI Intake "+randomUUID(),massnahmen:[{massnahme:"Prüfen",verantwortlich:"S1"}],ergehtAn:["S1"]};
+      const beforeIntake=(await protocol.list({scenarioId:active.id})).length;
+      rollbackNext=true;
+      await assert.rejects(intake.create({scope:active,payload:intakePayload,actor,actorRole:"MS",requestKey:randomUUID()}),/injected before commit/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,beforeIntake);
+      assert.deepEqual(await tasks.list({scenarioId:active.id,roleId:"S1"}),[]);
+      const beforeLink=(await tasks.list({scenarioId:active.id,roleId:"S4"})).find(task=>task.id===ordering[0]);
+      rollbackNext=true;
+      await assert.rejects(intake.create({scope:active,payload:intakePayload,actor,actorRole:"S4",requestKey:randomUUID(),originTask:{roleId:"S4",taskId:ordering[0]}}),/injected before commit/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,beforeIntake);
+      assert.deepEqual((await tasks.list({scenarioId:active.id,roleId:"S4"})).find(task=>task.id===ordering[0]),beforeLink);
+
       const projectedTasks=await domain.snapshot(async(_state,read)=>read.taskBoards({roleIds:["S4","S1"]}));
       assert.deepEqual(projectedTasks.S1.items,[]);
       assert.deepEqual(projectedTasks.S4.items.map(item=>item.id),[ordering[2],ordering[1],ordering[0]]);

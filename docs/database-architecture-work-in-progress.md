@@ -682,3 +682,15 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Die gemeinsame Rollenabfrage wird sowohl für die SQL-Fachdienste als
   auch für die HTTP-kompatible Projektion verwendet. Alte Aufgaben-
   und Meldungsdateien werden vom neuen Lesemodell nicht gelesen.
+
+### AP4 – Atomarer Meldungsaufnahme-Befehl
+
+- Gemeinsame fachliche Maßnahmen-/S2-Regeln für bisherigen Router und
+  SQL-Intake; die alte Oberfläche muss nicht neu entwickelt werden.
+- `createOperationalProtocolIntake` normalisiert das Meldungsformular
+  einschließlich österreichischer Sommer-/Winterzeit und erzeugt Meldung,
+  GZ, Rollenaufgaben bzw. feste Verknüpfung zur Ursprungsaufgabe in derselben
+  Core-Transaktion. Eine Wiederholung löst keine weiteren Folgeschritte aus.
+- Der bestehende Router benötigt beim gemeinsamen Cutover weiterhin die
+  Anbindung seiner Autorisierungs-, Bestätigungs- und Sperrlogik sowie
+  nachgelagerten Socket-/Mail-/Druckpfade. Keine duale Dateipersistenz.

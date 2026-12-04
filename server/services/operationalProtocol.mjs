@@ -47,7 +47,7 @@ function normalize(input){
   }));
   return {eventAt:date(input.eventAt,"Meldungszeit"),direction:input.direction,
     channel:str(input.channel,"Kanal",{optional:true,max:200}),messageType:str(input.messageType,"Meldungstyp",{optional:true,max:200}),
-    sender:str(input.sender,"Absender",{max:500}),content:str(input.content,"Information"),
+    sender:str(input.sender,"Absender",{max:500,optional:input.direction==="intern"})??"",content:str(input.content,"Information"),
     responsibility:str(input.responsibility,"Verantwortung",{optional:true,max:200}),status:str(input.status,"Status",{max:200}),
     acknowledgedAt:date(input.acknowledgedAt,"Empfangszeit",true),completedAt:date(input.completedAt,"Erledigungszeit",true),
     incidentId:input.incidentId??null,details,actions,recipients};

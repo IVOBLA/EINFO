@@ -127,6 +127,36 @@ export function createOperationalTasks({scenarios,transaction}){
       return insertTask(client,{scope,taskId,roleId,d,by,actor});
     });
   }
+  async function get({scope,taskId,roleId}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=await snapshot(client,scope.id,roleId,taskId);
+      if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
+      return row;
+    });
+  }
+  async function linkFromProtocol({scope,taskId,roleId,protocolId,actor}){
+    id(taskId);id(protocolId);text(roleId,"Rollen-ID",{max:200});const by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const row=await snapshot(client,scope.id,roleId,taskId);
+      if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
+      const protocol=(await client.query("SELECT gz FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2",[scope.id,protocolId])).rows[0];
+      if(!protocol)throw fail("Meldung nicht gefunden",404);
+      const nr=String(protocol.gz);
+      const oldFixed=Array.isArray(row.details?.meta?.fixedProtocolNrs)?row.details.meta.fixedProtocolNrs.map(String):[];
+      const fixed=[...new Set([...oldFixed,nr])];
+      if(row.protocol_ids.includes(protocolId)&&oldFixed.includes(nr))return row;
+      if(row.revision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision erschöpft",503);
+      await client.query("INSERT INTO public.task_protocol_links(scenario_id,task_id,protocol_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[scope.id,taskId,protocolId]);
+      const details={...row.details,meta:{...row.details?.meta,fixedProtocolNrs:fixed}};
+      await client.query("UPDATE public.tasks SET details=$4::jsonb,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId,JSON.stringify(details)]);
+      const updated=await snapshot(client,scope.id,roleId,taskId);
+      await record(client,updated,by,"link-protocol");
+      return updated;
+    });
+  }
   async function change({scope,taskId,roleId,expectedRevision,input,actor},remove=false){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
@@ -206,5 +236,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,get,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

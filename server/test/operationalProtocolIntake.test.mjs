@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createOperationalProtocolIntake,viennaEventAt} from "../services/operationalProtocolIntake.mjs";
+const scope={id:"active",generation:randomUUID()},actor={id:1,label:"MS"};
+const payload={datum:"2026-12-04",zeit:"11:00",uebermittlungsart:{ein:true,kanalNr:"Funk"},
+  anvon:"Von: FF Poitschach",infoTyp:"Lage",information:"Überflutung",massnahmen:[{massnahme:"Prüfen",verantwortlich:"S3",done:false}],
+  ergehtAn:["S2","S3","S2"],meta:{clientRequestUserId:"fake",createdVia:"task-board",originTaskId:"false"}};
+test("Vienna wall time conversion preserves winter and summer times and rejects nonexistent times",()=>{
+  assert.equal(viennaEventAt("2026-12-04","11:00"),"2026-12-04T10:00:00.000Z");
+  assert.equal(viennaEventAt("2026-07-01","11:00"),"2026-07-01T09:00:00.000Z");
+  assert.equal(viennaEventAt("2026-10-25","02:30"),"2026-10-25T00:30:00.000Z");
+  assert.throws(()=>viennaEventAt("2026-03-29","02:30"),{status:400});
+  assert.throws(()=>viennaEventAt("2026-02-30","02:30"),{status:400});
+});
+test("Meldestelle intake creates all responsible roles and S2 safety net in one atomic domain command",async()=>{
+  const calls=[],id=randomUUID(),requestKey=randomUUID();
+  const domain={atomic:async(options,fn)=>{
+    assert.deepEqual(options,{scope,roleIds:["S3","S2"]});
+    return fn({protocol:{async createIntake(command){
+      calls.push(command);
+      assert.equal(command.input.eventAt,"2026-12-04T10:00:00.000Z");
+      assert.equal(command.input.details.meta.clientRequestUserId,"1");
+      assert.equal(command.input.details.meta.createdVia,undefined);
+      assert.deepEqual(command.input.recipients.map(r=>r.id),["S2","S3"]);
+      assert.deepEqual(command.input.actions.map(a=>a.responsibility),["S3","S2"]);
+      return {entry:{id,gz:2,details:{zu:""}},replayed:false};
+    }},tasks:{async ensureFromProtocol(command){calls.push(command);}}});
+  }};
+  const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>30});
+  assert.deepEqual(await intake.create({scope,payload,actor,actorRole:"MS",requestKey}),{ok:true,nr:2,id,zu:""});
+  assert.deepEqual(calls.slice(1).map(c=>[c.roleId,c.input.originProtocolId]),[["S3",id],["S2",id]]);
+  assert.equal(payload.massnahmen.length,1);
+});
+test("task-origin intake links only the verified origin task and does not create duplicate role tasks",async()=>{
+  const id=randomUUID(),taskId=randomUUID(),calls=[];
+  const domain={atomic:async(options,fn)=>{
+    assert.deepEqual(options,{scope,roleIds:["S4"]});
+    return fn({protocol:{async createIntake(command){
+      assert.equal(command.input.details.meta.originTaskId,taskId);
+      assert.equal(command.input.details.meta.originTaskRole,"S4");
+      assert.ok(command.input.actions.some(a=>a.responsibility==="S4"));
+      return {entry:{id,gz:3},replayed:false};
+    }},tasks:{get:async()=>({responsible_id:"S4"}),linkFromProtocol:async command=>calls.push(command)}});
+  }};
+  const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>assert.fail("No auto tasks")});
+  await intake.create({scope,payload,actor,actorRole:"S4",requestKey:randomUUID(),originTask:{taskId,roleId:"S4"}});
+  assert.deepEqual(calls,[{roleId:"S4",taskId,protocolId:id,actor}]);
+});
