@@ -14,6 +14,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Reject unsafe CI configuration before any filesystem changes.
+const coreSql=process.env.E2E_CORE_SQL==="1";
+if(coreSql&&(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE==="1"))
+  throw new Error("Core browser tests require a fresh isolated CI database without load fixtures");
 if (process.env.E2E_CI_CONTACTS_DB === "1" &&
     (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR ||
      process.env.E2E_BASE_URL || process.env.E2E_REUSE === "1" ||
@@ -67,6 +70,7 @@ const data = process.env.E2E_DATA_DIR ? path.resolve(process.env.E2E_DATA_DIR) :
 fs.mkdirSync(data, { recursive: true });
 fs.cpSync(path.join(SERVER, "data", "conf"), path.join(data, "conf"), { recursive: true });
 const initial = path.join(SERVER, "data", "initial");
+if(!coreSql){
 for (const f of fs.readdirSync(initial)) {
   if (/^User_/i.test(f)||/\.enc\.json$/i.test(f)) continue;
   fs.cpSync(path.join(initial, f), path.join(data, f), { recursive: true });
@@ -74,6 +78,12 @@ for (const f of fs.readdirSync(initial)) {
 fs.mkdirSync(path.join(data, "user"), { recursive: true });
 fs.writeFileSync(path.join(data, "protocol.json"), "[]");
 fs.writeFileSync(path.join(data,"conf","stab_status.json"),JSON.stringify({active:false}));
+}else{
+  // Poison legacy state, never seed operative SQL from JSON. Startup must
+  // provision an empty workspace and all browser actions must use Core.
+  for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+    fs.writeFileSync(path.join(data,f),"retired operational file");
+}
 if(process.env.E2E_PERF_FIXTURE==="1"){
   // Direct fixture preparation ONLY in a new, private temporary test server. No endpoint or production flag.
   const {seedPerformanceFixture}=await import("./performance-fixture.mjs");
@@ -155,7 +165,7 @@ const env = {
   PORT,
   DATA_DIR: data,
   NODE_ENV:"test",
-  EINFO_LEGACY_FIXTURE:process.env.E2E_CORE_SQL==="1"?"0":"1",
+  EINFO_LEGACY_FIXTURE:coreSql?"0":"1",
   KANBAN_COOKIE_SECURE: "0",
   // Keine externen Abhängigkeiten im Test
   FF_ONCE: "1",
@@ -171,6 +181,10 @@ if(process.platform==="win32")process.on("SIGBREAK",stop);
 process.on("SIGTERM",stop);process.on("SIGINT",stop);
 child.on("exit",async code=>{
   let failed=false;
+  if(coreSql)for(const f of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"]){
+    try{if(fs.readFileSync(path.join(data,f),"utf8")!=="retired operational file")throw Error("changed");}
+    catch{failed=true;console.error("[e2e] SQL browser fixture changed a retired operational file:",f);}
+  }
   try{await cleanupDb();}catch{failed=true;console.error("[e2e] isolated DB cleanup failed");}
   try{fs.rmSync(root,{recursive:true,force:true});}catch{}
   process.exit(failed?1:code??0);
