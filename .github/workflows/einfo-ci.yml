@@ -68,6 +68,14 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
       - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+      - name: Protected encrypted fixture envelope for complete SQL package
+        run: |
+          set -euo pipefail
+          envelope=$(mktemp "$RUNNER_TEMP/einfo-bootstrap.XXXXXX")
+          printf 'isolated CI bootstrap fixture only' | gpg --batch --yes --pinentry-mode loopback --passphrase 'ci-fixture-only' --symmetric --output "$envelope"
+          sudo chown root:"$(id -gn)" "$envelope"
+          sudo chmod 640 "$envelope"
+          echo "EINFO_BACKUP_BOOTSTRAP_ENVELOPE=$envelope" >> "$GITHUB_ENV"
       - run: node --test server/test/operationalServerCutoverIntegration.test.mjs
   installer:
     runs-on: ubuntu-24.04

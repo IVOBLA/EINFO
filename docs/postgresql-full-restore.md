@@ -86,3 +86,27 @@ auch alle Eigentümer- und ACL-Anforderungen des Dumps erfüllen.
 
 ## Abnahme
 Isolierter CI-PostGIS-Job prüft leeres und befülltes Ziel, wiederholtes Ersetzen, PostGIS-Geometrie, zusätzliche Schemas, Views, Funktionen, Sequenzstände, Large Objects, ungültige Archive, fehlende Bestätigung, externe Sessions, SQL-Fehler und die tatsächliche Wiederaufnahme der sechs EINFO-Pools einschließlich Kontakte und Schlagwort-Konfiguration. Unit-Tests prüfen transaktionalen Namenswechsel, Rücknahme bei Rename-/Cleanup-Fehlern und fehlenden Rechten. Keine produktive DB in Entwicklung/CI.
+
+## SQL-Systempakete: Vorprüfung (AP6)
+
+Ein Systempaket enthält Core, Config und die referenzierten Dateipayloads;
+ein Vollpaket zusätzlich Geo. Die SHA-256 des äußeren TAR muss aus einer
+vertrauenswürdigen, unabhängigen Quelle stammen (beispielsweise dem
+Download-Header `X-EINFO-Backup-SHA256`), nicht aus dem Paket selbst.
+
+Offline-Vorprüfung auf einem isolierten Rechner mit GNU tar (privates,
+persistentes Staging-Verzeichnis, keine Betriebsdaten):
+```bash
+mkdir -m 700 /pfad/zum/privaten-staging
+node server/scripts/checkSystemPackage.mjs paket.tar SHA256 INSTALLATIONS_ID /pfad/zum/privaten-staging
+```
+
+Der Prüfer kontrolliert die Paketidentität, vollständige Inhaltsliste,
+Schema-Versionen, Datenbank-Dump-Prüfsummen, Bootstrap-Hülle und alle
+Dateiprüfsummen des inneren Manifests. Links, Pfadtraversierung, Duplikate
+und überholte operative Dateien werden abgewiesen. Die temporäre Kopie
+wird auch bei Fehlern gelöscht. Die Prüfung führt **keine Rücksicherung**
+aus und bestätigt noch nicht, dass PostgreSQL den Dump semantisch
+wiederherstellen kann. Der koordinierte, gemeinsame DB-/Dateitausch ist
+noch nicht freigegeben; getrennte Einzelrestores sind kein Ersatz für
+eine atomare Systemrücksicherung.

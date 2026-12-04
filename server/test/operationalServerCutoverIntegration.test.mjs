@@ -12,6 +12,7 @@ import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
+import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
   skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
@@ -203,16 +204,28 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE action='manual-archive'")).rows[0].n,0);
     }finally{await receiptsDb.end();}
-    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
+    const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
+    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
-    for(let n=0;n<250;n++){
+    for(let n=0;n<450;n++){
       completed=JSON.parse(await fs.readFile(path.join(jobDir,"job.json"),"utf8"));
       if(completed.status!=="running")break;
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
     const packageFile=path.join(jobDir,"package.tar");
+    const verifyRoot=path.join(root,"package-verification");await fs.mkdir(verifyRoot,{mode:0o700});
+    const verified=await stageVerifiedSystemPackage({file:packageFile,sha256:completed.sha256,stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID});
+    assert.equal(verified.manifest.type,packageType);
+    if(packageType==="system"){
+      assert.ok((await fs.stat(verified.databases.config)).size>0);
+      assert.deepEqual(await fs.readFile(verified.bootstrap),await fs.readFile(process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE));
+    }
+    assert.ok((await fs.stat(verified.databases.core)).size>0);
+    assert.deepEqual(await fs.readFile(path.join(verified.filesRoot,"archive","operational-core",manualArchive.file)),bytes);
+    await verified.cleanup();
+    await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
     const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});

@@ -101,6 +101,16 @@ function isExcludedFile(rel, name) {
   return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
+// A SQL package may contain only the same file payloads that the Core-mode
+// backup writer selects; do not let a manifest reintroduce retired authority.
+export function isRestorablePackagePath(rel){
+  const top=rel.split("/")[0].toLowerCase(),name=rel.split("/").at(-1);
+  return !isRetiredOperationalPath(rel)&&!isExcludedFile(rel,name)&&
+    !top.startsWith(".restore-")&&!top.startsWith(".stage-")&&
+    (!EXCLUDE_DIRS.has(top)||archivePath.test(rel))&&
+    (!isImmutablePath(rel)||validImmutablePath(rel));
+}
+
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const REMOTE_DIR_RE = /^[A-Za-z0-9._/~-]+$/; // keine Leerzeichen/Quotes/Shell-Zeichen
