@@ -43,7 +43,7 @@ function scopedRead(services,scenarioId,ensureOpen){
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources:readers("resources",services.resources,["list","groups","positionHistory"]),
-    tasks:readers("tasks",services.tasks,["list","history"]),
+    tasks:readers("tasks",services.tasks,["list","listByRoles","history"]),
     protocol:readers("protocol",services.protocol,["list","history","journal","printHistory"]),
     // A verified file handle is a resource, not cacheable data.
     payloads:methods(services.payloads,["openVerified"],adapt)

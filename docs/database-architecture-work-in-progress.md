@@ -610,3 +610,17 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Die vorhandene Kontaktverwaltung ist auch direkt unter Admin → Einsatz →
   Stammdaten verfügbar (keine zweite CRUD-Implementierung). Änderungen werden
   in der gleichen Config-Transaktion mit Akteur und betroffenen IDs auditiert.
+
+### AP4 – Meldungsbezüge und Rollenboards (Batching)
+
+- Maßnahmen und Empfänger einer Meldung werden je Tabelle mengenbasiert
+  unter Beibehaltung ihrer Position gespeichert.
+- Ein Aufgabenabschluss sperrt die verknüpften Meldungen gemeinsam in
+  stabiler ID-Reihenfolge, aktualisiert nur geänderte Maßnahmen und schreibt
+  die zugehörigen Meldungsrevisionen und Historien gemeinsam. Doppelte
+  Verweise erzeugen keine zusätzlichen Revisionen.
+- Mehrere autorisierte Rollenboards können über `read.tasks.listByRoles`
+  in einem gemeinsamen Snapshot gelesen werden. Aufgaben- und Druckabfragen
+  verwenden explizite Spaltenlisten.
+- Der bestehende HTTP-Cutover bleibt offen; keine parallele operative
+  Schreibhaltung und keine vorzeitige Erweiterung der Runtime-Rechte.

@@ -14,7 +14,7 @@ function fixture(){
       saved={id,entry_id,printed_revision,actor_id,printer,success,page_count,print_mode,recipients,actor_label};
       return {rows:[saved]};
     }
-    if(sql.includes("SELECT * FROM public.protocol_print_history"))return {rows:[saved]};
+    if(sql.includes("FROM public.protocol_print_history WHERE id=$1"))return {rows:[saved]};
     throw Error("Unexpected query "+sql);
   }};
   return createOperationalProtocol({scenarios:{withOperational:async(actual,fn)=>{assert.deepEqual(actual,scope);return fn({client});}},transaction:fn=>fn(client)});

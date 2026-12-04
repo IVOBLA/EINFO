@@ -3,6 +3,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // Existing HTTP contracts, duplicate confirmation, role checks, task effects,
 // print and mail integration must all be migrated before wiring these methods.
 // Core is the only storage backend here; CSV will be a projection of history.
+import {columns,protocolPrintColumns} from "./operationalRepository.mjs";
 import {createHash,randomUUID} from "node:crypto";
 import {sanitizeClientRequestId} from "../utils/protocolDuplicates.mjs";
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -55,12 +56,16 @@ const fields=d=>[d.eventAt,d.direction,d.channel,d.messageType,d.sender,d.conten
 async function replaceChildren(client,id,d){
   await client.query("DELETE FROM public.protocol_actions WHERE entry_id=$1",[id]);
   await client.query("DELETE FROM public.protocol_recipients WHERE entry_id=$1",[id]);
-  for(const [i,a] of d.actions.entries())await client.query(
-    "INSERT INTO public.protocol_actions(entry_id,position,action,responsibility,status) VALUES($1,$2,$3,$4,$5)",[id,i,a.action,a.responsibility,a.status]);
-  for(const [i,r] of d.recipients.entries())await client.query(
-    "INSERT INTO public.protocol_recipients(entry_id,position,recipient_id,recipient_label,acknowledged_at) VALUES($1,$2,$3,$4,$5)",[id,i,r.id,r.label,r.acknowledgedAt]);
+  if(d.actions.length)await client.query(
+    `INSERT INTO public.protocol_actions(entry_id,position,action,responsibility,status)
+     SELECT $1,(a.ordinality-1)::int,a.value->>'action',a.value->>'responsibility',a.value->>'status'
+     FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS a(value,ordinality)`,[id,JSON.stringify(d.actions)]);
+  if(d.recipients.length)await client.query(
+    `INSERT INTO public.protocol_recipients(entry_id,position,recipient_id,recipient_label,acknowledged_at)
+     SELECT $1,(r.ordinality-1)::int,r.value->>'id',r.value->>'label',(r.value->>'acknowledgedAt')::timestamptz
+     FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS r(value,ordinality)`,[id,JSON.stringify(d.recipients)]);
 }
-async function snapshots(client,scenarioId,id=null){
+async function snapshots(client,scenarioId,ids=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
@@ -70,7 +75,7 @@ async function snapshots(client,scenarioId,id=null){
         FROM public.protocol_actions a WHERE a.entry_id=e.id),'[]') AS actions,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.recipient_id,'label',r.recipient_label,'acknowledgedAt',r.acknowledged_at) ORDER BY r.position,r.recipient_id)
         FROM public.protocol_recipients r WHERE r.entry_id=e.id),'[]') AS recipients
-    FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY e.gz`,[scenarioId,id]);
+    FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid[] IS NULL OR e.id=ANY($2::uuid[])) ORDER BY e.gz`,[scenarioId,ids]);
   return r.rows.map(row=>{
     const printCount=Number(row.print_count);
     if(!Number.isSafeInteger(printCount))throw fail("Druckanzahl zu groß",503);
@@ -78,7 +83,7 @@ async function snapshots(client,scenarioId,id=null){
   });
 }
 async function snapshot(client,scenarioId,id){
-  const [row]=await snapshots(client,scenarioId,id);
+  const [row]=await snapshots(client,scenarioId,[id]);
   if(!row)throw fail("Meldung nicht gefunden",404);
   return row;
 }
@@ -92,15 +97,27 @@ async function auditHistory(client,row,actor,action){
 export async function completeProtocolActionsInTransaction(client,{scenarioId,protocolIds,responsibility,actor}){
   if(!responsibility||!protocolIds.length)return;
   const by=actorValues(actor);
-  for(const id of [...new Set(protocolIds)].sort()){
-    const found=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scenarioId,id]);
-    if(!found.rowCount)throw fail("Verknüpfte Meldung nicht gefunden",409);
-    const changed=await client.query("UPDATE public.protocol_actions SET status='done' WHERE entry_id=$1 AND responsibility=$2 AND status IS DISTINCT FROM 'done'",[id,responsibility]);
-    if(!changed.rowCount)continue;
-    if(Number(found.rows[0].revision)>=Number.MAX_SAFE_INTEGER)throw fail("Meldungsrevision erschöpft",503);
-    await client.query("UPDATE public.protocol_entries SET revision=revision+1 WHERE scenario_id=$1 AND id=$2",[scenarioId,id]);
-    await auditHistory(client,await snapshot(client,scenarioId,id),by,"task-completed");
-  }
+  const ids=[...new Set(protocolIds)].sort();
+  // Lock all referenced parents in a deterministic order before touching
+  // their actions, so overlapping task completions cannot invert lock order.
+  const found=await client.query(`SELECT id,revision FROM public.protocol_entries
+    WHERE scenario_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR NO KEY UPDATE`,[scenarioId,ids]);
+  if(found.rowCount!==ids.length)throw fail("Verknüpfte Meldung nicht gefunden",409);
+  const changed=await client.query(`UPDATE public.protocol_actions SET status='done'
+    WHERE entry_id=ANY($1::uuid[]) AND responsibility=$2 AND status IS DISTINCT FROM 'done'
+    RETURNING entry_id`,[ids,responsibility]);
+  const changedIds=[...new Set(changed.rows.map(row=>row.entry_id))];
+  if(!changedIds.length)return;
+  const changedSet=new Set(changedIds);
+  if(found.rows.some(row=>changedSet.has(row.id)&&Number(row.revision)>=Number.MAX_SAFE_INTEGER))
+    throw fail("Meldungsrevision erschöpft",503);
+  await client.query(`UPDATE public.protocol_entries SET revision=revision+1
+    WHERE scenario_id=$1 AND id=ANY($2::uuid[])`,[scenarioId,changedIds]);
+  const rows=await snapshots(client,scenarioId,changedIds);
+  const history=rows.map(({print_count,...row})=>row);
+  await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
+    SELECT (h.value->>'id')::uuid,(h.value->>'revision')::bigint,'task-completed',$1,$2,h.value
+    FROM jsonb_array_elements($3::jsonb) AS h(value)`,[...by,JSON.stringify(history)]);
 }
 export function createOperationalProtocol({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
@@ -175,7 +192,7 @@ export function createOperationalProtocol({scenarios,transaction}){
     return transaction(async client=>{
       if(!(await client.query("SELECT 1 FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rowCount)
         throw fail("Meldung nicht gefunden",404);
-      const result=await client.query(`SELECT p.* FROM public.protocol_print_history p JOIN public.protocol_entries e ON e.id=p.entry_id
+      const result=await client.query(`SELECT ${columns(protocolPrintColumns,"p")} FROM public.protocol_print_history p JOIN public.protocol_entries e ON e.id=p.entry_id
         WHERE e.scenario_id=$1 AND p.entry_id=$2 ORDER BY p.printed_at,p.id`,[scenarioId,id]);
       return result.rows.map(row=>({...row,printed_revision:Number(row.printed_revision)}));
     });
@@ -193,9 +210,9 @@ export function createOperationalProtocol({scenarios,transaction}){
         WHERE e.scenario_id=$1 AND h.entry_id=$2 AND h.revision=$3`,[scope.id,id,revision]);
       if(!exists.rowCount)throw fail("Meldungsrevision nicht gefunden",404);
       const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success,page_count,print_mode,recipients,actor_label)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING RETURNING *`,
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING RETURNING ${columns(protocolPrintColumns)}`,
         [attemptId,id,revision,identity[0],printer,success,pageCount,mode,targets,identity[1]]);
-      const row=r.rows[0]??(await client.query("SELECT * FROM public.protocol_print_history WHERE id=$1",[attemptId])).rows[0];
+      const row=r.rows[0]??(await client.query(`SELECT ${columns(protocolPrintColumns)} FROM public.protocol_print_history WHERE id=$1`,[attemptId])).rows[0];
       if(row.entry_id!==id||Number(row.printed_revision)!==revision||row.actor_id!==identity[0]||
          row.printer!==printer||row.success!==success||row.page_count!==pageCount||row.print_mode!==mode||
          JSON.stringify(row.recipients)!==JSON.stringify(targets))

@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {completeProtocolActionsInTransaction} from "../services/operationalProtocol.mjs";
+import {createOperationalTasks} from "../services/operationalTasks.mjs";
+
+test("linked protocol completion uses a constant number of queries, deduplicates IDs and audits changed entries once",async()=>{
+  const ids=Array.from({length:100},()=>randomUUID()).sort();
+  const calls=[];
+  const client={async query(sql,args){
+    calls.push({sql,args});
+    switch(calls.length){
+      case 1:return {rowCount:ids.length,rows:ids.map(id=>({id,revision:"0"}))};
+      case 2:return {rows:[...ids.slice(0,99),ids[0]].map(entry_id=>({entry_id}))};
+      case 3:return {rowCount:99};
+      case 4:return {rows:ids.slice(0,99).map((id,gz)=>({id,gz:gz+1,revision:"1",print_count:"0"}))};
+      case 5:return {rowCount:99};
+      default:throw Error("Unexpected extra query");
+    }
+  }};
+  await completeProtocolActionsInTransaction(client,{scenarioId:"workspace",protocolIds:[...ids.reverse(),ids[0]],responsibility:"S3",actor:{id:1,label:"Admin"}});
+  assert.equal(calls.length,5);
+  assert.deepEqual(calls[0].args,["workspace",[...ids].sort()]);
+  assert.match(calls[0].sql,/ORDER BY id FOR NO KEY UPDATE/);
+  assert.equal(calls[2].args[1].length,99);
+  const snapshots=JSON.parse(calls[4].args[2]);
+  assert.equal(new Set(snapshots.map(row=>row.id)).size,99);
+  assert.ok(snapshots.every(row=>row.revision===1&&!Object.hasOwn(row,"print_count")));
+});
+
+test("missing or cross-workspace protocol references fail before any write",async()=>{
+  let calls=0;
+  const client={async query(){calls++;return {rowCount:0,rows:[]};}};
+  await assert.rejects(completeProtocolActionsInTransaction(client,{scenarioId:"workspace",protocolIds:[randomUUID()],responsibility:"S3",actor:{id:1,label:"Admin"}}),{status:409});
+  assert.equal(calls,1);
+});
+
+test("multiple role boards use one parameterized query and do not read unrestricted roles",async()=>{
+  const calls=[];
+  const client={async query(sql,args){calls.push({sql,args});return {rows:[]};}};
+  const repository=createOperationalTasks({scenarios:{withOperational(){throw Error("read only");}},transaction:fn=>fn(client)});
+  assert.deepEqual(await repository.listByRoles({scenarioId:"workspace",roleIds:["S3","S2","S3"]}),[]);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].args,["workspace",["S2","S3"]]);
+  assert.match(calls[0].sql,/role_id=ANY\(\$2::text\[\]\)/);
+  assert.deepEqual(await repository.listByRoles({scenarioId:"workspace",roleIds:[]}),[]);
+  assert.equal(calls.length,1);
+  await assert.rejects(repository.listByRoles({scenarioId:"workspace",roleIds:[null]}),{status:400});
+});

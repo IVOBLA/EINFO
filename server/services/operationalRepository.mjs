@@ -13,3 +13,7 @@ export async function appendOperationalAudit(client,scope,entity,actor,entries){
     FROM jsonb_to_recordset($5::jsonb) AS e(entity_id text,action text,snapshot jsonb)`,
     [scope,entity,...actor,JSON.stringify(entries)]);
 }
+
+export const taskColumns=["id","scenario_id","role_id","role_label","title","description","status","responsible_id","responsible_label","priority","due_at","protocol_id","incident_id","created_at","changed_at","revision","details","deleted_at","sort_order"];
+export const taskHistoryColumns=["task_id","revision","action","recorded_at","actor_id","actor_label","snapshot"];
+export const protocolPrintColumns=["id","entry_id","printed_at","actor_id","printer","success","printed_revision","page_count","print_mode","recipients","actor_label"];

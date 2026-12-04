@@ -2,6 +2,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 normalized role-scoped task repository. HTTP authorization,
 // ETB integration and the board adapter still
 // require one atomic cutover. No writes to legacy files here.
+import {columns,taskColumns,taskHistoryColumns} from "./operationalRepository.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {completeProtocolActionsInTransaction} from "./operationalProtocol.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -49,7 +50,7 @@ function rowValue(row){
   return {...row,sort_order:order,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};
 }
 async function snapshot(client,scenarioId,roleId,taskId){
-  const r=await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
+  const r=await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
     WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
     FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scenarioId,roleId,taskId]);
   if(!r.rowCount)throw fail("Aufgabe nicht gefunden",404);
@@ -156,7 +157,7 @@ export function createOperationalTasks({scenarios,transaction}){
     const by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
-      const old=(await client.query("SELECT * FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      const old=(await client.query("SELECT revision FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
       const ids=(await client.query(`SELECT id FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND status=$3 AND deleted_at IS NULL AND id<>$4
@@ -176,18 +177,25 @@ export function createOperationalTasks({scenarios,transaction}){
       return task;
     });
   }
+  async function listByRoles({scenarioId,roleIds}){
+    text(scenarioId,"Ereignis-ID",{max:200});
+    if(!Array.isArray(roleIds)||roleIds.length>200)throw fail("Rollen-IDs ungültig");
+    const roles=[...new Set(roleIds.map(role=>text(role,"Rollen-ID",{max:200})))].sort();
+    if(!roles.length)return [];
+    return transaction(async client=>(await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
+      FROM public.tasks t WHERE scenario_id=$1 AND role_id=ANY($2::text[]) AND deleted_at IS NULL
+      ORDER BY role_id,CASE status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,sort_order,id`,[scenarioId,roles])).rows.map(rowValue));
+  }
   async function list({scenarioId,roleId}){
-    text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});
-    return transaction(async client=>(await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
-      FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND deleted_at IS NULL ORDER BY CASE status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,sort_order,id`,[scenarioId,roleId])).rows.map(rowValue));
+    return listByRoles({scenarioId,roleIds:[roleId]});
   }
   async function history({scenarioId,roleId,taskId}){
     text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});id(taskId);
     return transaction(async client=>{
-      const r=await client.query("SELECT h.* FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=$3 ORDER BY h.revision",[scenarioId,roleId,taskId]);
+      const r=await client.query(`SELECT ${columns(taskHistoryColumns,"h")} FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=$3 ORDER BY h.revision`,[scenarioId,roleId,taskId]);
       if(!r.rowCount)throw fail("Aufgabenhistorie nicht gefunden",404);
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

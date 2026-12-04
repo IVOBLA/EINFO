@@ -996,6 +996,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.history({scenarioId:active.id,id:entry.id})).length,2);
       assert.equal((await tasks.list({scenarioId:active.id,roleId:"S3"})).length,1);
       assert.deepEqual(await tasks.list({scenarioId:active.id,roleId:"S1"}),[]);
+      assert.deepEqual(await tasks.listByRoles({scenarioId:active.id,roleIds:["S1","S3","S3"]}),await tasks.list({scenarioId:active.id,roleId:"S3"}));
       await assert.rejects(tasks.remove({...taskCreate,roleId:"S1",expectedRevision:1}),{status:404});
       await tasks.remove({...taskCreate,expectedRevision:1});
       assert.deepEqual(await tasks.list({scenarioId:active.id,roleId:"S3"}),[]);
