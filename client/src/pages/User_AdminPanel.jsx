@@ -6,6 +6,7 @@ import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
+import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
@@ -2929,6 +2930,7 @@ export default function User_AdminPanel() {
               </AdminSection>
               <AdminSection id={sectionDomId("scenario-templates")} title="Szenariovorlagen">
                 <ScenarioTemplateAdminPanel locked={locked} />
+                <ExperimentalScenarioAdminPanel locked={locked} />
               </AdminSection>
               <AdminSection id={sectionDomId("knowledge")} title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">

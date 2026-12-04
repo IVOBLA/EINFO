@@ -1,22 +1,31 @@
 import * as base from "../../sim_loop.js";
 import * as experimental from "./sim_loop_szenariopack.js";
 
-const useExperimental = process.env.EINFO_EXPERIMENTAL_SCENARIOPACK === "1";
-const source = useExperimental ? experimental : base;
+import {getExperimentalConfig,setExperimentalExecution} from "../config/config_loader.js";
+let source=base;
 
-export const identifyOpenFollowUps = source.identifyOpenFollowUps;
-export const buildMemoryQueryFromState = source.buildMemoryQueryFromState;
-export const compressBoard = source.compressBoard;
-export const compressAufgaben = source.compressAufgaben;
-export const compressProtokoll = source.compressProtokoll;
-export const toComparableProtokoll = source.toComparableProtokoll;
-export const buildDelta = source.buildDelta;
-export const isSimulationRunning = source.isSimulationRunning;
-export const startSimulation = source.startSimulation;
-export const pauseSimulation = source.pauseSimulation;
-export const stepSimulation = source.stepSimulation;
-export const getActiveScenario = source.getActiveScenario;
+export const identifyOpenFollowUps = base.identifyOpenFollowUps;
+export const buildMemoryQueryFromState = base.buildMemoryQueryFromState;
+export const compressBoard = base.compressBoard;
+export const compressAufgaben = base.compressAufgaben;
+export const compressProtokoll = base.compressProtokoll;
+export const toComparableProtokoll = base.toComparableProtokoll;
+export const buildDelta = base.buildDelta;
+export const isSimulationRunning = (...args)=>source.isSimulationRunning(...args);
+export async function startSimulation(...args){
+  const config=await getExperimentalConfig();
+  const next=config.enabled===true?experimental:base;
+  if(next!==source&&source.isSimulationRunning())throw Error("ScenarioPack-Modus erst nach Beenden der laufenden Simulation wechseln");
+  const old=source;
+  source=next;
+  setExperimentalExecution(source===experimental);
+  try{return await source.startSimulation(...args);}
+  catch(err){source=old;setExperimentalExecution(source===experimental);throw err;}
+}
+export const pauseSimulation = (...args)=>source.pauseSimulation(...args);
+export const stepSimulation = (...args)=>source.stepSimulation(...args);
+export const getActiveScenario = (...args)=>source.getActiveScenario(...args);
 
-export const handleUserFreitext = useExperimental
-  ? experimental.handleUserFreitext
-  : async () => ({ replyText: "", operationsDelta: { operations: { board: { createIncidentSites: [], updateIncidentSites: [], transitionIncidentSites: [] }, aufgaben: { create: [], update: [] }, protokoll: { create: [] } } } });
+export const handleUserFreitext = async (...args)=>source===experimental
+  ? experimental.handleUserFreitext(...args)
+  : ({ replyText: "", operationsDelta: { operations: { board: { createIncidentSites: [], updateIncidentSites: [], transitionIncidentSites: [] }, aufgaben: { create: [], update: [] }, protokoll: { create: [] } } } });

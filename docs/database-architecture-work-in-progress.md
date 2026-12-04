@@ -429,3 +429,9 @@ Config-Schema 19 ergänzt Promptvorlagen als Modul `promptTemplates`. Alle
 Vorlagen über `chatbot_prompt_templates` zur Verwendung liest. Änderungen
 über die vorhandene Admin-Oberfläche sind auch bei gestopptem Chatbot möglich.
 Keine Runtime-TXT-Dateien oder lokalen Backup-Kopien.
+
+Config-Schema 20 bindet experimentelle ScenarioPack-Einstellungen und die zwei
+mitgelieferten Pack-Inhalte an Config an. Aktivierung, NLU, NPC-Regeln,
+Simulationsbudgets und Pack-Vorlagen sind im Adminpanel editierbar. Die
+Szenariovorlage referenziert einen stabilen logischen Pack-Schlüssel; der
+Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.

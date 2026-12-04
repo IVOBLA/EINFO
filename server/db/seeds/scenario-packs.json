@@ -1,0 +1,1055 @@
+{
+  "szenariopakete/szenario_hochwasser_6h_de.json": {
+    "metadaten": {
+      "id": "hochwasser_6h_experimental",
+      "titel": "Hochwasser 6h (Experiment)",
+      "beschreibung": "Deterministische 6h-Simulation mit 5-Minuten-Takt für Hochwasser im Bezirk Feldkirchen.",
+      "version": "0.1",
+      "autor": "EINFO Experimental ScenarioPack",
+      "sprache": "de"
+    },
+    "zeit": {
+      "schritt_minuten": 5,
+      "dauer_stunden": 6,
+      "takte": 72,
+      "start_zeit": "2025-01-01T06:00:00Z"
+    },
+    "standard": {
+      "basis_einsatz": {
+        "humanId": "E-KOORD",
+        "content": "Einsatzkoordination Hochwasserlage",
+        "typ": "Hochwasser",
+        "ort": "Bezirk Feldkirchen",
+        "description": "Dauer-Einsatzstelle zur Koordination der Hochwasserlage"
+      }
+    },
+    "akteure": {
+      "stabsrollen": [
+        "LTSTB",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6"
+      ],
+      "externe": [
+        "POL",
+        "RK",
+        "EVU",
+        "BH",
+        "BGM",
+        "ZAMG"
+      ],
+      "aktive_rollen_default": []
+    },
+    "welt": {
+      "zonen": [
+        {
+          "id": "Z1",
+          "name": "Zentrum",
+          "typ": "urban"
+        },
+        {
+          "id": "Z2",
+          "name": "Industrie",
+          "typ": "gewerbe"
+        },
+        {
+          "id": "Z3",
+          "name": "Süd",
+          "typ": "wohngebiet"
+        }
+      ],
+      "kritische_objekte": [
+        {
+          "id": "K-UMS",
+          "name": "Umspannwerk Feldkirchen",
+          "zone": "Z2"
+        },
+        {
+          "id": "K-SCHULE",
+          "name": "Volksschule Süd",
+          "zone": "Z3"
+        }
+      ]
+    },
+    "ressourcen": {
+      "geraete": {
+        "bagger": {
+          "verfuegbar": 2
+        },
+        "pumpen": {
+          "verfuegbar": 4
+        },
+        "sandsack_fueller": {
+          "verfuegbar": 1
+        }
+      },
+      "logistik": {
+        "verpflegung_pakete": 200,
+        "kraftstoff_liter": 1200
+      }
+    },
+    "umwelt": {
+      "wetter": {
+        "lage": "Dauerregen, kühle Temperaturen",
+        "warnung": "Starkregenwarnung aktiv"
+      },
+      "messwerte": {
+        "pegel_name": "Glan",
+        "einheit": "cm"
+      }
+    },
+    "verlauf": {
+      "pegelkurve": [
+        {
+          "takt": 0,
+          "pegel_cm": 380
+        },
+        {
+          "takt": 12,
+          "pegel_cm": 410
+        },
+        {
+          "takt": 24,
+          "pegel_cm": 450
+        },
+        {
+          "takt": 36,
+          "pegel_cm": 475
+        },
+        {
+          "takt": 48,
+          "pegel_cm": 500
+        },
+        {
+          "takt": 60,
+          "pegel_cm": 515
+        },
+        {
+          "takt": 72,
+          "pegel_cm": 505
+        }
+      ]
+    },
+    "npc_agenten": [
+      {
+        "id": "NPC-BUERGER",
+        "rolle": "Bürgertelefon",
+        "cadence_takte": 6,
+        "triggers": [
+          "pegel>=420"
+        ],
+        "nachricht": "Bürger melden erste Überflutungen in Kellern."
+      },
+      {
+        "id": "NPC-EVU",
+        "rolle": "EVU",
+        "cadence_takte": 12,
+        "triggers": [
+          "pegel>=470"
+        ],
+        "nachricht": "EVU warnt vor möglichem Stromausfall in Z2."
+      }
+    ],
+    "regeln": {
+      "tick_regeln": [
+        {
+          "id": "TICK-KURZLAGE",
+          "typ": "protocol",
+          "protocol": {
+            "information": "Kurzlage T{{tick}}: Pegel {{pegel}}{{pegel_unit}}, Damm {{damm_status}}, Zonen {{zone_info}}. Offene Fragen: {{offene_fragen}}.",
+            "infoTyp": "Lagemeldung",
+            "anvon": "S2",
+            "ergehtAn": [
+              "LTSTB"
+            ],
+            "richtung": "aus"
+          }
+        },
+        {
+          "id": "TICK-LAGECHECK",
+          "typ": "task",
+          "task": {
+            "title": "Lagecheck Hochwasser",
+            "desc": "Pegel {{pegel}}{{pegel_unit}} prüfen, aktuelle Lage zusammenfassen.",
+            "priority": "medium",
+            "responsibleRoles": [
+              "S2"
+            ],
+            "assignedByRoles": [
+              "LTSTB"
+            ],
+            "key": "lagecheck-{{tick}}"
+          }
+        }
+      ],
+      "zustands_regeln": [
+        {
+          "id": "RW-VORWARNUNG",
+          "typ": "threshold",
+          "bedingung": {
+            "typ": "pegel_min",
+            "wert": 420
+          },
+          "once_flag": "vorwarnung",
+          "aktionen": {
+            "protocols": [
+              {
+                "information": "Vorwarnung: Pegel überschreitet 420{{pegel_unit}}. Sandsacklogistik anfahren.",
+                "infoTyp": "Lagemeldung",
+                "anvon": "S2",
+                "ergehtAn": [
+                  "S3",
+                  "S4"
+                ],
+                "richtung": "aus"
+              }
+            ],
+            "tasks": [
+              {
+                "title": "Führungsgruppe Hochwasser einberufen",
+                "desc": "Lagebesprechung durchführen und Kräfte koordinieren.",
+                "priority": "high",
+                "responsibleRoles": [
+                  "S3",
+                  "S2"
+                ],
+                "assignedByRoles": [
+                  "LTSTB",
+                  "S2"
+                ],
+                "key": "vorwarnung-fuehrungsgruppe"
+              },
+              {
+                "title": "Sandsacklinie vorbereiten",
+                "desc": "Sandsack-Füllstation aktivieren und Materialanforderung anstoßen.",
+                "priority": "high",
+                "responsibleRoles": [
+                  "S4"
+                ],
+                "assignedByRoles": [
+                  "S2"
+                ],
+                "key": "vorwarnung-sandsack"
+              }
+            ]
+          }
+        },
+        {
+          "id": "RW-ALARM1",
+          "typ": "threshold",
+          "bedingung": {
+            "typ": "pegel_min",
+            "wert": 460
+          },
+          "once_flag": "alarm1",
+          "aktionen": {
+            "incidents": [
+              {
+                "humanId": "E-KATS",
+                "content": "Alarmstufe 1 - Hochwasserlage verschärft",
+                "typ": "Hochwasser",
+                "ort": "Bezirk Feldkirchen",
+                "description": "Alarmstufe 1 ausgelöst, Einsatzbereitschaft erhöhen."
+              }
+            ],
+            "tasks": [
+              {
+                "title": "Alarmierung Einsatzkräfte Stufe 1",
+                "desc": "Alarmplan Hochwasser Stufe 1 aktivieren.",
+                "priority": "critical",
+                "responsibleRoles": [
+                  "S2"
+                ],
+                "assignedByRoles": [
+                  "LTSTB"
+                ],
+                "key": "alarm1-alarmierung"
+              }
+            ]
+          }
+        },
+        {
+          "id": "RW-ALARM2",
+          "typ": "threshold",
+          "bedingung": {
+            "typ": "pegel_min",
+            "wert": 500
+          },
+          "once_flag": "alarm2",
+          "aktionen": {
+            "incidents": [
+              {
+                "humanId": "E-EVAK-Z3",
+                "content": "Alarmstufe 2 - Evakuierung Z3 vorbereiten",
+                "typ": "Hochwasser",
+                "ort": "Zone Z3",
+                "description": "Evakuierungsplanung für Zone Z3 starten."
+              }
+            ],
+            "protocols": [
+              {
+                "information": "Rückfrage: Evakuierung Z3 freigeben?",
+                "infoTyp": "Rueckfrage",
+                "anvon": "S2",
+                "ergehtAn": [
+                  "LTSTB"
+                ],
+                "richtung": "aus"
+              }
+            ],
+            "questions": [
+              {
+                "id": "Q-002",
+                "text": "Evakuierung Z3 freigeben?",
+                "erwartet": "JA_NEIN"
+              }
+            ]
+          }
+        },
+        {
+          "id": "RW-DAMM",
+          "typ": "damm_status",
+          "levels": [
+            {
+              "min": 495,
+              "status": "BRUCHGEFAHR"
+            },
+            {
+              "min": 470,
+              "status": "SICKER"
+            },
+            {
+              "min": 0,
+              "status": "OK"
+            }
+          ],
+          "on_change": {
+            "incidents": [
+              {
+                "humanId": "E-DAMM-A",
+                "content": "Dammstatus {{damm_status}} - Sicherungsmaßnahmen",
+                "typ": "Hochwasser",
+                "ort": "Dammabschnitt Z2",
+                "description": "Dammüberwachung und Sicherung verstärken."
+              }
+            ],
+            "tasks": [
+              {
+                "title": "Sandsacklinie am Damm aufbauen",
+                "desc": "Dammabschnitt Z2 sichern und Sandsäcke verstärken.",
+                "priority": "high",
+                "responsibleRoles": [
+                  "S3"
+                ],
+                "assignedByRoles": [
+                  "S2"
+                ],
+                "key": "damm-{{damm_status}}-sandsack"
+              }
+            ],
+            "questions": [
+              {
+                "id": "Q-003",
+                "text": "Bagger verfügbar für Dammarbeiten?",
+                "erwartet": "JA_NEIN"
+              }
+            ]
+          }
+        },
+        {
+          "id": "RW-STROM",
+          "typ": "threshold",
+          "bedingung": {
+            "typ": "pegel_min",
+            "wert": 490
+          },
+          "once_flag": "stromausfall",
+          "aktionen": {
+            "incidents": [
+              {
+                "humanId": "E-INFRA-STROM",
+                "content": "Stromausfall droht in Z2",
+                "typ": "Hochwasser",
+                "ort": "Zone Z2",
+                "description": "EVU koordinieren, Aggregate prüfen."
+              }
+            ],
+            "tasks": [
+              {
+                "title": "EVU koordinieren & Aggregate prüfen",
+                "desc": "Kontakt EVU halten, mobile Aggregate bereitstellen.",
+                "priority": "high",
+                "responsibleRoles": [
+                  "S6"
+                ],
+                "assignedByRoles": [
+                  "S2"
+                ],
+                "key": "stromausfall-aggregate"
+              }
+            ]
+          }
+        }
+      ],
+      "user_event_regeln": {
+        "WETTER_ABFRAGE": {
+          "reply": "Wetterlage: {{wetter_lage}}. Warnung: {{wetter_warnung}}.",
+          "aktionen": {
+            "protocols": [
+              {
+                "information": "Wetterauskunft erteilt: {{reply}}",
+                "infoTyp": "Info",
+                "anvon": "S5",
+                "ergehtAn": [
+                  "LTSTB"
+                ],
+                "richtung": "aus"
+              }
+            ]
+          }
+        },
+        "RESSOURCE_ABFRAGE": {
+          "reply": "Aktueller Stand für {{ressource}}: verfügbar {{verfuegbar}}, reserviert {{reserviert}}.",
+          "aktionen": {
+            "tasks": [
+              {
+                "title": "Ressourcenlage {{ressource}} prüfen",
+                "desc": "Verfügbarkeit bestätigen und ggf. disponieren.",
+                "priority": "medium",
+                "responsibleRoles": [
+                  "S4"
+                ],
+                "assignedByRoles": [
+                  "S2"
+                ],
+                "key": "ressource-{{ressource}}"
+              }
+            ]
+          }
+        },
+        "LOGISTIK_ANFRAGE": {
+          "reply": "Logistik-Anfrage aufgenommen. Bitte Anzahl der zu versorgenden Kräfte nennen.",
+          "aktionen": {
+            "incidents": [
+              {
+                "humanId": "E-LOGISTIK",
+                "content": "Verpflegung/Logistik anfordern",
+                "typ": "Sonstig",
+                "ort": "Bereitstellungsraum",
+                "description": "Versorgungslogistik koordinieren."
+              }
+            ],
+            "questions": [
+              {
+                "id": "Q-004",
+                "text": "Für wie viele Personen wird Verpflegung benötigt?",
+                "erwartet": "ZAHL"
+              }
+            ]
+          }
+        },
+        "PLAN_WENN_DANN": {
+          "reply": "Standing Order gesetzt: Wenn Pegel >= {{pegel}}cm, dann {{aktion}}.",
+          "aktion": {
+            "title": "{{aktion}}",
+            "desc": "Standing Order ausgelöst.",
+            "priority": "high"
+          }
+        },
+        "PLAN_ZEIT": {
+          "reply": "Zeitplan gesetzt: In {{minuten}} Minuten {{aktion}}.",
+          "aktion": {
+            "title": "{{aktion}}",
+            "desc": "Zeitplan ausgelöst.",
+            "priority": "medium"
+          }
+        },
+        "BEFEHL": {
+          "reply": "Befehl aufgenommen und als Aufgabe angelegt.",
+          "task": {
+            "title": "{{aktion}}",
+            "desc": "{{detail}}",
+            "priority": "high",
+            "responsibleRoles": [
+              "S3"
+            ],
+            "assignedByRoles": [
+              "LTSTB",
+              "S2"
+            ]
+          }
+        },
+        "ANTWORT": {
+          "reply": "Antwort zu {{frage_id}} registriert.",
+          "aktionen": {
+            "protocols": [
+              {
+                "information": "Antwort erhalten ({{frage_id}}): {{antwort}}",
+                "infoTyp": "Rueckmeldung",
+                "anvon": "LTSTB",
+                "ergehtAn": [
+                  "S2"
+                ],
+                "richtung": "ein"
+              }
+            ]
+          },
+          "folgeaktionen": [
+            {
+              "frage_id": "Q-002",
+              "antwort_prefix": "j",
+              "aktionen": {
+                "tasks": [
+                  {
+                    "title": "Evakuierung Z3 vorbereiten",
+                    "desc": "Evakuierungsmaßnahmen einleiten.",
+                    "priority": "critical",
+                    "responsibleRoles": [
+                      "S3"
+                    ],
+                    "assignedByRoles": [
+                      "LTSTB"
+                    ],
+                    "key": "evakuierung-z3-vorbereiten"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "task_effekte": [
+        {
+          "id": "EFF-DAMM-SAND",
+          "title_contains": [
+            "sandsacklinie",
+            "damm"
+          ],
+          "state_matches": {
+            "damm_status": "BRUCHGEFAHR"
+          },
+          "set_state": {
+            "damm_status": "SICKER"
+          }
+        }
+      ]
+    },
+    "startzustand": {
+      "zone_schweregrade": {
+        "Z1": 0,
+        "Z2": 1,
+        "Z3": 1
+      },
+      "damm_status": "OK",
+      "strom_status": "OK"
+    },
+    "fragen_init": [
+      {
+        "id": "Q-001",
+        "text": "Sind mobile Hochwasserschutzwände verfügbar?",
+        "erwartet": "JA_NEIN",
+        "status": "offen"
+      }
+    ],
+    "parameter_beschreibung": {
+      "metadaten": {
+        "id": "Eindeutige Szenario-ID.",
+        "titel": "Anzeigename des Szenarios.",
+        "beschreibung": "Kurzbeschreibung des Szenarios für UI/Übersicht.",
+        "version": "Szenario-Version (SemVer oder frei).",
+        "autor": "Autor bzw. Herkunft des Szenarios.",
+        "sprache": "Szenario-Sprache (z.B. de)."
+      },
+      "zeit": {
+        "schritt_minuten": "Simulationsschritt in Minuten pro Takt.",
+        "dauer_stunden": "Gesamtdauer der Simulation in Stunden.",
+        "takte": "Gesamtzahl der Takte (sollte schritt_minuten * takte = dauer_stunden*60 entsprechen).",
+        "start_zeit": "ISO-Zeitstempel für den Simulationsstart."
+      },
+      "standard": {
+        "basis_einsatz": {
+          "humanId": "Human-readable Kennung für den Einsatz.",
+          "content": "Kurzbeschreibung des Einsatzes.",
+          "typ": "Einsatztyp (z.B. Hochwasser).",
+          "ort": "Einsatzort/Region.",
+          "description": "Ausführlichere Beschreibung für Kontext."
+        }
+      },
+      "akteure": {
+        "stabsrollen": "Liste interner Stabsrollen.",
+        "externe": "Liste externer Partner/Organisationen.",
+        "aktive_rollen_default": "Standardmäßig aktivierte Rollen (Subset von stabsrollen/externe)."
+      },
+      "welt": {
+        "zonen": "Liste der betroffenen Zonen.",
+        "kritische_objekte": "Kritische Objekte mit Zuordnung zur Zone."
+      },
+      "ressourcen": {
+        "geraete": "Verfügbare Geräte mit Stückzahlen.",
+        "logistik": "Logistische Bestände (z.B. Verpflegung, Kraftstoff)."
+      },
+      "umwelt": {
+        "wetter": {
+          "lage": "Beschreibung der Wetterlage.",
+          "warnung": "Aktive Warnungen."
+        },
+        "messwerte": {
+          "pegel_name": "Bezeichnung der Pegelstation.",
+          "einheit": "Einheit der Pegelwerte."
+        }
+      },
+      "verlauf": {
+        "pegelkurve": "Liste von (takt, pegel_cm) Punkten für den Pegelverlauf."
+      },
+      "npc_agenten": "Liste von NPC-Agenten mit Triggern und Nachrichten.",
+      "regeln": {
+        "tick_regeln": "Regeln, die pro Takt ausgeführt werden (protocol/task mit Platzhaltern).",
+        "zustands_regeln": "Schwellwert- und Zustandsregeln (z.B. pegel_min, damm_status).",
+        "user_event_regeln": "Regeln für Nutzerinteraktionen (Reply-Templates und Aktionen).",
+        "task_effekte": "Effekte, die beim Abschluss von Aufgaben Zustände anpassen."
+      },
+      "startzustand": {
+        "zone_schweregrade": "Start-Schweregrade pro Zone.",
+        "damm_status": "Initialer Status von Dämmen.",
+        "strom_status": "Initialer Status der Stromversorgung."
+      },
+      "fragen_init": "Initiale offene Fragen/Tasks für den Stab."
+    }
+  },
+  "szenariopakete/szenario_winter_6h_experimental_de.json": {
+    "metadaten": {
+      "id": "winter_6h_experimental",
+      "titel": "Winter 6h (Experiment)",
+      "beschreibung": "Deterministische 6h-Simulation mit 2-Minuten-Takt für Winterlage im Bezirk Feldkirchen.",
+      "version": "0.1",
+      "autor": "EINFO Experimental ScenarioPack",
+      "sprache": "de"
+    },
+    "zeit": {
+      "schritt_minuten": 2,
+      "dauer_stunden": 6,
+      "takte": 180,
+      "start_zeit": "2025-01-01T06:00:00Z"
+    },
+    "standard": {
+      "basis_einsatz": {
+        "humanId": "E-KOORD-WINTER",
+        "content": "Einsatzkoordination Winterlage",
+        "typ": "Winterlage",
+        "ort": "Bezirk Feldkirchen",
+        "description": "Dauer-Einsatzstelle zur Koordination der Winterlage"
+      }
+    },
+    "akteure": {
+      "stabsrollen": [
+        "LTSTB",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6"
+      ],
+      "externe": [
+        "POL",
+        "RK",
+        "BH",
+        "BGM",
+        "ÖBB",
+        "ASFINAG",
+        "ZAMG"
+      ],
+      "aktive_rollen_default": []
+    },
+    "welt": {
+      "zonen": [],
+      "kritische_objekte": []
+    },
+    "ressourcen": {
+      "geraete": {
+        "raeumfahrzeuge": {
+          "verfuegbar": 4
+        },
+        "streufahrzeuge": {
+          "verfuegbar": 3
+        },
+        "aggregate": {
+          "verfuegbar": 2
+        }
+      },
+      "logistik": {
+        "streugut_tonnen": 120,
+        "kraftstoff_liter": 900
+      }
+    },
+    "umwelt": {
+      "wetter": {
+        "lage": "Extremer Schneefall, -12°C, starker Wind",
+        "warnung": "Lawinenwarnstufe 4-5"
+      },
+      "messwerte": {
+        "pegel_name": "Schneelast",
+        "einheit": "cm"
+      }
+    },
+    "verlauf": {
+      "pegelkurve": [
+        {
+          "takt": 0,
+          "pegel_cm": 0
+        },
+        {
+          "takt": 180,
+          "pegel_cm": 0
+        }
+      ],
+      "step_plan": [
+        {
+          "takt": 0,
+          "incidents": [
+            {
+              "humanId": "E-1",
+              "content": "Massenkarambolage B317",
+              "typ": "T4, Verkehrsunfall mit Verletzten",
+              "ort": "B317 km 12, Höhe Steuerberg",
+              "description": "7 PKW und 1 LKW in Massenkarambolage verwickelt. Mindestens 4 verletzte Personen, LKW blockiert beide Fahrspuren. Rettungskräfte können aufgrund Schneelage nur schwer vorrücken."
+            },
+            {
+              "humanId": "E-2",
+              "content": "Dachlawine auf Fahrzeuge",
+              "typ": "T3, Menschenrettung",
+              "ort": "Hauptplatz 8, Feldkirchen",
+              "description": "Schneemassen von Geschäftsdach auf 2 geparkte PKW gestürzt. Personen in Fahrzeugen eingeschlossen, unverletzt aber in Panik. Weitere Dachlawinen möglich."
+            },
+            {
+              "humanId": "E-3",
+              "content": "Altenheim ohne Strom",
+              "typ": "T3, Notstromversorgung",
+              "ort": "Seniorenheim Sonnenhof, Himmelberg",
+              "description": "42 Bewohner, davon 8 auf Sauerstoff angewiesen. Notstromaggregat springt nicht an. Heizung fällt aus bei -12°C Außentemperatur."
+            },
+            {
+              "humanId": "E-4",
+              "content": "Linienbus eingeschneit",
+              "typ": "T2, Menschenrettung",
+              "ort": "L95, Abzweigung Gnesau",
+              "description": "Schulbus mit 23 Kindern (8-12 Jahre) steckt in Schneeverwehung fest. Kinder frieren, Bus-Heizung funktioniert noch. Straße nicht mehr befahrbar."
+            },
+            {
+              "humanId": "E-5",
+              "content": "Dacheinsturzgefahr Supermarkt",
+              "typ": "T3, Gebäudeevakuierung",
+              "ort": "Einkaufszentrum Feldkirchen-Süd",
+              "description": "Statiker meldet akute Einsturzgefahr durch Schneelast. Ca. 60 Kunden und 15 Mitarbeiter im Gebäude. Zufahrten verschneit."
+            },
+            {
+              "humanId": "E-6",
+              "content": "Stromleitung gerissen",
+              "typ": "T3, Gefahr durch Strom",
+              "ort": "Glödnitzer Straße, Deutsch-Griffen",
+              "description": "Freileitung unter Schneelast gerissen, liegt quer über Gemeindestraße. Funkenflug beobachtet. Weitere 180 Haushalte ohne Strom."
+            }
+          ]
+        },
+        {
+          "takt": 2,
+          "protocols": [
+            {
+              "information": "DRINGEND: Verkehrslage B317 verschärft die Situation an der Unfallstelle; Rettungszufahrt ist durch laufenden Verkehr behindert. Polizei benötigt verkehrsrechtliche Anordnung und Koordination für Sperre/Umleitung, um Rettungszufahrt sicherzustellen.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "Polizei Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 3,
+          "protocols": [
+            {
+              "information": "Stromausfall breitet sich aus. KELAG hat nur 2 Entstörungstrupps verfügbar; parallele Entstörung nicht möglich. Betroffen: Altenheim Sonnenhof (Himmelberg) und Pumpwerk Feldkirchen (Trinkwasserversorgung für ca. 2500 Haushalte).",
+              "infoTyp": "Lagemeldung",
+              "anvon": "KELAG Störungsdienst",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 4,
+          "protocols": [
+            {
+              "information": "ZAMG-Warnung: Schneefall verstärkt sich weiter. In den nächsten 2 Stunden weitere 25-30 cm Neuschnee erwartet. Lawinengefahr steigt auf Stufe 4-5 in exponierten Lagen.",
+              "infoTyp": "Warnung",
+              "anvon": "ZAMG",
+              "ergehtAn": [
+                "S1",
+                "S2",
+                "S3"
+              ],
+              "richtung": "aus"
+            }
+          ]
+        },
+        {
+          "takt": 5,
+          "protocols": [
+            {
+              "information": "ÖBB: Baum von Oberleitung entfernt. Zugverkehr kann erst wieder aufgenommen werden, wenn Bahnsteige und Zufahrten geräumt sind. ÖBB hat keine Räumkapazitäten verfügbar; Bedarf an Räumfahrzeugen/Koordination mit Gemeinden.",
+              "infoTyp": "Anforderung",
+              "anvon": "ÖBB Infrastruktur",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 6,
+          "protocols": [
+            {
+              "information": "Bezirkshauptmannschaft ersucht um Lageeinschätzung zur möglichen Ausrufung des Katastrophenfalls; Hinweis: dadurch schnellere Bundesheer-Unterstützung, aber formale/rechtliche Folgen.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "Bezirkshauptmannschaft",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 8,
+          "protocols": [
+            {
+              "information": "Gemeinde Gnesau: Bauhof hat kein Streugut mehr; Nachlieferung aus Hauptlager aktuell nicht möglich. Es werden alternative Streumittel (Asche/Sand) in Erwägung gezogen; Bedarf an Empfehlung/Freigabe und Versorgungslösung.",
+              "infoTyp": "Anforderung",
+              "anvon": "Gemeinde Gnesau",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 9,
+          "protocols": [
+            {
+              "information": "Apotheke Feldkirchen: Notfallmedikament für krebskrankes Kind muss heute aus Klagenfurt beschafft werden (nicht lagernd). Reguläre Botenfahrt nicht möglich. Bedarf an Transportlösung über Behörden-/Einsatzmittel.",
+              "infoTyp": "Notfall",
+              "anvon": "Apotheke Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 11,
+          "protocols": [
+            {
+              "information": "Rotes Kreuz Feldkirchen: Fahrzeuge kommen nicht mehr durch; 3 dringende Einsätze sind offen. Bedarf an geländegängiger Transport-/Rettungsunterstützung und Koordination geeigneter Mittel/Route.",
+              "infoTyp": "Anforderung",
+              "anvon": "Rotes Kreuz Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 13,
+          "protocols": [
+            {
+              "information": "Lawinenwarndienst: KRITISCH - Lawinengefahr Stufe 5 (sehr groß) für Bergstraßen Richtung Nockberge. Evakuierung gefährdeter Weiler (Karlbad, Zojach) wird empfohlen. Ca. 45 Personen betroffen.",
+              "infoTyp": "Warnung",
+              "anvon": "Lawinenwarndienst Kärnten",
+              "ergehtAn": [
+                "S1",
+                "S2"
+              ],
+              "richtung": "aus"
+            }
+          ]
+        },
+        {
+          "takt": 14,
+          "protocols": [
+            {
+              "information": "Landeswarnzentrale: Prüfung einer Warnmaßnahme über Warnkanäle. Es wird eine aktuelle Lageeinschätzung und Kommunikationslinie für die Bevölkerung benötigt.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "LZ Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 15,
+          "protocols": [
+            {
+              "information": "Bundesheer: Pionierzug steht bereit (80 Soldaten, 12 Kettenfahrzeuge, 4 Räumgeräte). Einsatz benötigt Schwerpunktpriorisierung (z.B. Verkehrsachsen, Altenheime/Notstrom, Evakuierungsunterstützung).",
+              "infoTyp": "Ressourcenangebot",
+              "anvon": "Bundesheer Kärnten",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 18,
+          "protocols": [
+            {
+              "information": "LKH Klagenfurt: 2 Intensivbetten wären verfügbar. Transport aus dem Bezirk ist derzeit eingeschränkt. Das LKH benötigt eine Einschätzung zur Transportfähigkeit in den nächsten 2 Stunden für die Bettenplanung.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "LKH Klagenfurt",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 19,
+          "protocols": [
+            {
+              "information": "ORF Kärnten: Live-Schalte in 15 Minuten geplant. Bedarf an Sprecher/O-Ton zur aktuellen Lage sowie Kernbotschaft/Verhaltenstipps für die Bevölkerung.",
+              "infoTyp": "Anforderung",
+              "anvon": "ORF Kärnten",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 21,
+          "protocols": [
+            {
+              "information": "Wirtschaftskammer Feldkirchen: 15 Betriebe melden Dacheinsturzgefahr; Statiker/Prüfer derzeit schwer erreichbar. Versicherungen verlangen Dokumentation; Betriebe sind unsicher bzgl. Absperren/Räumung.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "Wirtschaftskammer Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 22,
+          "protocols": [
+            {
+              "information": "Tierheim Feldkirchen: Stall-Dach eingestürzt; 12 Hunde, 8 Katzen, Kleintiere ohne Unterkunft bei -12°C. Bedarf an kurzfristiger Notunterbringung und Transport.",
+              "infoTyp": "Notfall",
+              "anvon": "Tierheim Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 23,
+          "protocols": [
+            {
+              "information": "20+ Bürger rufen an: Heizöl geht aus, Zufahrt für Lieferanten nicht frei.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "Bürgermeister Himmelberg",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 24,
+          "protocols": [
+            {
+              "information": "ZAMG Update: Schneefront zieht langsam ab. In 90 Minuten Wetterbesserung erwartet. Bis dahin noch 10-15 cm Neuschnee möglich. Temperaturen bleiben bei -12°C.",
+              "infoTyp": "Info",
+              "anvon": "ZAMG",
+              "ergehtAn": [
+                "S1",
+                "S2",
+                "S3"
+              ],
+              "richtung": "aus"
+            }
+          ]
+        },
+        {
+          "takt": 25,
+          "protocols": [
+            {
+              "information": "ASFINAG: A10 bei Friesach gesperrt; Umleitung führt 500+ Fahrzeuge in der nächsten Stunde durch den Bezirk. Risiko zusätzlicher Verkehrsblockaden.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "ASFINAG",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 26,
+          "protocols": [
+            {
+              "information": "NMS Feldkirchen: 12 Kinder noch in der Schule; Eltern nicht erreichbar oder kommen nicht durch. Turnhalle/Küche vorhanden; Bedarf an Betreuung/Übernachtungslösung.",
+              "infoTyp": "Lagemeldung",
+              "anvon": "Direktor NMS Feldkirchen",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        },
+        {
+          "takt": 28,
+          "protocols": [
+            {
+              "information": "Kärnten Netz: Netzlage kritisch; kontrollierte Abschaltungen (rolling blackouts) möglich. Bedarf an Prioritätenliste schützenswerter Bereiche (kritische Infrastruktur).",
+              "infoTyp": "Anforderung",
+              "anvon": "Kärnten Netz",
+              "ergehtAn": [
+                "LTSTB"
+              ],
+              "richtung": "ein"
+            }
+          ]
+        }
+      ]
+    },
+    "npc_agenten": [],
+    "regeln": {},
+    "startzustand": {
+      "zone_schweregrade": {},
+      "damm_status": "OK",
+      "strom_status": "OK"
+    },
+    "fragen_init": [],
+    "llm_protokoll": {
+      "min": 0,
+      "max": 2
+    }
+  }
+}

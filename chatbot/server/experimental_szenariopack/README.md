@@ -2,20 +2,13 @@
 
 Dieses Verzeichnis enthält ein experimentelles, vollständig entfernbares Szenario-Pack für eine deterministische, tick-basierte Hochwasser-Simulation mit Hybrid-Flow (Weltkern + LLM).
 
-## Aktivieren
+## Aktivieren / Deaktivieren
 
-```bash
-EINFO_EXPERIMENTAL_SCENARIOPACK=1 node server/index.js
-```
-
-## Deaktivieren
-
-* ENV-Flag entfernen.
-
-## Deinstallieren
-
-1. Ordner `chatbot/server/experimental_szenariopack/` löschen.
-2. Falls vorhanden: die **eine** Import-Änderung in `chatbot/server/index.js` zurücksetzen (Adapter → ursprüngliche `sim_loop.js`).
+EINFO-Adminpanel → KI & Chatbot → Szenariovorlagen → Experimentelle Szenariopacks:
+`enabled` im Einstellungseditor setzen (oder zurücknehmen). Der Modus wird
+beim nächsten Simulationsstart gewählt. Einstellungen und Szenariopacks werden
+aus der Config-Datenbank gelesen; Pack-Schlüssel sind logische IDs, keine
+relativen Dateipfade. Neuinstallations-Seeds liegen unter `server/db/seeds/`.
 
 ## Kompatibilität
 
@@ -24,7 +17,7 @@ EINFO_EXPERIMENTAL_SCENARIOPACK=1 node server/index.js
 
 ## Hinweis zur Integration
 
-Die Aktivierung erfolgt ausschließlich über `EINFO_EXPERIMENTAL_SCENARIOPACK=1`. Ohne Flag verhält sich die Simulation wie zuvor.
+Ohne Aktivierung im Adminpanel verwendet der Adapter die normale Simulation.
 
 ## Hybrid-Flow (World Engine + LLM)
 
@@ -34,7 +27,7 @@ Die Aktivierung erfolgt ausschließlich über `EINFO_EXPERIMENTAL_SCENARIOPACK=1
 
 ## Szenario-Control im Prompt
 
-`prompts.js` darf nicht verändert werden. Deshalb werden die Weltinformationen als **String** in `llmInput.scenarioControl` eingebracht. Dieser String enthält kompakt:
+Die Weltinformationen werden als **String** in `llmInput.scenarioControl` eingebracht. Dieser String enthält kompakt:
 
 * WORLD_NOW / WORLD_DELTA / WORLD_FORECAST (JSON)
 * ACTIVE_EFFECTS (JSON)

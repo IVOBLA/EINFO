@@ -1,9 +1,4 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {readExperimentalModule} from "../config/config_loader.js";
 
 const REQUIRED_FIELDS = [
   "metadaten",
@@ -44,12 +39,10 @@ function normalizeScenario(raw) {
   };
 }
 
-export async function loadScenarioFromFile(relativePath) {
-  const filePath = path.resolve(__dirname, "..", relativePath);
-  const raw = await fs.readFile(filePath, "utf-8");
-  const parsed = JSON.parse(raw);
-  assertRequiredFields(parsed);
-  return normalizeScenario(parsed);
+export async function loadScenarioPack(key) {
+  const packs=await readExperimentalModule("scenarioPacks");
+  if(!Object.hasOwn(packs,key))throw Error("ScenarioPack fehlt: "+key);
+  return assertScenarioStructure(packs[key]);
 }
 
 export function assertScenarioStructure(scenario) {

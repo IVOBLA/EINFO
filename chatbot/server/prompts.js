@@ -16,13 +16,13 @@ import {
 
 
 
-const USE_EXPERIMENTAL_PROMPTS = process.env.EINFO_EXPERIMENTAL_SCENARIOPACK === "1";
+import {isExperimentalExecution} from "./experimental_szenariopack/config/config_loader.js";
 export async function loadPromptTemplates() {
   const row=(await chatbotDatabaseRegistry.configPool.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0];
   if(!row?.settings||typeof row.settings!=="object")throw new Error("Prompt-Konfiguration nicht verfügbar");
   return row.settings;
 }
-export function resolvePromptTemplate(templates,fileName,experimental=USE_EXPERIMENTAL_PROMPTS) {
+export function resolvePromptTemplate(templates,fileName,experimental=isExperimentalExecution()) {
   const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
   const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);

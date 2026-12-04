@@ -278,6 +278,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(web.enabled,false);
       await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
       await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
+      const {validateExperimentalConfig,validateScenarioPacks}=await import("../services/experimentalScenarioConfig.mjs");
+      const experimentalStore=createConfigModuleStore("experimentalScenarioConfig"),packStore=createConfigModuleStore("scenarioPacks");
+      const experimental=await experimentalStore.get();
+      assert.equal(experimental.enabled,false);
+      await experimentalStore.update(current=>validateExperimentalConfig({...current,ops:{...current.ops,dedupeWindow:33}}),42);
+      const packs=await packStore.get();
+      assert.equal(Object.keys(packs).length,2);
+      await assert.rejects(packStore.update(current=>validateScenarioPacks({},current),42),{status:400});
+      await packStore.update(current=>validateScenarioPacks({...current,"szenariopakete/ci_pack.json":{...Object.values(current)[0],metadaten:{...Object.values(current)[0].metadaten,id:"ci-pack"}}},current),42);
       const {updatePromptTemplate}=await import("../routes/promptTemplateRoutes.mjs");
       const promptStore=createConfigModuleStore("promptTemplates");
       const prompts=await promptStore.get();
@@ -483,6 +492,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.chatbot_scenario_templates"),5);
       await assert.rejects(c.query("SELECT * FROM public.scenario_templates"),{code:"42501"});
       await assert.rejects(c.query("DELETE FROM public.chatbot_scenario_templates"),{code:"42501"});
+      const experimentalModules=(await c.query("SELECT module,settings FROM public.chatbot_experimental_scenarios")).rows;
+      assert.equal(experimentalModules.find(m=>m.module==="experimentalScenarioConfig").settings.ops.dedupeWindow,33);
+      assert.ok(experimentalModules.find(m=>m.module==="scenarioPacks").settings["szenariopakete/ci_pack.json"]);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_experimental_scenarios','UPDATE') AS allowed")).rows[0].allowed,false);
       const templates=(await c.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0].settings;
       assert.equal(templates["chat_system_prompt.txt"],"CI prompt");
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_prompt_templates','UPDATE') AS allowed")).rows[0].allowed,false);

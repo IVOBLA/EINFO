@@ -199,6 +199,18 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-019.sql",import.meta.url),"utf8"));
     },
   });
+  if(role==="config") migrations.push({
+    version:20, description:"Experimental scenario pack data and simulation parameters",
+    async up(client){
+      for(const [module,file] of [["experimentalScenarioConfig","experimental-config.json"],["scenarioPacks","scenario-packs.json"]]){
+        const seed=JSON.parse(await readFile(new URL("./seeds/"+file,import.meta.url),"utf8"));
+        await client.query("INSERT INTO public.module_defaults(module,settings) VALUES($1,$2::jsonb)",[module,JSON.stringify(seed)]);
+        await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+          ["server/db/seeds/"+file,createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      }
+      await client.query(await readFile(new URL("./migrations/config-020.sql",import.meta.url),"utf8"));
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

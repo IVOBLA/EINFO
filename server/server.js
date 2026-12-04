@@ -1861,6 +1861,8 @@ const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
+import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
+app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
 import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 const llmTaskStore=createConfigModuleStore("llmTasks");
 app.get("/api/admin/llm-tasks",User_requireAuth,User_requireAdmin,async(_req,res)=>{

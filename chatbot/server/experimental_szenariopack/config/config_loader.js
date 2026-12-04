@@ -1,28 +1,14 @@
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-import { logError } from "../../logger.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const CONFIG_PATH = path.join(__dirname, "experimental_config.json");
-
-let cachedConfig = null;
-
-function loadConfig() {
-  if (cachedConfig) return cachedConfig;
-  try {
-    const raw = fs.readFileSync(CONFIG_PATH, "utf8");
-    cachedConfig = JSON.parse(raw);
-  } catch (error) {
-    logError("Experimental ScenarioPack: Konfiguration konnte nicht geladen werden", {
-      error: String(error)
-    });
-    cachedConfig = {};
-  }
-  return cachedConfig;
+import {chatbotDatabaseRegistry} from "../../database_registry.js";
+export async function readExperimentalModule(module){
+  const row=(await chatbotDatabaseRegistry.configPool.query(
+    "SELECT settings FROM public.chatbot_experimental_scenarios WHERE module=$1",[module]
+  )).rows[0];
+  if(!row?.settings||typeof row.settings!=="object")throw Error("ScenarioPack-Konfiguration nicht verfügbar");
+  return row.settings;
 }
+export const getExperimentalConfig=()=>readExperimentalModule("experimentalScenarioConfig");
 
-export function getExperimentalConfig() {
-  return loadConfig();
-}
+// Execution selection is held only for the running exercise; settings remain in Config.
+let experimentalExecution=false;
+export const isExperimentalExecution=()=>experimentalExecution;
+export const setExperimentalExecution=enabled=>{experimentalExecution=enabled===true;};

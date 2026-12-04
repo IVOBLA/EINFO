@@ -1736,8 +1736,8 @@ def generate_admin_help():
     # -- 16.21 Experimentell --
     pdf.section_title("16.21 Experimentelle Features")
     pdf.bullet(
-        "EINFO_EXPERIMENTAL_SCENARIOPACK \u2013 \"1\" aktiviert experimentelle "
-        "Szenariopakete (Standard: 0)."
+        "Experimentelle Szenariopakete werden im Admin-Panel unter "
+        "Szenariovorlagen aktiviert (Standard: deaktiviert)."
     )
     pdf.bullet(
         "EINFO_DATA_DIR \u2013 Alternatives Datenverzeichnis fuer "

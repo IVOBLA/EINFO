@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import {readFileSync} from "node:fs";
+const settings=JSON.parse(readFileSync(new URL("../../server/db/seeds/experimental-config.json",import.meta.url),"utf8"));
+const packs=JSON.parse(readFileSync(new URL("../../server/db/seeds/scenario-packs.json",import.meta.url),"utf8"));
+
 
 const mockEinfo = (activeRoles = []) => {
   vi.doMock("../server/einfo_io.js", () => ({
@@ -14,13 +18,23 @@ const mockEinfo = (activeRoles = []) => {
 describe("Experimental ScenarioPack", () => {
   beforeEach(() => {
     vi.resetModules();
-    delete process.env.EINFO_EXPERIMENTAL_SCENARIOPACK;
+    vi.doMock("../server/database_registry.js",()=>({chatbotDatabaseRegistry:{configPool:{query:vi.fn(async(_sql,[module])=>({rows:[{settings:module==="scenarioPacks"?packs:settings}]}))}}}));
   });
 
-  it("Adapter nutzt ohne ENV-Flag die bestehenden Exporte", async () => {
+  it("Adapter nutzt standardmäßig normale Simulation", async () => {
     const base = await import("../server/sim_loop.js");
     const adapter = await import("../server/experimental_szenariopack/api/sim_loop_adapter.js");
-    expect(adapter.stepSimulation).toBe(base.stepSimulation);
+    expect(adapter.getActiveScenario()).toBe(base.getActiveScenario());
+    expect(adapter.isSimulationRunning()).toBe(base.isSimulationRunning());
+  });
+
+  it("Adapter aktiviert experimentelle Simulation über Config",async()=>{
+    vi.doMock("../server/database_registry.js",()=>({chatbotDatabaseRegistry:{configPool:{query:vi.fn(async(_sql,[module])=>({rows:[{settings:module==="scenarioPacks"?packs:{...settings,enabled:true}}]}))}}}));
+    const adapter=await import("../server/experimental_szenariopack/api/sim_loop_adapter.js");
+    await adapter.startSimulation();
+    expect(adapter.getActiveScenario().metadaten.id).toBe("hochwasser_6h_experimental");
+    expect(adapter.isSimulationRunning()).toBe(true);
+    adapter.pauseSimulation();
   });
 
   it("Engine erzeugt pro Tick mindestens Protokoll + Aufgabe", async () => {
@@ -37,7 +51,7 @@ describe("Experimental ScenarioPack", () => {
 
   it("NLU-Heuristik erkennt Wetterabfrage", async () => {
     const { parseHeuristik } = await import("../server/experimental_szenariopack/nlu/heuristik.js");
-    const result = parseHeuristik("Wie wird das Wetter?");
+    const result = parseHeuristik("Wie wird das Wetter?",settings);
     expect(result.absicht).toBe("WETTER_ABFRAGE");
   });
 
