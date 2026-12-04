@@ -1386,7 +1386,6 @@ const startPdfPrint = (fileUrl) => {
   // ---- Speichern (FormData + State-Merge) ----
   const saveCore = async () => {
     if (!canModify) return nr;
-    if(!formScopeRef.current)throw new Error("Arbeitsbereich noch nicht geladen.");
     const fd = formRef.current ? new FormData(formRef.current) : null;
     const snapshot = structuredClone(form);
 
@@ -1506,6 +1505,10 @@ const startPdfPrint = (fileUrl) => {
       return null;
     }
 
+    // Validate local mandatory fields first; even while the scope is loading,
+    // an incomplete form must show its field errors. No network write can
+    // pass this mandatory scope check.
+    if(!formScopeRef.current)throw new Error("Arbeitsbereich noch nicht geladen.");
     setErrors({});
 
     // Payload

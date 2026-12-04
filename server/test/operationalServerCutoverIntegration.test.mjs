@@ -30,9 +30,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
-    // Keep external weather network latency out of the coordinated restore test.
+    // Keep external weather/river network latency out of the coordinated restore test.
     const weatherDb=await connect("einfo_config");
-    try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
+    try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture'),('pegel',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
     finally{await weatherDb.end();}
     const source=fileURLToPath(new URL("../",import.meta.url)),server=path.join(root,"server"),data=path.join(root,"data");
     await fs.mkdir(server);await fs.mkdir(data);

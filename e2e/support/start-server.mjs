@@ -85,7 +85,7 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   const policyDb=await connect("einfo_config");
   try{
     await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");
-    await policyDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,$1::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",[JSON.stringify({enabled:false})]);
+    await policyDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,$1::jsonb,'fixture'),('pegel',1,$1::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",[JSON.stringify({enabled:false})]);
   }
   finally{await policyDb.end();}
   const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
@@ -95,7 +95,7 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     try{
       const schedule={};
       for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:false};
-      for(const [module,settings] of [["databaseBackupSchedule",schedule],["fileBackup",{enabled:false,external:{enabled:false}}],["pegel",{enabled:false}]]){
+      for(const [module,settings] of [["databaseBackupSchedule",schedule],["fileBackup",{enabled:false,external:{enabled:false}}]]){
         await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES($1,1,$2::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",
           [module,JSON.stringify(settings)]);
       }
