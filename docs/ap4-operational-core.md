@@ -38,6 +38,13 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   optimistische Revision und vollständige Änderungshistorie. Sortierter,
   szenariobezogener Abruf; keine Berechtigungskontrolle auf HTTP-Ebene oder
   Synchronisierung von Abschnitten/Einheiten in diesem Entwicklungsstand.
+- `operationalTasks.mjs`: rollen- und szenariogebundene Aufgaben mit
+  Mehrfach-Meldungsbezügen, FK-gesteuertem Schutz gegen Fremdszenarien,
+  Wiederholschutz, Revision, Statusänderung, Frist und logisch gelöschten
+  Aufgaben samt Historie. Erledigung aktualisiert verknüpfte Maßnahmen der
+  zuständigen Rolle und ihre Meldungshistorie im selben Commit. Andere
+  Rollen bleiben unverändert. ETB-Automatik, Sortierung und bestehende
+  HTTP-Autorisierung sind noch anzubinden.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.

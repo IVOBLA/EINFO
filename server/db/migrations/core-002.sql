@@ -20,3 +20,14 @@ CREATE TABLE public.attachment_backup_sets (
 );
 ALTER TABLE public.attachment_backup_pins
   ADD CONSTRAINT attachment_backup_set_fk FOREIGN KEY(backup_id) REFERENCES public.attachment_backup_sets(backup_id);
+
+-- Tasks may originate from one message and link additional messages.
+ALTER TABLE public.tasks ADD COLUMN details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(details)='object'),
+  ADD COLUMN deleted_at timestamptz;
+CREATE TABLE public.task_protocol_links (
+  scenario_id text NOT NULL, task_id uuid NOT NULL, protocol_id uuid NOT NULL,
+  PRIMARY KEY(scenario_id,task_id,protocol_id),
+  FOREIGN KEY(scenario_id,task_id) REFERENCES public.tasks(scenario_id,id),
+  FOREIGN KEY(scenario_id,protocol_id) REFERENCES public.protocol_entries(scenario_id,id)
+);
+CREATE INDEX task_protocol_reverse_idx ON public.task_protocol_links(scenario_id,protocol_id,task_id);

@@ -76,6 +76,22 @@ async function auditHistory(client,row,actor,action){
   await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
+// Task completion must update its linked message measures and the protocol
+// history in the same Core transaction. Caller holds the scenario state
+// lock, and locks task first, then message IDs in a stable sorted order.
+export async function completeProtocolActionsInTransaction(client,{scenarioId,protocolIds,responsibility,actor}){
+  if(!responsibility||!protocolIds.length)return;
+  const by=actorValues(actor);
+  for(const id of [...new Set(protocolIds)].sort()){
+    const found=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scenarioId,id]);
+    if(!found.rowCount)throw fail("Verknüpfte Meldung nicht gefunden",409);
+    const changed=await client.query("UPDATE public.protocol_actions SET status='done' WHERE entry_id=$1 AND responsibility=$2 AND status IS DISTINCT FROM 'done'",[id,responsibility]);
+    if(!changed.rowCount)continue;
+    if(Number(found.rows[0].revision)>=Number.MAX_SAFE_INTEGER)throw fail("Meldungsrevision erschöpft",503);
+    await client.query("UPDATE public.protocol_entries SET revision=revision+1 WHERE scenario_id=$1 AND id=$2",[scenarioId,id]);
+    await auditHistory(client,await snapshot(client,scenarioId,id),by,"task-completed");
+  }
+}
 export function createOperationalProtocol({scenarios,transaction}){
   if(typeof scenarios?.withActive!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,actor,requestKey,input}){
