@@ -38,6 +38,7 @@ test("only role-specific DML and marker-read rights are granted", async () => {
       assert.match(all,/GRANT SELECT, UPDATE ON TABLE public\.scenario_state/);
       assert.match(all,/GRANT SELECT, INSERT ON TABLE public\.incident_history/);
       assert.match(all,/GRANT UPDATE\(state\) ON TABLE public\.attachment_references/);
+      assert.match(all,/GRANT EXECUTE ON FUNCTION public\.lock_operational_archive/);
       assert.doesNotMatch(all,/GRANT [^\n]*(?:DELETE|UPDATE)[^\n]*public\.(?:operational_audit|incident_history|task_history|protocol_history|protocol_print_history)/);
     }
     if (role!=="config") assert.doesNotMatch(all,/GRANT .*public\.contacts/);
@@ -78,4 +79,14 @@ test("protected installer staging contains all late migration seeds",async()=>{
     assert.ok(calls.some(([,parameters])=>parameters?.[0]==="server/db/seeds/pegel.defaults.json"));
     assert.equal(calls.filter(([sql])=>sql.includes("INSERT INTO public.scenario_templates")).length,5);
   }finally{await fs.rm(stage,{recursive:true,force:true});}
+});
+
+test("archive reset functions revoke public execution and delete only the fixed Core tables",async()=>{
+  let sql;
+  await migrationsForRole("core").at(-1).up({query:async value=>{sql=value;}});
+  assert.match(sql,/SECURITY DEFINER SET search_path=pg_catalog/);
+  assert.match(sql,/REVOKE ALL ON FUNCTION public\.reset_archived_operational_workspace/);
+  assert.match(sql,/current_state\.active OR current_state\.scenario_id IS DISTINCT FROM expected_id/);
+  const {OPERATIVE_TABLES}=await import("../services/operationalInitialSetup.mjs");
+  assert.deepEqual([...sql.matchAll(/DELETE FROM public\.(\w+);/g)].map(m=>m[1]),[...OPERATIVE_TABLES]);
 });

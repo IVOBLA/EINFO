@@ -90,6 +90,10 @@ export function migrationsForRole(role) {
     version:14, description:"Scoped protocol edit leases",
     async up(client){await client.query(await readFile(new URL("./migrations/core-014.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:15, description:"Restricted archive and initial setup transaction boundary",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-015.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

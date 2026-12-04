@@ -163,36 +163,20 @@ export function createOperationalInitialSetup({dataDir,transaction}){
       if(current.scenario_id!==oldId||current.generation!==oldGen)throw fail("Arbeitsbereich inzwischen geändert",409);
       // Defense in depth until all domain writers share the lifecycle lock.
       // No table DML lock is taken while the Stab is active.
-      await client.query("LOCK TABLE "+[...OPERATIVE_TABLES].sort().map(t=>"public."+t).join(",")+" IN SHARE ROW EXCLUSIVE MODE");
-      if((await client.query("SELECT 1 FROM public.attachment_backup_sets WHERE expires_at>clock_timestamp() LIMIT 1")).rowCount)throw fail("Laufende Dateisicherung verhindern Initialsetup",409);
+      try{await client.query("SELECT public.lock_operational_archive($1,$2)",[oldId,oldGen]);}
+      catch(error){if(error.code==="P0001")throw fail(error.message,409);throw error;}
       if((await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id])).rowCount)throw fail("Arbeitsbereich-ID bereits vergeben",409);
       if(command&&(await client.query("SELECT 1 FROM public.operational_audit WHERE entity_type='scenario' AND action='start' AND correlation_id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_generation=$1 OR new_generation=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='generation' AND value=$1::uuid::text",[command.generation])).rowCount)
         throw fail("Startgeneration bereits vergeben",409);
       const archive=await publishArchive(client,dataDir,requestId);
-      // Reserve every archived scenario, not merely the current scope. These
-      // reservations survive row deletion and are committed with the receipt.
-      await client.query(`INSERT INTO public.archived_scope_ids(kind,value)
-        SELECT 'scenario',id FROM public.scenarios
-        UNION SELECT 'generation',correlation_id::text FROM public.operational_audit
-          WHERE entity_type='scenario' AND action='start' AND correlation_id IS NOT NULL
-        ON CONFLICT DO NOTHING`);
-      await client.query("UPDATE public.scenario_state SET scenario_id=NULL,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton");
-      for(const table of OPERATIVE_TABLES)await client.query("DELETE FROM public."+table);
-      if(command){
-        // The archived old workspace, new active scenario, ETB start row,
-        // numbering and reset receipt form one Core commit. No active period
-        // without its ETB start, nor separate file publication.
-        await insertOperationalStart(client,command);
-      }else{
-        await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",[id,title,stab]);
-        await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
-        await client.query("UPDATE public.scenario_state SET scenario_id=$1,changed_at=clock_timestamp() WHERE singleton",[id]);
-      }
+      // Only the fixed archive/reset function may remove historical rows.
+      // The caller holds all locks through archive verification and commit.
+      const receipt=(await client.query(`SELECT * FROM public.reset_archived_operational_workspace(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)`,
+        [oldId,oldGen,id,title,stab,requestId,actorId,actorLabel,archive.archive_name,archive.archive_sha256,
+          archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];
+      if(command)await insertOperationalStart(client,command,{prepared:true});
       await registerOperationalTemplatesInTransaction(client,id,templates,actor);
-      const receipt=(await client.query(`INSERT INTO public.initialsetup_history(request_id,previous_scenario_id,previous_generation,new_scenario_id,
-        actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts,request_digest,new_generation)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,
-        [requestId,oldId,oldGen,id,actorId,actorLabel,archive.archive_name,archive.archive_sha256,archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];
       return {...receipt,replayed:false,...(command?{active:true,generation:command.generation}:{})};
     });
   }

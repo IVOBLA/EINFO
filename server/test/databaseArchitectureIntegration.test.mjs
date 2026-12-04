@@ -1390,7 +1390,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(protocol.create({...create,scope:normalScope,requestKey:randomUUID()}),{status:409});
       await assert.rejects(scenarios.prepareNormal(normalParams),{status:409});
       assert.equal((await protocol.history({scenarioId:normalParams.id,id:normalMessage.id})).length,1);
-      const initialSetup=createOperationalInitialSetup({dataDir:payloadDir,transaction});
+      const initialSetup=createOperationalInitialSetup({dataDir:payloadDir,transaction:fn=>registry.coreTransaction(async c=>{
+        const result=await fn(c);
+        if(rollbackNext){rollbackNext=false;throw Error("injected before commit");}
+        return result;
+      })});
       const resetCommand={requestId:randomUUID(),expectedScope:{id:nextStart.id,generation:nextStart.generation},
         newWorkspace:{id:"reset-"+randomUUID(),title:"Normalbetrieb",stab:"CI"},actor};
       await assert.rejects(initialSetup.reset(resetCommand),{status:409});
@@ -1601,6 +1605,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await registry.withCoreDbClient(async c=>{
         assert.ok((await count(c,"public.initialsetup_history"))>0);
         await assert.rejects(c.query("DELETE FROM public.initialsetup_history WHERE false"),{code:"42501"});
+        await assert.rejects(c.query("SELECT public.lock_operational_archive($1,$2)",["foreign-workspace",null]),{code:"P0001"});
       });
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // Mailbox credentials, cursor, bodies and binary attachments share the

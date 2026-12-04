@@ -834,3 +834,18 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   Router ist weiterhin nicht global umgeschaltet: Hintergrundschreiber,
   Mailbox-Verknüpfungen, Uploads, Simulation und weitere operative Leser
   müssen zuerst dieselbe Autorität verwenden. Keine JSON/SQL-Doppelhaltung.
+
+### Core v15 – Eng begrenzter Initialsetup-Berechtigungsübergang
+
+- Der Core-Runtime-Benutzer erhält weiterhin keine allgemeinen DELETE-Rechte
+  auf Änderungs- oder Einsatzhistorien und keine Schreibrechte auf Archivbelege.
+- Zwei vom Schema-Owner installierte und für PUBLIC gesperrte Funktionen
+  nehmen bei inaktivem Stab und exakt passendem Scope die festen Archiv-Tabellensperren
+  und führen die Löschung mit Beleg und neuem Normalarbeitsbereich durch.
+- Die Anwendung prüft vor dem Löschen das veröffentlichte, gehashte ZIP;
+  innerhalb der Datenbank werden die archivierten Zeilenanzahlen erneut verglichen.
+  Stabsstart, ETB-Grenze und Ressourceninitialisierung bleiben im gleichen Commit.
+- Die PostgreSQL-Integration führt den bestehenden Reset-/Rollback-/Replay-Test
+  ausdrücklich unter der eingeschränkten Core-Runtime-Rolle aus.
+- Config v29 und Geo v1 bleiben unverändert. Die gemeinsame HTTP-Runtime-
+  Umschaltung ist erst nach Abschluss der verbleibenden operativen Pfade freizugeben.

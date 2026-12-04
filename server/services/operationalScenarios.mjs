@@ -68,12 +68,15 @@ export function normalizeOperationalStart({id,generation,title,stab,exercise,eve
   return {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles};
 }
 // The caller owns the singleton lifecycle lock and validates the current scope.
-export async function insertOperationalStart(client,command){
+export async function insertOperationalStart(client,command,{prepared=false}={}){
   const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails,data,identity,roles}=command;
-  const created=await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
+  const created=prepared?await client.query(`UPDATE public.scenarios SET title=$2,stab=$3,exercise=$4,event_type=$5,initial_situation=$6,weather=$7::jsonb,details=$8::jsonb,status='active',started_at=clock_timestamp()
+    WHERE id=$1 AND status='planned' RETURNING started_at`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]):
+    await client.query(`INSERT INTO public.scenarios(id,title,stab,exercise,event_type,initial_situation,weather,details,status,started_at)
     VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,'active',clock_timestamp()) RETURNING started_at`,
     [id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
-  await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
+  if(created.rowCount!==1)throw fail("Vorbereiteter Arbeitsbereich fehlt",409);
+  if(!prepared)await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
   await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
   await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
   await audit(client,id,identity,"start",generation,{...data,actorRoles:roles});
