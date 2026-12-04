@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 persistence boundary for normalized, authorized protocol commands.
 // Existing HTTP contracts, duplicate confirmation, role checks, task effects,
 // print and mail integration must all be migrated before wiring these methods.
@@ -16,7 +17,7 @@ function date(value,label,optional=false){
   if(!(value instanceof Date)&&!(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&/(?:Z|[+-]\d{2}:\d{2})$/.test(value)))throw fail(label+" ungültig");
   const d=new Date(value);if(!Number.isFinite(d.getTime()))throw fail(label+" ungültig");return d.toISOString();
 }
-function actorValues(actor){return [str(actor?.id,"Benutzer-ID",{max:200}),str(actor?.label,"Benutzername",{max:200})];}
+function actorValues(actor){return [str(operationalActorId(actor?.id),"Benutzer-ID",{max:200}),str(actor?.label,"Benutzername",{max:200})];}
 function json(value){
   // Normalized plain JSON only; stable across request property ordering.
   if(value===null||typeof value==="boolean"||typeof value==="string"||typeof value==="number"&&Number.isFinite(value))return value;
@@ -59,7 +60,7 @@ async function replaceChildren(client,id,d){
   for(const [i,r] of d.recipients.entries())await client.query(
     "INSERT INTO public.protocol_recipients(entry_id,position,recipient_id,recipient_label,acknowledged_at) VALUES($1,$2,$3,$4,$5)",[id,i,r.id,r.label,r.acknowledgedAt]);
 }
-async function snapshot(client,scenarioId,id){
+async function snapshots(client,scenarioId,id=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
@@ -67,10 +68,13 @@ async function snapshot(client,scenarioId,id){
         FROM public.protocol_actions a WHERE a.entry_id=e.id),'[]') AS actions,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.recipient_id,'label',r.recipient_label,'acknowledgedAt',r.acknowledged_at) ORDER BY r.position,r.recipient_id)
         FROM public.protocol_recipients r WHERE r.entry_id=e.id),'[]') AS recipients
-    FROM public.protocol_entries e WHERE scenario_id=$1 AND id=$2`,[scenarioId,id]);
-  if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
-  const row=r.rows[0];
-  return {...row,gz:Number(row.gz),revision:Number(row.revision)};
+    FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY e.gz`,[scenarioId,id]);
+  return r.rows.map(row=>({...row,gz:Number(row.gz),revision:Number(row.revision)}));
+}
+async function snapshot(client,scenarioId,id){
+  const [row]=await snapshots(client,scenarioId,id);
+  if(!row)throw fail("Meldung nicht gefunden",404);
+  return row;
 }
 async function auditHistory(client,row,actor,action){
   await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
@@ -144,5 +148,37 @@ export function createOperationalProtocol({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise,history});
+  async function list({scenarioId}){
+    str(scenarioId,"Ereignis-ID",{max:200});
+    return transaction(client=>snapshots(client,scenarioId));
+  }
+  async function journal({scenarioId}){
+    str(scenarioId,"Ereignis-ID",{max:200});
+    return transaction(async client=>{
+      // Immutable history for the complete chronological export, including
+      // the exact snapshots of completed linked tasks.
+      const result=await client.query(`SELECT h.revision,h.recorded_at,h.action,h.actor_id,h.actor_label,h.snapshot
+        FROM public.protocol_history h JOIN public.protocol_entries e ON e.id=h.entry_id
+        WHERE e.scenario_id=$1 ORDER BY h.recorded_at,e.gz,h.revision`,[scenarioId]);
+      return result.rows.map(row=>({...row,revision:Number(row.revision)}));
+    });
+  }
+  async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success}){
+    if(!uuid.test(id)||!uuid.test(attemptId)||!Number.isSafeInteger(revision)||revision<0||typeof success!=="boolean")
+      throw fail("Drucknachweis ungültig");
+    const identity=actorValues(actor);
+    str(printer,"Drucker",{optional:true,max:500});
+    return scenarios.withOperational(scope,async({client})=>{
+      const exists=await client.query(`SELECT 1 FROM public.protocol_history h JOIN public.protocol_entries e ON e.id=h.entry_id
+        WHERE e.scenario_id=$1 AND h.entry_id=$2 AND h.revision=$3`,[scope.id,id,revision]);
+      if(!exists.rowCount)throw fail("Meldungsrevision nicht gefunden",404);
+      const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING *`,[attemptId,id,revision,identity[0],printer,success]);
+      const row=r.rows[0]??(await client.query("SELECT * FROM public.protocol_print_history WHERE id=$1",[attemptId])).rows[0];
+      if(row.entry_id!==id||Number(row.printed_revision)!==revision||row.actor_id!==identity[0]||row.printer!==printer||row.success!==success)
+        throw fail("Abweichender Drucknachweis",409);
+      return {...row,printed_revision:Number(row.printed_revision)};
+    });
+  }
+  return Object.freeze({create,revise,history,list,journal,recordPrint});
 }

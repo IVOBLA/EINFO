@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL persistence boundary for normalized, authorized incident commands.
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
@@ -38,7 +39,7 @@ function normalize(input){
     notes:text(input.notes??"","Bemerkungen",{empty:true,max:128000}),details,card_kind:cardKind,area_card_id:areaCardId,manual_personnel:manualPersonnel,section_color:sectionColor};
 }
 const values=d=>[d.title,d.column_id,d.sort_order,d.incident_type,d.address,d.latitude,d.longitude,d.description,d.notes,JSON.stringify(d.details),d.card_kind,d.area_card_id,d.manual_personnel,d.section_color];
-const identity=a=>[text(a?.id,"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
+const identity=a=>[text(operationalActorId(a?.id),"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
 const checkId=id=>{if(typeof id!=="string"||!uuid.test(id))throw fail("Einsatzstellen-ID ungültig");};
 function rowValue(row){
   const result={...row,human_id:Number(row.human_id),revision:Number(row.revision)};

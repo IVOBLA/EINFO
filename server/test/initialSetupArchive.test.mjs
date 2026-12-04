@@ -48,3 +48,17 @@ test("Initialsetup: Archivierung sieht altes Log, verwaltete Dateien bleiben dan
     assert.equal(await fs.readFile(path.join(base,"backups","alt.csv"),"utf8"),"Sicherung");
   } finally { t.mock.restoreAll(); off(); await fs.rm(root,{recursive:true,force:true}); }
 });
+
+test("Initialsetup kopiert keine Altvorlagen bereits umgestellter Config-Module",async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-initial-config-"));
+  try{
+    await fs.mkdir(path.join(root,"initial"),{recursive:true});
+    await fs.writeFile(path.join(root,"initial","auto-import.json"),'{"enabled":true}');
+    await fs.writeFile(path.join(root,"initial","types.json"),'["alt"]');
+    await fs.writeFile(path.join(root,"initial","protocol.json"),'[]');
+    await runInitialSetup({dataDir:root});
+    await assert.rejects(fs.access(path.join(root,"auto-import.json")),{code:"ENOENT"});
+    await assert.rejects(fs.access(path.join(root,"types.json")),{code:"ENOENT"});
+    assert.equal(await fs.readFile(path.join(root,"protocol.json"),"utf8"),"[]");
+  }finally{await fs.rm(root,{recursive:true,force:true});}
+});

@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP6 coordinator for the SQL domain only. Enable at HTTP cutover, never
 // alongside legacy file authorities. Archive is durable before row deletion;
 // a transaction failure may retain an extra archive, never discard evidence.
@@ -17,7 +18,7 @@ const hash=value=>createHash("sha256").update(value).digest("hex");
 export const OPERATIVE_TABLES=Object.freeze([
   "attachment_backup_pins","attachment_backup_sets","attachment_references",
   "einfo_etb_candidates","einfo_etb","task_protocol_links","task_history","tasks",
-  "protocol_actions","protocol_recipients","protocol_history","protocol_print_history","protocol_entries",
+  "protocol_actions","protocol_recipients","protocol_print_history","protocol_history","protocol_entries",
   "vehicle_positions","unit_assignments","group_status","unit_status",
   "incident_assignments","incident_sections","incident_history","incidents",
   "staff_assignments","operational_audit","scenario_sequences","scenarios",
@@ -120,7 +121,7 @@ export function createOperationalInitialSetup({dataDir,transaction}){
     const oldGen=expectedScope.generation;
     if(oldGen!==null&&!uuid.test(oldGen||""))throw fail("Startgeneration ungültig");
     const id=text(newWorkspace?.id,"Neuer Arbeitsbereich"),title=text(newWorkspace?.title,"Titel",1000),stab=text(newWorkspace?.stab,"Dienststelle");
-    const actorId=text(actor?.id,"Benutzer-ID"),actorLabel=text(actor?.label,"Benutzername");
+    const actorId=text(operationalActorId(actor?.id),"Benutzer-ID"),actorLabel=text(actor?.label,"Benutzername");
     const digest=hash(JSON.stringify({oldId,oldGen,id,title,stab,actorId,actorLabel}));
     return transaction(async client=>{
       const current=(await client.query("SELECT active,scenario_id,generation FROM public.scenario_state WHERE singleton FOR UPDATE")).rows[0];

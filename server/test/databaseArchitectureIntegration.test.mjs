@@ -52,7 +52,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,4);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,5);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -319,7 +319,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     };
     try{
       const scenarios=createOperationalScenarios({transaction});
-      const actor={id:"ci",label:"CI",roles:["S3"]};
+      const actor={id:42,label:"CI",roles:["S3"]};
       const startParams={id:"ap4-scenario-"+randomUUID(),generation:randomUUID(),title:"CI Szenario",stab:"CI",exercise:true,actor};
       assert.equal((await scenarios.read()).active,false);
       const secondStart={...startParams,id:"ap4-scenario-"+randomUUID(),generation:randomUUID()};
@@ -497,6 +497,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(history[1].snapshot.actions[0].status,"done");
       assert.equal(history[0].snapshot.recipients[0].id,"S3");
       await assert.rejects(protocol.history({scenarioId:otherScenario,id:entry.id}),{status:404});
+      assert.deepEqual((await protocol.list({scenarioId:active.id})).map(e=>[e.gz,e.revision]),[...Array.from({length:8},(_,i)=>[i+1,0]),[9,1]]);
+      assert.deepEqual(await protocol.list({scenarioId:otherScenario}),[]);
+      assert.deepEqual((await protocol.journal({scenarioId:active.id})).map(e=>e.revision),[0,1]);
+      const attempt={scope:active,id:entry.id,revision:0,attemptId:randomUUID(),actor:{id:42,label:"Admin"},printer:"test",success:true};
+      const [print1,print2]=await Promise.all([protocol.recordPrint(attempt),protocol.recordPrint(attempt)]);
+      assert.equal(print1.id,print2.id);assert.equal(print1.printed_revision,0);assert.equal(print1.actor_id,"42");
+      await assert.rejects(protocol.recordPrint({...attempt,success:false}),{status:409});
+      await assert.rejects(protocol.recordPrint({...attempt,attemptId:randomUUID(),revision:3}),{status:404});
       const tasks=createOperationalTasks({scenarios,transaction});
       const taskLinked=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[...input.actions,{action:"Unverändert",responsibility:"S1",status:"open"}]}})).entry;
       const taskInput={title:"Prüfen",roleLabel:"S3",responsibleId:"S3",status:"Neu",dueAt:"2026-12-04T10:00:00Z",protocolIds:[entry.id,taskLinked.id],
@@ -632,10 +640,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);
+      assert.equal(receipt.row_counts.protocol_print_history,1);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
       assert.equal(manifestData.requestId,resetCommand.requestId);
       assert.equal(manifestData.rowCounts.attachment_references,2);
+      assert.equal(Number(JSON.parse(execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"})).printed_revision),0);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
       assert.equal((await scenarios.read()).status,"planned");
       assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);

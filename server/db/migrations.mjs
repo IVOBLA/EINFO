@@ -45,6 +45,13 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/core-004.sql", import.meta.url), "utf8"));
     },
   });
+  if (role === "core") migrations.push({
+    version: 5,
+    description: "Revision-specific protocol print outcomes",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/core-005.sql", import.meta.url), "utf8"));
+    },
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL boundary. Caller must use verified Core transactions; do not combine
 // these writes with legacy file writes. Runtime remains file-authoritative
 // until all scenario/lifecycle consumers have been switched together.
@@ -14,7 +15,7 @@ function generationId(value){
   return value;
 }
 function actorIdentity(actor){
-  return [required(actor?.id,"Benutzer-ID"),required(actor?.label,"Benutzername")];
+  return [required(operationalActorId(actor?.id),"Benutzer-ID"),required(actor?.label,"Benutzername")];
 }
 function rolesOf(actor){
   if(!Array.isArray(actor?.roles)||actor.roles.length===0||actor.roles.length>32)throw fail("Stabsrolle fehlt");

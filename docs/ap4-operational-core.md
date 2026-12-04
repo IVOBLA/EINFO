@@ -225,3 +225,24 @@ auf `module_settings` oder sonstige Konfiguration. Bei Config-Ausfall
 wird Geo-Verfügbarkeit nicht positiv gemeldet; Query-Logging schreibt
 keine Daten ohne bestätigte Logging-Optionen. Die DB-Connection bleibt
 installereigen und unveränderlich.
+
+### AP7 – Bereinigung der Dateivorlagen
+
+Weitere doppelte Installations-/Laufzeitvorlagen für bereits umgestellte
+Module (Einsatztypen, Standortkatalog, Autoimport) sind entfernt.
+Der bisherige dateibasierte Reset überspringt solche Vorlagen auch dann,
+wenn ein altes `initial/`-Verzeichnis sie noch enthält. Nur die
+Datenbank-Installationsseeds bleiben versioniert; bestehende Zielsysteme
+werden nicht bereinigt oder verändert.
+
+### AP4 – Protokollprojektionen und Drucknachweis
+
+Core-Schema 5 referenziert die tatsächlich gedruckte Meldungsrevision in der
+unveränderlichen Historie. Wiederholung gleicher Drucknachweis-ID ist
+idempotent; abweichende Ergebnisse werden als Konflikt abgewiesen.
+Die SQL-Dienste liefern alle aktuellen Meldungen nach Geschäftszahl und die
+chronologische Meldungshistorie aus konsistenten Statements. Archiv/Reset
+berücksichtigt den neuen Fremdschlüssel. Die Core-Services akzeptieren
+authentifizierte numerische Benutzer-IDs und speichern sie als Text.
+Diese Projektionen/Nachweise sind noch nicht an die bisherigen
+Druck-/HTTP-/CSV-Pfade angeschlossen; es erfolgt kein paralleler Schreibpfad.

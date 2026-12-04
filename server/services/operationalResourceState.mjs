@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 domain boundary; the API and workers must use this boundary together
 // at cutover. No JSON mirrors and no new Core runtime grants in this step.
 import {isDeepStrictEqual} from "node:util";
@@ -8,7 +9,7 @@ function text(value,label,max=200){
   if(typeof value!=="string"||!value.trim()||value.includes("\0")||value.length>max)throw fail(label+" ungültig");
   return value;
 }
-function identity(actor){return [text(actor?.id,"Benutzer-ID"),text(actor?.label,"Benutzername")];}
+function identity(actor){return [text(operationalActorId(actor?.id),"Benutzer-ID"),text(actor?.label,"Benutzername")];}
 function timestamp(value){
   if(typeof value!=="string"&&typeof value!=="number"&&!(value instanceof Date))throw fail("Zeitpunkt ungültig");
   const ms=new Date(value).getTime();

@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 normalized role-scoped task repository. HTTP authorization,
 // ETB integration and the board adapter still
 // require one atomic cutover. No writes to legacy files here.
@@ -41,7 +42,7 @@ function normalize(input){
     protocol_id:id(input.originProtocolId,true),incident_id:id(input.incidentId,true),details,protocol_ids:protocolIds};
 }
 const fields=d=>[d.role_label,d.title,d.description,d.status,d.responsible_id,d.responsible_label,d.priority,d.due_at,d.protocol_id,d.incident_id,JSON.stringify(d.details)];
-const actorInfo=a=>[text(a?.id,"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
+const actorInfo=a=>[text(operationalActorId(a?.id),"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
 function rowValue(row){return {...row,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};}
 async function snapshot(client,scenarioId,roleId,taskId){
   const r=await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l

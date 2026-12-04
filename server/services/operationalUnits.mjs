@@ -1,3 +1,4 @@
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 operative units and batch transfers. Core authority is unit_status
 // plus unit_assignments; no secondary assignment write to incident_assignments.
 // The caller resolves Config templates and authorizes the complete command.
@@ -15,7 +16,7 @@ function incident(value){
   if(typeof value!=="string"||!uuid.test(value))throw fail("Einsatzstellen-ID ungültig");
   return value;
 }
-function identity(actor){return [text(actor?.id,"Benutzer-ID"),text(actor?.label,"Benutzername")];}
+function identity(actor){return [text(operationalActorId(actor?.id),"Benutzer-ID"),text(actor?.label,"Benutzername")];}
 function normalize(input){
   if(!input||typeof input!=="object"||input.crew!=null&&(!Number.isInteger(input.crew)||input.crew<0||input.crew>2147483647))throw fail("Mannschaftsstärke ungültig");
   return {unit_label:text(input.label,"Einheit",1000),organization_label:text(input.organization,"Organisation",1000),crew:input.crew??null,status:text(input.status,"Einheitenstatus")};
