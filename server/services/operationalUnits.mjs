@@ -49,11 +49,13 @@ export function createOperationalUnits({scenarios,transaction}){
     const sources=new Map(ids.map(id=>[id,incident(expectedSources[id])]));
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
+      let targetColumn=null;
       if(targetId){
         const row=(await client.query("SELECT column_id,archived_at FROM public.incidents WHERE scenario_id=$1 AND id=$2",[scope.id,targetId])).rows[0];
         if(!row)throw fail("Zieleinsatzstelle nicht gefunden",404);
         if(row.archived_at)throw fail("Zieleinsatzstelle ist archiviert",409);
         if(row.column_id==="erledigt")throw fail("Zieleinsatzstelle bereits erledigt",409);
+        targetColumn=row.column_id;
       }
       const changes=[],affected=new Set();
       // Verify the entire batch first. Any stale source rejects every unit.
@@ -82,8 +84,16 @@ export function createOperationalUnits({scenarios,transaction}){
         }
         await audit(client,scope.id,unitId,"transfer",by,{from:source,to:targetId,unit_label:unit.unit_label,organization_label:unit.organization_label,crew:unit.crew});
       }
+      if(changes.length&&targetColumn==="neu"){
+        // A first assignment moves the card to the top of In Bearbeitung.
+        // Reindex existing cards without changing their relative order.
+        await client.query(`WITH ordered AS (SELECT id,row_number() OVER(ORDER BY sort_order,human_id) AS position
+          FROM public.incidents WHERE scenario_id=$1 AND column_id='in-bearbeitung' AND archived_at IS NULL)
+          UPDATE public.incidents i SET sort_order=ordered.position FROM ordered WHERE i.id=ordered.id`,[scope.id]);
+      }
       for(const id of [...affected].sort()){
         const row=(await client.query(`UPDATE public.incidents SET revision=revision+1,changed_at=clock_timestamp(),
+          sort_order=CASE WHEN id=$2 AND $3 AND column_id='neu' THEN 0 ELSE sort_order END,
           column_id=CASE WHEN id=$2 AND $3 AND column_id='neu' THEN 'in-bearbeitung' ELSE column_id END
           WHERE scenario_id=$1 AND id=$2 AND revision < 9007199254740991 RETURNING *`,[scope.id,id,id===targetId])).rows[0];
         if(!row)throw fail("Einsatzstellenrevision fehlt oder erschöpft",503);

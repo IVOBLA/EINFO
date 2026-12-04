@@ -733,6 +733,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await units.transfer(transfer)).changed,["unit-1","unit-2"]);
       const targetHistory=await incidents.history({scenarioId:active.id,id:targetCard.id});
       assert.equal(targetHistory[1].snapshot.column_id,"in-bearbeitung");
+      assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.column_id==="in-bearbeitung").id,targetCard.id);
       assert.deepEqual(targetHistory[1].snapshot.assigned_unit_ids,["unit-1","unit-2"]);
       await assert.rejects(units.transfer(transfer),{status:409});
       const move={...transfer,unitIds:["unit-1"],targetId:incidentCreate.id,expectedSources:{"unit-1":targetCard.id}};
@@ -927,6 +928,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         try{await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",input:taskInput});}catch{}
       }),/Rollenboard-Sperre/);
       assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore+1);
+      const movingId=randomUUID();
+      const moving=(await incidents.create({scope:active,actor,id:movingId,input:{...incidentInput,title:"Verschieben"}})).incident;
+      const commandMove={scope:active,actor,id:moving.id,expectedRevision:0,fromColumnId:"neu",toColumnId:"in-bearbeitung",toIndex:0};
+      rollbackNext=true;
+      await assert.rejects(incidents.move(commandMove),/injected before commit/);
+      assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.id===movingId).column_id,"neu");
+      await incidents.move(commandMove);
+      assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung")[0].id,movingId);
+      await assert.rejects(incidents.move(commandMove),{status:409});
+      const reordered=await incidents.move({...commandMove,expectedRevision:1,fromColumnId:"in-bearbeitung",toIndex:999});
+      assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung").at(-1).id,movingId);
+      assert.equal(reordered.revision,2);
+      assert.equal((await incidents.history({scenarioId:active.id,id:movingId})).at(-1).action,"reorder");
       const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
       assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
       assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);

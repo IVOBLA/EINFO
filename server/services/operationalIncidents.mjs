@@ -96,30 +96,63 @@ export function createOperationalIncidents({scenarios,transaction}){
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
-      await column(client,d.column_id);
-      const old=(await client.query("SELECT revision,column_id,card_kind,archived_at,area_card_id FROM public.incidents WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id])).rows[0];
+      return reviseLocked(client,{scope,id,expectedRevision,d,by});
+    });
+  }
+  async function reviseLocked(client,{scope,id,expectedRevision,d,by,historyAction=null}){
+    await column(client,d.column_id);
+    const old=(await client.query("SELECT revision,column_id,card_kind,archived_at,area_card_id FROM public.incidents WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id])).rows[0];
+    if(!old)throw fail("Einsatzstelle nicht gefunden",404);
+    if(old.archived_at)throw fail("Einsatzstelle ist archiviert",409);
+    if(Number(old.revision)!==expectedRevision)throw fail("Einsatzstelle wurde bereits geändert",409);
+    await parent(client,scope,id,d,old.area_card_id);
+    if(old.card_kind==="section"&&d.card_kind!=="section"){
+      const children=(await client.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 AND area_card_id=$2 ORDER BY id",[scope.id,id])).rows;
+      if(children.some(c=>Number(c.revision)>=Number.MAX_SAFE_INTEGER))throw fail("Einsatzstellenrevision erschöpft",503);
+      for(const child of children){
+        const detached=(await client.query("UPDATE public.incidents SET area_card_id=NULL,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND id=$2 RETURNING *",[scope.id,child.id])).rows[0];
+        await recordIncidentHistoryInTransaction(client,detached,by,"section-detach");
+      }
+    }
+    const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,card_kind=$13,area_card_id=$14,manual_personnel=$15,section_color=$16,
+      closed_personnel=CASE WHEN $4<>'erledigt' THEN NULL WHEN column_id='erledigt' THEN closed_personnel
+        ELSE COALESCE($15::integer,(SELECT sum(u.crew) FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
+          WHERE a.scenario_id=$1 AND a.incident_id=$2 AND a.released_at IS NULL),0) END,
+      revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
+      WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id,...values(d)]);
+    if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
+      await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
+    }
+    const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,historyAction??(old.column_id===d.column_id?"update":"status"));
+    return row;
+
+  }
+  // Drag-and-drop changes the target column and position without a second
+  // independent revision. The same close/release rules as revise apply.
+  async function move({scope,id,expectedRevision,fromColumnId,toColumnId,toIndex,actor}){
+    checkId(id);const by=identity(actor);
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER||
+      !Number.isSafeInteger(toIndex)||toIndex<0||toIndex>2147483647)throw fail("Einsatzstellenposition ungültig");
+    text(fromColumnId,"Quellspalte",{max:200});text(toColumnId,"Zielspalte",{max:200});
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      await column(client,toColumnId);
+      const old=(await client.query("SELECT * FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[scope.id,id])).rows[0];
       if(!old)throw fail("Einsatzstelle nicht gefunden",404);
-      if(old.archived_at)throw fail("Einsatzstelle ist archiviert",409);
-      if(Number(old.revision)!==expectedRevision)throw fail("Einsatzstelle wurde bereits geändert",409);
-      await parent(client,scope,id,d,old.area_card_id);
-      if(old.card_kind==="section"&&d.card_kind!=="section"){
-        const children=(await client.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 AND area_card_id=$2 ORDER BY id",[scope.id,id])).rows;
-        if(children.some(c=>Number(c.revision)>=Number.MAX_SAFE_INTEGER))throw fail("Einsatzstellenrevision erschöpft",503);
-        for(const child of children){
-          const detached=(await client.query("UPDATE public.incidents SET area_card_id=NULL,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND id=$2 RETURNING *",[scope.id,child.id])).rows[0];
-          await recordIncidentHistoryInTransaction(client,detached,by,"section-detach");
-        }
-      }
-      const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,card_kind=$13,area_card_id=$14,manual_personnel=$15,section_color=$16,
-        closed_personnel=CASE WHEN $4<>'erledigt' THEN NULL WHEN column_id='erledigt' THEN closed_personnel
-          ELSE COALESCE($15::integer,(SELECT sum(u.crew) FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
-            WHERE a.scenario_id=$1 AND a.incident_id=$2 AND a.released_at IS NULL),0) END,
-        revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
-        WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id,...values(d)]);
-      if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
-        await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
-      }
-      const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,old.column_id===d.column_id?"update":"status");
+      if(Number(old.revision)!==expectedRevision||old.column_id!==fromColumnId)throw fail("Einsatzstelle wurde bereits geändert",409);
+      const ids=(await client.query(`SELECT id FROM public.incidents WHERE scenario_id=$1 AND column_id=$2 AND archived_at IS NULL AND id<>$3
+        ORDER BY sort_order,human_id`,[scope.id,toColumnId,id])).rows.map(row=>row.id);
+      const position=Math.min(toIndex,ids.length);
+      ids.splice(position,0,id);
+      // Internal rank compaction does not modify the other cards' content
+      // or logical ordering; the moved card owns the change history.
+      await client.query(`UPDATE public.incidents i SET sort_order=ordered.position-1
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS ordered(id,position)
+        WHERE i.scenario_id=$1 AND i.id=ordered.id AND i.id<>$3`,[scope.id,ids,id]);
+      const d=normalize({title:old.title,columnId:toColumnId,sortOrder:position,incidentType:old.incident_type,address:old.address,
+        latitude:old.latitude,longitude:old.longitude,description:old.description,notes:old.notes,details:old.details,
+        cardKind:old.card_kind,areaCardId:old.area_card_id,manualPersonnel:old.manual_personnel,areaColor:old.section_color});
+      const row=await reviseLocked(client,{scope,id,expectedRevision,d,by,historyAction:old.column_id===toColumnId?"reorder":"status"});
       return row;
     });
   }
@@ -202,5 +235,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise,list,history,archive});
+  return Object.freeze({create,revise,move,list,history,archive});
 }

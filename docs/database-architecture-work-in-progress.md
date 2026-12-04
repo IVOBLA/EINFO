@@ -495,3 +495,5 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Vorab deklarierte Board-/Rollenboard-Sperren vermeiden wechselnde Sperrreihenfolgen. Fehler in Teiloperationen führen auch dann zum Rollback, wenn der Aufrufer sie abfängt.
 - Automatische Aufgaben aus Meldungen werden anhand von Arbeitsbereich, Meldungs-ID und Rolle idempotent erzeugt. Ein wiederholter Abruf reserviert weder eine zusätzliche Aufgabe noch eine weitere GZ.
 - Noch keine HTTP-Umstellung; Adapter und atomare Protokoll-/Aufgabenoperationen werden in der PostgreSQL-Integration getestet.
+
+- Einsatzboard: `operationalIncidents.move` übernimmt Drag-and-drop als eine transaktionale Revision inklusive Quellspalten-/Revisionsprüfung, relativer Zielposition und bestehender Abschlusslogik. Erste Einheitenzuweisung verschiebt die Karte wie bisher an den Anfang der Spalte „In Bearbeitung“.

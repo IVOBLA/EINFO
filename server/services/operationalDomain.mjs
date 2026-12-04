@@ -92,7 +92,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
-          incidents:methods(bound.incidents,["create","revise","archive"],requireBoard,invoke),
+          incidents:methods(bound.incidents,["create","revise","move","archive"],requireBoard,invoke),
           units:methods(bound.units,["register","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:methods(bound.tasks,["create","ensureFromProtocol","revise","remove","reorder"],requireRole,invoke),
