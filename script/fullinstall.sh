@@ -105,8 +105,8 @@ Optionen:
   --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
   --whisper-model NAME     nur dieses Whisper-Modell laden statt aller (tiny | base | small | medium ...)
   --nur-whisper            Whisper nachrüsten (bestehende Installation)
-  --restore-operator-file DATEI   autorisierten DB-Restore-Operator aus root-geschütztem JSON konfigurieren
-  --nur-restore-operator          nur Restore-Operator für bestehende Installation konfigurieren
+  --restore-operator-file DATEI   autorisierte DB-Restore-Operatoren aus root-geschützter ENV-Datei konfigurieren
+  --nur-restore-operator          nur Restore-Operator für bestehende Installation konfigurieren (Dienstneustart)
   --restore-operator-off          mit --nur-restore-operator: verwalteten Operator wieder deaktivieren
   -y | --yes               keine Rückfragen
 EOF
@@ -446,6 +446,13 @@ setup_postgres() {
   bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
   if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."; fi
   ok "Core, Config und Geo initialisiert und geprüft"
+}
+
+# Only the explicitly requested fullinstall operation activates the new
+# credentials; the standalone configuration helper never restarts services.
+activate_restore_operator() {
+  systemctl daemon-reload || return $?
+  systemctl restart kanban-server
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
@@ -847,10 +854,11 @@ if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
   if $RESTORE_OPERATOR_OFF; then
     rm -f /etc/einfo/database/restore.env
-    ok "Restore-Operator deaktiviert; wirksam nach gesondert freigegebenem Dienstneustart."
+    ok "Restore-Operator deaktiviert."
   else
-    bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE"
+    bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
   fi
+  activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."
   exit 0
 fi
 if $ONLY_MODELS; then
@@ -888,7 +896,7 @@ setup_env
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
-warn "Drei-Datenbank-Restore ist erst nach abgeschlossenem AP 3 freigegeben."
+if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
 setup_web
 

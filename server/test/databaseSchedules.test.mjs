@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {sanitizeDatabaseSchedules,createDatabaseSchedules} from "../services/databaseSchedules.mjs";
+import {alignBackupSchedule} from "../services/backupCalendar.mjs";
 import {setStabStatus} from "../utils/stabStatus.mjs";
 test("independent schedule persistence and strict automatic target allowlist",async()=>{
   const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedules-"));
@@ -81,4 +82,26 @@ test("a scheduled internal system package only succeeds after its checksum is ve
   now+=61_000;valid=true;await service.tick();
   state=(await service.getState()).state["system:internal"];
   assert.equal(state.status,"completed");assert.equal(state.lastSuccess.jobId,"system");assert.equal(verified,2);assert.equal(locked,false);
+});
+
+test("fixed daily and weekly jobs use the next calendar date despite a late completion or DST",async(t)=>{
+  const last=new Date(2026,11,4,2,0,15).getTime();
+  for(const days of [1,7]){
+    assert.equal(alignBackupSchedule(last+days*86400000,days*1440,"02:00",false,last),
+      new Date(2026,11,4+days,2).getTime());
+  }
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedules-daily-"));
+  t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+  await setStabStatus(dataDir,false);
+  const service=createDatabaseSchedules({dataDir,clock:()=>last,reserve:()=>()=>{}});
+  const config=sanitizeDatabaseSchedules({"core:internal":{normalMinutes:1440},"core:external":{enabled:true,normalMinutes:1440}});
+  await service.saveConfig(config);
+  const file=path.join(dataDir,"conf","database-backup-schedule.json");
+  const value=JSON.parse(await fs.readFile(file,"utf8"));
+  for(const k of ["core:internal","core:external"])value.state[k]={lastSuccess:{at:new Date(last).toISOString()}};
+  await fs.writeFile(file,JSON.stringify(value));
+  const state=await service.getState();
+  for(const k of ["core:internal","core:external"])assert.equal(state.next[k],new Date(2026,11,5,2).toISOString());
+  const beforeDST=new Date(2026,2,28,3,0,15).getTime();
+  assert.equal(alignBackupSchedule(beforeDST+86400000,1440,"03:00",false,beforeDST),new Date(2026,2,29,3).getTime());
 });

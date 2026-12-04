@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
+import {alignBackupSchedule} from "./backupCalendar.mjs";
 const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
@@ -29,12 +30,7 @@ function dueAt(config,state,stab,now){
   const minutes=active?config.activeMinutes:config.normalMinutes;
   const previous=Date.parse(state?.lastSuccess?.at||"");
   let due=Number.isFinite(previous)?previous+minutes*60000:now;
-  if(!active&&minutes>=1440){
-    const date=new Date(due),[hour,minute]=config.at.split(":").map(Number);
-    date.setHours(hour,minute,0,0);
-    if(date.getTime()<due&&Number.isFinite(previous))date.setDate(date.getDate()+1);
-    due=date.getTime();
-  }
+  due=alignBackupSchedule(due,minutes,config.at,active,Number.isFinite(previous)?previous:0,true);
   const lifecycle=Math.max(config.onStart?Date.parse(stab.startedAt||"")||0:0,config.onEnd?Date.parse(stab.endedAt||"")||0:0);
   if(lifecycle>(Number.isFinite(previous)?previous:0))due=Math.min(due,lifecycle);
   const retry=Date.parse(state?.retryAt||"");

@@ -647,3 +647,19 @@ test("Sicherung darf Stat-Zugriffsfehler nicht als gelöschte Datei behandeln",a
     await assert.rejects(svc.stageFileArchive({stage,part:path.join(dir,"backups","test.part"),kind:"manual"}),/Zugriff verweigert/);
   }finally{t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("Dateisicherung: täglicher lokaler und externer Termin wird nicht übersprungen",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await setStabStatus(dir,false);
+  await svc.saveConfig({intervalMinutes:1440,startAt:"02:00",onStart:false,onEnd:false,
+    external:{enabled:true,intervalMinutes:1440,startAt:"02:00",onStart:false,onEnd:false,
+      host:"nas.example",user:"backup",keyFile:"/srv/key",remoteDir:"/srv/backup"}});
+  const last=new Date(2026,11,4,2,0,15).getTime();
+  await fs.writeFile(path.join(dir,"conf","backup-runtime-state.json"),JSON.stringify({
+    lastAutoAt:last,status:{lastExternal:{at:new Date(last).toISOString()}}}));
+  const state=await createBackupService({dataDir:dir,logger:quiet}).getState();
+  const expected=new Date(2026,11,5,2).toISOString();
+  assert.equal(state.nextRunAt,expected);
+  assert.equal(state.nextExternalAt,expected);
+});

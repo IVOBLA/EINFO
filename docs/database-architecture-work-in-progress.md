@@ -181,7 +181,10 @@ GEO). Physischer Datenbankname muss zur Rolle passen, Host/Port zur
 Installation. `sudo bash script/configureRestoreOperator.sh DATEI`
 prüft Identität und bestehende Rechte und publiziert die Konfiguration;
 keine automatische Rechtevergabe. Wirkung erst nach ausdrücklich
-freigegebenem Neustart. Ohne Operator bleibt dieser Restore gesperrt.
+freigegebenem Neustart. Alternativ führt das explizite
+`fullinstall.sh --nur-restore-operator --restore-operator-file DATEI`
+die Prüfung und den Dienstneustart durch; nur im freigegebenen
+Wartungsfenster verwenden. Ohne Operator bleibt dieser Restore gesperrt.
 Das Geheimnis gehört nicht ins Repo oder Admin-UI.
 
 Die gesonderte Teilwiederherstellung bestätigter Web-Orte findet im

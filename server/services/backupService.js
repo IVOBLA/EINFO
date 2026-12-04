@@ -26,6 +26,7 @@ import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock } from "../utils/atomicFile.mjs";
 import {runProtectedTransfer} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
+import {alignBackupSchedule} from "./backupCalendar.mjs";
 import { STAB_STATUS_REL } from "../utils/stabStatus.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 
@@ -869,12 +870,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return stab.active === false ? cfg.intervalMinutes : cfg.activeStabIntervalMinutes;
   }
 
-  function alignSchedule(due,minutes,time,stab){
-    if(stab.active!==false||minutes<1440||!time)return due;
-    const date=new Date(due),[h,m]=time.split(":").map(Number);date.setHours(h,m,0,0);
-    if(date.getTime()<due)date.setDate(date.getDate()+1);
-    return date.getTime();
-  }
   function lifecycleDue(due,cfg,stab,last){
     const activation=cfg.onStart?Date.parse(stab.startedAt):NaN,ending=cfg.onEnd?Date.parse(stab.endedAt):NaN;
     if(Number.isFinite(activation)&&activation>last)due=Math.min(due,activation);
@@ -891,7 +886,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const lastAt = Math.max(lastAutoAt, last ? Date.parse(last.createdAt) : 0);
     lastAutoAt = lastAt;
     let due = lastAt ? lastAt + intervalMs : firstDue;
-    due=alignSchedule(due,cfg.intervalMinutes,cfg.startAt,stab);
+    due=alignBackupSchedule(due,cfg.intervalMinutes,cfg.startAt,stab.active!==false,lastAt);
     due=lifecycleDue(due,cfg,stab,lastAt);
     if (failures > 0 && status.lastRun && !status.lastRun.ok) {
       const wait = Math.min(intervalMs, 60_000 * 2 ** Math.min(failures - 1, 10));
@@ -904,7 +899,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
     const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
     const last=status.lastExternal?Date.parse(status.lastExternal.at):0;
-    const due=alignSchedule(last?last+intervalMs:firstDue,cfg.external.intervalMinutes,cfg.external.startAt,stab);
+    const due=alignBackupSchedule(last?last+intervalMs:firstDue,cfg.external.intervalMinutes,cfg.external.startAt,stab.active!==false,last);
     return lifecycleDue(due,cfg.external,stab,last);
   }
 
