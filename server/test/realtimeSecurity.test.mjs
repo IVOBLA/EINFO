@@ -12,9 +12,9 @@ test("Socket-Origin: eigener Host, explizite Origin, fremde Origin und null",()=
 test("Private Events nutzen aktuelle Rechte, keine abgelaufenen oder getrennten Sitzungen",async()=>{
   const seen=[];
   const now=Date.now();
-  const socket=(id,lastSeen=now,connected=true)=>({connected,request:{session:{userId:id,lastSeen}},emit:(e,d)=>seen.push([id,e,d])});
+  const socket=(id,lastSeen=now,connected=true)=>({connected,request:{sessionId:String(id),session:{userId:id,lastSeen}},emit:(e,d)=>seen.push([id,e,d])});
   const clients=[socket(1),socket(2),socket(3,now-10000),socket(4,now,false),socket(5)];
-  await emitAuthorized(clients,"mailbox:changed",{role:"S2"},{idleMs:5000,getUser:async id=>{if(id===5)throw Error("read");return {role:id===1?"S2":"S3"}},allowed:user=>user.role==="S2"});
+  await emitAuthorized(clients,"mailbox:changed",{role:"S2"},{getSession:async token=>{const id=Number(token);if(id===5)throw Error("read");if(id===3)return null;return {user:{role:id===1?"S2":"S3"}}},allowed:user=>user.role==="S2"});
   assert.deepEqual(seen,[[1,"mailbox:changed",{role:"S2"}]]);
 });
 test("Interne Karte: Loopback ohne Token und korrekter Token von extern abgelehnt",()=>{

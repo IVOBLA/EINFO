@@ -942,17 +942,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
-    // Identity is still an isolated domain boundary: runtime grants are
-    // deliberately withheld until all authentication consumers cut over.
+    // Identity now runs using the restricted application role, never the owner.
     const withIdentityOwner=async fn=>{
       const c=await connectOwner("einfo_config");
       try{return await fn(c);}finally{await c.end();}
     };
-    const identity=createConfigIdentityStore({read:withIdentityOwner,transaction:fn=>withIdentityOwner(async c=>{
-      await c.query("BEGIN");
-      try{const value=await fn(c);await c.query("COMMIT");return value;}
-      catch(error){await c.query("ROLLBACK");throw error;}
-    })});
+    const identity=createConfigIdentityStore({read:registry.withConfigDbClient,transaction:registry.configTransaction});
+    await assert.rejects(identity.setupMaster("invalid",{username:"",password:"test"}),{code:"MISSING"});
+    await assert.rejects(identity.setupMaster("invalid",null),{code:"MISSING"});
     assert.equal(await identity.hasMaster(),false);
     const adminInput={username:"LocalAdmin",password:"ci-only-admin"};
     const attempts=await Promise.allSettled([identity.setupMaster("ci-master",adminInput),identity.setupMaster("ci-master",adminInput)]);
@@ -977,6 +974,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     assert.equal((await identity.list()).length,2);
     const session=await identity.createSession(user,60000);
     assert.equal((await identity.touchSession(session.token,60000)).user.id,user.id);
+    assert.equal((await identity.readSession(session.token)).user.id,user.id);
     assert.deepEqual(await identity.onlineRoles(60000),["LtStb","MS"]);
     await withIdentityOwner(async c=>{
       const stored=(await c.query("SELECT token_digest FROM public.user_sessions")).rows[0];
@@ -987,10 +985,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const edited=await identity.update(user.id,{roles:["S2"],password:"changed-ci-password"},adminUser.id);
     assert.equal(edited.revision,user.revision+1);
     assert.equal(await identity.touchSession(session.token,60000),null);
+    assert.equal(await identity.readSession(session.token),null);
     await assert.rejects(identity.createSession(user,60000),{code:"AUTH_INVALID"});
     assert.equal(await identity.authenticate("TestUser","ci-password"),null);
     assert.equal((await identity.authenticate("TestUser","changed-ci-password")).id,user.id);
     const session2=await identity.createSession(edited,60000);
+    const expired=await identity.createSession(edited,60000);
+    const expiredDigest=createHash("sha256").update(expired.token).digest("hex");
+    await withIdentityOwner(c=>c.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '2 hours',last_seen_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE token_digest=$1",[expiredDigest]));
+    assert.equal(await identity.readSession(expired.token),null);
+    assert.ok((await identity.pruneExpiredSessions()).some(row=>row.token_digest===expiredDigest));
     assert.equal(await identity.revokeSession(session2.token),true);
     assert.deepEqual(await identity.onlineRoles(60000),[]);
     await identity.setFetcher({username:"fetcher",password:"ci-fetcher-secret"},adminUser.id);
@@ -1011,7 +1015,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(audited.every(r=>r.actor_id===String(adminUser.id)));
       assert.equal(JSON.stringify(audited).includes("password"),false);
     });
-    for(const connection of [registry,chatbot])await connection.withConfigDbClient(async c=>{
+    await chatbot.withConfigDbClient(async c=>{
       for(const table of ["users","user_master","user_sessions"])await assert.rejects(c.query("SELECT * FROM public."+table),{code:"42501"});
     });
     // The same installer entry point must preserve changed defaults.

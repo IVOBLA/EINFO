@@ -369,7 +369,8 @@ export function isSimulationRunning() {
   return state.running;
 }
 
-export async function startSimulation(scenario = null) {
+export async function startSimulation(scenario = null, {resume=false}={}) {
+  if(resume && state.scenarioPack){state.running=true;return;}
   const scenarioTemplate = scenario || null;
   const packFile = scenarioTemplate?.experimental_szenariopack?.packFile;
   const scenarioPack = packFile
@@ -377,9 +378,9 @@ export async function startSimulation(scenario = null) {
     : await loadScenarioPack(DEFAULT_SCENARIO_PATH);
   activeScenarioTemplate = scenarioTemplate;
   activeScenarioPack = scenarioPack;
+  resetStateForScenario(state, scenarioPack);
   state.activeScenarioTemplate = scenarioTemplate;
   state.scenarioPack = scenarioPack;
-  resetStateForScenario(state, scenarioPack);
   state.running = true;
   state.lastLlmUserActivityStamp = 0;
   logInfo("Experimental ScenarioPack gestartet", {

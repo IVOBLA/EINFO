@@ -614,7 +614,7 @@ Im Adminpanel Host, Port, Benutzer, Schlüsseldatei (`/home/bfkdo/.ssh/esas_back
 **Verbindung testen**, speichern. Der Host-Schlüssel wird beim ersten Kontakt in `server/data/conf/backup_known_hosts`
 gemerkt (`accept-new`). Hochgeladen wird als `.part` und erst nach Erfolg umbenannt; auf der Gegenseite bleiben die
 letzten N Sicherungen. Die externe Automatik hat einen eigenen Zeitplan (Standard 60 Minuten, 5 Min. bis 7 Tage), unabhängig von Stabsbetrieb und lokaler Automatik. Bei einem Fehler wird nur der externe Upload bis zum nächsten externen Termin ausgesetzt; keine Nachholwarteschlange, kein paralleler Upload. Bei Bedarf wird ein frisches Archiv vom Typ `external` erstellt; andernfalls wird das neueste geeignete Archiv verwendet. Lokal laufende Uploads sind vor Löschung geschützt. Manuelle Aktionen „Jetzt intern sichern“ und „Jetzt extern sichern“ sind getrennt. Nach einem Dienstneustart erfolgt der erste externe Versuch nach etwa einer Minute; Uploadstatus wird seit dem letzten Dienststart angezeigt.
-Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.json`), das Zielsystem sollte vertrauenswürdig sein.
+Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in der Config-Datenbank; sie sind nicht Bestandteil eines Datei-Backups. Config-Dumps entsprechend geschützt aufbewahren.
 
 ---
 
@@ -735,8 +735,7 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 | `board.json` | Einsatzboard (Einsatzstellen, Spalten, zugeordnete Einheiten) |
 | `protocol.json`, `protocol.csv` | Meldungsprotokoll |
 | `Aufg_board_<Rolle>.json` | Aufgaben je Stabsstelle (`S1`–`S6`, `LTSTB`, `LTSTBSTV`) |
-| `User_*.json`, `User_users.enc.json` | Benutzer, Rollen, Master-Passwort (verschlüsselt) |
-| `ff-credentials.enc.json` | Zugang zum Einsatz-Feed (verschlüsselt) |
+| PostgreSQL Config (nicht im Datenverzeichnis) | Benutzer, Rollen, Master-Verifier, Sitzungen und verschlüsselte Fetcher-Zugangsdaten |
 | `list_filtered.json`, `vehicles_gps.json` | importierte Einsätze und Fahrzeugpositionen |
 | `group_locations.json`, `group-availability.json`, `vehicles-availability.json` | Standorte und Verfügbarkeit |
 | `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
@@ -869,7 +868,7 @@ Server, verwalteter Chatbot-Worker und S2-Simulation verwenden dieselbe Dateispe
 
 **Datei-Restore:** Wurde eine gezählte API-Verbindung vor dem vollständigen Senden der Antwort abgebrochen, bleibt der Datei-Restore bis zu einem kontrollierten Neustart gesperrt. Externe Schreiber müssen weiterhin gestoppt sein. Die Shell-Dateisicherung kopiert `board.json` und `Lage_log.csv` gemeinsam unter der Board-Dateisperre und bricht bei einem ausstehenden Board-Journal ab (keine Recovery als root). Andere Anwendungsdateien werden nicht als gemeinsame globale Transaktion gesichert. Archiv und PostgreSQL bleiben von automatischer Sicherung ausgeschlossen.
 
-**Master-Setup:** Fehlt `User_master.json`, sind aber verschlüsselter Vault, Auth-Index oder Fetcher-Zugangsdaten vorhanden, wird die Neuinitialisierung mit HTTP 409 abgelehnt. Vorhandene gültige Rollenkonfiguration bleibt unverändert. Bei unterbrochenem Erstsetup oder verlorenem Master-Marker müssen die bestehenden Benutzerdateien im Wartungsfenster untersucht und der ursprüngliche konsistente Stand wiederhergestellt werden. Keine automatische Löschung oder Überschreibung dieser Dateien.
+**Master-Setup:** Bei einer Neuinstallation legt das Adminpanel Master-Verifier und erstes Admin-Konto atomar in der Config-Datenbank an. Kein Import alter Identitätsdateien. Ein bereits vorhandener Master oder Benutzerbestand verhindert ein erneutes Setup (HTTP 409). Bei nicht erreichbarer Config-Datenbank wird der Zugriff mit HTTP 503 abgewiesen. Nach Config-Restore müssen sich alle Benutzer neu anmelden und der Master muss erneut entsperrt werden.
 
 ### Vollständige manuelle PostgreSQL-Rücksicherung
 Das Fullsetup erhöht den normalen Datenbankbenutzer nicht. Ein bereits autorisierter separater Restore-Operator kann mit `--restore-operator-file DATEI` eingerichtet werden; bestehende Installationen nutzen `--nur-restore-operator --restore-operator-file DATEI`. Rechte werden vor Übernahme nur gelesen/geprüft. Für das kontrollierte Wartungsfenster und die anschließende Deaktivierung siehe [Operator-Einrichtung](postgresql-full-restore.md#ubuntu-fullsetup-separaten-restore-operator-einrichten).

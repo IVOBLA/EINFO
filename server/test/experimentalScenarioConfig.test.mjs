@@ -20,3 +20,14 @@ test("ScenarioPacks allow additional logical IDs but preserve referenced IDs",as
   assert.throws(()=>validateScenarioPacks({"../escape.json":Object.values(packs)[0]}),{status:400});
   assert.throws(()=>validateScenarioPacks({[Object.keys(packs)[0]]:Object.values(packs)[0]},packs),{status:400});
 });
+
+test("Pack validation rejects malformed nested engine values",async()=>{
+  const packs=await load("scenario-packs.json");
+  const key=Object.keys(packs)[0];
+  for(const curve of [{},[null],[{takt:0,pegel_cm:"high"}]]){
+    const invalid=structuredClone(packs);invalid[key].verlauf.pegelkurve=curve;
+    assert.throws(()=>validateScenarioPacks(invalid,packs),{status:400});
+  }
+  const invalid=structuredClone(packs);invalid[key].regeln.task_effekte={};
+  assert.throws(()=>validateScenarioPacks(invalid,packs),{status:400});
+});

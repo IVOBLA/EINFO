@@ -104,8 +104,8 @@ import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, USER_ONLINE_ROLE_ACTIVE_LIMIT_MS } from "./User_auth.mjs";
-import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession } from "./User_auth.mjs";
+import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -172,12 +172,12 @@ io.use((socket, next) => {
 // Rechte unmittelbar vor Versand aus dem aktuellen Benutzerbestand lesen; kein Verlängern der Sitzung.
 const emitPrivateSocket = (event, data, allowed) => {
   void emitAuthorized(io.sockets.sockets.values(), event, data, {
-    getUser: User_getByIdLoose, allowed, idleMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
+    getSession: User_readSession, allowed,
   }).catch(err => console.warn("[socket] Versand fehlgeschlagen:", err?.message));
 };
 User_onSessionDestroyed((session) => {
   for (const socket of io.sockets.sockets.values()) {
-    if (socket.request.session === session) socket.disconnect(true);
+    if(session.digest?socket.request.session?.digest===session.digest:socket.request.session?.userId===session.userId)socket.disconnect(true);
   }
 });
 const PORT = process.env.PORT || 4040;
@@ -1822,7 +1822,7 @@ app.get("/api/chatbot/available", async (_req, res) => {
 
 const backupPressure = monitorBackupPressure(DATA_DIR);
 app.use(backupPressure.middleware);
-app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
+
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
@@ -1854,6 +1854,8 @@ app.use((req, res, next) => {
   });
   next();
 });
+
+app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active}));
 
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
@@ -4691,12 +4693,12 @@ app.get("/api/ff/creds", async (_req,res)=>{
   const has = await User_hasGlobalFetcher().catch(()=>false);
   res.json({ has, scope:"global" });
 });
-app.post("/api/ff/creds", async (req,res)=>{
+app.post("/api/ff/creds",User_requireAdmin,async (req,res)=>{
   try{
     const { username, password } = req.body||{};
     if(!username||!password) return res.status(400).json({ ok:false, error:"username/password erforderlich" });
-    const u = await User_update(req.user.id, { fetcherCreds:{ username, password } });
-    res.json({ ok:true, user:{ id:u.id, username:u.username, role:u.role } });
+    const result=await User_setGlobalFetcher({username,password},req.user.id);
+    res.json({ok:true,updatedAt:result.updatedAt});
   }catch(e){
     await appendError("ff/creds/save", e);
     res.status(400).json({ ok:false, error:e.message||"Speichern fehlgeschlagen" });
@@ -5003,7 +5005,14 @@ const databaseQuiesce = {
     }
   },
   async verify(role) {
-    if(role==="config")User_invalidateAllSessions();
+    if(role==="config"){
+      // Restored session tokens must never revive. Reopen verified pools with
+      // the application gate still closed before invalidating sessions.
+      User_lockMaster();
+      await resumePostgresPools();
+      await User_invalidateAllSessions();
+      io.disconnectSockets(true);
+    }
   },
   async leave() { await resumePostgresPools(); restoreGate.leave(); },
 };
@@ -5023,11 +5032,6 @@ const backupService = createBackupService({
     leave: restoreGate.leave,
   },
   onRestored: async ({ files = [] } = {}) => {
-    // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
-    if (files.some(rel => rel.startsWith("user/"))) {
-      User_lockMaster();
-      User_invalidateAllSessions();
-    }
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();

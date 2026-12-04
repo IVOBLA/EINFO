@@ -802,12 +802,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           const workDir = path.join(DATA, `.restore-work-${stamp()}-${process.pid}`);
           const oldDir = path.join(DATA, `.restore-old-${stamp()}-${process.pid}`);
           const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel), tmp: path.join(workDir, rel), old: path.join(oldDir, rel) }));
-          // Old user backups did not contain a transaction journal. Never replay a newer local journal over restored users.
-          const journal = "user/User_transaction.json";
-          if (files.some(rel => ["user/User_master.json","user/User_users.enc.json","user/User_authIndex.json"].includes(rel)) && !files.includes(journal)) {
-            await assertRestoreDestination(DATA,journal);
-            plan.push({rel:journal,dst:path.join(DATA,journal),old:path.join(oldDir,journal),remove:true});
-          }
           for (const { rel, dst } of plan) if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
           const cleanup = async () => {
             await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});

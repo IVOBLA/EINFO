@@ -32,6 +32,19 @@ export function validateExperimentalConfig(value){
   }
   return value;
 }
+const objectArray=value=>Array.isArray(value)&&value.length<=10000&&value.every(object);
+function nestedPackValid(p){
+  if(p.zeit.start_zeit!==undefined&&(!text(p.zeit.start_zeit,100)||!Number.isFinite(Date.parse(p.zeit.start_zeit))))return false;
+  const curve=p.verlauf.pegelkurve;
+  if(!objectArray(curve)||!curve.every(point=>integer(point.takt,100000)&&Number.isFinite(point.pegel_cm)))return false;
+  for(const list of [p.verlauf.step_plan,p.regeln.tick_regeln,p.regeln.zustands_regeln,p.regeln.task_effekte,p.welt.zonen,p.welt.kritische_objekte])
+    if(list!==undefined&&!objectArray(list))return false;
+  if(!objectArray(p.npc_agenten)||!objectArray(p.fragen_init))return false;
+  if(!p.npc_agenten.every(a=>text(a.id,100)&&text(a.rolle,200)&&text(a.nachricht)&&integer(a.cadence_takte,100000)&&strings(a.triggers)))return false;
+  for(const effect of p.regeln.task_effekte??[])
+    if(!strings(effect.title_contains)||!object(effect.state_matches??{})||!object(effect.set_state??{}))return false;
+  return true;
+}
 export function validateScenarioPacks(value,current={}){
   if(!object(value)||!Object.keys(value).length||Object.keys(value).length>50)throw bad("Ungültige ScenarioPacks");
   // Existing logical keys may be referenced by scenario templates. Keep them stable.
@@ -40,7 +53,7 @@ export function validateScenarioPacks(value,current={}){
     if(!validPackKey(key)||!object(p)||!["metadaten","zeit","standard","akteure","welt","ressourcen","umwelt","verlauf","regeln","startzustand"].every(k=>object(p[k]))||
        !Array.isArray(p.npc_agenten)||!Array.isArray(p.fragen_init)||!text(p.metadaten.id,100)||!p.metadaten.id||
        !text(p.metadaten.titel,200)||!p.metadaten.titel||!integer(p.zeit.schritt_minuten,1440)||p.zeit.schritt_minuten===0||
-       !integer(p.zeit.takte,100000)||p.zeit.takte===0||typeof p.zeit.dauer_stunden!=="number"||p.zeit.dauer_stunden<=0||p.zeit.dauer_stunden>10000)
+       !integer(p.zeit.takte,100000)||p.zeit.takte===0||typeof p.zeit.dauer_stunden!=="number"||p.zeit.dauer_stunden<=0||p.zeit.dauer_stunden>10000||!nestedPackValid(p))
       throw bad("Ungültiges Szenariopack: "+key);
   }
   return value;

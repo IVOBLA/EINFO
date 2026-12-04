@@ -218,6 +218,28 @@ export function createConfigIdentityStore({read,transaction}){
       return session?{session,user:publicUser(user)}:null;
     });
   }
+  async function readSession(token){
+    if(!safeToken(token))return null;
+    return read(async c=>{
+      const row=(await c.query(`SELECT s.user_id,s.auth_revision,s.created_at,s.last_seen_at,s.expires_at
+        FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
+        WHERE s.token_digest=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()`,[digest(token)])).rows[0];
+      if(!row)return null;
+      const user=await fetchUser(c,"u.id=$1",[row.user_id]);
+      if(!user||Number(user.revision)!==Number(row.auth_revision))return null;
+      return {session:row,user:publicUser(user)};
+    });
+  }
+  async function pruneExpiredSessions(){
+    return transaction(async c=>{
+      const expired=(await c.query(`UPDATE public.user_sessions SET revoked_at=clock_timestamp()
+        WHERE revoked_at IS NULL AND expires_at<=clock_timestamp()
+        RETURNING token_digest,user_id`)).rows;
+      // Old tokens are no longer useful; user IDs and security events remain.
+      await c.query("DELETE FROM public.user_sessions WHERE revoked_at<clock_timestamp()-interval '1 day'");
+      return expired;
+    });
+  }
   async function revokeSession(token){
     if(!safeToken(token))return false;
     return transaction(async c=>!!(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE token_digest=$1 AND revoked_at IS NULL",[digest(token)])).rowCount);
@@ -230,7 +252,7 @@ export function createConfigIdentityStore({read,transaction}){
       WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.last_seen_at>clock_timestamp()-$1*interval '1 millisecond' ORDER BY r.role_id`,[activeWithinMs])).rows.map(r=>r.role_id));
   }
   async function revokeAll(){
-    await transaction(c=>c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL"));
+    return transaction(async c=>(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL RETURNING token_digest,user_id")).rows);
   }
-  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,revokeSession,onlineRoles,revokeAll});
+  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,readSession,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
 }

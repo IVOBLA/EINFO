@@ -20,7 +20,8 @@ import {
   ensureAufgabenLogFile,
 } from "../utils/aufgabenLog.mjs";
 
-const router = express.Router();
+import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
+const router = protectAsyncHandlers(express.Router());
 
 const trimRoleLabel = (value) => String(value ?? "").trim();
 const canonicalRoleId = (value) => {
@@ -229,13 +230,13 @@ function normalizeItem(x) {
 }
 
 // ========== API-Endpunkte ==========
-router.get("/config", (req, res) => {
-  const role = targetRoleOrSend(req, res); if (!role) return;
+router.get("/config", async (req, res) => {
+  const role = await targetRoleOrSend(req, res); if (!role) return;
   res.json({ defaultDueOffsetMinutes: getDefaultDueOffsetMinutes() });
 });
 
 router.get("/protocols", async (req, res) => {
-  const role = targetRoleOrSend(req, res); if (!role) return;
+  const role = await targetRoleOrSend(req, res); if (!role) return;
   try {
     await ensureDir();
     let raw;
@@ -422,7 +423,7 @@ function headerRole(req) {
 }
 
 // --- Rollen-basierte Zugriffsprüfung ---
-function targetRoleOrSend(req, res) {
+async function targetRoleOrSend(req, res) {
   const userRole = userRoleFromReq(req);
   const qRole = normRole(req.query.role ?? req.body?.role);
   const target = qRole || userRole;     // <= wenn Query „null/leer“, nimm userRole
@@ -430,7 +431,7 @@ function targetRoleOrSend(req, res) {
   if (!userRole) { res.status(401).json({ error: "unauthorized (no role)" }); return null; }
   if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
-    const ltStbOnline = User_isAnyRoleOnline(
+    const ltStbOnline = await User_isAnyRoleOnline(
       ["LTSTB", "LTSTBSTV"],
       { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
     );
@@ -471,7 +472,7 @@ function toRoleObj(r) {
 
 // ========== API-Endpunkte ==========
 router.get("/", async (req,res)=>{
-  const role = targetRoleOrSend(req,res); if(!role) return;
+  const role = await targetRoleOrSend(req,res); if(!role) return;
   try {
     const board = await loadAufgBoard(role);
     res.json({ items: (board.items || []).map(normalizeItem) });
@@ -481,7 +482,7 @@ router.get("/", async (req,res)=>{
 });
 
 router.post("/", express.json(), async (req,res)=>{
-  const role = targetRoleOrSend(req,res); if(!role) return;
+  const role = await targetRoleOrSend(req,res); if(!role) return;
   if (!(await requireAufgabenEdit(req,res))) return;
   try {
     // Laden -> Prüfen -> Speichern unter der Board-Sperre (gemeinsam mit allen Schreibern)
@@ -525,7 +526,7 @@ router.post("/", express.json(), async (req,res)=>{
 });
 
 router.post("/:id/edit", express.json(), async (req, res) => {
-  const role = targetRoleOrSend(req, res); if (!role) return;
+  const role = await targetRoleOrSend(req, res); if (!role) return;
   if (!(await requireAufgabenEdit(req, res))) return;
   const { id } = req.params;
   if (!id) return res.status(400).json({ error: "id fehlt" });
@@ -617,7 +618,7 @@ router.post("/:id/edit", express.json(), async (req, res) => {
 });
 
 router.post("/:id/status", express.json(), async (req,res)=>{
-  const role = targetRoleOrSend(req,res); if(!role) return;
+  const role = await targetRoleOrSend(req,res); if(!role) return;
   if (!(await requireAufgabenEdit(req,res))) return;
   const { id } = req.params;
   const raw = req.body?.status ?? req.body?.toStatus ?? req.body?.columnId ?? req.body?.to;
@@ -653,7 +654,7 @@ router.post("/:id/status", express.json(), async (req,res)=>{
 });
 
 router.post("/reorder", express.json(), async (req,res)=>{
-  const role = targetRoleOrSend(req,res); if(!role) return;
+  const role = await targetRoleOrSend(req,res); if(!role) return;
   if (!(await requireAufgabenEdit(req,res))) return;
   const id = req.body?.id ?? req.body?.itemId ?? req.body?.cardId;
   const raw = req.body?.toStatus ?? req.body?.status ?? req.body?.to ?? req.body?.columnId;
@@ -714,7 +715,7 @@ router.post("/ensure", express.json(), async (req, res) => {
   if (!userRole) return res.status(401).json({ error: "unauthorized (no role)" });
 
   // Only LtStb or S3 (when LtStb offline) may use this endpoint
-  const ltStbOnline = User_isAnyRoleOnline(
+  const ltStbOnline = await User_isAnyRoleOnline(
     ["LTSTB", "LTSTBSTV"],
     { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
   );

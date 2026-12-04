@@ -10,7 +10,7 @@ vor erfolgreicher Abnahme und Review des tatsächlich aktuellen Commits.**
 | PostgreSQL-Datenbank | Heute angebundene Fachmodule | Künftige AP4/5-Persistenz |
 |---|---|---|
 | `einfo_core` | ETB, Kandidaten, Lifecycle | Szenario, GZ, Meldungen, Geschäftsbuch, Aufgaben, Einsatzboard, Status/Zuordnungen, fachliche Journale und Dateireferenzen |
-| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | Benutzer/Rollen/Sessions, dauerhafte Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
+| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | dauerhafte restliche Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
 | `einfo_geo` | PostGIS, OSM-/Hydro-Referenzen, bestätigte Web-Orte, Geo-/Wetter-/Pegel-Leser | Nur geografische Referenzdaten und bestätigte Orte |
 
 FKs, Constraints, Indizes und neutrale Startzustände werden durch
@@ -346,12 +346,12 @@ zugehörigen Sessions. Die globalen Fetcher-Zugangsdaten liegen mit
 Master-Schlüssel verschlüsselt vor. Audits enthalten nur die Akteurs- und
 betroffene Benutzer-ID, keine Zugangsdaten.
 
-Noch **keine** Freigabe der Tabellen für den laufenden Auth-Pfad: Die
-PostgreSQL-Integration nutzt bewusst die isolierte Test-Owner-Verbindung,
-prüft die parallele Ersteinrichtung, Login/Rollen, Widerruf, Verschlüsselung
-und die Sperre gegen Server-/Chatbot-Zugriffe. Die bisherigen HTTP-,
-Socket-, Online-Rollen- und Restore-Pfade müssen gemeinsam wechseln;
-es wird kein alter Benutzerbestand importiert.
+HTTP-Login, Master-Setup, Benutzerverwaltung, Sitzungen, Online-Rollen
+und private Socket-Nachrichten verwenden gemeinsam den SQL-Fachdienst.
+Der Hauptserver hat die erforderlichen begrenzten Runtime-Rechte, der
+Chatbot keine direkten Identitätsrechte. Nach Config-Restore werden alle
+Sitzungen widerrufen und bestehende Socket-Verbindungen getrennt. Alte
+Identitätsdateien werden weder importiert noch bei Datei-Restore eingespielt.
 
 
 ### Dateisicherungs-Konfiguration (Config v12)

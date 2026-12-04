@@ -12,14 +12,15 @@ export const compressProtokoll = base.compressProtokoll;
 export const toComparableProtokoll = base.toComparableProtokoll;
 export const buildDelta = base.buildDelta;
 export const isSimulationRunning = (...args)=>source.isSimulationRunning(...args);
-export async function startSimulation(...args){
+export async function startSimulation(scenario=null,{resume=false}={}){
+  if(resume)return source.startSimulation(null,{resume:true});
   const config=await getExperimentalConfig();
   const next=config.enabled===true?experimental:base;
   if(next!==source&&source.isSimulationRunning())throw Error("ScenarioPack-Modus erst nach Beenden der laufenden Simulation wechseln");
   const old=source;
   source=next;
   setExperimentalExecution(source===experimental);
-  try{return await source.startSimulation(...args);}
+  try{return await source.startSimulation(scenario);}
   catch(err){source=old;setExperimentalExecution(source===experimental);throw err;}
 }
 export const pauseSimulation = (...args)=>source.pauseSimulation(...args);

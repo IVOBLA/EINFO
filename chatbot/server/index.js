@@ -452,7 +452,7 @@ app.post("/api/sim/start", async (req, res) => {
     }
 
     // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario);
+    await startSimulation(scenario,{resume:resumeRequested});
 
     // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
     // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt

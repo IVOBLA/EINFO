@@ -580,7 +580,7 @@ test("Rücksicherung: erzwungener Rename-Fehler rollt bereits ersetzte Dateien z
   } finally { t.mock.restoreAll(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 
-test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfade an Hook", async () => {
+test("Datei-Rücksicherung enthält keine abgelösten Benutzer-Metadaten", async () => {
   const { dir } = await setup();
   const calls = [];
   const svc = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
@@ -590,9 +590,9 @@ test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfa
     const b = await svc.createBackup({ kind: "manual", external: false });
     const data = await fs.readFile(path.join(dir, "backups", b.name));
     const result = await svc.restoreUpload(Readable.from([data]), { contentLength: data.length });
-    assert.equal(result.reauthRequired, true);
+    assert.equal(result.reauthRequired, false);
     assert.equal(calls.length, 1);
-    assert.ok(calls[0].files.includes("user/User_master.json"));
+    assert.ok(!calls[0].files.includes("user/User_master.json"));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
@@ -661,7 +661,7 @@ test("Datei-Restore prüft Altmanifest, importiert keine ausgemusterten Config-D
   assert.equal(await fs.readFile(path.join(dir,"uploads","pegel.json"),"utf8"),"original");
 });
 
-test("Restore älterer Benutzerdateien entfernt lokales neueres Transaktionsjournal",async()=>{
+test("Datei-Backup und Restore greifen nicht auf abgelöste Benutzerdateien zu",async()=>{
   const {dir,svc}=await setup();
   try{
     await fs.mkdir(path.join(dir,"user"),{recursive:true});
@@ -671,7 +671,7 @@ test("Restore älterer Benutzerdateien entfernt lokales neueres Transaktionsjour
     const b=await svc.createBackup({kind:"manual",external:false});
     await fs.writeFile(journal,'{"v":1,"vault":{},"index":{"users":[]}}');
     await svc.restoreBackup(b.name);
-    await assert.rejects(fs.access(journal),{code:"ENOENT"});
+    assert.equal(await fs.readFile(journal,"utf8"),'{"v":1,"vault":{},"index":{"users":[]}}');
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 

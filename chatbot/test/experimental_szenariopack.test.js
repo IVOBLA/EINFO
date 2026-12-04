@@ -37,6 +37,19 @@ describe("Experimental ScenarioPack", () => {
     adapter.pauseSimulation();
   });
 
+  it("Resume behält Engine trotz zwischenzeitlicher Aktivierungsänderung",async()=>{
+    let enabled=true;
+    vi.doMock("../server/database_registry.js",()=>({chatbotDatabaseRegistry:{configPool:{query:vi.fn(async(_sql,[module])=>({rows:[{settings:module==="scenarioPacks"?packs:{...settings,enabled}}]}))}}}));
+    const adapter=await import("../server/experimental_szenariopack/api/sim_loop_adapter.js");
+    await adapter.startSimulation();
+    const active=adapter.getActiveScenario();
+    adapter.pauseSimulation();enabled=false;
+    await adapter.startSimulation(null,{resume:true});
+    expect(adapter.getActiveScenario()).toBe(active);
+    expect(adapter.isSimulationRunning()).toBe(true);
+    adapter.pauseSimulation();
+  });
+
   it("Engine erzeugt pro Tick mindestens Protokoll + Aufgabe", async () => {
     mockEinfo([]);
     const { startSimulation, stepSimulation } = await import(
