@@ -3,7 +3,9 @@
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 
-const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy"]);
+const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule"]);
+const arrayModules=new Set(["mailSchedule","apiSchedule"]);
+const validSettings=(module,value)=>!!value&&typeof value==="object"&&Array.isArray(value)===arrayModules.has(module);
 const unavailable=(module,cause)=>Object.assign(new Error("Config-Modul nicht verfügbar: "+module,{cause}),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
 function actorId(value){
   if(Number.isSafeInteger(value)&&value>0)value=String(value);
@@ -17,7 +19,7 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
     const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings
       FROM public.module_defaults d LEFT JOIN public.module_settings s ON s.module=d.module
       WHERE d.module=$1`,[module])).rows[0];
-    if(!row?.settings||typeof row.settings!=="object"||Array.isArray(row.settings))throw unavailable(module);
+    if(!validSettings(module,row?.settings))throw unavailable(module);
     return row.settings;
   }
   async function get(){
@@ -34,7 +36,7 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
       await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[module]);
       const current=await load(client);
       const next=transform(current);
-      if(!next||typeof next!=="object"||Array.isArray(next))
+      if(!validSettings(module,next))
         throw Object.assign(new Error("Ungültige Moduleinstellung"),{status:400});
       const encoded=JSON.stringify(next);
       if(Buffer.byteLength(encoded)>65536)
@@ -47,7 +49,7 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
         VALUES($1,$2,'config','completed',$3,$4::jsonb)`,[actor,module+".update",randomUUID(),JSON.stringify({module,revision:Number(row.revision)})]);
       return row.settings;
     });}catch(err){
-      if([400,401].includes(err?.status)||err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;
+      if([400,401,404,409].includes(err?.status)||err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;
       throw unavailable(module,err);
     }
   }

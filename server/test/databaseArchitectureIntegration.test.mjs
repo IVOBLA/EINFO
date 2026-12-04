@@ -167,6 +167,20 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='assetProxy'")).rows[0].revision,"2");
         assert.equal((await c.query("SELECT count(*)::int AS count FROM public.system_audit WHERE action='assetProxy.update'")).rows[0].count,2);
       });
+      const apiSchedule=createConfigModuleStore("apiSchedule"),mailSchedule=createConfigModuleStore("mailSchedule");
+      assert.deepEqual(await apiSchedule.get(),[]);
+      assert.ok((await mailSchedule.get()).every(entry=>entry.enabled===false));
+      await Promise.all([
+        apiSchedule.update(entries=>[...entries,{id:"a",enabled:false}],42),
+        apiSchedule.update(entries=>[...entries,{id:"b",enabled:false}],43),
+      ]);
+      assert.deepEqual((await apiSchedule.get()).map(e=>e.id).sort(),["a","b"]);
+      await assert.rejects(apiSchedule.update(()=>({}),42),{status:400});
+      await assert.rejects(mailSchedule.update(()=>{throw Object.assign(Error("missing"),{status:404});},42),{status:404});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT metadata FROM public.system_audit WHERE action='apiSchedule.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(a=>a.metadata.revision),[1,2]);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

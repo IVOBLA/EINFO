@@ -192,3 +192,14 @@ Admin-Änderungen erhalten dieselbe atomare Revision und Auditspur wie
 Druck-/Import-Module; der Proxy liest ausschließlich Config und antwortet
 bei Ausfall mit HTTP 503. Der Asset-Cache bleibt als Payload auf dem
 Dateisystem; eine frühere `assetproxy.json` wird nicht eingelesen.
+
+### AP5 – Mail- und HTTP-Zeitpläne
+
+Administrative Änderungen und Timer lesen die Config-Module `mailSchedule`
+und `apiSchedule` und schreiben unter der modulspezifischen Transaktionssperre.
+Ein Timer-Ergebnis darf nur den unveränderten Eintrag aktualisieren; parallel
+bearbeitete oder gelöschte Einträge bleiben erhalten. Bei fehlender Config
+wird kein Zeitplan geladen und kein neuer externer Auftrag begonnen.
+Die alten JSON-Dateien verbleiben ausschließlich als inaktive Installationsseeds.
+Eine garantierte Exactly-once-Zustellung an externe HTTP-/SMTP-Systeme
+ist damit nicht gegeben; dafür wäre ein zusätzliches Zustellprotokoll nötig.

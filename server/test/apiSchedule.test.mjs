@@ -181,3 +181,35 @@ test("Prüfung und Auflösung relativer URLs", () => {
   assert.throws(() => resolveScheduleUrl("/api/x", ""), /Basis-URL/);
   assert.equal(describeFetchError(new Error("boom")), "boom");
 });
+
+test("Config-backed API sweep preserves concurrent administrator changes",async()=>{
+  let rows=[{id:"first",url:"https://example.invalid",method:"GET",enabled:true,mode:"interval",intervalMinutes:1}];
+  const configStore={
+    async get(){return structuredClone(rows);},
+    async update(fn,actor){assert.equal(actor,"system:api-schedule");rows=fn(structuredClone(rows));return rows;},
+  };
+  const runner=createApiScheduleRunner({
+    configStore,defaultIntervalMinutes:1,minIntervalMinutes:1,sweepIntervalMs:1000,
+    appendError:async()=>{},nowProvider:()=>600000,
+    fetchImpl:async()=>{
+      rows=[{...rows[0],enabled:false},{id:"other",enabled:false,url:"https://example.invalid/other"}];
+      return {ok:true};
+    },
+  });
+  await runner.runApiScheduleSweep();
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].enabled,false);
+  assert.equal(rows[0].lastRunAt,null);
+  assert.equal(rows[1].id,"other");
+});
+
+test("Config outage never triggers a scheduled HTTP request",async()=>{
+  let calls=0;
+  const runner=createApiScheduleRunner({
+    configStore:{get:async()=>{throw Object.assign(Error("down"),{status:503});}},
+    defaultIntervalMinutes:1,minIntervalMinutes:1,sweepIntervalMs:1000,
+    appendError:async()=>{},fetchImpl:async()=>{calls++;return {ok:true};},
+  });
+  await assert.rejects(runner.runApiScheduleSweep(),{status:503});
+  assert.equal(calls,0);
+});

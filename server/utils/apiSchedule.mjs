@@ -94,8 +94,9 @@ export function sanitizeApiScheduleEntry(entry, { defaultIntervalMinutes, minInt
     enabled: entry?.enabled === false ? false : true,
     // lastRunAt = letzter Versuch (auch bei Fehler) -> ein fehlgeschlagener Termin wird nicht jede Minute wiederholt
     lastRunAt: (() => {
-      const ts = Number(entry?.lastRunAt);
-      return Number.isFinite(ts) ? ts : null;
+      if(entry?.lastRunAt==null)return null;
+      const ts = Number(entry.lastRunAt);
+      return Number.isFinite(ts)&&ts>0 ? ts : null;
     })(),
     lastError: typeof entry?.lastError === "string" && entry.lastError ? entry.lastError.slice(0, 300) : null,
   };
@@ -182,6 +183,7 @@ async function callScheduledApi(entry, { fetchImpl, baseUrl, timeoutMs = 10_000 
 export function createApiScheduleRunner({
   runBackground = fn => fn(),
   scheduleFile,
+  configStore,
   defaultIntervalMinutes,
   minIntervalMinutes,
   sweepIntervalMs,
@@ -197,26 +199,25 @@ export function createApiScheduleRunner({
 
   const sanitize = (entry) => sanitizeApiScheduleEntry(entry, { defaultIntervalMinutes, minIntervalMinutes });
 
-  async function readApiSchedule() {
-    const raw = await readJson(scheduleFile, []);
-    const list = Array.isArray(raw) ? raw : [];
-    const seen = new Set();
-    const normalized = [];
-    for (const entry of list) {
-      const next = sanitize(entry);
-      if (!next.id || seen.has(next.id)) {
-        next.id = crypto.randomUUID();
-      }
+  function normalize(raw) {
+    if(!Array.isArray(raw))throw Object.assign(new Error("Ungültiger Zeitplan"),{status:503});
+    const seen=new Set();
+    return raw.map(entry=>{
+      const next=sanitize(entry);
+      if(seen.has(next.id))throw Object.assign(new Error("Doppelte Zeitplan-ID"),{status:503});
       seen.add(next.id);
-      normalized.push(next);
-    }
-    return normalized;
+      return next;
+    });
   }
-
-  async function writeApiSchedule(next = []) {
-    const normalized = Array.isArray(next) ? next.map((entry) => sanitize(entry)) : [];
-    await writeJson(scheduleFile, normalized);
-    return normalized;
+  async function readApiSchedule() {
+    return normalize(configStore?await configStore.get():await readJson(scheduleFile,[]));
+  }
+  async function updateApiSchedule(transform,actor) {
+    if(configStore)return configStore.update(raw=>normalize(transform(normalize(raw))),actor);
+    // Explicit injected storage for independent runner tests, never a runtime fallback.
+    const next=normalize(transform(await readApiSchedule()));
+    await writeJson(scheduleFile,next);
+    return next;
   }
 
   async function runApiScheduleSweep() {
@@ -227,7 +228,7 @@ export function createApiScheduleRunner({
       if (!schedules.length) return;
       const now = nowProvider();
       let changed = false;
-      const updated = [];
+      const outcomes = new Map();
       for (const entry of schedules) {
         const normalized = sanitize(entry);
         if (shouldCallApiNow(normalized, { now, defaultIntervalMinutes, minIntervalMinutes })) {
@@ -243,10 +244,13 @@ export function createApiScheduleRunner({
           normalized.lastRunAt = now;
           changed = true;
         }
-        updated.push(normalized);
+        if(JSON.stringify(entry)!==JSON.stringify(normalized))outcomes.set(entry.id,{before:entry,after:normalized});
       }
       if (changed) {
-        await writeApiSchedule(updated);
+        await updateApiSchedule(current=>current.map(entry=>{
+          const result=outcomes.get(entry.id);
+          return result&&JSON.stringify(result.before)===JSON.stringify(entry)?result.after:entry;
+        }),"system:api-schedule");
       }
     } finally {
       apiScheduleRunning = false;
@@ -276,7 +280,7 @@ export function createApiScheduleRunner({
 
   return {
     readApiSchedule,
-    writeApiSchedule,
+    updateApiSchedule,
     runApiScheduleSweep,
     startApiScheduleTimer,
     clearApiScheduleTimer,

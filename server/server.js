@@ -196,8 +196,6 @@ const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
 const ARCHIVE_DIR = path.join(DATA_DIR, "archive");
 const ERROR_LOG_FILE_NAME = "Log.txt";
 const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
-const MAIL_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "mail-schedule.json");
-const API_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "api-schedule.json");
 initMailConfigStore(DATA_DIR);
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
@@ -2114,7 +2112,7 @@ const API_SCHEDULE_OPTIONS = {
 const mailSchedule = createMailScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"mail-schedule"),
   dataDir: DATA_DIR,
-  scheduleFile: MAIL_SCHEDULE_FILE,
+  configStore: createConfigModuleStore("mailSchedule"),
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: MAIL_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: MAIL_SCHEDULE_SWEEP_INTERVAL_MS,
@@ -2125,22 +2123,20 @@ const mailSchedule = createMailScheduleRunner({
   writeJson,
 });
 
-const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, writeMailSchedule } = mailSchedule;
+const { startMailScheduleTimer, clearMailScheduleTimer, readMailSchedule, updateMailSchedule } = mailSchedule;
 
 const apiSchedule = createApiScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"api-schedule"),
-  scheduleFile: API_SCHEDULE_FILE,
+  configStore: createConfigModuleStore("apiSchedule"),
   defaultIntervalMinutes: API_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: API_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: API_SCHEDULE_SWEEP_INTERVAL_MS,
   appendError,
-  readJson,
-  writeJson,
   fetchImpl: mapScheduleFetch(globalThis.fetch, `http://127.0.0.1:${PORT}`, MAP_SERVICE_TOKEN),
   baseUrl: `http://127.0.0.1:${PORT}`, // relative URLs ("/api/…") gehen an diesen Server
 });
 
-const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, writeApiSchedule } = apiSchedule;
+const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
 app.use("/api/mail/inbox", createMailInboxRouter());
 app.use("/api/mail", createMailRouter());
@@ -2151,8 +2147,8 @@ app.get("/api/mail/schedule", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const schedules = await readMailSchedule();
-  res.json({ ok:true, schedules });
+  try{res.json({ok:true,schedules:await readMailSchedule()});}
+  catch(err){res.status(err?.status||500).json({ok:false,error:err?.message||"Zeitplan nicht verfügbar"});}
 });
 
 app.post("/api/mail/schedule", async (req, res) => {
@@ -2168,13 +2164,12 @@ app.post("/api/mail/schedule", async (req, res) => {
     if (validationError) {
       return res.status(400).json({ ok:false, error: validationError });
     }
-    const current = await readMailSchedule();
-    const schedules = await writeMailSchedule([...current, base]);
+    const schedules = await updateMailSchedule(current=>[...current,base],req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: base, schedules });
   } catch (err) {
     await appendError("mail-schedule/create", err);
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2184,28 +2179,30 @@ app.put("/api/mail/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readMailSchedule();
-    const idx = current.findIndex((entry) => entry.id === scheduleId);
-    if (idx < 0) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const merged = { ...current[idx], ...req.body, id: current[idx].id };
-    if (req.body?.resetLastSent) {
-      merged.lastSentAt = null;
-    }
-    const normalized = sanitizeMailScheduleEntry(merged, MAIL_SCHEDULE_OPTIONS);
-    const validationError = validateMailScheduleEntry(normalized, MAIL_SCHEDULE_OPTIONS);
-    if (validationError) {
-      return res.status(400).json({ ok:false, error: validationError });
-    }
-    const next = current.slice();
-    next[idx] = normalized;
-    const schedules = await writeMailSchedule(next);
+    let normalized;
+    const schedules = await updateMailSchedule(current=>{
+      const idx = current.findIndex((entry) => entry.id === scheduleId);
+      if (idx < 0) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      const merged = { ...current[idx], ...req.body, id: current[idx].id };
+      if (req.body?.resetLastSent) {
+        merged.lastSentAt = null;
+      }
+      normalized = sanitizeMailScheduleEntry(merged, MAIL_SCHEDULE_OPTIONS);
+      const validationError = validateMailScheduleEntry(normalized, MAIL_SCHEDULE_OPTIONS);
+      if (validationError) {
+        throw Object.assign(Error(validationError),{status:400});
+      }
+      const next = current.slice();
+      next[idx] = normalized;
+      return next;
+    },req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: normalized, schedules });
   } catch (err) {
     await appendError("mail-schedule/update", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2215,17 +2212,18 @@ app.delete("/api/mail/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readMailSchedule();
-    const next = current.filter((entry) => entry.id !== scheduleId);
-    if (next.length === current.length) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const schedules = await writeMailSchedule(next);
+    const schedules = await updateMailSchedule(current=>{
+      const next = current.filter((entry) => entry.id !== scheduleId);
+      if (next.length === current.length) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      return next;
+    },req.user?.id);
     await startMailScheduleTimer({ immediate: true });
     res.json({ ok:true, schedules });
   } catch (err) {
     await appendError("mail-schedule/delete", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
   }
 });
 
@@ -2234,8 +2232,8 @@ app.get("/api/http/schedule", async (req, res) => {
   if (!User_hasRole(req?.user, "Admin")) {
     return res.status(403).json({ ok:false, error:"FORBIDDEN" });
   }
-  const schedules = await readApiSchedule();
-  res.json({ ok:true, schedules });
+  try{res.json({ok:true,schedules:await readApiSchedule()});}
+  catch(err){res.status(err?.status||500).json({ok:false,error:err?.message||"Zeitplan nicht verfügbar"});}
 });
 
 app.post("/api/http/schedule", async (req, res) => {
@@ -2251,13 +2249,12 @@ app.post("/api/http/schedule", async (req, res) => {
     if (validationError) {
       return res.status(400).json({ ok:false, error: validationError });
     }
-    const current = await readApiSchedule();
-    const schedules = await writeApiSchedule([...current, base]);
+    const schedules = await updateApiSchedule(current=>[...current,base],req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: base, schedules });
   } catch (err) {
     await appendError("api-schedule/create", err);
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2267,35 +2264,37 @@ app.put("/api/http/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readApiSchedule();
-    const idx = current.findIndex((entry) => entry.id === scheduleId);
-    if (idx < 0) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const merged = { ...current[idx], ...req.body, id: current[idx].id };
-    if (req.body?.resetLastRun) {
-      merged.lastRunAt = null;
-    }
-    const normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
-    // Fehlgeschlagener Eintrag, dessen Aufruf geändert wurde (URL, Methode oder Nutzlast):
-    // sofort neu versuchen, nicht erst am nächsten Tag bzw. nach dem Intervall
-    const prev = sanitizeApiScheduleEntry(current[idx], API_SCHEDULE_OPTIONS);
-    if (prev.lastError && ["url", "method", "body"].some((k) => normalized[k] !== prev[k])) {
-      normalized.lastRunAt = null;
-      normalized.lastError = null;
-    }
-    const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);
-    if (validationError) {
-      return res.status(400).json({ ok:false, error: validationError });
-    }
-    const next = current.slice();
-    next[idx] = normalized;
-    const schedules = await writeApiSchedule(next);
+    let normalized;
+    const schedules = await updateApiSchedule(current=>{
+      const idx = current.findIndex((entry) => entry.id === scheduleId);
+      if (idx < 0) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      const merged = { ...current[idx], ...req.body, id: current[idx].id };
+      if (req.body?.resetLastRun) {
+        merged.lastRunAt = null;
+      }
+      normalized = sanitizeApiScheduleEntry(merged, API_SCHEDULE_OPTIONS);
+      // Fehlgeschlagener Eintrag, dessen Aufruf geändert wurde (URL, Methode oder Nutzlast):
+      // sofort neu versuchen, nicht erst am nächsten Tag bzw. nach dem Intervall
+      const prev = sanitizeApiScheduleEntry(current[idx], API_SCHEDULE_OPTIONS);
+      if (prev.lastError && ["url", "method", "body"].some((k) => normalized[k] !== prev[k])) {
+        normalized.lastRunAt = null;
+        normalized.lastError = null;
+      }
+      const validationError = validateApiScheduleEntry(normalized, API_SCHEDULE_OPTIONS);
+      if (validationError) {
+        throw Object.assign(Error(validationError),{status:400});
+      }
+      const next = current.slice();
+      next[idx] = normalized;
+      return next;
+    },req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, entry: normalized, schedules });
   } catch (err) {
     await appendError("api-schedule/update", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Speichern fehlgeschlagen" });
   }
 });
 
@@ -2305,17 +2304,18 @@ app.delete("/api/http/schedule/:id", async (req, res) => {
   }
   const scheduleId = String(req.params?.id || "");
   try {
-    const current = await readApiSchedule();
-    const next = current.filter((entry) => entry.id !== scheduleId);
-    if (next.length === current.length) {
-      return res.status(404).json({ ok:false, error:"NOT_FOUND" });
-    }
-    const schedules = await writeApiSchedule(next);
+    const schedules = await updateApiSchedule(current=>{
+      const next = current.filter((entry) => entry.id !== scheduleId);
+      if (next.length === current.length) {
+        throw Object.assign(Error("NOT_FOUND"),{status:404});
+      }
+      return next;
+    },req.user?.id);
     await startApiScheduleTimer({ immediate: true });
     res.json({ ok:true, schedules });
   } catch (err) {
     await appendError("api-schedule/delete", err, { id: scheduleId });
-    res.status(400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
+    res.status(err?.status||400).json({ ok:false, error: err?.message || "Löschen fehlgeschlagen" });
   }
 });
 
