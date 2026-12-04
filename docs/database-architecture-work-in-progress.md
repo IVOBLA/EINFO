@@ -473,3 +473,8 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - SQL-Validierung und Audit über den vorhandenen Module-Store. Alle Serververbraucher laden die aktuelle Konfiguration; die Aufgabenmaske lädt sie erneut beim Öffnen. Unveränderte Standardfrist wird serverseitig vergeben; ausdrücklich gewählte Fristen bleiben erhalten.
 - Keine fachliche .env-Konfiguration dieser Werte. Bei SQL-Ausfall scheitern die betroffenen Operationen kontrolliert; keine automatische Abschaltung aufgrund veralteter Werte.
 - Die fachlichen Aufgaben-, Board- und Protokolldaten selbst bleiben bis zum gemeinsamen AP4-Cutover offen.
+
+### AP6 – Referenzprüfung vor dem PostgreSQL-Restore
+- Bei Core-/Config-Restore exportiert die bereits exklusiv verbundene psql-Sitzung ein begrenztes technisches Manifest (UUID, Version, Bytezahl, SHA-256) aus der Zwischen-DB. Keine zusätzliche DB-Verbindung und keine Offenlegung der Dateiinhalte.
+- Alle veröffentlichten/gepinnten operativen Anhänge und zentralen Dateiobjekte werden vor dem atomaren Tausch geprüft. Bei fehlenden oder beschädigten Dateien, Symlinks, ungültigen Pfaden oder unvollständigem Manifest bleibt der Altbestand erhalten; das Verfahren verlangt die passende Dateisicherung.
+- Gekoppelte Sicherungspakete, vollständiges SQL-Initialsetup und kontrollierte Aufbewahrung/GC bleiben offen.

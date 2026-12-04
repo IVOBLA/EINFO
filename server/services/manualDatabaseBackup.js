@@ -13,6 +13,7 @@ import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.j
 import { resolveTypedRestore } from "../db/restoreTargets.mjs";
 import { verifyDatabaseIdentity,readDatabaseBootstrap,DATABASE_ROLES } from "../db/registry.mjs";
 import { readStabStatus } from "../utils/stabStatus.mjs";
+import {payloadValidationCommand,verifyPayloadManifest} from "./restorePayloadValidation.mjs";
 
 let busy = false;
 const execFileAsync = promisify(execFile);
@@ -67,13 +68,23 @@ function run(command, args, env, source="restore") {
 }
 // Keep one psql connection open while the maintenance connection closes the
 // staging database to new sessions. No SQL is executed before that barrier.
-async function restoreSql(cfg, database, sql, env, freeze, validation="") {
+async function restoreSql(cfg, database, sql, env, freeze, validation="",payloadCheck) {
   const child = spawn(executable("psql"), ["--no-psqlrc","--no-password",
     "--host",String(cfg.host),"--port",String(cfg.port),"--username",String(cfg.user),
     "--dbname",database,"--set","ON_ERROR_STOP=1","--quiet","--tuples-only","--no-align","--file=-"],
     {env,shell:false,stdio:["pipe","pipe","pipe"]});
   child.stderr.resume();
   child.stdin.on("error",()=>{});
+  const manifest=payloadValidationCommand(payloadCheck?.role);
+  const manifestFile=sql+".refs";
+  let outputBytes=0;
+  const capture=manifest?pipeline(child.stdout,new Transform({transform(chunk,_enc,cb){
+    outputBytes+=chunk.length;
+    if(outputBytes>128*1024**2)return cb(new Error("Dateireferenz-Manifestausgabe zu groß"));
+    cb(null,chunk);
+  }}),createWriteStream(manifestFile,{flags:"wx",mode:0o600})).then(()=>null,err=>{
+    child.kill("SIGKILL");return err;
+  }):null;
   let readyResolve, readyReject, output = "";
   const ready = new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
   let connected = false;
@@ -95,12 +106,17 @@ async function restoreSql(cfg, database, sql, env, freeze, validation="") {
     await freeze(pid);
     await pipeline(Readable.from((async function*(){
       yield* createReadStream(sql);
-      yield "\n"+validation;
+      yield "\n"+validation+(manifest?.sql||"");
     })()),child.stdin);
     if (!await exit) throw new Error("psql-Restore fehlgeschlagen");
+    if(capture){
+      if(await capture)throw new Error("Dateireferenz-Manifest konnte nicht gelesen werden");
+      await verifyPayloadManifest({dataDir:payloadCheck.dataDir,role:payloadCheck.role,file:manifestFile,marker:manifest.marker});
+    }
   } catch(e) {
     child.kill("SIGKILL");
     await exit;
+    if(capture)await capture;
     throw e;
   } finally { clearTimeout(timer); }
 }
@@ -177,7 +193,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
     await checkIdle();
     await space();
     step("operator");
-    await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,restoreSql,
+    await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,restoreSql:(...args)=>restoreSql(...args,{role,dataDir:path.resolve(dataDir)}),
       connect:(config,database)=>databaseClient(config,database,3600000),
       journal:async record=>{if(record)step(record.phase);await journal?.(record);}});
     // Reconnect using the normal login before releasing the maintenance gate.
