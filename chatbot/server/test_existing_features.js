@@ -91,10 +91,8 @@ console.log("\n✅ Test 7: Simulation Helpers");
 try {
   const helpers = await import("./simulation_helpers.js");
   console.log("  - Module loaded: ✓");
-  console.log("  - confirmProtocolsByLtStb exists:", typeof helpers.confirmProtocolsByLtStb === "function");
-  console.log("  - updateTaskStatusForSimulatedRoles exists:", typeof helpers.updateTaskStatusForSimulatedRoles === "function");
-  console.log("  - ensureOneIncidentInProgress exists:", typeof helpers.ensureOneIncidentInProgress === "function");
-  console.log("  - assignVehiclesByDistance exists:", typeof helpers.assignVehiclesByDistance === "function");
+  console.log("  - isAllowedOperation exists:", typeof helpers.isAllowedOperation === "function");
+  console.log("  - explainOperationRejection exists:", typeof helpers.explainOperationRejection === "function");
 } catch (err) {
   console.log("  - Error:", err.message);
 }

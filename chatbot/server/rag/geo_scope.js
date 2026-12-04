@@ -1,17 +1,9 @@
-import {readCoreInputs,usesOperationalCore} from "../einfo_io.js";
+import { readCoreInputs } from "../einfo_io.js";
 // chatbot/server/rag/geo_scope.js
 // Zentrale Geo-Scope-Logik: Entscheidet ob BBox-Filter angewendet werden soll
 // und löst den Einsatz-Center-Point auf (Einsatzstellen > BBox > Fallback)
 
-import fsPromises from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
 import { logDebug } from "../logger.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const BOARD_FILE = path.resolve(__dirname, "../../../server/data/board.json");
 
 // ============================================================
 // 1) detectExplicitScope — Erkennt ob die Frage lokal/global ist
@@ -134,12 +126,12 @@ export function shouldApplyGeoFence({ question, intent, hasGeoContext, explicitS
 const FALLBACK_CENTER = { lat: 46.7239, lon: 14.0947 }; // Feldkirchen
 
 /**
- * Liest Einsatzstellen-Koordinaten aus dem Einsatzboard (board.json).
+ * Liest Einsatzstellen-Koordinaten aus dem Einsatzboard (SQL-Snapshot).
  * @returns {Promise<Array<{lat: number, lon: number}>>}
  */
 async function readEinsatzstellenCoordinates() {
   try {
-    const board = usesOperationalCore()?(await readCoreInputs()).board:JSON.parse(await fsPromises.readFile(BOARD_FILE,"utf8"));
+    const board = (await readCoreInputs()).board;
     const points = [];
 
     // Board hat columns mit items
@@ -158,8 +150,7 @@ async function readEinsatzstellenCoordinates() {
 
     return points;
   } catch (error) {
-    if(usesOperationalCore())throw error;
-    return [];
+    throw error;
   }
 }
 

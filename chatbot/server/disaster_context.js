@@ -1,4 +1,4 @@
-import {readCoreInputs,usesOperationalCore} from "./einfo_io.js";
+import { readCoreInputs } from "./einfo_io.js";
 import {readAiAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/disaster_context.js
 //
@@ -6,12 +6,12 @@ import {readAiAnalysisConfig} from "./analysis_config_db.js";
 // der aktuellen Katastrophe für kontextbewusstes LLM-Processing
 
 import fsPromises from "fs/promises";
-import fs from "fs";
+
 import path from "path";
 import { fileURLToPath } from "url";
-import { CONFIG } from "./config.js";
+
 import { logDebug, logError, logInfo } from "./logger.js";
-import { getCurrentState } from "./state_store.js";
+
 import { loadPromptTemplate, fillTemplate } from "./prompts.js";
 import { normalizeRole, isStabsstelle, isMeldestelle } from "./field_mapper.js";
 
@@ -22,11 +22,6 @@ const __dirname = path.dirname(__filename);
 const DISASTER_HISTORY_DIR = path.resolve(__dirname, "../../server/data/disaster_history");
 
 // Pfade für EINFO-Daten (für direkten Zugriff auf aktuelle Daten)
-const EINFO_DATA_DIR = path.resolve(__dirname, "../../server/data");
-const PROTOCOL_FILE = path.join(EINFO_DATA_DIR, "protocol.json");
-const BOARD_FILE = path.join(EINFO_DATA_DIR, "board.json");
-const SCENARIO_CONFIG_FILE = path.join(EINFO_DATA_DIR, "scenario_config.json");
-const AUFG_PREFIX = "Aufg";
 
 // Stabsrollen für Aufgaben
 const STAFF_ROLES = ["LTSTB", "S1", "S2", "S3", "S4", "S5", "S6"];
@@ -389,136 +384,15 @@ function determinePriority(item) {
  * - aufgaben: Array der Aufgaben
  */
 export async function loadCurrentEinfoData() {
-  if(usesOperationalCore()){
-    const snapshot=await readCoreInputs(),s=snapshot.scenario;
-    return {protokoll:snapshot.protocol,protocol:snapshot.protocol,boardRaw:snapshot.board,
-      board:Object.entries(snapshot.board.columns).flatMap(([column,b])=>b.items.map(item=>({...item,column}))),
-      aufgaben:Object.entries(snapshot.taskBoards).flatMap(([role,b])=>b.items.map(item=>({...item,_role:role}))),
-      activeRoles:snapshot.roles.active,loadedAt:Date.now(),disaster:{type:s.artDesEreignisses||"unknown",
-        phase:currentDisasterContext?.currentPhase||"initial",start_time:currentDisasterContext?.startTime||null,
-        scenario:s.scenarioId,geographic_area:s.geografischerBereich,ausgangslage:s.ausgangslage||s.artDesEreignisses||"",wetter:s.wetter||""}};
-  }
-  const result = {
-    protokoll: [],
-    protocol: [], // Alias für englische Konsistenz
-    aufgaben: [],
-    board: [],
-    boardRaw: null, // Originales Board-Objekt mit columns
-    disaster: null, // Disaster-Info aus scenario_config.json
-    activeRoles: [], // Aktive Rollen aus roles.json
-    loadedAt: Date.now()
-  };
 
-  // 0. Rollen laden für R5-Filterung
-  try {
-    const rolesFile = path.join(EINFO_DATA_DIR, "roles.json");
-    const raw = await fsPromises.readFile(rolesFile, "utf8");
-    const parsed = JSON.parse(raw);
-    result.activeRoles = Array.isArray(parsed?.roles?.active) ? parsed.roles.active : [];
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Laden der Rollen", { error: String(err) });
-    }
-  }
+  const snapshot = await readCoreInputs(),s = snapshot.scenario;
+  return { protokoll: snapshot.protocol, protocol: snapshot.protocol, boardRaw: snapshot.board,
+    board: Object.entries(snapshot.board.columns).flatMap(([column, b]) => b.items.map((item) => ({ ...item, column }))),
+    aufgaben: Object.entries(snapshot.taskBoards).flatMap(([role, b]) => b.items.map((item) => ({ ...item, _role: role }))),
+    activeRoles: snapshot.roles.active, loadedAt: Date.now(), disaster: { type: s.artDesEreignisses || "unknown",
+      phase: currentDisasterContext?.currentPhase || "initial", start_time: currentDisasterContext?.startTime || null,
+      scenario: s.scenarioId, geographic_area: s.geografischerBereich, ausgangslage: s.ausgangslage || s.artDesEreignisses || "", wetter: s.wetter || "" } };
 
-  // 1. Szenario-Konfiguration laden für disaster-Objekt
-  try {
-    const raw = await fsPromises.readFile(SCENARIO_CONFIG_FILE, "utf8");
-    const scenarioConfig = JSON.parse(raw);
-    // Erstelle disaster-Objekt aus Szenario-Konfiguration
-    // Hinweis: einsatztitel wird bewusst NICHT aufgenommen (nur für UI)
-    const ausgangslageFinal = scenarioConfig.ausgangslage || scenarioConfig.artDesEreignisses || "";
-    result.disaster = {
-      type: scenarioConfig.artDesEreignisses || "unknown",
-      phase: currentDisasterContext?.currentPhase || "initial",
-      start_time: currentDisasterContext?.startTime || null,
-      scenario: scenarioConfig.scenarioId || null,
-      geographic_area: scenarioConfig.geografischerBereich || null,
-      ausgangslage: ausgangslageFinal,
-      wetter: scenarioConfig.wetter || "",
-    };
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Laden der Szenario-Konfiguration", { error: String(err) });
-    }
-    // Fallback: leeres disaster-Objekt
-    result.disaster = { type: "unknown", phase: "initial" };
-  }
-
-  // 2. Protokolle laden
-  try {
-    const raw = await fsPromises.readFile(PROTOCOL_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    result.protokoll = Array.isArray(parsed) ? parsed : [];
-    result.protocol = result.protokoll; // Alias
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Laden der Protokolle", { error: String(err) });
-    }
-  }
-
-  // 3. Board/Einsätze laden
-  try {
-    const raw = await fsPromises.readFile(BOARD_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-
-    // board.json kann entweder ein Array oder eine columns-Struktur sein
-    if (Array.isArray(parsed)) {
-      result.board = parsed;
-      // Kein columns-Format vorhanden, boardRaw bleibt null
-      result.boardRaw = null;
-    } else if (parsed?.columns && typeof parsed.columns === "object") {
-      // Speichere das originale Board-Objekt mit columns für Filterung/Fingerprint
-      result.boardRaw = parsed;
-
-      // Extrahiere Items aus allen Spalten und füge column-Info hinzu (flaches Array)
-      const allItems = [];
-      for (const [columnKey, columnData] of Object.entries(parsed.columns)) {
-        const items = Array.isArray(columnData?.items) ? columnData.items : [];
-        for (const item of items) {
-          allItems.push({
-            ...item,
-            column: columnKey // z.B. "neu", "in-bearbeitung", "erledigt"
-          });
-        }
-      }
-      result.board = allItems;
-    } else {
-      result.board = [];
-      result.boardRaw = null;
-    }
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Laden des Boards", { error: String(err) });
-    }
-  }
-
-  // 4. Aufgaben für alle Rollen laden
-  for (const role of STAFF_ROLES) {
-    try {
-      const aufgFile = path.join(EINFO_DATA_DIR, `${AUFG_PREFIX}_board_${role}.json`);
-      const raw = await fsPromises.readFile(aufgFile, "utf8");
-      const parsed = JSON.parse(raw);
-      const items = Array.isArray(parsed?.items) ? parsed.items : [];
-      // Rolle zu jeder Aufgabe hinzufügen
-      for (const item of items) {
-        result.aufgaben.push({ ...item, _role: role });
-      }
-    } catch (err) {
-      // Datei existiert möglicherweise nicht - das ist OK
-      if (err?.code !== "ENOENT") {
-        logDebug("Fehler beim Laden der Aufgaben für Rolle", { role, error: String(err) });
-      }
-    }
-  }
-
-  logDebug("EINFO-Daten geladen", {
-    protokollCount: result.protokoll.length,
-    aufgabenCount: result.aufgaben.length,
-    boardCount: result.board.length
-  });
-
-  return result;
 }
 
 /**
@@ -757,130 +631,6 @@ function buildFallbackContextSummaryFromData(einfoData) {
  * Legacy-Fallback-Funktion (verwendet In-Memory-State)
  * @deprecated Verwende stattdessen buildFallbackContextSummaryFromData
  */
-function buildFallbackContextSummary() {
-  const state = getCurrentState();
-  const incidents = Array.isArray(state?.incidents) ? state.incidents : [];
-  const aufgaben = Array.isArray(state?.einfoSnapshot?.aufgaben)
-    ? state.einfoSnapshot.aufgaben
-    : [];
-  const protokoll = Array.isArray(state?.einfoSnapshot?.protokoll)
-    ? state.einfoSnapshot.protokoll
-    : [];
-
-  if (incidents.length === 0 && aufgaben.length === 0 && protokoll.length === 0) {
-    return "Kein aktiver Katastrophen-Context.";
-  }
-
-  const normalized = incidents.map((incident) => ({
-    id: incident.id || incident.incidentId || "unbekannt",
-    type: incident.typ || incident.type || "unspecified",
-    location: incident.location || incident.ort || "Unbekannt",
-    status: incident.status || incident.column || "unbekannt",
-    title:
-      incident.title ||
-      incident.description ||
-      incident.content ||
-      incident.desc ||
-      "",
-    priority: incident.priority || "unbekannt"
-  }));
-
-  const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
-  const topIncidents = normalized
-    .sort((a, b) => (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99))
-    .slice(0, 5);
-
-  let summary = `### AKTUELLER LAGEAUSZUG (ohne Disaster-Context) ###\n\n`;
-  summary += "Hinweis: Kein aktiver Disaster Context, aber es liegen Einsätze, Aufgaben oder Protokolleinträge im Simulationszustand vor.\n\n";
-  summary += `Einsatzmeldungen: ${normalized.length}\n`;
-  summary += `Offene Aufgaben: ${countOpenTasks(aufgaben)}\n`;
-  summary += `Protokolleinträge: ${protokoll.length}\n\n`;
-
-  if (topIncidents.length > 0) {
-    summary += "### AKTIVE EINSÄTZE (Top 5) ###\n";
-
-    for (const incident of topIncidents) {
-      const details = incident.title ? `: ${incident.title.substring(0, 80)}...` : "";
-      summary += `- [${incident.priority.toUpperCase()}] ${incident.type} @ ${incident.location}${details}\n`;
-    }
-    summary += "\n";
-  }
-
-  const openTasks = buildOpenTasksSummary(aufgaben);
-  if (openTasks.length > 0) {
-    summary += "### OFFENE AUFGABEN (Top 5) ###\n";
-    for (const task of openTasks) {
-      const owner = task.responsible ? ` (${task.responsible})` : "";
-      const prio = task.priority ? ` [${task.priority.toUpperCase()}]` : "";
-      summary += `- ${task.title}${owner}${prio}\n`;
-    }
-    summary += "\n";
-  }
-
-  const recentProtocol = buildRecentProtocolSummary(protokoll);
-  if (recentProtocol.length > 0) {
-    summary += "### JÜNGSTE PROTOKOLLEINTRÄGE (Top 5) ###\n";
-    for (const entry of recentProtocol) {
-      const timeLabel = entry.timeLabel ? ` (${entry.timeLabel})` : "";
-      const sender = entry.anvon ? ` ${entry.anvon}` : "";
-      const info = entry.information ? `: ${entry.information.substring(0, 80)}...` : "";
-      summary += `- ${sender}${timeLabel}${info}\n`;
-    }
-  }
-
-  return summary;
-}
-
-function countOpenTasks(aufgaben) {
-  return aufgaben.filter((task) => isTaskOpen(task)).length;
-}
-
-function isTaskOpen(task) {
-  const status = String(task?.status || "").toLowerCase();
-  const closedStatuses = ["done", "erledigt", "abgeschlossen", "closed", "resolved"];
-  if (!status) return true;
-  return !closedStatuses.includes(status);
-}
-
-function buildOpenTasksSummary(aufgaben) {
-  const normalized = aufgaben
-    .filter((task) => isTaskOpen(task))
-    .map((task) => ({
-      title: task.title || task.description || task.desc || "Unbenannte Aufgabe",
-      responsible: task.responsible || task.assignedTo || "",
-      priority: task.priority || task.prio || ""
-    }));
-
-  const priorityOrder = {
-    critical: 0,
-    hoch: 1,
-    high: 1,
-    mittel: 2,
-    medium: 2,
-    low: 3,
-    niedrig: 3
-  };
-  return normalized
-    .sort(
-      (a, b) =>
-        (priorityOrder[String(a.priority).toLowerCase()] ?? 99) -
-        (priorityOrder[String(b.priority).toLowerCase()] ?? 99)
-    )
-    .slice(0, 5);
-}
-
-function buildRecentProtocolSummary(protokoll) {
-  const normalized = protokoll.map((entry) => ({
-    timestamp: resolveProtocolTimestamp(entry),
-    information: entry.information || entry.info || "",
-    anvon: entry.anvon || entry.von || "",
-    timeLabel: buildProtocolTimeLabel(entry)
-  }));
-
-  return normalized
-    .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
-    .slice(0, 5);
-}
 
 function resolveProtocolTimestamp(entry) {
   if (typeof entry?.timestamp === "number") return entry.timestamp;

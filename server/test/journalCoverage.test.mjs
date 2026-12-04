@@ -22,8 +22,6 @@ const writerFamilies = {
   "server/routes/incidentUploadsRoutes.js": ["Einsatz_upload_log.csv"],
   "server/utils/protocolCsv.mjs": ["protocol.csv"],
   "server/utils/boardTransaction.mjs": ["Lage_log.csv"],
-  "server/chatbot_worker.js": ["Lage_log.csv"],
-  "chatbot/server/simulation_helpers.js": ["Lage_log.csv"],
 };
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={

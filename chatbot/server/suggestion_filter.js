@@ -1,4 +1,4 @@
-import { readCoreInputs, usesOperationalCore } from "./einfo_io.js";
+import { readCoreInputs } from "./einfo_io.js";
 // chatbot/server/suggestion_filter.js
 //
 // Filtert KI-Vorschläge um Duplikate zu vermeiden:
@@ -198,31 +198,10 @@ function isSimilarToDismissed(suggestion, role, threshold = 0.6) {
  */
 async function loadTasksForRole(role) {
   const normalizedRole = role.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-  if(usesOperationalCore()){
-    const snapshot=await readCoreInputs();
-    return (snapshot.taskBoards[normalizedRole]?.items??[]).filter(item=>["neu","in bearbeitung","new","in progress"].includes((item.status||"").toLowerCase()));
-  }
-  const boardFile = path.join(DATA_DIR, `Aufg_board_${normalizedRole}.json`);
 
-  try {
-    if (!fs.existsSync(boardFile)) {
-      return [];
-    }
+  const snapshot = await readCoreInputs();
+  return (snapshot.taskBoards[normalizedRole]?.items ?? []).filter((item) => ["neu", "in bearbeitung", "new", "in progress"].includes((item.status || "").toLowerCase()));
 
-    const raw = await fsPromises.readFile(boardFile, "utf8");
-    const board = JSON.parse(raw);
-
-    // Nur aktive Tasks (Neu, In Bearbeitung) - nicht erledigte/archivierte
-    const activeTasks = (board.items || []).filter(item => {
-      const status = (item.status || "").toLowerCase();
-      return status === "neu" || status === "in bearbeitung" || status === "new" || status === "in progress";
-    });
-
-    return activeTasks;
-  } catch (err) {
-    logDebug("Keine Tasks für Rolle gefunden", { role, error: String(err) });
-    return [];
-  }
 }
 
 /**

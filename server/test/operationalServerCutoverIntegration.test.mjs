@@ -193,6 +193,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci-active",type:"T1 Active",latitude:46.8,longitude:14.1}]));
     const activeImport=(await request("/api/import/trigger",{method:"POST",scope:activeScope})).result;
     assert.equal(activeImport.created,1);
+    const stabCookie=cookie;
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
     const proposed=(await request("/api/protokolle/etb/proposals")).result;
     assert.equal(proposed.automationStatus,"active");
     const match=proposed.proposals.filter(p=>p.payload.rule==="incident.created"&&p.payload.incidentId===activeImport.createdIds[0]);
@@ -203,6 +206,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(repeated.proposals.filter(p=>p.source_key===match[0].source_key).length,1);
     assert.deepEqual((await request("/api/protokolle/etb/entries")).result.entries.map(e=>e.lifecycle_key),["start"]);
 
+    cookie=stabCookie;
     await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];

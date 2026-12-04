@@ -148,6 +148,27 @@ jobs:
           sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
 
+  fullsetup-ubuntu-optional:
+    # Explicit acceptance run; this installs the actual optional dependencies
+    # and downloads real model/geo data rather than substituting a mock.
+    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-optional-fullsetup-ready'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fresh Ubuntu with KI, Geo, Hydro and Whisper
+        env:
+          EINFO_CI_OPTIONAL_FULLSETUP: "1"
+        run: bash script/test/freshUbuntuFullsetup.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
+          df -h
+
   encrypted-transfer:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
