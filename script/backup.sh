@@ -43,7 +43,7 @@ done
 [[ ! -e "$APP_DIR/server/data/board-transaction.json" ]] || { echo "Ausstehende Board-Recovery" >&2; exit 1; }
 ionice -c 3 nice -n 15 tar -C / --exclude="$APP_DIR/server/data/archive" --exclude="${APP_DIR#/}/server/data/archive" \
  --exclude="${APP_DIR#/}/server/data/backups" --exclude='*/conf/backup-audit' \
- --exclude='*/backup-runtime-state.json' \
+ --exclude='*/backup-runtime-state.json' --exclude='*/files/.staging' \
  --exclude='*/database-backup-runtime-state.json' \
  -czf - "${roots[@]}" | gpg --batch --yes --trust-model always --recipient "$RECIPIENT" --encrypt --output "$stage/$name"
 for service in kanban-server.service kanban-wms.service; do

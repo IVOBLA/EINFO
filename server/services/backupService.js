@@ -81,7 +81,7 @@ export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
 function isExcludedFile(rel, name) {
-  return isRetiredConfigPath(rel) || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -778,10 +778,28 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           })) throw uploadError("Manifest-Prüfsummen stimmen nicht überein");
         }
         // Retired Config files and old .bak files are manifest-validated but never restored.
-        const files = archived.filter(f => !isRetiredConfigPath(f) && !(isAppStatePath(f) && f.endsWith(".bak")));
-        if (!files.length) throw new Error("Archiv enthält keine Dateien");
+        const candidates = archived.filter(f => !isRetiredConfigPath(f) && !(isAppStatePath(f) && f.endsWith(".bak")));
+        const files=[];
+        for(const rel of candidates){
+          if(rel.startsWith("files/.objects/")){
+            if(!/^files\/\.objects\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(rel)||manifest.format!==2)
+              throw uploadError("Ungültige unveränderliche Dateireferenz im Archiv");
+            await assertRestoreDestination(DATA,rel);
+            const dest=path.join(DATA,rel);
+            const exists=await fs.lstat(dest).then(()=>true,e=>{if(e.code==="ENOENT")return false;throw e;});
+            if(exists){
+              const [local]=await describeFiles(DATA,[rel]);
+              const archivedFile=actual.find(e=>e.path===rel);
+              if(local.sha256!==archivedFile.sha256||local.size!==archivedFile.size)
+                throw uploadError("Dateiobjekt darf nicht überschrieben werden: "+rel);
+              continue;
+            }
+          }
+          files.push(rel);
+        }
+        if (!candidates.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
-          if (rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
+          if (rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
               rel.split("/")[0].startsWith(".restore-") || rel.split("/")[0].startsWith(".stage-")) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
@@ -810,9 +828,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           try {
             for (const { rel, dst, tmp, remove } of plan) {
               if(remove)continue;
-              await fs.mkdir(path.dirname(dst), { recursive: true });
+              await fs.mkdir(path.dirname(dst), { recursive: true, ...(rel.startsWith("files/.objects/")?{mode:0o700}:{}) });
               await fs.mkdir(path.dirname(tmp), { recursive: true });
               await fs.copyFile(path.join(staging, rel), tmp);
+              if(rel.startsWith("files/.objects/"))await fs.chmod(tmp,0o400);
             }
           } catch (e) { await cleanup(); throw e; }
           const done = []; // { dst, old, hadOld }

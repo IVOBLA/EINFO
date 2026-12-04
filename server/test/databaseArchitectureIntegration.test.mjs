@@ -156,6 +156,33 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       await thesaurus.update(()=>dictionary,42);
+      const {createConfigFilesStore}=await import("../services/configFilesStore.mjs");
+      const {createFilesService}=await import("../services/filesService.js");
+      const centralFilesDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-central-files-"));
+      try{
+        const files=createFilesService({dataDir:centralFilesDir,store:createConfigFilesStore({transaction:contactRegistry.configTransaction}),hasRole:(u,r)=>u.role===r});
+        const s2={id:"ci-s2",role:"S2",displayName:"CI S2"},s3={id:"ci-s3",role:"S3"};
+        await files.mkdir("","Intern",s2,{others:"none",roles:{S2:"write"}});
+        const tmp=path.join(centralFilesDir,"upload");await fs.writeFile(tmp,"payload");
+        await files.addFile("Intern","A.txt",tmp,s2);
+        const old=await files.fileFor("Intern/A.txt",s2);
+        await assert.rejects(files.fileFor("Intern/A.txt",s3),{status:403});
+        await files.rename("Intern/A.txt","B.txt",s2);
+        assert.equal((await files.fileFor("Intern/B.txt",s2)).abs,old.abs);
+        const reopened=createFilesService({dataDir:centralFilesDir,store:createConfigFilesStore({transaction:contactRegistry.configTransaction}),hasRole:(u,r)=>u.role===r});
+        assert.equal((await reopened.readMailAttachments(["Intern/B.txt"],s2,100))[0].content.toString(),"payload");
+        await contactRegistry.withConfigDbClient(async c=>{
+          const rows=(await c.query("SELECT storage_key,sha256,byte_count,payload_id FROM public.file_metadata ORDER BY storage_key")).rows;
+          assert.equal(rows.length,2);assert.equal(rows[1].storage_key,"Intern/B.txt");
+          assert.equal(rows[1].sha256,createHash("sha256").update("payload").digest("hex"));
+          assert.equal(Number(rows[1].byte_count),7);assert.ok(rows[1].payload_id);
+          const audit=(await c.query("SELECT action,actor_id FROM public.system_audit WHERE action LIKE 'files.%' ORDER BY recorded_at")).rows;
+          assert.deepEqual(audit.map(r=>[r.action,r.actor_id]),[["files.mkdir","ci-s2"],["files.upload","ci-s2"],["files.rename","ci-s2"]]);
+        });
+        await reopened.remove("Intern/B.txt",s2);await reopened.remove("Intern",s2);
+        await assert.rejects(reopened.fileFor("Intern/B.txt",s2),{status:404});
+        assert.equal(await fs.readFile(old.abs,"utf8"),"payload");
+      }finally{await fs.rm(centralFilesDir,{recursive:true,force:true});}
       const autoImport=createConfigModuleStore("autoImport");
       const autoPrint=createConfigModuleStore("autoPrint");
       assert.equal((await autoImport.get()).enabled,false);

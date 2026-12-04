@@ -518,7 +518,7 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
 
 Zentrale Ablage für alle Rollen: Ordner anlegen, Dateien hochladen (Button oder auf die Liste ziehen, max. 200 MB je Datei),
 herunterladen, PDF und Bilder im Browser ansehen. Umbenennen und Löschen darf, wer die Datei hochgeladen hat, sowie LtStb,
-LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files/` – Teil der automatischen Sicherung
+LtStbStv und Admin; Ordner nur, wenn sie leer sind. Nutzdateien liegen unveränderlich in `server/data/files/.objects/`; logische Namen, Freigaben und Prüfsummen stehen in `einfo_config`. Teil der automatischen Sicherung
 (große Dateien vergrößern die Sicherungen entsprechend). Die Dateiablage bleibt beim Initialsetup erhalten.
 
 **Rechte je Ordner:** Je Rolle „kein Zugriff“, „Lesen“ oder „Schreiben“, dazu ein Recht für „alle übrigen Stabsstellen“.

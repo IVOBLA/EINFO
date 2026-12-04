@@ -105,7 +105,7 @@ import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleF
 
 // 🔐 Neues User-Management
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, createMaintenanceDiagnostics } from "./User_auth.mjs";
-import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
+import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -2150,6 +2150,7 @@ const mailSchedule = createMailScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"mail-schedule"),
   dataDir: DATA_DIR,
   configStore: createConfigModuleStore("mailSchedule"),
+  resolveCentralFile: async rel=>(await filesService.readMailAttachments([rel],{role:"Admin"},200*1024*1024))[0],
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: MAIL_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: MAIL_SCHEDULE_SWEEP_INTERVAL_MS,
@@ -5084,11 +5085,7 @@ const filesService = createFilesService({
     if (data?.aclChanged) emitPrivateSocket(event, { refresh: true }, () => true);
     else emitPrivateSocket(event, data, user => filesService.canNotify(user, data?.path));
   }, hasRole: User_hasRole,
-  // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
-  // Codex #836: über den Auth-Index (geht auch, solange der Master noch gesperrt ist). Fehler (z. B. MASTER_LOCKED
-  // beim Namens-Fallback) werden NICHT als "nicht gefunden" gewertet – dann wird später erneut gesucht.
-  // Zuerst als ID (auch rein numerische Benutzernamen), sonst als Benutzername (Codex #837).
-  userById: async (id) => ((/^\d+$/.test(String(id)) ? await User_getByIdLoose(id) : null) || User_getByName(id)),
+
 });
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 

@@ -863,3 +863,19 @@ test("Datenträgerlast wird vor Start des Sicherungsworkers als Aufschub gemelde
     assert.equal(files.filter(isBackupName).length,0);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("Datei-Restore ergänzt unveränderliche Objekte, überschreibt niemals andere Bytes",async()=>{
+  const {dir,svc}=await setup();
+  const objects=path.join(dir,"files",".objects"),file=path.join(objects,"00000000-0000-4000-8000-000000000001");
+  try{
+    await fs.mkdir(objects,{recursive:true,mode:0o700});await fs.writeFile(file,"original",{mode:0o400});
+    const b=await svc.createBackup({kind:"manual"});
+    await fs.unlink(file);await fs.rmdir(objects);
+    assert.equal((await svc.restoreBackup(b.name)).ok,true);
+    assert.equal(await fs.readFile(file,"utf8"),"original");
+    assert.equal((await fs.stat(objects)).mode&0o077,0);
+    await fs.chmod(file,0o600);await fs.writeFile(file,"modified");
+    await assert.rejects(svc.restoreBackup(b.name),/darf nicht überschrieben/);
+    assert.equal(await fs.readFile(file,"utf8"),"modified");
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

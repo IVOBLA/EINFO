@@ -223,6 +223,10 @@ export function migrationsForRole(role) {
     version:23, description:"Text expansion dictionary configuration",
     async up(client){await client.query(await readFile(new URL("./migrations/config-023.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:24, description:"Central file metadata and immutable payload references",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-024.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

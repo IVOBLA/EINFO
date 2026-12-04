@@ -453,3 +453,10 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Im Adminpanel **Eingabe & Sprache → Texteingabe** können Kürzel und Langtexte angelegt, bearbeitet und entfernt werden. Alle angemeldeten Benutzer können sie verwenden; Schreiben bleibt Admins vorbehalten.
 - Ungültige oder doppelte Zeilen werden abgelehnt. Nach einer Änderung erhalten aktive Clients ein Aktualisierungssignal, bei Verbindungsverlust greift erneutes Laden.
 - `thesaurus.json` wird nicht mehr aus Datei-Backups wiederhergestellt.
+
+### Config v24 – zentrale Dateiablage
+
+- Logische Pfade, Rollenfreigaben, Eigentümer, Dateigröße, SHA-256 und stabile ETB-Verknüpfungen liegen in `file_metadata`. Die Laufzeit liest keine `files-meta.json` mehr. Vorhandene Altdateien werden nicht importiert.
+- Neue Inhalte werden exklusiv und synchronisiert unter `files/.objects/<UUID>` veröffentlicht. Die SQL-Transaktion macht eine Referenz sichtbar, erst nachdem der Inhalt dauerhaft vorliegt. Verschieben und Umbenennen verändern nur die SQL-Referenz; Downloads prüfen die Prüfsumme.
+- SQL-seitig serialisierte Rechteprüfungen, Revisionsänderungen und Audit-Einträge; nicht registrierte Nutzbytes sind über die API unsichtbar. Dateianhänge im zeitgesteuerten Versand werden über dieselbe SQL-Dateiablage aufgelöst.
+- Bei nicht eindeutig bestätigtem Commit werden unveränderliche Inhalte nicht gelöscht. Entfernte Referenzen bleiben nicht abrufbar; die kontrollierte Freigabe der physischen Bytes (Pins, Aufbewahrung/GC) und die gekoppelte DB-/Datei-Rücksicherung bleiben Teil AP6. Datei-Restore ergänzt bestehende Objekte, überschreibt aber niemals andere Bytes unter derselben UUID.

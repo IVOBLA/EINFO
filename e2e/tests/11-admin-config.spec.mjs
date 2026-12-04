@@ -84,3 +84,24 @@ test("Textbausteine aus Config: Admin ändert, S2 liest, fehlerhafte Eingaben bl
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Dateiablage: SQL-Referenzen, Rollen, Umbenennung und Download",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const s2=await asRole(browser,"S2"),s3=await asRole(browser,"S3"),url="/api/files";
+  const folder="CI-Dateien-"+Date.now();
+  try{
+    expect((await s2.api.post(url+"/folder",{data:{path:"",name:folder,access:{others:"none",roles:{S2:"write"}}}})).ok()).toBeTruthy();
+    const upload=await s2.api.post(url+"/upload?path="+encodeURIComponent(folder),{multipart:{files:{name:"A.txt",mimeType:"text/plain",buffer:Buffer.from("CI Inhalt")}}});
+    expect(upload.ok()).toBeTruthy();
+    const old=folder+"/A.txt",next=folder+"/B.txt";
+    expect((await s3.api.get(url+"/download?path="+encodeURIComponent(old))).status()).toBe(403);
+    expect((await s2.api.post(url+"/rename",{data:{path:old,name:"B.txt"}})).ok()).toBeTruthy();
+    expect(await (await s2.api.get(url+"/download?path="+encodeURIComponent(next))).text()).toBe("CI Inhalt");
+    expect((await s2.api.get(url+"/download?path="+encodeURIComponent(old))).status()).toBe(404);
+  }finally{
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder+"/A.txt"));
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder+"/B.txt"));
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder));
+    await Promise.all([s2.close(),s3.close()]);
+  }
+});
