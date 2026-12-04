@@ -663,3 +663,35 @@ test("Dateisicherung: täglicher lokaler und externer Termin wird nicht überspr
   assert.equal(state.nextRunAt,expected);
   assert.equal(state.nextExternalAt,expected);
 });
+
+test("Verschobene externe Sicherung bleibt nach Stabsende und Neustart fällig",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const deferredAt=new Date(2026,11,4,2,0,15);
+  t.mock.timers.enable({apis:["Date"],now:deferredAt});
+  await svc.saveConfig({enabled:false,external:{enabled:true,intervalMinutes:1440,startAt:"02:00",
+    onStart:false,onEnd:false,host:"nas.example",user:"backup",keyFile:"/srv/key",remoteDir:"/srv/backup"}});
+  const stateFile=path.join(dir,"conf","backup-runtime-state.json");
+  const previous={at:new Date(2026,11,3,2,0,15).toISOString(),name:"old",ok:true};
+  await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:previous,lastExternalSuccess:previous}}));
+  const before=createBackupService({dataDir:dir,logger:quiet});
+  await setStabStatus(dir,true);
+  await assert.rejects(before.runExternalNow(undefined,undefined,"scheduled-external"),/Stabsbetrieb/);
+  const active=await before.getState();
+  assert.equal(active.lastExternalSuccess.at,previous.at);
+  assert.equal(active.lastExternal.deferred,true);
+  assert.ok(Date.parse(active.nextExternalAt)>=deferredAt.getTime()+60000);
+  // A subsequent manual deferral cannot erase the scheduled pending job.
+  await assert.rejects(before.runExternalNow(undefined,undefined,"manual"),/Stabsbetrieb/);
+  assert.equal((await before.getState()).lastExternal.scheduled,false);
+  t.mock.timers.setTime(new Date(2026,11,4,2,30).getTime());
+  await setStabStatus(dir,false);
+  const restarted=createBackupService({dataDir:dir,logger:quiet});
+  const after=await restarted.getState();
+  assert.equal(Date.parse(after.nextExternalAt),deferredAt.getTime()+60000);
+  assert.ok(Date.parse(after.nextExternalAt)<=Date.now());
+  // A deferred first scheduled attempt is not lost either.
+  await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:active.lastExternal}}));
+  const first=await createBackupService({dataDir:dir,logger:quiet}).getState();
+  assert.ok(Date.parse(first.nextExternalAt)<=Date.now());
+});

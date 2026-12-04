@@ -7,6 +7,17 @@ import {randomUUID} from "node:crypto";
 const targets=new Set(["core","config","geo","files","webplaces","system"]);
 const actions=new Set(["backup","restore","transfer","package"]);
 const results=new Set(["start","completed","failed","deferred"]);
+// Both the file-backup service and the administrative routes use this store.
+// Serialize writes/replays by directory so no replay can read a partial JSON.
+const queues=new Map();
+const deliveredByDirectory=new Map();
+function serial(directory,fn){
+  const run=(queues.get(directory)||Promise.resolve()).then(fn);
+  const tail=run.catch(()=>{});
+  queues.set(directory,tail);
+  void tail.finally(()=>{if(queues.get(directory)===tail)queues.delete(directory);});
+  return run;
+}
 export function createDatabaseAudit(dataDir,{query,now=()=>new Date().toISOString()}={}){
   const directory=path.join(path.resolve(dataDir),"conf","backup-audit");
   const sql=query??(async(...args)=>(await import("../db/runtime.mjs")).configPool.query(...args));
@@ -24,23 +35,45 @@ export function createDatabaseAudit(dataDir,{query,now=()=>new Date().toISOStrin
   const insert=r=>sql(`INSERT INTO public.system_audit(recorded_at,actor_id,action,target_role,result,correlation_id)
     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(correlation_id,action,result) DO NOTHING`,
     [r.recorded_at,r.actor_id,r.action,r.target_role,r.result,r.correlation_id]);
-  async function replay(correlation){
+  const delivered=deliveredByDirectory.get(directory)||new Set();
+  deliveredByDirectory.set(directory,delivered);
+  async function replayRecords(correlation,pendingOnly=false){
     const names=await fs.readdir(directory).catch(e=>{if(e.code==="ENOENT")return [];throw e;});
+    let invalidRecord=false;
     for(const name of names.filter(n=>/^[0-9a-f-]{36}-(backup|restore|transfer|package)-(start|completed|failed|deferred)\.json$/.test(n)&&(!correlation||n.startsWith(correlation+"-"))).sort()){
-      const file=path.join(directory,name),handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
-      try{const r=JSON.parse(await handle.readFile("utf8"));
-        if(!targets.has(r.target_role)||!actions.has(r.action)||!results.has(r.result))throw Error("Ungültiger Audit-Datensatz");
-        await insert(r);
-      }finally{await handle.close();}
+      if(pendingOnly&&delivered.has(name))continue;
+      let r;
+      try{
+        const file=path.join(directory,name),handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
+        try{r=JSON.parse(await handle.readFile("utf8"));}finally{await handle.close();}
+        if(!targets.has(r.target_role)||!actions.has(r.action)||!results.has(r.result)||
+          name!==r.correlation_id+"-"+r.action+"-"+r.result+".json")throw Error("Ungültiger Audit-Datensatz");
+      }catch{
+        // Keep the invalid local record for investigation; it must not
+        // prevent independent valid audit events from reaching SQL.
+        invalidRecord=true;continue;
+      }
+      await insert(r);
+      delivered.add(name);
     }
+    if(invalidRecord)throw Error("Ungültiger Audit-Datensatz");
   }
+  // An explicit replay (e.g. after Config restore) always re-checks all
+  // historical events against the current database, irrespective of cache.
+  const replay=correlation=>serial(directory,()=>{
+    if(!correlation)delivered.clear();
+    else for(const name of delivered)if(name.startsWith(correlation+"-"))delivered.delete(name);
+    return replayRecords(correlation);
+  });
   async function event({id,action,target,actor,result}){
     if(!/^[0-9a-f-]{36}$/.test(id)||!actions.has(action)||!targets.has(target)||!results.has(result))throw Error("Ungültiges Audit-Ereignis");
     const record={correlation_id:id,action,target_role:target,actor_id:String(actor??"scheduler").slice(0,128),result,recorded_at:now()};
-    await write(record);
-    // Config may be unavailable or deliberately paused. Keep the protected
-    // record; retry from next audit or explicitly after successful restore.
-    await replay(id).catch(()=>{});
+    await serial(directory,async()=>{
+      await write(record);
+      // Retry all pending correlations after a connection outage; retain
+      // the protected history for replays following a database replacement.
+      await replayRecords(undefined,true).catch(()=>{});
+    });
   }
   return {event,replay,newId:randomUUID};
 }

@@ -486,15 +486,25 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await uploadExternal(name, cfg, transferKind);
       status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
       status.lastExternalSuccess = status.lastExternal;
+      status.externalDeferredAt = status.externalDeferredRetryAt = status.externalFailedAt = null;
       await persistState();
       return { ok: true, name };
     } catch (e) {
       // Lokaler Lock-Konflikt ist kein Netzwerkfehler: später erneut versuchen.
       if (e?.status !== 409) {
         status.lastExternal = { at: new Date().toISOString(), name, ok: false, error: e.message };
+        status.externalFailedAt = status.lastExternal.at;
+        status.externalDeferredAt = status.externalDeferredRetryAt = null;
         logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
       }
-      if(e?.status===409)status.lastExternal={at:new Date().toISOString(),name,ok:false,error:"Übertragung verschoben"};
+      if(e?.status===409){
+        const at=new Date().toISOString(),scheduled=transferKind==="scheduled-external";
+        status.lastExternal={at,name,ok:false,error:"Übertragung verschoben",deferred:true,scheduled};
+        if(scheduled){
+          status.externalDeferredAt ||= at;
+          status.externalDeferredRetryAt=new Date(Date.parse(at)+60000).toISOString();
+        }
+      }
       await persistState().catch(()=>{});
       throw e;
     } finally {
@@ -898,9 +908,21 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   function nextExternalAt(cfg,stab) {
     if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
     const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
-    const last=status.lastExternal?Date.parse(status.lastExternal.at):0;
-    const due=alignBackupSchedule(last?last+intervalMs:firstDue,cfg.external.intervalMinutes,cfg.external.startAt,stab.active!==false,last);
-    return lifecycleDue(due,cfg.external,stab,last);
+    const attempt=status.lastExternal;
+    const last=Date.parse(status.lastExternalSuccess?.at ?? (attempt?.ok!==false?attempt?.at:""))||0;
+    const attemptAt=Date.parse(attempt?.at)||0;
+    const deferred=attempt?.deferred===true||attempt?.error==="Übertragung verschoben";
+    const align=anchor=>alignBackupSchedule(anchor?anchor+intervalMs:firstDue,
+      cfg.external.intervalMinutes,cfg.external.startAt,stab.active!==false,anchor);
+    let due=lifecycleDue(align(last),cfg.external,stab,last);
+    // The historical last attempt is a UI status, not schedule progress.
+    // Recover old status files too; only an actual scheduled deferral is due.
+    const pending=Date.parse(status.externalDeferredAt)|| (deferred&&attempt?.scheduled!==false?attemptAt:0);
+    const retry=Date.parse(status.externalDeferredRetryAt)|| (pending?pending+60000:0);
+    const failure=Date.parse(status.externalFailedAt)|| (!deferred&&attempt?.ok===false?attemptAt:0);
+    if(failure)due=Math.max(due,align(failure));
+    if(pending)due=Math.max(Math.min(due,pending),retry);
+    return due;
   }
 
   async function localTick() {
@@ -924,7 +946,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       const cfg = await loadConfig();
       const due = nextExternalAt(cfg,await readStabStatus(DATA));
       if (started && due !== null && due <= Date.now() && !busy && !externalBusy && !activeManual) {
-        await runExternalNow(cfg);
+        await runExternalNow(cfg,undefined,"scheduled-external");
       }
     } catch (e) {
       if (e?.status !== 409) logger.error?.("[backup] Automatische externe Sicherung:", e.message);
