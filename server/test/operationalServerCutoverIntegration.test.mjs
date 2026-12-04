@@ -94,6 +94,16 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    // The poisoned board.json must remain untouched. Map consumers use the
+    // very same committed Core incidents rather than an empty file fallback.
+    const startView=(await request("/api/lagekarte/start/admin",{method:"PUT",body:{start:{mode:"incidents",maxZoom:14}}})).result.preview;
+    assert.equal(startView.source,"incidents");
+    assert.equal(startView.count,2);
+    assert.deepEqual(startView.bbox,[14.1,46.6,14.2,46.8]);
+    assert.deepEqual((await request("/api/lagekarte/start")).result.bbox,startView.bbox);
+    const svg=(await request("/api/internal/feldkirchen-map?show=all&hours=24")).result;
+    assert.ok(svg.includes(created.id));
+    assert.equal(await fs.readFile(path.join(data,"board.json"),"utf8"),poison);
     const catalogUrl="/api/admin/catalogs/unitTemplates";
     const catalog=(await request(catalogUrl)).result;
     assert.deepEqual(catalog.operationalScope,scope);

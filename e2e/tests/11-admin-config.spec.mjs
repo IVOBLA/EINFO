@@ -178,6 +178,7 @@ test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
   const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/catalogs/unitTemplates";
   let original;
+  const catalogOptions=(snapshot,data)=>({data,...(snapshot.operationalScope?{headers:{"X-EINFO-Operational-Scope":JSON.stringify(snapshot.operationalScope)}}:{})});
   try{
     original=await (await admin.api.get(url)).json();
     expect((await s2.api.get(url)).status()).toBe(403);
@@ -192,13 +193,15 @@ test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",
     await admin.page.getByRole("spinbutton",{name:"Mannschaftsstärke "+n,exact:true}).fill("5");
     await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
     await expect.poll(async()=> (await (await s2.api.get("/api/vehicles")).json()).find(v=>v.id==="CI-ADMIN-VEH")?.mannschaft).toBe(5);
-    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+    if(original.operationalScope)expect((await admin.api.put(url,{data:original})).status()).toBe(428);
+    expect((await admin.api.put(url,catalogOptions(original,original))).status()).toBe(409);
     // An authenticated browser cannot retrieve the service-only vehicle catalog.
     expect((await admin.api.get("/api/internal/wms-unit-templates")).status()).toBe(401);
   }finally{
     if(original){
       const current=await (await admin.api.get(url)).json();
-      expect((await admin.api.put(url,{data:{revision:current.revision,items:original.items}})).ok()).toBeTruthy();
+      const reset=await admin.api.put(url,catalogOptions(current,{revision:current.revision,items:original.items}));
+      expect(reset.ok(),await reset.text()).toBeTruthy();
     }
     await Promise.all([admin.close(),s2.close()]);
   }

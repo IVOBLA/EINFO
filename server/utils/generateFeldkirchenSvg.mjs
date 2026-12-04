@@ -267,7 +267,7 @@ export async function generateFeldkirchenSvg(options = {}) {
       return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(
         1
       )}" r="6" fill="${p.color}" stroke="#111827" stroke-width="1.5">
-  <title>${title}</title>
+  <title>${escapeXml(title)}</title>
 </circle>`;
     })
     .join("\n  ");

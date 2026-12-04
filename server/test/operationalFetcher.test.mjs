@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
 import {createOperationalFetcherLink} from "../utils/operationalFetcherLink.mjs";
 const scope={id:"normal",generation:null},at="2026-01-01T12:00:00Z";
@@ -60,4 +62,11 @@ test("incident import updates a coordinate match without changing its sort order
   assert.equal(writes[0].input.sortOrder,4);
   assert.equal(writes[0].input.details.externalId,"x");
   assert.equal(writes[0].input.notes,"notes");
+});
+
+test("standalone fetcher rejects legacy flags outside the private test fixture",()=>{
+  const entry=fileURLToPath(new URL("../index.mjs",import.meta.url));
+  const result=spawnSync(process.execPath,[entry],{encoding:"utf8",timeout:5000,env:{...process.env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"1",EINFO_CORE_FETCHER:"0",EINFO_INTERNAL_SERVICE_TOKEN:"",FF_USERNAME:"",FF_PASSWORD:""}});
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/Worker-Autorisierung oder Port fehlt/);
 });
