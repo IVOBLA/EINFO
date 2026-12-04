@@ -29,3 +29,11 @@ test("catalog writes reject a stale editor and use the same lock as learned type
   await assert.rejects(service.update("incidentTypes",original,42),{status:409});
   assert.deepEqual((await service.get("incidentTypes")).items,saved.items);
 });
+
+test("vehicle catalog validates seeded IDs, explicit crew values and duplicates",()=>{
+  const seed={id:"DLK 32",label:"DLK 32",ort:"FF Feldkirchen",mannschaft:3};
+  assert.deepEqual(validateCatalogItems("unitTemplates",[seed]),[seed]);
+  for(const items of [[{...seed,mannschaft:-1}],[{...seed,mannschaft:"3"}],[{...seed,id:"../id"}],[seed,{...seed,id:"dlk 32"}]]){
+    assert.throws(()=>validateCatalogItems("unitTemplates",items),{status:400});
+  }
+});

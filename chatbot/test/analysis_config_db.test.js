@@ -15,3 +15,17 @@ describe("Chatbot analysis config uses only the scoped DB reader",()=>{
     expect(await loadFilteringRules(async module=>{expect(module).toBe("filteringRules");return {rows:[{settings:rules}]};})).toEqual(rules);
   });
 });
+
+test("vehicle personnel uses Config immediately and fails closed on unavailable SQL",async()=>{
+  const {loadVehicles}=await import("../server/filtering_engine.js");
+  let crew=6;
+  const read=fn=>fn({query:async sql=>{
+    assert.match(sql,/public.chatbot_unit_templates/);
+    return {rows:[{id:"v",label:"TLF",ort:"FF",mannschaft:crew}]};
+  }});
+  const readExtra=async()=>JSON.stringify([{id:"x",label:"Extra",mannschaft:2}]);
+  assert.equal((await loadVehicles({read,readExtra})).totalMannschaft,8);
+  crew=4;
+  assert.equal((await loadVehicles({read,readExtra})).vehicleMap.get("v"),4);
+  await expect(loadVehicles({read:async()=>{throw Error("SQL offline");},readExtra})).rejects.toThrow("SQL offline");
+});

@@ -173,3 +173,33 @@ test("Stammdaten im Adminpanel bearbeiten und ohne Dateibearbeitung verwenden",a
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/catalogs/unitTemplates";
+  let original;
+  try{
+    original=await (await admin.api.get(url)).json();
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Fahrzeugstammdaten",exact:true}).click();
+    const n=original.items.length+1;
+    await admin.page.getByRole("textbox",{name:"Fahrzeug-ID "+n,exact:true}).fill("CI-ADMIN-VEH");
+    await admin.page.getByRole("textbox",{name:"Fahrzeugbezeichnung "+n,exact:true}).fill("CI-Fahrzeug");
+    await admin.page.getByRole("textbox",{name:"Feuerwehr "+n,exact:true}).fill("FF CI");
+    await admin.page.getByRole("spinbutton",{name:"Mannschaftsstärke "+n,exact:true}).fill("5");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get("/api/vehicles")).json()).find(v=>v.id==="CI-ADMIN-VEH")?.mannschaft).toBe(5);
+    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+    // An authenticated browser cannot retrieve the service-only vehicle catalog.
+    expect((await admin.api.get("/api/internal/wms-unit-templates")).status()).toBe(401);
+  }finally{
+    if(original){
+      const current=await (await admin.api.get(url)).json();
+      expect((await admin.api.put(url,{data:{revision:current.revision,items:original.items}})).ok()).toBeTruthy();
+    }
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

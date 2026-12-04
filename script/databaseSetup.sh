@@ -11,6 +11,7 @@ PRIVATE=/etc/einfo/database
 BOOTSTRAP="$PRIVATE/bootstrap.json"
 RUNTIME="$PRIVATE/runtime.env"
 IMPORT="$PRIVATE/import.env"
+WMS="$PRIVATE/wms.env"
 die(){ echo "EINFO-DB: $*" >&2; exit 1; }
 [[ ! -L /etc/einfo && ! -L "$PRIVATE" ]] || die "Unsicherer Bootstrap-Pfad."
 install -d -o root -g root -m 700 "$PRIVATE"
@@ -22,19 +23,20 @@ secure_file(){
 [[ ! -L "$PRIVATE/setup.lock" ]] || die "Unsichere Sperrdatei."
 exec 9>"$PRIVATE/setup.lock"
 flock -n 9 || die "Eine Datenbankinstallation oder ein Import läuft bereits."
-for file in "$BOOTSTRAP" "$RUNTIME" "$IMPORT"; do
+for file in "$BOOTSTRAP" "$RUNTIME" "$IMPORT" "$WMS"; do
   if [[ -e "$file" || -L "$file" ]]; then secure_file "$file" || die "Unsichere Bootstrap-Datei."; fi
 done
 mode="${1:-}"
 case "$mode" in
   install|upgrade)
     [[ "$mode" != upgrade || -s "$BOOTSTRAP" ]] || die "Keine Drei-Datenbank-Installation; Neuinstallation erforderlich."
-    if [[ ! -e "$BOOTSTRAP" && ( -e "$RUNTIME" || -e "$IMPORT" ) ]]; then die "Unvollständiger Bootstrap."; fi
+    if [[ ! -e "$BOOTSTRAP" && ( -e "$RUNTIME" || -e "$IMPORT" || -e "$WMS" ) ]]; then die "Unvollständiger Bootstrap."; fi
     tmp="$(mktemp "$PRIVATE/.bootstrap.XXXXXXXX")"
     runtime_tmp="$(mktemp "$PRIVATE/.runtime.XXXXXXXX")"
     import_tmp="$(mktemp "$PRIVATE/.import.XXXXXXXX")"
+    wms_tmp="$(mktemp "$PRIVATE/.wms.XXXXXXXX")"
     stage="$(mktemp -d /var/tmp/einfo-db-installer.XXXXXXXX)"
-    trap 'rm -f -- "$tmp" "$runtime_tmp" "$import_tmp"; rm -rf -- "$stage"' EXIT
+    trap 'rm -f -- "$tmp" "$runtime_tmp" "$import_tmp" "$wms_tmp"; rm -rf -- "$stage"' EXIT
     node "$DIR/server/scripts/stageDatabaseInstaller.mjs" "$stage"
     chown -R root:postgres "$stage"
     chmod -R u=rwX,g=rX,o= "$stage"
@@ -45,10 +47,23 @@ case "$mode" in
       die "Datenbankprüfung/Provisionierung fehlgeschlagen; vorhandene Dateien bleiben erhalten."
     node "$DIR/server/scripts/provisionDatabases.mjs" runtime <"$tmp" >"$runtime_tmp"
     node "$DIR/server/scripts/provisionDatabases.mjs" import <"$tmp" >"$import_tmp"
+    node "$DIR/server/scripts/provisionDatabases.mjs" wms <"$tmp" >"$wms_tmp"
     # The canonical bootstrap is published first; rerun can regenerate the projections.
     mv -f -- "$tmp" "$BOOTSTRAP"
     mv -f -- "$runtime_tmp" "$RUNTIME"
     mv -f -- "$import_tmp" "$IMPORT"
+    mv -f -- "$wms_tmp" "$WMS"
+    # Existing installer-managed WMS services must pick up the new scoped
+    # credential on the next deploy restart. Do not give WMS runtime.env.
+    if [[ "$mode" == upgrade && -d /run/systemd/system && -f /etc/systemd/system/kanban-wms.service ]]; then
+      dropin=/etc/systemd/system/kanban-wms.service.d
+      install -d -o root -g root -m 755 "$dropin"
+      wms_unit_tmp="$(mktemp "$dropin/.einfo-wms-catalog.XXXXXXXX")"
+      printf '[Service]\nEnvironmentFile=%s\n' "$WMS" >"$wms_unit_tmp"
+      chmod 644 "$wms_unit_tmp"
+      mv -f -- "$wms_unit_tmp" "$dropin/10-einfo-wms-catalog.conf"
+      systemctl daemon-reload
+    fi
     echo "EINFO-DB: Core, Config, Geo und getrennte Zugangsrollen geprüft."
     ;;
   geo)

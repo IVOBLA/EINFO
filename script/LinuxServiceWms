@@ -15,6 +15,7 @@ User=bfkdo
 Group=bfkdo
 WorkingDirectory=/home/bfkdo/kanban/server
 EnvironmentFile=/home/bfkdo/kanban/server/.env
+EnvironmentFile=/etc/einfo/database/wms.env
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node /home/bfkdo/kanban/server/wms-board.mjs
 Restart=on-failure

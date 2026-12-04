@@ -29,7 +29,6 @@ test("WMS and tooltip feature data share GPS, override and deterministic orbit p
     { id: "manual", label: "LF" }, { id: "none", label: "Keine Position", ort: "FF Feldkirchen" },
     { id: "gps2", label: "KLF" }
   ];
-  await write("conf/vehicles.json", vehicles);
   await write("vehicles_gps.json", [
     { realname: "SLFA FF Feldkirchen", lat: "46.8", lng: "14.2" },
     { realname: "KLF", lat: 46.9, lng: 14.5 }
@@ -38,7 +37,7 @@ test("WMS and tooltip feature data share GPS, override and deterministic orbit p
     gps: { lat: 1, lng: 2 }, manual: { lat: 46.75, lng: 14.4 }
   });
   await write("group_locations.json", { "FF Feldkirchen": { lat: 46.7, lon: 14.1 } });
-  const markers = await loadWmsBoardFeatures(dir);
+  const markers = await loadWmsBoardFeatures(dir,{readUnitTemplates:async()=>vehicles});
   const byId = Object.fromEntries(markers.map(m => [m.id, m]));
   assert.deepEqual(markers.filter(m => m.kind === "incident").map(m => m.id), ["e", "s", "b"]);
   assert.equal(byId.e.humanId, "E-1");
@@ -55,8 +54,8 @@ test("WMS and tooltip feature data share GPS, override and deterministic orbit p
   assert.equal(byId.a.source, "orbit");
   assert.notDeepEqual([byId.a.lat, byId.a.lng], [byId.z.lat, byId.z.lng]);
   assert.ok(byId.a.lat > card.latitude && byId.z.lat < card.latitude);
-  await write("conf/vehicles.json", vehicles.reverse());
-  const reordered = await loadWmsBoardFeatures(dir);
+  vehicles.reverse();
+  const reordered = await loadWmsBoardFeatures(dir,{readUnitTemplates:async()=>vehicles});
   assert.deepEqual(reordered.find(m => m.id === "a"), byId.a);
   assert.deepEqual(reordered.find(m => m.id === "z"), byId.z);
 });

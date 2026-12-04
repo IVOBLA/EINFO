@@ -1,5 +1,6 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { configCatalogs } from "../services/configCatalogs.mjs";
 import { cardKind } from "./boardResources.mjs";
 
 // Gemeinsame Positionslogik für WMS-Punkte und Lagekarten-Tooltips.
@@ -39,14 +40,13 @@ async function readJson(file, fallback) {
 }
 
 /* ---------- Datenaufbereitung (MapModal-kompatibel) ---------- */
-async function loadData(dataDir) {
+async function loadData(dataDir,readUnitTemplates) {
   const BOARD_FILE = path.join(dataDir, "board.json");
-  const VEH_BASE = path.join(dataDir, "conf", "vehicles.json");
   const VEH_EXTRA = path.join(dataDir, "vehicles-extra.json");
   const GPS_FILE = path.join(dataDir, "vehicles_gps.json");
   const OVERRIDES = path.join(dataDir, "vehicles-overrides.json");
   const board = await readJson(BOARD_FILE, { columns: { "neu": { items: [] }, "in-bearbeitung": { items: [] }, "erledigt": { items: [] } } });
-  const vehiclesA = await readJson(VEH_BASE, []);
+  const vehiclesA = await readUnitTemplates();
   const vehiclesB = await readJson(VEH_EXTRA, []);
   const vehicles = [...vehiclesA, ...vehiclesB];
 
@@ -115,8 +115,8 @@ function vehiclePosition(v, { assignedById, incidentPos, gpsByKey, overrides }, 
 }
 
 // Nur Karten und Fahrzeuge mit tatsächlich im WMS gezeichneten Positionen.
-export async function loadWmsBoardFeatures(dataDir) {
-  const data = await loadData(dataDir);
+export async function loadWmsBoardFeatures(dataDir,{readUnitTemplates=configCatalogs.unitTemplates}={}) {
+  const data = await loadData(dataDir,readUnitTemplates);
   const { activeCards, incidents, incidentPos, vehicles, assignedById } = data;
   // Für Orbit: pro Incident deterministic ordering (wie MapModal: sort by vehicle id)
   const nonGpsByIncident = new Map(); // incidentId -> [vehicleId...]

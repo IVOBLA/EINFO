@@ -13,6 +13,9 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
       throw unavailable("Config-Katalog nicht verfügbar: "+name,error);
     }
   }
+  async function unitTemplates(){
+    return readCatalog("unitTemplates",async client=>(await client.query("SELECT id,label,organization AS ort,crew AS mannschaft FROM public.unit_templates ORDER BY sort_order,id")).rows);
+  }
   async function incidentTypes(){
     return readCatalog("incidentTypes",async client=>(await client.query("SELECT name FROM public.incident_types ORDER BY sort_order,name")).rows.map(r=>r.name));
   }
@@ -44,6 +47,6 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
       return row.settings.map(v=>v.trim());
     });
   }
-  return Object.freeze({incidentTypes,rememberIncidentType,weatherCategories,groupLocations});
+  return Object.freeze({unitTemplates,incidentTypes,rememberIncidentType,weatherCategories,groupLocations});
 }
 export const configCatalogs=createConfigCatalogs();

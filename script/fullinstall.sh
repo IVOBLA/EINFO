@@ -651,6 +651,7 @@ User=${APP_USER}
 Group=${APP_USER}
 WorkingDirectory=${APP_DIR}/server
 EnvironmentFile=${APP_DIR}/server/.env
+EnvironmentFile=/etc/einfo/database/wms.env
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node ${APP_DIR}/server/wms-board.mjs
 Restart=on-failure

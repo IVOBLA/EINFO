@@ -121,6 +121,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(afterTypes[6].toLowerCase(),"test-einsatz");
       assert.equal(await configCatalogs.rememberIncidentType(" BRAND ","ci-admin"),false);
       const {configCatalogAdmin}=await import("../services/configCatalogAdmin.mjs");
+      const baseVehicles=await configCatalogAdmin.get("unitTemplates");
+      assert.equal(baseVehicles.items.length,62);
+      const addedVehicle={id:"CI-VEH",label:"CI Test",ort:"FF CI",mannschaft:3};
+      const newerVehicles=await configCatalogAdmin.update("unitTemplates",{...baseVehicles,items:[...baseVehicles.items,addedVehicle]},42);
+      assert.deepEqual((await configCatalogs.unitTemplates()).at(-1),addedVehicle);
+      await configCatalogAdmin.update("unitTemplates",{...newerVehicles,items:baseVehicles.items},42);
       const baseTypes=await configCatalogAdmin.get("incidentTypes");
       const newer=await configCatalogAdmin.update("incidentTypes",{...baseTypes,items:[...baseTypes.items,"CI-Admin-Einsatz"]},42);
       assert.ok((await configCatalogs.incidentTypes()).includes("CI-Admin-Einsatz"));
@@ -574,6 +580,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     await chatbot.withConfigDbClient(async c=>{
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
+      assert.equal(await count(c,"public.chatbot_unit_templates"),62);
+      await assert.rejects(c.query("SELECT * FROM public.unit_templates"),{code:"42501"});
+      await assert.rejects(c.query("UPDATE public.chatbot_unit_templates SET mannschaft=5"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});

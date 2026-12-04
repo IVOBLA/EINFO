@@ -15,6 +15,7 @@ import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";
  * Abhängigkeiten: express, proj4, @napi-rs/canvas
  */
 import express from "express";
+import { readWmsUnitTemplates } from "./utils/wmsCatalogClient.mjs";
 import fsp from "fs/promises";
 import path from "path";
 import url from "url";
@@ -34,7 +35,6 @@ const PUBLIC_DIR = process.env.PUBLIC_DIR
 // Daten-Dateien
 const f = (p) => path.join(DATA_DIR, p);
 const BOARD_FILE   = f("board.json");
-const VEH_BASE     = f(path.join("conf", "vehicles.json"));
 const VEH_EXTRA    = f("vehicles-extra.json");
 const GPS_FILE     = f("vehicles_gps.json");
 const OVERRIDES    = f("vehicles-overrides.json");
@@ -90,7 +90,7 @@ async function readJson(file, fallback) {
 
 async function loadData() {
   const board     = await readJson(BOARD_FILE, { columns: { "neu": { items: [] }, "in-bearbeitung": { items: [] } } });
-  const vehiclesA = await readJson(VEH_BASE, []);
+  const vehiclesA = await readWmsUnitTemplates();
   const vehiclesB = await readJson(VEH_EXTRA, []);
   const vehicles  = [...vehiclesA, ...vehiclesB];
   const gpsList   = await readJson(GPS_FILE, []);

@@ -66,6 +66,7 @@ Root-protegierter Bootstrap:
 - `/etc/einfo/database/bootstrap.json` (kanonischer Installationsdatensatz)
 - `/etc/einfo/database/runtime.env` (Anwendung, separate Rollen)
 - `/etc/einfo/database/import.env` (ausschließlich Geo-Importer)
+- `/etc/einfo/database/wms.env` (nur lokaler WMS-Katalogdienst-Token, keine DB-Zugangsdaten)
 - optional `/etc/einfo/database/restore.env` (gesondert autorisierte
   permanente Restore-Operatoren)
 
@@ -522,5 +523,16 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   Editorstand abgesichert und mit Vorher/Nachher im SQL-Audit gespeichert.
 - Automatisch gelernte Einsatztypen verwenden dieselbe SQL-Sperre.
   Fachliche Verbraucher lesen die aktuellen Kataloge aus Config.
-- Fahrzeugstammdaten-Cutover bleibt separat offen, da Altverbraucher
-  (Einsatzboard, WMS und Chatbot) gemeinsam umgestellt werden müssen.
+### Config v27 – Fahrzeugstammdaten
+- Die Fahrzeugstammdaten sind über denselben Adminbereich änderbar. ID,
+  Bezeichnung, Feuerwehr und Mannschaftsstärke werden validiert; aktuelle
+  und historische Zuordnungen, Klone und manuelle Positionen werden bei
+  ID-Änderung/Entfernung geschützt.
+- Hauptserver, WMS (voll und lite) und Chatbot lesen den Config-Katalog ohne
+  JSON-Fallback. Die mitgelieferte JSON-Datei dient nur noch der einmaligen
+  SQL-Seed-Erstellung, nicht als Laufzeit- oder Sicherungsquelle.
+- Der Chatbot hat nur SELECT auf die eigene View. WMS besitzt keine SQL-Rolle,
+  ruft über Loopback mit einem separaten Diensttoken die Fahrzeugstammdaten
+  ab und unterliegt dem Wartungsmodus des Hauptservers.
+- Die operativen Fahrzeugzusätze, Positionen und Verfügbarkeiten sind
+  weiterhin Teil des ausstehenden gemeinsamen AP4-Cutovers.

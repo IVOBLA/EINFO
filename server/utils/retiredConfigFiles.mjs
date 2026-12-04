@@ -2,7 +2,7 @@
 // legacy installation, but must never be reintroduced by an operational reset
 // or a file-only backup/restore. Do not match user documents in upload folders.
 const names=new Set([
-  "auto-import.json","auto-print.json","types.json","group_locations.json",
+  "auto-import.json","auto-print.json","types.json","group_locations.json","vehicles.json",
   "user_roles.json","ui_theme.json","weather-categories.json","mail-schedule.json",
   "api-schedule.json","assetproxy.json","postgis-options.json","worker_config.json",
   "ai-analysis.json","filtering_rules.json","lagekarte.json","print_copies.json",
