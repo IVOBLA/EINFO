@@ -422,18 +422,27 @@ NODE
 }
 
 deploy_stop_runtime_writers() {
+    einfo_deploy_assert_no_runtime_hold "$PROJECT_DIR" || return 1
     [[ "$SKIP_GIT" != true ]] || return 0
-    deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
-    local name state load
+    local name state load pid
     if [[ "$(systemctl show -p LoadState --value "$SERVICE_NAME" 2>/dev/null)" != loaded ]]; then
         log_error "Kein eindeutig verwalteter Serverdienst; Laufzeitdaten nicht sicher stilllegbar."
         return 1
     fi
+    pid="$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" || return 1
+    node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" || return 1
+    [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
+    # Only after the live process's actual data root has been verified can
+    # the default path safely be used for status, backup and checkout guard.
+    deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
+    einfo_deploy_begin_runtime_guard "$PROJECT_DIR" || return 1
+    [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
     for name in "$SERVICE_NAME" "$WMS_SERVICE_NAME" "$CHATBOT_SERVICE_NAME"; do
         load="$(systemctl show -p LoadState --value "$name" 2>/dev/null)" || [[ "$load" == not-found ]] || return 1
-        [[ "$load" == not-found || "$load" == masked ]] && continue
-        [[ "$load" == loaded ]] || return 1
+        [[ "$load" == not-found ]] && continue
         state="$(systemctl show -p ActiveState --value "$name" 2>/dev/null)" || return 1
+        if [[ "$load" == masked && ( "$state" == inactive || "$state" == failed ) ]]; then continue; fi
+        [[ "$load" == loaded ]] || return 1
         case "$state" in
             inactive|failed) ;;
             active)

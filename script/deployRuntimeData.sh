@@ -12,29 +12,37 @@ einfo_deploy_rename() {
     node -e 'require("node:fs").renameSync(process.argv[1],process.argv[2])' -- "$1" "$2"
 }
 
-einfo_deploy_hold_runtime_data() {
-    local project="$1" data="$1/server/data" hold prior
-    [[ -d "$project/server" && ! -L "$project/server" ]] || return 1
-    [[ -z "$EINFO_DEPLOY_RUNTIME_HOLD" ]] || return 1
+einfo_deploy_assert_no_runtime_hold() {
+    local project="$1" prior
     for prior in "$project"/server/.deploy-runtime.*; do
         if [[ -e "$prior" || -L "$prior" ]]; then
-            echo "Unterbrochenes Deployment: $prior. Erst Laufzeitdaten wiederherstellen." >&2
+            echo "Unterbrochenes oder paralleles Deployment: $prior. Erst laufenden Vorgang abschließen." >&2
             return 1
         fi
     done
-    if [[ ! -e "$data" && ! -L "$data" ]]; then
-        echo "Laufzeitdaten fehlen; kein Git-Deployment." >&2
-        return 1
-    fi
-    [[ -d "$data" && ! -L "$data" ]] || { echo "Unsicheres Laufzeitdaten-Verzeichnis: $data" >&2; return 1; }
-    # A separate mount cannot be renamed atomically. Do not turn a failed
-    # rename into a recursive copy-and-delete.
+}
+
+# Atomic fixed-name directory: prevents another deployment or a new runtime
+# process from starting before services are stopped. Survives SIGKILL/reboot.
+einfo_deploy_begin_runtime_guard() {
+    local project="$1" data="$1/server/data" hold="$1/server/.deploy-runtime.guard"
+    [[ -d "$project/server" && ! -L "$project/server" ]] || return 1
+    [[ -z "$EINFO_DEPLOY_RUNTIME_HOLD" ]] || return 1
+    einfo_deploy_assert_no_runtime_hold "$project" || return 1
+    [[ -d "$data" && ! -L "$data" ]] || { echo "Fehlendes oder unsicheres Laufzeitdaten-Verzeichnis: $data" >&2; return 1; }
     [[ "$(stat -c %d -- "$data")" == "$(stat -c %d -- "$project/server")" ]] ||
         { echo "Laufzeitdaten liegen auf einem anderen Dateisystem; Deployment abgebrochen." >&2; return 1; }
-    hold=$(mktemp -d "$project/server/.deploy-runtime.XXXXXXXX") || return 1
+    (umask 077; mkdir -- "$hold") || return 1
     EINFO_DEPLOY_RUNTIME_HOLD="$hold"
     EINFO_DEPLOY_RUNTIME_ROOT="$data"
-    if ! einfo_deploy_rename "$data" "$hold/data"; then
+}
+
+einfo_deploy_hold_runtime_data() {
+    local project="$1" data="$1/server/data"
+    [[ -n "$EINFO_DEPLOY_RUNTIME_HOLD" ]] || einfo_deploy_begin_runtime_guard "$project" || return 1
+    [[ "$EINFO_DEPLOY_RUNTIME_ROOT" == "$data" && ! -e "$EINFO_DEPLOY_RUNTIME_HOLD/data" ]] || return 1
+    [[ -d "$data" && ! -L "$data" ]] || return 1
+    if ! einfo_deploy_rename "$data" "$EINFO_DEPLOY_RUNTIME_HOLD/data"; then
         echo "Laufzeitdaten konnten nicht sicher ausgegliedert werden." >&2
         return 1
     fi
@@ -44,7 +52,7 @@ einfo_deploy_prepare_checkout() {
     local project="$1"
     # Restore only the disposable checkout portion while the original runtime
     # directory is safely separate. Do not stash runtime modifications.
-    [[ -n "$EINFO_DEPLOY_RUNTIME_HOLD" && -d "$EINFO_DEPLOY_RUNTIME_HOLD/data" ]] || return 0
+    [[ -n "$EINFO_DEPLOY_RUNTIME_HOLD" && -d "$EINFO_DEPLOY_RUNTIME_HOLD/data" ]] || return 1
     if [[ -n "$(git -C "$project" ls-files -- server/data)" ]]; then
         (umask 077; git -C "$project" restore --source=HEAD --staged --worktree -- server/data)
     fi

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import {spawnSync} from "node:child_process";
+import {spawn,spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {assertDeployRuntimeRestored} from "../../server/utils/deployRuntimeGuard.mjs";
 import {User_initStore, User_setupMaster, User_lockMaster, User_authenticateLoose} from "../../server/User_store.mjs";
@@ -111,4 +111,40 @@ test("interrupted deployment blocks startup and another deployment; original dat
   assert.notEqual(retry.status,0);
   assert.equal(fs.readFileSync(path.join(server,held,"data","real.txt"),"utf8"),"real");
   assert.equal(fs.readFileSync(path.join(data,"default.txt"),"utf8"),"checkout");
+});
+
+test("guard is acquired before moving data; parallel command cannot claim it",{skip:!canRun},t=>{
+  const {root,data}=fixture(t);
+  fs.writeFileSync(path.join(data,"live.txt"),"live");
+  run("bash",["-ec",'source "$1"; einfo_deploy_begin_runtime_guard "$2"',"test",helper,root],root);
+  const result=spawnSync("bash",["-ec",'source "$1"; einfo_deploy_begin_runtime_guard "$2"',"test",helper,root],{cwd:root});
+  assert.notEqual(result.status,0);
+  assert.equal(fs.readFileSync(path.join(data,"live.txt"),"utf8"),"live");
+  assert.throws(()=>assertDeployRuntimeRestored(path.join(root,"server")),/Unterbrochenes Deployment/);
+});
+
+test("configured DATA_DIR or legacy KANBAN_DATA_DIR is rejected before stopping the live service",{skip:!canRun},async t=>{
+  const {root}=fixture(t), server=path.join(root,"server");
+  const check=fileURLToPath(new URL("../checkDeployDataRoot.mjs",import.meta.url));
+  fs.mkdirSync(path.join(server,"utils"));
+  for(const name of ["pdfPaths.mjs","loadEnv.mjs"])fs.copyFileSync(fileURLToPath(new URL("../../server/utils/"+name,import.meta.url)),path.join(server,"utils",name));
+  fs.symlinkSync(fileURLToPath(new URL("../../node_modules",import.meta.url)),path.join(root,"node_modules"),"dir");
+  const env={...process.env};
+  delete env.DATA_DIR;delete env.KANBAN_DATA_DIR;
+  const runCheck=async extra=>{
+    const child=spawn(process.execPath,["-e","setTimeout(()=>{},10000)"],{cwd:server,env:{...env,...extra},stdio:"ignore"});
+    try{
+      await new Promise((resolve,reject)=>{child.once("spawn",resolve);child.once("error",reject);});
+      return spawnSync(process.execPath,[check,root,String(child.pid)],{encoding:"utf8",env});
+    }finally{child.kill();}
+  };
+  assert.equal((await runCheck({})).status,0);
+  assert.notEqual((await runCheck({DATA_DIR:"another"})).status,0);
+  assert.notEqual((await runCheck({KANBAN_DATA_DIR:"another"})).status,0);
+  fs.writeFileSync(path.join(server,".env"),"DATA_DIR=external-data\n");
+  assert.notEqual((await runCheck({})).status,0);
+  // Dotenv override matches the running server's precedence.
+  fs.writeFileSync(path.join(server,".env"),"DATA_DIR=data\n");
+  assert.equal((await runCheck({DATA_DIR:"another"})).status,0);
+  assert.notEqual(spawnSync(process.execPath,[check,root,"0"]).status,0);
 });
