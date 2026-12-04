@@ -1,6 +1,7 @@
 // AP4 SQL persistence boundary for normalized, authorized incident commands.
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
+import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 function text(value,label,{optional=false,max=1000,empty=false}={}){
@@ -34,7 +35,9 @@ function rowValue(row){return {...row,human_id:Number(row.human_id),revision:Num
 async function column(client,id){
   if(!(await client.query("SELECT 1 FROM public.board_columns WHERE id=$1",[id])).rowCount)throw fail("Spalte nicht vorhanden",400);
 }
-async function record(client,row,actor,action){
+export async function recordIncidentHistoryInTransaction(client,row,actor,action){
+  const assigned=(await client.query("SELECT unit_id FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL ORDER BY unit_id",[row.scenario_id,row.id])).rows.map(r=>r.unit_id);
+  row={...row,human_id:Number(row.human_id),revision:Number(row.revision),assigned_unit_ids:assigned};
   await client.query(`INSERT INTO public.incident_history(incident_id,revision,action,actor_id,actor_label,snapshot)
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
@@ -43,6 +46,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function create({scope,id,input,actor}){
     checkId(id);const d=normalize(input),by=identity(actor);
     return scenarios.withOperational(scope,async({client,next})=>{
+      await lockOperationalBoard(client,scope.id);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71360))",[id]);
       const old=(await client.query("SELECT * FROM public.incidents WHERE id=$1",[id])).rows[0];
       if(old){
@@ -57,7 +61,7 @@ export function createOperationalIncidents({scenarios,transaction}){
       const humanId=await next("incident");
       const q=await client.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order,incident_type,address,latitude,longitude,description,notes,details,closed_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,CASE WHEN $5='erledigt' THEN clock_timestamp() ELSE NULL END) RETURNING *`,[id,scope.id,humanId,...values(d)]);
-      const row=rowValue(q.rows[0]);await record(client,row,by,"create");
+      const row=rowValue(q.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,"create");
       return {incident:row,replayed:false};
     });
   }
@@ -65,6 +69,7 @@ export function createOperationalIncidents({scenarios,transaction}){
     checkId(id); const d=normalize(input),by=identity(actor);
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
     return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
       await column(client,d.column_id);
       const old=(await client.query("SELECT revision,column_id FROM public.incidents WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[scope.id,id])).rows[0];
       if(!old)throw fail("Einsatzstelle nicht gefunden",404);
@@ -72,7 +77,10 @@ export function createOperationalIncidents({scenarios,transaction}){
       const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,
         revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
         WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id,...values(d)]);
-      const row=rowValue(result.rows[0]);await record(client,row,by,old.column_id===d.column_id?"update":"status");
+      if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
+        await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
+      }
+      const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,old.column_id===d.column_id?"update":"status");
       return row;
     });
   }

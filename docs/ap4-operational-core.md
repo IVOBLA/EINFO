@@ -48,6 +48,12 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   zuständigen Rolle und ihre Meldungshistorie im selben Commit. Andere
   Rollen bleiben unverändert. ETB-Automatik, Sortierung und bestehende
   HTTP-Autorisierung sind noch anzubinden.
+- `operationalUnits.mjs`: szenariogebundene operative Einheitendaten,
+  atomare Einzel-/Sammelzuweisung mit erwarteter Quellkarte, automatischer
+  Spaltenwechsel, Freigabe bei Abschluss der Karte und Historie. Nur
+  `unit_assignments` ist die Quelle der Zuordnung; keine Doppelhaltung.
+  Verfügbarkeit, Klone, Mannschafts- und Gruppenregeln, Abschnitte und
+  Positionsverlauf bleiben noch anzubinden.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.

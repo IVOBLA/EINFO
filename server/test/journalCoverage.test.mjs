@@ -33,6 +33,7 @@ const writerFamilies = {
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
   "server/services/operationalScenarios.mjs":{tables:["operational_audit","einfo_etb"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalUnits.mjs":{tables:["operational_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalTasks.mjs":{tables:["task_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalIncidents.mjs":{tables:["incident_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalProtocol.mjs":{tables:["protocol_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
