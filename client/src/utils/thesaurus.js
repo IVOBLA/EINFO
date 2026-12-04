@@ -8,21 +8,29 @@ const MAX_SUGGESTIONS = 6;
 const TOKEN_RE = /[\p{L}\p{N}-]+$/u;
 
 let cache = null;
+let loadedAt = 0;
 let inflight = null;
+let epoch = 0;
 
 export async function loadThesaurus() {
-  if (cache) return cache;
+  if (cache && Date.now()-loadedAt<15000) return cache;
   if (!inflight) {
-    inflight = fetch("/api/thesaurus", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : { entries: [] }))
-      .then((d) => (cache = Array.isArray(d?.entries) ? d.entries : []))
-      .catch(() => []) // offline/Fehler: Eingabe funktioniert trotzdem, nur ohne Vorschlaege
-      .finally(() => { inflight = null; });
+    const mine=epoch;
+    const request=fetch("/api/thesaurus", { credentials: "include", cache:"no-store" })
+      .then(r => {if(!r.ok)throw new Error("Thesaurus nicht verfügbar");return r.json();})
+      .then(d => {
+        const entries=Array.isArray(d?.entries)?d.entries:[];
+        if(epoch===mine){cache=entries;loadedAt=Date.now();}
+        return epoch===mine?entries:loadThesaurus();
+      })
+      .catch(() => []) // Eingabe bleibt auch ohne Vorschläge möglich
+      .finally(() => {if(inflight===request)inflight=null;});
+    inflight=request;
   }
   return inflight;
 }
 
-export function invalidateThesaurus() { cache = null; }
+export function invalidateThesaurus() { epoch++;cache=null;inflight=null; }
 
 /** Wort direkt vor dem Cursor: { token, start } oder null */
 export function tokenBeforeCaret(text, caret) {

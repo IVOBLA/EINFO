@@ -219,6 +219,10 @@ export function migrationsForRole(role) {
     version:22, description:"Administrator-controlled session policy",
     async up(client){await client.query(await readFile(new URL("./migrations/config-022.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:23, description:"Text expansion dictionary configuration",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-023.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

@@ -446,3 +446,10 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Inaktivitätsdauer und Bereinigungsintervall sind im Adminpanel unter Zugang & Benutzer editierbar, revisionsgesichert und auditierbar.
 - Login, Session-Touch und Online-Rollen verwenden die aktuelle SQL-Policy. Eine Verkürzung beschränkt bestehende Sitzungen atomar; eine Verlängerung belebt keine bereits ungültige Sitzung wieder.
 - Keine Laufzeitabhängigkeit von SESSION_IDLE_TIMEOUT-Umgebungsvariablen; isolierte Testsysteme setzen ihre eigene Policy in der Testdatenbank.
+
+### Config v23 – Textbausteine
+
+- Der Thesaurus wird aus `module_defaults`/`module_settings` gelesen und transaktional mit Revisionsaudit gespeichert; keine Altdatei wird importiert oder als Fallback verwendet.
+- Im Adminpanel **Eingabe & Sprache → Texteingabe** können Kürzel und Langtexte angelegt, bearbeitet und entfernt werden. Alle angemeldeten Benutzer können sie verwenden; Schreiben bleibt Admins vorbehalten.
+- Ungültige oder doppelte Zeilen werden abgelehnt. Nach einer Änderung erhalten aktive Clients ein Aktualisierungssignal, bei Verbindungsverlust greift erneutes Laden.
+- `thesaurus.json` wird nicht mehr aus Datei-Backups wiederhergestellt.

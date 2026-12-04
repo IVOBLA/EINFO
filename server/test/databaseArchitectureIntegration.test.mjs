@@ -146,6 +146,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const thesaurus=createConfigModuleStore("thesaurus");
+      const dictionary=await thesaurus.get();
+      assert.ok(dictionary.entries.some(e=>e.kurz==="TLF"));
+      await thesaurus.update(()=>({entries:[{kurz:"CI",text:"CI Textbaustein"}]}),42);
+      assert.deepEqual(await thesaurus.get(),{entries:[{kurz:"CI",text:"CI Textbaustein"}]});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='thesaurus.update'")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
+      });
+      await thesaurus.update(()=>dictionary,42);
       const autoImport=createConfigModuleStore("autoImport");
       const autoPrint=createConfigModuleStore("autoPrint");
       assert.equal((await autoImport.get()).enabled,false);

@@ -466,6 +466,7 @@ Im Feld „Information/Auftrag“ schlägt EINFO ab 3 Buchstaben Wörter aus ein
 (nach den Thesaurus-Treffern, Übernahme mit Tab); Tippfehler unterstreicht die Rechtschreibprüfung des Browsers.
 Nichts zu installieren: die Wortliste `server/data/conf/wordlist_de-AT.txt` ist im Repository enthalten
 (Leipzig Corpora Collection, CC BY 4.0). Ein-/ausschalten im Adminpanel unter **Texteingabe**.
+Unter **Texteingabe** lassen sich auch die Textbausteine (Kürzel und Langtext) verwalten; gespeichert werden sie in `einfo_config`.
 Neu erzeugen: `node script/build_wordlist.mjs --file <korpus1.tar.gz> --file <korpus2.tar.gz>` (Korpora unter
 https://wortschatz.uni-leipzig.de/de/download/German, „deu-at_…“ = Österreich).
 

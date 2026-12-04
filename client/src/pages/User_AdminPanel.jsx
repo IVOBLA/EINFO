@@ -13,6 +13,7 @@ import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
+import ThesaurusAdminPanel from "../components/ThesaurusAdminPanel.jsx";
 import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
@@ -2707,7 +2708,7 @@ export default function User_AdminPanel() {
           {area === "eingabe" && (
             <>
               <div id={sectionDomId("speech")} className="scroll-mt-20"><SpeechAdminPanel locked={locked} /></div>
-              <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /><ThesaurusAdminPanel locked={locked} /></div>
             </>
           )}
 

@@ -1,97 +1,47 @@
-// server/routes/thesaurus.js
-//
-// Thesaurus / Textbausteine fuer die Texteingabe (Kuerzel -> Langtext).
-// GET  /api/thesaurus  – alle eingeloggten User
-// PUT  /api/thesaurus  – nur Admin
-
+// Textbausteine: Config ist die einzige Datenquelle; keine Laufzeitdatei.
 import express from "express";
-import fsPromises from "fs/promises";
-import path from "path";
 import { User_requireAdmin } from "../User_auth.mjs";
+import { createConfigModuleStore } from "../services/configModuleStore.mjs";
 
 const MAX_ENTRIES = 2000;
 const MAX_KURZ = 40;
 const MAX_TEXT = 2000;
+const invalid = message => Object.assign(new Error(message), {status:400});
 
-// Beispielbestand – im Adminbetrieb beliebig anpassbar (thesaurus.json bzw. PUT)
-const DEFAULT_ENTRIES = [
-  { kurz: "TLF", text: "Tanklöschfahrzeug" },
-  { kurz: "KLF", text: "Kleinlöschfahrzeug" },
-  { kurz: "LF", text: "Löschfahrzeug" },
-  { kurz: "RLF", text: "Rüstlöschfahrzeug" },
-  { kurz: "KDOF", text: "Kommandofahrzeug" },
-  { kurz: "MTF", text: "Mannschaftstransportfahrzeug" },
-  { kurz: "WLF", text: "Wechselladefahrzeug" },
-  { kurz: "DLK", text: "Drehleiter" },
-  { kurz: "FF", text: "Freiwillige Feuerwehr" },
-  { kurz: "BFKDO", text: "Bezirksfeuerwehrkommando" },
-  { kurz: "BH", text: "Bezirkshauptmannschaft" },
-  { kurz: "SKKM", text: "Staatliches Krisen- und Katastrophenschutzmanagement" },
-  { kurz: "LtStb", text: "Leiter Stab" },
-  { kurz: "EL", text: "Einsatzleiter" },
-  { kurz: "EA", text: "Einsatzabschnitt" },
-  { kurz: "HQ100", text: "hundertjährliches Hochwasser (HQ100)" },
-  { kurz: "lageun", text: "Lage unverändert, keine besonderen Vorkommnisse." },
-  { kurz: "rueck", text: "Um Rückmeldung an den Stab wird ersucht." },
-];
-
-function sanitizeEntries(input) {
-  const list = Array.isArray(input) ? input : Array.isArray(input?.entries) ? input.entries : [];
+export function validateThesaurus(input) {
+  const list = Array.isArray(input) ? input : input?.entries;
+  if (!Array.isArray(list) || list.length > MAX_ENTRIES) throw invalid("Maximal 2000 Textbausteine zulässig.");
   const seen = new Set();
-  const out = [];
-  for (const e of list) {
-    const kurz = typeof e?.kurz === "string" ? e.kurz.trim().slice(0, MAX_KURZ) : "";
-    const text = typeof e?.text === "string" ? e.text.trim().slice(0, MAX_TEXT) : "";
-    if (!kurz || !text) continue;
-    const key = `${kurz.toLowerCase()}\u0000${text}`;
-    if (seen.has(key)) continue;
+  const entries = list.map((e, i) => {
+    const kurz = typeof e?.kurz === "string" ? e.kurz.trim() : "";
+    const text = typeof e?.text === "string" ? e.text.trim() : "";
+    if (!kurz || !text || kurz.length > MAX_KURZ || text.length > MAX_TEXT || kurz.includes("\0") || text.includes("\0"))
+      throw invalid("Ungültiger Textbaustein in Zeile "+(i+1)+" (Kürzel 1–40, Text 1–2000 Zeichen).");
+    const key = kurz.toLowerCase()+"\0"+text;
+    if (seen.has(key)) throw invalid("Doppelter Textbaustein in Zeile "+(i+1)+".");
     seen.add(key);
-    out.push({ kurz, text });
-    if (out.length >= MAX_ENTRIES) break;
-  }
-  return out;
+    return {kurz,text};
+  });
+  return {entries};
 }
 
-export default function createThesaurusRouter({ confDir }) {
-const router = express.Router();
-const THESAURUS_FILE = path.join(confDir, "thesaurus.json");
-
-async function loadOrDefault() {
-  try {
-    const raw = await fsPromises.readFile(THESAURUS_FILE, "utf8");
-    return { entries: sanitizeEntries(JSON.parse(raw)) };
-  } catch {
-    const data = { entries: DEFAULT_ENTRIES };
+export default function createThesaurusRouter({store=createConfigModuleStore("thesaurus"),requireAdmin=User_requireAdmin,onChanged=()=>{}}={}) {
+  const router=express.Router();
+  const report=(res,err)=>res.status(err.status===400?400:err.status===401?401:503).json({
+    error:err.status===400||err.status===401?err.message:"Textbausteine in der Config-Datenbank nicht verfügbar"
+  });
+  router.get("/",async (_req,res)=>{
+    res.set("Cache-Control","no-store");
+    try { res.json(validateThesaurus(await store.get())); }
+    catch(err){ report(res,err.status===400?new Error("Ungültiger Datenbankbestand"):err); }
+  });
+  router.put("/",requireAdmin,async(req,res)=>{
     try {
-      await fsPromises.mkdir(path.dirname(THESAURUS_FILE), { recursive: true });
-      await fsPromises.writeFile(THESAURUS_FILE, JSON.stringify(data, null, 2), "utf8");
-    } catch (err) {
-      console.error("Thesaurus: Default konnte nicht geschrieben werden:", err);
-    }
-    return data;
-  }
-}
-
-router.get("/", async (_req, res) => {
-  try {
-    res.json(await loadOrDefault());
-  } catch (err) {
-    console.error("Fehler beim Laden des Thesaurus:", err);
-    res.status(500).json({ error: "Interner Fehler" });
-  }
-});
-
-router.put("/", User_requireAdmin, async (req, res) => {
-  try {
-    const data = { entries: sanitizeEntries(req.body) };
-    await fsPromises.mkdir(path.dirname(THESAURUS_FILE), { recursive: true });
-    await fsPromises.writeFile(THESAURUS_FILE, JSON.stringify(data, null, 2), "utf8");
-    res.json(data);
-  } catch (err) {
-    console.error("Fehler beim Speichern des Thesaurus:", err);
-    res.status(500).json({ error: "Interner Fehler" });
-  }
-});
-
-return router;
+      const next=validateThesaurus(req.body);
+      const result=await store.update(()=>next,req.user?.id);
+      onChanged();
+      res.json(result);
+    }catch(err){report(res,err);}
+  });
+  return router;
 }

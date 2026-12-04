@@ -56,3 +56,31 @@ test("Session policy round-trips with revision, validation and Admin role restri
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Textbausteine aus Config: Admin ändert, S2 liest, fehlerhafte Eingaben bleiben wirkungslos",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/thesaurus";
+  let original;
+  try{
+    const first=await admin.api.get(url);
+    expect(first.ok()).toBeTruthy();original=await first.json();
+    expect(original.entries.some(e=>e.kurz==="TLF")).toBeTruthy();
+    expect((await s2.api.put(url,{data:{entries:[]}})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{entries:[{kurz:"",text:"CI"}]}})).status()).toBe(400);
+    const changed={entries:[...original.entries,{kurz:"CI-EINFO",text:"CI Textbaustein"}]};
+    expect((await admin.api.put(url,{data:changed})).ok()).toBeTruthy();
+    expect(await (await s2.api.get(url)).json()).toEqual(changed);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Eingabe & Sprache"}).click();
+    const index=changed.entries.length+1;
+    await admin.page.getByRole("button",{name:"Textbaustein hinzufügen"}).click();
+    await admin.page.getByRole("textbox",{name:"Kürzel "+index,exact:true}).fill("CI-ADMIN");
+    await admin.page.getByRole("textbox",{name:"Langtext "+index,exact:true}).fill("Im Adminpanel angelegt");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get(url)).json()).entries.some(e=>e.kurz==="CI-ADMIN"&&e.text==="Im Adminpanel angelegt")).toBeTruthy();
+
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

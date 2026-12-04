@@ -5073,7 +5073,7 @@ app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
 
 // Thesaurus / Textbausteine fuer Texteingaben
 import createThesaurusRouter from "./routes/thesaurus.js";
-app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: path.join(DATA_DIR, "conf") }));
+app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({onChanged:()=>emitPrivateSocket("thesaurus:changed",{},()=>true)}));
 
 // Zentrale Dateiablage (alle Rollen sehen alle Dokumente)
 import { createFilesService } from "./services/filesService.js";

@@ -649,7 +649,7 @@ test("Datei-Restore prüft Altmanifest, importiert keine ausgemusterten Config-D
   await fs.mkdir(path.join(tmp,"conf"));
   await fs.mkdir(path.join(tmp,"uploads"));
   await fs.mkdir(path.join(tmp,"mailbox","S2"),{recursive:true});
-  const entries={"protocol.json":"[]","conf/speech.json":"{}", "conf/pegel.json":"{}","uploads/pegel.json":"original","conf/mailboxes.json":"{}","mailbox/S2/index.json":"{}"};
+  const entries={"protocol.json":"[]","conf/speech.json":"{}", "conf/pegel.json":"{}","conf/thesaurus.json":"{}","uploads/pegel.json":"original","conf/mailboxes.json":"{}","mailbox/S2/index.json":"{}"};
   for(const [name,data] of Object.entries(entries))await fs.writeFile(path.join(tmp,name),data);
   await fs.writeFile(path.join(tmp,".esas-backup.json"),JSON.stringify({format:1,createdAt:new Date().toISOString(),
     fileCount:Object.keys(entries).length,totalBytes:Object.values(entries).reduce((n,x)=>n+Buffer.byteLength(x),0)}));
@@ -659,6 +659,7 @@ test("Datei-Restore prüft Altmanifest, importiert keine ausgemusterten Config-D
   assert.equal((await svc.restoreBackup(name)).ok,true);
   assert.equal(await fs.readFile(path.join(dir,"conf","speech.json"),"utf8"),"local");
   await assert.rejects(fs.access(path.join(dir,"conf","pegel.json")),{code:"ENOENT"});
+  await assert.rejects(fs.access(path.join(dir,"conf","thesaurus.json")),{code:"ENOENT"});
   assert.equal(await fs.readFile(path.join(dir,"uploads","pegel.json"),"utf8"),"original");
   await assert.rejects(fs.access(path.join(dir,"conf","mailboxes.json")),{code:"ENOENT"});
   await assert.rejects(fs.access(path.join(dir,"mailbox","S2","index.json")),{code:"ENOENT"});
