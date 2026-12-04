@@ -148,3 +148,101 @@ test("Einsatzparameter im Adminpanel ändern und fachlich sofort anwenden",async
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Stammdaten im Adminpanel bearbeiten und ohne Dateibearbeitung verwenden",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/catalogs/incidentTypes";
+  let original;
+  try{
+    original=await (await admin.api.get(url)).json();
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    const add=admin.page.getByRole("button",{name:"Eintrag hinzufügen – Einsatzarten",exact:true});
+    await add.click();
+    await admin.page.getByRole("textbox",{name:"Einsatzarten "+(original.items.length+1),exact:true}).fill("CI-Admin-Stammdaten");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get("/api/types")).json()).includes("CI-Admin-Stammdaten")).toBe(true);
+    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+  }finally{
+    if(original){
+      const current=await (await admin.api.get(url)).json();
+      expect((await admin.api.put(url,{data:{revision:current.revision,items:original.items}})).ok()).toBeTruthy();
+    }
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/catalogs/unitTemplates";
+  let original;
+  try{
+    original=await (await admin.api.get(url)).json();
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Fahrzeugstammdaten",exact:true}).click();
+    const n=original.items.length+1;
+    await admin.page.getByRole("textbox",{name:"Fahrzeug-ID "+n,exact:true}).fill("CI-ADMIN-VEH");
+    await admin.page.getByRole("textbox",{name:"Fahrzeugbezeichnung "+n,exact:true}).fill("CI-Fahrzeug");
+    await admin.page.getByRole("textbox",{name:"Feuerwehr "+n,exact:true}).fill("FF CI");
+    await admin.page.getByRole("spinbutton",{name:"Mannschaftsstärke "+n,exact:true}).fill("5");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get("/api/vehicles")).json()).find(v=>v.id==="CI-ADMIN-VEH")?.mannschaft).toBe(5);
+    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+    // An authenticated browser cannot retrieve the service-only vehicle catalog.
+    expect((await admin.api.get("/api/internal/wms-unit-templates")).status()).toBe(401);
+  }finally{
+    if(original){
+      const current=await (await admin.api.get(url)).json();
+      expect((await admin.api.put(url,{data:{revision:current.revision,items:original.items}})).ok()).toBeTruthy();
+    }
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Gelernte Filtergewichte werden im Config-Store gelesen und nur durch Admin zurückgesetzt",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const base="/api/admin/filtering-rules";
+  try{
+    expect((await s2.api.get(base+"/learned")).status()).toBe(403);
+    expect((await s2.api.post(base+"/reset-learned",{data:{confirmReset:true}})).status()).toBe(403);
+    expect((await admin.api.get(base+"/learned")).ok()).toBeTruthy();
+    expect((await admin.api.post(base+"/reset-learned",{data:{confirmReset:false}})).status()).toBe(400);
+    expect((await admin.api.post(base+"/reset-learned",{data:{confirmReset:true}})).ok()).toBeTruthy();
+    const learned=await (await admin.api.get(base+"/learned")).json();
+    expect(learned.learned_weights.protocol_factors["Offene Fragen"].current_weight).toBe(1.2);
+    const status=await (await admin.api.get(base+"/status")).json();
+    expect(status.learned.last_updated).toBe(learned.last_updated);
+  }finally{await Promise.all([admin.close(),s2.close()]);}
+});
+
+test("KI-Kontextparameter sind ohne laufenden Chatbot im Adminpanel konfigurierbar",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/chatbot-behavior";
+  let original;
+  try{
+    const response=await admin.api.get(url);
+    expect(response.ok()).toBeTruthy();original=(await response.json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,ragTopK:0}})).status()).toBe(400);
+    const change={...original,ragTopK:original.ragTopK===7?8:7};
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"KI & Chatbot"}).click();
+    const field=admin.page.getByRole("spinbutton",{name:"RAG: maximale Trefferzahl",exact:true});
+    await expect(field).toHaveValue(String(original.ragTopK));
+    await field.fill(String(change.ragTopK));
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).config).toEqual(change);
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await expect(admin.page.getByRole("heading",{name:"Kontakte verwalten"})).toBeVisible();
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

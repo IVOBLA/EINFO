@@ -208,7 +208,7 @@ function heapReplaceRoot(heap, item) {
 export async function getKnowledgeContextWithSources(query, options = {}) {
   const topK = options.topK || CONFIG.rag.topK || 5;
   const maxChars = options.maxChars || CONFIG.rag.maxContextChars || 2500;
-  const threshold = options.threshold || CONFIG.rag.scoreThreshold || 0.35;
+  const threshold = options.threshold ?? CONFIG.rag.scoreThreshold ?? 0.35;
   const filters = options.filters || {};
 
   await ensureLoaded();
@@ -311,7 +311,7 @@ export async function getKnowledgeContextVector(query, options = {}) {
   const n = Math.min(vectors.length, CONFIG.rag.indexMaxElements);
   const topK = options.topK || CONFIG.rag.topK;
   const maxChars = options.maxChars || CONFIG.rag.maxContextChars;
-  const scoreThreshold = options.threshold || CONFIG.rag.scoreThreshold || 0.3;
+  const scoreThreshold = options.threshold ?? CONFIG.rag.scoreThreshold ?? 0.3;
   const k = Math.min(topK, n);
   
   if (k === 0) return "";

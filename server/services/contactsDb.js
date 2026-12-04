@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { selectVisiblePage } from "../utils/contactPaging.mjs";
 import { normalizeChannelMetadata } from "./contactsTransfer.js";
 import { planContactImport } from "./contactsImportPlan.js";
@@ -67,21 +68,11 @@ function normalizeOptionValue(value) {
   return String(value ?? "").trim();
 }
 
-async function upsertContactFieldOption(client, fieldName, value) {
-  const normalizedFieldName = String(fieldName ?? "").trim().toLowerCase();
-  const normalizedValue = normalizeOptionValue(value);
-  if (!normalizedFieldName || !normalizedValue) return;
-  await client.query(
-    `INSERT INTO contact_field_options (field_name, value)
-     VALUES ($1, $2)
-     ON CONFLICT (field_name, value) DO NOTHING`,
-    [normalizedFieldName, normalizedValue]
-  );
-}
-
 async function persistOptionsForPayload(client, payload) {
-  await upsertContactFieldOption(client, "role_function", payload.role_function);
-  await upsertContactFieldOption(client, "organization", payload.organization);
+  const options=[["role_function",normalizeOptionValue(payload.role_function)],["organization",normalizeOptionValue(payload.organization)]].filter(([,value])=>value);
+  if(options.length)await client.query(`INSERT INTO public.contact_field_options(field_name,value)
+    SELECT field_name,value FROM unnest($1::text[],$2::text[]) AS x(field_name,value)
+    ON CONFLICT(field_name,value) DO NOTHING`,[options.map(([field])=>field),options.map(([,value])=>value)]);
 }
 
 /**
@@ -281,16 +272,20 @@ async function updateContactRow(client, id, payload) {
 
 async function replaceChannels(client, contactId, channels) {
   await client.query("DELETE FROM contact_channels WHERE contact_id = $1", [contactId]);
-  for (const channel of channels) {
-    await client.query(
-      `INSERT INTO contact_channels (contact_id, type, value, label, priority, is_primary, availability, verified_at, verification_source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9)`,
-      [contactId, channel.type, channel.value, channel.label, channel.priority, channel.is_primary, channel.availability || "unknown", channel.verified_at || null, channel.verification_source || null]
-    );
-  }
+  if(channels.length)await client.query(`INSERT INTO public.contact_channels
+    (contact_id,type,value,label,priority,is_primary,availability,verified_at,verification_source)
+    SELECT $1,type,value,label,priority,is_primary,COALESCE(availability,'unknown'),verified_at,verification_source
+    FROM jsonb_to_recordset($2::jsonb) AS x(type text,value text,label text,priority integer,is_primary boolean,availability text,verified_at date,verification_source text)`,
+    [contactId,JSON.stringify(channels)]);
 }
 
-export async function createContact(input, { creatorRoleIds = [] } = {}) {
+async function auditContactMutation(client, action, actor, metadata) {
+  await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+    VALUES($1,$2,'config','completed',$3,$4::jsonb)`,
+    [String(actor || "system"), `contacts.${action}`, randomUUID(), JSON.stringify(metadata)]);
+}
+
+export async function createContact(input, { creatorRoleIds = [], actor = "system" } = {}) {
   const targetPool = configPool;
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
@@ -310,6 +305,7 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
   try {
     await client.query("BEGIN");
     const id = await insertContactRow(client, payload);
+    await auditContactMutation(client, "create", actor, {contactId:id});
     await client.query("COMMIT");
     return id;
   } catch (error) {
@@ -320,7 +316,7 @@ export async function createContact(input, { creatorRoleIds = [] } = {}) {
   }
 }
 
-export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
+export async function updateContact(id, input, { editorRoleIds = [], actor = "system" } = {}) {
   const targetPool = configPool;
   const displayName = String(input?.display_name ?? "").trim();
   if (!displayName) throw new Error("display_name_required");
@@ -344,6 +340,7 @@ export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
       await client.query("ROLLBACK");
       return false;
     }
+    await auditContactMutation(client, "update", actor, {contactId:id});
     await client.query("COMMIT");
     return true;
   } catch (error) {
@@ -354,19 +351,26 @@ export async function updateContact(id, input, { editorRoleIds = [] } = {}) {
   }
 }
 
-export async function setContactActive(id, isActive) {
-  const targetPool = configPool;
-  const result = await targetPool.query(
-    `UPDATE contacts SET is_active = $2 WHERE id = $1 RETURNING id`,
-    [id, !!isActive]
-  );
-  return result.rows.length > 0;
+async function mutateContact(action, actor, id, sql, params, metadata = {}) {
+  const client = await configPool.connect();
+  let discard = false;
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(sql, params);
+    if (result.rows.length) await auditContactMutation(client, action, actor, {contactId:id,...metadata});
+    await client.query("COMMIT");
+    return result.rows.length > 0;
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch { discard = true; }
+    throw error;
+  } finally { client.release(discard); }
 }
-
-export async function deleteContact(id) {
-  const targetPool = configPool;
-  const result = await targetPool.query("DELETE FROM contacts WHERE id = $1 RETURNING id", [id]);
-  return result.rows.length > 0;
+export function setContactActive(id, isActive, {actor = "system"} = {}) {
+  return mutateContact("set_active",actor,id,
+    "UPDATE contacts SET is_active = $2 WHERE id = $1 RETURNING id",[id,!!isActive],{isActive:!!isActive});
+}
+export function deleteContact(id, {actor = "system"} = {}) {
+  return mutateContact("delete",actor,id,"DELETE FROM contacts WHERE id = $1 RETURNING id",[id]);
 }
 
 export async function listContactFieldOptions() {
@@ -404,7 +408,7 @@ export async function exportContacts({ roleIds = [] } = {}) {
 }
 
 /** Ein gemeinsamer Abgleich für Vorschau und Import; Konflikte werden nicht automatisch verändert. */
-export async function importContacts(records, { mode = "upsert", dryRun = false } = {}) {
+export async function importContacts(records, { mode = "upsert", dryRun = false, actor = "system" } = {}) {
   const targetPool = configPool;
   const client = await targetPool.connect();
   let discard = false;
@@ -428,14 +432,17 @@ export async function importContacts(records, { mode = "upsert", dryRun = false 
     const { operations, ...result } = planContactImport(normalized, existing, { mode });
     if (!dryRun) {
       const createdIds = new Map();
+      const updatedIds = new Set();
       for (const op of operations) {
         if (op.action === "create") {
           createdIds.set(op.id, await insertContactRow(client, op.payload));
         } else if (op.action === "update") {
           const id = createdIds.get(op.id) ?? op.id;
           if (!(await updateContactRow(client, id, op.payload))) throw new Error("contact_disappeared");
+          updatedIds.add(id);
         }
       }
+      await auditContactMutation(client, "import", actor, {mode, createdIds:[...createdIds.values()], updatedIds:[...updatedIds], skipped:result.skipped, errors:result.errors.length});
     }
     await client.query("COMMIT");
     return result;

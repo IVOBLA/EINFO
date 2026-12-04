@@ -1,3 +1,4 @@
+import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
 import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/situation_analyzer.js
 //
@@ -1382,7 +1383,7 @@ export function startAnalysisLoop() {
     try {
       const cfg=await readAnalysisConfig();
       if(!cfg.enabled||cfg.intervalMinutes===0){stopAnalysisLoop();return;}
-      await analyzeAllRoles(true);
+      await runWithChatbotBehavior(()=>analyzeAllRoles(true));
     } catch (err) {
       logError("Fehler bei automatischer Gesamtanalyse", { error: String(err) });
     }

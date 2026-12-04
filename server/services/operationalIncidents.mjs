@@ -2,6 +2,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL persistence boundary for normalized, authorized incident commands.
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
+import {incidentColumns,incidentFields,columns,appendOperationalAudit,prepared} from "./operationalRepository.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -25,10 +26,11 @@ function normalize(input){
   if(!["incident","section","area"].includes(cardKind))throw fail("Kartentyp ungültig");
   if(areaCardId!==null){checkId(areaCardId);if(cardKind==="section")throw fail("Abschnitte können nicht untergeordnet werden");}
   if(manualPersonnel!==null&&(!Number.isInteger(manualPersonnel)||manualPersonnel<0||manualPersonnel>2147483647))throw fail("Mannschaftsstärke ungültig");
-  let sectionColor=null;
-  if(cardKind==="section"){
+  let sectionColor=null,independentAreaColor=null;
+  if(cardKind==="section"||cardKind==="area"){
     const color=typeof input.areaColor==="string"?input.areaColor.trim().toLowerCase():"";
-    sectionColor=/^#[0-9a-f]{6}$/.test(color)?color:/^#[0-9a-f]{3}$/.test(color)?"#"+[...color.slice(1)].map(c=>c+c).join(""):"#2563eb";
+    const normalized=/^#[0-9a-f]{6}$/.test(color)?color:/^#[0-9a-f]{3}$/.test(color)?"#"+[...color.slice(1)].map(c=>c+c).join(""):"#2563eb";
+    if(cardKind==="section")sectionColor=normalized;else independentAreaColor=normalized;
   }
   const columnId=text(input.columnId,"Spalte",{max:200});
   const details=json(input.details??{});
@@ -36,9 +38,9 @@ function normalize(input){
   return {title:text(input.title,"Titel"),column_id:columnId,sort_order:sortOrder,
     incident_type:text(input.incidentType,"Einsatzart",{optional:true}),address:text(input.address,"Adresse",{optional:true,max:2000}),
     latitude,longitude,description:text(input.description??"","Beschreibung",{empty:true,max:128000}),
-    notes:text(input.notes??"","Bemerkungen",{empty:true,max:128000}),details,card_kind:cardKind,area_card_id:areaCardId,manual_personnel:manualPersonnel,section_color:sectionColor};
+    notes:text(input.notes??"","Bemerkungen",{empty:true,max:128000}),details,card_kind:cardKind,area_card_id:areaCardId,manual_personnel:manualPersonnel,section_color:sectionColor,independent_area_color:independentAreaColor};
 }
-const values=d=>[d.title,d.column_id,d.sort_order,d.incident_type,d.address,d.latitude,d.longitude,d.description,d.notes,JSON.stringify(d.details),d.card_kind,d.area_card_id,d.manual_personnel,d.section_color];
+const values=d=>[d.title,d.column_id,d.sort_order,d.incident_type,d.address,d.latitude,d.longitude,d.description,d.notes,JSON.stringify(d.details),d.card_kind,d.area_card_id,d.manual_personnel,d.section_color,d.independent_area_color];
 const identity=a=>[text(operationalActorId(a?.id),"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
 const checkId=id=>{if(typeof id!=="string"||!uuid.test(id))throw fail("Einsatzstellen-ID ungültig");};
 function rowValue(row){
@@ -58,35 +60,71 @@ async function parent(client,scope,id,d,existingParent=null){
   if(!(await client.query("SELECT 1 FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND card_kind='section' AND (archived_at IS NULL OR $3::boolean)",[scope.id,d.area_card_id,existingParent===d.area_card_id])).rowCount)
     throw fail("Abschnitt nicht vorhanden");
 }
-export async function recordIncidentHistoryInTransaction(client,row,actor,action){
-  const assigned=(await client.query("SELECT unit_id FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL ORDER BY unit_id",[row.scenario_id,row.id])).rows.map(r=>r.unit_id);
-  const closedIds=row.column_id==="erledigt"?(await client.query("SELECT DISTINCT unit_id FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=$2 ORDER BY unit_id",[row.scenario_id,row.id])).rows.map(r=>r.unit_id):null;
-  const areaColor=row.card_kind==="section"?row.section_color:row.area_card_id===null?null:(await client.query("SELECT section_color FROM public.incidents WHERE scenario_id=$1 AND id=$2",[row.scenario_id,row.area_card_id])).rows[0]?.section_color??null;
-  row={...rowValue(row),assigned_unit_ids:assigned,closed_direct_unit_ids:closedIds,area_color:areaColor};
+export async function recordIncidentHistoriesInTransaction(client,rows,actor,action){
+  if(!rows.length)return;
+  const scope=rows[0].scenario_id,ids=rows.map(row=>row.id);
+  if(rows.some(row=>row.scenario_id!==scope))throw fail("Gemischte Einsatzstellenhistorie",503);
+  // One read for the complete incident batch, including historical labels.
+  const data=(await prepared(client,"core-incident-history-batch-v11",`WITH latest AS (
+      SELECT DISTINCT ON(incident_id,unit_id) incident_id,unit_id,unit_label_snapshot,organization_snapshot
+      FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[])
+      ORDER BY incident_id,unit_id,assigned_at DESC,id DESC
+    ), historical AS (
+      SELECT incident_id,array_agg(unit_id ORDER BY unit_id) AS ever_unit_ids,
+        jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS ever_unit_labels
+      FROM latest GROUP BY incident_id
+    ), assigned AS (
+      SELECT incident_id,array_agg(unit_id ORDER BY unit_id) AS assigned_unit_ids
+      FROM public.unit_assignments WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[]) AND released_at IS NULL GROUP BY incident_id
+    )
+    SELECT i.id,COALESCE(a.assigned_unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
+      COALESCE(h.ever_unit_ids,ARRAY[]::text[]) AS ever_unit_ids,COALESCE(h.ever_unit_labels,'{}'::jsonb) AS ever_unit_labels,
+      CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color
+    FROM public.incidents i LEFT JOIN assigned a ON a.incident_id=i.id LEFT JOIN historical h ON h.incident_id=i.id
+    LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
+    WHERE i.scenario_id=$1 AND i.id=ANY($2::uuid[])`,[scope,ids])).rows;
+  const indexed=new Map(data.map(row=>[row.id,row]));
+  const history=rows.map(row=>{
+    const projection=indexed.get(row.id);
+    if(!projection)throw fail("Einsatzstellenhistorie unvollständig",503);
+    const {assigned_unit_ids,ever_unit_ids,ever_unit_labels,area_color}=projection;
+    const snapshot={...rowValue(row),assigned_unit_ids,ever_unit_ids,ever_unit_labels,area_color,closed_direct_unit_ids:row.column_id==="erledigt"?ever_unit_ids:null};
+    return {incident_id:row.id,revision:row.revision,snapshot};
+  });
   await client.query(`INSERT INTO public.incident_history(incident_id,revision,action,actor_id,actor_label,snapshot)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
+    SELECT h.incident_id,h.revision,$2,$3,$4,h.snapshot FROM jsonb_to_recordset($1::jsonb)
+    AS h(incident_id uuid,revision bigint,snapshot jsonb)`,[JSON.stringify(history),action,...actor]);
 }
+export const recordIncidentHistoryInTransaction=(client,row,actor,action)=>recordIncidentHistoriesInTransaction(client,[row],actor,action);
 export function createOperationalIncidents({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,id,input,actor}){
     checkId(id);const d=normalize(input),by=identity(actor);
+    const origin=input.origin??"manual";
+    if(!["manual","import"].includes(origin))throw fail("Einsatzstellenherkunft ungültig");
     return scenarios.withOperational(scope,async({client,next})=>{
       await lockOperationalBoard(client,scope.id);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71360))",[id]);
-      const old=(await client.query("SELECT * FROM public.incidents WHERE id=$1",[id])).rows[0];
+      const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE id=$1`,[id])).rows[0];
       if(old){
         if(old.scenario_id!==scope.id)throw fail("Einsatzstellen-ID bereits vergeben",409);
         const initial=(await client.query("SELECT actor_id,snapshot FROM public.incident_history WHERE incident_id=$1 AND revision=0",[id])).rows[0];
         if(!initial)throw fail("Einsatzstellenhistorie fehlt",503);
         if(initial.actor_id!==by[0])throw fail("Anfrage gehört anderem Benutzer",403);
-        if(!Object.keys(d).every(k=>isDeepStrictEqual(d[k],initial.snapshot[k])))throw fail("Abweichende Einsatzstellendaten",409);
+        if(origin!==(initial.snapshot.origin??old.origin)||!Object.keys(d).every(k=>isDeepStrictEqual(d[k],k==="independent_area_color"?initial.snapshot[k]??null:initial.snapshot[k])))throw fail("Abweichende Einsatzstellendaten",409);
         return {incident:rowValue(old),replayed:true};
       }
       await column(client,d.column_id);
       await parent(client,scope,id,d);
+      // Inserting at a UI index must actually place the new card there.
+      // Re-rank the existing cards without changing their relative order.
+      await client.query(`WITH ordered AS (SELECT id,row_number() OVER(ORDER BY sort_order,human_id)-1 AS position
+        FROM public.incidents WHERE scenario_id=$1 AND column_id=$2 AND archived_at IS NULL)
+        UPDATE public.incidents i SET sort_order=ordered.position+CASE WHEN ordered.position >= $3 THEN 1 ELSE 0 END
+        FROM ordered WHERE i.id=ordered.id`,[scope.id,d.column_id,d.sort_order]);
       const humanId=await next("incident");
-      const q=await client.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order,incident_type,address,latitude,longitude,description,notes,details,card_kind,area_card_id,manual_personnel,section_color,closed_personnel,closed_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,CASE WHEN $5='erledigt' THEN COALESCE($16,0) ELSE NULL END,CASE WHEN $5='erledigt' THEN clock_timestamp() ELSE NULL END) RETURNING *`,[id,scope.id,humanId,...values(d)]);
+      const q=await client.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order,incident_type,address,latitude,longitude,description,notes,details,card_kind,area_card_id,manual_personnel,section_color,independent_area_color,origin,closed_personnel,closed_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,CASE WHEN $5='erledigt' THEN COALESCE($16,0) ELSE NULL END,CASE WHEN $5='erledigt' THEN clock_timestamp() ELSE NULL END) RETURNING ${incidentFields}`,[id,scope.id,humanId,...values(d),origin]);
       const row=rowValue(q.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,"create");
       return {incident:row,replayed:false};
     });
@@ -109,17 +147,16 @@ export function createOperationalIncidents({scenarios,transaction}){
     if(old.card_kind==="section"&&d.card_kind!=="section"){
       const children=(await client.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 AND area_card_id=$2 ORDER BY id",[scope.id,id])).rows;
       if(children.some(c=>Number(c.revision)>=Number.MAX_SAFE_INTEGER))throw fail("Einsatzstellenrevision erschöpft",503);
-      for(const child of children){
-        const detached=(await client.query("UPDATE public.incidents SET area_card_id=NULL,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND id=$2 RETURNING *",[scope.id,child.id])).rows[0];
-        await recordIncidentHistoryInTransaction(client,detached,by,"section-detach");
-      }
+      const detached=(await client.query(`UPDATE public.incidents SET area_card_id=NULL,revision=revision+1,changed_at=clock_timestamp()
+        WHERE scenario_id=$1 AND id=ANY($2::uuid[]) RETURNING ${incidentFields}`,[scope.id,children.map(c=>c.id)])).rows;
+      await recordIncidentHistoriesInTransaction(client,detached,by,"section-detach");
     }
-    const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,card_kind=$13,area_card_id=$14,manual_personnel=$15,section_color=$16,
+    const result=await client.query(`UPDATE public.incidents SET title=$3,column_id=$4,sort_order=$5,incident_type=$6,address=$7,latitude=$8,longitude=$9,description=$10,notes=$11,details=$12::jsonb,card_kind=$13,area_card_id=$14,manual_personnel=$15,section_color=$16,independent_area_color=$17,
       closed_personnel=CASE WHEN $4<>'erledigt' THEN NULL WHEN column_id='erledigt' THEN closed_personnel
         ELSE COALESCE($15::integer,(SELECT sum(u.crew) FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
           WHERE a.scenario_id=$1 AND a.incident_id=$2 AND a.released_at IS NULL),0) END,
       revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
-      WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id,...values(d)]);
+      WHERE scenario_id=$1 AND id=$2 RETURNING ${incidentFields}`,[scope.id,id,...values(d)]);
     if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
       await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
     }
@@ -137,7 +174,7 @@ export function createOperationalIncidents({scenarios,transaction}){
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       await column(client,toColumnId);
-      const old=(await client.query("SELECT * FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[scope.id,id])).rows[0];
+      const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE`,[scope.id,id])).rows[0];
       if(!old)throw fail("Einsatzstelle nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision||old.column_id!==fromColumnId)throw fail("Einsatzstelle wurde bereits geändert",409);
       const ids=(await client.query(`SELECT id FROM public.incidents WHERE scenario_id=$1 AND column_id=$2 AND archived_at IS NULL AND id<>$3
@@ -151,7 +188,7 @@ export function createOperationalIncidents({scenarios,transaction}){
         WHERE i.scenario_id=$1 AND i.id=ordered.id AND i.id<>$3`,[scope.id,ids,id]);
       const d=normalize({title:old.title,columnId:toColumnId,sortOrder:position,incidentType:old.incident_type,address:old.address,
         latitude:old.latitude,longitude:old.longitude,description:old.description,notes:old.notes,details:old.details,
-        cardKind:old.card_kind,areaCardId:old.area_card_id,manualPersonnel:old.manual_personnel,areaColor:old.section_color});
+        cardKind:old.card_kind,areaCardId:old.area_card_id,manualPersonnel:old.manual_personnel,areaColor:old.section_color??old.independent_area_color});
       const row=await reviseLocked(client,{scope,id,expectedRevision,d,by,historyAction:old.column_id===toColumnId?"reorder":"status"});
       return row;
     });
@@ -166,19 +203,13 @@ export function createOperationalIncidents({scenarios,transaction}){
       if(existing.some(row=>Number(row.revision)>=Number.MAX_SAFE_INTEGER))throw fail("Einsatzstellenrevision erschöpft",503);
       if(!existing.length)return {count:0,incidentIds:[]};
       const ids=existing.map(row=>row.id),action=completedOnly?"archive-completed":"archive-board";
-      for(const id of ids){
-        const row=(await client.query(`UPDATE public.incidents SET archived_at=transaction_timestamp(),revision=revision+1,
-          changed_at=clock_timestamp() WHERE scenario_id=$1 AND id=$2 RETURNING *`,[scope.id,id])).rows[0];
-        // Record the final visible snapshot including attached units before
-        // releasing them; immutable assignment history remains available.
-        await recordIncidentHistoryInTransaction(client,row,by,action);
-      }
+      const archived=(await client.query(`UPDATE public.incidents SET archived_at=transaction_timestamp(),revision=revision+1,
+          changed_at=clock_timestamp() WHERE scenario_id=$1 AND id=ANY($2::uuid[]) RETURNING ${incidentFields}`,[scope.id,ids])).rows;
+      // Capture active assignments before releasing them, in one batched read.
+      await recordIncidentHistoriesInTransaction(client,archived,by,action);
       const released=(await client.query(`UPDATE public.unit_assignments SET released_at=clock_timestamp()
         WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[]) AND released_at IS NULL RETURNING unit_id,incident_id`,[scope.id,ids])).rows;
-      for(const assignment of released)await client.query(`INSERT INTO public.operational_audit
-        (scenario_id,entity_type,entity_id,action,actor_id,actor_label,snapshot)
-        VALUES($1,'unit',$2,'archive-release',$3,$4,$5::jsonb)`,
-        [scope.id,assignment.unit_id,...by,JSON.stringify({from:assignment.incident_id,to:null})]);
+      await appendOperationalAudit(client,scope.id,"unit",by,released.map(a=>({entity_id:a.unit_id,action:"archive-release",snapshot:{from:a.incident_id,to:null}})));
       return {count:ids.length,incidentIds:ids};
     });
   }
@@ -187,25 +218,30 @@ export function createOperationalIncidents({scenarios,transaction}){
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await client.query(`WITH direct AS (
-      SELECT i.*,COALESCE(i.section_color,p.section_color) AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
+    return transaction(async client=>(await prepared(client,"core-board-read-v11",`WITH direct AS (
+      SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
+        COALESCE(h.unit_ids,ARRAY[]::text[]) AS ever_unit_ids, COALESCE(h.labels,'{}'::jsonb) AS ever_unit_labels,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(h.unit_ids,ARRAY[]::text[]) END AS closed_direct_unit_ids,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(cardinality(h.unit_ids),0) END AS closed_direct_units
-      FROM public.incidents i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id LEFT JOIN LATERAL (
+      FROM public.incidents i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
+      LEFT JOIN public.incident_history initial ON initial.incident_id=i.id AND initial.revision=0 LEFT JOIN LATERAL (
         SELECT array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,count(*) AS units,sum(u.crew) AS persons
         FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
         WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id AND a.released_at IS NULL
        ) a ON true LEFT JOIN LATERAL (
-        SELECT array_agg(DISTINCT a.unit_id ORDER BY a.unit_id) AS unit_ids
-        FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
-      ) h ON i.column_id='erledigt' WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
+        SELECT array_agg(unit_id ORDER BY unit_id) AS unit_ids,
+          jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS labels
+        FROM (SELECT DISTINCT ON (a.unit_id) a.unit_id,a.unit_label_snapshot,a.organization_snapshot
+          FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
+          ORDER BY a.unit_id,a.assigned_at DESC,a.id DESC) latest
+      ) h ON true WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
     )
-    SELECT i.*,CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_units+COALESCE(ch.units,0) END AS active_section_units,
+    SELECT ${columns(incidentColumns,"i")},i.creator_label,i.area_color,i.assigned_unit_ids,i.active_direct_units,i.active_direct_personnel,i.ever_unit_ids,i.ever_unit_labels,i.closed_direct_unit_ids,i.closed_direct_units,CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_units+COALESCE(ch.units,0) END AS active_section_units,
       CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_personnel+COALESCE(ch.persons,0) END AS active_section_personnel,
       CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.units END AS closed_section_units,
       CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.persons END AS closed_section_personnel
@@ -230,7 +266,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function history({scenarioId,id}){
     text(scenarioId,"Ereignis-ID",{max:200});checkId(id);
     return transaction(async client=>{
-      const r=await client.query("SELECT h.* FROM public.incident_history h JOIN public.incidents i ON i.id=h.incident_id WHERE i.scenario_id=$1 AND i.id=$2 ORDER BY h.revision",[scenarioId,id]);
+      const r=await client.query("SELECT h.incident_id,h.revision,h.action,h.recorded_at,h.actor_id,h.actor_label,h.snapshot FROM public.incident_history h JOIN public.incidents i ON i.id=h.incident_id WHERE i.scenario_id=$1 AND i.id=$2 ORDER BY h.revision",[scenarioId,id]);
       if(!r.rowCount)throw fail("Einsatzstellenhistorie nicht gefunden",404);
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });

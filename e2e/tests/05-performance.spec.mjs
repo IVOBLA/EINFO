@@ -16,7 +16,7 @@ const B = {                                                   // Budgets in ms (
 const report = {};
 const note = (k, v) => { report[k] = v; test.info().annotations.push({ type: "messwert", description: `${k}: ${JSON.stringify(v)}` }); };
 test.afterAll(() => { try { fs.writeFileSync("perf-report.json", JSON.stringify({ n: N, clients: CLIENTS, factor: F, ...report }, null, 2)); } catch {} });
-const stat = (a) => ({ n: a.length, median: Math.round(percentile(a, 50)), p95: Math.round(percentile(a, 95)), max: Math.round(Math.max(...a)) });
+const stat = (a) => ({ n: a.length, median: Math.round(percentile(a, 50)), p50: Math.round(percentile(a, 50)), p95: Math.round(percentile(a, 95)), p99: Math.round(percentile(a, 99)), max: Math.round(Math.max(...a)) });
 const timed = async (fn) => { const t = performance.now(); const r = await fn(); return [performance.now() - t, r]; };
 const rows = (page) => page.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" });
 

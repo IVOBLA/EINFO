@@ -70,6 +70,14 @@ export function migrationsForRole(role) {
     version:9, description:"Persistent role task board ordering",
     async up(client){await client.query(await readFile(new URL("./migrations/core-009.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:10, description:"Protocol print pages and recipient audit",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-010.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:11, description:"Board status duration, display origin and immutable unit labels",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-011.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -242,6 +250,18 @@ export function migrationsForRole(role) {
   if(role==="config") migrations.push({
     version:26, description:"Operational policy configuration",
     async up(client){await client.query(await readFile(new URL("./migrations/config-026.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:27, description:"Read-only chatbot vehicle catalog",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-027.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:28, description:"Transactional Config request cache invalidation and learned filters",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-028.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:29, description:"Administrator-controlled chatbot context and RAG defaults",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-029.sql",import.meta.url),"utf8"));},
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;

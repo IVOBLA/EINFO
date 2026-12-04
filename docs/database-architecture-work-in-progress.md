@@ -66,6 +66,7 @@ Root-protegierter Bootstrap:
 - `/etc/einfo/database/bootstrap.json` (kanonischer Installationsdatensatz)
 - `/etc/einfo/database/runtime.env` (Anwendung, separate Rollen)
 - `/etc/einfo/database/import.env` (ausschließlich Geo-Importer)
+- `/etc/einfo/database/wms.env` (nur lokaler WMS-Katalogdienst-Token, keine DB-Zugangsdaten)
 - optional `/etc/einfo/database/restore.env` (gesondert autorisierte
   permanente Restore-Operatoren)
 
@@ -497,3 +498,115 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Noch keine HTTP-Umstellung; Adapter und atomare Protokoll-/Aufgabenoperationen werden in der PostgreSQL-Integration getestet.
 
 - Einsatzboard: `operationalIncidents.move` übernimmt Drag-and-drop als eine transaktionale Revision inklusive Quellspalten-/Revisionsprüfung, relativer Zielposition und bestehender Abschlusslogik. Erste Einheitenzuweisung verschiebt die Karte wie bisher an den Anfang der Spalte „In Bearbeitung“.
+
+### AP4 – Gruppenverfügbarkeit (Fortsetzung)
+- SQL-Gruppenverfügbarkeit übernimmt wie die bestehende HTTP-Funktion die
+  Verfügbarkeit sämtlicher Gruppenmitglieder einschließlich wiederholter
+  Gruppenbefehle. Status, Einheiten und Audit werden atomar gespeichert.
+- Ein reiner Alarmierungsbefehl verändert keine Einzelverfügbarkeit.
+- Gruppenprojektion einschließlich Ablaufzeit und Alarmstatus im gemeinsamen
+  Core-Snapshot verfügbar. Der gemeinsame produktive HTTP-Cutover bleibt offen.
+
+### Core v10 – Drucknachweis
+- SQL-Drucknachweis speichert Seitenanzahl, Druckmodus, Empfänger und
+  Akteursbezeichnung zusätzlich zur unveränderlichen Meldungsrevision.
+- Nur erfolgreiche Sammeldrucke erhöhen wie zuvor den Druckzähler.
+  Einzeldrucke und fehlgeschlagene Versuche bleiben nachvollziehbar.
+- Wiederholung desselben Auftrags darf keine doppelte Zählung oder einen
+  geänderten Nachweis erzeugen. Der Druckrouter bleibt bis zum AP4-Cutover
+  dateibasiert; der aktuelle SQL-Druckstand und die Historie sind lesbar.
+
+### AP5 – Stammdaten im Adminpanel
+- Einsatzarten, Feuerwehr-/Gruppenstandorte und Wetter-Einsatzkategorien
+  sind unter **Einsatzdaten & Import → Stammdaten** vollständig bearbeitbar.
+- Änderungen sind validiert, Admin-geschützt, gegen einen veralteten
+  Editorstand abgesichert und mit Vorher/Nachher im SQL-Audit gespeichert.
+- Automatisch gelernte Einsatztypen verwenden dieselbe SQL-Sperre.
+  Fachliche Verbraucher lesen die aktuellen Kataloge aus Config.
+### Config v27 – Fahrzeugstammdaten
+- Die Fahrzeugstammdaten sind über denselben Adminbereich änderbar. ID,
+  Bezeichnung, Feuerwehr und Mannschaftsstärke werden validiert; aktuelle
+  und historische Zuordnungen, Klone und manuelle Positionen werden bei
+  ID-Änderung/Entfernung geschützt.
+- Hauptserver, WMS (voll und lite) und Chatbot lesen den Config-Katalog ohne
+  JSON-Fallback. Die mitgelieferte JSON-Datei dient nur noch der einmaligen
+  SQL-Seed-Erstellung, nicht als Laufzeit- oder Sicherungsquelle.
+- Der Chatbot hat nur SELECT auf die eigene View. WMS besitzt keine SQL-Rolle,
+  ruft über Loopback mit einem separaten Diensttoken die Fahrzeugstammdaten
+  ab und unterliegt dem Wartungsmodus des Hauptservers.
+- Die operativen Fahrzeugzusätze, Positionen und Verfügbarkeiten sind
+  weiterhin Teil des ausstehenden gemeinsamen AP4-Cutovers.
+
+
+### Core v11 – Board-Lesemodell
+- Statusdauer wird bei einem tatsächlichen Spaltenwechsel (auch bei erster
+  Ressourcenzuweisung) vom Core aktualisiert, nicht bei einer Umsortierung.
+- Gemeinsamer Einsatzstellennummernkreis mit Herkunft (E/M) und Kartentyp (B),
+  unabhängige Bereichsfarben und stabile Einfügepositionen.
+- Historische Fahrzeugbezeichnungen werden bei Zuweisung eingefroren; die
+  SQL-Projektion liefert aktive und historische Zuordnungen unabhängig von
+  späteren Stammdatenänderungen.
+- `operationalDomain.snapshot(...read.board())` bildet das bestehende
+  Board-API-Datenformat aus einem einzigen Core-Snapshot ab. Die produktive
+  HTTP-Verwendung folgt erst gemeinsam mit den Schreibpfaden.
+
+- Neue Core-Repositories verwenden explizite Spaltenlisten und benannte,
+  parametrisierte Kernabfragen. Gruppen- und Fahrzeugzuweisungen, Freigaben,
+  Revisions- sowie Audit-Historien werden mengenbasiert geschrieben. Die
+  Composite-Indizes entsprechen dem Scope und der Karten-/Historienreihenfolge.
+- Der Snapshot dedupliziert identische Reads für seinen eigenen Durchlauf;
+  kein prozessübergreifend veraltender Core-State-Cache. Atomare Kommandos
+  verwenden die einmal unter Sperre verifizierte Lebenszyklusidentität.
+- AP3.1-Messberichte erfassen P50, P95 und P99, die bisherigen Budgets bleiben
+  unverändert. Ein realer Lastnachweis am finalen Commit bleibt erforderlich.
+
+### Config v28 – Repository-Batching und Request-Cache
+
+- Der HTTP-Request und jeder über Restore-Gate geschützte Hintergrundlauf
+  besitzen einen gemeinsamen, begrenzten AsyncLocalStorage-Cache. Parallele
+  Verbraucher teilen identische Leseoperationen; Kopien verhindern
+  ungewollte Änderungen an den zwischengespeicherten Werten.
+- Rollen, Module und Kataloge lesen aus ihrem zentralen Repository.
+  Mehrere Module können in einer einzigen parametrisierten Abfrage geladen
+  werden. Der Aktivitätsstatus verwendet diese Abfrage bereits.
+- Config-Schreibvorgänge invalidieren nach erfolgreichem Commit. Config v28
+  sendet zusätzlich transaktionsgebundene PostgreSQL-Benachrichtigungen für
+  Rollen, Modul-Einstellungen und Kataloge. Die geprüften Config-Pool-
+  Verbindungen abonnieren diese Nachrichten; bei Verbindungsverlust und
+  Wartung werden alle lokalen Request-Einträge verworfen. Die WMS- und
+  Chatbot-Verbraucher halten keine dauerhaft gecachten Fahrzeugstammdaten.
+- Die Adminanzeige und der Reset gelernter Filtergewichte verwenden jetzt
+  ausschließlich das Config-Modul learnedFilters. Kein Import alter JSON-Daten.
+- Rollenrechte, Benutzer-Rollenzuordnungen, Kontaktkanäle, Kataloge, Postfachkonfiguration,
+  Nachrichten/Anhänge sowie Dateimetadaten nutzen mengenbasierte Writes.
+  Authentifizierungsreads liefern explizite Spalten; das Passwort-Hash wird
+  nur bei tatsächlicher Authentifizierung oder Passwortpflege gelesen.
+- Lasttests (isolated-load und vollständige active-backup-load-Matrix) werden
+  auf dem fertiggestellten PR-Stand per ap-backup-load-ready oder manuell
+  gestartet, nicht bei Zwischencommits; funktionale Playwright-Tests
+  einschließlich Journalintegrität laufen weiterhin regulär.
+
+### Config v29 – KI-Kontextparameter
+
+- Fachliche Standardwerte für RAG-Treffer, Kontextlänge, Ähnlichkeit,
+  Gedächtnissuche, Prompt-Grenzen und Seed sind in **KI & Chatbot →
+  Modellverwaltung → KI-Kontextparameter** änderbar. Die Einstellungen werden
+  validiert, mit Revision im SQL-Modul gespeichert und auditiert; ein
+  ausgeschalteter Chatbot hindert die Administration nicht.
+- Der Chatbot liest über eine nur-lesbare Sicht pro KI-Anfrage bzw. Analyse
+  die vollständige Policy. Request-Snapshots verhindern vermischte
+  Einstellungen bei parallelen Anfragen. Aufgabenspezifische RAG-Werte haben
+  weiterhin Vorrang. Kein JSON-Fallback bei Datenbankfehlern.
+- Installations-/Indexparameter (Diensthost/Port, GPU, Embedding-Modell mit
+  zugehöriger Indexdimension und Indexkapazität) bleiben getrennt: deren
+  Änderung ist ein Infrastrukturwechsel mit Indexneubau, nicht eine
+  fachliche Änderung an einer laufenden Stabsarbeit.
+- Core-Bereichskarten bewahren ihre eigene Farbe auch beim Auflösen eines
+  Einsatzabschnitts. Nur bei normalen Einsatzstellen entfällt die vererbte
+  Farbe. Integrationstest prüft die bisherige Board-Semantik.
+- Postfach-Konfigurationsänderungen invalidieren den Dienstprozess über SQL-
+  Benachrichtigungen; Abrufcursor und Nachrichtenzustände lösen kein erneutes
+  Laden der Zugangsdaten aus. Mailtexte und Anhänge werden mengenbasiert gelesen.
+- Die vorhandene Kontaktverwaltung ist auch direkt unter Admin → Einsatz →
+  Stammdaten verfügbar (keine zweite CRUD-Implementierung). Änderungen werden
+  in der gleichen Config-Transaktion mit Akteur und betroffenen IDs auditiert.

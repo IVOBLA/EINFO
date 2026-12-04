@@ -1,0 +1,15 @@
+// Shared explicit SQL projections for Core repositories. Keep column names
+// independent from caller input and reusable in reads and RETURNING clauses.
+export const incidentColumns=["id","scenario_id","human_id","title","column_id","sort_order","incident_type","address","latitude","longitude","description","notes","created_at","changed_at","closed_at","revision","details","card_kind","area_card_id","manual_personnel","area_parent_kind","closed_personnel","section_color","archived_at","origin","status_since","independent_area_color"];
+export const unitColumns=["scenario_id","unit_id","unit_label","organization_label","crew","status","alerted_at","changed_at","available","unavailable_until"];
+export const columns=(fields,alias="")=>fields.map(field=>alias?alias+"."+field:field).join(",");
+export const prepared=(client,name,text,values)=>client.query({name,text,values});
+export const incidentFields=columns(incidentColumns);
+export const unitFields=columns(unitColumns);
+export async function appendOperationalAudit(client,scope,entity,actor,entries){
+  if(!entries.length)return;
+  await client.query(`INSERT INTO public.operational_audit(scenario_id,entity_type,entity_id,action,actor_id,actor_label,snapshot)
+    SELECT $1,$2,e.entity_id,e.action,$3,$4,e.snapshot
+    FROM jsonb_to_recordset($5::jsonb) AS e(entity_id text,action text,snapshot jsonb)`,
+    [scope,entity,...actor,JSON.stringify(entries)]);
+}

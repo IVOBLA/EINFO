@@ -18,24 +18,24 @@ function publicUser(row){
   return {id,username:row.username,displayName:row.display_name,roles:row.roles,role:row.roles[0]||"",
     revision:Number(row.revision),createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.changed_at).toISOString()};
 }
-const userColumns=`u.*,ARRAY(SELECT role_id FROM public.user_roles WHERE user_id=u.id ORDER BY sort_order,role_id) AS roles`;
-async function fetchUser(c,sql,args){
-  return (await c.query(`SELECT ${userColumns} FROM public.users u WHERE u.enabled AND ${sql}`,args)).rows[0]??null;
+const userColumns=`u.id,u.username,u.display_name,u.revision,u.created_at,u.changed_at,ARRAY(SELECT role_id FROM public.user_roles WHERE user_id=u.id ORDER BY sort_order,role_id) AS roles`;
+async function fetchUser(c,sql,args,{password=false}={}){
+  return (await c.query(`SELECT ${userColumns}${password?",u.password_hash":""} FROM public.users u WHERE u.enabled AND ${sql}`,args)).rows[0]??null;
 }
 async function rolesFor(c,input){
   const values=Array.isArray(input)?input:[input];
   if(values.length===0||values.length>32||values.some(v=>!text(v)))throw failure("ROLE_REQUIRED");
-  const roles=[];
-  for(const value of values){
-    const found=(await c.query("SELECT id FROM public.roles WHERE lower(id)=lower($1)",[value.trim()])).rows;
-    if(found.length!==1)throw failure("ROLE_UNKNOWN");
-    if(!roles.includes(found[0].id))roles.push(found[0].id);
-  }
+  const wanted=values.map(value=>value.trim());
+  const found=(await c.query(`SELECT input.position,r.id FROM unnest($1::text[]) WITH ORDINALITY AS input(name,position)
+    JOIN public.roles r ON lower(r.id)=lower(input.name) ORDER BY input.position`,[wanted])).rows;
+  if(found.length!==wanted.length||found.some((row,i)=>Number(row.position)!==i+1))throw failure("ROLE_UNKNOWN");
+  const roles=[...new Set(found.map(row=>row.id))];
   return roles;
 }
 async function setRoles(c,id,roles){
   await c.query("DELETE FROM public.user_roles WHERE user_id=$1",[id]);
-  for(let i=0;i<roles.length;i++)await c.query("INSERT INTO public.user_roles(user_id,role_id,sort_order) VALUES($1,$2,$3)",[id,roles[i],i]);
+  await c.query(`INSERT INTO public.user_roles(user_id,role_id,sort_order) SELECT $1,role_id,(position-1)::integer
+    FROM unnest($2::text[]) WITH ORDINALITY AS x(role_id,position)`,[id,roles]);
 }
 async function audit(c,actor,action,id){
   await c.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
@@ -123,7 +123,7 @@ export function createConfigIdentityStore({read,transaction}){
   async function authenticate(username,value){
     if(!text(username))return null;
     return read(async c=>{
-      const row=await fetchUser(c,"lower(u.username)=lower($1)",[username.trim()]);
+      const row=await fetchUser(c,"lower(u.username)=lower($1)",[username.trim()],{password:true});
       if(!row||!await hashMatches(value,row.password_hash))return null;
       return publicUser(row);
     });
@@ -143,7 +143,7 @@ export function createConfigIdentityStore({read,transaction}){
     if(!validId(id)||!patch||typeof patch!=="object"||Array.isArray(patch))throw failure("MISSING");
     const pass=patch.password?await User_hashPassword(password(patch.password)):null;
     try{return await transaction(async c=>{
-      const row=(await c.query("SELECT * FROM public.users WHERE id=$1 AND enabled FOR UPDATE",[id])).rows[0];
+      const row=(await c.query("SELECT username,display_name,password_hash FROM public.users WHERE id=$1 AND enabled FOR UPDATE",[id])).rows[0];
       if(!row)throw failure("NOT_FOUND",404);
       assertUnlocked(held);
       const username=patch.username?name(patch.username):row.username,displayName=patch.displayName?name(patch.displayName):row.display_name;
@@ -248,13 +248,12 @@ export function createConfigIdentityStore({read,transaction}){
   async function readSession(token){
     if(!safeToken(token))return null;
     return read(async c=>{
-      const row=(await c.query(`SELECT s.user_id,s.auth_revision,s.created_at,s.last_seen_at,s.expires_at
+      const row=(await c.query(`SELECT ${userColumns},s.user_id,s.auth_revision,
+        s.created_at AS session_created_at,s.last_seen_at,s.expires_at
         FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
         WHERE s.token_digest=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()`,[digest(token)])).rows[0];
       if(!row)return null;
-      const user=await fetchUser(c,"u.id=$1",[row.user_id]);
-      if(!user||Number(user.revision)!==Number(row.auth_revision))return null;
-      return {session:row,user:publicUser(user)};
+      return {session:{user_id:row.user_id,auth_revision:row.auth_revision,created_at:row.session_created_at,last_seen_at:row.last_seen_at,expires_at:row.expires_at},user:publicUser(row)};
     });
   }
   // Capture only currently valid Admin sessions after the application has

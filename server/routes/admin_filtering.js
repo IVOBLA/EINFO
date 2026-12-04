@@ -1,4 +1,4 @@
-import {createConfigModuleStore} from "../services/configModuleStore.mjs";
+import {createConfigModuleStore,getConfigModules} from "../services/configModuleStore.mjs";
 import {validateFilteringRules} from "../utils/filteringRulesConfig.mjs";
 import {aiAnalysisConfigStore} from "../services/aiAnalysisConfigStore.mjs";
 import {User_requireAdmin} from "../User_auth.mjs";
@@ -20,7 +20,7 @@ const __dirname = path.dirname(__filename);
 const router = express.Router();
 
 const rulesStore=createConfigModuleStore("filteringRules");
-const LEARNED_FILE = path.resolve(__dirname, "../data/llm_feedback/learned_filters.json");
+const learnedStore=createConfigModuleStore("learnedFilters");
 const ANALYSIS_STATUS_FILE = path.resolve(__dirname, "../data/last_analysis_status.json");
 const SCENARIO_CONFIG_FILE = path.resolve(__dirname, "../data/scenario_config.json");
 
@@ -238,18 +238,11 @@ async function loadLastAnalysisStatus() {
  */
 router.get("/status", User_requireAdmin, async (req, res) => {
   try {
-    // Lade Regelwerk (mit Fallback auf Default)
-    const rules = await loadRulesOrDefault();
-
-    // Lade gelernte Filter
-    let learned = null;
-    try {
-      const learnedRaw = await fsPromises.readFile(LEARNED_FILE, "utf8");
-      learned = JSON.parse(learnedRaw);
-    } catch (err) {
-      // Datei existiert noch nicht - OK
-      learned = null;
-    }
+    const config=await getConfigModules(["filteringRules","learnedFilters"]);
+    const rules=validateFilteringRules(config.filteringRules);
+    // The seed represents the pre-learning state; no JSON fallback.
+    const stored=config.learnedFilters;
+    const learned=stored.last_updated?stored:null;
 
     // Erstelle Status-Übersicht
     const status = {
@@ -329,21 +322,8 @@ router.put("/",User_requireAdmin,async(req,res)=>{
  * Gibt gelernte Filter zurück
  */
 router.get("/learned", User_requireAdmin, async (req, res) => {
-  try {
-    const learnedRaw = await fsPromises.readFile(LEARNED_FILE, "utf8");
-    const learned = JSON.parse(learnedRaw);
-    res.json(learned);
-  } catch (err) {
-    // Datei existiert noch nicht
-    res.json({
-      version: "1.0.0",
-      learned_weights: {},
-      context_effectiveness: {
-        contexts_analyzed: 0,
-        feedback_received: 0
-      }
-    });
-  }
+  try {res.json(await learnedStore.get());}
+  catch(err){res.status(err?.status||503).json({error:"Gelernte Filter nicht verfügbar"});}
 });
 
 router.get("/ai-analysis-config",User_requireAdmin,async(_req,res)=>{
@@ -372,9 +352,6 @@ router.post("/reset-learned", User_requireAdmin, async (req, res) => {
         details: "Sende { confirmReset: true }"
       });
     }
-
-    // Verzeichnis erstellen falls nötig
-    await ensureDir(LEARNED_FILE);
 
     // Initialer Zustand
     const initialState = {
@@ -416,11 +393,7 @@ router.post("/reset-learned", User_requireAdmin, async (req, res) => {
       disaster_type_preferences: {}
     };
 
-    await fsPromises.writeFile(
-      LEARNED_FILE,
-      JSON.stringify(initialState, null, 2),
-      "utf8"
-    );
+    await learnedStore.update(()=>initialState,req.user?.id);
 
     res.json({
       success: true,
@@ -428,7 +401,7 @@ router.post("/reset-learned", User_requireAdmin, async (req, res) => {
     });
   } catch (err) {
     console.error("Fehler beim Reset:", err);
-    res.status(500).json({
+    res.status(err?.status||500).json({
       error: "Fehler beim Reset",
       details: String(err)
     });

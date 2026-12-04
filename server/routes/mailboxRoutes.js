@@ -38,6 +38,10 @@ const sendError = (res, e, fallback = "Fehler") => {
 export function createMailboxRoutes({ service, files = null }) {
   const router = express.Router();
   router.use(express.json({ limit: "5mb" })); // HTML-Mails mit eingebetteten Bildern
+  router.use(async(_req,res,next)=>{
+    try{await service.reload();next();}catch(e){sendError(res,e,"Postfach-Konfiguration nicht verfügbar");}
+  });
+
 
   router.get("/", (req, res) => {
     try{

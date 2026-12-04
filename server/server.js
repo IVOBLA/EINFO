@@ -23,10 +23,11 @@ import protocolRouter from "./routes/protocol.js";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
-import {createConfigModuleStore} from "./services/configModuleStore.mjs";
-import {operationalPolicy,resolveNearbyRadius} from "./services/configOperationalPolicy.mjs";
+import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
+import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
+import {authorizedWmsRequest,wmsToken} from "./utils/wmsCatalogClient.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
@@ -100,6 +101,7 @@ import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
+import {openRequestDataCache,cachedRequestData,invalidateRequestData} from "./utils/requestDataCache.mjs";
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
@@ -194,7 +196,6 @@ const VEH_OVERRIDES = path.join(DATA_DIR, "vehicles-overrides.json");
 const VEH_AVAILABILITY_FILE = path.join(DATA_DIR, "vehicles-availability.json");
 
 const BOARD_FILE  = path.join(DATA_DIR, "board.json");
-const VEH_BASE    = path.join(DATA_DIR, "conf","vehicles.json");
 const VEH_EXTRA   = path.join(DATA_DIR, "vehicles-extra.json");
 const GPS_FILE    = path.join(DATA_DIR, "vehicles_gps.json");
 const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
@@ -239,7 +240,6 @@ function parseIntervalEnv(name, fallback, { min = 1, allowZero = false } = {}) {
 const BOARD_CACHE_MAX_AGE_MS = parseIntervalEnv("BOARD_CACHE_MAX_AGE_MS", 5_000, { min: 0, allowZero: true });
 const UI_STATUS_POLL_INTERVAL_MS = parseIntervalEnv("UI_STATUS_POLL_INTERVAL_MS", 3_000);
 const UI_ACTIVITY_POLL_INTERVAL_MS = parseIntervalEnv("UI_ACTIVITY_POLL_INTERVAL_MS", 1_000);
-const VEHICLE_CACHE_TTL_MS = parseIntervalEnv("VEHICLE_CACHE_TTL_MS", 10_000, { min: 0, allowZero: true });
 const AUTO_IMPORT_DEFAULT_INTERVAL_SEC = parseIntervalEnv("AUTO_IMPORT_DEFAULT_INTERVAL_SEC", 30);
 const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT_INTERVAL_MINUTES", 10);
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
@@ -330,9 +330,6 @@ function stripArchivedFromBoard(board) {
   return result;
 }
 
-let vehiclesCacheValue = null;
-let vehiclesCacheExpiresAt = 0;
-let vehiclesCachePromise = null;
 
 const EINSATZ_HEADERS = [
 "Zeitpunkt",
@@ -1037,21 +1034,7 @@ async function readExtraVehiclesRaw() {
 }
 
 function invalidateVehiclesCache() {
-  vehiclesCacheValue = null;
-  vehiclesCacheExpiresAt = 0;
-  vehiclesCachePromise = null;
-}
-
-function snapshotVehiclesData(source) {
-  if (!source) {
-    return { base: [], extra: [], extraRaw: [], labelIndex: new Map() };
-  }
-  return {
-    base: [...source.base],
-    extra: [...source.extra],
-    extraRaw: [...source.extraRaw],
-    labelIndex: new Map(source.labelIndex),
-  };
+  invalidateRequestData("operational.vehicles","config.catalog.unitTemplates");
 }
 
 function buildVehicleLabelIndex(baseList = [], extraList = []) {
@@ -1113,33 +1096,11 @@ function applyCloneMetadata(extraList, labelIndex) {
 }
 
 async function getVehiclesData() {
-  const now = Date.now();
-  if (vehiclesCacheValue && vehiclesCacheExpiresAt > now) {
-    return snapshotVehiclesData(vehiclesCacheValue);
-  }
-
-  if (!vehiclesCachePromise) {
-    vehiclesCachePromise = (async () => {
-      const base = await readJson(VEH_BASE, []);
-      const extraRaw = await readExtraVehiclesRaw();
-      const labelIndex = buildVehicleLabelIndex(base, extraRaw);
-      const extra = applyCloneMetadata(extraRaw, labelIndex);
-      return { base, extra, extraRaw, labelIndex };
-    })();
-  }
-
-  try {
-    const loaded = await vehiclesCachePromise;
-    vehiclesCacheValue = loaded;
-    vehiclesCacheExpiresAt = Date.now() + VEHICLE_CACHE_TTL_MS;
-    return snapshotVehiclesData(loaded);
-  } catch (error) {
-    vehiclesCacheValue = null;
-    vehiclesCacheExpiresAt = 0;
-    throw error;
-  } finally {
-    vehiclesCachePromise = null;
-  }
+  return cachedRequestData("operational.vehicles",async()=>{
+    const [base,extraRaw]=await Promise.all([configCatalogs.unitTemplates(),readExtraVehiclesRaw()]);
+    const labelIndex=buildVehicleLabelIndex(base,extraRaw);
+    return {base,extra:applyCloneMetadata(extraRaw,labelIndex),extraRaw,labelIndex};
+  });
 }
 
 function boardHasVehicle(board, vehicleId) {
@@ -1843,17 +1804,54 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((_req,res,next)=>openRequestDataCache(close=>{res.once("finish",close);res.once("close",close);next();}));
 app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
 
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
+import {createConfigCatalogRoutes} from "./routes/configCatalogRoutes.mjs";
+import {createConfigCatalogAdmin} from "./services/configCatalogAdmin.mjs";
+import {assertUnitCatalogChange} from "./services/unitCatalogSafety.mjs";
+const adminCatalogService=createConfigCatalogAdmin({beforeUpdate:async(key,current,next)=>{
+  if(key!=="unitTemplates")return;
+  const board=await readBoardStrict(BOARD_FILE);
+  const readStrict=async(file,fallback)=>{
+    try{
+      const value=JSON.parse(await fs.readFile(file,"utf8"));
+      if(Array.isArray(value)!==Array.isArray(fallback)||!value||typeof value!=="object")throw Error("Ungültige operative Daten");
+      return value;
+    }catch(error){if(error.code==="ENOENT")return fallback;throw error;}
+  };
+  const [extra,overrides,availability]=await Promise.all([readStrict(VEH_EXTRA,[]),readStrict(VEH_OVERRIDES,{}),readStrict(VEH_AVAILABILITY_FILE,{})]);
+  assertUnitCatalogChange(current,next,board,extra,overrides,availability);
+}});
+app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
+  requireAdmin:User_requireAdmin,service:{
+    get:adminCatalogService.get,
+    update:(key,input,actor)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):withBoardLock(async()=>{
+      const result=await adminCatalogService.update(key,input,actor);
+      invalidateVehiclesCache();
+      invalidateBoardCache();
+      return result;
+    }),
+  },
+}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
 import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
+app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,config:await chatbotBehavior.get()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try{res.json({ok:true,config:await chatbotBehavior.update(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
 const llmTaskStore=createConfigModuleStore("llmTasks");
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await operationalPolicy.get()});}
@@ -1914,6 +1912,19 @@ const mailboxService = createMailboxService({
   emit: (event, data) => emitPrivateSocket(event, data, user => data?.role
     ? canAccessMailbox(user, data.role)
     : mailboxService.mailboxIds().some(role => canAccessMailbox(user, role))),
+});
+// Mailbox credentials/configuration are long-running service state. A Config
+// notification invalidates them immediately, including writes in another process.
+let mailboxReloadScheduled=false;
+onConfigTableChanged(table=>{
+  if(table!=="mailbox_policy"&&table!=="mailboxes")return;
+  mailboxService.invalidateConfig();
+  if(mailboxReloadScheduled)return;
+  mailboxReloadScheduled=true;
+  setImmediate(()=>{
+    mailboxReloadScheduled=false;
+    restoreGate.run(()=>mailboxService.reload(),"mailbox").catch(()=>{});
+  });
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
 onInitialSetup(() => mailboxService.clearProtocolLinks());
@@ -2016,7 +2027,7 @@ app.get("/api/activity/status", async (_req,res)=>{
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
   let autoCfg,policy;
-  try {[autoCfg,policy]=await Promise.all([readAutoCfg(),operationalPolicy.get()]);}catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
+  try {const config=await getConfigModules(["autoImport","operationalPolicy"]);autoCfg=normalizeAutoCfg(config.autoImport);policy=validateOperationalPolicy(config.operationalPolicy);}catch(e){return res.status(503).json({ok:false,error:e.message});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),
@@ -2026,6 +2037,15 @@ app.get("/api/activity/status", async (_req,res)=>{
     auto: { enabled: !!autoCfg.enabled },
     import: { file: importLastFile || AUTO_DEFAULT_FILENAME, lastLoadedIso: lastIso }
   });
+});
+
+// WMS receives a scoped token only, so all catalog reads participate in the
+// main application's restore gate and never leave an external Config pool open.
+app.get("/api/internal/wms-unit-templates",async(req,res)=>{
+  if(!authorizedWmsRequest(req,wmsToken()))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  res.set("Cache-Control","no-store");
+  try{res.json(await configCatalogs.unitTemplates());}
+  catch{res.status(503).json({ok:false,error:"Fahrzeugstammdaten nicht verfügbar"});}
 });
 
 // The simulation subprocess has no database credentials. Expose only its
@@ -2565,7 +2585,7 @@ app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
   const cloneTag = typeof cloneOf === "string" ? cloneOf.trim() : "";
   const isCloneRequest = !!cloneTag;
 
-  const result = await fileMutex.withLock("vehicles-extra", async () => {
+  const result = await withBoardLock(()=>fileMutex.withLock("vehicles-extra", async () => {
     const extra = await readExtraVehiclesRaw();
     if (!isCloneRequest) {
       const exists = extra.find(v => {
@@ -2580,7 +2600,12 @@ app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
       if(exists) return { conflict: true };
     }
 
-    const id = `X${Math.random().toString(36).slice(2,8)}`;
+    const base=await configCatalogs.unitTemplates();
+    const used=new Set([...base,...extra].map(v=>String(v.id).toLowerCase()));
+    if(isCloneRequest&&![...base,...extra].some(v=>v.id===cloneTag||v.label===cloneTag))
+      return {missingSource:true};
+    let id;
+    do{id=`X${Math.random().toString(36).slice(2,8)}`;}while(used.has(id.toLowerCase()));
     const v  = { id, ort, label, mannschaft: Number(mannschaft)||0 };
     if (isCloneRequest) {
       v.cloneOf = cloneTag;
@@ -2591,7 +2616,8 @@ app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
     await writeJson(VEH_EXTRA, extra);
     invalidateVehiclesCache();
     return { vehicle: v };
-  });
+  }));
+  if(result.missingSource)return res.status(409).json({error:"Ursprüngliche Einheit nicht gefunden"});
   if (result.conflict) return res.status(409).json({ error:"Einheit existiert bereits" });
 
   const action = isCloneRequest ? "Einheit geteilt" : "Einheit angelegt";
@@ -2608,9 +2634,6 @@ app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
 app.patch("/api/vehicles/:id/availability", requireFreeUnitsEdit, async (req,res)=>{
   const id = String(req.params?.id || "").trim();
   if(!id) return res.status(400).json({ ok:false, error:"vehicle id erforderlich" });
-  const all = await getAllVehicles();
-  const exists = all.find(v=>String(v?.id||"")===id);
-  if(!exists) return res.status(404).json({ ok:false, error:"vehicle not found" });
   const available = req.body?.available !== false;
   let untilIso = null;
   if (!available) {
@@ -2621,13 +2644,16 @@ app.patch("/api/vehicles/:id/availability", requireFreeUnitsEdit, async (req,res
       untilIso = new Date(untilMs).toISOString();
     }
   }
-  await fileMutex.withLock("vehicle-availability", async () => {
+  const changed=await withBoardLock(()=>fileMutex.withLock("vehicle-availability", async () => {
+    if(!(await getAllVehicles()).some(v=>String(v?.id||"")===id))return false;
     const map = await readVehicleAvailability().catch(() => ({}));
     if (available) delete map[id];
     else if (untilIso) map[id] = { available: false, until: untilIso };
     else map[id] = false;
     await writeVehicleAvailability(map);
-  });
+    return true;
+  }));
+  if(!changed)return res.status(404).json({ok:false,error:"vehicle not found"});
   res.json({ ok:true, id, available, until: untilIso });
 });
 
@@ -2644,8 +2670,8 @@ app.patch("/api/groups/:name/availability", requireFreeUnitsEdit, async (req,res
       untilIso = new Date(untilMs).toISOString();
     }
   }
-  // Lock both group and vehicle availability together to prevent partial updates
-  await fileMutex.withLock("vehicle-availability", async () => {
+  // Lock the catalog/board as well as both availability maps.
+  await withBoardLock(()=>fileMutex.withLock("vehicle-availability", async () => {
     const map = await readGroupAvailability().catch(() => ({}));
     if (available) delete map[name];
     else if (untilIso) map[name] = { available: false, until: untilIso };
@@ -2665,7 +2691,7 @@ app.patch("/api/groups/:name/availability", requireFreeUnitsEdit, async (req,res
       else vehicleAvailability[idStr] = false;
     }
     await writeVehicleAvailability(vehicleAvailability);
-  });
+  }));
 
   res.json({ ok:true, name, available, until: untilIso });
 });
@@ -3590,9 +3616,14 @@ app.patch("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
   if (!Number.isFinite(+lat) || !Number.isFinite(+lng)) {
     return res.status(400).json({ ok:false, error:"lat/lng erforderlich" });
   }
-  const ov = await readOverrides();
-  ov[id] = { lat:+lat, lng:+lng, source, ...(incidentId?{incidentId}:{}), ts:Date.now() };
-  await writeOverrides(ov);
+  const saved=await withBoardLock(async()=>{
+    if(!(await getAllVehicles()).some(v=>String(v.id)===id))return false;
+    const ov=await readOverrides();
+    ov[id]={lat:+lat,lng:+lng,source,...(incidentId?{incidentId}:{}),ts:Date.now()};
+    await writeOverrides(ov);
+    return true;
+  });
+  if(!saved)return res.status(404).json({ok:false,error:"Fahrzeug nicht gefunden"});
   markActivity("vehicle:move");
   res.json({ ok:true });
 });
@@ -5013,7 +5044,7 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); await mailboxService.reload(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); invalidateVehiclesCache(); invalidateBoardCache(); await mailboxService.reload({force:true}); maintenanceDiagnostics.clear(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -5037,7 +5068,7 @@ const backupService = createBackupService({
     invalidateProtocolCache();
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
     // Postfächer (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
-    try { await mailboxService.reload(); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
+    try { await mailboxService.reload({force:true}); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
     try { filesService.invalidate(); } catch (e) { console.warn("[backup] files invalidate:", e?.message); }
     // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
     // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.

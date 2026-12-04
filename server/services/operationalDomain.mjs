@@ -9,11 +9,12 @@ import {createOperationalProtocol} from "./operationalProtocol.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
+import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 
 const fail=message=>Object.assign(Error(message),{status:409});
-function factories(transaction,dataDir){
-  const scenarios=createOperationalScenarios({transaction});
+function factories(transaction,dataDir,verifiedLifecycle){
+  const scenarios=verifiedLifecycle??createOperationalScenarios({transaction});
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
     resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),tasks:createOperationalTasks(options),
@@ -22,14 +23,29 @@ function factories(transaction,dataDir){
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
 }
-function scopedRead(services,scenarioId){
+function scopedRead(services,scenarioId,ensureOpen){
   const adapt=args=>({...args,scenarioId});
+  const cache=new Map();
+  // Snapshot-local data only. Identical reads share a promise; returned
+  // objects are cloned so one consumer cannot alter another's results.
+  const stable=value=>Array.isArray(value)?value.map(stable):value instanceof Date?value.toISOString():
+    value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
+  function read(name,service,method,args={}){
+    ensureOpen();
+    const key=JSON.stringify([name,method,stable(args)]);
+    if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>service[method](adapt(args))));
+    return cache.get(key).then(value=>structuredClone(value));
+  }
+  const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
+  const incidents=readers("incidents",services.incidents,["list","history"]);
   return Object.freeze({
-    incidents:methods(services.incidents,["list","history"],adapt),
-    units:methods(services.units,["list"],adapt),
-    resources:methods(services.resources,["list","positionHistory"],adapt),
-    tasks:methods(services.tasks,["list","history"],adapt),
-    protocol:methods(services.protocol,["list","history","journal"],adapt),
+    incidents,
+    board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
+    units:readers("units",services.units,["list"]),
+    resources:readers("resources",services.resources,["list","groups","positionHistory"]),
+    tasks:readers("tasks",services.tasks,["list","history"]),
+    protocol:readers("protocol",services.protocol,["list","history","journal","printHistory"]),
+    // A verified file handle is a resource, not cacheable data.
     payloads:methods(services.payloads,["openVerified"],adapt)
   });
 }
@@ -49,7 +65,7 @@ export function createOperationalDomain({transaction,dataDir}){
       },dataDir);
       try{
         const state=await bound.scenarios.read();
-        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state.scenario_id));
+        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state.scenario_id,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");}));
       }finally{closed=true;}
     });
   }
@@ -63,7 +79,7 @@ export function createOperationalDomain({transaction,dataDir}){
     const expected=Object.freeze({id:scope?.id,generation:scope?.generation});
     return transaction(async client=>{
       const lifecycle=createOperationalScenarios({transaction:work=>work(client)});
-      return lifecycle.withOperational(expected,async({scenario})=>{
+      return lifecycle.withOperational(expected,async({scenario,next})=>{
         if(board)await lockOperationalBoard(client,expected.id);
         for(const role of roles)await lockOperationalTaskBoard(client,expected.id,role);
         let tail=Promise.resolve(),failed,closed=false;
@@ -80,7 +96,18 @@ export function createOperationalDomain({transaction,dataDir}){
           tail=result.then(()=>undefined,()=>undefined);
           return result;
         };
-        const bound=factories(nested,dataDir);
+        // The outer lock has already verified the immutable lifecycle scope.
+        // Reuse that state for every nested command rather than querying it
+        // again for each task, incident or assignment.
+        const verified=(scope,work,activeOnly=false)=>nested(client=>{
+          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(activeOnly&&!scenario.active))
+            throw fail("Arbeitsbereich oder Startgeneration veraltet");
+          return work({client,next,scenario});
+        });
+        const bound=factories(nested,dataDir,{
+          withOperational:(scope,work)=>verified(scope,work),
+          withActive:(scope,work)=>verified(scope,work,true),
+        });
         const adapt=args=>({...args,scope:expected});
         const invoke=work=>{
           const pending=(async()=>{try{if(closed)throw fail("Operativer Transaktionsbereich beendet");return await work();}catch(e){failed??=e;throw e;}})();

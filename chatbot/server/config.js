@@ -2,6 +2,7 @@
 // Zentrale Konfiguration für den EINFO-Chatbot mit Multi-Modell Unterstützung
 
 import {chatbotDatabaseRegistry} from "./database_registry.js";
+import {currentChatbotBehavior} from "./chatbot_behavior_db.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 
 import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask} from "../../server/utils/llmTaskConfig.mjs";
@@ -233,6 +234,16 @@ export const CONFIG = {
   profile: activeProfile
 };
 
+
+// Capture base deployment/index settings before installing request-policy getters.
+// Actual AI requests obtain validated Config settings before running.
+const staticRag=CONFIG.rag,staticMemory=CONFIG.memoryRag,staticPrompt=CONFIG.prompt,staticSeed=CONFIG.defaultSeed;
+Object.defineProperties(CONFIG,{
+  rag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{...staticRag,topK:p.ragTopK,maxContextChars:p.ragMaxContextChars,scoreThreshold:p.ragScoreThreshold}:staticRag;}},
+  memoryRag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{longScenarioMinItems:p.memoryLongScenarioMinItems,maxAgeMinutes:p.memoryMaxAgeMinutes,recencyHalfLifeMinutes:p.memoryRecencyHalfLifeMinutes,longScenarioTopK:p.memoryLongScenarioTopK}:staticMemory;}},
+  prompt:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{maxBoardItems:p.promptMaxBoardItems,maxAufgabenItems:p.promptMaxTasks,maxProtokollItems:p.promptMaxProtocol}:staticPrompt;}},
+  defaultSeed:{enumerable:true,get(){return currentChatbotBehavior()?.defaultSeed??staticSeed;}},
+});
 
 // ============================================================
 // Runtime-Task-Management (zur Laufzeit änderbar)

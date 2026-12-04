@@ -1,3 +1,5 @@
+import {readUnitTemplates} from "../../server/services/configCatalogRepository.mjs";
+import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {readAnalysisModule} from "./analysis_config_db.js";
 import {validateFilteringRules} from "../../server/utils/filteringRulesConfig.mjs";
 // chatbot/server/filtering_engine.js
@@ -14,14 +16,7 @@ import { logDebug, logError, logInfo } from "./logger.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const VEHICLES_FILE = path.resolve(__dirname, CONFIG.dataDir, "conf", "vehicles.json");
 const VEHICLES_EXTRA_FILE = path.resolve(__dirname, CONFIG.dataDir, "vehicles-extra.json");
-
-const CACHE_TTL_MS = 60000; // 1 Minute
-
-// Fahrzeug-Cache
-let cachedVehicles = null;
-let vehiclesCacheTimestamp = null;
 
 // Config is authoritative. Never remove filtering on database failure.
 export async function loadFilteringRules(read){
@@ -30,40 +25,22 @@ export async function loadFilteringRules(read){
 export function invalidateRulesCache(){} // compatibility; no rules cache remains
 
 /**
- * Lädt Fahrzeugdaten aus vehicles.json und vehicles-extra.json
+ * Lädt Fahrzeugdaten aus Config und operativem Fahrzeugbestand
  * Gibt ein Map von Fahrzeug-ID zu Mannschaftsstärke zurück
  */
-async function loadVehicles() {
-  // Cache-Check
-  if (cachedVehicles && vehiclesCacheTimestamp && (Date.now() - vehiclesCacheTimestamp) < CACHE_TTL_MS) {
-    return cachedVehicles;
-  }
-
+export async function loadVehicles({read=chatbotDatabaseRegistry.withConfigDbClient,readExtra=()=>fsPromises.readFile(VEHICLES_EXTRA_FILE,"utf8")}={}) {
   const vehicleMap = new Map();
   let totalMannschaft = 0;
-
-  // Lade vehicles.json
-  try {
-    const raw = await fsPromises.readFile(VEHICLES_FILE, "utf8");
-    const vehicles = JSON.parse(raw);
-    if (Array.isArray(vehicles)) {
-      for (const v of vehicles) {
-        if (v.id && typeof v.mannschaft === "number") {
-          vehicleMap.set(v.id, v.mannschaft);
-          vehicleMap.set(v.label, v.mannschaft); // Auch nach Label matchen
-          totalMannschaft += v.mannschaft;
-        }
-      }
-    }
-  } catch (err) {
-    if (err?.code !== "ENOENT") {
-      logError("Fehler beim Laden von vehicles.json", { error: String(err) });
-    }
+  const vehicles=await read(client=>readUnitTemplates(client,{chatbot:true}));
+  for(const v of vehicles){
+    vehicleMap.set(v.id,v.mannschaft);
+    vehicleMap.set(v.label,v.mannschaft);
+    totalMannschaft+=v.mannschaft;
   }
 
   // Lade vehicles-extra.json
   try {
-    const raw = await fsPromises.readFile(VEHICLES_EXTRA_FILE, "utf8");
+    const raw = await readExtra();
     const vehicles = JSON.parse(raw);
     if (Array.isArray(vehicles)) {
       for (const v of vehicles) {
@@ -80,15 +57,13 @@ async function loadVehicles() {
     }
   }
 
-  cachedVehicles = { vehicleMap, totalMannschaft };
-  vehiclesCacheTimestamp = Date.now();
 
   logDebug("Fahrzeugdaten geladen", {
     vehicleCount: vehicleMap.size / 2, // Geteilt durch 2 wegen ID+Label
     totalMannschaft
   });
 
-  return cachedVehicles;
+  return { vehicleMap, totalMannschaft };
 }
 
 /**
@@ -374,7 +349,7 @@ function applyRule_R3(board, rule) {
 /**
  * R4: Ressourcen-Status
  * Berechnet Personal aus:
- * - Gesamt-Personal: Summe der "mannschaft" aus vehicles.json + vehicles-extra.json
+ * - Gesamt-Personal: Summe der "mannschaft" aus Config + vehicles-extra.json
  * - Eingesetztes Personal: Aus assignedVehicles der aktiven Einsätze (neu + in-bearbeitung)
  */
 function applyRule_R4(board, rule, vehicleData = null) {

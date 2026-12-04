@@ -16,7 +16,7 @@ const mode=process.argv[2];
 let admin;
 try {
   const bootstrap=await readBootstrap();
-  if(mode==="runtime"||mode==="import"){
+  if(["runtime","import","wms"].includes(mode)){
     process.stdout.write(renderInstallationEnvironment(bootstrap,mode));
   }else{
     if(!["install","upgrade"].includes(mode))throw new Error("Unbekannter Installationsmodus");

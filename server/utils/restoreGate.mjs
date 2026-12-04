@@ -1,3 +1,4 @@
+import {runRequestDataCache,invalidateRequestData} from "./requestDataCache.mjs";
 // Only these exact GET routes need offline Admin diagnostic access.
 export function isRestoreDiagnostic(method,path){
   return method==="GET" && ["/api/user/admin/logs/download","/api/admin/backup/database/restore-target"].includes(path);
@@ -29,7 +30,7 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   async function run(fn,label="background") {
     const release = begin(label);
     if (!release) return;
-    try { return await fn(); }
+    try { return await runRequestDataCache(fn); }
     finally { release(); }
   }
   async function enter(timeoutMs = 15000) {
@@ -59,6 +60,6 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
       if(interrupted)throw Object.assign(new Error("Abgebrochene API-Anfrage: vor Rücksicherung Dienst kontrolliert neu starten"),{status:409});
     } catch (e) { active=false; throw e; }
   }
-  function leave() { active=false; }
+  function leave() { invalidateRequestData(); active=false; }
   return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return pending.size;}};
 }

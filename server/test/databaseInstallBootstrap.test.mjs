@@ -15,6 +15,10 @@ for(const [i,[role,user]] of Object.entries(Object.entries(users))){
 test("root-protected bootstrap projection is limited to its exact consumer",()=>{
   const runtime=installationEnvironment({...bootstrap,EINFO_DB_RESTORE_PASSWORD:"other",OTHER:"other"},"runtime");
   const importer=installationEnvironment(bootstrap,"import");
+  const wms=installationEnvironment(bootstrap,"wms");
+  assert.deepEqual(Object.keys(wms),["EINFO_WMS_CATALOG_TOKEN"]);
+  assert.match(wms.EINFO_WMS_CATALOG_TOKEN,/^[0-9a-f]{64}$/);
+  assert.notEqual(wms.EINFO_WMS_CATALOG_TOKEN,bootstrap.EINFO_DB_CONFIG_PASSWORD);
   assert.equal(Object.keys(runtime).length,21);
   assert.equal(Object.keys(importer).length,6);
   assert.equal(runtime.EINFO_DB_IMPORT_PASSWORD,undefined);
