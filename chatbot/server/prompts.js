@@ -162,7 +162,7 @@ export async function buildUserPrompt({
     minutesPerStep
   });
   const scenarioControlText =
-    USE_EXPERIMENTAL_PROMPTS && typeof llmInput.scenarioControl === "string" && llmInput.scenarioControl.trim().length > 0
+    isExperimentalExecution() && typeof llmInput.scenarioControl === "string" && llmInput.scenarioControl.trim().length > 0
       ? llmInput.scenarioControl
       : compactControl;
   const llmProtokollMin = llmInput.llmProtokollMin ?? "";
