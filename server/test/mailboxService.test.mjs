@@ -73,7 +73,7 @@ function memoryStore(){
   };
 }
 
-function setup() {
+function setup(options={}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mbx-"));
   const imap = fakeImap();
   const sent = [];
@@ -91,7 +91,7 @@ function setup() {
       const existing = protocol.find((p) => p !== protocol.at(-1) && p.body.clientRequestId === body.clientRequestId);
       return { ok: true, status: 200, json: async () => ({ ok: true, nr: existing ? existing.nr : (protocol.at(-1).nr = ++nr) }) };
     },
-    logger: { warn() {}, log() {} },
+    logger: { warn() {}, log() {} },...options,
   });
   return { dataDir, imap, sent, protocol, svc };
 }
@@ -383,4 +383,41 @@ test("Ausgehende Anhänge: persistenter Snapshot und Versand erst nach Bestätig
   await svc.deliverConfirmed();assert.equal(sent.length,1);
   await svc.remove("MS",result.message.id);await assert.rejects(svc.attachment("MS",result.message.id,0),/Anhang nicht gefunden/);
  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+
+test("Core mailbox confirmation requires the exact scenario, generation and immutable message UUID",async()=>{
+  const generation="fa0a3db9-9226-4900-8fb0-2e45ddc3de5e";
+  const id="fa0a3db9-9226-4900-8fb0-2e45ddc3de5f";
+  const scope={id:"event-A",generation};let current=scope,confirmed=false,rowId=id;
+  let reads=0,requests=0;
+  const domain={snapshot:async fn=>fn({scenario_id:current.id,generation:current.generation},
+    {protocol:{listByGz:async({numbers})=>{reads++;assert.deepEqual(numbers,[1]);
+      return [{id:rowId,gz:1,details:{otherRecipientConfirmation:{confirmed,by:"Chef"}}}];}}})};
+  const {svc,sent,dataDir}=setup({domain,fetchFn:async(_url,init)=>{
+    requests++;assert.deepEqual(JSON.parse(init.headers["X-EINFO-Operational-Scope"]),scope);
+    return {ok:true,status:200,headers:new Headers({"X-EINFO-Operational-Scope":JSON.stringify(scope)}),
+      json:async()=>({ok:true,nr:1,id})};
+  }});
+  try{
+    await svc.saveConfig({mailboxes:{MS:{...S2,address:"ms@stab.at",confirmBeforeSend:true}}});
+    await assert.rejects(svc.send("MS",{to:"a@b.at",subject:"test",text:"x",protocol:{infoTyp:"Information"}},{scope:{id:"other",generation}}),{status:409});
+    const r=await svc.send("MS",{to:"a@b.at",subject:"test",text:"x",protocol:{infoTyp:"Information"}},{scope});
+    assert.equal(r.pending,true);assert.equal(requests,1);
+    const pending=(await svc.list("MS",{folder:"sent"})).items[0];
+    assert.equal(pending.protocolId,id);assert.deepEqual(pending.protocolScope,scope);
+    // A deliberately misleading legacy file must never be consulted.
+    fs.writeFileSync(path.join(dataDir,"protocol.json"),JSON.stringify([{nr:1,otherRecipientConfirmation:{confirmed:true}}]));
+    await svc.deliverConfirmed();assert.equal(sent.length,0);
+    confirmed=true;rowId="other-uuid";
+    await svc.deliverConfirmed();assert.equal(sent.length,0);
+    current={id:"event-B",generation};
+    await svc.deliverConfirmed();assert.equal(sent.length,0);assert.equal(reads,2);
+    const hidden=(await svc.list("MS",{folder:"sent"})).items[0];
+    assert.equal(hidden.protocolNr,undefined);
+    assert.match(hidden.protocolError,/früheren Arbeitsbereich/);
+    await assert.rejects(svc.logToProtocol("MS",pending.id,{infoTyp:"Information"},{scope:current}),{status:409});
+    current=scope;rowId=id;
+    await svc.deliverConfirmed();assert.equal(sent.length,1);
+    await svc.deliverConfirmed();assert.equal(sent.length,1);
+  }finally{svc.stop();fs.rmSync(dataDir,{recursive:true,force:true});}
 });

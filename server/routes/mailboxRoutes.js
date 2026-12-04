@@ -13,6 +13,7 @@
 // Sichtbarkeit: eigene Rolle; LtStb und LtStbStv sehen alle Postfächer.
 
 import express from "express";
+import {expectedScope} from "./operationalHttp.mjs";
 import multer from "multer";
 import fsp from "node:fs/promises";
 import { createWriteStream } from "node:fs";
@@ -43,7 +44,7 @@ export function createMailboxRoutes({ service, files = null }) {
   });
 
 
-  router.get("/", (req, res) => {
+  router.get("/", async (req, res) => {
     try{
     const cfg = service.getConfig();
     const st = service.getStatus();
@@ -62,7 +63,8 @@ export function createMailboxRoutes({ service, files = null }) {
         lastError: st[id]?.lastError || null,
       }));
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, mailboxes: boxes });
+    const scope=service.coreMode?await service.operationalScope():null;
+    res.json({ ok: true, mailboxes:service.coreMode?boxes.map(b=>({...b,operationalScope:scope})):boxes });
     }catch(e){sendError(res,e);}
   });
 
@@ -190,7 +192,7 @@ export function createMailboxRoutes({ service, files = null }) {
       const r = await service.send(req.params.role, {
         to, cc, subject, text, html, replyTo, attachments,
         protocol: protocol ? { infoTyp: protocol.infoTyp } : null,
-      }, { cookie: req.headers.cookie, user: req.user });
+      }, { cookie: req.headers.cookie, user: req.user,scope:service.coreMode&&protocol?expectedScope(req):null });
       res.json({ ok: true, ...r });
     } catch (e) { sendError(res, e, "Senden fehlgeschlagen"); }
     finally { if(temp) await fsp.rm(temp,{recursive:true,force:true}).catch(()=>{}); }
@@ -199,7 +201,7 @@ export function createMailboxRoutes({ service, files = null }) {
   router.post("/:role/messages/:id/protocol", async (req, res) => {
     try {
       const { infoTyp, confirmDuplicate } = req.body || {};
-      res.json(await service.logToProtocol(req.params.role, req.params.id, { infoTyp, confirmDuplicate: confirmDuplicate === true }, { cookie: req.headers.cookie }));
+      res.json(await service.logToProtocol(req.params.role, req.params.id, { infoTyp, confirmDuplicate: confirmDuplicate === true }, { cookie: req.headers.cookie,scope:service.coreMode?expectedScope(req):null }));
     } catch (e) { sendError(res, e, "Protokolleintrag fehlgeschlagen"); }
   });
 
