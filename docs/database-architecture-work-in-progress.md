@@ -368,3 +368,12 @@ Szenario-IDs und Startgenerationen in einer nicht-operativen Registry
 Initialsetups erhalten und wird gemeinsam mit Archivbeleg und Reset
 committet. Alle drei Start-/Reset-Pfade prüfen sie. Damit können auch
 frühere, nicht zuletzt aktive Szenarien nicht erneut angelegt werden.
+
+
+### Texteingabehilfen (Config v13)
+
+Wortvorschläge und Browser-Rechtschreibprüfung lesen die jeweils aktuelle
+Config-Revision. Teiländerungen erfolgen atomar und auditiert. Die
+Wortliste bleibt als nicht-konfigurierende Nutzdatei erhalten; alte
+`textinput.json`-Dateien werden nicht übernommen. Bei DB-Ausfall werden
+weder Wortlistenfreigaben noch Ersatzkonfigurationen ausgegeben.

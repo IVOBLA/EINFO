@@ -312,6 +312,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           assert.deepEqual(rows.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
         });
       }finally{await fs.rm(fileDir,{recursive:true,force:true});}
+      const {createTextInputService}=await import("../routes/textInputRoutes.js");
+      const textDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ci-textinput-db-"));
+      try{
+        await fs.writeFile(path.join(textDir,"textinput.json"),JSON.stringify({wordlist:{enabled:false},spellcheck:{enabled:false}}));
+        const textService=createTextInputService({confDir:textDir});
+        assert.equal((await textService.getConfig()).wordlist.enabled,true);
+        await assert.rejects(textService.saveConfig({wordlist:{enabled:false}}),{status:401});
+        await textService.saveConfig({wordlist:{enabled:false}},42);
+        await textService.saveConfig({spellcheck:{lang:"de-DE"}},42);
+        const cfg=await createTextInputService({confDir:textDir}).getConfig();
+        assert.deepEqual(cfg,{version:1,wordlist:{enabled:false},spellcheck:{enabled:true,lang:"de-DE"}});
+        await contactRegistry.withConfigDbClient(async c=>{
+          const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='textInput.update' ORDER BY (metadata->>'revision')::int")).rows;
+          assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
+        });
+      }finally{await fs.rm(textDir,{recursive:true,force:true});}
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

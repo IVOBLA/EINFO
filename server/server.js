@@ -5068,7 +5068,7 @@ mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";
 import { createAdminPrintCopiesRoutes } from "./routes/printCopiesRoutes.js";
 const textInputService = createTextInputService({ confDir: path.join(DATA_DIR, "conf") });
-await textInputService.loadConfig();
+await textInputService.loadConfig().catch(err=>console.warn("[textinput] Config nicht verfügbar:",err.message));
 app.use("/api/textinput", User_requireAuth, createTextInputRoutes({ service: textInputService }));
 app.use("/api/admin/textinput", User_requireAuth, createAdminTextInputRoutes({ service: textInputService }));
 // Protokolldruck: Druckanzahl automatisch (je Empfänger) oder fix – Adminpanel
