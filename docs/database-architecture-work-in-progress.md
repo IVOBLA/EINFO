@@ -398,3 +398,12 @@ gelesen. Andere Quellen bleiben über die Admin-Settings-API konfigurierbar.
 Der Chatbot erhält lediglich drei Freigabebits über eine dedizierte read-only
 View. Pegel-Messungen und Cache-Dateien bleiben externe Datenprodukte;
 bei fehlender Config-Verbindung wird kein alter AI-Freigabestand verwendet.
+
+### AP7 – Ausschluss abgelöster Laufzeit-Konfigurationsdateien
+
+Eine gemeinsame, pfadbezogene Liste verhindert die Wiedererzeugung bereits
+umgestellter JSON-Dateien durch Initialsetup und die getrennte Dateisicherung.
+Ältere Dateiarchive werden vollständig manifestgeprüft; abgelöste
+Config-Dateien werden nicht zurückgespielt. Gleichnamige Nutzerdokumente in
+Upload-Verzeichnissen bleiben erhalten. Bestehende Dateien auf Zielsystemen
+werden dabei nicht gelöscht.

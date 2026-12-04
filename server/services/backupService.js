@@ -1,3 +1,4 @@
+import {isRetiredConfigPath} from "../utils/retiredConfigFiles.mjs";
 import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // server/services/backupService.js
 // Automatische Sicherung der Betriebsdaten (server/data) mit Rotation, Rücksicherung
@@ -80,7 +81,7 @@ export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
 function isExcludedFile(rel, name) {
-  return rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return isRetiredConfigPath(rel) || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -776,8 +777,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
             return !m || m.size !== e.size || m.sha256 !== e.sha256;
           })) throw uploadError("Manifest-Prüfsummen stimmen nicht überein");
         }
-        // Alte .bak-Dateien werden validiert, aber niemals zurückgespielt.
-        const files = archived.filter(f => !(isAppStatePath(f) && f.endsWith(".bak")));
+        // Retired Config files and old .bak files are manifest-validated but never restored.
+        const files = archived.filter(f => !isRetiredConfigPath(f) && !(isAppStatePath(f) && f.endsWith(".bak")));
         if (!files.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
           if (rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||

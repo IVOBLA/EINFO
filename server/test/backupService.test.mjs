@@ -65,12 +65,19 @@ test("Sicherung enthält Daten, aber keine Locks/Temp/Backups/Backup-Konfigurati
   await fs.writeFile(path.join(dir, "protocol.json.lock"), "x");
   await fs.writeFile(path.join(dir, "x.json.tmp-abc123"), "{");
   await fs.writeFile(path.join(dir, "conf", "backup.json"), "{}");
+  await fs.writeFile(path.join(dir, "conf", "speech.json"), "{}");
+  await fs.writeFile(path.join(dir, "conf", "pegel.json"), "{}");
+  await fs.writeFile(path.join(dir,"uploads","pegel.json"),"user document");
+  await fs.mkdir(path.join(dir,"initial"));
+  await fs.writeFile(path.join(dir,"initial","speech.json"),"{}");
   await fs.mkdir(path.join(dir, "archive"), { recursive: true });
   await fs.writeFile(path.join(dir, "archive", "old.json"), "[]");
   const r = await svc.createBackup({ kind: "manual" });
   const list = execFileSync("tar", ["-tzf", path.join(dir, "backups", r.name)]).toString();
   assert.match(list, /protocol\.json/); assert.match(list, /board\.json/); assert.match(list, /uploads\/a\.txt/);
   assert.match(list, /\.esas-backup\.json/);
+  assert.match(list,/uploads\/pegel\.json/);
+  assert.doesNotMatch(list,/(conf|initial)\/(speech|pegel)\.json/);
   assert.doesNotMatch(list, /\.lock|\.tmp-|conf\/backup\.json|archive|backups/);
   assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".stage") || n.endsWith(".part")), []);
 });
@@ -579,13 +586,13 @@ test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfa
   const svc = createBackupService({configStore:testConfigStore(dir),checkPressure:async()=>{}, dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
   try {
     await fs.mkdir(path.join(dir, "user"));
-    await fs.writeFile(path.join(dir, "user", "User_roles.json"), '{"roles":[]}');
+    await fs.writeFile(path.join(dir, "user", "User_master.json"), '{}');
     const b = await svc.createBackup({ kind: "manual", external: false });
     const data = await fs.readFile(path.join(dir, "backups", b.name));
     const result = await svc.restoreUpload(Readable.from([data]), { contentLength: data.length });
     assert.equal(result.reauthRequired, true);
     assert.equal(calls.length, 1);
-    assert.ok(calls[0].files.includes("user/User_roles.json"));
+    assert.ok(calls[0].files.includes("user/User_master.json"));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
@@ -632,6 +639,26 @@ test("Manifest V1: alte Sicherung mit während der Erstellung gelöschter Datei 
     await assert.rejects(svc.restoreBackup(name), /Manifest/);
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "protocol.json"), "utf8")), [{ nr: 42 }]);
   } finally { await fs.rm(tmp, { recursive: true, force: true }); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Datei-Restore prüft Altmanifest, importiert keine ausgemusterten Config-Dateien",async(t)=>{
+  const {dir,svc}=await setup();
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),"esas-retired-config-"));
+  t.after(async()=>{await fs.rm(tmp,{recursive:true,force:true});await fs.rm(dir,{recursive:true,force:true});});
+  await fs.mkdir(path.join(dir,"backups"),{recursive:true});
+  await fs.mkdir(path.join(tmp,"conf"));
+  await fs.mkdir(path.join(tmp,"uploads"));
+  const entries={"protocol.json":"[]","conf/speech.json":"{}", "conf/pegel.json":"{}","uploads/pegel.json":"original"};
+  for(const [name,data] of Object.entries(entries))await fs.writeFile(path.join(tmp,name),data);
+  await fs.writeFile(path.join(tmp,".esas-backup.json"),JSON.stringify({format:1,createdAt:new Date().toISOString(),
+    fileCount:Object.keys(entries).length,totalBytes:Object.values(entries).reduce((n,x)=>n+Buffer.byteLength(x),0)}));
+  const name="esas-backup-20200101-000012-manual.tar.gz";
+  execFileSync("tar",["-czf",path.join(dir,"backups",name),"-C",tmp,"."]);
+  await fs.writeFile(path.join(dir,"conf","speech.json"),"local");
+  assert.equal((await svc.restoreBackup(name)).ok,true);
+  assert.equal(await fs.readFile(path.join(dir,"conf","speech.json"),"utf8"),"local");
+  await assert.rejects(fs.access(path.join(dir,"conf","pegel.json")),{code:"ENOENT"});
+  assert.equal(await fs.readFile(path.join(dir,"uploads","pegel.json"),"utf8"),"original");
 });
 
 test("Restore älterer Benutzerdateien entfernt lokales neueres Transaktionsjournal",async()=>{

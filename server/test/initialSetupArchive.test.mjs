@@ -55,10 +55,17 @@ test("Initialsetup kopiert keine Altvorlagen bereits umgestellter Config-Module"
     await fs.mkdir(path.join(root,"initial"),{recursive:true});
     await fs.writeFile(path.join(root,"initial","auto-import.json"),'{"enabled":true}');
     await fs.writeFile(path.join(root,"initial","types.json"),'["alt"]');
+    await fs.writeFile(path.join(root,"initial","speech.json"),'{}');
+    await fs.writeFile(path.join(root,"initial","pegel.json"),'{}');
+    await fs.mkdir(path.join(root,"initial","uploads"));
+    await fs.writeFile(path.join(root,"initial","uploads","pegel.json"),'{}');
     await fs.writeFile(path.join(root,"initial","protocol.json"),'[]');
     await runInitialSetup({dataDir:root});
     await assert.rejects(fs.access(path.join(root,"auto-import.json")),{code:"ENOENT"});
     await assert.rejects(fs.access(path.join(root,"types.json")),{code:"ENOENT"});
+    await assert.rejects(fs.access(path.join(root,"speech.json")),{code:"ENOENT"});
+    await assert.rejects(fs.access(path.join(root,"pegel.json")),{code:"ENOENT"});
+    assert.equal(await fs.readFile(path.join(root,"uploads","pegel.json"),"utf8"),"{}");
     assert.equal(await fs.readFile(path.join(root,"protocol.json"),"utf8"),"[]");
   }finally{await fs.rm(root,{recursive:true,force:true});}
 });

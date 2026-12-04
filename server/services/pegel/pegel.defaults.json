@@ -1,5 +1,5 @@
 {
-  "_info": "Standardwerte Pegel. NICHT hier ändern: eigene Werte in server/data/conf/pegel.json eintragen (nur abweichende Schlüssel) oder Quelle im Admin-Panel wählen. Siehe docs/PEGEL.md.",
+  "_info": "Standardwerte Pegel. Installationsseed: eigene Werte über die Config-Admin-API ändern oder Quelle im Admin-Panel wählen. Siehe docs/PEGEL.md.",
   "enabled": true,
   "source": ["ktn-abfluss", "ktn-see"],
   "_sourceInfo": "Aktive Quelle(n): Name oder Liste von Namen aus \"sources\". Umschaltbar im Admin-Panel (Wetter-Einstellungen → Pegel-Quelle).",

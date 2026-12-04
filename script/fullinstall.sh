@@ -919,7 +919,7 @@ else
   echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
 fi
 echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
-[[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
+[[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): Admin-Panel (Config) + OLLAMA_API_KEY in der geschützten Dienstumgebung"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 # Mikrofon (Spracheingabe) gibt der Browser nur über HTTPS frei
