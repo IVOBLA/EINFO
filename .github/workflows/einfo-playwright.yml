@@ -58,7 +58,9 @@ jobs:
         run: npm run test:functional --prefix e2e
       - name: SQL Core browser tests (normal server, no load)
         if: matrix.source == 'core'
-        run: cd e2e && npx playwright test tests/00-rauchtest.spec.mjs tests/12-core-cutover.spec.mjs
+        # Test the migrated functional cases on normal Core. The remaining
+        # file-dependent journal fixture (10) is still in the historical job.
+        run: cd e2e && npx playwright test tests/00-rauchtest.spec.mjs tests/01-protokolle-alle-stellen.spec.mjs tests/02-parallel-asynchron.spec.mjs tests/03-simulation-verkuerzt.spec.mjs tests/04-uebersichten.spec.mjs tests/04b-abschnitt-summen.spec.mjs tests/06-regression-uebungslauf.spec.mjs tests/07-protokoll-integritaet.spec.mjs tests/09-journal-downloads.spec.mjs tests/11-admin-config.spec.mjs tests/12-core-cutover.spec.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

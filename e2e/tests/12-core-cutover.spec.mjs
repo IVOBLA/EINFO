@@ -51,6 +51,10 @@ test("SQL Board: sichtbare Änderung über zweite Sitzung und Revisionskonflikt 
     await second.page.goto("/");
     await boardLoaded;
     await expect(second.page.locator("section h2").filter({hasText:"In Bearbeitung"})).toBeVisible();
+    const mode=second.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+    await expect(mode).toHaveAttribute("aria-checked","false");
+    await mode.click();
+    await expect(mode).toHaveAttribute("aria-checked","true");
     const title=uniq("SQL-Einsatz");
     const {card}=await ok(await s.api.post("/api/cards",{headers:scoped(scope),data:{title,columnId:"in-bearbeitung"}}));
     expect(card.revision).toBeGreaterThanOrEqual(0);
@@ -74,6 +78,7 @@ test("SQL Lifecycle: Start/Ende, ETB-Grenze und Altaufträge @prio1",async({brow
     expect(started.generation).toBe(generation);
     const current=await context(lt.api);
     expect(current.generation).toBe(generation);
+    expect((await ok(await lt.api.get("/api/protokolle/etb/access"))).canEdit).toBe(true);
     const stale=await lt.api.post("/api/cards",{headers:scoped(before),data:{title:"veralteter Auftrag"}});
     expect(stale.status()).toBe(409);
     await ok(await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(current)}));

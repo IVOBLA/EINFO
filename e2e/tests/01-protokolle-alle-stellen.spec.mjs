@@ -1,7 +1,7 @@
 // PRIO 1 – Protokolle müssen von ALLEN Stellen fehlerfrei angelegt und gespeichert werden können.
 import { test, expect } from "@playwright/test";
 import { STABSSTELLEN, REGELN, user } from "../support/credentials.mjs";
-import { asRole, createProtocolUI, createProtocolApi, expectInOverview, listProtocols, assertProtocolShape, uniq, watchServerErrors } from "../support/helpers.mjs";
+import { protocolOptions, asRole, createProtocolUI, createProtocolApi, expectInOverview, listProtocols, assertProtocolShape, uniq, watchServerErrors } from "../support/helpers.mjs";
 
 const canonical = (key) => ({ LTSTB: "LTSTB", LTSTBSTV: "LTSTBSTV" }[key] ?? key);
 
@@ -128,10 +128,10 @@ test("Bestätigung (otherRecipientConfirmation): LtStb bestätigt Meldung, ander
   const nr = created.nr;
 
   // S5 darf nicht bestätigen
-  const denied = await s5.api.put(`/api/protocol/${nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+  const denied = await s5.api.put(`/api/protocol/${nr}`, await protocolOptions(s5.api,nr,{otherRecipientConfirmation:{confirmed:true}}));
   expect(denied.status()).toBe(403);
 
-  const ok = await lt.api.put(`/api/protocol/${nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+  const ok = await lt.api.put(`/api/protocol/${nr}`, await protocolOptions(lt.api,nr,{otherRecipientConfirmation:{confirmed:true}}));
   expect(ok.ok(), await ok.text()).toBeTruthy();
   const e = (await listProtocols(lt.api)).find((x) => x.nr === nr);
   expect(e.otherRecipientConfirmation).toMatchObject({ confirmed: true, byRole: "LTSTB" });

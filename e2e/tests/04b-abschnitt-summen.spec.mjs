@@ -1,24 +1,24 @@
 import { test, expect } from "@playwright/test";
-import { asRole, uniq } from "../support/helpers.mjs";
+import { operationalOptions, cardOptions, asRole, uniq } from "../support/helpers.mjs";
 
 test("Abschnitt summiert Einsätze und freie Bereiche ohne Doppelzählung im Spaltenheader @prio1", async ({ browser }) => {
   const session = await asRole(browser, "S2");
   const { api, page } = session;
   const title = uniq("Abschnitt-Summe");
   const create = async (kind, name) => {
-    const r = await api.post("/api/cards", {data:{title:name,cardKind:kind,columnId:"in-bearbeitung"}});
+    const r = await api.post("/api/cards", await operationalOptions(api,{title:name,cardKind:kind,columnId:"in-bearbeitung"}));
     expect(r.ok(), await r.text()).toBeTruthy();
     return (await r.json()).card.id;
   };
   const add = async (cardId, label, mannschaft) => {
-    const v = await api.post("/api/vehicles",{data:{ort:title,label,mannschaft}});
+    const v = await api.post("/api/vehicles",await operationalOptions(api,{ort:title,label,mannschaft}));
     expect(v.ok(), await v.text()).toBeTruthy();
     const id = (await v.json()).vehicle.id;
-    const a = await api.post(`/api/cards/${cardId}/assign`,{data:{vehicleId:id}});
+    const a = await api.post(`/api/cards/${cardId}/assign`,await cardOptions(api,cardId,{vehicleId:id}));
     expect(a.ok(), await a.text()).toBeTruthy();
   };
   const attach = async (id, areaCardId) => {
-    const r = await api.patch(`/api/cards/${id}`,{data:{areaCardId}});
+    const r = await api.patch(`/api/cards/${id}`,await cardOptions(api,id,{areaCardId}));
     expect(r.ok(), await r.text()).toBeTruthy();
   };
   try {

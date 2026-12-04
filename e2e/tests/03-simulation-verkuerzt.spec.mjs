@@ -4,7 +4,7 @@
 // ALLE Stellen laufen gleichzeitig, aber NICHT synchron: eigener Browser-Kontext, eigenes Tempo, keine Absprache –
 // sie erfahren voneinander nur über den Serverzustand (wie im echten Einsatz).
 import { test, expect } from "@playwright/test";
-import { asRole, createProtocolApi, createProtocolUI, listProtocols, assertProtocolShape, uniq, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
+import { operationalOptions, protocolOptions, cardOptions, taskOptions, asRole, createProtocolApi, createProtocolUI, listProtocols, assertProtocolShape, uniq, rnd, sleep, watchServerErrors } from "../support/helpers.mjs";
 import { uiAnlegenErlaubt } from "../support/credentials.mjs";
 
 const LAGEN = [
@@ -62,7 +62,7 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
       for (const e of (await protocols()).filter((x) => x.infoTyp === "Lagemeldung" && x.uebermittlungsart?.ein)) {
         if (done.has(e.nr)) continue;
         await sleep(rnd(200, 1200)); // liest erst, dann handelt
-        const c = await st.LTSTB.api.put(`/api/protocol/${e.nr}`, { data: { otherRecipientConfirmation: { confirmed: true } } });
+        const c = await st.LTSTB.api.put(`/api/protocol/${e.nr}`, await protocolOptions(st.LTSTB.api,e.nr,{otherRecipientConfirmation:{confirmed:true}}));
         // Real concurrent editing is allowed to hold a transient lock. The
         // final confirmation and timeout still fail if it never becomes free.
         if(c.status()===423)continue;
@@ -88,7 +88,7 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
       while (cards.length < lagen.length) {
         const idx = cards.length;
         await sleep(rnd(200, 1000));
-        const r = await st.S2.api.post("/api/cards", { data: { title: `${RUN} ${LAGEN[idx].ort}`, ort: LAGEN[idx].ort, typ: "Hochwasser", columnId: "neu" } });
+        const r = await st.S2.api.post("/api/cards", await operationalOptions(st.S2.api,{title:`${RUN} ${LAGEN[idx].ort}`,ort:LAGEN[idx].ort,typ:"Hochwasser",columnId:"neu"}));
         expect(r.ok(), await r.text()).toBeTruthy();
         cards.push((await r.json()).card.id);
       }
@@ -97,11 +97,11 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
     // Statuswechsel nacheinander: neu → in-bearbeitung; alle außer der letzten → erledigt (eine bleibt „In Bearbeitung")
     for (const [i, id] of cards.entries()) {
       await sleep(rnd(300, 1500));
-      let r = await st.S2.api.post(`/api/cards/${id}/move`, { data: { from: "neu", to: "in-bearbeitung", toIndex: 0 } });
+      let r = await st.S2.api.post(`/api/cards/${id}/move`, await cardOptions(st.S2.api,id,{from:"neu",to:"in-bearbeitung",toIndex:0}));
       expect(r.ok(), await r.text()).toBeTruthy();
       if (i < cards.length - 1) {
         await sleep(rnd(300, 1500));
-        r = await st.S2.api.post(`/api/cards/${id}/move`, { data: { from: "in-bearbeitung", to: "erledigt", toIndex: 0 } });
+        r = await st.S2.api.post(`/api/cards/${id}/move`, await cardOptions(st.S2.api,id,{from:"in-bearbeitung",to:"erledigt",toIndex:0}));
         expect(r.ok(), await r.text()).toBeTruthy();
       }
     }
@@ -119,10 +119,10 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
         if (gesehen.has(t.id)) continue;
         gesehen.add(t.id);
         await sleep(rnd(200, 1400));
-        let r = await s.api.post(`/api/aufgaben/${t.id}/status`, { data: { status: "In Bearbeitung", role: key } });
+        let r = await s.api.post(`/api/aufgaben/${t.id}/status`, await taskOptions(s.api,key,t.id,{status:"In Bearbeitung",role:key}));
         expect(r.ok(), `${key}: ${await r.text()}`).toBeTruthy();
         await sleep(rnd(300, 1800));
-        r = await s.api.post(`/api/aufgaben/${t.id}/status`, { data: { status: "Erledigt", role: key } });
+        r = await s.api.post(`/api/aufgaben/${t.id}/status`, await taskOptions(s.api,key,t.id,{status:"Erledigt",role:key}));
         expect(r.ok(), `${key}: ${await r.text()}`).toBeTruthy();
       }
       stand[key] = gesehen.size;
