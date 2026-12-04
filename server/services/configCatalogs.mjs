@@ -1,4 +1,4 @@
-// Config is authoritative for the installed incident and weather catalogs.
+// Config is authoritative for the installed incident, group-location and weather catalogs.
 // No legacy JSON fallback; an unavailable catalog is not an empty catalog.
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
@@ -24,6 +24,9 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
       return true;
     });
   }
+  async function groupLocations(){
+    return read(async client=>Object.fromEntries((await client.query("SELECT name,lat,lon FROM public.group_locations ORDER BY name")).rows.map(r=>[r.name,{lat:r.lat,lon:r.lon}])));
+  }
   async function weatherCategories(){
     return read(async client=>{
       const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings FROM public.module_defaults d
@@ -32,6 +35,6 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
       return row.settings.map(v=>v.trim());
     });
   }
-  return Object.freeze({incidentTypes,rememberIncidentType,weatherCategories});
+  return Object.freeze({incidentTypes,rememberIncidentType,weatherCategories,groupLocations});
 }
 export const configCatalogs=createConfigCatalogs();

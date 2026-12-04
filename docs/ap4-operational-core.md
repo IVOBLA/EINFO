@@ -89,6 +89,10 @@ Wetterklassifikation und SVG-Karte nutzen den installierten
 `weatherCategories`-Katalog der Config-Datenbank (keine Laufzeitdatei).
 Bei fehlendem Katalog wird keine falsche Klassifikation vorgenommen;
 die bereits bestätigte Einsatzanlage bleibt gültig.
+Gruppenstandorte für die Umkreissuche und Alarmierungsstatus werden
+aus `group_locations` gelesen. Die WMS-Lite-Variante hatte die Datei
+ohne Einfluss auf die Positionierung gelesen; dieser Zugriff entfällt.
+Fehlende Config-Verbindung in der Umkreissuche führt zu HTTP 503.
 
 ## Noch offene produktive Umschaltung
 

@@ -206,7 +206,6 @@ const errorLogDirCandidates = dedupeDirs([
 ]);
 let activeErrorLogDir = null;
 let lastErrorLogKey = null;
-const GROUPS_FILE = path.join(DATA_DIR, "group_locations.json");
 const GROUP_AVAILABILITY_FILE = path.join(DATA_DIR, "group-availability.json");
 const GROUP_ALERTED_FILE = path.join(DATA_DIR, "conf", "group-alerted.json");
 const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
@@ -3446,7 +3445,12 @@ app.get("/api/nearby", async (req, res) => {
   const vehicles = await getAllVehiclesMerged();
 
   // Gruppen-Positionen
-  const groupsRaw = await readJson(GROUPS_FILE, {});
+  let groupsRaw;
+  try { groupsRaw = await configCatalogs.groupLocations(); }
+  catch (error) {
+    await appendError("nearby/group-locations",error);
+    return res.status(error?.code==="EINFO_DATABASE_UNAVAILABLE"?503:500).json({ok:false,error:"group_locations_unavailable"});
+  }
   const groupPos = new Map(
     Object.entries(groupsRaw || {})
       .map(([name, g]) => [name, { lat: Number(g?.lat), lng: Number(g?.lon ?? g?.lng) }])
@@ -4160,7 +4164,7 @@ async function updateGroupAlertedStatuses(alertedGroups) {
   try {
     await fileMutex.withLock("group-alerted", async () => {
       const prev = await readGroupAlerted().catch(() => ({}));
-      const groupLocations = await readJson(GROUPS_FILE, {});
+      const groupLocations = await configCatalogs.groupLocations();
       const normalizedAlerted = new Set(
         Array.from(alertedGroups || [])
           .map(normalizeGroupNameForAlert)

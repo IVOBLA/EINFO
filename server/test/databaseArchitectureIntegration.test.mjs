@@ -90,6 +90,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const types=await configCatalogs.incidentTypes();
       assert.deepEqual(types,["Brand","Verkehrsunfall","Türöffnung","Tierrettung","Technische Hilfeleistung","Brandmeldeanlage ausgelöst"]);
       assert.deepEqual(await configCatalogs.weatherCategories(),["Sturm","Unwetter","Fahrzeug bergen","Baum","Eis","Schnee"]);
+      const locations=await configCatalogs.groupLocations();
+      assert.equal(Object.keys(locations).length,4);
+      assert.ok(Object.values(locations).every(g=>Number.isFinite(g.lat)&&Number.isFinite(g.lon)));
+      const groupName=Object.keys(locations)[0];
+      assert.equal(locations[groupName].lat,(await contactRegistry.withConfigDbClient(c=>c.query("SELECT lat FROM public.group_locations WHERE name=$1",[groupName]))).rows[0].lat);
       const typeResults=await Promise.all(["Test-Einsatz","test-einsatz"," TEST-EINSATZ "].map(name=>configCatalogs.rememberIncidentType(name,"ci-admin")));
       assert.equal(typeResults.filter(Boolean).length,1);
       const afterTypes=await configCatalogs.incidentTypes();
