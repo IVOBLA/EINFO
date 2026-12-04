@@ -652,3 +652,10 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   der aktiven Lifecycle-Sperre vor der ETB-Sperre. Der neue Einstieg
   ist für den gemeinsamen SQL-Quellen-Cutover vorgesehen. Bestehende
   Quellen bleiben bis dahin dateibasiert, ohne zusätzliche Spiegelung.
+
+- `operationalDomain.etb.sync` liest die SQL-Historien von Meldungen,
+  Einsatzboard und Aufgaben in genau einer Abfrage im aktiven Scope.
+  Der Adapter vergleicht die unveränderlichen vorherigen Revisionen,
+  vermeidet ETB-Vorschläge bei bloßer Sortierung oder Druck-/Statuspflege
+  einer Meldung und verwendet stabile Quellschlüssel. Die Verarbeitung
+  ist durch die SQL-Aktivsperre an die aktuelle Startgeneration gebunden.

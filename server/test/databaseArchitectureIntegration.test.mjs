@@ -1065,6 +1065,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
       const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
       const domain=createOperationalDomain({transaction,dataDir:payloadDir});
+      // The future Core ETB worker can consume committed SQL sources with
+      // no file access, even if the old JSON journals are entirely absent.
+      const {DEFAULT_ETB_RULES}=await import("../utils/etbAutomation.mjs");
+      rollbackNext=true;
+      await assert.rejects(domain.etb.sync({scope:active,policy:DEFAULT_ETB_RULES,version:1}),/injected before commit/);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb_candidates")),0);
+      await assert.rejects(domain.etb.sync({scope:{...active,generation:randomUUID()},policy:DEFAULT_ETB_RULES,version:1}),{status:409});
+
       const {messagesBefore,taskCountBefore}=await domain.snapshot(async(state,read)=>{
         assert.equal(state.scenario_id,active.id);
         return {messagesBefore:(await read.protocol.list()).length,taskCountBefore:(await read.tasks.list({roleId:"S5"})).length};

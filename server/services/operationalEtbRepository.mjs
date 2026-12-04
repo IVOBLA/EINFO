@@ -1,6 +1,7 @@
 // Shared write boundary for ETB source batches. Caller holds the lifecycle
 // lock and has verified the active generation inside the same transaction.
 import {randomUUID} from "node:crypto";
+import {collectCoreEtbEvents} from "./operationalEtbSources.mjs";
 import {etbSourceSender,validateRules} from "../utils/etbAutomation.mjs";
 
 export const etbFields="id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,revision,revision_history";
@@ -82,5 +83,17 @@ export function createOperationalEtbPublisher({scenarios}){
       return publishEtbSourceBatch(client,context,valid,rules,{generation:expected.generation},version);
     });
   }
-  return Object.freeze({publish});
+  async function sync({scope,policy,version}){
+    if(!Number.isSafeInteger(version)||version<1)throw Object.assign(Error("ETB-Regelversion ungültig"),{status:400});
+    const rules=validateRules(policy),expected={id:scope?.id,generation:scope?.generation};
+    return scenarios.withActive(expected,async({client,scenario})=>{
+      await client.query("SELECT pg_advisory_xact_lock(71356,31)");
+      const start=new Date(scenario.started_at);
+      if(!Number.isFinite(start.getTime()))throw Object.assign(Error("Stabsbeginn ungültig"),{status:503});
+      const events=await collectCoreEtbEvents(client,expected,start.toISOString());
+      const context={scenarioId:expected.id,stab:scenario.stab,einsatztitel:scenario.title};
+      return publishEtbSourceBatch(client,context,events,rules,{generation:expected.generation},version);
+    });
+  }
+  return Object.freeze({publish,sync});
 }
