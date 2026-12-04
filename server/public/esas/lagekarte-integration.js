@@ -158,7 +158,7 @@
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (j && j.error === "hydro_data_missing")
             throw new Error("Einzugsgebiete nicht importiert (Tabelle einfo.hydro_basins fehlt)");
-          throw new Error("PostGIS nicht erreichbar (server/data/conf/postgis.json prüfen)");
+          throw new Error("Geo-Datenbank nicht erreichbar (Installation bzw. Datenbankdienst prüfen)");
         });
       }
       if (!r.ok) throw new Error("HTTP " + r.status);

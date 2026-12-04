@@ -7,6 +7,7 @@ import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
 import { createDatabaseRegistry, readDatabaseBootstrap } from "../../../server/db/registry.mjs";
+import { cleanPostgisOptions } from "../../../server/utils/postgisOptions.mjs";
 import { fileURLToPath } from "url";
 import { logDebug, logError, logInfo } from "../logger.js";
 
@@ -31,7 +32,7 @@ let inFlightCheckPromise = null; // concurrency guard
 
 // ============================================================
 // In-memory keyword cache (populated async from DB)
-// Keywords are stored in einfo_chatbot_config table, not in postgis.json.
+// Keywords are stored in the Config DB einfo_chatbot_config table.
 // The synchronous getters (getGeoKeywords / getCriticalInfraCategoryNorms)
 // return cached values; the cache is refreshed whenever the pool is (re-)created.
 // ============================================================
@@ -42,51 +43,26 @@ let keywordsCachePopulated = false;  // true after first successful DB read
 let keywordsRefreshInFlight = null;
 let keywordsCheckedAt = 0;
 
-/**
- * Lädt PostGIS-Config aus server/data/conf/postgis.json (gleiche Datei wie Admin-Panel).
- * Robust gegenüber unterschiedlichen cwd.
- * @returns {object|null} Config-Objekt oder null
- */
-function loadPostgisConfig() {
-  const candidates = [
-    path.join(process.cwd(), "server/data/conf/postgis.json"),
-    path.join(process.cwd(), "data/conf/postgis.json"),
-    path.join(__dirname, "../../../server/data/conf/postgis.json"),
-  ];
-
-  if (process.env.EINFO_DATA_DIR) {
-    candidates.push(path.join(process.env.EINFO_DATA_DIR, "conf/postgis.json"));
+// DATA_DIR is the canonical, absolute data root inherited from server.js.
+// Standalone workers can use EINFO_DATA_DIR or KANBAN_DATA_DIR. Never fall
+// back to a different installation or to the legacy credential-bearing file.
+function loadPostgisOptions() {
+  const serverRoot=path.resolve(__dirname,"../../../server");
+  const raw=[process.env.DATA_DIR,process.env.EINFO_DATA_DIR,process.env.KANBAN_DATA_DIR]
+    .find(value=>typeof value==="string"&&value.trim());
+  const configured=raw?.trim().replace(/^~\//,process.env.HOME?process.env.HOME+"/":"~/");
+  const file=path.join(configured?path.resolve(serverRoot,configured):path.join(serverRoot,"data"),
+    "conf","postgis-options.json");
+  try{return cleanPostgisOptions(JSON.parse(fs.readFileSync(file,"utf8")));}
+  catch(error){
+    return cleanPostgisOptions(error.code==="ENOENT"?{}:{persistLogs:false});
   }
-
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate)) {
-        const raw = fs.readFileSync(candidate, "utf8");
-        const parsed = JSON.parse(raw);
-        return { config: parsed };
-      }
-    } catch {
-      // skip invalid file, try next
-    }
-  }
-  return null;
 }
 
-/**
- * Ermittelt die Logging-Config aus postgis.json.
- * @returns {object} Logging-relevante Flags
- */
-function getLoggingConfig() {
-  const result = loadPostgisConfig();
-  if (!result) return { logSql: false, logResponse: false, logErrors: true, persistLogs: false, maskSensitive: true };
-  const c = result.config;
-  return {
-    logSql: !!c.logSql,
-    logResponse: !!c.logResponse,
-    logErrors: c.logErrors !== false,
-    persistLogs: !!c.persistLogs,
-    maskSensitive: c.maskSensitive !== false,
-  };
+/** Logging flags use the same allowlist/defaults as the Admin console. */
+export function getLoggingConfig() {
+  const {logSql,logResponse,logErrors,persistLogs,maskSensitive}=loadPostgisOptions();
+  return {logSql,logResponse,logErrors,persistLogs,maskSensitive};
 }
 
 // ============================================================
@@ -443,21 +419,9 @@ export function getCriticalInfraCategoryNorms() {
   return cachedCategoryNorms;
 }
 
-/**
- * Liefert die Availability-Config aus postgis.json.
- * @returns {{ okTtlMs: number, failTtlMs: number, queryTimeoutMs: number }}
- */
-function getAvailabilityConfig() {
-  const result = loadPostgisConfig();
-  const defaults = { okTtlMs: 300000, failTtlMs: 15000, queryTimeoutMs: 2000 };
-  if (!result) return defaults;
-  const av = result.config.availability;
-  if (!av || typeof av !== "object") return defaults;
-  return {
-    okTtlMs: Math.max(1000, Number(av.okTtlMs) || defaults.okTtlMs),
-    failTtlMs: Math.max(1000, Number(av.failTtlMs) || defaults.failTtlMs),
-    queryTimeoutMs: Math.max(500, Number(av.queryTimeoutMs) || defaults.queryTimeoutMs),
-  };
+/** Availability TTLs and timeout use the Admin console's bounded options. */
+export function getAvailabilityConfig() {
+  return loadPostgisOptions().availability;
 }
 
 // ============================================================

@@ -146,7 +146,7 @@ async function resolveMunicipalityBbox(municipality) {
   return normalizeBbox(entry?.bbox);
 }
 
-// Hardcoded fallback keywords (used when postgis.json has no geoKeywords)
+// Hardcoded fallback keywords (used when Config DB keywords are unavailable)
 const CATCHMENT_RE = /(einzugsgebiet|oberlieger|unterlieger|entw(ä|ae)sserungsgebiet|oberliegend|unterliegend)/i;
 
 const DEFAULT_GEO_KEYWORDS = [
@@ -164,7 +164,7 @@ const DEFAULT_GEO_KEYWORDS = [
 
 /**
  * Prüft ob eine Anfrage Geo-Kontext hat.
- * Keywords werden aus postgis.json geladen (Admin-wartbar) mit Fallback auf Defaults.
+ * Keywords werden aus der Config-Datenbank geladen (Admin-wartbar) mit Fallback auf Defaults.
  */
 export function hasGeoContext(query) {
   if (!query || typeof query !== "string") return false;

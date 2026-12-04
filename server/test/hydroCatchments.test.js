@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {databaseRegistry} from "../db/runtime.mjs";
 import {
   parseBbox, parseLonLat, initHydro, hydroAvailable, basinsInBbox, catchmentAtPoint, clearHydroCache,
   hydroHasNames, searchWaters, basinsOfWater, catchmentOfWater, hydroDiagnose,
@@ -26,12 +27,10 @@ test("parseLonLat prüft Wertebereich", () => {
   assert.equal(parseLonLat("", ""), null);
 });
 
-// Optionaler DB-Test: HYDRO_TEST_PG='{"host":"127.0.0.1","database":"einfo_test","user":"einfo","password":"..."}'
-test("Einzugsgebiet gegen Test-DB", { skip: !process.env.HYDRO_TEST_PG }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hydro-"));
-  fs.mkdirSync(path.join(dir, "conf"));
-  fs.writeFileSync(path.join(dir, "conf", "postgis.json"), process.env.HYDRO_TEST_PG);
-  initHydro(dir);
+// Optionaler DB-Test: HYDRO_TEST_PG=1 und Bootstrap-Umgebung (EINFO_DB_*)
+// einer isolierten Drei-DB-Testinstallation mit Hydro-Referenzdaten.
+test("Einzugsgebiet gegen Test-DB", { skip: process.env.HYDRO_TEST_PG !== "1" }, async () => {
+  initHydro();
   clearHydroCache();
   assert.equal(await hydroAvailable(), true);
   const fc = await basinsInBbox([14.0, 46.7, 14.3, 46.8]);
@@ -45,11 +44,8 @@ test("Einzugsgebiet gegen Test-DB", { skip: !process.env.HYDRO_TEST_PG }, async 
 });
 
 // Optionaler DB-Test Gewässer-Zuordnung (Import ab 10_build mit water_name), gleiche ENV wie oben
-test("Gewässer-Zuordnung gegen Test-DB", { skip: !process.env.HYDRO_TEST_PG }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hydro-"));
-  fs.mkdirSync(path.join(dir, "conf"));
-  fs.writeFileSync(path.join(dir, "conf", "postgis.json"), process.env.HYDRO_TEST_PG);
-  initHydro(dir);
+test("Gewässer-Zuordnung gegen Test-DB", { skip: process.env.HYDRO_TEST_PG !== "1" }, async () => {
+  initHydro();
   clearHydroCache();
   assert.equal(await hydroAvailable(), true);
   assert.equal(hydroHasNames(), true);
@@ -86,11 +82,18 @@ test("Gewässer-Zuordnung gegen Test-DB", { skip: !process.env.HYDRO_TEST_PG }, 
   assert.ok(Array.isArray(await searchWaters("100%_\\"))); // Sonderzeichen ohne Fehler
 });
 
-test("hydroDiagnose meldet fehlende Verbindung ohne Passwort", async () => {
+test.after(async()=>{await databaseRegistry.pauseAndDrain();});
+test("hydroDiagnose meldet fehlende Verbindung ohne Passwort", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hydro-"));
   fs.mkdirSync(path.join(dir, "conf"));
   fs.writeFileSync(path.join(dir, "conf", "postgis.json"),
     JSON.stringify({ host: "127.0.0.1", port: 1, database: "x", user: "u", password: "geheim" }));
+  const previous=process.env.EINFO_DB_INSTALLATION_ID;
+  delete process.env.EINFO_DB_INSTALLATION_ID;
+  t.after(()=>{
+    if(previous!==undefined)process.env.EINFO_DB_INSTALLATION_ID=previous;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
   initHydro(dir);
   clearHydroCache();
   const d = await hydroDiagnose();
