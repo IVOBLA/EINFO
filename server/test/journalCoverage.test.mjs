@@ -33,6 +33,7 @@ const writerFamilies = {
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
   "server/services/operationalScenarios.mjs":{tables:["operational_audit","einfo_etb"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/operationalIncidents.mjs":{tables:["incident_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalProtocol.mjs":{tables:["protocol_history"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/databaseAudit.mjs":{tables:["system_audit"],test:"server/test/databaseAudit.test.mjs"},
   // The installer inserts rule defaults, not an ETB entry.
@@ -52,12 +53,12 @@ test("Jeder neue CSV-Journal-Schreiber benötigt eine registrierte Testzuordnung
     for(const file of files(path.join(root,dir))) {
       const relative=path.relative(root,file).split(path.sep).join("/");
       const content=fs.readFileSync(file,"utf8");
-      if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?(?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history)\b/i.test(content)) continue;
+      if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?(?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history|incident_history)\b/i.test(content)) continue;
       if (writerFamilies[relative]) {
         for(const name of writerFamilies[relative]) assert.ok(families.has(name),relative+": "+name);
       } else if (sqlWriterContracts[relative]) {
         const contract=sqlWriterContracts[relative];
-        const sqlTables=[...content.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?((?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history))\b/gi)].map(m=>m[1].toLowerCase());
+        const sqlTables=[...content.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?((?:[a-z_]*(?:journal|audit|etb)[a-z_]*|protocol_history|incident_history))\b/gi)].map(m=>m[1].toLowerCase());
         assert.deepEqual([...new Set(sqlTables)].sort(),[...contract.tables].sort(),relative);
         assert.ok(fs.statSync(path.join(root,contract.test)).isFile(),relative+": content test missing");
         assert.doesNotMatch(content,/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(/);

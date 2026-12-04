@@ -33,6 +33,11 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   derselben GZ. Noch keine Einbindung in HTTP-, Mail-, Druck- oder
   Aufgabenpfade; Normalbetrieb ohne aktiven Stab ist gesondert
   abzubilden, bevor der bestehende API-Vertrag umgestellt wird.
+- `operationalIncidents.mjs`: atomare Vergabe der Einsatznummer, wiederholbare
+  Anlage per UUID, Koordinatenvalidierung, Spaltenwechsel und Wiedereröffnung,
+  optimistische Revision und vollständige Änderungshistorie. Sortierter,
+  szenariobezogener Abruf; keine Berechtigungskontrolle auf HTTP-Ebene oder
+  Synchronisierung von Abschnitten/Einheiten in diesem Entwicklungsstand.
 - Kontakte: Bei nachgewiesener fehlender DB-Verbindung/Identität liefert
   die API HTTP 503 mit stabilem Fehlercode, nicht irreführend eine
   leere Liste. Kein Rückfall auf die alte Datenbank.
