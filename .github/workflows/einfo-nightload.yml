@@ -5,14 +5,17 @@ on:
     # Der Zeitfenster-Job stellt sicher, dass nur um 00 Uhr Europe/Vienna gestartet wird.
     - cron: '0 22,23 * * *'
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 permissions:
   contents: read
 concurrency:
-  group: einfo-nightly-main
+  group: ${{ github.event_name == 'pull_request' && format('einfo-nightly-pr-{0}', github.event.pull_request.number) || 'einfo-nightly-main' }}
   cancel-in-progress: false
 
 jobs:
   window:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ap-backup-load-ready'
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.check.outputs.run }}
@@ -20,7 +23,7 @@ jobs:
       - id: check
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(TZ=Europe/Vienna date +%H)" = "00" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "pull_request" ] || [ "$(TZ=Europe/Vienna date +%H)" = "00" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
             echo "run=no" >> "$GITHUB_OUTPUT"
@@ -149,7 +152,7 @@ jobs:
 
   report-mail:
     needs: [window, large, endurance]
-    if: always() && needs.window.outputs.run == 'yes'
+    if: always() && needs.window.outputs.run == 'yes' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
