@@ -73,7 +73,7 @@ async function snapshots(client,scenarioId,ids=null,numbers=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
-      EXISTS(SELECT 1 FROM public.protocol_print_history p WHERE p.entry_id=e.id AND p.success) AS has_print,
+      EXISTS(SELECT 1 FROM public.protocol_print_history p WHERE p.entry_id=e.id AND p.success AND p.print_mode IN ('bundle','single')) AS has_print,
       COALESCE((SELECT sum(p.page_count) FROM public.protocol_print_history p WHERE p.entry_id=e.id
         AND p.success AND p.print_mode='bundle'),0) AS print_count,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('action',a.action,'responsibility',a.responsibility,'status',a.status) ORDER BY a.position,a.id)
@@ -280,7 +280,7 @@ export function createOperationalProtocol({scenarios,transaction}){
   async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success,pageCount,mode="bundle",recipients=[],fileName=null}){
     if(!uuid.test(id)||!uuid.test(attemptId)||!Number.isSafeInteger(revision)||revision<0||typeof success!=="boolean"||
        !Number.isInteger(pageCount)||pageCount>2147483647||(success?pageCount<1:pageCount!==0)||
-       !["bundle","single"].includes(mode)||!Array.isArray(recipients)||recipients.length>200)
+       !["bundle","single","auto","line"].includes(mode)||!Array.isArray(recipients)||recipients.length>200)
       throw fail("Drucknachweis ungültig");
     const identity=actorValues(actor);
     const targets=recipients.map(r=>str(r,"Druckempfänger",{optional:true,max:500})??"");
@@ -305,5 +305,25 @@ export function createOperationalProtocol({scenarios,transaction}){
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,createIntake,findIntakeReplay,getLocked,revise,completeActions,history,list,listByGz,resolveGz,journal,printHistory,printJournal,recordPrint});
+  async function printCursor({scope,mode}){
+    if(!["auto","line"].includes(mode))throw fail("Drucklauf ungültig");
+    return scenarios.withOperational(scope,async({client})=>{
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71364))",[JSON.stringify([scope.id,mode])]);
+      return (await client.query(`SELECT snapshot FROM public.operational_audit
+        WHERE scenario_id=$1 AND entity_type='print_delivery' AND entity_id=$2 AND action='cursor'
+        ORDER BY recorded_at DESC,id DESC LIMIT 1`,[scope.id,mode])).rows[0]?.snapshot??null;
+    });
+  }
+  async function advancePrintCursor({scope,mode,lastNr,lastRunAt,actor}){
+    if(!["auto","line"].includes(mode)||!Number.isSafeInteger(lastNr)||lastNr<0||
+      !Number.isSafeInteger(lastRunAt)||lastRunAt<0)throw fail("Drucklaufposition ungültig");
+    const identity=actorValues(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71364))",[JSON.stringify([scope.id,mode])]);
+      await client.query(`INSERT INTO public.operational_audit(scenario_id,actor_id,actor_label,entity_type,entity_id,action,correlation_id,snapshot)
+        VALUES($1,$2,$3,'print_delivery',$4,'cursor',$5,$6::jsonb)`,[scope.id,...identity,mode,scope.generation,JSON.stringify({lastNr,lastRunAt})]);
+      return {lastNr,lastRunAt};
+    });
+  }
+  return Object.freeze({create,createIntake,findIntakeReplay,getLocked,revise,completeActions,history,list,listByGz,resolveGz,journal,printHistory,printJournal,recordPrint,printCursor,advancePrintCursor});
 }

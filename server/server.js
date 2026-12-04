@@ -218,7 +218,7 @@ if(operationalDomain){
       ||p==="/api/admin/etb-rules"||p==="/api/log.csv"||p==="/api/types"||p==="/api/nearby"||p==="/api/export/pdf"
       ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads)(?:\/|$)/.test(p)
       ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
-      ||p==="/api/lagekarte/markers"||p==="/api/activity/status"
+      ||p==="/api/lagekarte/markers"||p==="/api/activity/status"||p==="/api/print/server"
       ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
       ||/^\/api\/mail\/inbox(?:\/|$)/.test(p)
       ||req.method==="GET"&&/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
@@ -2068,6 +2068,7 @@ if(operationalDomain){
   // Do not let an unmatched command reach a legacy board/task/protocol
   // handler. Protocol print routes above have their own SQL implementation.
   app.use((req,res,next)=>{
+    if(/^\/api\/protocol\/auto-print-(config|printers|test)$/.test(req.path))return next();
     if(/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol)(?:\/|$)/.test(req.path))
       return res.status(404).json({ok:false,error:"Core-Route nicht verfügbar"});
     next();
@@ -2504,7 +2505,10 @@ app.delete("/api/http/schedule/:id", async (req, res) => {
 });
 
 
-app.use("/api/print/server", createServerPrintRoutes({ baseDir: DATA_DIR }));
+app.use("/api/print/server",(req,res,next)=>{
+  if(operationalDomain&&!isInternalAutoPrintRequest(req))return res.status(403).json({ok:false,error:"FORBIDDEN"});
+  next();
+},createServerPrintRoutes({ baseDir: DATA_DIR }));
 
 // ===================================================================
 // =                         BOARD & VEHICLES                        =
@@ -3895,7 +3899,7 @@ async function writeAutoPrintCfg(next,actor){
       enabled: parseAutoPrintEnabled(merged.enabled),
       intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
       lastRunAt: (() => {
-        const ts = parseAutoPrintTimestamp(merged.lastRunAt);
+        const ts = operationalDomain?null:parseAutoPrintTimestamp(merged.lastRunAt);
         return ts ?? null;
       })(),
       entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
@@ -4056,7 +4060,7 @@ async function renderAutoPrintPdf(entries, { since, until, scope }){
   await ensureDir(AUTO_PRINT_OUTPUT_DIR);
   const html = buildAutoPrintTableHtml(entries, { since, until, scope });
   const timestamp = tsFile();
-  const fileName = `auto-protokolle-${timestamp}.pdf`;
+  const fileName = `auto-protokolle-${timestamp}${operationalDomain?"-"+crypto.randomUUID():""}.pdf`;
   const filePath = path.join(AUTO_PRINT_OUTPUT_DIR, fileName);
   const browser = await puppeteer.launch({
     headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
@@ -4090,6 +4094,7 @@ async function sendAutoPrintToPrinter(fileName, printerName = ""){
       [INTERNAL_AUTO_PRINT_HEADER]: INTERNAL_AUTO_PRINT_TOKEN,
     },
     body: JSON.stringify({ file: fileName, scope: "protokoll", printer: printerName || "" }),
+    signal:AbortSignal.timeout(30000),
   });
   if (!res.ok){
     const text = await res.text().catch(() => "");
@@ -4104,12 +4109,64 @@ async function sendAutoPrintToPrinter(fileName, printerName = ""){
   }
 }
 
+const scheduledPrintActor={id:"system:auto-print",label:"Auto-Druck"};
+async function corePrintSnapshot(){
+  return operationalDomain.snapshot(async(state,read)=>{
+    if(!read)throw Object.assign(Error("Arbeitsbereich nicht eingerichtet"),{status:503});
+    return {scope:scopeOf(state),entries:await read.protocolEntries(),ended:state.status==="ended"};
+  });
+}
+async function runCoreAutoPrintCycle(cfg){
+  const {scope,entries,ended}=await corePrintSnapshot();
+  if(ended)return;
+  const cursor=await operationalDomain.atomic({scope},tx=>tx.protocol.printCursor({mode:"auto"}));
+  const now=Date.now(),since=cursor?.lastRunAt??(now-cfg.intervalMinutes*60000);
+  const relevant=entries.filter(item=>cfg.entryScope==="all"||item.nr>(cursor?.lastNr??0));
+  const lastNr=entries.reduce((max,item)=>Math.max(max,item.nr),cursor?.lastNr??0);
+  let rendered,renderError;
+  try{if(relevant.length)rendered=await renderAutoPrintPdf(relevant,{since,until:now,scope:cfg.entryScope});}
+  catch(e){renderError=e;}
+  const error=await operationalDomain.atomic({scope},async tx=>{
+    const current=await tx.protocol.printCursor({mode:"auto"});
+    // Configuration changes or a competing scheduled run may have advanced
+    // the cursor while the PDF rendered. Never dispatch a stale batch.
+    if(JSON.stringify(current)!==JSON.stringify(cursor))return null;
+    let failure=renderError;
+    try{if(rendered&&!failure)await sendAutoPrintToPrinter(rendered.fileName,cfg.printer);}
+    catch(e){failure=e;}
+    for(const item of relevant)await tx.protocol.recordPrint({id:item.id,revision:item.revision,attemptId:crypto.randomUUID(),
+      actor:scheduledPrintActor,mode:"auto",printer:cfg.printer||null,success:!failure,pageCount:failure?0:1,fileName:rendered?.fileName??null});
+    if(!failure)await tx.protocol.advancePrintCursor({mode:"auto",lastNr,lastRunAt:now,actor:scheduledPrintActor});
+    return failure??null;
+  });
+  if(error)throw error;
+}
+async function runCoreLinePrintCycle(cfg){
+  const {scope,entries,ended}=await corePrintSnapshot();
+  if(ended)return;
+  for(const item of entries.sort((a,b)=>a.nr-b.nr)){
+    const error=await operationalDomain.atomic({scope},async tx=>{
+      const cursor=await tx.protocol.printCursor({mode:"line"});
+      if(item.nr<=(cursor?.lastNr??0))return null;
+      let failure;
+      try{await sendRawText(formatProtocolLines(item,{channel:normalizeProtocolChannel(item),
+        direction:normalizeProtocolDirection(item),nrLabel:normalizeNrLabel(item),cols:cfg.lineCols}),{printerName:cfg.linePrinter});}
+      catch(e){failure=e;}
+      await tx.protocol.recordPrint({id:item.id,revision:item.revision,attemptId:crypto.randomUUID(),actor:scheduledPrintActor,
+        mode:"line",printer:cfg.linePrinter,success:!failure,pageCount:failure?0:1});
+      if(!failure)await tx.protocol.advancePrintCursor({mode:"line",lastNr:item.nr,lastRunAt:Date.now(),actor:scheduledPrintActor});
+      return failure??null;
+    });
+    if(error)throw error;
+  }
+}
 async function runAutoPrintCycle(){
   if (autoPrintRunning) return;
   autoPrintRunning = true;
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.enabled) return;
+    if(operationalDomain)return await runCoreAutoPrintCycle(cfg);
     const intervalMinutes = Math.max(cfg.intervalMinutes, AUTO_PRINT_MIN_INTERVAL_MINUTES);
     const intervalMs = intervalMinutes * 60_000;
     const now = Date.now();
@@ -4189,6 +4246,7 @@ async function runLinePrintCycle(){
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.lineEnabled || !cfg.linePrinter) return;
+    if(operationalDomain){await runCoreLinePrintCycle(cfg);linePrintLastRunAt=Date.now();return;}
     const entries = await readJson(PROTOCOL_JSON_FILE, []);
     await printNewProtocolLines({
       entries,
@@ -4614,6 +4672,10 @@ app.get("/api/protocol/auto-print-config", async (req, res) => {
   }
   try{
     const cfg=await readAutoPrintCfg();
+    if(operationalDomain){
+      const cursor=await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null);
+      cfg.lastRunAt=cursor?.lastRunAt??null;
+    }
     res.json({...cfg,lineLastRunAt:linePrintLastRunAt});
   }catch(e){res.status(503).json({ok:false,error:"auto_print_config_unavailable"});}
 });
@@ -4660,11 +4722,23 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     }
     if (update.lineEnabled === true && !before.lineEnabled) {
       // Beim Einschalten nicht das ganze bisherige Protokoll nachdrucken
-      await resetLinePrintState(LINE_PRINT_STATE_FILE);
+      if(!operationalDomain)await resetLinePrintState(LINE_PRINT_STATE_FILE);
     } else if (update.lineEnabled === false) {
       linePrintLastRunAt = null;
     }
+    if(operationalDomain&&(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled)){
+      const scope=scopeOf(await operationalDomain.lifecycle.read());
+      await operationalDomain.atomic({scope},async tx=>{
+        const entries=await tx.protocol.list();
+        const lastNr=entries.reduce((max,item)=>Math.max(max,item.gz),0);
+        for(const mode of ["auto","line"]){
+          if(mode==="auto"?update.enabled===true&&!before.enabled:update.lineEnabled===true&&!before.lineEnabled)
+            await tx.protocol.advancePrintCursor({mode,lastNr,lastRunAt:Date.now(),actor:scheduledPrintActor});
+        }
+      });
+    }
     const next = await writeAutoPrintCfg(update,req.user?.id);
+    if(operationalDomain)next.lastRunAt=(await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null))?.lastRunAt??null;
     await startAutoPrintTimer();
     await startLinePrintTimer();
     res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
@@ -5002,9 +5076,9 @@ httpServer.listen(PORT, async ()=>{
   catch(e){await appendError("startup:autoimport-disabled",e);}
   markActivity("startup:autoimport-disabled");
   console.log("[auto-import] beim Start automatisch deaktiviert");
+  await startAutoPrintTimer();
+  await startLinePrintTimer();
   if(!operationalDomain){
-    await startAutoPrintTimer();
-    await startLinePrintTimer();
     await startMailScheduleTimer({ immediate: true });
     await startApiScheduleTimer({ immediate: true });
   }

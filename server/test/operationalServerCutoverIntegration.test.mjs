@@ -107,6 +107,19 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     assert.equal(messages[0].information,"CI Meldungstext");
     await request("/api/mail/inbox");
     assert.equal((await request("/api/protocol")).result.items.length,1);
+    // Enabling an automatic print records the existing GZ as a baseline,
+    // without dispatching a job to any physical printer.
+    const printCfg=await request("/api/protocol/auto-print-config",{method:"POST",
+      body:{enabled:true,lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:3600}});
+    assert.ok(Number.isFinite(printCfg.result.lastRunAt));
+    const corePrintDb=await connect("einfo_core");
+    try{
+      const rows=(await corePrintDb.query("SELECT entity_id,snapshot FROM public.operational_audit WHERE entity_type='print_delivery' ORDER BY entity_id")).rows;
+      assert.deepEqual(rows.map(r=>[r.entity_id,r.snapshot.lastNr]),[["auto",1],["line",1]]);
+    }finally{await corePrintDb.end();}
+    await request("/api/protocol/auto-print-config",{method:"POST",body:{enabled:false,lineEnabled:false}});
+    await request("/api/print/server",{method:"POST",body:{file:"old.pdf"},expected:403});
+
 
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];

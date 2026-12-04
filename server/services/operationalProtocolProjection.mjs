@@ -52,7 +52,7 @@ export function projectOperationalProtocol(entries,history,prints,context){
     const after=row.versions.get(Number(print.printed_revision));
     if(!after)throw Error("Drucknachweis ohne Meldungsrevision");
     const pages=print.page_count??0;
-    row.history.push({ts:new Date(print.printed_at).getTime(),action:print.print_mode==="single"?"print_single_non_ms":"print",
+    row.history.push({ts:new Date(print.printed_at).getTime(),action:({single:"print_single_non_ms",auto:"auto_print",line:"line_print"})[print.print_mode]??"print",
       by:print.actor_label??print.actor_id,recipients:print.recipients,pages,printCount:pages,...(print.file_name?{fileName:print.file_name}:{}),after});
   }
   return entries.map(entry=>{

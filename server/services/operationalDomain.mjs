@@ -56,6 +56,13 @@ function scopedRead(services,state,ensureOpen,client){
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
+    printCursor:async({mode})=>{
+      ensureOpen();
+      if(!["auto","line"].includes(mode))throw Error("Drucklauf ungültig");
+      return (await client.query(`SELECT snapshot FROM public.operational_audit
+        WHERE scenario_id=$1 AND entity_type='print_delivery' AND entity_id=$2 AND action='cursor'
+        ORDER BY recorded_at DESC,id DESC LIMIT 1`,[scenarioId,mode])).rows[0]?.snapshot??null;
+    },
     lifecycleJournal:async()=>{
       ensureOpen();
       return (await client.query("SELECT id,scenario_id,recorded_at,actor_label,action,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='scenario' AND action IN ('start','end') ORDER BY recorded_at,id",[scenarioId])).rows;
@@ -183,7 +190,7 @@ export function createOperationalDomain({transaction,dataDir}){
           }),
           protocolLocks:methods(bound.protocolLocks,["acquire","release","releaseForActor"],adapt,invoke),
           protocol:Object.freeze({
-            ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint"],adapt,invoke),
+            ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint","printCursor","advancePrintCursor"],adapt,invoke),
             ...methods(bound.protocol,["resolveGz","list"],args=>({...args,scenarioId:expected.id}),invoke),
             item:async({nr})=>invoke(async()=>{
               const [row]=await bound.protocol.listByGz({scenarioId:expected.id,numbers:[nr]});

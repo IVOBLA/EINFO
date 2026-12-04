@@ -1024,6 +1024,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.list({scenarioId:active.id})).find(e=>e.id===entry.id).print_count,3);
       assert.equal((await protocol.printHistory({scenarioId:active.id,id:entry.id})).length,3);
       await assert.rejects(protocol.printHistory({scenarioId:otherScenario,id:entry.id}),{status:404});
+      await protocol.recordPrint({...attempt,attemptId:randomUUID(),mode:"line",pageCount:1,recipients:[]});
+      assert.equal((await protocol.printHistory({scenarioId:active.id,id:entry.id})).at(-1).print_mode,"line");
+
       const tasks=createOperationalTasks({scenarios,transaction});
       const taskLinked=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[...input.actions,{action:"Unverändert",responsibility:"S1",status:"open"}]}})).entry;
       const taskInput={title:"Prüfen",roleLabel:"S3",responsibleId:"S3",status:"Neu",dueAt:"2026-12-04T10:00:00Z",protocolIds:[entry.id,taskLinked.id],
@@ -1091,6 +1094,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
       const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
       const domain=createOperationalDomain({transaction,dataDir:payloadDir});
+      await domain.atomic({scope:active},async tx=>{
+        assert.equal(await tx.protocol.printCursor({mode:"line"}),null);
+        await tx.protocol.advancePrintCursor({mode:"line",lastNr:1,lastRunAt:42,actor});
+        assert.deepEqual(await tx.protocol.printCursor({mode:"line"}),{lastNr:1,lastRunAt:42});
+      });
+      assert.deepEqual(await domain.snapshot((_state,read)=>read.printCursor({mode:"line"})),{lastNr:1,lastRunAt:42});
+
       const {createOperationalProtocolIntake}=await import("../services/operationalProtocolIntake.mjs");
       const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>60});
       const intakePayload={datum:"2026-12-04",zeit:"11:00",uebermittlungsart:{ein:true,kanalNr:"Funk"},
@@ -1523,7 +1533,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(manifestData.rowCounts.attachment_references,2);
       const archivedPrints=execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"}).trim().split("\n").map(line=>JSON.parse(line));
       assert.equal(archivedPrints.length,4);
-      assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0).length===3);
+      assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0&&row.print_mode!=="line").length===3);
       assert.equal(archivedPrints.find(row=>row.id===attempt.attemptId).page_count,3);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
       assert.equal((await scenarios.read()).status,"planned");

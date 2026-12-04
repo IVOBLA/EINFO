@@ -83,7 +83,7 @@ test("protected installer staging contains all late migration seeds",async()=>{
 
 test("archive reset functions revoke public execution and delete only the fixed Core tables",async()=>{
   let sql;
-  await migrationsForRole("core").at(-1).up({query:async value=>{sql=value;}});
+  await migrationsForRole("core").find(m=>m.version===15).up({query:async value=>{sql=value;}});
   assert.match(sql,/SECURITY DEFINER SET search_path=pg_catalog/);
   assert.match(sql,/REVOKE ALL ON FUNCTION public\.reset_archived_operational_workspace/);
   assert.match(sql,/current_state\.active OR current_state\.scenario_id IS DISTINCT FROM expected_id/);
