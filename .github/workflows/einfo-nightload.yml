@@ -71,6 +71,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Enable isolated PostgreSQL query instrumentation
+        run: bash script/test/enableLoadSqlMetrics.sh "${{ job.services.postgres.id }}"
       - name: Configure installed Chrome for server PDF printing
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
@@ -131,6 +133,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Enable isolated PostgreSQL query instrumentation
+        run: bash script/test/enableLoadSqlMetrics.sh "${{ job.services.postgres.id }}"
       - name: Configure installed Chrome for server PDF printing
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable)

@@ -82,6 +82,11 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   try{
     databaseEnv=await provisionDatabaseArchitecture({admin,connectOwner:connect});
   }finally{await admin.end();}
+  if(perf){
+    const metricsDb=await connect("einfo_core");
+    try{await metricsDb.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");}
+    finally{await metricsDb.end();}
+  }
   const policyDb=await connect("einfo_config");
   try{
     await policyDb.query("UPDATE public.session_policy SET idle_minutes=240 WHERE singleton");

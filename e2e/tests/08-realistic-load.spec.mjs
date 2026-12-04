@@ -3,6 +3,7 @@
 import { test, expect, request } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
+import { execFileSync } from "node:child_process";
 import pg from "pg";
 import { performance } from "node:perf_hooks";
 import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions } from "../support/helpers.mjs";
@@ -52,7 +53,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     mode: MODE, backupMode, durationSeconds: seconds, requestedClients: clients,
     browserClients: Math.min(profile.browsers, clients), records, actionsPlanned: planned,
     actionsCompleted: 0, actionsFailed: 0, integrityErrors: [],
-    errors: [], sampledHost: [], operationCounts: {}, testedAt: new Date().toISOString(),
+    errors: [], sampledHost: [], sampledSql: [], websocket: {}, operationCounts: {}, testedAt: new Date().toISOString(),
   };
   const sessions = [], viewers = [], getLat = [], postLat = [], pollLat = [];
   const byOperation=new Map();
@@ -67,11 +68,52 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const pendingFinalize = [], pendingPrint = [], taskQueues = new Map(taskRoles.map((key) => [key, []]));
   let polling = true;
   let pollingJobs = [];
-  let ticker;
+  let ticker,sqlSampling=Promise.resolve();
+  const queryMetrics=async()=>{
+    const database=(await coreDb.query(`SELECT datname, xact_commit, xact_rollback, deadlocks,
+      blks_hit, blks_read, temp_bytes, blk_read_time, blk_write_time
+      FROM pg_stat_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo')
+      ORDER BY datname`)).rows;
+    const activity=(await coreDb.query(`SELECT datname,
+      count(*) FILTER (WHERE wait_event_type='Lock')::int AS lock_waiters,
+      count(*) FILTER (WHERE state='active')::int AS active,
+      COALESCE(max(EXTRACT(EPOCH FROM clock_timestamp()-query_start)*1000)
+        FILTER (WHERE wait_event_type='Lock'),0)::float AS longest_lock_wait_ms
+      FROM pg_stat_activity WHERE datname IN ('einfo_core','einfo_config','einfo_geo')
+      AND pid<>pg_backend_pid() GROUP BY datname ORDER BY datname`)).rows;
+    const queries=(await coreDb.query(`SELECT d.datname,r.rolname,count(*)::int AS fingerprints,
+      sum(s.calls)::float AS calls,sum(s.total_exec_time)::float AS total_exec_ms,
+      max(s.max_exec_time)::float AS max_exec_ms
+      FROM pg_stat_statements s JOIN pg_database d ON d.oid=s.dbid
+      JOIN pg_roles r ON r.oid=s.userid
+      WHERE d.datname IN ('einfo_core','einfo_config','einfo_geo') AND r.rolname<>'einfo_ci'
+      GROUP BY d.datname,r.rolname ORDER BY d.datname,r.rolname`)).rows;
+    // Fingerprints (normalized query ID, never parameter values) let us spot
+    // repeated queries and compare call growth across the two profile sizes.
+    const fingerprints=(await coreDb.query(`SELECT d.datname,r.rolname,s.queryid::text AS queryid,
+      s.calls::float AS calls,s.rows::float AS rows,s.total_exec_time::float AS total_exec_ms,
+      left(s.query,160) AS shape
+      FROM pg_stat_statements s JOIN pg_database d ON d.oid=s.dbid
+      JOIN pg_roles r ON r.oid=s.userid
+      WHERE d.datname IN ('einfo_core','einfo_config','einfo_geo') AND r.rolname<>'einfo_ci'
+      ORDER BY s.calls DESC LIMIT 50`)).rows;
+    if(!result.sampledSql.length)result.initialSqlFingerprints=fingerprints;
+    result.finalSqlFingerprints=fingerprints;
+    result.sampledSql.push({at:new Date().toISOString(),database,activity,queries});
+  };
+  const scheduleSqlSample=()=>{
+    sqlSampling=sqlSampling.then(queryMetrics).catch(error=>{
+      result.errors.push("SQL-Messung: "+error.message);
+    });
+    return sqlSampling;
+  };
 
   function tick() {
     const freeMiB = Math.round(os.freemem() / (1024 * 1024));
-    result.sampledHost.push({ at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0] });
+    const serverProcesses=execFileSync("ps",["-eo","rss=,args="],{encoding:"utf8"})
+      .split("\n").filter(line=>/node(?:\s|[^ ]*\/node\s).*esas-e2e-[^/]+\/server\/server\.js/.test(line));
+    const serverRssMiB=serverProcesses.reduce((sum,line)=>sum+Number(line.trim().split(/\s+/)[0])/1024,0);
+    result.sampledHost.push({ at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0],serverRssMiB, testRssMiB:process.memoryUsage().rss/1048576 });
     result.hostMinFreeMiB = Math.min(result.hostMinFreeMiB ?? freeMiB, freeMiB);
     result.getP95Ms = p95(getLat);
     result.postP95Ms = p95(postLat);
@@ -84,6 +126,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const title = uniq("Last-Aufgabe");
     const response = await isOk(await api.post(route(role), await operationalOptions(api,{ title, desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" })), "Aufgabe anlegen " + role);
     const item = (await response.json()).item;
+    await response.dispose();
     if (!item?.id) throw new Error("Aufgabe ohne ID angelegt");
     if (item.title !== title || item.desc !== "Isolierter Nachtlasttest" || item.status !== "Neu" || item.type !== "Auftrag")
       throw new Error("Aufgabe mit falschem Inhalt angelegt: " + item.id);
@@ -115,7 +158,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       name = "protocol_finalize_MS";
       if (!pendingFinalize.length) return await operateRead(general, "protocol_read_fallback");
       const nr = pendingFinalize.shift();
-      await isOk(await ms.post("/api/protocol/" + nr + "/finalize", await protocolOptions(ms,nr,{manualLtStbConfirm:true})), "Protokoll finalisieren " + nr);
+      await (await isOk(await ms.post("/api/protocol/" + nr + "/finalize", await protocolOptions(ms,nr,{manualLtStbConfirm:true})), "Protokoll finalisieren " + nr)).dispose();
       finalizedNrs.add(nr);
       const original = originalByNr.get(nr);
       if (original?.uebermittlungsart?.aus && original.ergehtAnText && !original.otherRecipientConfirmation?.confirmed)
@@ -129,7 +172,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       const response = await isOk(await ms.post("/api/protocol/" + nr + "/print", {
         ...await protocolOptions(ms,nr,{recipients:["S2"],data:{nr}}),timeout:60000
       }), "PDF-Druck " + nr);
-      if (!(await response.json()).file) throw new Error("PDF-Dateiname fehlt");
+      const printed=await response.json();await response.dispose();
+      if (!printed.file) throw new Error("PDF-Dateiname fehlt");
       expectedProtocolActions.push({ nr, action: "print" });
     } else if (slot < 62) {
       return await operateRead(general, "protocol_read");
@@ -141,7 +185,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       if (!taskQueues.get(role).length) await createTask(role);
       const id = taskQueues.get(role).shift();
       const api = sessions.find((session) => session.role === role).api;
-      await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, await taskOptions(api,role,id,{status:"In Bearbeitung"})), "Aufgabenstatus " + role);
+      await (await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, await taskOptions(api,role,id,{status:"In Bearbeitung"})), "Aufgabenstatus " + role)).dispose();
       expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Status geändert", taskItems.get(id), "Neu", "In Bearbeitung"));
     } else {
       return await operateRead(general, "contacts_read");
@@ -197,6 +241,17 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     for (let i = 0; i < Math.min(profile.browsers, clients); i++) {
       const viewer = await asRole(browser, browsedRoles[i]);
       viewers.push(viewer);
+      const stats=result.websocket[viewer.key]={opened:0,closed:0,changes:0,lastChange:null};
+      viewer.page.on("websocket",socket=>{
+        if(!socket.url().includes("/socket.io/"))return;
+        stats.opened++;
+        socket.on("close",()=>stats.closed++);
+        socket.on("framereceived",frame=>{
+          if(String(frame.payload).includes('"protocol:changed"')){
+            stats.changes++;stats.lastChange=new Date().toISOString();
+          }
+        });
+      });
       await viewer.page.goto("/#/protokoll", { timeout: 60000 });
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }
@@ -234,8 +289,9 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         }
       })();
     }
+    await scheduleSqlSample();
     tick();
-    ticker = setInterval(tick, 60000);
+    ticker = setInterval(()=>{tick();void scheduleSqlSample();}, 60000);
     // Neben den sichtbaren Browsern simulieren API-Sitzungen laufendes Lesen.
     pollingJobs = sessions.map(async (session, i) => {
       await sleep((i % 20) * 600);
@@ -341,6 +397,23 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     result.createdRecords = createdIds.size;
     result.finalizedRecords = finalizedNrs.size;
     result.actualDurationSeconds = Math.round((Date.now() - started) / 1000);
+    if(ticker){clearInterval(ticker);ticker=null;}
+    await scheduleSqlSample();
+    for(const [role,stats] of Object.entries(result.websocket)){
+      if(!stats.opened||!stats.changes)result.errors.push("Websocket: keine Protokollaktualisierung für "+role);
+    }
+    const initial=result.sampledSql[0],final=result.sampledSql.at(-1);
+    if(initial&&final){
+      result.sqlDelta=final.queries.map(q=>{
+        const previous=initial.queries.find(x=>x.datname===q.datname&&x.rolname===q.rolname);
+        const calls=q.calls-(previous?.calls??0),elapsed=q.total_exec_ms-(previous?.total_exec_ms??0);
+        return {...q,calls,total_exec_ms:elapsed,mean_exec_ms:calls>0?elapsed/calls:null};
+      });
+      for(const db of final.database){
+        const previous=initial.database.find(x=>x.datname===db.datname);
+        if(previous&&Number(db.deadlocks)>Number(previous.deadlocks))result.errors.push("PostgreSQL deadlock: "+db.datname);
+      }
+    }
     tick();
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
@@ -351,7 +424,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   } finally {
     polling = false;
     if (ticker) clearInterval(ticker);
-    await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});
+    await sqlSampling;await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});
     tick();
     // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
     await Promise.allSettled([...viewers.map((viewer) => viewer.close()), ...sessions.map((session) => session.api.dispose())]);
