@@ -1,33 +1,30 @@
 /**
  * Pegel-Konfiguration.
  *  - Standardwerte: pegel.defaults.json (wird mit dem Code ausgeliefert/aktualisiert)
- *  - Eigene Werte:  server/data/conf/pegel.json (nicht in git) oder Pfad aus PEGEL_CONFIG_FILE
- * Eigene Werte überschreiben nur die angegebenen Schlüssel; Änderungen gelten ohne Neustart.
+ *  - Laufzeit: Config-Datenbank, Modul pegel, kein Datei-Fallback.
+ * Die vollständige Standardkonfiguration ist ein Installationsseed.
  *
  * Quellen: "sources" enthält alle verfügbaren Datenquellen (Typ geojson oder wfs), "source" die aktive(n).
- * Ältere pegel.json mit "wfs"/"fields" auf oberster Ebene werden in die Quelle "ehyd-wfs" übernommen.
+ * Alte Laufzeitdateien werden nicht übernommen.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deepMerge } from "../weather/weatherConfig.js";
+import {createConfigModuleStore} from "../configModuleStore.mjs";
 import { SOURCE_TYPES } from "./sources/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULTS_FILE = path.join(__dirname, "pegel.defaults.json");
+const DEFAULTS_FILE = path.join(__dirname, "../../db/seeds/pegel.defaults.json");
 const LEGACY_WFS = "ehyd-wfs";
 
-let userFile = process.env.PEGEL_CONFIG_FILE || "";
-let cached = null;
-let cachedStamp = "";
-let lastError = null;
+const defaultStore = createConfigModuleStore("pegel");
+let configStore = defaultStore;
 
-export function initPegelConfig(dataDir) {
-  if (!process.env.PEGEL_CONFIG_FILE && dataDir) userFile = path.join(dataDir, "conf", "pegel.json");
-  cached = null;
-}
-export function pegelConfigFile() { return userFile; }
-export function pegelConfigError() { return lastError; }
+// Dependency injection is for isolated tests only; production always uses Config.
+export function initPegelConfig({store = defaultStore} = {}) { configStore = store; }
+export function pegelConfigFile() { return "PostgreSQL: Config/pegel"; }
+export function pegelConfigError() { return null; }
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 function strip(o) {
@@ -175,42 +172,16 @@ export function normalizePegelConfig(raw, defaults) {
   return c;
 }
 
-const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
-
-/** Eigene Werte lesen (Admin). Fehlende Datei = {}. */
-export function readUserPegelConfig() {
-  if (!userFile) return {};
-  try { return readJson(userFile); }
-  catch (err) { if (err?.code === "ENOENT") return {}; throw err; }
+const defaults = JSON.parse(fs.readFileSync(DEFAULTS_FILE, "utf8"));
+export const pegelDefaults = () => structuredClone(strip(defaults));
+export const effectivePegelConfig = raw => normalizePegelConfig(raw, defaults);
+export async function readUserPegelConfig() { return strip(await configStore.get()); }
+export async function getPegelConfig() {
+  const raw=await readUserPegelConfig();
+  if(typeof raw?.enabled!=="boolean"||!isObj(raw.ai)||["enabled","includeInSituation","includeInSimulation"].some(k=>typeof raw.ai[k]!=="boolean"))
+    throw Object.assign(Error("Pegel-Konfiguration ungültig"),{status:503,code:"EINFO_DATABASE_UNAVAILABLE"});
+  return effectivePegelConfig(raw);
 }
-
-/** Eigene Werte atomar schreiben (tmp + rename); gilt beim nächsten Abruf ohne Neustart. */
-export function writeUserPegelConfig(obj) {
-  if (!userFile) throw new Error("Pfad der Pegel-Konfiguration unbekannt");
-  fs.mkdirSync(path.dirname(userFile), { recursive: true });
-  const tmp = `${userFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, userFile);
-  cached = null;
-}
-
-/** Aktuelle Konfiguration (neu geladen, wenn sich eine der Dateien geändert hat). */
-export function getPegelConfig() {
-  const stamp = [DEFAULTS_FILE, userFile].map((f) => {
-    try { const st = fs.statSync(f); return `${st.mtimeMs}:${st.size}`; } catch { return "-"; }
-  }).join("|");
-  if (cached && stamp === cachedStamp) return cached;
-  const defaults = readJson(DEFAULTS_FILE);
-  let user = {};
-  lastError = null;
-  if (userFile) {
-    try { user = readJson(userFile); }
-    catch (err) {
-      if (err?.code !== "ENOENT") { lastError = `pegel.json fehlerhaft: ${err.message}`; console.warn("[pegel]", lastError); }
-      user = {};
-    }
-  }
-  cached = normalizePegelConfig(user, defaults);
-  cachedStamp = stamp;
-  return cached;
+export async function updatePegelConfig(transform, actor) {
+  return configStore.update(current=>transform(strip(current)), actor);
 }

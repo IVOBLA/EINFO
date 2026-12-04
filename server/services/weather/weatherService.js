@@ -9,7 +9,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { initWeatherConfig, getWeatherConfig, weatherConfigFile, weatherConfigError } from "./weatherConfig.js";
+import { initWeatherConfig, getWeatherConfig, weatherConfigFile } from "./weatherConfig.js";
 import { gridProvider, warningProvider, loadStationSource, clearMetaCache, PROVIDER_LABELS } from "./providers/index.js"; // Wetter: Anbieter
 import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex, shortSeries } from "./weatherGrid.js";
 import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
@@ -297,7 +297,7 @@ async function applyDisabled(cfg) {
 }
 
 async function runCycle({ force = false } = {}) {
-  const cfg = getWeatherConfig();
+  const cfg = (await getWeatherConfig());
   if (!cfg.enabled) { await applyDisabled(cfg); return; }
   state.disabled = false;
   let changed = false;
@@ -354,16 +354,16 @@ function tick(opts) {
   return busy;
 }
 
-export async function startWeather({ dataDir, runBackground: run = fn => fn() }) {
+export async function startWeather({ dataDir, runBackground: run = fn => fn(), configStore }) {
   runBackground = run;
   if (started) return;
   started = true;
   cacheDir = path.join(dataDir, "weather");
   boardFile = path.join(dataDir, "board.json");
-  initWeatherConfig(dataDir);
+  initWeatherConfig({configStore});
   initWeatherAreas(dataDir);
   await loadCache();
-  try { state.summary = buildSummary(state, getWeatherConfig()); } catch { /* leerer Stand */ }
+  try { state.summary = buildSummary(state, (await getWeatherConfig())); } catch { /* leerer Stand */ }
   setTimeout(() => tick(), 5000).unref?.();      // Serverstart nicht verzögern
   timer = setInterval(() => tick(), TICK_MS);
   timer.unref?.();
@@ -387,8 +387,8 @@ export async function refreshWeatherNow() {
 // ---------------------------------------------------------------------------
 // Abfragen für Routen
 // ---------------------------------------------------------------------------
-export function getWeatherStatus() {
-  const cfg = getWeatherConfig();
+export async function getWeatherStatus() {
+  const cfg = (await getWeatherConfig());
   const src = (s) => ({
     updatedAt: s.updatedAt || null, ageMinutes: ageMinutes(s.updatedAt), attemptAt: s.attemptAt || null,
     error: s.error || null, resource: s.resource || null, referenceTime: s.referenceTime || null, provider: s.provider || null,
@@ -397,7 +397,7 @@ export function getWeatherStatus() {
   return {
     enabled: cfg.enabled,
     configFile: weatherConfigFile(),
-    configError: weatherConfigError(),
+    configError: null,
     attribution: cfg.attribution,
     endpoints: { warnings: cfg.warnings.baseUrl, datasets: cfg.datasets.baseUrl },
     providers: cfg.providers, providerErrors: cfg.providerErrors || [], // Wetter: Anbieter je Aufgabe
@@ -410,7 +410,7 @@ export function getWeatherStatus() {
 }
 
 /** Gemeinden mit Warnungen als GeoJSON (Fläche, wenn Gemeindegrenzen bekannt, sonst Punkt). */
-export function getWarningsGeoJSON() {
+export async function getWarningsGeoJSON() {
   const now = new Date();
   const features = Object.values(state.warnings.byGemeinde).map((g) => {
     const active = (g.warnings || []).filter((w) => !w.end || new Date(w.end) >= now);
@@ -426,12 +426,13 @@ export function getWarningsGeoJSON() {
   });
   return {
     type: "FeatureCollection", features,
-    updatedAt: state.warnings.updatedAt, error: state.warnings.error || null, attribution: getWeatherConfig().attribution,
+    updatedAt: state.warnings.updatedAt, error: state.warnings.error || null, attribution: (await getWeatherConfig()).attribution,
   };
 }
 
 /** Raster mit allen Kennwerten (kompakt: je Kennwert ein Array in Rasterreihenfolge). */
-export function getWeatherGrid() {
+export async function getWeatherGrid() {
+  const cfg=await getWeatherConfig();
   if (!state.grid) return null;
   const values = mergedValues(state);
   const out = {};
@@ -449,12 +450,12 @@ export function getWeatherGrid() {
   return {
     dLat: state.grid.dLat, dLon: state.grid.dLon, spacingKm: state.grid.spacingKm,
     points: state.grid.points.map((p) => [p.lon, p.lat]),
-    values: out, meta, attribution: getWeatherConfig().attribution,
+    values: out, meta, attribution: cfg.attribution,
   };
 }
 
 /** Werte am nächsten Rasterpunkt + Warnungen der nächstgelegenen Gemeinde. */
-export function getWeatherAt(lat, lon) {
+export async function getWeatherAt(lat, lon) {
   if (!state.grid) return null;
   const i = nearestIndex(state.grid, lat, lon);
   if (i < 0) return { inside: false };
@@ -464,7 +465,7 @@ export function getWeatherAt(lat, lon) {
   const places = Object.values(state.warnings.byGemeinde).filter((g) => Number.isFinite(g.lat));
   const [inc] = incidentWeather([{ lat, lon }], { grid: state.grid, values: all, places });
   const gemeinde = inc?.gemeinde ? places.find((g) => g.name === inc.gemeinde) : null;
-  const cfg = getWeatherConfig();
+  const cfg = (await getWeatherConfig());
   const src = (k) => ({ updatedAt: state[k]?.updatedAt || null, referenceTime: state[k]?.referenceTime || null, error: state[k]?.error || null });
   return {
     inside: true, point: state.grid.points[i], values,
@@ -479,8 +480,8 @@ export function getWeatherAt(lat, lon) {
  * Wetter: Warnungen für den Hinweis im Stab (klein, für häufiges Abfragen).
  * key = Warnungs-ID (bleibt bei Aktualisierungen gleich) -> der Client merkt sich die gesehene Stufe.
  */
-export function getWeatherAlerts(now = new Date()) {
-  const cfg = getWeatherConfig();
+export async function getWeatherAlerts(now = new Date()) {
+  const cfg = (await getWeatherConfig());
   const n = cfg.notify;
   const base = { enabled: cfg.enabled && n.enabled, sound: n.sound, minLevel: n.minLevel, pollSeconds: n.pollSeconds, attribution: cfg.attribution };
   if (!base.enabled) return { ...base, warnings: [], updatedAt: null, error: null };
@@ -495,8 +496,8 @@ export function getWeatherAlerts(now = new Date()) {
 }
 
 /** Wetter: Messstationen (TAWES) als GeoJSON für die Lagekarte. */
-export function getStationsGeoJSON() {
-  const cfg = getWeatherConfig();
+export async function getStationsGeoJSON() {
+  const cfg = (await getWeatherConfig());
   const st = state.stations;
   return {
     type: "FeatureCollection",
@@ -509,8 +510,9 @@ export function getStationsGeoJSON() {
   };
 }
 
-export function getWeatherSummary() {
-  return state.summary || buildSummary(state, getWeatherConfig());
+export async function getWeatherSummary() {
+  const cfg=await getWeatherConfig();
+  return buildSummary(state,cfg);
 }
 
 export function resetWeatherDbCache() {

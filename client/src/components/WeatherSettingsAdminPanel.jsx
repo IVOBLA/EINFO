@@ -1,5 +1,5 @@
 // client/src/components/WeatherSettingsAdminPanel.jsx
-// Adminpanel (Karte & Geodaten): übrige Wetter-Einstellungen aus server/data/conf/weather.json
+// Adminpanel (Karte & Geodaten): übrige Wetter-Einstellungen aus Config-Datenbank (Modul weather)
 // (Anbieter je Aufgabe, Abrufe, Adressen/Datensätze, Gewässer, Schwellwerte, KI, Einsatzstellen, Hinweis im Stab) + Status.
 // Das Gebiet hat ein eigenes Panel (WeatherAdminPanel.jsx). Felder, die es in der gültigen
 // Konfiguration nicht gibt, werden nicht angezeigt (Panel passt damit auch zu älteren/neueren Ständen).
@@ -142,7 +142,9 @@ function buildGroups(info) {
   })]).filter(([, paths]) => paths.length);
 }
 
-const draftOf = (info) => Object.fromEntries(buildGroups(info).flatMap(([, p]) => p).map((p) => [p, toDraft(getPath(info.effective, p))]));
+const draftOf = (info) => ({...Object.fromEntries(buildGroups(info).flatMap(([, p]) => p).map((p) => [p, toDraft(getPath(info.effective, p))])),
+  sourceName:"",sourceDefinition:"",sourceDelete:""});
+const sampleSource={type:"geojson",label:"",url:"https://",fields:{id:"id",name:"name",time:"time",precipStep:"precip"},stepMinutes:15};
 
 async function call(url, method = "GET", body) {
   const r = await fetch(url, {
@@ -189,6 +191,12 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
       if (typeof cur === "number" && !Number.isFinite(val)) { invalid.push(labelOf(p)); continue; }
       if (JSON.stringify(val) !== JSON.stringify(cur)) out[p] = val;
     }
+    if(draft.sourceName||draft.sourceDefinition){
+      const name=draft.sourceName.trim();
+      if(!/^[A-Za-z0-9-][A-Za-z0-9_-]{0,39}$/.test(name))throw Error("Gültige Stations-ID angeben");
+      try{out["stationSources."+name]=JSON.parse(draft.sourceDefinition);}catch{throw Error("Stationsdefinition enthält ungültiges JSON");}
+    }
+    if(draft.sourceDelete)out["stationSources."+draft.sourceDelete]=null;
     if (invalid.length) throw new Error(`Bitte eine gültige Zahl eingeben: ${invalid.join(", ")} (für den Standardwert „Standard“ verwenden)`);
     return out;
   };
@@ -255,7 +263,8 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
           <input type="checkbox" checked={!!val} disabled={locked || reset} onChange={(e) => set(p, e.target.checked)} />
         ) : (
           <input
-            type={type === "number" ? "number" : "text"}
+            type={p === "openmeteo.apiKey" ? "password" : type === "number" ? "number" : "text"}
+            placeholder={p === "openmeteo.apiKey" && info.apiKeySet ? "Schlüssel gesetzt (neuer Wert ersetzt ihn)" : undefined}
             className={`rounded border px-2 py-0.5 ${type === "number" ? "w-28" : "w-80 max-w-full"}`}
             value={val ?? ""} disabled={locked || reset}
             onChange={(e) => set(p, e.target.value)}
@@ -314,6 +323,22 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
           </fieldset>
         ))}
 
+        <fieldset className="rounded border px-3 py-2 space-y-2">
+          <legend className="px-1 font-semibold">Zusätzliche Messstationsquelle</legend>
+          <div className="text-xs text-gray-600">GeoJSON-Quelle mit ID, Adresse und Feldzuordnung anlegen oder vollständig bearbeiten. Danach steht sie in der Anbieterauswahl zur Verfügung.</div>
+          <input aria-label="Neue Stations-ID" placeholder="z. B. land-stationen" className="border rounded px-2 py-1" value={draft.sourceName} disabled={locked} onChange={e=>set("sourceName",e.target.value)}/>
+          <button type="button" className="border rounded px-2 ml-2" disabled={locked} onClick={()=>set("sourceDefinition",JSON.stringify(sampleSource,null,2))}>Beispiel einsetzen</button>
+          <select aria-label="Stationsquelle bearbeiten" className="border rounded ml-2" disabled={locked} value="" onChange={e=>{
+            const name=e.target.value;if(!name)return;
+            const {error,...source}=info.effective.stationSources[name];
+            setDraft(d=>({...d,sourceName:name,sourceDefinition:JSON.stringify(source,null,2)}));
+          }}><option value="">Vorhandene Quelle laden …</option>{Object.keys(info.effective.stationSources||{}).map(n=><option key={n} value={n}>{n}</option>)}</select>
+          <textarea aria-label="Stationsdefinition" rows={7} className="block w-full border rounded p-2 font-mono text-xs" value={draft.sourceDefinition} disabled={locked} onChange={e=>set("sourceDefinition",e.target.value)}/>
+          <label className="block">Eigene Quelle beim Speichern entfernen: <select className="border rounded" disabled={locked} value={draft.sourceDelete} onChange={e=>set("sourceDelete",e.target.value)}>
+            <option value="">Keine</option>
+            {Object.keys(info.effective.stationSources||{}).filter(n=>!Object.hasOwn(info.defaults.stationSources||{},n)).map(n=><option key={n} value={n}>{n}</option>)}
+          </select></label>
+        </fieldset>
         <div className="text-xs text-gray-500">
           Gespeichert in {info.configFile} (nur abweichende Werte). Grenzen werden beim Speichern geprüft – angezeigt wird danach der gültige Wert.
           Anbieter umschalten wirkt beim nächsten Abruf (oder „Jetzt abrufen“). Adressen und Datensätze nur ändern, wenn der Anbieter sie umstellt.

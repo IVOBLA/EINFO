@@ -3,7 +3,7 @@
  * Rasterwerte für gemessen*, Nowcast und Prognose. Keine Warnungen, keine Messstationen.
  *   * „gemessen“ = Modellwerte der vergangenen Stunden (KEINE Messung) – wird in Status/KI so bezeichnet.
  *
- * Einstellungen: openmeteo.* in weather.json (baseUrl, apiKey, models, maxPointsPerRequest, timeoutMs).
+ * Einstellungen: openmeteo.* in Config-Modul weather (baseUrl, apiKey, models, maxPointsPerRequest, timeoutMs).
  * Abfrage: {baseUrl}?latitude=a,b,…&longitude=c,d,…&hourly=…|minutely_15=…&wind_speed_unit=ms&timezone=GMT
  * Antwort je Punkt: { hourly|minutely_15: { time: ["2026-12-02T13:00", …], <variable>: [ … ] } }.
  * Einheiten: Niederschlag mm, Temperatur °C, Wind/Böen m/s, Schneefall cm (-> Wasserwert mm = cm × 10/7).
@@ -78,13 +78,13 @@ async function getJson(url, om, http) {
       signal: AbortSignal.timeout(om.timeoutMs || http.timeoutMs),
     });
   } catch (err) {
-    const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || err?.message || String(err));
+    const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || (om.apiKey ? "Netzwerkfehler" : err?.message || String(err)));
     throw new Error(`Open-Meteo nicht erreichbar (${why})`);
   }
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch { /* unten */ }
-  if (!res.ok || data?.error) throw new Error(`Open-Meteo: ${data?.reason || `HTTP ${res.status}`}`);
+  if (!res.ok || data?.error) throw new Error(`Open-Meteo: ${om.apiKey ? `HTTP ${res.status}` : (data?.reason || `HTTP ${res.status}`)}`);
   if (!data) throw new Error("Open-Meteo: ungültige Antwort");
   return data;
 }

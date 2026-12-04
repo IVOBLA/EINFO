@@ -1,3 +1,4 @@
+import {isRetiredConfigPath} from "../utils/retiredConfigFiles.mjs";
 import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs";
 // server/services/backupService.js
 // Automatische Sicherung der Betriebsdaten (server/data) mit Rotation, Rücksicherung
@@ -80,7 +81,7 @@ export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
 function isExcludedFile(rel, name) {
-  return rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -776,11 +777,29 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
             return !m || m.size !== e.size || m.sha256 !== e.sha256;
           })) throw uploadError("Manifest-Prüfsummen stimmen nicht überein");
         }
-        // Alte .bak-Dateien werden validiert, aber niemals zurückgespielt.
-        const files = archived.filter(f => !(isAppStatePath(f) && f.endsWith(".bak")));
-        if (!files.length) throw new Error("Archiv enthält keine Dateien");
+        // Retired Config files and old .bak files are manifest-validated but never restored.
+        const candidates = archived.filter(f => !isRetiredConfigPath(f) && !(isAppStatePath(f) && f.endsWith(".bak")));
+        const files=[];
+        for(const rel of candidates){
+          if(rel.startsWith("files/.objects/")){
+            if(!/^files\/\.objects\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(rel)||manifest.format!==2)
+              throw uploadError("Ungültige unveränderliche Dateireferenz im Archiv");
+            await assertRestoreDestination(DATA,rel);
+            const dest=path.join(DATA,rel);
+            const exists=await fs.lstat(dest).then(()=>true,e=>{if(e.code==="ENOENT")return false;throw e;});
+            if(exists){
+              const [local]=await describeFiles(DATA,[rel]);
+              const archivedFile=actual.find(e=>e.path===rel);
+              if(local.sha256!==archivedFile.sha256||local.size!==archivedFile.size)
+                throw uploadError("Dateiobjekt darf nicht überschrieben werden: "+rel);
+              continue;
+            }
+          }
+          files.push(rel);
+        }
+        if (!candidates.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
-          if (rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
+          if (rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
               rel.split("/")[0].startsWith(".restore-") || rel.split("/")[0].startsWith(".stage-")) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
@@ -801,12 +820,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           const workDir = path.join(DATA, `.restore-work-${stamp()}-${process.pid}`);
           const oldDir = path.join(DATA, `.restore-old-${stamp()}-${process.pid}`);
           const plan = files.map((rel) => ({ rel, dst: path.join(DATA, rel), tmp: path.join(workDir, rel), old: path.join(oldDir, rel) }));
-          // Old user backups did not contain a transaction journal. Never replay a newer local journal over restored users.
-          const journal = "user/User_transaction.json";
-          if (files.some(rel => ["user/User_master.json","user/User_users.enc.json","user/User_authIndex.json"].includes(rel)) && !files.includes(journal)) {
-            await assertRestoreDestination(DATA,journal);
-            plan.push({rel:journal,dst:path.join(DATA,journal),old:path.join(oldDir,journal),remove:true});
-          }
           for (const { rel, dst } of plan) if (!path.resolve(dst).startsWith(DATA + path.sep)) throw new Error(`Unzulässiger Pfad: ${rel}`);
           const cleanup = async () => {
             await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -815,9 +828,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           try {
             for (const { rel, dst, tmp, remove } of plan) {
               if(remove)continue;
-              await fs.mkdir(path.dirname(dst), { recursive: true });
+              await fs.mkdir(path.dirname(dst), { recursive: true, ...(rel.startsWith("files/.objects/")?{mode:0o700}:{}) });
               await fs.mkdir(path.dirname(tmp), { recursive: true });
               await fs.copyFile(path.join(staging, rel), tmp);
+              if(rel.startsWith("files/.objects/"))await fs.chmod(tmp,0o400);
             }
           } catch (e) { await cleanup(); throw e; }
           const done = []; // { dst, old, hadOld }

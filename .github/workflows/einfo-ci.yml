@@ -1,6 +1,7 @@
 name: EINFO CI
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
   push:
     branches: [main]
@@ -193,7 +194,9 @@ jobs:
 
 
   active-backup-load:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    # AP-Abnahme, nicht jeder Zwischencommit. Die Markierung wird erst nach
+    # Abschluss des Arbeitspakets auf den zu prüfenden PR gesetzt.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-backup-load-ready')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

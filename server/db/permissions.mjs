@@ -16,10 +16,15 @@ const grants = {
   config: [
     ["SELECT, INSERT, UPDATE, DELETE", "public.contacts, public.contact_channels, public.contact_field_options"],
     ["SELECT, INSERT, UPDATE", "public.einfo_chatbot_config, public.einfo_etb_rules"],
-    ["SELECT, INSERT", "public.system_audit"],
+    ["SELECT, INSERT", "public.system_audit, public.user_master"],
+    ["SELECT, INSERT, UPDATE", "public.users"],
+    ["SELECT, INSERT, DELETE", "public.user_roles"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.user_sessions, public.mailbox_messages, public.mailbox_attachments, public.file_metadata, public.mail_inbox_processed, public.mail_inbox_pending"],
+    ["SELECT, INSERT, UPDATE", "public.mailboxes"],
+    ["SELECT, UPDATE", "public.mailbox_policy, public.session_policy"],
     ["SELECT", "public.module_defaults"],
     ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
-    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
   ],
   geo: [
     ["SELECT, INSERT, UPDATE", "einfo_local.web_places"],
@@ -56,10 +61,10 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       GRANT USAGE, SELECT ON SEQUENCE einfo_local.web_places_id_seq TO ${target}`);
   } else if (role === "config" && !chatbot) {
     await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.contacts_id_seq,
-      public.contact_channels_id_seq, public.contact_field_options_id_seq TO ${target}`);
+      public.contact_channels_id_seq, public.contact_field_options_id_seq, public.users_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
-    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config TO ${target}`);
+    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy TO ${target}`);
     return;
   }
   for (const [privileges, tables] of grants[role]) {

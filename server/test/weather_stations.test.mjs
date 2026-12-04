@@ -7,7 +7,7 @@ import { stationsInArea, stationValues, lastValues, sumSince } from "../services
 import { normalizeWeatherConfig } from "../services/weather/weatherConfig.js";
 import { buildSummary } from "../services/weather/weatherSummary.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json", import.meta.url), "utf8"));
 const cfg = normalizeWeatherConfig({ datasets: { baseUrl: "https://data.test/v1" } }, defaults);
 const bbox = [13.8, 46.6, 14.3, 46.92];
 const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });

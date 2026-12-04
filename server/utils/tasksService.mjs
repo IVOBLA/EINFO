@@ -13,7 +13,6 @@ import { parseCsvRecords } from "./protocolCsv.mjs";
 
 const DATA_DIR   = DATA_ROOT; // => <repo>/server/data oder konfigurierter Pfad
 const AUFG_PREFIX = "Aufg";
-const DEFAULT_DUE_OFFSET_MINUTES = getDefaultDueOffsetMinutes();
 
 function normalizeBoardId(roleId){
   const raw = String(roleId ?? "").trim().toUpperCase();
@@ -130,8 +129,7 @@ export async function ensureTaskForRole({
     return null;
   }
 
-  const defaultDueAt = new Date(Date.now() + DEFAULT_DUE_OFFSET_MINUTES * 60 * 1000);
-  const dueAt = normalizeDueAt(item?.dueAt) ?? defaultDueAt.toISOString();
+  const dueAt = normalizeDueAt(item?.dueAt) ?? new Date(Date.now() + (await getDefaultDueOffsetMinutes()) * 60 * 1000).toISOString();
 
   const creator = typeof actor === "string" ? actor.trim() : actor ? String(actor).trim() : "";
 

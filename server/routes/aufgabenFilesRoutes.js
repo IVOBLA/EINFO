@@ -15,10 +15,10 @@ import {
 } from "../utils/aufgabenLog.mjs";
 import {
   User_isAnyRoleOnline,
-  USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
 } from "../User_auth.mjs";
 
-const router = express.Router();
+import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
+const router = protectAsyncHandlers(express.Router());
 
 // ========== Configuration ==========
 const MAX_FILE_SIZE_MB = Number(process.env.AUFG_MAX_FILE_SIZE_MB) || 50;
@@ -115,7 +115,7 @@ function userRoleFromReq(req) {
  * Same logic as targetRoleOrSend in aufgabenRoutes.js but also uses
  * the :roleId URL param.
  */
-function targetRoleFromParams(req, res) {
+async function targetRoleFromParams(req, res) {
   const userRole = userRoleFromReq(req);
   const paramRole = normRole(req.params.roleId);
   const target = paramRole || userRole;
@@ -123,9 +123,8 @@ function targetRoleFromParams(req, res) {
   if (!userRole) { res.status(401).json({ error: "unauthorized (no role)" }); return null; }
   if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
-    const ltStbOnline = User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"],
-      { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+    const ltStbOnline = await User_isAnyRoleOnline(
+      ["LTSTB", "LTSTBSTV"]
     );
     const s3FallbackActive = userRole === "S3" && !ltStbOnline;
     const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET";
@@ -210,7 +209,7 @@ function validateParams(req, res, next) {
 
 // LIST files
 router.get("/:roleId/:taskId/files", validateParams, async (req, res) => {
-  const role = targetRoleFromParams(req, res);
+  const role = await targetRoleFromParams(req, res);
   if (!role) return;
   try {
     const dir = safeJoin(BASE_DIR, req._fileRole, req._fileTaskId);
@@ -240,7 +239,7 @@ router.get("/:roleId/:taskId/files", validateParams, async (req, res) => {
 
 // UPLOAD files (multipart)
 router.post("/:roleId/:taskId/files", validateParams, async (req, res, next) => {
-  const role = targetRoleFromParams(req, res);
+  const role = await targetRoleFromParams(req, res);
   if (!role) return;
   if (!(await requireAufgabenEdit(req, res, role))) return;
   req._resolvedRole = role;
@@ -264,7 +263,7 @@ router.post("/:roleId/:taskId/files", validateParams, async (req, res, next) => 
 
 // DOWNLOAD / OPEN file
 router.get("/:roleId/:taskId/files/:fileName", validateParams, async (req, res) => {
-  const role = targetRoleFromParams(req, res);
+  const role = await targetRoleFromParams(req, res);
   if (!role) return;
   const rawName = req.params.fileName;
   const safeName = sanitizeFileName(rawName);
@@ -290,7 +289,7 @@ router.get("/:roleId/:taskId/files/:fileName", validateParams, async (req, res) 
 
 // DELETE file
 router.delete("/:roleId/:taskId/files/:fileName", validateParams, async (req, res) => {
-  const role = targetRoleFromParams(req, res);
+  const role = await targetRoleFromParams(req, res);
   if (!role) return;
   if (!(await requireAufgabenEdit(req, res, role))) return;
   const rawName = req.params.fileName;
@@ -316,7 +315,7 @@ router.delete("/:roleId/:taskId/files/:fileName", validateParams, async (req, re
 
 // DELETE TASK (with status restriction: only "Neu")
 router.delete("/:roleId/:taskId", validateParams, async (req, res) => {
-  const role = targetRoleFromParams(req, res);
+  const role = await targetRoleFromParams(req, res);
   if (!role) return;
   if (!(await requireAufgabenEdit(req, res, role))) return;
   const taskId = req._fileTaskId;

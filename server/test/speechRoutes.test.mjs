@@ -16,7 +16,7 @@ function wav(seconds) {
 
 async function boot({ config, status = "running", transcribe }) {
   const service = {
-    getConfig: () => config,
+    getConfig: () => {if(config instanceof Error)throw config;return config;},
     getStatus: () => ({ status }),
     transcribe: transcribe || (async () => "Test Text"),
   };
@@ -75,4 +75,13 @@ test("transcribe: ein Auftrag je Benutzer, volle Queue -> 429", async () => {
   s = await boot({ config: cfg, transcribe: async () => { const e = new Error("voll"); e.code = "QUEUE_FULL"; throw e; } });
   assert.equal((await post(s.base, wav(1))).status, 429);
   s.close();
+});
+
+
+test("Config-Ausfall wird als 503 statt ungültiger Request gemeldet",async()=>{
+  const s=await boot({config:Object.assign(Error("db offline"),{code:"EINFO_DATABASE_UNAVAILABLE",status:503})});
+  try{
+    assert.equal((await fetch(`${s.base}/config`)).status,503);
+    assert.equal((await post(s.base,wav(1))).status,503);
+  }finally{s.close();}
 });

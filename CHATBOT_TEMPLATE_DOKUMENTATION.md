@@ -6,7 +6,7 @@ Detaillierte Aufstellung aller Templates im EINFO Chatbot-System, wann sie verwe
 
 ## Übersicht
 
-Der EINFO Chatbot verwendet ein modulares Template-System mit **11 verschiedenen Template-Dateien**, die je nach Betriebsmodus und Situation dynamisch kombiniert werden. Diese befinden sich in `/chatbot/server/prompt_templates/`.
+Der EINFO Chatbot verwendet ein modulares Template-System mit **20 mitgelieferten Promptvorlagen**, die je nach Betriebsmodus und Situation dynamisch kombiniert werden. Die Vorlagen werden in Config gespeichert und im EINFO-Adminpanel bearbeitet. Der Neuinstallations-Seed liegt unter `server/db/seeds/prompt-templates.json`.
 
 ---
 

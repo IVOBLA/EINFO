@@ -10,7 +10,9 @@ const mailDir = path.join(base, "inbox");
 const logDir = path.join(base, "logs");
 process.env.MAIL_LOG = "1";            // Logger liest die Umgebung beim Laden
 process.env.KANBAN_LOG_DIR = logDir;
-const { readAndEvaluateInbox, resetQuietMailLog } = await import("../utils/mailEvaluator.mjs");
+const { readAndEvaluateInbox: evaluateInbox, resetQuietMailLog } = await import("../utils/mailEvaluator.mjs");
+import {createProcessedMailTracker} from "./fixtures/mailTracker.mjs";
+const readAndEvaluateInbox=options=>evaluateInbox({...options,trackerFactory:createProcessedMailTracker});
 
 const logLines = async () => {
   try { return (await fsp.readFile(path.join(logDir, "MAIL.log"), "utf8")).trim().split("\n").filter(Boolean); }

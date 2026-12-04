@@ -27,7 +27,7 @@ berechnet (Mittel der Rasterpunkte im Einzugsgebiet an der Mündung, z. B. Tiebe
 ## Anbieter (umschaltbar)
 
 Jede Aufgabe hat einen eigenen Anbieter. Umschalten geht im Admin-Panel unter *Wetter-Einstellungen → Anbieter* oder in
-`weather.json` unter `providers`. Die Änderung wirkt beim nächsten Abruf, ohne Neustart. Alte Werte eines umgeschalteten
+`Config-Modul weather` unter `providers`. Die Änderung wirkt beim nächsten Abruf, ohne Neustart. Alte Werte eines umgeschalteten
 Anbieters werden verworfen.
 
 | Aufgabe | Schlüssel | Möglich | Standard |
@@ -84,9 +84,8 @@ Der Chatbot liest nur diese Datei.
 
 ## Konfiguration
 
-Standardwerte: `server/services/weather/weather.defaults.json` (wird mit Updates ausgeliefert, **nicht ändern**).
-Eigene Werte: **`server/data/conf/weather.json`** (nicht in git, bleibt bei Updates erhalten; anderer Pfad über
-`WEATHER_CONFIG_FILE`). Nur die abweichenden Schlüssel eintragen; Änderungen gelten ohne Neustart beim nächsten Abruf.
+Standardwerte: `server/db/seeds/weather.defaults.json` (wird mit Updates ausgeliefert, **nicht ändern**).
+Eigene Werte: **Config-Datenbank, Modul weather**. Änderungen ausschließlich im Admin-Panel; gespeichert werden abweichende Schlüssel. Der Open-Meteo-Schlüssel liegt separat verschlüsselt und wird nicht an den Browser zurückgegeben. Änderungen gelten ohne Neustart beim nächsten Abruf. Keine Altdatenübernahme.
 
 Beispiel – neuer Prognose-Datensatz und eigener Bereich:
 
@@ -164,7 +163,7 @@ Hinweis: Browser spielen Töne erst nach einer ersten Bedienung der Seite (Klick
 ## Einstellungen im Admin-Panel
 
 **Admin-Panel → Karte & Geodaten → Wetter-Einstellungen** (`GET`/`PUT /api/weather/admin/settings`, nur Admin):
-Status aller Quellen mit „Jetzt abrufen“, darunter alle übrigen Werte aus `weather.json` – Warnungen (Abrufe, Adressen),
+Status aller Quellen mit „Jetzt abrufen“, darunter alle übrigen Werte aus `Config-Modul weather` – Warnungen (Abrufe, Adressen),
 Datensätze (Adresse, Datensatz, Parameter, Zeitlimit, Paketgröße), Messstationen, Gewässer, Schwellwerte, KI, Einsatzstellen und Hinweis
 im Stab. Gespeichert werden nur abweichende Werte; „Standard“ entfernt den eigenen Wert wieder. Typ und Adressen werden
 geprüft, Grenzen setzt die normale Prüfung der Konfiguration (angezeigt wird danach der gültige Wert). Das Gebiet hat
@@ -196,15 +195,15 @@ Schneehöhe, Feuchte, Luftdruck.
 | Rechteck | `area.bbox` = [West, Süd, Ost, Nord] direkt (auch ohne PostGIS); Warnungen für alle Gemeinden, die überwiegend im Rechteck liegen |
 | Rasterweite | `area.gridSpacingKm` (1–20 km, höchstens 3000 Rasterpunkte) |
 
-Gespeichert wird nur der Abschnitt `area` in `server/data/conf/weather.json`, andere eigene Werte bleiben erhalten.
+Gespeichert wird nur der Abschnitt `area` in `Config-Datenbank (Modul weather)`, andere eigene Werte bleiben erhalten.
 Eigene Warn-Abfragepunkte (`area.warningPoints` als Liste) werden dabei entfernt (wieder `"auto"`), sonst hätten sie
 Vorrang vor dem neuen Gebiet.
 Danach ruft der Dienst sofort für das neue Gebiet ab (Gemeinden und Einzugsgebiete werden neu zugeordnet).
-„Auf Standard zurücksetzen“ entfernt die Gebietsschlüssel wieder aus `weather.json`.
+„Auf Standard zurücksetzen“ entfernt die Gebietsschlüssel wieder aus `Config-Modul weather`.
 
 **Wenn GeoSphere einen Datensatz ersetzt:** Beim Abruf werden die Metadaten des Datensatzes geprüft. Fehlt ein
 Parameter, steht im Status z. B. „Parameter tp gibt es im Datensatz … nicht (vorhanden: …)“. Dann `resource` und
-`params` in `weather.json` anpassen.
+`params` in `Config-Modul weather` anpassen.
 
 ## Prüfen
 

@@ -289,3 +289,17 @@ test("runMailScheduleSweep blocks path traversal in attachmentPath and logs", as
   assert.equal(logMessages[0].context.code, "INVALID_PATH");
   assert.equal(logMessages[0].context.resolvedPath, null);
 });
+
+test("Dateiablage-Anhänge werden über SQL-Referenz geladen, kein Dateisystem-Fallback", async()=>{
+  let storage=[buildBaseEntry({id:"central",attachmentPath:"files/Ordner/A.txt",lastSentAt:null})];
+  const sent=[],seen=[];
+  const runner=createMailScheduleRunner({
+    dataDir:"/data",scheduleFile:"/data/conf/mail-schedule.json",...MAIL_OPTIONS,
+    sweepIntervalMs:1000,sendMail:async mail=>sent.push(mail),isMailConfigured:()=>true,
+    appendError:async()=>{},readJson:async()=>storage,writeJson:async(_file,next)=>storage=next,
+    resolveCentralFile:async rel=>{seen.push(rel);return {filename:"A.txt",content:Buffer.from("payload")};},
+    nowProvider:()=>Date.UTC(2024,0,1,12)
+  });
+  await runner.runMailScheduleSweep();
+  assert.deepEqual(seen,["Ordner/A.txt"]);assert.equal(sent[0].attachments[0].content.toString(),"payload");
+});

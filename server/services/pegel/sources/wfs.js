@@ -174,7 +174,7 @@ export async function load(src, { http, classes, name }) {
   const missing = ["id", "level"].filter((k) => !fields[k]);
   if (missing.length) {
     const sample = Object.keys(fc.features[0]?.properties || {}).join(", ");
-    throw new Error(`Attribut(e) ${missing.join(", ")} nicht erkannt – in pegel.json unter sources.${name}.fields eintragen (vorhanden: ${sample || "keine"})`);
+    throw new Error(`Attribut(e) ${missing.join(", ")} nicht erkannt – in Config-Modul pegel unter sources.${name}.fields eintragen (vorhanden: ${sample || "keine"})`);
   }
   return { gauges: normalizeWfs(src, fc, classes, fields), total: fc.features.length, fields, variant: fc.variant || null };
 }

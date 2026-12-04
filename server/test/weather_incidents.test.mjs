@@ -10,7 +10,7 @@ import { buildSummary } from "../services/weather/weatherSummary.js";
 import { makeGrid } from "../services/weather/weatherGrid.js";
 import { normalizeWeatherConfig } from "../services/weather/weatherConfig.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json", import.meta.url), "utf8"));
 const cfg = normalizeWeatherConfig({}, defaults);
 
 const square = (w, s, e, n) => ({ type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });

@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import {createReadStream} from "node:fs";
+import {createHash,randomUUID} from "node:crypto";
 import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
 import {writeRestoreJournal} from "../services/postgresRestoreJournal.js";
 import path from "node:path";
@@ -32,7 +33,15 @@ test("real custom dumps from separately provisioned read-only accounts",{
     }
     const dumps={};
     const fixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
+    const fixtureFileId=randomUUID(),fixturePayloadId=randomUUID(),fixtureBytes=Buffer.from("CI immutable referenced bytes");
+    const fixturePayload=path.join(dir,"files",".objects",fixturePayloadId),fixtureSha=createHash("sha256").update(fixtureBytes).digest("hex");
     if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
+      const configFixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_config",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
+      await configFixture.connect();
+      try{
+        await configFixture.query("INSERT INTO public.file_metadata(id,storage_key,original_name,sha256,byte_count,payload_id,attributes,is_folder) VALUES($1,'CI-restore.txt','CI-restore.txt',$2,$3,$4,$5,false)",[fixtureFileId,fixtureSha,fixtureBytes.length,fixturePayloadId,{at:new Date().toISOString()}]);
+      }finally{await configFixture.end();}
+      await fs.mkdir(path.dirname(fixturePayload),{recursive:true});await fs.writeFile(fixturePayload,fixtureBytes);
       await fixture.connect();
       try{await fixture.query("INSERT INTO einfo_local.web_places(name,street,lat,lon,geom,confirmed_by) VALUES('CI-Ort','CI-Straße',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326),'CI')");}finally{await fixture.end();}
     }
@@ -83,6 +92,14 @@ test("real custom dumps from separately provisioned read-only accounts",{
         }
         assert.deepEqual(await oids(),before);
         assert.equal(maintenance,false);
+        // Missing or corrupted bytes must abort before any database rename.
+        await fs.unlink(fixturePayload);
+        await assert.rejects(restore("config","config"),{status:409});
+        assert.deepEqual(await oids(),before);assert.equal(maintenance,false);
+        await fs.writeFile(fixturePayload,Buffer.alloc(fixtureBytes.length));
+        await assert.rejects(restore("config","config"),{status:409});
+        assert.deepEqual(await oids(),before);assert.equal(maintenance,false);
+        await fs.writeFile(fixturePayload,fixtureBytes);
         for(const role of ["core","config","geo"]){
           const before=await oids();
           const result=await restore(role,role);

@@ -42,7 +42,7 @@ import {
 } from "./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
-import { loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
+import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
 import { getExcludeContextForPrompt } from "./suggestion_filter.js";
 import { getGpuStatus } from "./gpu_status.js";
 import { getSystemStatus, getCpuTimesSnapshot, collectSystemMetrics } from "./system_status.js";
@@ -109,7 +109,7 @@ import fs from "fs/promises";
 // ============================================================
 // Szenarien-Verwaltung
 // ============================================================
-const SCENARIOS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "scenarios");
+
 const SERVER_DATA_DIR = "/home/bfkdo/kanban/server/data";
 
 // ============================================================
@@ -207,53 +207,8 @@ function logLlmRequest({ source, model, durationMs, hasResponse, error, exchange
   });
 }
 
-async function listScenarios() {
-  try {
-    const files = await fs.readdir(SCENARIOS_DIR);
-    const scenarios = [];
-
-    for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      try {
-        const content = await fs.readFile(path.join(SCENARIOS_DIR, file), "utf-8");
-        const scenario = JSON.parse(content);
-        scenarios.push({
-          id: scenario.id || file.replace(".json", ""),
-          title: scenario.title || "Unbenannt",
-          description: scenario.description || "",
-          difficulty: scenario.difficulty || "unknown",
-          duration_minutes: scenario.duration_minutes || 60,
-          mode: scenario.mode || "free",
-          event_type: scenario.scenario_context?.event_type || "Unbekannt",
-          file: file
-        });
-      } catch (err) {
-        // Datei überspringen wenn nicht parsbar
-      }
-    }
-
-    return scenarios;
-  } catch (err) {
-    return [];
-  }
-}
-
-async function loadScenario(scenarioId) {
-  try {
-    const files = await fs.readdir(SCENARIOS_DIR);
-    for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      const content = await fs.readFile(path.join(SCENARIOS_DIR, file), "utf-8");
-      const scenario = JSON.parse(content);
-      if (scenario.id === scenarioId || file === `${scenarioId}.json`) {
-        return scenario;
-      }
-    }
-    return null;
-  } catch (err) {
-    return null;
-  }
-}
+async function listScenarios(){return loadAllTemplates();}
+async function loadScenario(id){return loadTemplate(id);}
 
 // ============================================================
 // Imports für Disaster Context und LLM Feedback
@@ -289,10 +244,10 @@ async function streamAnswer({ res, question }) {
   res.setHeader("Transfer-Encoding", "chunked");
 
   const startTime = Date.now();
-  const taskConfig = getModelForTask("chat");
-  let exchangeId = null;
+  let taskConfig,exchangeId = null;
 
   try {
+    taskConfig = await getModelForTask("chat");
     await callLLMForChat({
       question,
       stream: true,
@@ -438,7 +393,7 @@ app.get("/api/scenarios", async (_req, res) => {
     res.json({ ok: true, scenarios });
   } catch (err) {
     logError("Fehler beim Laden der Szenarien", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -452,7 +407,7 @@ app.get("/api/scenarios/:scenarioId", async (req, res) => {
     res.json({ ok: true, scenario });
   } catch (err) {
     logError("Fehler beim Laden des Szenarios", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -497,7 +452,7 @@ app.post("/api/sim/start", async (req, res) => {
     }
 
     // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario);
+    await startSimulation(scenario,{resume:resumeRequested});
 
     // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
     // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt
@@ -874,7 +829,7 @@ app.post("/api/llm/test", rateLimit(RateLimitProfiles.STRICT), async (req, res) 
 app.get("/api/llm/config", async (_req, res) => {
   try {
     const modelStatus = await checkConfiguredModels();
-    const allTaskConfigs = getAllTaskConfigs();
+    const allTaskConfigs = (await getAllTaskConfigs());
 
     res.json({
       ok: true,
@@ -892,11 +847,11 @@ app.get("/api/llm/config", async (_req, res) => {
 });
 
 // Globales Modell-Override setzen
-app.post("/api/llm/global-model", (req, res) => {
+app.post("/api/llm/global-model", async (req, res) => {
   const { model } = req.body || {};
 
   try {
-    setGlobalModelOverride(model || null);
+    await setGlobalModelOverride(model || null);
 
     logInfo("Globales Modell-Override gesetzt", { model: model || "deaktiviert" });
     broadcastSSE("global_model_changed", { model });
@@ -908,12 +863,12 @@ app.post("/api/llm/global-model", (req, res) => {
     });
   } catch (err) {
     logError("Fehler beim Setzen des globalen Modells", { error: String(err), model });
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
 // Task-Konfiguration aktualisieren (alle Parameter)
-app.post("/api/llm/task-config", (req, res) => {
+app.post("/api/llm/task-config", async (req, res) => {
   const { taskType, updates } = req.body || {};
 
   if (!taskType || !updates) {
@@ -924,7 +879,7 @@ app.post("/api/llm/task-config", (req, res) => {
   }
 
   try {
-    updateTaskConfig(taskType, updates);
+    await updateTaskConfig(taskType, updates);
 
     logInfo("Task-Config aktualisiert", { taskType, updates });
     broadcastSSE("task_config_changed", { taskType, updates });
@@ -932,27 +887,27 @@ app.post("/api/llm/task-config", (req, res) => {
     res.json({
       ok: true,
       message: `Task "${taskType}" aktualisiert`,
-      taskConfig: getTaskConfig(taskType)
+      taskConfig: (await getTaskConfig(taskType))
     });
   } catch (err) {
     logError("Fehler beim Aktualisieren der Task-Config", { error: String(err), taskType });
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
 // Modell für bestimmten Task-Typ abfragen
-app.get("/api/llm/model/:taskType", (req, res) => {
+app.get("/api/llm/model/:taskType", async (req, res) => {
   const { taskType } = req.params;
   
   try {
-    const model = getModelForTask(taskType);
+    const model = (await getModelForTask(taskType));
     res.json({
       ok: true,
       taskType,
       model
     });
   } catch (err) {
-    res.status(400).json({ ok: false, error: String(err) });
+    res.status(err.status||400).json({ ok: false, error: String(err) });
   }
 });
 
@@ -960,14 +915,18 @@ app.get("/api/llm/model/:taskType", (req, res) => {
 app.post("/api/llm/test-model", rateLimit(RateLimitProfiles.STRICT), async (req, res) => {
   const { modelKey } = req.body || {};
 
-  if (!modelKey || !CONFIG.llm.models[modelKey]) {
+  let modelProfiles;
+  try {
+    modelProfiles=Object.fromEntries(Object.values((await getAllTaskConfigs()).tasks).map(t=>[t.model,{name:t.model}]));
+  } catch(err){return res.status(503).json({ok:false,error:String(err)});}
+  if (!modelKey || !Object.hasOwn(modelProfiles,modelKey)) {
     return res.status(400).json({
       ok: false,
-      error: `Ungültiger modelKey. Erlaubt: ${Object.keys(CONFIG.llm.models).join(", ")}`
+      error: `Ungültiger modelKey. Erlaubt: ${Object.keys(modelProfiles).join(", ")}`
     });
   }
 
-  const modelConfig = CONFIG.llm.models[modelKey];
+  const modelConfig = modelProfiles[modelKey];
   const testPrompt = 'Antworte kurz auf Deutsch: Was ist 2+2? Gib nur die Zahl zurück.';
 
   const startTime = Date.now();
@@ -1284,7 +1243,11 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
   let exchangeId = null;
 
   // Task-Config für den gewählten Task-Typ holen
-  const taskConfig = getModelForTask(taskType);
+  let taskConfig;
+  try {taskConfig=await getModelForTask(taskType);}catch(err){
+    sendSSE("error",{error:String(err)});
+    return res.end();
+  }
 
   // ============================================================
   // Prompts basierend auf Task-Typ zusammenstellen
@@ -1300,8 +1263,8 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
       logDebug("Verwende bearbeitete Prompts für Test", { taskType, edited: true });
     } else if (taskType === "analysis") {
       // Analysis: Verwende echte Situationsanalyse-Prompts
-      const situationAnalysisSystemTemplate = loadPromptTemplate("situation_analysis_system.txt");
-      const situationAnalysisUserTemplate = loadPromptTemplate("situation_analysis_user.txt");
+      const situationAnalysisSystemTemplate = await loadPromptTemplate("situation_analysis_system.txt");
+      const situationAnalysisUserTemplate = await loadPromptTemplate("situation_analysis_user.txt");
 
       // Rollen-Beschreibungen
       const ROLE_DESCRIPTIONS = {
@@ -1373,8 +1336,8 @@ ${ragResult.context}`;
       });
     } else if (taskType === "summarization") {
       // Summarization: Verwende Kontext-Zusammenfassungs-Prompts
-      const summarizationSystemTemplate = loadPromptTemplate("summarization_system.txt");
-      const summarizationUserTemplate = loadPromptTemplate("summarization_user.txt");
+      const summarizationSystemTemplate = await loadPromptTemplate("summarization_system.txt");
+      const summarizationUserTemplate = await loadPromptTemplate("summarization_user.txt");
 
       const {
         boardData,
@@ -1400,12 +1363,12 @@ ${ragResult.context}`;
       });
     } else if (taskType === "chat") {
       // Chat: Verwende Chat-Prompts
-      systemPrompt = buildSystemPromptChat();
-      userPrompt = buildUserPromptChat(question, "(Knowledge-Kontext wird bei echtem Chat-Aufruf hinzugefügt)", "", "");
+      systemPrompt = await buildSystemPromptChat();
+      userPrompt = await buildUserPromptChat(question, "(Knowledge-Kontext wird bei echtem Chat-Aufruf hinzugefügt)", "", "");
     } else if (taskType === "situation-question") {
       // Situation-Question: Verwende Frage-Prompts (Text-Output, kein JSON)
       // Verwendet ECHTE Daten wie in der Produktionsumgebung
-      const situationQuestionSystemTemplate = loadPromptTemplate("situation_question_system.txt");
+      const situationQuestionSystemTemplate = await loadPromptTemplate("situation_question_system.txt");
 
       // Rollen-Beschreibung für Test (S2 als Default)
       const testRole = "S2";
@@ -1490,7 +1453,7 @@ ${ragResult.context}`;
       const openQuestions = identifyOpenFollowUps(protokoll, roles);
 
       if (taskType === "start") {
-        const startPrompts = buildStartPrompts({
+        const startPrompts = await buildStartPrompts({
           roles,
           scenario,
           allowScenarioFallback: false
@@ -1512,8 +1475,8 @@ ${ragResult.context}`;
           })
         };
 
-        systemPrompt = buildSystemPrompt();
-        userPrompt = buildUserPrompt({
+        systemPrompt = await buildSystemPrompt();
+        userPrompt = await buildUserPrompt({
           llmInput: opsContext,
           compressedBoard,
           compressedAufgaben,
@@ -1762,9 +1725,9 @@ ${ragResult.context}`;
 // Alle Modell-Profile mit aktuellem Status
 app.get("/api/llm/profiles", async (_req, res) => {
   try {
-    const allModels = getAllModels();
+    const allModels = (await getAllModels());
     const modelStatus = await checkConfiguredModels();
-    const activeConfig = getActiveModelConfig();
+    const activeConfig = (await getActiveModelConfig());
     
     const profiles = {};
     for (const [key, config] of Object.entries(allModels)) {
@@ -1780,7 +1743,7 @@ app.get("/api/llm/profiles", async (_req, res) => {
       ok: true,
       profiles,
       activeModel: activeConfig,
-      taskModels: CONFIG.llm.taskModels
+      taskModels: Object.fromEntries(Object.entries(activeConfig.tasks).map(([k,t])=>[k,t.model]))
     });
   } catch (err) {
     logError("Fehler beim Laden der Modell-Profile", { error: String(err) });
@@ -1791,87 +1754,22 @@ app.get("/api/llm/profiles", async (_req, res) => {
 // ============================================================
 // API für Prompt-Template-Verwaltung
 // ============================================================
-const PROMPT_TEMPLATES_DIR = path.resolve(__dirname, "prompt_templates");
-
-// Liste alle verfügbaren Prompt-Templates
-app.get("/api/llm/prompt-templates", rateLimit(RateLimitProfiles.LENIENT), async (_req, res) => {
-  try {
-    const files = await fs.readdir(PROMPT_TEMPLATES_DIR);
-    const templates = files
-      .filter(f => f.endsWith(".txt"))
-      .map(f => ({
-        name: f,
-        displayName: f.replace(".txt", "").replace(/_/g, " ")
-      }));
-    res.json({ ok: true, templates });
-  } catch (err) {
-    logError("Fehler beim Laden der Prompt-Templates", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
+// Read-only compatibility endpoints; editing is authorized by the main server.
+app.get("/api/llm/prompt-templates",rateLimit(RateLimitProfiles.LENIENT),async(_req,res)=>{
+  try{
+    const templates=await loadPromptTemplates();
+    res.json({ok:true,templates:Object.keys(templates).sort().map(name=>({name,displayName:name.replace(/\.txt$/,"").replace(/_/g," ")}))});
+  }catch(err){res.status(503).json({ok:false,error:String(err)});}
 });
-
-// Lade ein einzelnes Prompt-Template
-app.get("/api/llm/prompt-templates/:name", rateLimit(RateLimitProfiles.LENIENT), async (req, res) => {
+app.get("/api/llm/prompt-templates/:name",rateLimit(RateLimitProfiles.LENIENT),async(req,res)=>{
   try {
-    const { name } = req.params;
-    // Sicherheit: Nur erlaubte Zeichen im Namen
-    if (!/^[a-zA-Z0-9_-]+\.txt$/.test(name)) {
-      return res.status(400).json({ ok: false, error: "invalid_template_name" });
-    }
-    const filePath = path.join(PROMPT_TEMPLATES_DIR, name);
-    const content = await fs.readFile(filePath, "utf-8");
-    res.json({ ok: true, name, content });
-  } catch (err) {
-    if (err.code === "ENOENT") {
-      return res.status(404).json({ ok: false, error: "template_not_found" });
-    }
-    logError("Fehler beim Laden des Prompt-Templates", { name: req.params.name, error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
+    const {name}=req.params;
+    const templates=await loadPromptTemplates();
+    if(!Object.hasOwn(templates,name))return res.status(404).json({ok:false,error:"template_not_found"});
+    res.json({ok:true,name,content:templates[name]});
+  }catch(err){res.status(503).json({ok:false,error:String(err)});}
 });
-
-// Speichere ein Prompt-Template
-app.put("/api/llm/prompt-templates/:name", rateLimit(RateLimitProfiles.STRICT), async (req, res) => {
-  try {
-    const { name } = req.params;
-    const { content } = req.body || {};
-
-    // Sicherheit: Nur erlaubte Zeichen im Namen
-    if (!/^[a-zA-Z0-9_-]+\.txt$/.test(name)) {
-      return res.status(400).json({ ok: false, error: "invalid_template_name" });
-    }
-
-    if (typeof content !== "string") {
-      return res.status(400).json({ ok: false, error: "missing_content" });
-    }
-
-    const filePath = path.join(PROMPT_TEMPLATES_DIR, name);
-
-    // Prüfe ob Datei existiert (nur existierende Templates können bearbeitet werden)
-    try {
-      await fs.access(filePath);
-    } catch {
-      return res.status(404).json({ ok: false, error: "template_not_found" });
-    }
-
-    // Backup erstellen bevor wir überschreiben
-    const backupDir = path.join(PROMPT_TEMPLATES_DIR, "backups");
-    await fs.mkdir(backupDir, { recursive: true });
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backupPath = path.join(backupDir, `${name}.${timestamp}.bak`);
-    const originalContent = await fs.readFile(filePath, "utf-8");
-    await fs.writeFile(backupPath, originalContent, "utf-8");
-
-    // Speichere neue Version
-    await fs.writeFile(filePath, content, "utf-8");
-
-    logInfo("Prompt-Template aktualisiert", { name, backupPath });
-    res.json({ ok: true, message: "Template gespeichert", backupPath });
-  } catch (err) {
-    logError("Fehler beim Speichern des Prompt-Templates", { name: req.params.name, error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
-  }
-});
+app.put("/api/llm/prompt-templates/:name",(_req,res)=>res.status(403).json({ok:false,error:"Im EINFO-Adminpanel bearbeiten"}));
 
 // ============================================================
 // API für LLM Action-History (KI-Aktionen)
@@ -2165,7 +2063,7 @@ app.get("/api/templates", async (req, res) => {
     res.json({ ok: true, templates });
   } catch (err) {
     logError("Templates laden Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2180,7 +2078,7 @@ app.get("/api/templates/:templateId", async (req, res) => {
     res.json({ ok: true, template });
   } catch (err) {
     logError("Template laden Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2196,7 +2094,7 @@ app.post("/api/templates", async (req, res) => {
     res.json({ ok: true, template: saved });
   } catch (err) {
     logError("Template speichern Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2211,7 +2109,7 @@ app.delete("/api/templates/:templateId", async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     logError("Template löschen Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2735,7 +2633,7 @@ const sseClients = new Set();
 const sseHeartbeats = new Map();  // Map von res -> heartbeat interval
 
 // SSE-Endpoint für Echtzeit-Updates
-app.get("/api/events", (req, res) => {
+app.get("/api/events", async (req, res) => {
   // SSE-Header setzen
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -2753,7 +2651,7 @@ app.get("/api/events", (req, res) => {
     res.write(`event: status\ndata: ${JSON.stringify(status)}\n\n`);
 
     // Modell-Status senden
-    const modelConfig = getActiveModelConfig();
+    const modelConfig = (await getActiveModelConfig());
     res.write(`event: model_status\ndata: ${JSON.stringify(modelConfig)}\n\n`);
   } catch {
     // Ignorieren wenn kein Audit aktiv
@@ -2910,7 +2808,7 @@ async function bootstrap() {
 
   const PORT = process.env.CHATBOT_PORT || 3100;
   const HOST = process.env.CHATBOT_HOST || "127.0.0.1";
-  app.listen(PORT, HOST, () => {
+  app.listen(PORT, HOST, async () => {
     logInfo(`Chatbot läuft auf http://${HOST}:${PORT} (GUI: /gui)`, null);
     logInfo("Verfügbare Endpoints:", {
       simulation: ["/api/sim/start", "/api/sim/pause", "/api/sim/step"],
@@ -2925,11 +2823,11 @@ async function bootstrap() {
     });
     
     // Modell-Konfiguration beim Start loggen
-    const activeModel = getActiveModelConfig();
+    const activeModel = await getActiveModelConfig().catch(()=>({}));
     logInfo("LLM-Konfiguration:", {
       activeModel: activeModel.key,
       mode: activeModel.mode,
-      taskModels: CONFIG.llm.taskModels
+      taskModels: activeModel.tasks??{}
     });
     
     // Verfügbare Modelle prüfen

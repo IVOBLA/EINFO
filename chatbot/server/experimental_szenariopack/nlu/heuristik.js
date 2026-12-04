@@ -1,14 +1,4 @@
 import { buildDefaultResult } from "./nlu_schema.js";
-import { getExperimentalConfig } from "../config/config_loader.js";
-
-const config = getExperimentalConfig();
-const heuristicConfig = config?.nlu?.heuristic || {};
-const yesWords = new Set(heuristicConfig.yes_words || []);
-const noWords = new Set(heuristicConfig.no_words || []);
-const keywordGroups = heuristicConfig.keywords || {};
-const resourceConfig = heuristicConfig.resource || {};
-const regexConfig = heuristicConfig.regex || {};
-
 function buildRegex(value) {
   if (!value) return null;
   try {
@@ -23,34 +13,42 @@ function buildRegex(value) {
   return null;
 }
 
-const numberRegex = buildRegex(regexConfig.number);
-const minutesRegex = buildRegex(regexConfig.minutes);
-const pegelConditionRegex = buildRegex(regexConfig.pegel_condition);
-const pegelExtractRegex = buildRegex(regexConfig.pegel_extract);
-const actionAfterThenRegex = buildRegex(regexConfig.action_after_then);
-const actionAfterMinutesRegex = buildRegex(regexConfig.action_after_minutes);
-const resourceRegex = buildRegex(resourceConfig.regex);
-
-function extractNumber(text) {
-  if (!numberRegex) return null;
-  const match = text.match(numberRegex);
-  if (!match) return null;
-  return Number(match[1].replace(",", "."));
-}
-
-function extractMinutes(text) {
-  if (!minutesRegex) return null;
-  const match = text.match(minutesRegex);
-  if (!match) return null;
-  return Number(match[1]);
-}
-
 function includesKeyword(lower, keywords) {
   if (!Array.isArray(keywords) || keywords.length === 0) return false;
   return keywords.some((keyword) => keyword && lower.includes(String(keyword)));
 }
 
-export function parseHeuristik(text) {
+export function parseHeuristik(text,config) {
+  const heuristicConfig = config?.nlu?.heuristic || {};
+  const yesWords = new Set(heuristicConfig.yes_words || []);
+  const noWords = new Set(heuristicConfig.no_words || []);
+  const keywordGroups = heuristicConfig.keywords || {};
+  const resourceConfig = heuristicConfig.resource || {};
+  const regexConfig = heuristicConfig.regex || {};
+
+  const numberRegex = buildRegex(regexConfig.number);
+  const minutesRegex = buildRegex(regexConfig.minutes);
+  const pegelConditionRegex = buildRegex(regexConfig.pegel_condition);
+  const pegelExtractRegex = buildRegex(regexConfig.pegel_extract);
+  const actionAfterThenRegex = buildRegex(regexConfig.action_after_then);
+  const actionAfterMinutesRegex = buildRegex(regexConfig.action_after_minutes);
+  const resourceRegex = buildRegex(resourceConfig.regex);
+
+  function extractNumber(text) {
+    if (!numberRegex) return null;
+    const match = text.match(numberRegex);
+    if (!match?.[1]) return null;
+    return Number(match[1].replace(",", "."));
+  }
+
+  function extractMinutes(text) {
+    if (!minutesRegex) return null;
+    const match = text.match(minutesRegex);
+    if (!match?.[1]) return null;
+    return Number(match[1]);
+  }
+
+
   const lower = String(text || "").toLowerCase().trim();
   if (!lower) return buildDefaultResult();
 
@@ -65,7 +63,7 @@ export function parseHeuristik(text) {
 
   if (resourceRegex && resourceRegex.test(lower)) {
     const ressourceMatch = lower.match(resourceRegex);
-    const ressource = ressourceMatch ? ressourceMatch[1] : resourceConfig.default_label || "";
+    const ressource = ressourceMatch?.[1] ? ressourceMatch[1] : resourceConfig.default_label || "";
     return {
       absicht: "RESSOURCE_ABFRAGE",
       vertrauen: 0.85,
@@ -85,9 +83,9 @@ export function parseHeuristik(text) {
 
   if (pegelConditionRegex && pegelConditionRegex.test(lower)) {
     const pegelMatch = pegelExtractRegex ? lower.match(pegelExtractRegex) : null;
-    const pegel = pegelMatch ? Number(pegelMatch[1]) : null;
+    const pegel = pegelMatch?.[1] ? Number(pegelMatch[1]) : null;
     const aktionMatch = actionAfterThenRegex ? lower.match(actionAfterThenRegex) : null;
-    const aktion = aktionMatch ? aktionMatch[1].trim() : null;
+    const aktion = aktionMatch?.[1] ? aktionMatch[1].trim() : null;
     return {
       absicht: "PLAN_WENN_DANN",
       vertrauen: 0.8,
@@ -99,7 +97,7 @@ export function parseHeuristik(text) {
   const minutes = extractMinutes(lower);
   if (minutes) {
     const aktionMatch = actionAfterMinutesRegex ? lower.match(actionAfterMinutesRegex) : null;
-    const aktion = aktionMatch ? aktionMatch[1].trim() : null;
+    const aktion = aktionMatch?.[1] ? aktionMatch[1].trim() : null;
     return {
       absicht: "PLAN_ZEIT",
       vertrauen: 0.75,

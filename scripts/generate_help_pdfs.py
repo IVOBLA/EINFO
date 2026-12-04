@@ -1396,10 +1396,7 @@ def generate_admin_help():
         "FF_LOCK_FILE \u2013 Optionaler Pfad zur Lock-Datei, um "
         "parallele Fetcher-Instanzen zu verhindern."
     )
-    pdf.bullet(
-        "FF_AUTO_STOP_MIN \u2013 Minuten bis zur automatischen Abschaltung "
-        "eines Einsatzes ohne neue Ereignisse (optional)."
-    )
+    pdf.bullet("Fetcher-Auto-Stopp: Adminpanel, Einsatzdaten & Import, Einsatzparameter.")
     pdf.bullet(
         "FF_USERNAME \u2013 Optionaler HTTP-Basic-Auth-Benutzername "
         "fuer den Feed-Zugriff."
@@ -1419,9 +1416,7 @@ def generate_admin_help():
 
     # -- 16.5 Naehe-Suche --
     pdf.section_title("16.5 Naehe-Suche (Nearby)")
-    pdf.bullet("NEARBY_RADIUS_KM \u2013 Standard-Suchradius in km (Standard: 10).")
-    pdf.bullet("NEARBY_RADIUS_MIN_KM \u2013 Minimaler Radius in km (Standard: 0.1).")
-    pdf.bullet("NEARBY_RADIUS_MAX_KM \u2013 Maximaler Radius in km (Standard: 50).")
+    pdf.bullet("Standard-Suchradius und Grenzen: Adminpanel, Einsatzparameter.")
 
     # -- 16.6 WMS/Karte --
     pdf.add_page()
@@ -1472,30 +1467,17 @@ def generate_admin_help():
     pdf.add_page()
     pdf.section_title("16.8 Benutzer-Sessions & Online-Status")
     pdf.bullet(
-        "USER_SESSION_IDLE_TIMEOUT_MIN \u2013 Inaktivitaets-Timeout "
-        "in Minuten (Standard: 15)."
+        "Adminpanel > Zugang & Benutzer > Sitzungseinstellungen: "
+        "Inaktivitaetsdauer in Minuten (Standard: 15)."
     )
     pdf.bullet(
-        "USER_SESSION_IDLE_TIMEOUT_MS \u2013 Timeout in Millisekunden "
-        "(Standard: 900000)."
-    )
-    pdf.bullet(
-        "USER_SESSION_SWEEP_INTERVAL_MS \u2013 Intervall fuer die "
-        "Bereinigung inaktiver Sessions in ms (Standard: 60000)."
+        "Bereinigungsintervall in Sekunden (Standard: 60). "
+        "Aenderungen werden in PostgreSQL gespeichert."
     )
 
     # -- 16.9 Aufgaben / Frist --
     pdf.section_title("16.9 Aufgaben / Frist-Konfiguration")
-    pdf.bullet(
-        "DEFAULT_DUE_OFFSET_MINUTES \u2013 Standard-Vorlaufzeit fuer "
-        "Aufgabenfristen in Minuten (Standard: 10)."
-    )
-    pdf.bullet(
-        "TASK_DEFAULT_DUE_OFFSET_MINUTES \u2013 Alias fuer obigen Wert."
-    )
-    pdf.bullet(
-        "AUFG_DEFAULT_DUE_MINUTES \u2013 Deutscher Alias fuer obigen Wert."
-    )
+    pdf.bullet("Standard-Vorlaufzeit fuer Aufgabenfristen: Adminpanel, Einsatzparameter.")
 
     # -- 16.10 Auto-Import --
     pdf.section_title("16.10 Auto-Import & Auto-Druck")
@@ -1515,84 +1497,19 @@ def generate_admin_help():
     # -- 16.11 SMTP Mail --
     pdf.add_page()
     pdf.section_title("16.11 Mail / SMTP-Konfiguration")
-    pdf.bullet("MAIL_HOST \u2013 SMTP-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_PORT \u2013 SMTP-Port (Standard: 587 fuer STARTTLS, "
-        "465 fuer SMTPS, 25 fuer unverschluesselt)."
-    )
-    pdf.bullet(
-        "MAIL_SECURE \u2013 \"1\" fuer SMTPS (TLS ab Verbindungsstart), "
-        "\"0\" fuer STARTTLS."
-    )
-    pdf.bullet(
-        "MAIL_STARTTLS \u2013 \"1\" um STARTTLS nach dem Verbindungsaufbau "
-        "anzufordern."
-    )
-    pdf.bullet("MAIL_USER / MAIL_USERNAME \u2013 SMTP-Benutzername.")
-    pdf.bullet("MAIL_PASSWORD / MAIL_PASS \u2013 SMTP-Passwort.")
-    pdf.bullet("MAIL_FROM \u2013 Absender-E-Mail-Adresse.")
-    pdf.bullet("MAIL_REPLY_TO \u2013 Antwortadresse (Reply-To).")
-    pdf.bullet(
-        "MAIL_ALLOWED_FROM \u2013 Kommagetrennte Liste erlaubter "
-        "Absenderadressen."
-    )
-    pdf.bullet(
-        "MAIL_TIMEOUT_MS \u2013 SMTP-Befehls-Timeout in ms (Standard: 15000)."
-    )
-    pdf.bullet(
-        "MAIL_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
-    pdf.bullet("MAIL_CLIENT_ID \u2013 EHLO/HELO-Kennung.")
-    pdf.bullet("MAIL_LOG \u2013 \"1\" aktiviert detailliertes Mail-Logging.")
-    pdf.bullet(
-        "MAIL_DELETE_AFTER_READ \u2013 \"1\" um Mails nach Verarbeitung "
-        "zu loeschen (Standard: 1)."
-    )
-    pdf.bullet("MAIL_INBOX_DIR \u2013 Benutzerdefinierter Inbox-Verzeichnispfad.")
-    pdf.bullet(
-        "MAIL_INBOX_POLL_INTERVAL_SEC \u2013 Mail-Prueflintervall "
-        "in Sekunden."
-    )
+    pdf.body("System-SMTP wird im Adminpanel unter E-Mail verwaltet. "
+             "Server, Port, TLS, Absender, Benutzername und Passwort werden in der Config-Datenbank gespeichert. "
+             "Passwoerter sind verschluesselt; eine Bearbeitung von .env ist nicht erforderlich.")
+    pdf.bullet("MAIL_LOG aktiviert die technische Mail-Protokollierung.")
 
-    # -- 16.12 IMAP --
-    pdf.section_title("16.12 IMAP-Konfiguration")
-    pdf.bullet("MAIL_IMAP_HOST \u2013 IMAP-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_IMAP_PORT \u2013 IMAP-Port (Standard: 993 fuer TLS, "
-        "143 fuer Klartext/StartTLS)."
-    )
-    pdf.bullet(
-        "MAIL_IMAP_SECURE \u2013 \"1\" fuer TLS ab Verbindungsstart, "
-        "\"0\" fuer Klartext."
-    )
-    pdf.bullet("MAIL_IMAP_USER \u2013 IMAP-Benutzername.")
-    pdf.bullet("MAIL_IMAP_PASSWORD \u2013 IMAP-Passwort.")
-    pdf.bullet(
-        "MAIL_IMAP_MAILBOX \u2013 Postfach-Ordnername (Standard: \"INBOX\")."
-    )
-    pdf.bullet(
-        "MAIL_IMAP_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
+    pdf.section_title("16.12 Automatische Mail-Auswertung")
+    pdf.body("Im Adminpanel unter E-Mail kann der automatische Mailabruf aktiviert und die Quelle "
+             "(lokaler EML-Eingang, IMAP oder POP3) ausgewaehlt werden. Abrufintervall, Absenderliste, "
+             "Abruflimit, Loeschoption und Log-Ruheintervall sind administrierbar.")
 
-    # -- 16.13 POP3 --
-    pdf.section_title("16.13 POP3-Konfiguration")
-    pdf.bullet("MAIL_POP3_HOST \u2013 POP3-Server-Hostname.")
-    pdf.bullet(
-        "MAIL_POP3_PORT \u2013 POP3-Port (Standard: 995 fuer TLS, "
-        "110 fuer Klartext)."
-    )
-    pdf.bullet(
-        "MAIL_POP3_SECURE \u2013 \"1\" fuer TLS ab Verbindungsstart, "
-        "\"0\" fuer Klartext."
-    )
-    pdf.bullet("MAIL_POP3_USER \u2013 POP3-Benutzername.")
-    pdf.bullet("MAIL_POP3_PASSWORD \u2013 POP3-Passwort.")
-    pdf.bullet(
-        "MAIL_POP3_TLS_REJECT_UNAUTHORIZED \u2013 \"1\" um selbstsignierte "
-        "Zertifikate abzulehnen."
-    )
+    pdf.section_title("16.13 Postfaecher")
+    pdf.body("Zugangsdaten fuer IMAP und POP3 der automatischen Auswertung sowie IMAP und SMTP "
+             "der Stabsstellenpostfaecher werden getrennt und verschluesselt in der Config-Datenbank verwaltet.")
 
     # -- 16.14 Chatbot --
     pdf.add_page()
@@ -1736,8 +1653,8 @@ def generate_admin_help():
     # -- 16.21 Experimentell --
     pdf.section_title("16.21 Experimentelle Features")
     pdf.bullet(
-        "EINFO_EXPERIMENTAL_SCENARIOPACK \u2013 \"1\" aktiviert experimentelle "
-        "Szenariopakete (Standard: 0)."
+        "Experimentelle Szenariopakete werden im Admin-Panel unter "
+        "Szenariovorlagen aktiviert (Standard: deaktiviert)."
     )
     pdf.bullet(
         "EINFO_DATA_DIR \u2013 Alternatives Datenverzeichnis fuer "

@@ -15,10 +15,8 @@ import {
   User_authMiddleware,
   User_requireAuth,
   User_isAnyRoleOnline,
-  USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
   User_onSessionDestroyed,
 } from "../User_auth.mjs";
-import { User_initStore } from "../User_store.mjs";
 import { ensureTaskForRole, loadBoard, saveBoard, withAufgBoardLock } from "../utils/tasksService.mjs";
 import { CSV_HEADER, ensureCsvStructure, appendHistoryEntriesToCsv, ensureCreateRowInCsv } from "../utils/protocolCsv.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
@@ -137,16 +135,15 @@ const collectActorRoles = (req) => {
   add(resolveActorRole(req));
   return roles;
 };
-const sanitizeConfirmation = (input, { existing, identity, actorRoles }) => {
+const sanitizeConfirmation = async (input, { existing, identity, actorRoles }) => {
   const existingNorm = normalizeConfirmation(existing);
   const existingRole = existingNorm.confirmed ? canonicalRoleId(existingNorm.byRole) || existingNorm.byRole || null : null;
   const actorHasExistingRole = existingRole
     ? actorRoles.has(existingRole) ||
       (existingRole === BACKUP_CONFIRM_ROLE && [...actorRoles].some((roleId) => PRIMARY_CONFIRM_ROLES.has(roleId)))
     : false;
-  const ltStbAvailable = User_isAnyRoleOnline(
-    [...PRIMARY_CONFIRM_ROLES],
-    { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+  const ltStbAvailable = await User_isAnyRoleOnline(
+    [...PRIMARY_CONFIRM_ROLES]
   );
   const actorConfirmRoles = [...actorRoles]
     .filter((roleId) => CONFIRM_ROLES.has(roleId))
@@ -227,7 +224,6 @@ const AUFGABEN_APP_ID = "aufgabenboard";
 const TASK_OVERRIDE_HEADER = "x-protocol-task-override";
 const TRUE_HEADER_VALUES = new Set(["1", "true", "yes", "on"]);
 
-User_initStore(DATA_DIR);
 
 const router = protectAsyncHandlers(express.Router());
 const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
@@ -269,9 +265,8 @@ async function userHasProtocolEditPermission(req) {
   const actorRoles = collectActorRoles(req);
   if (!actorRoles.has("S3")) return false;
 
-  const ltStbAvailable = User_isAnyRoleOnline(
-    ["LTSTB", "LTSTBSTV"],
-    { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS }
+  const ltStbAvailable = await User_isAnyRoleOnline(
+    ["LTSTB", "LTSTBSTV"]
   );
 
   return !ltStbAvailable;
@@ -1027,7 +1022,7 @@ router.post("/", express.json(), async (req, res) => {
         if (originTaskRole) payload.meta.originTaskRole = originTaskRole;
       }
       try {
-        payload.otherRecipientConfirmation = sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
+        payload.otherRecipientConfirmation = await sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
           existing: null,
           identity,
           actorRoles,
@@ -1171,7 +1166,7 @@ router.put("/:nr(\\d+)", express.json(), async (req, res) => {
       else delete next.directCommunication;
 
       try {
-        next.otherRecipientConfirmation = sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
+        next.otherRecipientConfirmation = await sanitizeConfirmation(req.body?.otherRecipientConfirmation, {
           existing: existing.otherRecipientConfirmation,
           identity,
           actorRoles,
@@ -1509,14 +1504,13 @@ router.post("/:nr(\\d+)/finalize", express.json(), async (req, res) => {
 
 const SCENARIO_CONFIG_FILE = path.join(DATA_DIR, "scenario_config.json");
 
-function stabRoleCheck(req) {
+async function stabRoleCheck(req) {
   const actorRoles = collectActorRoles(req);
   const isLtStb = actorRoles.has("LTSTB") || actorRoles.has("LTSTBSTV");
   if (isLtStb) return { ok: true, actorRoles };
   if (actorRoles.has("S3")) {
-    const ltStbOnline = User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"],
-      { activeWithinMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS },
+    const ltStbOnline = await User_isAnyRoleOnline(
+      ["LTSTB", "LTSTBSTV"]
     );
     if (!ltStbOnline) return { ok: true, actorRoles };
   }
@@ -1582,7 +1576,7 @@ router.post("/stab/hochfahren", express.json(), async (req, res) => {
     if (!identity.userId) {
       return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
     }
-    const { ok: allowed, actorRoles } = stabRoleCheck(req);
+    const { ok: allowed, actorRoles } = await stabRoleCheck(req);
     if (!allowed) {
       return res.status(403).json({ ok: false, error: "Nur LtStB/LtStbStv oder S3 (wenn LtStB nicht online) erlaubt." });
     }
@@ -1631,7 +1625,7 @@ router.post("/einsatz/beenden", express.json(), async (req, res) => {
     if (!identity.userId) {
       return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
     }
-    const { ok: allowed, actorRoles } = stabRoleCheck(req);
+    const { ok: allowed, actorRoles } = await stabRoleCheck(req);
     if (!allowed) {
       return res.status(403).json({ ok: false, error: "Nur LtStB/LtStbStv oder S3 (wenn LtStB nicht online) erlaubt." });
     }

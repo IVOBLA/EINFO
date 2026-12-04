@@ -505,7 +505,7 @@ Sucht Fahrzeuge in der Nähe.
 **Query-Parameter:**
 - `lat`: Breitengrad (erforderlich)
 - `lng`: Längengrad (erforderlich)
-- `radiusKm`: Suchradius in Kilometern (Standard: aus `NEARBY_RADIUS_KM`)
+- `radiusKm`: Suchradius in Kilometern (Standard: Adminpanel → Einsatzparameter)
 
 **Beispiel:**
 ```
@@ -1846,21 +1846,17 @@ Lädt ein Template.
 }
 ```
 
-#### POST `/api/templates`
-Erstellt ein neues Template.
+#### GET `/api/admin/scenario-templates`
+Admin-only. Liefert die Vorlagen samt jeweiliger Revision aus Config.
 
-**Request Body:**
-```json
-{
-  "name": "string",
-  "description": "string",
-  "category": "string",
-  "content": {}
-}
-```
+#### PUT `/api/admin/scenario-templates/:id`
+Admin-only. Body: `{"template":{"id":"...","title":"..."},"revision":0}`.
+Revision 0 legt neu an; bestehende Vorlagen benötigen die aktuelle Revision.
+Ein Konflikt liefert HTTP 409. Die Vorlagen-ID ist unveränderlich.
 
-#### DELETE `/api/templates/:templateId`
-Löscht ein Template.
+#### DELETE `/api/admin/scenario-templates/:id`
+Admin-only. Body: `{"revision":1}`; löscht ausschließlich die aktuelle Revision.
+Direkte Schreibzugriffe an den Chatbot-Template-Endpunkten sind gesperrt.
 
 #### POST `/api/templates/:templateId/create-exercise`
 Generiert eine Übung aus einem Template.
@@ -2227,7 +2223,7 @@ FF_CA_FILE=./feuerwehr_fullchain.pem
 FF_LOCK_FILE=""
 
 # Auto-Stop nach Inaktivität (Minuten)
-FF_AUTO_STOP_MIN=30
+# Fetcher-Auto-Stopp: Adminpanel / Einsatzparameter
 
 # Basic-Auth-Benutzername
 FF_USERNAME=""
@@ -2236,9 +2232,7 @@ FF_USERNAME=""
 FF_PASSWORD=""
 
 # Näherungssuche Standard-Radius (km)
-NEARBY_RADIUS_KM=1
-NEARBY_RADIUS_MIN_KM=0.1
-NEARBY_RADIUS_MAX_KM=50
+# Suchradius und Grenzen: Adminpanel / Einsatzparameter
 ```
 
 ---
@@ -2316,17 +2310,10 @@ PUPPETEER_EXECUTABLE_PATH=""
 
 ### Benutzersitzungen
 
-```bash
-# Sitzungs-Timeout bei Inaktivität (Minuten)
-USER_SESSION_IDLE_TIMEOUT_MIN=15
-USER_SESSION_IDLE_TIMEOUT_MS=900000
-
-# Sitzungs-Cleanup-Intervall (ms)
-USER_SESSION_SWEEP_INTERVAL_MS=60000
-
-# Hinweis: Online-Role-Aktivitätsfenster = Session-Timeout
-# Eine Rolle gilt als aktiv solange die Session gültig ist.
-```
+GET und PUT `/api/user/session-policy` (nur Admin). Die Konfiguration enthält
+`idleMinutes`, `sweepSeconds` und die aktuelle `revision`. Einstellungen werden
+im Adminpanel im Bereich Zugang & Benutzer gespeichert. Standard: 15 Minuten
+Inaktivität, 60 Sekunden Bereinigungsintervall.
 
 ---
 
@@ -2334,63 +2321,15 @@ USER_SESSION_SWEEP_INTERVAL_MS=60000
 
 ```bash
 # Standard-Fälligkeitsversatz (Minuten)
-DEFAULT_DUE_OFFSET_MINUTES=10
-TASK_DEFAULT_DUE_OFFSET_MINUTES=10
-AUFG_DEFAULT_DUE_MINUTES=10
+# Standard-Aufgabenfrist: Adminpanel / Einsatzparameter
 ```
 
 ---
 
 ### Mail/SMTP
 
-```bash
-# SMTP-Server
-MAIL_HOST=smtp.example.com
-MAIL_PORT=587
+SMTP, Stabsstellenpostfächer und automatische Mail-Auswertung werden im Adminpanel unter E-Mail verwaltet. Passwörter werden verschlüsselt in Config gespeichert. Die technischen Mail-Logs werden weiterhin per MAIL_LOG aktiviert.
 
-# SMTPS verwenden (1=ja)
-MAIL_SECURE=0
-
-# STARTTLS anfordern
-MAIL_STARTTLS=1
-
-# SMTP-Zugangsdaten
-MAIL_USER=user@example.com
-MAIL_PASSWORD=secret
-
-# Absender-Adresse
-MAIL_FROM=user@example.com
-
-# Whitelisted Absender
-MAIL_ALLOWED_FROM=user@example.com
-
-# SMTP-Logging aktivieren
-MAIL_LOG=0
-
-# Mail-Log: Läufe ohne neue Mail nur als eine Zeile höchstens alle n Minuten (0 = jede Abfrage ausführlich)
-MAIL_LOG_QUIET_MINUTES=60
-
-# Nach Lesen löschen
-MAIL_DELETE_AFTER_READ=1
-
-# Posteingang-Polling-Intervall (Sekunden)
-MAIL_INBOX_POLL_INTERVAL_SEC=60
-
-# Max. Mails pro Polling
-MAIL_INBOX_POLL_LIMIT=50
-
-# IMAP-Konfiguration
-MAIL_IMAP_HOST=""
-MAIL_IMAP_PORT=993
-MAIL_IMAP_SECURE=1
-MAIL_IMAP_USER=""
-MAIL_IMAP_PASSWORD=""
-
-# POP3-Konfiguration
-MAIL_POP3_HOST=""
-MAIL_POP3_PORT=995
-MAIL_POP3_SECURE=1
-```
 
 ---
 
@@ -2532,7 +2471,7 @@ Speicherort: `/home/user/EINFO/server/data/conf/`
 
 ### Szenariendateien
 
-Speicherort: `/home/user/EINFO/chatbot/server/scenarios/`
+Speicherort: PostgreSQL Config; Installationsseeds: `server/db/seeds/scenarios/`
 
 - **hochwasser_feldkirchen.json**: Hochwasser-Szenario
 - **sturm_bezirk.json**: Sturm-Szenario

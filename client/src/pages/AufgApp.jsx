@@ -456,7 +456,7 @@ export default function AufgApp() {
     return () => {
       active = false;
     };
-  }, [roleId]);
+  }, [roleId,addOpen]);
 
 
 
@@ -646,6 +646,7 @@ export default function AufgApp() {
       responsible: payload?.responsible ?? "",
       desc: payload?.desc ?? "",
       dueAt: payload?.dueAt ?? null,
+      useDefaultDueAt:payload?.useDefaultDueAt===true,
       relatedIncidentId: incidentId,
       incidentTitle,
       status: STATUS.NEW,

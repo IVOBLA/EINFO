@@ -1,11 +1,4 @@
 import { buildProtocolEntry } from "./ops_builder.js";
-import { getExperimentalConfig } from "../config/config_loader.js";
-
-const config = getExperimentalConfig();
-const triggerParsers = Array.isArray(config?.npc_triggers?.parsers)
-  ? config.npc_triggers.parsers
-  : [];
-
 function buildRegex(value) {
   if (!value) return null;
   try {
@@ -19,13 +12,6 @@ function buildRegex(value) {
   }
   return null;
 }
-
-const compiledParsers = triggerParsers
-  .map((parser) => ({
-    ...parser,
-    regex: buildRegex(parser.regex)
-  }))
-  .filter((parser) => parser.regex);
 
 function compare(operator, current, threshold) {
   switch (operator) {
@@ -44,7 +30,7 @@ function compare(operator, current, threshold) {
   }
 }
 
-function evaluateTrigger(trigger, context) {
+function evaluateTrigger(trigger, context,compiledParsers) {
   if (!trigger) return false;
   const triggerText = String(trigger);
   for (const parser of compiledParsers) {
@@ -59,7 +45,19 @@ function evaluateTrigger(trigger, context) {
   return false;
 }
 
-export function generateNpcEvents({ scenario, state, tick, pegel, activeRoles }) {
+export function generateNpcEvents({ scenario, state, tick, pegel, activeRoles,config }) {
+  const triggerParsers = Array.isArray(config?.npc_triggers?.parsers)
+    ? config.npc_triggers.parsers
+    : [];
+
+  const compiledParsers = triggerParsers
+    .map((parser) => ({
+      ...parser,
+      regex: buildRegex(parser.regex)
+    }))
+    .filter((parser) => parser.regex);
+
+
   const events = [];
   const agents = Array.isArray(scenario.npc_agenten) ? scenario.npc_agenten : [];
 
@@ -68,7 +66,7 @@ export function generateNpcEvents({ scenario, state, tick, pegel, activeRoles })
     if (!cadence || tick % cadence !== 0) continue;
     const triggers = Array.isArray(agent.triggers) ? agent.triggers : [];
     const triggerOk =
-      triggers.length === 0 || triggers.some((t) => evaluateTrigger(t, { pegel }));
+      triggers.length === 0 || triggers.some((t) => evaluateTrigger(t, { pegel },compiledParsers));
     if (!triggerOk) continue;
 
     events.push(

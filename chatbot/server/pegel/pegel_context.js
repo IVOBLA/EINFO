@@ -9,6 +9,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import {chatbotDatabaseRegistry} from "../database_registry.js";
 import { CONFIG } from "../config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -90,6 +91,18 @@ function focusLines(s, query) {
   return lines;
 }
 
+// A cached telemetry file is not an authority for current AI permissions.
+export async function readPegelPolicy(){
+  const result=await chatbotDatabaseRegistry.configPool.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy");
+  return result.rows[0]||null;
+}
+async function currentPolicyAllows(purpose,readPolicy){
+  try{
+    const policy=await readPolicy();
+    return policy?.enabled===true && (purpose!=="situation"||policy.situation===true) && (purpose!=="simulation"||policy.simulation===true);
+  }catch{return false;}
+}
+
 function allowed(s, purpose) {
   const ai = s.ai || {};
   if (ai.enabled === false) return false;
@@ -102,8 +115,9 @@ function allowed(s, purpose) {
  * Pegel-Kontext als Text für das Sprachmodell.
  *   query, purpose ("chat" | "situation" | "simulation"), maxChars, force (auch ohne Pegel-Frage)
  */
-export async function getPegelContext({ query = "", purpose = "chat", maxChars = 2000, force = false } = {}) {
+export async function getPegelContext({ query = "", purpose = "chat", maxChars = 2000, force = false, readPolicy = readPegelPolicy } = {}) {
   if (!force && purpose === "chat" && !isPegelQuestion(query)) return "";
+  if(!await currentPolicyAllows(purpose,readPolicy))return "";
   const s = await loadPegelSummary();
   if (!s) {
     return purpose === "chat"
@@ -124,7 +138,8 @@ export async function getPegelContext({ query = "", purpose = "chat", maxChars =
 }
 
 /** Kurzfassung für Lageanalyse/Simulation: nur Hinweise (erhöhte Wasserführung, stark steigend). */
-export async function getPegelBrief({ purpose = "situation", maxChars = 700 } = {}) {
+export async function getPegelBrief({ purpose = "situation", maxChars = 700, readPolicy = readPegelPolicy } = {}) {
+  if(!await currentPolicyAllows(purpose,readPolicy))return "";
   const s = await loadPegelSummary();
   if (!s || !allowed(s, purpose)) return "";
   const age = dataAgeHours(s);

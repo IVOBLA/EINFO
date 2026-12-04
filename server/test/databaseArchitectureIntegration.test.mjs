@@ -1,7 +1,7 @@
 // Run exclusively against the disposable CI PostgreSQL/PostGIS service.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -54,7 +54,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,7);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,9);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -146,6 +146,79 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const thesaurus=createConfigModuleStore("thesaurus");
+      const dictionary=await thesaurus.get();
+      assert.ok(dictionary.entries.some(e=>e.kurz==="TLF"));
+      await thesaurus.update(()=>({entries:[{kurz:"CI",text:"CI Textbaustein"}]}),42);
+      assert.deepEqual(await thesaurus.get(),{entries:[{kurz:"CI",text:"CI Textbaustein"}]});
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='thesaurus.update'")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
+      });
+      await thesaurus.update(()=>dictionary,42);
+      const {createConfigFilesStore}=await import("../services/configFilesStore.mjs");
+      const {createFilesService}=await import("../services/filesService.js");
+      const centralFilesDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-central-files-"));
+      try{
+        const files=createFilesService({dataDir:centralFilesDir,store:createConfigFilesStore({transaction:contactRegistry.configTransaction}),hasRole:(u,r)=>u.role===r});
+        const s2={id:"ci-s2",role:"S2",displayName:"CI S2"},s3={id:"ci-s3",role:"S3"};
+        await files.mkdir("","Intern",s2,{others:"none",roles:{S2:"write"}});
+        const tmp=path.join(centralFilesDir,"upload");await fs.writeFile(tmp,"payload");
+        await files.addFile("Intern","A.txt",tmp,s2);
+        const old=await files.fileFor("Intern/A.txt",s2);
+        await assert.rejects(files.fileFor("Intern/A.txt",s3),{status:403});
+        await files.rename("Intern/A.txt","B.txt",s2);
+        assert.equal((await files.fileFor("Intern/B.txt",s2)).abs,old.abs);
+        const reopened=createFilesService({dataDir:centralFilesDir,store:createConfigFilesStore({transaction:contactRegistry.configTransaction}),hasRole:(u,r)=>u.role===r});
+        assert.equal((await reopened.readMailAttachments(["Intern/B.txt"],s2,100))[0].content.toString(),"payload");
+        await contactRegistry.withConfigDbClient(async c=>{
+          const rows=(await c.query("SELECT storage_key,sha256,byte_count,payload_id FROM public.file_metadata ORDER BY storage_key")).rows;
+          assert.equal(rows.length,2);assert.equal(rows[1].storage_key,"Intern/B.txt");
+          assert.equal(rows[1].sha256,createHash("sha256").update("payload").digest("hex"));
+          assert.equal(Number(rows[1].byte_count),7);assert.ok(rows[1].payload_id);
+          const audit=(await c.query("SELECT action,actor_id FROM public.system_audit WHERE action LIKE 'files.%' ORDER BY recorded_at")).rows;
+          assert.deepEqual(audit.map(r=>[r.action,r.actor_id]),[["files.mkdir","ci-s2"],["files.upload","ci-s2"],["files.rename","ci-s2"]]);
+        });
+        await reopened.remove("Intern/B.txt",s2);await reopened.remove("Intern",s2);
+        await assert.rejects(reopened.fileFor("Intern/B.txt",s2),{status:404});
+        assert.equal(await fs.readFile(old.abs,"utf8"),"payload");
+      }finally{await fs.rm(centralFilesDir,{recursive:true,force:true});}
+      const {createConfigMailInboxStore,publicMailInbox}=await import("../services/configMailInboxStore.mjs");
+      const autoInbox=createConfigMailInboxStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction,env});
+      const inboxDefault=await autoInbox.get();
+      assert.equal(inboxDefault.enabled,false);
+      const inboxConfig=await autoInbox.save({...inboxDefault,mode:"imap",imap:{...inboxDefault.imap,host:"ci.invalid",user:"ci",pass:"ci-inbox-secret"}},42);
+      assert.equal((await autoInbox.get()).imap.pass,"ci-inbox-secret");
+      assert.equal(publicMailInbox(inboxConfig).imap.passwordSet,true);
+      assert.equal(JSON.stringify(publicMailInbox(inboxConfig)).includes("ci-inbox-secret"),false);
+      const inboxTracker=await autoInbox.tracker(inboxConfig);
+      await inboxTracker.stage("CI message",Buffer.from("Subject: CI\n\nbody"));
+      assert.equal((await inboxTracker.queued(10))[0].raw,"Subject: CI\n\nbody");
+      await assert.rejects(autoInbox.save(inboxDefault,42),{status:409});
+      const inboxRestart=await autoInbox.tracker(await autoInbox.get());
+      assert.equal((await inboxRestart.queued(10))[0].id,"CI message");
+      await inboxRestart.acknowledge("CI message");
+      assert.equal((await inboxRestart.queued(10)).length,0);
+      assert.equal((await autoInbox.tracker(inboxConfig)).has("CI message"),true);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT raw FROM public.mail_inbox_processed")).rows[0];
+        assert.equal(row.raw.toString(),"Subject: CI\n\nbody");
+        const cfg=(await c.query("SELECT settings FROM public.module_settings WHERE module='mailInbox'")).rows[0].settings;
+        assert.equal(JSON.stringify(cfg).includes("ci-inbox-secret"),false);
+        const audit=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='mailInbox.update'")).rows;
+        assert.deepEqual(audit.map(r=>r.actor_id),["42"]);
+      });
+      await autoInbox.save({...inboxDefault,imap:{...inboxDefault.imap,clearPassword:true}},42);
+      const {createOperationalPolicyStore}=await import("../services/configOperationalPolicy.mjs");
+      const policy=createOperationalPolicyStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction});
+      const policyDefault=await policy.get();assert.equal(policyDefault.taskDueMinutes,10);
+      await policy.update({...policyDefault,taskDueMinutes:25,nearbyDefaultKm:3},42);
+      assert.equal((await policy.get()).taskDueMinutes,25);assert.equal((await policy.get()).nearbyDefaultKm,3);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='operationalPolicy.update'")).rows;
+        assert.deepEqual(audit.map(r=>r.actor_id),["42"]);
+      });
+      await policy.update(policyDefault,42);
       const autoImport=createConfigModuleStore("autoImport");
       const autoPrint=createConfigModuleStore("autoPrint");
       assert.equal((await autoImport.get()).enabled,false);
@@ -278,6 +351,30 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(web.enabled,false);
       await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
       await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
+      const {validateExperimentalConfig,validateScenarioPacks}=await import("../services/experimentalScenarioConfig.mjs");
+      const experimentalStore=createConfigModuleStore("experimentalScenarioConfig"),packStore=createConfigModuleStore("scenarioPacks");
+      const experimental=await experimentalStore.get();
+      assert.equal(experimental.enabled,false);
+      await experimentalStore.update(current=>validateExperimentalConfig({...current,ops:{...current.ops,dedupeWindow:33}}),42);
+      const packs=await packStore.get();
+      assert.equal(Object.keys(packs).length,2);
+      await assert.rejects(packStore.update(current=>validateScenarioPacks({},current),42),{status:400});
+      await packStore.update(current=>validateScenarioPacks({...current,"szenariopakete/ci_pack.json":{...Object.values(current)[0],metadaten:{...Object.values(current)[0].metadaten,id:"ci-pack"}}},current),42);
+      const {updatePromptTemplate}=await import("../routes/promptTemplateRoutes.mjs");
+      const promptStore=createConfigModuleStore("promptTemplates");
+      const prompts=await promptStore.get();
+      assert.equal(Object.keys(prompts).length,20);
+      assert.match(prompts["operations_system_prompt.txt"],/bezugNr/);
+      await promptStore.update(raw=>updatePromptTemplate(raw,"chat_system_prompt.txt","CI prompt"),42);
+      await assert.rejects(promptStore.update(raw=>updatePromptTemplate(raw,"new.txt","not allowed"),42),{status:404});
+      const {applyTaskUpdates,applyGlobalModelOverride}=await import("../utils/llmTaskConfig.mjs");
+      const llmStore=createConfigModuleStore("llmTasks");
+      const original=await llmStore.get();
+      assert.equal(original.tasks.chat.model,"gemma4:26b");
+      await llmStore.update(raw=>applyTaskUpdates(raw,"chat",{model:"custom-ai:latest",temperature:0.5}),42);
+      await llmStore.update(raw=>applyGlobalModelOverride(raw,"global-ai:latest"),42);
+      await assert.rejects(llmStore.update(raw=>applyTaskUpdates(raw,"chat",{timeout:-1}),42),{status:400});
+      assert.equal((await llmStore.get()).tasks.chat.model,"custom-ai:latest");
       const {sanitizeDatabaseSchedules,createDatabaseSchedules}=await import("../services/databaseSchedules.mjs");
       const scheduleStore=createConfigModuleStore("databaseBackupSchedule");
       assert.deepEqual(await scheduleStore.get(),sanitizeDatabaseSchedules());
@@ -328,6 +425,71 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
         });
       }finally{await fs.rm(textDir,{recursive:true,force:true});}
+      const {createWhisperService}=await import("../whisperService.js");
+      const speech=createWhisperService({env:{WHISPER_DIR:"/nonexistent-ci-whisper"}});
+      const speechDefaults=await speech.getConfig();
+      assert.equal(speechDefaults.whisper.enabled,false);
+      assert.deepEqual(speechDefaults.roles,{});
+      await assert.rejects(speech.applyConfig({...speechDefaults,roles:{MS:{browser:true}}}),{status:401});
+      await speech.applyConfig({...speechDefaults,roles:{MS:{browser:true}}},42);
+      const speechRestarted=createWhisperService({env:{WHISPER_DIR:"/nonexistent-ci-whisper"}});
+      assert.deepEqual((await speechRestarted.getConfig()).roles,{MS:{browser:true,whisper:false,files:false}});
+      assert.equal(speechRestarted.getStatus().status,"stopped");
+      await contactRegistry.withConfigDbClient(async c=>{
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='speech.update'")).rows[0];
+        assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
+      });
+      const {getPegelConfig,updatePegelConfig}=await import("../services/pegel/pegelConfig.js");
+      assert.deepEqual((await getPegelConfig()).source,["ktn-abfluss","ktn-see"]);
+      await assert.rejects(updatePegelConfig(v=>v),{status:401});
+      await updatePegelConfig(v=>({...v,source:["ktn-abfluss"],ai:{...v.ai,includeInSimulation:true}}),42);
+      assert.deepEqual((await getPegelConfig()).source,["ktn-abfluss"]);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='pegel.update'")).rows[0];
+        assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
+      });
+      const {getWeatherConfig}=await import("../services/weather/weatherConfig.js");
+      const {saveSettingsAdmin,getSettingsAdmin,saveAreaAdmin}=await import("../services/weather/weatherAdmin.js");
+      assert.equal((await getWeatherConfig()).area.name,"Bezirk Feldkirchen");
+      await assert.rejects(saveSettingsAdmin({"openmeteo.apiKey":"test-secret"}),{status:401});
+      await Promise.all([
+        saveSettingsAdmin({"openmeteo.apiKey":"test-secret","ai.includeInSimulation":true},42),
+        saveAreaAdmin({mode:"bbox",name:"Testgebiet",bbox:[14,46.7,14.1,46.8],gridSpacingKm:2},{actor:42}),
+      ]);
+      assert.equal((await getWeatherConfig()).openmeteo.apiKey,"test-secret");
+      assert.equal((await getWeatherConfig()).area.name,"Testgebiet");
+      const weatherAdmin=await getSettingsAdmin();
+      assert.equal(weatherAdmin.apiKeySet,true);
+      assert.ok(!JSON.stringify(weatherAdmin).includes("test-secret"));
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT settings,revision FROM public.module_settings WHERE module='weather'")).rows[0];
+        assert.ok(!JSON.stringify(row.settings).includes("test-secret"));
+        assert.equal(Number(row.revision),2);
+        const secret=(await c.query("SELECT ciphertext FROM public.encrypted_module_secrets WHERE module='weather' AND name='openmeteo.apiKey'")).rows[0];
+        assert.ok(Buffer.isBuffer(secret.ciphertext));
+        assert.ok(!secret.ciphertext.includes(Buffer.from("test-secret")));
+        const audit=(await c.query("SELECT metadata FROM public.system_audit WHERE action='weather.update'")).rows;
+        assert.equal(audit.length,2);
+        assert.ok(!JSON.stringify(audit).includes("test-secret"));
+      });
+      await saveSettingsAdmin({"openmeteo.apiKey":null},42);
+      assert.equal((await getWeatherConfig()).openmeteo.apiKey,"");
+      const {createScenarioTemplateStore}=await import("../services/scenarioTemplateStore.mjs");
+      const templates=createScenarioTemplateStore();
+      assert.equal((await templates.list()).length,5);
+      const template={id:"ci_exercise",title:"CI Übung",mode:"free"};
+      await assert.rejects(templates.save(template,0,null),{status:401});
+      const created=await templates.save(template,0,42);
+      assert.equal(created.revision,1);
+      await assert.rejects(templates.save(template,0,42),{status:409});
+      assert.equal((await templates.save({...template,title:"CI Bearbeitet"},1,42)).revision,2);
+      await assert.rejects(templates.remove(template.id,1,42),{status:409});
+      assert.equal((await templates.get(template.id)).template.title,"CI Bearbeitet");
+      await templates.remove(template.id,2,42);
+      assert.equal(await templates.get(template.id),null);
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal(Number((await c.query("SELECT count(*) FROM public.system_audit WHERE action LIKE 'scenario-template.%'")).rows[0].count),3);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -394,6 +556,27 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
+        {enabled:true,situation:true,simulation:true});
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_pegel_policy','UPDATE') AS allowed")).rows[0].allowed,false);
+      assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_weather_policy")).rows[0],
+        {enabled:true,situation:true,simulation:true});
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_weather_policy','UPDATE') AS allowed")).rows[0].allowed,false);
+      assert.equal(await count(c,"public.chatbot_scenario_templates"),5);
+      await assert.rejects(c.query("SELECT * FROM public.scenario_templates"),{code:"42501"});
+      await assert.rejects(c.query("DELETE FROM public.chatbot_scenario_templates"),{code:"42501"});
+      const experimentalModules=(await c.query("SELECT module,settings FROM public.chatbot_experimental_scenarios")).rows;
+      assert.equal(experimentalModules.find(m=>m.module==="experimentalScenarioConfig").settings.ops.dedupeWindow,33);
+      assert.ok(experimentalModules.find(m=>m.module==="scenarioPacks").settings["szenariopakete/ci_pack.json"]);
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_experimental_scenarios','UPDATE') AS allowed")).rows[0].allowed,false);
+      const templates=(await c.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0].settings;
+      assert.equal(templates["chat_system_prompt.txt"],"CI prompt");
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_prompt_templates','UPDATE') AS allowed")).rows[0].allowed,false);
+      await assert.rejects(c.query("UPDATE public.chatbot_prompt_templates SET settings='{}'"),err=>["42501","55000"].includes(err.code));
+      const llm=(await c.query("SELECT settings FROM public.chatbot_llm_tasks")).rows[0].settings;
+      assert.equal(llm.tasks.chat.model,"custom-ai:latest");
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_llm_tasks','UPDATE') AS allowed")).rows[0].allowed,false);
+      await assert.rejects(c.query("UPDATE public.chatbot_llm_tasks SET settings='{}'"),err=>["42501","55000"].includes(err.code));
       const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
       assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);
@@ -536,6 +719,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});
       const targetCard=(await incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,title:"Ziel"}})).incident;
       const transfer={scope:active,actor,unitIds:["unit-1","unit-2"],targetId:targetCard.id,expectedSources:{"unit-1":null,"unit-2":null}};
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false});
+      await assert.rejects(units.transfer(transfer),{status:409});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:true});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false});
+      await assert.rejects(units.transfer(transfer),{status:409});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
+      assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
       rollbackNext=true;
       await assert.rejects(units.transfer(transfer),/injected before commit/);
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
@@ -543,6 +733,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await units.transfer(transfer)).changed,["unit-1","unit-2"]);
       const targetHistory=await incidents.history({scenarioId:active.id,id:targetCard.id});
       assert.equal(targetHistory[1].snapshot.column_id,"in-bearbeitung");
+      assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.column_id==="in-bearbeitung").id,targetCard.id);
       assert.deepEqual(targetHistory[1].snapshot.assigned_unit_ids,["unit-1","unit-2"]);
       await assert.rejects(units.transfer(transfer),{status:409});
       const move={...transfer,unitIds:["unit-1"],targetId:incidentCreate.id,expectedSources:{"unit-1":targetCard.id}};
@@ -606,6 +797,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       sectionResult=await readSection();
       assert.ok(sectionResult.cards.every(x=>x.area_card_id===null&&x.active_section_personnel===null&&x.area_color===null));
       assert.equal((await incidents.history({scenarioId:active.id,id:areaId})).at(-1).action,"section-detach");
+      const archivedCard=randomUUID();
+      await incidents.create({scope:active,id:archivedCard,actor,input:{...incidentInput,title:"Archiviert",columnId:"erledigt"}});
+      rollbackNext=true;
+      await assert.rejects(incidents.archive({scope:active,actor,completedOnly:true}),/injected before commit/);
+      assert.ok((await incidents.list({scenarioId:active.id})).some(row=>row.id===archivedCard));
+      const purge=await incidents.archive({scope:active,actor,completedOnly:true});
+      assert.ok(purge.incidentIds.includes(archivedCard));
+      assert.equal((await incidents.archive({scope:active,actor})).count,0);
+      assert.ok(!(await incidents.list({scenarioId:active.id})).some(row=>row.id===archivedCard));
+      assert.ok((await incidents.list({scenarioId:active.id,includeArchived:true})).find(row=>row.id===archivedCard).archived_at);
+      assert.equal((await incidents.history({scenarioId:active.id,id:archivedCard})).at(-1).action,"archive-completed");
+      await assert.rejects(incidents.revise({scope:active,id:archivedCard,actor,expectedRevision:1,input:incidentInput}),{status:409});
+      await assert.rejects(units.transfer({scope:active,actor,targetId:archivedCard,unitIds:["unit-1"],expectedSources:{"unit-1":incidentCreate.id}}),{status:409});
       const protocol=createOperationalProtocol({scenarios,transaction});
       const input={eventAt:"2026-12-04T09:00:00Z",direction:"ein",sender:"Test",content:"Testmeldung",status:"open",actions:[{action:"Prüfen",responsibility:"S3",status:"open"}],recipients:[{id:"S3",label:"S3"}],details:{betreff:"CI"}};
       const create={scope:active,actor,requestKey:randomUUID(),input};
@@ -671,6 +875,80 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(th.map(x=>[x.revision,x.action,x.snapshot.status]),[[0,"create","Neu"],[1,"status","Erledigt"],[2,"delete","Erledigt"]]);
       assert.ok(th[2].snapshot.deleted_at);
       await assert.rejects(tasks.history({scenarioId:active.id,roleId:"S1",taskId:taskCreate.taskId}),{status:404});
+      const ensureInput={...taskInput,roleLabel:"S2",responsibleId:"S2",originProtocolId:taskLinked.id,protocolIds:[],incidentId:null};
+      const ensureCommand={scope:active,actor,roleId:"S2",input:ensureInput};
+      rollbackNext=true;
+      await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()}),/injected before commit/);
+      const ensured=await Promise.all([tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()}),tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID()})]);
+      assert.equal(ensured[0].task.id,ensured[1].task.id);
+      assert.equal(ensured.filter(x=>x.replayed).length,1);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S2"})).length,1);
+      assert.equal((await tasks.history({scenarioId:active.id,roleId:"S2",taskId:ensured[0].task.id})).length,1);
+      await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID(),input:{...ensureInput,originProtocolId:null}}),{status:400});
+      const reorderMessage=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[{action:"S4 prüfen",responsibility:"S4",status:"open"}]}})).entry;
+      const ordering=[randomUUID(),randomUUID(),randomUUID()];
+      for(const [index,taskId] of ordering.entries())await tasks.create({scope:active,actor,roleId:"S4",taskId,input:{...taskInput,title:"Order "+index,roleLabel:"S4",responsibleId:"S4",protocolIds:index===0?[reorderMessage.id]:[],originProtocolId:null,incidentId:null}});
+      const order=async()=> (await tasks.list({scenarioId:active.id,roleId:"S4"})).map(x=>x.id);
+      assert.deepEqual(await order(),[...ordering].reverse());
+      const reorder={scope:active,actor,roleId:"S4",taskId:ordering[0],expectedRevision:0,toStatus:"Neu",beforeId:ordering[2]};
+      rollbackNext=true;
+      await assert.rejects(tasks.reorder(reorder),/injected before commit/);
+      assert.deepEqual(await order(),[...ordering].reverse());
+      await tasks.reorder(reorder);
+      assert.deepEqual(await order(),[ordering[0],ordering[2],ordering[1]]);
+      await assert.rejects(tasks.reorder(reorder),{status:409});
+      await tasks.reorder({...reorder,expectedRevision:1,toStatus:"Erledigt",beforeId:null});
+      assert.deepEqual(await order(),[ordering[2],ordering[1],ordering[0]]);
+      const orderedHistory=await tasks.history({scenarioId:active.id,roleId:"S4",taskId:ordering[0]});
+      assert.deepEqual(orderedHistory.map(h=>h.action),["create","reorder","reorder"]);
+      assert.equal(orderedHistory[1].snapshot.before_id,ordering[2]);
+      assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
+      const {createOperationalDomain}=await import("../services/operationalDomain.mjs");
+      const domain=createOperationalDomain({transaction,dataDir:payloadDir});
+      const {messagesBefore,taskCountBefore}=await domain.snapshot(async(state,read)=>{
+        assert.equal(state.scenario_id,active.id);
+        return {messagesBefore:(await read.protocol.list()).length,taskCountBefore:(await read.tasks.list({roleId:"S5"})).length};
+      });
+      const atomicRequest=randomUUID();
+      const atomicCommand=()=>domain.atomic({scope:active,roleIds:["S5"]},async tx=>{
+        const {entry}=await tx.protocol.create({actor,requestKey:atomicRequest,input});
+        const {task}=await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",
+          input:{...taskInput,originProtocolId:entry.id,protocolIds:[],roleLabel:"S5",responsibleId:"S5"}});
+        return {entry,task};
+      });
+      rollbackNext=true;
+      await assert.rejects(atomicCommand(),/injected before commit/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore);
+      assert.equal((await tasks.list({scenarioId:active.id,roleId:"S5"})).length,taskCountBefore);
+      const committed=await atomicCommand();
+      assert.equal(committed.task.protocol_id,committed.entry.id);
+      const replayed=await atomicCommand();assert.equal(replayed.task.id,committed.task.id);
+      await assert.rejects(domain.atomic({scope:active},async tx=>{
+        await tx.protocol.create({actor,requestKey:randomUUID(),input});
+        try{await tx.tasks.ensureFromProtocol({actor,taskId:randomUUID(),roleId:"S5",input:taskInput});}catch{}
+      }),/Rollenboard-Sperre/);
+      assert.equal((await protocol.list({scenarioId:active.id})).length,messagesBefore+1);
+      const movingId=randomUUID();
+      const moving=(await incidents.create({scope:active,actor,id:movingId,input:{...incidentInput,title:"Verschieben"}})).incident;
+      const commandMove={scope:active,actor,id:moving.id,expectedRevision:0,fromColumnId:"neu",toColumnId:"in-bearbeitung",toIndex:0};
+      rollbackNext=true;
+      await assert.rejects(incidents.move(commandMove),/injected before commit/);
+      assert.equal((await incidents.list({scenarioId:active.id})).find(row=>row.id===movingId).column_id,"neu");
+      await incidents.move(commandMove);
+      assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung")[0].id,movingId);
+      await assert.rejects(incidents.move(commandMove),{status:409});
+      const reordered=await incidents.move({...commandMove,expectedRevision:1,fromColumnId:"in-bearbeitung",toIndex:999});
+      assert.equal((await incidents.list({scenarioId:active.id})).filter(row=>row.column_id==="in-bearbeitung").at(-1).id,movingId);
+      assert.equal(reordered.revision,2);
+      assert.equal((await incidents.history({scenarioId:active.id,id:movingId})).at(-1).action,"reorder");
+      const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
+      assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
+      assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);
+      assert.ok((await units.list({scenarioId:active.id})).every(row=>row.incident_id===null));
+      assert.equal((await incidents.history({scenarioId:active.id,id:incidentCreate.id})).at(-1).action,"archive-board");
+      const releaseAudit=await transaction(c=>c.query("SELECT actor_id,entity_id,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND action='archive-release'",[active.id]));
+      assert.ok(releaseAudit.rows.some(row=>row.actor_id===String(actor.id)&&row.entity_id==="unit-1"&&row.snapshot.from===incidentCreate.id&&row.snapshot.to===null));
+      assert.equal((await incidents.archive({scope:active,actor,completedOnly:false})).count,0);
       rollbackNext=true;
       await assert.rejects(scenarios.end(active),/injected before commit/);
       assert.equal((await scenarios.read()).active,true);
@@ -773,7 +1051,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.row_counts.protocol_print_history,1);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
+      assert.equal(manifestData.format,"einfo-core-archive-v2");
       assert.equal(manifestData.requestId,resetCommand.requestId);
+      for(const [relative,expected] of Object.entries(manifestData.files)){
+        const content=execFileSync("unzip",["-p",zipPath,relative]);
+        assert.equal(content.length,expected.bytes,relative);
+        assert.equal(createHash("sha256").update(content).digest("hex"),expected.sha256,relative);
+      }
+      assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       assert.equal(Number(JSON.parse(execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"})).printed_revision),0);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
@@ -825,17 +1110,53 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start({...nextStart,generation:randomUUID()}),{status:409});
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
-    // Identity is still an isolated domain boundary: runtime grants are
-    // deliberately withheld until all authentication consumers cut over.
+    // Mailbox credentials, cursor, bodies and binary attachments share the
+    // restricted Config runtime transaction; the other roles cannot see them.
+    const {createConfigMailboxStore}=await import("../services/configMailboxStore.mjs");
+    const {sanitizeMailboxConfig,publicMailboxConfig}=await import("../services/mailboxService.js");
+    const mailbox=createConfigMailboxStore({read:registry.withConfigDbClient,transaction:registry.configTransaction,env});
+    const mailboxConfig=await mailbox.getConfig();
+    assert.equal(mailboxConfig.pollSeconds,60);
+    const config=await mailbox.saveConfig(old=>sanitizeMailboxConfig({pollSeconds:90,mailboxes:{
+      S2:{imap:{host:"imap.example.test",user:"s2",pass:"ci-imap-secret"},smtp:{host:"smtp.example.test",pass:"ci-smtp-secret"}},
+      MS:{imap:{host:"imap.example.test",user:"ms",pass:"ci-ms-secret"},smtp:{}}
+    }},old),1);
+    assert.equal(config.revision,1);
+    assert.equal((await mailbox.getConfig()).mailboxes.S2.imap.pass,"ci-imap-secret");
+    assert.equal(publicMailboxConfig(config).mailboxes.S2.imap.pass,"");
+    await registry.withConfigDbClient(async c=>{
+      const settings=(await c.query("SELECT settings FROM public.mailboxes WHERE role_key='S2'")).rows[0].settings;
+      assert.equal(Object.hasOwn(settings.imap,"pass"),false);
+      const secret=(await c.query("SELECT ciphertext FROM public.encrypted_module_secrets WHERE module='mailbox' AND name='S2'")).rows[0].ciphertext;
+      assert.equal(secret.includes(Buffer.from("ci-imap-secret")),false);
+      const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='mailbox.update' ORDER BY recorded_at DESC LIMIT 1")).rows[0];
+      assert.equal(audit.actor_id,"1");
+      assert.equal(audit.metadata.revision,1);
+      assert.equal(JSON.stringify(audit.metadata).includes("ci-imap-secret"),false);
+    });
+    const id=randomUUID(),index=await mailbox.readIndex("S2"),stale=await mailbox.readIndex("S2");
+    index.uidValidity="7";index.lastUid=12;
+    index.messages.push({id,date:new Date().toISOString(),folder:"inbox",attachments:[{n:0,filename:"test.txt",size:7}]});
+    index.pending.set(id,{body:{text:"CI mail",html:""},attachments:new Map([[0,Buffer.from("payload")]])});
+    await mailbox.writeIndex("S2",index);
+    assert.equal((await mailbox.readBody("S2",id)).text,"CI mail");
+    assert.equal((await mailbox.readAttachment("S2",id,0)).toString(),"payload");
+    assert.equal((await mailbox.readIndex("S2")).lastUid,12);
+    await assert.rejects(mailbox.readAttachment("MS",id,0),{status:404});
+    await assert.rejects(mailbox.writeIndex("S2",stale),{status:409});
+    index.messages=[];await mailbox.writeIndex("S2",index);
+    await assert.rejects(mailbox.readAttachment("S2",id,0),{status:404});
+    await mailbox.saveConfig(old=>sanitizeMailboxConfig({mailboxes:{}},old),1);
+    assert.deepEqual((await mailbox.getConfig()).mailboxes,{});
+
+    // Identity now runs using the restricted application role, never the owner.
     const withIdentityOwner=async fn=>{
       const c=await connectOwner("einfo_config");
       try{return await fn(c);}finally{await c.end();}
     };
-    const identity=createConfigIdentityStore({read:withIdentityOwner,transaction:fn=>withIdentityOwner(async c=>{
-      await c.query("BEGIN");
-      try{const value=await fn(c);await c.query("COMMIT");return value;}
-      catch(error){await c.query("ROLLBACK");throw error;}
-    })});
+    const identity=createConfigIdentityStore({read:registry.withConfigDbClient,transaction:registry.configTransaction});
+    await assert.rejects(identity.setupMaster("invalid",{username:"",password:"test"}),{code:"MISSING"});
+    await assert.rejects(identity.setupMaster("invalid",null),{code:"MISSING"});
     assert.equal(await identity.hasMaster(),false);
     const adminInput={username:"LocalAdmin",password:"ci-only-admin"};
     const attempts=await Promise.allSettled([identity.setupMaster("ci-master",adminInput),identity.setupMaster("ci-master",adminInput)]);
@@ -860,6 +1181,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     assert.equal((await identity.list()).length,2);
     const session=await identity.createSession(user,60000);
     assert.equal((await identity.touchSession(session.token,60000)).user.id,user.id);
+    assert.equal((await identity.readSession(session.token)).user.id,user.id);
     assert.deepEqual(await identity.onlineRoles(60000),["LtStb","MS"]);
     await withIdentityOwner(async c=>{
       const stored=(await c.query("SELECT token_digest FROM public.user_sessions")).rows[0];
@@ -870,12 +1192,34 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const edited=await identity.update(user.id,{roles:["S2"],password:"changed-ci-password"},adminUser.id);
     assert.equal(edited.revision,user.revision+1);
     assert.equal(await identity.touchSession(session.token,60000),null);
+    assert.equal(await identity.readSession(session.token),null);
     await assert.rejects(identity.createSession(user,60000),{code:"AUTH_INVALID"});
     assert.equal(await identity.authenticate("TestUser","ci-password"),null);
     assert.equal((await identity.authenticate("TestUser","changed-ci-password")).id,user.id);
     const session2=await identity.createSession(edited,60000);
+    const expired=await identity.createSession(edited,60000);
+    const expiredDigest=createHash("sha256").update(expired.token).digest("hex");
+    await withIdentityOwner(c=>c.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '2 hours',last_seen_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE token_digest=$1",[expiredDigest]));
+    assert.equal(await identity.readSession(expired.token),null);
+    assert.ok((await identity.pruneExpiredSessions()).some(row=>row.token_digest===expiredDigest));
     assert.equal(await identity.revokeSession(session2.token),true);
     assert.deepEqual(await identity.onlineRoles(60000),[]);
+    const initialPolicy=await identity.getSessionPolicy();
+    assert.deepEqual(initialPolicy,{idleMinutes:15,sweepSeconds:60,revision:0});
+    await assert.rejects(identity.saveSessionPolicy({...initialPolicy,idleMinutes:0},adminUser.id),{status:400});
+    const live=await identity.createSession(edited);
+    const liveDigest=createHash("sha256").update(live.token).digest("hex");
+    await withIdentityOwner(c=>c.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '3 minutes',last_seen_at=clock_timestamp()-interval '2 minutes' WHERE token_digest=$1",[liveDigest]));
+    const shortened=await identity.saveSessionPolicy({...initialPolicy,idleMinutes:1,sweepSeconds:5},adminUser.id);
+    assert.equal(shortened.policy.revision,1);
+    assert.ok(shortened.expired.some(row=>row.token_digest===liveDigest));
+    assert.equal(await identity.readSession(live.token),null);
+    await assert.rejects(identity.saveSessionPolicy(initialPolicy,adminUser.id),{status:409});
+    const newSession=await identity.createSession(edited);
+    assert.ok(new Date(newSession.session.expires_at)-new Date(newSession.session.last_seen_at)<=60001);
+    await identity.revokeSession(newSession.token);
+    await identity.saveSessionPolicy({...shortened.policy,idleMinutes:15,sweepSeconds:60},adminUser.id);
+
     await identity.setFetcher({username:"fetcher",password:"ci-fetcher-secret"},adminUser.id);
     assert.equal((await identity.getFetcher()).creds.password,"ci-fetcher-secret");
     identity.lock();
@@ -894,7 +1238,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(audited.every(r=>r.actor_id===String(adminUser.id)));
       assert.equal(JSON.stringify(audited).includes("password"),false);
     });
-    for(const connection of [registry,chatbot])await connection.withConfigDbClient(async c=>{
+    await chatbot.withConfigDbClient(async c=>{
       for(const table of ["users","user_master","user_sessions"])await assert.rejects(c.query("SELECT * FROM public."+table),{code:"42501"});
     });
     // The same installer entry point must preserve changed defaults.

@@ -13,7 +13,7 @@ import { wfsUrl, normalizeWfs, exceptionText, parseGml, wfsVariants, fetchWfs, r
 import { loadSource } from "../services/pegel/sources/index.js";
 import { addHistory, trendOf, flowTrendOf, fmtFlow, buildPegelSummary, pegelBbox, nextThreshold } from "../services/pegel/pegelService.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/pegel/pegel.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/pegel.defaults.json", import.meta.url), "utf8"));
 const KTN = await fs.readFile(new URL("./fixtures/pegel_ktn_abfluss.json", import.meta.url), "utf8");
 const cfg = normalizePegelConfig({}, defaults);
 const wfs = cfg.sources["ehyd-wfs"];
@@ -206,12 +206,19 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   // Freeze only Date; real timers and network mocks remain unchanged.
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-02T12:25:00Z") });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pegel-"));
-  await fs.mkdir(path.join(dir, "conf"), { recursive: true });
-  await fs.writeFile(path.join(dir, "conf", "pegel.json"), JSON.stringify({
+  let stored={...structuredClone(defaults),
     source: "ktn-abfluss",
-    sources: { "ehyd-wfs": { url: "https://wfs.test/" } },
+    sources: {...defaults.sources,"ehyd-wfs": {...defaults.sources["ehyd-wfs"],url:"https://wfs.test/"}},
     area: { bbox: [13.8, 46.6, 14.3, 46.92], marginKm: 0 }, catchment: { enabled: false },
-  }));
+  };
+  let unavailable=false;
+  const configStore={
+    async get(){if(unavailable)throw Object.assign(Error("db offline"),{status:503});return structuredClone(stored);},
+    async update(transform,actor){assert.equal(actor,42);stored=transform(structuredClone(stored));return structuredClone(stored);}
+  };
+  // The old file is deliberately contradictory; it may never be read.
+  await fs.mkdir(path.join(dir,"conf"),{recursive:true});
+  await fs.writeFile(path.join(dir,"conf","pegel.json"),JSON.stringify({enabled:false}));
   const real = globalThis.fetch;
   let ktnMode = "ok";
   const calls = [];
@@ -227,9 +234,28 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
       { type: "Feature", geometry: { type: "Point", coordinates: [14.03, 46.75] }, properties: props },
     ] }), { status: 200, headers: { "content-type": "application/json" } });
   };
+  const {initWeatherConfig}=await import("../services/weather/weatherConfig.js");
+  const weatherDefaults=JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json",import.meta.url),"utf8"));
+  initWeatherConfig({configStore:{async get(){return {defaults:weatherDefaults,custom:{}};}}});
   const svc = await import("../services/pegel/pegelService.js");
   t.after(async () => { svc.stopPegel(); globalThis.fetch = real; await fs.rm(dir, { recursive: true, force: true }); });
-  await svc.startPegel({ dataDir: dir });
+  await svc.startPegel({ dataDir: dir, configStore });
+  // Fresh database seed contains installer-only comment fields.
+  assert.ok(stored._info);
+  const fresh=await svc.getPegelSettingsAdmin();
+  assert.ok(!Object.hasOwn(fresh.settings,"_info"));
+  await svc.setPegelSettingsAdmin(fresh.settings,42);
+  assert.ok(!Object.hasOwn(stored,"_info"));
+  // Advanced admin editor updates individual sections and can remove custom sources.
+  await svc.setPegelSettingsAdmin({ai:{enabled:true,includeInSituation:false,includeInSimulation:true}},42,["ai"]);
+  assert.equal((await svc.getPegelSettingsAdmin()).settings.ai.includeInSituation,false);
+  const currentSources=(await svc.getPegelSettingsAdmin()).settings.sources;
+  await svc.setPegelSettingsAdmin({sources:{...currentSources,custom:{...currentSources["ktn-abfluss"],label:"Eigene Quelle"}}},42,["sources"]);
+  assert.ok((await svc.getPegelSettingsAdmin()).settings.sources.custom);
+  await svc.setPegelSettingsAdmin({sources:currentSources},42,["sources"]);
+  assert.equal((await svc.getPegelSettingsAdmin()).settings.sources.custom,undefined);
+  await svc.setPegelSettingsAdmin({ai:fresh.settings.ai},42,["ai"]);
+
 
   const st = await svc.refreshPegelNow();
   assert.equal(st.error, null);
@@ -239,7 +265,7 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   const ai = JSON.parse(await fs.readFile(path.join(dir, "pegel", "pegel_ai.json"), "utf8"));
   assert.match(ai.text, /Feldkirchen \(Tiebel\): Abfluss 0\.93 m³\/s \(MQ 1\.45 m³\/s\), (steigend|fallend|gleichbleibend) \(.* m³\/s.* in \d+ min\); Wasserstand \d+ cm, (steigend|fallend|gleichbleibend) \(/, "Trend sofort aus dem mitgelieferten Verlauf");
   assert.match(ai.text, /unter HQ1, HQ1 bei 6\.2 m³\/s/);
-  const gj = svc.getPegelGeoJSON();
+  const gj = (await svc.getPegelGeoJSON());
   assert.equal(gj.features.length, 2);
   assert.equal(gj.features[0].properties.source, "ktn-abfluss");
   assert.equal(gj.features[0].properties.attributionUrl, "https://hydrographie.ktn.gv.at/");
@@ -249,24 +275,36 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   ktnMode = "down";
   const st2 = await svc.refreshPegelNow();
   assert.match(st2.error, /^ktn-abfluss: info\.ktn\.gv\.at nicht erreichbar \(ECONNREFUSED\)/);
-  assert.equal(svc.getPegelGeoJSON().features.length, 2);
+  assert.equal((await svc.getPegelGeoJSON()).features.length, 2);
 
   // Admin: umschalten auf eHYD-WFS, dann beide; unbekannte Quelle abgelehnt
-  await assert.rejects(svc.setPegelSource({ source: "gibtsnicht" }), /unbekannte Quelle: gibtsnicht/);
+  await assert.rejects(svc.setPegelSource({ source: "gibtsnicht" },42), /unbekannte Quelle: gibtsnicht/);
   ktnMode = "ok";
-  const adm = await svc.setPegelSource({ source: "ehyd-wfs" });
+  const adm = await svc.setPegelSource({ source: "ehyd-wfs" },42);
   assert.deepEqual(adm.source, ["ehyd-wfs"]);
-  assert.deepEqual(svc.getPegelGeoJSON().features.map((f) => f.properties.id), ["ehyd-wfs:1"]);
+  assert.deepEqual((await svc.getPegelGeoJSON()).features.map((f) => f.properties.id), ["ehyd-wfs:1"]);
   assert.ok(calls.some((c) => c.startsWith("https://wfs.test/")));
-  const saved = JSON.parse(await fs.readFile(path.join(dir, "conf", "pegel.json"), "utf8"));
+  const saved = stored;
   assert.equal(saved.source, "ehyd-wfs");
   assert.ok(saved.area, "übrige eigene Werte bleiben erhalten");
-  await svc.setPegelSource({ source: ["ktn-abfluss", "ehyd-wfs"] });
-  const both = svc.getPegelGeoJSON().features;
+  await svc.setPegelSource({ source: ["ktn-abfluss", "ehyd-wfs"] },42);
+  const both = (await svc.getPegelGeoJSON()).features;
   assert.equal(both.length, 3);
   assert.equal(both.find((f) => f.properties.source === "ehyd-wfs").properties.attributionUrl, "https://ehyd.gv.at", "Link je Quelle");
-  await svc.setPegelSource({ reset: true });
-  assert.deepEqual(svc.getPegelSourceAdmin().source, ["ktn-abfluss", "ktn-see"]);
+  await svc.setPegelSource({ reset: true },42);
+  assert.deepEqual((await svc.getPegelSourceAdmin()).source, ["ktn-abfluss", "ktn-see"]);
+  const adminSettings=await svc.getPegelSettingsAdmin();
+  assert.ok(!Object.keys(adminSettings.settings).some(k=>k.startsWith("_")));
+  adminSettings.settings.trend.steadyCm=3;
+  const roundTrip=await svc.setPegelSettingsAdmin(adminSettings.settings,42);
+  assert.equal(roundTrip.settings.trend.steadyCm,3);
+  assert.deepEqual(roundTrip.settings.source,["ktn-abfluss","ktn-see"]);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,"conf","pegel.json"),"utf8")),{enabled:false});
+  unavailable=true;
+  await assert.rejects(svc.getPegelGeoJSON(),{status:503});
+  await assert.rejects(svc.getPegelStatus(),{status:503});
+  unavailable=false;
+  assert.equal((await svc.getPegelStatus()).enabled,true);
 });
 
 // ---------------------------------------------------------------------------

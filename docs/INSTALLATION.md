@@ -215,7 +215,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
 | `/home/bfkdo/kanban/server/data/` | Laufzeitdaten: Board, Protokoll, Aufgaben, Benutzer |
 | `/home/bfkdo/kanban/server/data/conf/postgis.json` | Datenbankzugang (Kontakte, Geo, Einzugsgebiete) |
 | Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
-| `/home/bfkdo/kanban/chatbot/server/data/task-config.local.json` | Modell-Einstellungen aus dem Admin-Panel |
+| Config-Datenbank, Modul `llmTasks` | Modell-Einstellungen aus dem Admin-Panel |
 | `/home/bfkdo/.einfo_db_pass` | Passwort des DB-Benutzers `einfo` |
 | `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
 
@@ -244,7 +244,7 @@ Das Skript lässt sich gefahrlos erneut ausführen, z. B. um die KI nachzurüste
    * Admin-Panel → **LLM-Modelle**: Dort stehen die Modelle des gewählten KI-Profils (Chat und Situationsfragen:
      Chat-Modell; Simulation: `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer**
      lassen, dann verteilt Ollama selbst auf GPU und RAM (ohne GPU: CPU). Änderungen landen in
-     `task-config.local.json`, die nicht eingecheckt ist und deshalb Updates übersteht.
+     der Config-Datenbank und überstehen dadurch Updates.
 4. **Optional – Websuche im Chat** (Abschnitt 8.1).
 5. **Datensicherung einrichten** (Abschnitt 10).
 
@@ -333,7 +333,7 @@ sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das
 ```
 
 `--nur-modelle` lädt die Modelle des Profils, baut `einfo-balanced`/`einfo-analysis` auf dem neuen Basismodell neu,
-passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und `task-config.local.json` an (Modelle, GPU-Layer,
+passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und die LLM-Aufgabenparameter in Config an (Modelle, GPU-Layer,
 Zeitlimits) und startet den Server neu. Danach den Chatbot im Admin-Panel neu starten. Nicht mehr benötigte Modelle
 entfernst du mit `ollama rm <name>`.
 
@@ -466,6 +466,7 @@ Im Feld „Information/Auftrag“ schlägt EINFO ab 3 Buchstaben Wörter aus ein
 (nach den Thesaurus-Treffern, Übernahme mit Tab); Tippfehler unterstreicht die Rechtschreibprüfung des Browsers.
 Nichts zu installieren: die Wortliste `server/data/conf/wordlist_de-AT.txt` ist im Repository enthalten
 (Leipzig Corpora Collection, CC BY 4.0). Ein-/ausschalten im Adminpanel unter **Texteingabe**.
+Unter **Texteingabe** lassen sich auch die Textbausteine (Kürzel und Langtext) verwalten; gespeichert werden sie in `einfo_config`.
 Neu erzeugen: `node script/build_wordlist.mjs --file <korpus1.tar.gz> --file <korpus2.tar.gz>` (Korpora unter
 https://wortschatz.uni-leipzig.de/de/download/German, „deu-at_…“ = Österreich).
 
@@ -510,15 +511,14 @@ Versand (SMTP; Benutzer/Passwort leer = wie IMAP). „Empfang testen“ speicher
   doppelte Protokolleinträge – für die Postfächer eigene Adressen verwenden.
 * **Stab hochfahren / Initialsetup:** Das Protokoll beginnt neu bei 1 – die Verknüpfungen Mail ↔ Protokollnummer werden
   gelöst, die Mails bleiben.
-* Ablage: `server/data/mailbox/` (Liste, Texte – in der automatischen Sicherung), Anhänge in `server/data/mailbox-files/`
-  (nicht in der Sicherung, sie liegen am Mailserver). Zugangsdaten in `server/data/conf/mailboxes.json` (Rechte 600).
+* Postfach-Konfiguration, Nachrichten, IMAP-Abrufstand und Anhänge werden in `einfo_config` gesichert. IMAP-/SMTP-Passwörter sind mit dem installereigenen Config-Schlüssel verschlüsselt; im Adminpanel können sie nur gesetzt, nicht ausgelesen werden. Konfigurationsänderungen werden mit der Admin-ID protokolliert.
   Anhänge lassen sich mit „in Ablage“ in die Dateiablage übernehmen.
 
 ### 8.7 Dateiablage (Menü „D“)
 
 Zentrale Ablage für alle Rollen: Ordner anlegen, Dateien hochladen (Button oder auf die Liste ziehen, max. 200 MB je Datei),
 herunterladen, PDF und Bilder im Browser ansehen. Umbenennen und Löschen darf, wer die Datei hochgeladen hat, sowie LtStb,
-LtStbStv und Admin; Ordner nur, wenn sie leer sind. Ablage in `server/data/files/` – Teil der automatischen Sicherung
+LtStbStv und Admin; Ordner nur, wenn sie leer sind. Nutzdateien liegen unveränderlich in `server/data/files/.objects/`; logische Namen, Freigaben und Prüfsummen stehen in `einfo_config`. Teil der automatischen Sicherung
 (große Dateien vergrößern die Sicherungen entsprechend). Die Dateiablage bleibt beim Initialsetup erhalten.
 
 **Rechte je Ordner:** Je Rolle „kein Zugriff“, „Lesen“ oder „Schreiben“, dazu ein Recht für „alle übrigen Stabsstellen“.
@@ -537,7 +537,7 @@ links die Auswahl „Meine“ (Standard) / „Alle Ordner & Dateien“ / „Ange
 
 Wetterwarnungen, gemessener Niederschlag, Nowcast und Prognose als einblendbare Layer in der Lagekarte und als
 Wissen für die KI. Läuft ohne Zusatzinstallation; braucht ausgehenden Internetzugang. Alle Adressen und Datensätze
-sind in `server/data/conf/weather.json` konfigurierbar. Details: [WETTER.md](WETTER.md).
+sind in `Config-Datenbank (Modul weather)` konfigurierbar. Details: [WETTER.md](WETTER.md).
 
 ---
 
@@ -614,7 +614,7 @@ Im Adminpanel Host, Port, Benutzer, Schlüsseldatei (`/home/bfkdo/.ssh/esas_back
 **Verbindung testen**, speichern. Der Host-Schlüssel wird beim ersten Kontakt in `server/data/conf/backup_known_hosts`
 gemerkt (`accept-new`). Hochgeladen wird als `.part` und erst nach Erfolg umbenannt; auf der Gegenseite bleiben die
 letzten N Sicherungen. Die externe Automatik hat einen eigenen Zeitplan (Standard 60 Minuten, 5 Min. bis 7 Tage), unabhängig von Stabsbetrieb und lokaler Automatik. Bei einem Fehler wird nur der externe Upload bis zum nächsten externen Termin ausgesetzt; keine Nachholwarteschlange, kein paralleler Upload. Bei Bedarf wird ein frisches Archiv vom Typ `external` erstellt; andernfalls wird das neueste geeignete Archiv verwendet. Lokal laufende Uploads sind vor Löschung geschützt. Manuelle Aktionen „Jetzt intern sichern“ und „Jetzt extern sichern“ sind getrennt. Nach einem Dienstneustart erfolgt der erste externe Versuch nach etwa einer Minute; Uploadstatus wird seit dem letzten Dienststart angezeigt.
-Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.json`), das Zielsystem sollte vertrauenswürdig sein.
+Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in der Config-Datenbank; sie sind nicht Bestandteil eines Datei-Backups. Config-Dumps entsprechend geschützt aufbewahren.
 
 ---
 
@@ -633,7 +633,7 @@ Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.j
 | Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
-| Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `server/data/conf/weather.json` prüfen ([WETTER.md](WETTER.md)) |
+| Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `Config-Datenbank (Modul weather)` prüfen ([WETTER.md](WETTER.md)) |
 | `deploy.sh` bricht bei sudo ab | `bfkdo` braucht ein Passwort (`sudo passwd bfkdo`) und die Gruppe `sudo` |
 
 ### Logs
@@ -665,8 +665,8 @@ Lauf erhalten. Nach jeder Änderung: `sudo systemctl restart kanban-server` (WMS
 | `PORT` | `4040` | Port des Servers (nginx leitet dorthin weiter) |
 | `DATA_DIR` | `/home/bfkdo/kanban/server/data` | Laufzeitdaten (Abschnitt 13) |
 | `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
-| `USER_SESSION_IDLE_TIMEOUT_MIN` | `15` | automatische Abmeldung nach Inaktivität (Minuten) |
-| `NEARBY_RADIUS_KM` | `1` | Standardradius der Umkreissuche (Grenzen `NEARBY_RADIUS_MIN_KM`/`_MAX_KM`) |
+| Adminpanel → Zugang & Benutzer → Sitzungseinstellungen | 15 Minuten | automatische Abmeldung nach Inaktivität; Bereinigungsintervall standardmäßig 60 Sekunden |
+| Adminpanel → Einsatzdaten & Import → Einsatzparameter | 1 km / 10 Min. / aus | Umkreissuchradius (0,1–50 km standardmäßig), Aufgabenfrist und optionaler Fetcher-Auto-Stopp |
 | `PUPPETEER_EXECUTABLE_PATH` | leer | eigener Chrome/Chromium für Drucke; leer = von Puppeteer mitgeliefert |
 | `KANBAN_*_PRINT_DIR` | `server/data/prints/…` | Ablage der Meldungs-, Einsatz- und Protokolldrucke |
 | `KANBAN_LOG_DIR` | `./logs` | optionaler Ordner für Server-Logdateien |
@@ -712,8 +712,8 @@ Postfach-/Inbound-Regeln sind nicht Teil dieser SMTP-Umstellung.
 | `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
 | `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
 
-Modelle, GPU-Layer und Zeitlimits je Aufgabe stehen in `chatbot/server/data/task-config.local.json`
-(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Diese Datei hat Vorrang vor der eingecheckten `task-config.json`.
+Modelle, GPU-Layer und Zeitlimits je Aufgabe werden in der Config-Datenbank gespeichert
+(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht. LLM-Aufgabenparameter und Promptvorlagen lassen sich auch bei gestopptem Chatbot im Admin-Panel bearbeiten.
 
 ### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
 
@@ -735,8 +735,7 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 | `board.json` | Einsatzboard (Einsatzstellen, Spalten, zugeordnete Einheiten) |
 | `protocol.json`, `protocol.csv` | Meldungsprotokoll |
 | `Aufg_board_<Rolle>.json` | Aufgaben je Stabsstelle (`S1`–`S6`, `LTSTB`, `LTSTBSTV`) |
-| `User_*.json`, `User_users.enc.json` | Benutzer, Rollen, Master-Passwort (verschlüsselt) |
-| `ff-credentials.enc.json` | Zugang zum Einsatz-Feed (verschlüsselt) |
+| PostgreSQL Config (nicht im Datenverzeichnis) | Benutzer, Rollen, Master-Verifier, Sitzungen und verschlüsselte Fetcher-Zugangsdaten |
 | `list_filtered.json`, `vehicles_gps.json` | importierte Einsätze und Fahrzeugpositionen |
 | `group_locations.json`, `group-availability.json`, `vehicles-availability.json` | Standorte und Verfügbarkeit |
 | `roles.json`, `scenario_config.json` | aktive/simulierte Rollen, Übungsszenario (KI) |
@@ -869,7 +868,7 @@ Server, verwalteter Chatbot-Worker und S2-Simulation verwenden dieselbe Dateispe
 
 **Datei-Restore:** Wurde eine gezählte API-Verbindung vor dem vollständigen Senden der Antwort abgebrochen, bleibt der Datei-Restore bis zu einem kontrollierten Neustart gesperrt. Externe Schreiber müssen weiterhin gestoppt sein. Die Shell-Dateisicherung kopiert `board.json` und `Lage_log.csv` gemeinsam unter der Board-Dateisperre und bricht bei einem ausstehenden Board-Journal ab (keine Recovery als root). Andere Anwendungsdateien werden nicht als gemeinsame globale Transaktion gesichert. Archiv und PostgreSQL bleiben von automatischer Sicherung ausgeschlossen.
 
-**Master-Setup:** Fehlt `User_master.json`, sind aber verschlüsselter Vault, Auth-Index oder Fetcher-Zugangsdaten vorhanden, wird die Neuinitialisierung mit HTTP 409 abgelehnt. Vorhandene gültige Rollenkonfiguration bleibt unverändert. Bei unterbrochenem Erstsetup oder verlorenem Master-Marker müssen die bestehenden Benutzerdateien im Wartungsfenster untersucht und der ursprüngliche konsistente Stand wiederhergestellt werden. Keine automatische Löschung oder Überschreibung dieser Dateien.
+**Master-Setup:** Bei einer Neuinstallation legt das Adminpanel Master-Verifier und erstes Admin-Konto atomar in der Config-Datenbank an. Kein Import alter Identitätsdateien. Ein bereits vorhandener Master oder Benutzerbestand verhindert ein erneutes Setup (HTTP 409). Bei nicht erreichbarer Config-Datenbank wird der Zugriff mit HTTP 503 abgewiesen. Nach Config-Restore müssen sich alle Benutzer neu anmelden und der Master muss erneut entsperrt werden.
 
 ### Vollständige manuelle PostgreSQL-Rücksicherung
 Das Fullsetup erhöht den normalen Datenbankbenutzer nicht. Ein bereits autorisierter separater Restore-Operator kann mit `--restore-operator-file DATEI` eingerichtet werden; bestehende Installationen nutzen `--nur-restore-operator --restore-operator-file DATEI`. Rechte werden vor Übernahme nur gelesen/geprüft. Für das kontrollierte Wartungsfenster und die anschließende Deaktivierung siehe [Operator-Einrichtung](postgresql-full-restore.md#ubuntu-fullsetup-separaten-restore-operator-einrichten).
@@ -895,8 +894,11 @@ rotiert (vier Generationen zusätzlich zur aktiven Datei):
 Der Admin-Download enthält diese Dateien samt Rotationen, bestehende Logdateien
 (einschließlich Mail/WMS/Chatbot), das alte `data/Log.txt` sofern vorhanden und
 `log-status.json` mit der Übersicht auch dann, wenn noch keine Logs existieren.
-Der technische Download darf auch bei aktivem DB-Wartungsmodus erfolgen, bleibt
-aber ausschließlich Admins vorbehalten. Die bestehenden optionalen Debug-Logs
+Der technische Download und die Restore-Zielanzeige sind auch im DB-Wartungsmodus
+für vor der Sperre gültige Admin-Sitzungen bis zu deren unveränderter Ablaufzeit
+verfügbar. Nach erfolgreichem Config-Restore oder einem Prozessneustart wird diese
+Berechtigung verworfen. Bei unklarem Wiederherstellungszustand nach einem Neustart
+bleibt der geschützte serverseitige Zugriff über das Systemjournal verfügbar. Die bestehenden optionalen Debug-Logs
 können personenbezogene Daten enthalten; ZIP daher vertraulich behandeln.
 Ungefilterte Konsolenausgaben bleiben unverändert im Systemjournal für die
 Serveradministration (`journalctl -u kanban-server`, `journalctl -u kanban-wms`).

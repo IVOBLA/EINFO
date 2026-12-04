@@ -10,11 +10,22 @@ import {
   saveMailConfig,
   sanitizeMailConfigForFrontend,
 } from "../services/mailConfigStore.js";
+import {serializeInboxOperation} from "../utils/mailEvaluator.mjs";
+import {mailInboxStore,publicMailInbox} from "../services/configMailInboxStore.mjs";
 import { sendMail } from "../utils/mailClient.mjs";
 
 export default function createAdminMailConfigRoutes() {
   const router = Router();
   router.use(User_requireAdmin);
+
+  router.get("/inbox",async(_req,res)=>{
+    try{res.set("Cache-Control","no-store");res.json({ok:true,config:publicMailInbox(await mailInboxStore.get())});}
+    catch(e){res.status(e.status||503).json({ok:false,error:e.message});}
+  });
+  router.put("/inbox",async(req,res)=>{
+    try{res.json({ok:true,config:publicMailInbox(await serializeInboxOperation(()=>mailInboxStore.save(req.body,req.user?.id)))});}
+    catch(e){res.status(e.status||503).json({ok:false,error:e.message});}
+  });
 
   // GET /api/admin/mail/config
   router.get("/config", async (_req, res) => {

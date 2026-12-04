@@ -88,9 +88,9 @@ export function createLagekarteStart({dataDir,read=withConfigDbClient,transactio
   return Object.freeze({getStartConfig,saveStartConfig,getStartView});
 }
 
-function weatherArea() {
+async function weatherArea() {
   try {
-    const a = getWeatherConfig().area;
+    const a = (await getWeatherConfig()).area;
     const bbox = validBbox(a?.bbox);
     if (bbox) return { name: a.name || "Wetter-Gebiet", bbox };
   } catch { /* Wetter-Konfiguration nicht lesbar */ }
@@ -113,6 +113,6 @@ async function computeView(start,boardFile) {
         bbox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] };
     }
   }
-  const a = weatherArea();
+  const a = await weatherArea();
   return { ...base, source: "area", name: a.name, bbox: a.bbox };
 }

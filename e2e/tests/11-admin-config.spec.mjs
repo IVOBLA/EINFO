@@ -1,0 +1,150 @@
+import {test,expect} from "@playwright/test";
+import {asRole} from "../support/helpers.mjs";
+
+test("LLM- und Prompt-Konfiguration bleibt bei ausgeschaltetem Chatbot nutzbar",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const task="/api/llm/task-config",prompt="/api/llm/prompt-templates/chat_system_prompt.txt";
+  let oldModel,oldPrompt;
+  try{
+    const config=await admin.api.get("/api/admin/llm-tasks");
+    expect(config.ok()).toBeTruthy();
+    oldModel=(await config.json()).tasks.chat.model;
+    expect((await s2.api.get("/api/admin/llm-tasks")).status()).toBe(403);
+    expect((await s2.api.post(task,{data:{taskType:"chat",updates:{model:"forbidden"}}})).status()).toBe(403);
+    expect((await admin.api.post(task,{data:{taskType:"chat",updates:{model:"ci-model:latest"}}})).ok()).toBeTruthy();
+    const changed=await admin.api.get("/api/admin/llm-tasks");
+    expect((await changed.json()).tasks.chat.model).toBe("ci-model:latest");
+    const response=await admin.api.get(prompt);
+    expect(response.ok()).toBeTruthy();
+    oldPrompt=(await response.json()).content;
+    expect((await s2.api.put(prompt,{data:{content:"forbidden"}})).status()).toBe(403);
+    expect((await admin.api.put(prompt,{data:{content:"CI Prompt"}})).ok()).toBeTruthy();
+    expect((await (await admin.api.get(prompt)).json()).content).toBe("CI Prompt");
+  }finally{
+    if(oldModel!==undefined)expect((await admin.api.post(task,{data:{taskType:"chat",updates:{model:oldModel}}})).ok()).toBeTruthy();
+    if(oldPrompt!==undefined)expect((await admin.api.put(prompt,{data:{content:oldPrompt}})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Session policy round-trips with revision, validation and Admin role restriction",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const url="/api/user/session-policy";
+  let original;
+  try{
+    const initial=await admin.api.get(url);
+    expect(initial.ok()).toBeTruthy();
+    original=(await initial.json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,idleMinutes:0}})).status()).toBe(400);
+    const response=await admin.api.put(url,{data:{...original,idleMinutes:original.idleMinutes+1,sweepSeconds:30}});
+    expect(response.ok()).toBeTruthy();
+    const updated=(await response.json()).config;
+    expect(updated.revision).toBe(original.revision+1);
+    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+    expect((await (await admin.api.get(url)).json()).config).toEqual(updated);
+    const me=(await (await s2.api.get("/api/user/me")).json()).session;
+    expect(Math.abs(me.idleTimeoutMs-updated.idleMinutes*60000)).toBeLessThan(100);
+  }finally{
+    if(original){
+      const current=(await (await admin.api.get(url)).json()).config;
+      expect((await admin.api.put(url,{data:{...original,revision:current.revision}})).ok()).toBeTruthy();
+    }
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Textbausteine aus Config: Admin ändert, S2 liest, fehlerhafte Eingaben bleiben wirkungslos",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/thesaurus";
+  let original;
+  try{
+    const first=await admin.api.get(url);
+    expect(first.ok()).toBeTruthy();original=await first.json();
+    expect(original.entries.some(e=>e.kurz==="TLF")).toBeTruthy();
+    expect((await s2.api.put(url,{data:{entries:[]}})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{entries:[{kurz:"",text:"CI"}]}})).status()).toBe(400);
+    const changed={entries:[...original.entries,{kurz:"CI-EINFO",text:"CI Textbaustein"}]};
+    expect((await admin.api.put(url,{data:changed})).ok()).toBeTruthy();
+    expect(await (await s2.api.get(url)).json()).toEqual(changed);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Eingabe & Sprache"}).click();
+    const index=changed.entries.length+1;
+    await admin.page.getByRole("button",{name:"Textbaustein hinzufügen"}).click();
+    await admin.page.getByRole("textbox",{name:"Kürzel "+index,exact:true}).fill("CI-ADMIN");
+    await admin.page.getByRole("textbox",{name:"Langtext "+index,exact:true}).fill("Im Adminpanel angelegt");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get(url)).json()).entries.some(e=>e.kurz==="CI-ADMIN"&&e.text==="Im Adminpanel angelegt")).toBeTruthy();
+
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Dateiablage: SQL-Referenzen, Rollen, Umbenennung und Download",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const s2=await asRole(browser,"S2"),s3=await asRole(browser,"S3"),url="/api/files";
+  const folder="CI-Dateien-"+Date.now();
+  try{
+    expect((await s2.api.post(url+"/folder",{data:{path:"",name:folder,access:{others:"none",roles:{S2:"write"}}}})).ok()).toBeTruthy();
+    const upload=await s2.api.post(url+"/upload?path="+encodeURIComponent(folder),{multipart:{files:{name:"A.txt",mimeType:"text/plain",buffer:Buffer.from("CI Inhalt")}}});
+    expect(upload.ok()).toBeTruthy();
+    const old=folder+"/A.txt",next=folder+"/B.txt";
+    expect((await s3.api.get(url+"/download?path="+encodeURIComponent(old))).status()).toBe(403);
+    expect((await s2.api.post(url+"/rename",{data:{path:old,name:"B.txt"}})).ok()).toBeTruthy();
+    expect(await (await s2.api.get(url+"/download?path="+encodeURIComponent(next))).text()).toBe("CI Inhalt");
+    expect((await s2.api.get(url+"/download?path="+encodeURIComponent(old))).status()).toBe(404);
+  }finally{
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder+"/A.txt"));
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder+"/B.txt"));
+    await s2.api.delete(url+"?path="+encodeURIComponent(folder));
+    await Promise.all([s2.close(),s3.close()]);
+  }
+});
+
+test("Automatischer Mailabruf ist Admin-konfigurierbar, Secrets bleiben verborgen",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/mail/inbox";
+  let original;
+  try{
+    const initial=await admin.api.get(url);expect(initial.ok()).toBeTruthy();original=(await initial.json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,pollSeconds:0}})).status()).toBe(400);
+    const response=await admin.api.put(url,{data:{...original,pollSeconds:90,allowedFrom:["ci@example.invalid"],imap:{...original.imap,pass:"CI-SECRET"}}});
+    expect(response.ok()).toBeTruthy();const changed=(await response.json()).config;
+    expect(changed.pollSeconds).toBe(90);expect(changed.imap.passwordSet).toBe(true);
+    expect(JSON.stringify(changed)).not.toContain("CI-SECRET");
+    expect((await (await admin.api.get(url)).json()).config).toEqual(changed);
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:{...original,imap:{...original.imap,clearPassword:!original.imap.passwordSet}}})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});
+
+test("Einsatzparameter im Adminpanel ändern und fachlich sofort anwenden",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/operational-policy";
+  let original;
+  try{
+    original=(await (await admin.api.get(url)).json()).config;
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    expect((await admin.api.put(url,{data:{...original,nearbyMinKm:501}})).status()).toBe(400);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("spinbutton",{name:"Standard-Aufgabenfrist (Minuten)"}).fill("25");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).config.taskDueMinutes).toBe(25);
+    const taskConfig=await s2.api.get("/api/aufgaben/config?role=S2");
+    expect(taskConfig.ok()).toBeTruthy();
+    expect((await taskConfig.json()).defaultDueOffsetMinutes).toBe(25);
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

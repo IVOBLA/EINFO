@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateMail, parseRawMail, readAndEvaluateInbox } from "../utils/mailEvaluator.mjs";
+import { evaluateMail, parseRawMail, readAndEvaluateInbox as evaluateInbox } from "../utils/mailEvaluator.mjs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import {createProcessedMailTracker} from "./fixtures/mailTracker.mjs";
+const readAndEvaluateInbox=options=>evaluateInbox({...options,trackerFactory:createProcessedMailTracker});
 
 const TEMP_DIR = path.join(os.tmpdir(), "kanban-mail-test");
 

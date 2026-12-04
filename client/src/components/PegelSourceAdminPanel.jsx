@@ -1,6 +1,6 @@
 // client/src/components/PegelSourceAdminPanel.jsx
 // Adminpanel (Karte & Geodaten): Pegel – aktive Datenquelle(n) wählen (Land Kärnten Flüsse/Seen,
-// eHYD-WFS oder eigene Quellen aus server/data/conf/pegel.json). Umschalten wirkt sofort ohne Neustart.
+// eHYD-WFS oder eigene Quellen aus Config-Modul pegel). Umschalten wirkt sofort ohne Neustart.
 import React, { useEffect, useState } from "react";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 
@@ -32,7 +32,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
 
   const apply = (d) => { setInfo(d); setDraft([...(d.source || [])].sort()); setVersion((v) => v + 1); };
   const load = () => call(API).then(apply).catch((e) => setErr(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); window.addEventListener("einfo-pegel-settings-changed",load); return ()=>window.removeEventListener("einfo-pegel-settings-changed",load); }, []);
 
   useAdminSave("pegelsource", {
     label: "Pegel-Quelle", value: draft ?? undefined, setValue: setDraft, baseKey: `v${version}`,
@@ -59,7 +59,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
   return (
     <AdminSection
       title="Pegel – Datenquelle"
-      description="Woher die Pegelstände kommen. Mehrere Quellen können gleichzeitig aktiv sein (z. B. Flüsse und Seen). Weitere Quellen (anderes Bundesland) werden in pegel.json unter „sources“ ergänzt und erscheinen dann hier."
+      description="Woher die Pegelstände kommen. Mehrere Quellen können gleichzeitig aktiv sein (z. B. Flüsse und Seen). Weitere Quellen lassen sich im Abschnitt „Pegel – Einstellungen“ ergänzen und erscheinen dann hier."
     >
       <div className="grid gap-2 text-sm">
         {info.available.map((s) => {

@@ -12,11 +12,25 @@ const S2 = { id: "u2", username: "s2", displayName: "Maier", role: "S2" };
 const S3 = { id: "u3", username: "s3", displayName: "Huber", role: "S3" };
 const LTSTB = { id: "u9", username: "lt", displayName: "Chef", roles: ["LtStb"] };
 
+function makeStore(){
+  let state=Object.create(null),fail=false;
+  return {
+    fail(){fail=true;},recover(){fail=false;},
+    get(){return structuredClone(state);},
+    async withSnapshot(fn){
+      if(fail)throw Object.assign(Error("offline"),{status:503});
+      const next=Object.assign(Object.create(null),structuredClone(state));
+      const result=await fn(next);state=next;
+      return {result,state:Object.assign(Object.create(null),structuredClone(state))};
+    },
+    replace(next){state=Object.assign(Object.create(null),structuredClone(next));},
+  };
+}
 function setup() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
-  const svc = createFilesService({ dataDir, hasRole });
+  const store=makeStore(),svc = createFilesService({ dataDir, hasRole,store });
   const tmp = (content = "x") => { const p = path.join(dataDir, `t-${Math.random()}`); fs.writeFileSync(p, content); return p; };
-  return { dataDir, svc, tmp };
+  return { dataDir, svc, tmp,store };
 }
 
 test("Namen und Pfade: keine Ausbrüche aus der Ablage", () => {
@@ -175,25 +189,6 @@ test("Lese- und Schreibrecht je Rolle, eigene Ordner gekennzeichnet", async () =
   assert.equal(allg.restricted, false);
 });
 
-test("Ältere Einträge ohne Rolle: Rolle über den Ersteller nachtragen (Filter/Kennzeichnung)", async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
-  fs.mkdirSync(path.join(dataDir, "files", "MSTEST"), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, "files", "alt.txt"), "x");
-  // Stand vor dem Update: nur byId, keine Rolle
-  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({
-    MSTEST: { by: "Melder", byId: 7, folder: true }, "alt.txt": { by: "Melder", byId: 7 }, Weg: { byId: 99, folder: true },
-  }));
-  const users = { 7: { id: 7, username: "ms", role: "MS", roles: ["MS"] } };
-  const svc = createFilesService({ dataDir, hasRole, userById: async (id) => users[id] || null });
-  const MS = { id: 8, username: "ms2", role: "MS" };
-  const l = await svc.list("", MS);
-  assert.equal(l.folders[0].createdRole, "MS");
-  assert.equal(l.folders[0].mine, true);          // andere Person, gleiche Rolle -> "Meine"
-  assert.equal(l.files[0].mine, true);
-  assert.equal((await svc.list("", S2)).folders[0].mine, false);
-  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
-  assert.equal(saved.MSTEST.role, "MS");           // dauerhaft nachgetragen
-});
 
 test("Codex #835: genannte Rolle geht vor 'übrige', Freigabe ändern nur mit Schreibrecht, Erben sperrt Ersteller nicht aus", async () => {
   const { svc } = setup();
@@ -222,21 +217,6 @@ test("Codex #835: genannte Rolle geht vor 'übrige', Freigabe ändern nur mit Sc
   assert.equal((await svc.list("E", S2)).folders.find((f) => f.name === "Sub").level, "write");
 });
 
-test("Codex #836: Rolle nachtragen – Fehler beim Nachschlagen wird später erneut versucht, Schreiben nacheinander", async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
-  fs.mkdirSync(path.join(dataDir, "files", "Alt"), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({ Alt: { byId: 7, folder: true } }));
-  let locked = true;
-  const svc = createFilesService({ dataDir, hasRole, userById: async () => { if (locked) throw new Error("MASTER_LOCKED"); return { id: 7, role: "MS" }; } });
-  await Promise.all([svc.list("", S2), svc.list("", S2), svc.list("", S2)]);   // gleichzeitig, kein ENOENT
-  let saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
-  assert.equal(saved.Alt.role, undefined);
-  assert.equal(saved.Alt.roleLookupFailed, undefined);   // NICHT als "nicht gefunden" gemerkt
-  locked = false;
-  await svc.list("", S2);
-  saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
-  assert.equal(saved.Alt.role, "MS");
-});
 
 test("Eigene Stabsstelle hat im eigenen Ordner immer Lesen & Schreiben (auch nach Einschränkung)", async () => {
   const { svc, tmp } = setup();
@@ -255,18 +235,9 @@ test("Eigene Stabsstelle hat im eigenen Ordner immer Lesen & Schreiben (auch nac
   assert.ok(!(await svc.list("", S3)).folders.some((x) => x.name === "F")); // S3: kein Zugriff auf F
 });
 
-test("Codex #839: alter Fehlschlag-Marker wird erneut versucht", async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "files-"));
-  fs.mkdirSync(path.join(dataDir, "files", "Alt"), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, "files-meta.json"), JSON.stringify({ Alt: { byId: "123", folder: true, roleLookupFailed: true } }));
-  const svc = createFilesService({ dataDir, hasRole, userById: async (id) => (id === "123" ? { id: 5, role: "S4" } : null) });
-  assert.equal((await svc.list("", S2)).folders[0].createdRole, "S4");
-  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "files-meta.json"), "utf8"));
-  assert.equal(saved.Alt.roleLookupFailed, undefined);
-});
 
 test("Datei verschieben: Rechte, Metadaten, kein Überschreiben, Mail-Leserechte",async()=>{
- const {dataDir,svc,tmp}=setup();
+ const {dataDir,svc,tmp,store}=setup();
  try{
   await svc.list("",S2);await svc.mkdir("","Ziel",S2,{others:"none",roles:{S2:"write"}});
   await svc.addFile("","Log.txt",tmp("original"),S2);
@@ -298,7 +269,7 @@ test("Socket-Pfade nur für leseberechtigte Nutzer", async () => {
 });
 
 test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rechte",async()=>{
-  const {dataDir,svc,tmp}=setup();
+  const {dataDir,svc,tmp,store}=setup();
   try{
     const entry={id:"entry-1",scenario_id:"scenario-a",nr:7};
     const files=[{name:"Lageplan.pdf",path:tmp("abc"),size:3}];
@@ -311,7 +282,7 @@ test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rech
     assert.equal(listed[0].role,"S2");
     assert.equal(listed[0].by,"Maier");
     assert.equal((await svc.list("ETB",LTSTB)).files[0].mine,false);
-    const persisted=JSON.parse(fs.readFileSync(path.join(dataDir,"files-meta.json"),"utf8"));
+    const persisted=store.get();
     assert.equal(persisted["ETB/"+saved[0].name].role,"S2");
     assert.equal((await svc.list("",S3)).folders.find(f=>f.name==="ETB").createdRole,"S3");
     assert.ok(!(await svc.list("",S2)).folders.some(f=>f.name==="ETB"));
@@ -327,26 +298,26 @@ test("ETB-Anhänge: S3-Ordner, Eintragsbindung, Wiederholung, Dateiname und Rech
     svc.invalidate();
     assert.equal((await svc.listEtbAttachments(entry))[0].id,saved[0].id);
     // Auch ein neuer Dienst nach dem Deployment muss bestehende S2-Anhänge anzeigen.
-    const reopened=createFilesService({dataDir,hasRole});
+    const reopened=createFilesService({dataDir,hasRole,store});
     assert.equal((await reopened.list("ETB",S3)).files[0].mine,true);
     assert.equal((await reopened.list("ETB",S3)).files[0].role,"S2");
   }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
 test("ETB-Anhänge: bestehende öffentliche Ablage wird nicht unbemerkt verwendet; Fehler hinterlässt keine Teiluploads",async()=>{
-  const {dataDir,svc,tmp}=setup();
+  const {dataDir,svc,tmp,store}=setup();
   try{
     const entry={id:"entry-1",scenario_id:"scenario-a",nr:1};
     await svc.list("",S2);await svc.mkdir("","ETB",S2);
     await assert.rejects(svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp(),size:1}],S2,"u1"),{status:409});
     await svc.remove("ETB",S2);
     await assert.rejects(svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp(),size:1},{name:"b.txt",path:path.join(dataDir,"missing"),size:1}],S2,"u2"));
-    assert.equal((await svc.list("ETB",S3)).files.length,0);
+    await assert.rejects(svc.list("ETB",S3),{status:404});
     assert.deepEqual(await svc.listEtbAttachments(entry),[]);
   }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });
 
 test("ETB-Freigabe ist unveränderlich; auch alte aufgeweitete Freigaben werden nicht wirksam",async()=>{
-  const {dataDir,svc,tmp}=setup();
+  const {dataDir,svc,tmp,store}=setup();
   try{
     const entry={id:"entry-1",scenario_id:"scenario-a",nr:1};
     const [saved]=await svc.addEtbAttachments(entry,[{name:"a.txt",path:tmp("abc"),size:3}],S2,"u1");
@@ -358,11 +329,10 @@ test("ETB-Freigabe ist unveränderlich; auch alte aufgeweitete Freigaben werden 
     }
     await assert.rejects(svc.fileFor(p,S2),{status:403});
     assert.equal((await svc.fileFor(p,S3)).name,saved.name);
-    const metaPath=path.join(dataDir,"files-meta.json");
-    const old=JSON.parse(fs.readFileSync(metaPath,"utf8"));
+    const old=store.get();
     old.ETB.access={others:"write",roles:{}};
-    fs.writeFileSync(metaPath,JSON.stringify(old));
-    const reopened=createFilesService({dataDir,hasRole});
+    store.replace(old);
+    const reopened=createFilesService({dataDir,hasRole,store});
     assert.ok(!(await reopened.list("",S2)).folders.some(f=>f.name==="ETB"));
     await assert.rejects(reopened.list("ETB",S2),{status:403});
     await assert.rejects(reopened.fileFor(p,S2),{status:403});
@@ -370,6 +340,35 @@ test("ETB-Freigabe ist unveränderlich; auch alte aufgeweitete Freigaben werden 
     assert.equal(reopened.canNotify(S2,"ETB"),false);
     assert.equal((await reopened.list("ETB",S3)).files[0].mine,true);
     assert.equal((await reopened.addEtbAttachments(entry,[{name:"b.txt",path:tmp("def"),size:3}],S2,"u2")).length,1);
-    assert.deepEqual(JSON.parse(fs.readFileSync(metaPath,"utf8")).ETB.access,{others:"none",roles:{S3:"write"}});
+    assert.deepEqual(store.get().ETB.access,{others:"none",roles:{S3:"write"}});
+  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+
+test("Nicht registrierte Altdateien bleiben unsichtbar; DB-Ausfall sperrt Zugriff",async()=>{
+  const {dataDir,svc,tmp,store}=setup();
+  try{
+    fs.mkdirSync(path.join(dataDir,"files"),{recursive:true});
+    fs.writeFileSync(path.join(dataDir,"files","alt.txt"),"alt");
+    fs.writeFileSync(path.join(dataDir,"files-meta.json"),JSON.stringify({"alt.txt":{byId:"u2"}}));
+    assert.deepEqual((await svc.list("",S2)).files,[]);
+    await assert.rejects(svc.fileFor("alt.txt",S2),{status:404});
+    await svc.addFile("","neu.txt",tmp("abc"),S2);
+    store.fail();await assert.rejects(svc.fileFor("neu.txt",S2),{status:503});
+    assert.equal(svc.canNotify(S2,""),false);
+    store.recover();assert.equal((await svc.list("",S2)).files[0].name,"neu.txt");
+  }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+test("Unveränderliche Inhalte: Prüfsumme, rename und Löschung der logischen Referenz",async()=>{
+  const {dataDir,svc,tmp}=setup();
+  try{
+    await svc.addFile("","first.txt",tmp("data"),S2);
+    const first=await svc.fileFor("first.txt",S2);
+    await svc.rename("first.txt","new.txt",S2);
+    assert.equal((await svc.fileFor("new.txt",S2)).abs,first.abs);
+    fs.chmodSync(first.abs,0o600);fs.writeFileSync(first.abs,"xxxx");
+    await assert.rejects(svc.fileFor("new.txt",S2),{status:503});
+    await svc.remove("new.txt",S2);
+    await assert.rejects(svc.fileFor("new.txt",S2),{status:404});
+    assert.equal(fs.existsSync(first.abs),true); // no destructive GC before archive/pin implementation
   }finally{fs.rmSync(dataDir,{recursive:true,force:true});}
 });

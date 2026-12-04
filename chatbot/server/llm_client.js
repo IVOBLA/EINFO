@@ -8,7 +8,7 @@ import {
   buildStartPrompts,
   buildSystemPromptChat,
   buildUserPromptChat,
-  jsonRepairSystemPrompt
+  loadPromptTemplate
 } from "./prompts.js";
 
 import { logDebug, logError, logLLMExchange, logPromptComposition } from "./logger.js";
@@ -149,7 +149,7 @@ export async function callLLMForOps({
 
   if (llmInput.firstStep) {
     // NEU: Szenario an Start-Prompt übergeben
-    const start = buildStartPrompts({ roles: llmInput.roles, scenario });
+    const start = await buildStartPrompts({ roles: llmInput.roles, scenario });
     systemPrompt = start.systemPrompt;
     userPrompt = start.userPrompt;
 
@@ -177,7 +177,7 @@ export async function callLLMForOps({
       appliedRules,
       tokensUsed: disasterTokens
     } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
-    // Wetter (GeoSphere) in der Simulation nur, wenn in weather.json ai.includeInSimulation = true
+    // Wetter (GeoSphere) in der Simulation nur, wenn in Config-Modul weather ai.includeInSimulation = true
     // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
     const weatherSim = await getWeatherBrief({ purpose: "simulation" }).catch(() => "");
     // Pegel in der Simulation nur, wenn in pegel.json ai.includeInSimulation = true
@@ -191,8 +191,8 @@ export async function callLLMForOps({
     const contextQuery = `${compressedBoardForContext.substring(0, 200)} Katastrophenmanagement Einsatzleitung`;
     const learnedResponses = await getLearnedResponsesContext(contextQuery, { maxLength: 1000 });
 
-    systemPrompt = buildSystemPrompt();
-    userPrompt = buildUserPrompt({
+    systemPrompt = await buildSystemPrompt();
+    userPrompt = await buildUserPrompt({
       llmInput,
       compressedBoard: effectiveCompressedBoard,
       compressedAufgaben,
@@ -291,7 +291,7 @@ export async function callLLMForOps({
   // Task-Config holen (alle Parameter aus zentraler Config)
   // ============================================================
   const taskType = llmInput.firstStep ? "start" : "operations";
-  const taskConfig = getModelForTask(taskType);  // Gibt jetzt Task-Config zurück
+  const taskConfig = (await getModelForTask(taskType));  // Gibt jetzt Task-Config zurück
 
   if (!taskConfig || !taskConfig.model) {
     throw new Error(`Keine gültige Task-Konfiguration für Task-Typ: ${taskType}`);
@@ -340,7 +340,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     const requireJsonFormat = overrides.requireJson !== false && taskType === "analysis";
 
     // Task-Config holen (alle Defaults aus zentraler Config)
-    const taskConfig = getModelForTask(taskType);
+    const taskConfig = (await getModelForTask(taskType));
 
     // Wenn explizites Modell angegeben, nur Modellname überschreiben
     if (overrides.model) {
@@ -399,7 +399,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     bbox
   } = arg1 || {};
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
-  const chatTaskConfig = getModelForTask(taskType);
+  const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
   const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(question, {
     maxChars: chatRag?.totalMaxChars ?? 3000,
@@ -426,13 +426,13 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   // Learned Responses abrufen (basierend auf Frage)
   const learnedResponses = await getLearnedResponsesContext(question, { maxLength: 800 });
 
-  const systemPrompt = buildSystemPromptChat();
-  const userPrompt = buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
+  const systemPrompt = await buildSystemPromptChat();
+  const userPrompt = await buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
 
   // ============================================================
   // Task-Config holen (alle Parameter aus zentraler Config)
   // ============================================================
-  const taskConfig = getModelForTask("chat");
+  const taskConfig = (await getModelForTask("chat"));
 
   if (!taskConfig || !taskConfig.model) {
     throw new Error("Keine gültige Task-Konfiguration für Chat");
@@ -527,7 +527,7 @@ async function requestJsonRepairFromLLM({
     messages: [
       {
         role: "system",
-        content: jsonRepairSystemPrompt
+        content: await loadPromptTemplate("json_repair_system.txt")
       },
       {
         role: "user",
@@ -947,20 +947,10 @@ export async function checkConfiguredModels() {
     const installedModels = await listAvailableLlmModels();
     const installedSet = new Set(installedModels.map(m => m.name.split(":")[0]));
 
-    // CONFIG.llm.models existiert nicht mehr - stattdessen aus tasks extrahieren
-    if (!CONFIG.llm || !CONFIG.llm.tasks) {
-      return {
-        available: [],
-        missing: [],
-        installed: installedModels,
-        activeConfig: getActiveModelConfig(),
-        error: "CONFIG.llm.tasks nicht definiert"
-      };
-    }
-
+    const config=await getActiveModelConfig();
     // Modelle aus allen Tasks sammeln (dedupliziert)
     const modelSet = new Set();
-    for (const [taskKey, taskConfig] of Object.entries(CONFIG.llm.tasks)) {
+    for (const [taskKey, taskConfig] of Object.entries(config.tasks)) {
       if (taskConfig && taskConfig.model) {
         modelSet.add(taskConfig.model);
       }
@@ -987,7 +977,7 @@ export async function checkConfiguredModels() {
       available,
       missing,
       installed: installedModels,
-      activeConfig: getActiveModelConfig()
+      activeConfig:config
     };
   } catch (err) {
     logError("Fehler beim Prüfen der Modelle", { error: String(err) });

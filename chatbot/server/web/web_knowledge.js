@@ -129,7 +129,7 @@ export async function commitWebKnowledge(questionId, { confirmedBy = "unknown" }
 
   let addresses = 0;
   try {
-    const model = getTaskConfig("situation-question")?.model || null;
+    const model = (await getTaskConfig("situation-question"))?.model || null;
     const res = await saveAddressesFromWebResults(durable, { confirmedBy, model });
     addresses = res.saved;
   } catch (err) {

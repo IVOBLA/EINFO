@@ -26,6 +26,7 @@ import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore} from "./services/configModuleStore.mjs";
+import {operationalPolicy,resolveNearbyRadius} from "./services/configOperationalPolicy.mjs";
 import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
@@ -47,7 +48,7 @@ import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // La
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
-import { getMailInboxConfig, readAndEvaluateInbox } from "./utils/mailEvaluator.mjs";
+import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
 import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
 import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
 import createServerPrintRoutes from "./routes/serverPrintRoutes.js";
@@ -89,7 +90,7 @@ import {
   validateApiScheduleEntry,
 } from "./utils/apiSchedule.mjs";
 
-import { appendHistoryEntriesToCsv } from "./utils/protocolCsv.mjs";
+import { appendHistoryEntriesToCsv,ensureCreateRowInCsv } from "./utils/protocolCsv.mjs";
 import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
 import { allocateNextNr } from "./utils/protocolNr.mjs";
 import { ensureTaskForRole } from "./utils/tasksService.mjs";
@@ -99,13 +100,13 @@ import { readBoardStrict } from "./utils/boardRead.mjs";
 import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { createReentrantLock } from "./utils/reentrantLock.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
-import { createRestoreGate, isRestoreReadOnlyStream } from "./utils/restoreGate.mjs";
+import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, USER_ONLINE_ROLE_ACTIVE_LIMIT_MS } from "./User_auth.mjs";
-import { User_update, User_getGlobalFetcher, User_hasGlobalFetcher, User_getByIdLoose, User_getByName } from "./User_store.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -130,6 +131,7 @@ const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
+const maintenanceDiagnostics = createMaintenanceDiagnostics();
 // Persist a recovery marker before any database connection/name change. A
 // process crash cannot silently resume writes against an uncertain target.
 const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
@@ -172,12 +174,12 @@ io.use((socket, next) => {
 // Rechte unmittelbar vor Versand aus dem aktuellen Benutzerbestand lesen; kein Verlängern der Sitzung.
 const emitPrivateSocket = (event, data, allowed) => {
   void emitAuthorized(io.sockets.sockets.values(), event, data, {
-    getUser: User_getByIdLoose, allowed, idleMs: USER_ONLINE_ROLE_ACTIVE_LIMIT_MS,
+    getSession: User_readSession, allowed,
   }).catch(err => console.warn("[socket] Versand fehlgeschlagen:", err?.message));
 };
 User_onSessionDestroyed((session) => {
   for (const socket of io.sockets.sockets.values()) {
-    if (socket.request.session === session) socket.disconnect(true);
+    if(session.digest?socket.request.session?.digest===session.digest:socket.request.session?.userId===session.userId)socket.disconnect(true);
   }
 });
 const PORT = process.env.PORT || 4040;
@@ -243,8 +245,6 @@ const AUTO_PRINT_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_DEFAULT
 const AUTO_PRINT_MIN_INTERVAL_MINUTES = parseIntervalEnv("AUTO_PRINT_MIN_INTERVAL_MINUTES", 1);
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = parseIntervalEnv("AI_ANALYSIS_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const FF_ACTIVITY_SWEEP_INTERVAL_MS = parseIntervalEnv("FF_ACTIVITY_SWEEP_INTERVAL_MS", 60_000);
-const MAIL_INBOX_POLL_INTERVAL_SEC = parseIntervalEnv("MAIL_INBOX_POLL_INTERVAL_SEC", null);
-const MAIL_INBOX_POLL_LIMIT = parseIntervalEnv("MAIL_INBOX_POLL_LIMIT", 50);
 const MAIL_SCHEDULE_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("MAIL_SCHEDULE_DEFAULT_INTERVAL_MINUTES", 60, { min: 1 });
 const MAIL_SCHEDULE_MIN_INTERVAL_MINUTES = parseIntervalEnv("MAIL_SCHEDULE_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const MAIL_SCHEDULE_SWEEP_INTERVAL_MS = parseIntervalEnv("MAIL_SCHEDULE_SWEEP_INTERVAL_MS", 60_000, { min: 5_000 });
@@ -422,7 +422,7 @@ function dedupeDirs(dirs) {
 }
 
 function buildEmlFilename(mail) {
-  const date = mail.date ? new Date(mail.date) : new Date();
+  const date = mail.date ? new Date(mail.date) : new Date(mail._inboxKey ? 0 : Date.now());
   const stamp = date.toISOString().replace(/[:.]/g, "-");
   const safeSubject = (mail.subject || "mail")
     .toLowerCase()
@@ -437,7 +437,7 @@ async function archiveRelevantMail(mail) {
   try {
     await ensureDir(MAIL_ARCHIVE_DIR);
 
-    const filename = buildEmlFilename(mail);
+    const filename = mail._inboxKey ? buildEmlFilename(mail).replace(/\.eml$/,"_"+mail._inboxKey.replace(":","").slice(-32)+".eml") : buildEmlFilename(mail);
     const fullPath = path.join(MAIL_ARCHIVE_DIR, filename);
 
     const from = mail.from || "";
@@ -465,26 +465,27 @@ async function archiveRelevantMail(mail) {
       id: mail.id,
       file: fullPath,
     });
+    return true;
   } catch (err) {
     console.error("[mail-archive] Fehler beim Speichern der Mail", {
       id: mail.id,
       error: err?.message || String(err),
     });
+    return false;
   }
 }
 
 
 
 // === Mail-Inbox Polling =====================================================
-let mailInboxPollTimer = null;
+let mailInboxPollTimer=null,mailInboxPollRunning=false,lastInboxPollAt=0;
 
 async function pollMailInboxOnce() {
   try {
-    const cfg = getMailInboxConfig();
-    const limit = cfg.limit ?? MAIL_INBOX_POLL_LIMIT;
-
-    const { mails } = await readAndEvaluateInbox({ ...cfg, limit });
-
+    const cfg=await getMailInboxConfig();
+    if(!cfg.enabled||Date.now()-lastInboxPollAt<cfg.pollSeconds*1000)return;
+    lastInboxPollAt=Date.now();
+    await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,consume:async({mails,acknowledge})=>{
     // ALLE Mails von MAIL_ALLOWED_FROM sind bereits mit score=1 bewertet
     const relevant = mails.filter((m) => (m.evaluation?.score ?? 0) > 0);
 
@@ -497,14 +498,11 @@ async function pollMailInboxOnce() {
     console.log(`[mail-poll] Relevante Mails gefunden: ${ids}`);
 
     // 1) Alle relevanten Mails als .eml unter DATA_DIR/mail archivieren
-    for (const mail of relevant) {
-      await archiveRelevantMail(mail);
-    }
-
-    // 2) Für jede relevante Mail einen Protokolleintrag erzeugen
+    // Raw bytes remain queued until archive and operative append are durable.
     for (const mail of relevant) {
       try {
-        await appendProtocolEntryFromMail(mail);
+        if(!await archiveRelevantMail(mail))continue;
+        await appendProtocolEntryFromMail(mail, acknowledge);
       } catch (err) {
         console.error("[mail-poll] Fehler beim Erzeugen des Protokolleintrags", {
           id: mail.id,
@@ -524,8 +522,9 @@ async function pollMailInboxOnce() {
         err?.message || err
       );
     }
+    }});
   } catch (err) {
-    console.error("[mail-poll] Fehler beim Lesen des Postfachs", err);
+    console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
   }
 }
 
@@ -590,15 +589,47 @@ function senderAddress(mail) {
   return "";
 }
 
+async function ensureWeatherMailTasks(entry){
+  const actorLabel="MAIL-AUTO";
+      const roles = collectResponsibleRoles(entry);
+      const desc = infoText(entry);
+      const baseTitle = titleFromAnVon(entry);
+
+      for (const responsible of roles) {
+        await ensureTaskForRole({
+          roleId: responsible,
+          responsibleLabel: responsible,
+          protoNr: entry.nr,
+          actor: actorLabel,
+          actorRole: null,
+          item: {
+            title: baseTitle,
+            type: entry.infoTyp ?? "",
+            desc,
+            meta: { source: "protokoll", protoNr: entry.nr },
+          },
+        });
+      }
+}
+
 // Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
-async function appendProtocolEntryFromMail(mail) {
-  return withScenarioLifecycleLock(DATA_DIR,()=>withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail)));
+async function appendProtocolEntryFromMail(mail, acknowledge) {
+  return withScenarioLifecycleLock(DATA_DIR, async () => {
+    await withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
+    await acknowledge(mail._inboxId);
+  });
 }
 
 async function appendProtocolEntryFromMailLocked(mail) {
   // Aktuelle Protokoll-Liste laden – strikt: eine defekte/leere Datei darf nicht als []
   // gelten, sonst würde protocol.json mit nur diesem einen Eintrag überschrieben.
   const list = await readJsonArrayWithBackup(PROTOCOL_JSON_FILE, { restore: true });
+  const replay=mail._inboxKey&&list.find(item=>item.mailInboxSourceKey===mail._inboxKey);
+  if(replay){
+    await ensureCreateRowInCsv(replay,PROTOCOL_CSV_FILE);
+    if(replay.meta?.createdVia==="weather-mail")await ensureWeatherMailTasks(replay);
+    return;
+  }
 
   // Datum/Zeit aus Mail (Fallback: jetzt)
   const mailDate = mail.date ? new Date(mail.date) : new Date();
@@ -622,6 +653,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
   const entry = {
     id: crypto.randomUUID(),
     nr: nextNr,
+    ...(mail._inboxKey?{mailInboxSourceKey:mail._inboxKey}:{}),
 
     datum,
     zeit,
@@ -688,31 +720,7 @@ async function appendProtocolEntryFromMailLocked(mail) {
 
   await appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
 
-  if (isWeatherMail) {
-    try {
-      const roles = collectResponsibleRoles(entry);
-      const desc = infoText(entry);
-      const baseTitle = titleFromAnVon(entry);
-
-      for (const responsible of roles) {
-        await ensureTaskForRole({
-          roleId: responsible,
-          responsibleLabel: responsible,
-          protoNr: entry.nr,
-          actor: actorLabel,
-          actorRole: null,
-          item: {
-            title: baseTitle,
-            type: entry.infoTyp ?? "",
-            desc,
-            meta: { source: "protokoll", protoNr: entry.nr },
-          },
-        });
-      }
-    } catch (err) {
-      console.warn("[mail-poll] Aufgabe aus Wettermail konnte nicht erstellt werden", err?.message || err);
-    }
-  }
+  if(isWeatherMail)await ensureWeatherMailTasks(entry);
 
   console.log("[mail-poll] Protokolleintrag aus Mail erzeugt", {
     id: entry.id,
@@ -724,15 +732,16 @@ async function appendProtocolEntryFromMailLocked(mail) {
 
 
 
-function startMailInboxPolling() {
-  if (mailInboxPollTimer || MAIL_INBOX_POLL_INTERVAL_SEC === null) return;
-  const intervalMs = MAIL_INBOX_POLL_INTERVAL_SEC * 1_000;
-  console.log(
-    `[mail-poll] Zyklisches Lesen aktiviert (${MAIL_INBOX_POLL_INTERVAL_SEC}s Intervall, Limit ${MAIL_INBOX_POLL_LIMIT})`,
-  );
-  const runner = () => restoreGate.run(pollMailInboxOnce,"mail-poll").catch(err => console.warn("[mail-poll]", err?.message));
-  void runner();
-  mailInboxPollTimer = setInterval(runner, intervalMs);
+function startMailInboxPolling(){
+  if(mailInboxPollTimer)return;
+  const runner=async()=>{
+    if(mailInboxPollRunning)return;
+    mailInboxPollRunning=true;
+    try{await restoreGate.run(pollMailInboxOnce,"mail-poll");}
+    catch(err){console.warn("[mail-poll]",err?.message);}
+    finally{mailInboxPollRunning=false;}
+  };
+  void runner();mailInboxPollTimer=setInterval(runner,5000);mailInboxPollTimer.unref?.();
 }
 
 startMailInboxPolling();
@@ -788,22 +797,13 @@ function markActivity(reason=""){
   lastActivityMs = Date.now();
   if (reason) console.log(`[activity] ${reason} @ ${new Date().toISOString()}`);
 }
-const rawAutoStop = process.env.FF_AUTO_STOP_MIN;
-const AUTO_STOP_MIN = (() => {
-  if (rawAutoStop === undefined || rawAutoStop === "") return null;
-  const parsed = Number(rawAutoStop);
-  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  return 60;
-})();
-// Ohne FF_AUTO_STOP_MIN (oder leerem Wert) bleibt der Fetcher dauerhaft aktiv.
-// Bei ungültigen Werten greifen wir auf 60 Minuten zurück, um bestehendes Verhalten zu erhalten.
-const AUTO_STOP_ENABLED = AUTO_STOP_MIN !== null;
 let autoStopTimer = null;
 autoStopTimer = setInterval(() => restoreGate.run(async () => {
   try{
-    if (!AUTO_STOP_ENABLED) return;
+    const {fetcherIdleMinutes}=await operationalPolicy.get();
+    if (fetcherIdleMinutes===null) return;
     const idleMin = (Date.now() - lastActivityMs) / 60000;
-    if (idleMin >= AUTO_STOP_MIN) {
+    if (idleMin >= fetcherIdleMinutes) {
       const st = ffStatus();
       if (st.running) {
         console.log(`[auto-stop] ${idleMin.toFixed(1)} min idle → Fetcher stoppen`);
@@ -1016,16 +1016,7 @@ async function getAllVehiclesMerged(){
   });
 }
 
-// --- Near-Radius aus .env ---
-const NEAR_MIN = Number(process.env.NEARBY_RADIUS_MIN_KM) || 0.1;
-const NEAR_MAX = Number(process.env.NEARBY_RADIUS_MAX_KM) || 50;
-const NEAR_DEFAULT = Number(process.env.NEARBY_RADIUS_KM) || 10;
-function resolveRadiusKm(q) {
-  const n = Number(q);
-  const wanted = (Number.isFinite(n) && n > 0) ? n : NEAR_DEFAULT;
-  return Math.max(NEAR_MIN, Math.min(NEAR_MAX, wanted));
-}
-
+// --- Zeitformatierung ---
 const pad=n=>String(n).padStart(2,"0");
 function tsFile(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`; }
 function tsHuman(){ return new Intl.DateTimeFormat("de-AT",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date()); }
@@ -1822,14 +1813,11 @@ app.get("/api/chatbot/available", async (_req, res) => {
 
 const backupPressure = monitorBackupPressure(DATA_DIR);
 app.use(backupPressure.middleware);
-app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
+
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
-// Ausgenommen sind nur Anmeldung/Abmeldung/Status und Live-Streams (schreiben keine Daten). Alle anderen Methoden
-// API-Aufrufe werden gezählt, auch GET wegen möglicher Cache-Migrationen und Metadaten.
-const RESTORE_GATE_EXEMPT = new Set([
-  "/api/user/logout", "/api/user/me", "/api/user/master/state",
-]);
+// Auch Auth-Aufrufe können Sitzungen verändern und müssen vor dem Freeze ablaufen.
+// Nur explizite Diagnosen, Restore-Steuerung und vorhandene Statusstreams bleiben ausgenommen.
 app.use((req, res, next) => {
   const p = req.path;
   // Read-only admin diagnostics must also be available after an uncertain restore.
@@ -1837,7 +1825,7 @@ app.use((req, res, next) => {
   if (restoreGate.active && p.startsWith("/api/admin/backup") &&
       !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target","/api/admin/backup/database/packages"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
-  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
+  if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup")) return next();
   if (isRestoreReadOnlyStream(req.method,p)) return next(); // only verified read-only status streams
   // Auch GET kann Cache-Migrationen, Metadaten oder Druckdateien schreiben.
   const readOnly = req.method === "OPTIONS";
@@ -1855,10 +1843,48 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
+
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
+import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
+app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
+import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
+app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
+import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+const llmTaskStore=createConfigModuleStore("llmTasks");
+app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,config:await operationalPolicy.get()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.put("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try{res.json({ok:true,config:await operationalPolicy.update(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.get("/api/admin/llm-tasks",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{
+    const config=normalizeTaskConfig(await llmTaskStore.get());
+    const tasks=Object.fromEntries(Object.keys(config.tasks).map(key=>[key,{rag:getDefaultRagForTask(key)}]));
+    res.json({ok:true,...config,defaults:{tasks}});
+  }catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.post("/api/llm/global-model",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const config=await llmTaskStore.update(current=>applyGlobalModelOverride(current,req.body?.model??null),req.user?.id);
+    res.json({ok:true,globalModelOverride:config.globalModelOverride});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+app.post("/api/llm/task-config",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const {taskType,updates}=req.body||{};
+    const config=await llmTaskStore.update(current=>applyTaskUpdates(current,taskType,updates),req.user?.id);
+    res.json({ok:true,taskConfig:selectTaskConfig(config,taskType)});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+import {createPromptTemplateRoutes} from "./routes/promptTemplateRoutes.mjs";
+app.use("/api/llm/prompt-templates",User_requireAuth,createPromptTemplateRoutes({requireAdmin:User_requireAdmin}));
 app.use("/api/llm", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.use("/api/sim", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.get("/api/situation/status", User_requireAuth, proxyChatbotRequest);
@@ -1989,13 +2015,13 @@ app.get("/api/activity/status", async (_req,res)=>{
   const idleMin = (now - lastActivityMs) / 60000;
   const fetcher = ffStatus();
   const lastIso = importLastLoadedAt ? new Date(importLastLoadedAt).toISOString() : null;
-  let autoCfg;
-  try {autoCfg=await readAutoCfg();}catch(e){return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});}
+  let autoCfg,policy;
+  try {[autoCfg,policy]=await Promise.all([readAutoCfg(),operationalPolicy.get()]);}catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
   res.json({
     lastActivityIso: new Date(lastActivityMs).toISOString(),
     idleMinutes: +idleMin.toFixed(2),
-    autoStopEnabled: AUTO_STOP_ENABLED,
-    autoStopMin: AUTO_STOP_ENABLED ? AUTO_STOP_MIN : null,
+    autoStopEnabled: policy.fetcherIdleMinutes!==null,
+    autoStopMin: policy.fetcherIdleMinutes,
     fetcher,
     auto: { enabled: !!autoCfg.enabled },
     import: { file: importLastFile || AUTO_DEFAULT_FILENAME, lastLoadedIso: lastIso }
@@ -2122,6 +2148,7 @@ const mailSchedule = createMailScheduleRunner({
   runBackground: fn=>restoreGate.run(fn,"mail-schedule"),
   dataDir: DATA_DIR,
   configStore: createConfigModuleStore("mailSchedule"),
+  resolveCentralFile: async rel=>(await filesService.readMailAttachments([rel],{role:"Admin"},200*1024*1024))[0],
   defaultIntervalMinutes: MAIL_SCHEDULE_OPTIONS.defaultIntervalMinutes,
   minIntervalMinutes: MAIL_SCHEDULE_OPTIONS.minIntervalMinutes,
   sweepIntervalMs: MAIL_SCHEDULE_SWEEP_INTERVAL_MS,
@@ -2147,7 +2174,7 @@ const apiSchedule = createApiScheduleRunner({
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
-app.use("/api/mail/inbox", createMailInboxRouter());
+app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR}));
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
 app.use("/api/admin/web-search", createAdminWebSearchRoutes());
@@ -3429,9 +3456,9 @@ app.post("/api/reset", User_requireAdmin, async (_req,res,next)=>{
 // ===================================================================
 app.get("/api/nearby", async (req, res) => {
   const cardId   = String(req.query.cardId || "");
-  const radiusKm = resolveRadiusKm(
-    req.query.radiusKm || process.env.NEARBY_RADIUS_KM || NEAR_DEFAULT
-  );
+  let radiusKm;
+  try{radiusKm=resolveNearbyRadius(req.query.radiusKm,await operationalPolicy.get());}
+  catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
 
   const board = await ensureBoard();
   const ref   = findCardRef(board, cardId);
@@ -4663,12 +4690,12 @@ app.get("/api/ff/creds", async (_req,res)=>{
   const has = await User_hasGlobalFetcher().catch(()=>false);
   res.json({ has, scope:"global" });
 });
-app.post("/api/ff/creds", async (req,res)=>{
+app.post("/api/ff/creds",User_requireAdmin,async (req,res)=>{
   try{
     const { username, password } = req.body||{};
     if(!username||!password) return res.status(400).json({ ok:false, error:"username/password erforderlich" });
-    const u = await User_update(req.user.id, { fetcherCreds:{ username, password } });
-    res.json({ ok:true, user:{ id:u.id, username:u.username, role:u.role } });
+    const result=await User_setGlobalFetcher({username,password},req.user.id);
+    res.json({ok:true,updatedAt:result.updatedAt});
   }catch(e){
     await appendError("ff/creds/save", e);
     res.status(400).json({ ok:false, error:e.message||"Speichern fehlgeschlagen" });
@@ -4964,7 +4991,8 @@ const databaseQuiesce = {
     try {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
-    } catch(e) { restoreGate.leave(); throw e; }
+      await maintenanceDiagnostics.capture();
+    } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {
@@ -4975,9 +5003,17 @@ const databaseQuiesce = {
     }
   },
   async verify(role) {
-    if(role==="config")User_invalidateAllSessions();
+    if(role==="config"){
+      // Restored session tokens must never revive. Reopen verified pools with
+      // the application gate still closed before invalidating sessions.
+      User_lockMaster();
+      await resumePostgresPools();
+      await User_invalidateAllSessions();
+      maintenanceDiagnostics.clear();
+      io.disconnectSockets(true);
+    }
   },
-  async leave() { await resumePostgresPools(); restoreGate.leave(); },
+  async leave() { await resumePostgresPools(); await mailboxService.reload(); maintenanceDiagnostics.clear(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
@@ -4990,16 +5026,12 @@ const backupService = createBackupService({
       try {
         assertRestoreProcessesStopped({ fetcher:ffStatus(), ...chatbotStatus() });
         if (process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber müssen vor Rücksicherung gestoppt und EINFO_EXTERNAL_WRITERS für das Wartungsfenster deaktiviert werden"),{status:409});
-      } catch(e) { restoreGate.leave(); throw e; }
+        await maintenanceDiagnostics.capture();
+      } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     },
-    leave: restoreGate.leave,
+    leave: () => { maintenanceDiagnostics.clear(); restoreGate.leave(); },
   },
   onRestored: async ({ files = [] } = {}) => {
-    // IDs und Master-Key des alten Systems dürfen nicht auf den neuen Benutzerbestand angewandt werden.
-    if (files.some(rel => rel.startsWith("user/"))) {
-      User_lockMaster();
-      User_invalidateAllSessions();
-    }
     invalidateBoardCache();
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
     invalidateProtocolCache();
@@ -5040,7 +5072,7 @@ app.use("/api/ui-theme", User_requireAuth, uiThemeRouter);
 
 // Thesaurus / Textbausteine fuer Texteingaben
 import createThesaurusRouter from "./routes/thesaurus.js";
-app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({ confDir: path.join(DATA_DIR, "conf") }));
+app.use("/api/thesaurus", User_requireAuth, createThesaurusRouter({onChanged:()=>emitPrivateSocket("thesaurus:changed",{},()=>true)}));
 
 // Zentrale Dateiablage (alle Rollen sehen alle Dokumente)
 import { createFilesService } from "./services/filesService.js";
@@ -5051,11 +5083,7 @@ const filesService = createFilesService({
     if (data?.aclChanged) emitPrivateSocket(event, { refresh: true }, () => true);
     else emitPrivateSocket(event, data, user => filesService.canNotify(user, data?.path));
   }, hasRole: User_hasRole,
-  // ältere Ordner ohne gespeicherte Rolle: Rolle über den Ersteller nachtragen (für Filter/Kennzeichnung)
-  // Codex #836: über den Auth-Index (geht auch, solange der Master noch gesperrt ist). Fehler (z. B. MASTER_LOCKED
-  // beim Namens-Fallback) werden NICHT als "nicht gefunden" gewertet – dann wird später erneut gesucht.
-  // Zuerst als ID (auch rein numerische Benutzernamen), sonst als Benutzername (Codex #837).
-  userById: async (id) => ((/^\d+$/.test(String(id)) ? await User_getByIdLoose(id) : null) || User_getByName(id)),
+
 });
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 
@@ -5078,19 +5106,17 @@ app.use("/api/admin/print-copies", User_requireAuth, createAdminPrintCopiesRoute
 import { createWhisperService } from "./whisperService.js";
 import { createSpeechRoutes, createAdminSpeechRoutes } from "./routes/speechRoutes.js";
 import { createAudioFileService } from "./audioFileService.js";
-const speechService = createWhisperService({ confDir: path.join(DATA_DIR, "conf") });
-await speechService.loadConfig();
+const speechService = createWhisperService();
+// Configuration may start a slow model load; do not delay HTTP startup.
+speechService.loadConfig().catch(e=>console.warn("[speech] Config nicht verfügbar:",e.message));
 const audioFileService = createAudioFileService({ whisper: speechService, getConfig: () => speechService.getConfig() });
 process.once("exit", () => speechService.killSync());
 app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
 app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
-if (speechService.getConfig().whisper.enabled) {
-  speechService.start().catch((e) => console.warn("[speech] Whisper-Autostart fehlgeschlagen:", e.message));
-}
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
-// Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
+// Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: Config-Datenbank (Modul weather)
 app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"weather") }));
 app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"pegel") })); // Pegel
 app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht

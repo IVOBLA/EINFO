@@ -40,6 +40,7 @@ export function createMailboxRoutes({ service, files = null }) {
   router.use(express.json({ limit: "5mb" })); // HTML-Mails mit eingebetteten Bildern
 
   router.get("/", (req, res) => {
+    try{
     const cfg = service.getConfig();
     const st = service.getStatus();
     const boxes = service.mailboxIds()
@@ -58,6 +59,7 @@ export function createMailboxRoutes({ service, files = null }) {
       }));
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, mailboxes: boxes });
+    }catch(e){sendError(res,e);}
   });
 
   // Zugriff auf ein bestimmtes Postfach
@@ -91,7 +93,7 @@ export function createMailboxRoutes({ service, files = null }) {
       res.attachment(a.filename);
       res.set("Content-Type", "application/octet-stream"); // NACH attachment(), das sonst den Typ aus der Endung setzt
       res.set("X-Content-Type-Options", "nosniff");
-      res.sendFile(a.file);
+      res.send(a.content);
     } catch (e) { sendError(res, e); }
   });
 
@@ -100,7 +102,12 @@ export function createMailboxRoutes({ service, files = null }) {
     try {
       if (!files) return res.status(501).json({ ok: false, error: "Dateiablage nicht verfügbar" });
       const a = await service.attachment(req.params.role, req.params.id, req.params.n);
-      res.json({ ok: true, ...(await files.addFile(req.body?.path || "", a.filename, a.file, req.user, { move: false })) });
+      const temporary=await fsp.mkdtemp(path.join(os.tmpdir(),"einfo-mail-save-"));
+      try{
+        const file=path.join(temporary,randomUUID());
+        await fsp.writeFile(file,a.content,{mode:0o600,flag:"wx"});
+        res.json({ok:true,...await files.addFile(req.body?.path||"",a.filename,file,req.user,{move:false})});
+      }finally{await fsp.rm(temporary,{recursive:true,force:true});}
     } catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
   });
 
@@ -206,9 +213,12 @@ export function createAdminMailboxRoutes({ service }) {
   router.use(express.json({ limit: "100kb" }));
   const state = () => ({ ok: true, config: publicMailboxConfig(service.getConfig()), status: service.getStatus() });
 
-  router.get("/", (_req, res) => { res.set("Cache-Control", "no-store"); res.json(state()); });
+  router.get("/", async (_req, res) => {
+    try { await service.reload();res.set("Cache-Control", "no-store");res.json(state()); }
+    catch(e){sendError(res,e,"Postfach-Konfiguration nicht verfügbar");}
+  });
   router.put("/", async (req, res) => {
-    try { await service.saveConfig(req.body); res.json(state()); }
+    try { await service.saveConfig(req.body,req.user?.id); res.json(state()); }
     catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
   });
   router.post("/test/:role", async (req, res) => {

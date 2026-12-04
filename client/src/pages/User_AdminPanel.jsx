@@ -5,17 +5,24 @@ import { getAdminNavButtons } from "../utils/navTargets.js";
 import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
+import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
+import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
+import ThesaurusAdminPanel from "../components/ThesaurusAdminPanel.jsx";
 import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
+import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
+import OperationalPolicyAdminPanel from "../components/OperationalPolicyAdminPanel.jsx";
+import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
 import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
+import PegelSettingsAdminPanel from "../components/PegelSettingsAdminPanel.jsx";
 import PegelSourceAdminPanel from "../components/PegelSourceAdminPanel.jsx"; // Pegel: Datenquelle
 import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx"; // Lagekarte: Startansicht
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
@@ -25,17 +32,17 @@ import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, Save
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
 const ADMIN_AREAS = [
   { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
-    ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["users", "Benutzer"]] },
+    ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["session-policy","Sitzungseinstellungen"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
-    ["import", "Import-Einstellungen"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
+    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
-    ["mailboxes", "Postfächer je Stabsstelle"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
+    ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
-    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
+    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
-  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"] /* Pegel */, ["dji", "DJI Live"]] },
+  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
@@ -1811,6 +1818,7 @@ export default function User_AdminPanel() {
                   </table>
                 </div>
               </AdminSection>
+              <div id={sectionDomId("session-policy")} className="scroll-mt-20"><SessionPolicyAdminPanel /></div>
               <AdminSection id={sectionDomId("users")} title="Benutzer">
                 <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
                   save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />
@@ -1929,6 +1937,7 @@ export default function User_AdminPanel() {
 
           {area === "einsatz" && (
             <>
+              <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
               <AdminSection id={sectionDomId("import")} title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
                   save={() => saveAutoConfig(autoConfigDraft)} />
@@ -2381,6 +2390,7 @@ export default function User_AdminPanel() {
           {area === "email" && (
             <>
               <div id={sectionDomId("mailboxes")} className="scroll-mt-20"><MailboxAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("mail-inbox")} className="scroll-mt-20"><MailInboxAdminPanel locked={locked}/></div>
               <AdminSection id={sectionDomId("smtp")} title={<>E-Mail / SMTP
                   {mailConfig && (
                     <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
@@ -2702,7 +2712,7 @@ export default function User_AdminPanel() {
           {area === "eingabe" && (
             <>
               <div id={sectionDomId("speech")} className="scroll-mt-20"><SpeechAdminPanel locked={locked} /></div>
-              <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /><ThesaurusAdminPanel locked={locked} /></div>
             </>
           )}
 
@@ -2924,6 +2934,10 @@ export default function User_AdminPanel() {
                 <div className="mt-3">
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                 </div>
+              </AdminSection>
+              <AdminSection id={sectionDomId("scenario-templates")} title="Szenariovorlagen">
+                <ScenarioTemplateAdminPanel locked={locked} />
+                <ExperimentalScenarioAdminPanel locked={locked} />
               </AdminSection>
               <AdminSection id={sectionDomId("knowledge")} title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">
@@ -3662,7 +3676,8 @@ export default function User_AdminPanel() {
               <div id={sectionDomId("lagekartestart")} className="scroll-mt-20"><LagekarteStartAdminPanel locked={locked} /></div>{/* Lagekarte: Startansicht */}
               <div id={sectionDomId("weatherarea")} className="scroll-mt-20"><WeatherAdminPanel locked={locked} /></div>
               <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
-              <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>{/* Pegel */}
+              <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("pegelsettings")} className="scroll-mt-20"><PegelSettingsAdminPanel locked={locked} /></div>{/* Pegel */}
               <AdminSection id={sectionDomId("dji")} title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">

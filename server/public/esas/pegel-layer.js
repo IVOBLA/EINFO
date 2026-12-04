@@ -5,7 +5,7 @@
  * die Einhängepunkte der Lagekarte-Integration:
  *   - window.__esasMap / Ereignis "esas:map"    -> Hauptkarte
  *   - [data-esas-ext] / Ereignis "esas:panel"   -> Schalter „Pegel“ im ESAS-Bedienfeld
- * Beschriftung Abfluss in m³/s (Seen: Wasserstand in cm; umschaltbar über display.value in pegel.json),
+ * Beschriftung Abfluss in m³/s (Seen: Wasserstand in cm; umschaltbar über display.value im Config-Modul pegel),
  * Farbe nach Wasserführung (HQ-Klasse), Pfeil nach Trend; Popup mit Verlauf (Quelle + eigene Abrufe).
  * Daten: /api/pegel/gauges. Gemessene Werte, KEINE Prognose.
  */
@@ -115,7 +115,7 @@
     if (!pg.ui) return;
     var d = pg.data;
     if (!d) { pg.ui.info.textContent = ""; return; }
-    if (d.enabled === false) { pg.ui.info.textContent = "abgeschaltet (pegel.json)"; return; }
+    if (d.enabled === false) { pg.ui.info.textContent = "abgeschaltet (Config)"; return; }
     var feats = d.features || [], max = 0;
     feats.forEach(function (f) { max = Math.max(max, (f.properties.cls && f.properties.cls.level) || 0); });
     pg.ui.info.innerHTML = esc(feats.length) + " Pegel · Abruf " + esc(hhmm(d.updatedAt)) +

@@ -17,7 +17,7 @@ import {
 } from "../../sim_loop.js";
 import { getFilteredDisasterContextSummary } from "../../disaster_context.js";
 import { getExperimentalConfig } from "../config/config_loader.js";
-import { loadScenarioFromFile } from "../engine/loader.js";
+import { loadScenarioPack } from "../engine/loader.js";
 import { createInitialState, resetStateForScenario } from "../engine/state.js";
 import { getPegelAtTick } from "../engine/timeline.js";
 import { applyTickRules, applyUserEvent } from "../engine/rules.js";
@@ -369,17 +369,18 @@ export function isSimulationRunning() {
   return state.running;
 }
 
-export async function startSimulation(scenario = null) {
+export async function startSimulation(scenario = null, {resume=false}={}) {
+  if(resume && state.scenarioPack){state.running=true;return;}
   const scenarioTemplate = scenario || null;
   const packFile = scenarioTemplate?.experimental_szenariopack?.packFile;
   const scenarioPack = packFile
-    ? await loadScenarioFromFile(packFile)
-    : await loadScenarioFromFile(DEFAULT_SCENARIO_PATH);
+    ? await loadScenarioPack(packFile)
+    : await loadScenarioPack(DEFAULT_SCENARIO_PATH);
   activeScenarioTemplate = scenarioTemplate;
   activeScenarioPack = scenarioPack;
+  resetStateForScenario(state, scenarioPack);
   state.activeScenarioTemplate = scenarioTemplate;
   state.scenarioPack = scenarioPack;
-  resetStateForScenario(state, scenarioPack);
   state.running = true;
   state.lastLlmUserActivityStamp = 0;
   logInfo("Experimental ScenarioPack gestartet", {
@@ -408,7 +409,7 @@ export async function stepSimulation(options = {}) {
   }
   const scenarioTemplate = state.activeScenarioTemplate || activeScenarioTemplate || scenarioPack;
 
-  const config = getExperimentalConfig();
+  const config = await getExperimentalConfig();
   const budgets = config?.ops?.budgets || {};
   const dedupeWindow = config?.ops?.dedupeWindow ?? 20;
 
@@ -539,7 +540,7 @@ export async function stepSimulation(options = {}) {
     state,
     tick: state.tick,
     pegel: getPegelAtTick(scenarioPack, state.tick),
-    activeRoles
+    activeRoles,config
   });
 
   let llmOpsContainer = null;
@@ -620,7 +621,7 @@ export async function stepSimulation(options = {}) {
 }
 
 export async function handleUserFreitext({ role, text }) {
-  const config = getExperimentalConfig();
+  const config = await getExperimentalConfig();
   const einfoData = await readEinfoInputs();
   const activeRoles = einfoData.roles?.active || [];
   const scenarioPack = state.scenarioPack || activeScenarioPack;
@@ -631,11 +632,11 @@ export async function handleUserFreitext({ role, text }) {
       operationsDelta: filterOperationsByRoles(operations, activeRoles).operations
     };
   }
-  const heuristik = parseHeuristik(text);
+  const heuristik = parseHeuristik(text,config);
   let nluResult = normalizeNluResult(heuristik);
 
   if (nluResult.absicht === "UNKLAR" || nluResult.vertrauen < 0.55) {
-    nluResult = await parseWithLlm(text);
+    nluResult = await parseWithLlm(text,config);
   }
 
   const { replyText, operations } = applyUserEvent({

@@ -2,7 +2,7 @@
 // Adminpanel (Karte & Geodaten): Gebiet für das Wetter (GeoSphere Austria) festlegen.
 //   - über Gemeinden (PostGIS einfo.municipalities): Rechteck = Gemeinden + Rand, Warnungen nur für diese Gemeinden
 //   - oder als Rechteck [West, Süd, Ost, Nord] (ohne PostGIS möglich)
-// Gespeichert in server/data/conf/weather.json (Abschnitt "area"); der Wetterdienst lädt danach sofort neu.
+// Gespeichert in Config-Datenbank (Modul weather) (Abschnitt "area"); der Wetterdienst lädt danach sofort neu.
 import React, { useEffect, useMemo, useState } from "react";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 

@@ -62,6 +62,14 @@ export function migrationsForRole(role) {
     version:7, description:"Durable reservation of all archived workspace identifiers",
     async up(client){await client.query(await readFile(new URL("./migrations/core-007.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:8, description:"Logical incident archive and board reset",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-008.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:9, description:"Persistent role task board ordering",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-009.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -141,6 +149,99 @@ export function migrationsForRole(role) {
   if(role==="config") migrations.push({
     version:13, description:"Text input assistance configuration",
     async up(client){await client.query(await readFile(new URL("./migrations/config-013.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:14, description:"Speech assistance and role permission defaults",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-014.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:15, description:"Pegel configuration and restricted AI policy",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/pegel.defaults.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('pegel',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/pegel.defaults.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-015.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:16, description:"Weather configuration and restricted AI policy",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/weather.defaults.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('weather',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/weather.defaults.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-016.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:17, description:"Exercise scenario templates and chatbot read projection",
+    async up(client){
+      await client.query(await readFile(new URL("./migrations/config-017.sql",import.meta.url),"utf8"));
+      for(const name of ["hochwasser_basic","hochwasser_feldkirchen","sturm_bezirk","winter_experimental","winter_extremschneefall"]){
+        const seed=JSON.parse(await readFile(new URL("./seeds/scenarios/"+name+".json",import.meta.url),"utf8"));
+        if(seed.id!==name||typeof seed.title!=="string"||!seed.title)throw Error("Invalid scenario seed");
+        await client.query("INSERT INTO public.scenario_templates(title,exercise,template) VALUES($1,true,$2::jsonb)",[seed.title,JSON.stringify(seed)]);
+        await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'scenario_templates',1,1,$2)",
+          ["server/db/seeds/scenarios/"+name+".json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      }
+    },
+  });
+  if(role==="config") migrations.push({
+    version:18, description:"Task-based LLM settings and read-only chatbot projection",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/task-config.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('llmTasks',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/task-config.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-018.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:19, description:"Editable prompt templates in Config",
+    async up(client){
+      const seed=JSON.parse(await readFile(new URL("./seeds/prompt-templates.json",import.meta.url),"utf8"));
+      await client.query("INSERT INTO public.module_defaults(module,settings) VALUES('promptTemplates',$1::jsonb)",[JSON.stringify(seed)]);
+      await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+        ["server/db/seeds/prompt-templates.json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      await client.query(await readFile(new URL("./migrations/config-019.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:20, description:"Experimental scenario pack data and simulation parameters",
+    async up(client){
+      for(const [module,file] of [["experimentalScenarioConfig","experimental-config.json"],["scenarioPacks","scenario-packs.json"]]){
+        const seed=JSON.parse(await readFile(new URL("./seeds/"+file,import.meta.url),"utf8"));
+        await client.query("INSERT INTO public.module_defaults(module,settings) VALUES($1,$2::jsonb)",[module,JSON.stringify(seed)]);
+        await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
+          ["server/db/seeds/"+file,createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      }
+      await client.query(await readFile(new URL("./migrations/config-020.sql",import.meta.url),"utf8"));
+    },
+  });
+  if(role==="config") migrations.push({
+    version:21, description:"Role mailboxes and durable SQL mail messages",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-021.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:22, description:"Administrator-controlled session policy",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-022.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:23, description:"Text expansion dictionary configuration",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-023.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:24, description:"Central file metadata and immutable payload references",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-024.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:25, description:"Automatic inbox policy and processed-message cursor",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-025.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:26, description:"Operational policy configuration",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-026.sql",import.meta.url),"utf8"));},
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;

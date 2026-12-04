@@ -43,7 +43,11 @@ function normalize(input){
 }
 const fields=d=>[d.role_label,d.title,d.description,d.status,d.responsible_id,d.responsible_label,d.priority,d.due_at,d.protocol_id,d.incident_id,JSON.stringify(d.details)];
 const actorInfo=a=>[text(operationalActorId(a?.id),"Benutzer-ID",{max:200}),text(a?.label,"Benutzername",{max:200})];
-function rowValue(row){return {...row,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};}
+function rowValue(row){
+  const order=Number(row.sort_order);
+  if(!Number.isSafeInteger(order))throw fail("Aufgabenposition ungültig",503);
+  return {...row,sort_order:order,revision:Number(row.revision),due_at:row.due_at==null?null:new Date(row.due_at).toISOString()};
+}
 async function snapshot(client,scenarioId,roleId,taskId){
   const r=await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
     WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
@@ -59,12 +63,26 @@ async function record(client,row,actor,action){
   await client.query(`INSERT INTO public.task_history(task_id,revision,action,actor_id,actor_label,snapshot)
     VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
 }
+// Serialize all task mutations for one role board, including allocation
+// of a position when a new task is inserted or moves between columns.
+export async function lockOperationalTaskBoard(client,scope,role){
+  await client.query("SELECT pg_advisory_xact_lock(71361,hashtext($1))",[JSON.stringify([scope,role])]);
+}
+async function edgePosition(client,scope,role,status,front){
+  const expression=front?"COALESCE(MIN(sort_order),1)-1":"COALESCE(MAX(sort_order),-1)+1";
+  const row=(await client.query(`SELECT ${expression} AS position FROM public.tasks
+    WHERE scenario_id=$1 AND role_id=$2 AND status=$3 AND deleted_at IS NULL`,[scope,role,status])).rows[0];
+  const position=Number(row.position);
+  if(!Number.isSafeInteger(position))throw fail("Aufgabenposition erschöpft",503);
+  return position;
+}
 export function createOperationalTasks({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
       if(old){
@@ -77,12 +95,35 @@ export function createOperationalTasks({scenarios,transaction}){
         if(task.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
         return {task,replayed:true};
       }
-      await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)`,[taskId,scope.id,roleId,...fields(d)]);
-      await replaceLinks(client,scope.id,taskId,d.protocol_ids);
-      if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
-        protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
-      const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
+      return insertTask(client,{scope,taskId,roleId,d,by,actor});
+    });
+  }
+  async function insertTask(client,{scope,taskId,roleId,d,by,actor}){
+    const position=await edgePosition(client,scope.id,roleId,d.status,true);
+    await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15)`,[taskId,scope.id,roleId,...fields(d),position]);
+    await replaceLinks(client,scope.id,taskId,d.protocol_ids);
+    if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+      protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
+    const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
+  }
+  // Existing protocol side effects may be retried after an uncertain response
+  // and may be triggered concurrently by multiple authorized actors. The
+  // semantic idempotency key is (workspace, origin message, role), not the
+  // generated task UUID. Manual independent task commands remain distinct.
+  async function ensureFromProtocol({scope,taskId,roleId,input,actor}){
+    id(taskId);text(roleId,"Rollen-ID",{max:200});
+    const d=normalize(input),by=actorInfo(actor);
+    if(!d.protocol_id||d.responsible_id!==roleId)throw fail("Meldungsbezug und verantwortliche Rolle erforderlich");
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const existing=(await client.query(`SELECT id FROM public.tasks
+        WHERE scenario_id=$1 AND role_id=$2 AND protocol_id=$3 AND responsible_id=$2 AND deleted_at IS NULL
+        ORDER BY created_at,id LIMIT 1`,[scope.id,roleId,d.protocol_id])).rows[0];
+      if(existing)return {task:await snapshot(client,scope.id,roleId,existing.id),replayed:true};
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
+      if((await client.query("SELECT 1 FROM public.tasks WHERE id=$1",[taskId])).rowCount)throw fail("Aufgaben-ID bereits vergeben",409);
+      return insertTask(client,{scope,taskId,roleId,d,by,actor});
     });
   }
   async function change({scope,taskId,roleId,expectedRevision,input,actor},remove=false){
@@ -90,13 +131,15 @@ export function createOperationalTasks({scenarios,transaction}){
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
     return scenarios.withOperational(scope,async({client})=>{
-      const old=(await client.query("SELECT revision,status FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const old=(await client.query("SELECT revision,status,sort_order FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
       if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
       if(remove)await client.query("UPDATE public.tasks SET deleted_at=clock_timestamp(),changed_at=clock_timestamp(),revision=revision+1 WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId]);
       else{
-        await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,changed_at=clock_timestamp(),revision=revision+1
-          WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d)]);
+        const position=old.status===d.status?old.sort_order:await edgePosition(client,scope.id,roleId,d.status,false);
+        await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,sort_order=$15,changed_at=clock_timestamp(),revision=revision+1
+          WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d),position]);
         await replaceLinks(client,scope.id,taskId,d.protocol_ids);
         if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
           protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
@@ -106,10 +149,37 @@ export function createOperationalTasks({scenarios,transaction}){
       return task;
     });
   }
+  async function reorder({scope,taskId,roleId,expectedRevision,toStatus,beforeId=null,actor}){
+    id(taskId);id(beforeId,true);text(roleId,"Rollen-ID",{max:200});
+    if(!statuses.has(toStatus)||beforeId===taskId||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)
+      throw fail("Aufgabenreihenfolge ungültig");
+    const by=actorInfo(actor);
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalTaskBoard(client,scope.id,roleId);
+      const old=(await client.query("SELECT * FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
+      if(!old)throw fail("Aufgabe nicht gefunden",404);
+      if(Number(old.revision)!==expectedRevision)throw fail("Aufgabe wurde bereits geändert",409);
+      const ids=(await client.query(`SELECT id FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND status=$3 AND deleted_at IS NULL AND id<>$4
+        ORDER BY sort_order,id`,[scope.id,roleId,toStatus,taskId])).rows.map(row=>row.id);
+      const at=beforeId===null?ids.length:ids.indexOf(beforeId);
+      if(at<0)throw fail("Zielposition wurde bereits geändert",409);
+      ids.splice(at,0,taskId);
+      // Reindex positions, without changing the relative order or revisions
+      // of other cards. The moved card carries the semantic audit event.
+      await client.query(`UPDATE public.tasks t SET sort_order=ordered.position-1
+        FROM unnest($3::uuid[]) WITH ORDINALITY AS ordered(id,position)
+        WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=ordered.id`,[scope.id,roleId,ids]);
+      await client.query("UPDATE public.tasks SET status=$4,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId,toStatus]);
+      const task=await snapshot(client,scope.id,roleId,taskId);
+      if(toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
+      await record(client,{...task,before_id:beforeId},by,"reorder");
+      return task;
+    });
+  }
   async function list({scenarioId,roleId}){
     text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});
     return transaction(async client=>(await client.query(`SELECT t.*,ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
-      FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND deleted_at IS NULL ORDER BY created_at,id`,[scenarioId,roleId])).rows.map(rowValue));
+      FROM public.tasks t WHERE scenario_id=$1 AND role_id=$2 AND deleted_at IS NULL ORDER BY CASE status WHEN 'Neu' THEN 0 WHEN 'In Bearbeitung' THEN 1 WHEN 'Erledigt' THEN 2 ELSE 3 END,sort_order,id`,[scenarioId,roleId])).rows.map(rowValue));
   }
   async function history({scenarioId,roleId,taskId}){
     text(scenarioId,"Ereignis-ID",{max:200});text(roleId,"Rollen-ID",{max:200});id(taskId);
@@ -119,5 +189,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,revise:args=>change(args),remove:args=>change(args,true),list,history});
+  return Object.freeze({create,ensureFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,history,reorder});
 }

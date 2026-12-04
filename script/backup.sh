@@ -35,7 +35,7 @@ trap 'rm -rf -- "$stage"' EXIT
 name="einfo-files-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM.tar.gz.gpg"
 [[ ! -e "$DEST/$name" ]] || exit 1
 roots=()
-for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge" "$APP_DIR/chatbot/server/data/task-config.local.json" "$APP_HOME/deploy.conf" /etc/einfo/database/bootstrap.json; do
+for p in "$APP_DIR/server/data" "$APP_DIR/server/.env" "$APP_DIR/chatbot/knowledge" "$APP_HOME/deploy.conf" /etc/einfo/database/bootstrap.json; do
   [[ ! -e "$p" ]] || roots+=("${p#/}")
 done
 [[ ${#roots[@]} -gt 0 && -f /etc/einfo/database/bootstrap.json ]] || exit 1
@@ -43,7 +43,7 @@ done
 [[ ! -e "$APP_DIR/server/data/board-transaction.json" ]] || { echo "Ausstehende Board-Recovery" >&2; exit 1; }
 ionice -c 3 nice -n 15 tar -C / --exclude="$APP_DIR/server/data/archive" --exclude="${APP_DIR#/}/server/data/archive" \
  --exclude="${APP_DIR#/}/server/data/backups" --exclude='*/conf/backup-audit' \
- --exclude='*/backup-runtime-state.json' \
+ --exclude='*/backup-runtime-state.json' --exclude='*/files/.staging' \
  --exclude='*/database-backup-runtime-state.json' \
  -czf - "${roots[@]}" | gpg --batch --yes --trust-model always --recipient "$RECIPIENT" --encrypt --output "$stage/$name"
 for service in kanban-server.service kanban-wms.service; do

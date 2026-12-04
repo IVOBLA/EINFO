@@ -598,41 +598,13 @@ EOF
   SIM_BASE_MODEL="$SIM_MODEL" SUMMARY_MODEL="$SUMMARY_MODEL" \
     bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
 
-  # Gewähltes Chat-Modell in der Task-Konfiguration eintragen (Chat + Situationsfragen;
-  # die Simulation bleibt unverändert). numGpu null = Ollama verteilt selbst.
-  # Ziel ist die LOKALE, nicht eingecheckte task-config.local.json -> überlebt deploy.sh
-  # (die eingecheckte task-config.json würde beim git pull zurückgesetzt).
-  local tdir="$APP_DIR/chatbot/server/data"
-  local tlocal="$tdir/task-config.local.json"
-  local tbase="$tdir/task-config.json"
-  [[ -f "$tlocal" ]] && tbase="$tlocal"
-  if [[ -f "$tbase" ]]; then
-    local tmp; tmp="$(mktemp)"
-    # gpu: feste GPU-Layer der Referenz-Hardware beibehalten. Alle anderen Profile:
-    #   numGpu null (Ollama verteilt selbst), auf der CPU längere Zeitlimits (x3, 10–30 min).
-    # Zusammenfassungen: eigenes Modell nur im Profil gpu, sonst das Chat-Modell (bereits geladen).
-    # Zeitlimits und GPU-Layer werden IMMER aus der eingecheckten task-config.json (bzw. den
-    # Code-Standardwerten) abgeleitet, nicht aus der vorhandenen lokalen Datei – sonst würden
-    # sich CPU-Zeitlimits bei jedem --nur-modelle vervielfachen, und ein Wechsel zurück auf
-    # "gpu" behielte CPU-Werte. Andere Admin-Einstellungen der lokalen Datei bleiben erhalten.
-    jq --arg m "$CHAT_MODEL" --arg p "$KI_PROFIL" --arg s "${SUMMARY_MODEL:-$CHAT_MODEL}" \
-       --slurpfile base "$tdir/task-config.json" '
-      ($base[0].tasks // {}) as $bt
-      | {"situation-question": 240000, "summarization": 60000} as $dflt
-      | (($p | startswith("cpu")) or $p == "minimal") as $cpu
-      | .tasks.chat = ((.tasks.chat // {}) + {model:$m})
-      | .tasks["situation-question"] = ((.tasks["situation-question"] // {}) + {model:$m})
-      | .tasks.summarization = ((.tasks.summarization // {}) + {model:$s})
-      | .tasks |= with_entries(
-          (($bt[.key].timeout // $dflt[.key] // 120000)) as $t
-          | .value.timeout = (if $cpu then ([([$t * 3, 600000] | max), 1800000] | min) else $t end)
-          | .value.numGpu = (if $p == "gpu" and (.key != "chat" and .key != "situation-question")
-                             then ($bt[.key].numGpu // null) else null end))
-      | .kiProfil = $p
-    ' "$tbase" > "$tmp" && mv "$tmp" "$tlocal"
-    chown "$APP_USER:$APP_USER" "$tlocal"
-    ok "task-config.local.json: Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
-  fi
+  # Apply profile using the restricted application identity and systemd's
+  # root-owned runtime environment; never place database secrets in arguments.
+  systemd-run --quiet --wait --collect --pipe \
+    --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
+    --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
+    /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}"
+  ok "Config-Datenbank: KI-Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
 
   info "RAG-Index aufbauen ..."
   as_app "cd '$APP_DIR/chatbot' && npm run build-index" || warn "RAG-Index konnte nicht gebaut werden"
@@ -919,7 +891,7 @@ else
   echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
 fi
 echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
-[[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): server/data/conf/web_sources.json -> enabled:true + ollamaApiKey"
+[[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): Admin-Panel (Config) + OLLAMA_API_KEY in der geschützten Dienstumgebung"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 # Mikrofon (Spracheingabe) gibt der Browser nur über HTTPS frei

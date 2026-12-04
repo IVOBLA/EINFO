@@ -2,9 +2,7 @@
 // Integrationstests für geänderte Module
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {loadPromptTemplate} from "./prompts.js";
 import { CONFIG, SIMULATION_DEFAULTS, DIFFICULTY_MODIFIERS } from "./config.js";
 import { simulationState } from "./simulation_state.js";
 import { metrics } from "./simulation_metrics.js";
@@ -123,19 +121,16 @@ console.log("  - CONFIG.llmBaseUrl:", !!CONFIG.llmBaseUrl);
 console.log("  - CONFIG.llmChatModel:", !!CONFIG.llmChatModel);
 console.log("  - CONFIG.prompt.maxBoardItems:", CONFIG.prompt?.maxBoardItems);
 console.log("  - CONFIG.rag.topK:", CONFIG.rag?.topK);
-console.log("  - Legacy exports exist:", !!(CONFIG.llm && CONFIG.llm.tasks));
+console.log("  - Legacy exports exist:", !!(CONFIG.llmBaseUrl && CONFIG.llmChatModel));
 
 // Test 9: Prompt Templates enthalten bezugNr
 console.log("\n✅ Test 9: Prompt Templates (bezugNr)");
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const templateDir = path.join(__dirname, "prompt_templates");
 const templateFiles = [
   "open_questions_guide.txt",
   "operations_system_prompt.txt"
 ];
 for (const file of templateFiles) {
-  const content = fs.readFileSync(path.join(templateDir, file), "utf8");
+  const content = await loadPromptTemplate(file);
   const ok = content.includes("bezugNr");
   console.log(`  - ${file}:`, ok ? "✓" : "✗");
 }

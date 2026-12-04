@@ -10,6 +10,9 @@ import {Transform} from "node:stream";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import archiver from "archiver";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+const run=promisify(execFile);
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sha256=/^[0-9a-f]{64}$/;
@@ -40,6 +43,12 @@ async function checkedDir(dir,privateDir=false){
 }
 async function shaFile(file){
   const h=createHash("sha256");for await(const chunk of createReadStream(file))h.update(chunk);return h.digest("hex");
+}
+// Verify the ZIP structure and CRC of every entry before deleting any Core rows.
+// unzip is an existing full-install prerequisite; absence/failure is fail-closed.
+export async function validateOperationalArchive(file){
+  try{await run("unzip",["-tqq",file],{timeout:300000,maxBuffer:65536});}
+  catch(cause){throw Object.assign(fail("Core-Archiv konnte nicht vollständig geprüft werden",503),{cause});}
 }
 async function writeJson(file,obj){
   const h=await fs.open(file,"wx",0o600);
@@ -74,26 +83,33 @@ async function publishArchive(client,dataDir,requestId){
     await fs.mkdir(path.join(stage,"payloads"),{mode:0o700});
     const marker=(await client.query("SELECT logical_role,installation_id,architecture_version,schema_version FROM einfo_meta.database_identity WHERE singleton")).rows[0];
     if(marker?.logical_role!=="core")throw fail("Falsche Archivdatenbank",503);
-    const counts={};
+    const counts={},files={};
     // Fixed table allowlist, stable row order and bounded pages. The caller
     // holds state/table locks, so OFFSET pages cannot shift during export.
     for(const table of snapshotTables){
-      const h=await fs.open(path.join(stage,"tables",table+".jsonl"),"wx",0o600);
-      let offset=0;
+      const relative="tables/"+table+".jsonl";
+      const h=await fs.open(path.join(stage,relative),"wx",0o600);
+      const digest=createHash("sha256");let bytes=0,offset=0;
       try{
         for(;;){
           const rows=(await client.query(`SELECT row_to_json(t)::text AS json FROM public.${table} t ORDER BY t.ctid LIMIT 500 OFFSET $1`,[offset])).rows;
-          for(const {json} of rows)await h.writeFile(json+"\n");
+          for(const {json} of rows){
+            const line=Buffer.from(json+"\n");
+            await h.writeFile(line);digest.update(line);bytes+=line.length;
+          }
           offset+=rows.length;
           if(rows.length<500)break;
         }
         await h.sync();
       }finally{await h.close();}
-      counts[table]=offset;
+      counts[table]=offset;files[relative]={bytes,sha256:digest.digest("hex")};
     }
     // Preserve all published versions, not only currently visible versions.
-    for(const row of (await client.query("SELECT * FROM public.attachment_references ORDER BY id")).rows)await copyReference(dataDir,stage,row);
-    await writeJson(path.join(stage,"manifest.json"),{format:"einfo-core-archive-v1",requestId,createdAt:new Date().toISOString(),marker,rowCounts:counts});
+    for(const row of (await client.query("SELECT * FROM public.attachment_references ORDER BY id")).rows){
+      await copyReference(dataDir,stage,row);
+      files["payloads/"+row.id]={bytes:Number(row.byte_count),sha256:row.sha256};
+    }
+    await writeJson(path.join(stage,"manifest.json"),{format:"einfo-core-archive-v2",requestId,createdAt:new Date().toISOString(),marker,rowCounts:counts,files});
     const out=await fs.open(part,"wx",0o600);partCreated=true;await out.close();
     const zip=archiver("zip",{zlib:{level:1}});
     zip.on("warning",error=>zip.destroy(error));
@@ -103,6 +119,7 @@ async function publishArchive(client,dataDir,requestId){
     const file=await fs.open(part,"r+");try{await file.sync();}finally{await file.close();}
     const size=(await fs.stat(part)).size;
     if(!Number.isSafeInteger(size)||size<=0)throw fail("Leeres Archiv",503);
+    await validateOperationalArchive(part);
     const digest=await shaFile(part);
     // Exclusive publication. Keep a complete archive even if COMMIT fails.
     await fs.link(part,published);await syncDir(root);

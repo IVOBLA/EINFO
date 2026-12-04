@@ -8,7 +8,7 @@
 //   - Ordner merken sich die Rolle, die sie angelegt hat (Anzeige "eigene Stabsstelle"). Diese Rolle hat im
 //     Ordner und allem darunter IMMER Lesen & Schreiben – eine Freigabe kann sie nicht einschränken.
 //   - Ablage unter <DATA_DIR>/files/ (Teil der automatischen Sicherung), Ordner verschachtelbar
-//   - Zusatzinfos (hochgeladen von / Rolle / Zeit) in <DATA_DIR>/files-meta.json
+//   - Logische Pfade, Rechte und Prüfsummen ausschließlich in Config; unveränderliche Nutzbytes unter files/.objects/
 //   - Löschen/Umbenennen: wer hochgeladen hat, sowie LtStb, LtStbStv und Admin
 //   - Dateinamen vom Benutzer werden bereinigt und nie ungeprüft als Pfad verwendet
 
@@ -16,6 +16,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import {createConfigFilesStore} from "./configFilesStore.mjs";
 
 export const MANAGER_ROLES = ["Admin", "LtStb", "LtStbStv"];
 export const LEVELS = ["none", "read", "write"];
@@ -85,37 +86,38 @@ export function userRoleIds(user) {
   return [...out];
 }
 
-export function createFilesService({ dataDir, emit = () => {}, hasRole, userById = null }) {
+export function createFilesService({ dataDir, emit = () => {}, hasRole, store=createConfigFilesStore() }) {
   const ROOT = path.join(dataDir, "files");
-  const META = path.join(dataDir, "files-meta.json");
+  const OBJECTS=path.join(ROOT,".objects"),STAGING=path.join(ROOT,".staging");
   const etbFolder="ETB";
   const etbAccess={others:"none",roles:{S3:"write"}};
   const etbOwner={id:"ETB-SYSTEM",role:"S3",displayName:"Einsatztagebuch"};
-  let meta = null;
-  let chain = Promise.resolve();
-  const serial = (fn) => { const p = chain.catch(() => {}).then(fn); chain = p.catch(() => {}); return p; };
-
-  async function loadMeta() {
-    if (meta) return meta;
-    try { meta = JSON.parse(await fsp.readFile(META, "utf8")); } catch { meta = {}; }
-    return meta;
-  }
-  async function saveMeta() {
-    const tmp = `${META}.tmp-${process.pid}-${crypto.randomBytes(4).toString("hex")}`; // je Schreibvorgang eigene Datei
-    await fsp.writeFile(tmp, JSON.stringify(meta, null, 1));
-    await fsp.rename(tmp, META);
-  }
+  let meta = null, committedMeta=null, chain=Promise.resolve(), events;
+  const serial=(fn,actor,action)=>{
+    const p=chain.catch(()=>{}).then(async()=>{
+      events=[];
+      let committed;
+      try{committed=await store.withSnapshot(async state=>{meta=state;return fn();},{actor,action});}
+      catch(e){meta=null;committedMeta=null;throw e;}
+      meta=committed.state;committedMeta=Object.assign(Object.create(null),structuredClone(meta));
+      for(const [event,data] of events)emit(event,data);
+      return committed.result;
+    });
+    chain=p.catch(()=>{});return p;
+  };
+  const changed=(data)=>events.push(["files:changed",data]);
+  const fail=(message,status=404)=>Object.assign(Error(message),{status});
 
   function resolveDir(rel) {
     const segs = cleanRelPath(rel);
-    if (!segs) throw Object.assign(new Error("Ungültiger Ordner"), { status: 400 });
+    if (!segs || Buffer.byteLength(segs.join("/"))>2000) throw Object.assign(new Error("Ungültiger Ordner"), { status: 400 });
     const abs = path.join(ROOT, ...segs);
     if (abs !== ROOT && !abs.startsWith(ROOT + path.sep)) throw Object.assign(new Error("Ungültiger Ordner"), { status: 400 });
     return { abs, rel: segs.join("/") };
   }
   function resolveEntry(rel) {
     const segs = cleanRelPath(rel);
-    if (!segs?.length) throw Object.assign(new Error("Ungültiger Pfad"), { status: 400 });
+    if (!segs?.length || Buffer.byteLength(segs.join("/"))>2000) throw Object.assign(new Error("Ungültiger Pfad"), { status: 400 });
     return { abs: path.join(ROOT, ...segs), rel: segs.join("/"), name: segs.at(-1), parent: segs.slice(0, -1).join("/") };
   }
 
@@ -230,408 +232,217 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, userById
     return !!m && !!user && String(m.byId) === String(user.id ?? user.username);
   };
 
-  const ROLE_LOOKUP_VERSION = 2; // erhöhen, wenn sich die Suche ändert -> alte Fehlschläge werden neu versucht
-  /** Rolle(n) eines Benutzers als Text, wie sie beim Anlegen gespeichert werden */
-  const roleText = (user) => userRoleIds(user).filter((x) => x !== "Admin").join(", ") || userRoleIds(user).join(", ");
-
-  /**
-   * Ältere Ordner/Dateien ohne gespeicherte Rolle: Rolle über den Ersteller (byId) nachtragen und speichern.
-   * Ohne diese Angabe funktionieren Filter "Meine"/"Rolle" und die Farbe für eigene Ordner nicht.
-   */
-  async function backfillRoles(dirRel, entries) {
-    if (!userById) return;
-    let changed = false;
-    for (const e of entries) {
-      const relPath = dirRel ? `${dirRel}/${e.name}` : e.name;
-      const m = meta[relPath];
-      // Fehlschlag-Marker mit Version: ältere Marker (vor dem Namens-Fallback, Codex #839) werden erneut versucht
-      if (!m || m.role || m.byId == null || m.roleLookupFailed === ROLE_LOOKUP_VERSION) continue;
-      try {
-        const u = await userById(m.byId);
-        if (u) { m.role = roleText(u); delete m.roleLookupFailed; }
-        else m.roleLookupFailed = ROLE_LOOKUP_VERSION;   // nicht jedes Mal erneut suchen
-        changed = true;
-      } catch { /* später erneut */ }
-    }
-    if (changed) await serial(() => saveMeta()); // nacheinander mit addFile/mkdir/… (Codex #836)
-  }
-
-  async function uniqueName(dirAbs, name) {
-    const ext = path.extname(name);
-    const base = name.slice(0, name.length - ext.length);
-    let candidate = name;
-    for (let i = 2; fs.existsSync(path.join(dirAbs, candidate)); i++) candidate = `${base} (${i})${ext}`;
-    return candidate;
-  }
-
-  async function list(rel, user) {
-    const { abs, rel: r } = resolveDir(rel);
-    await fsp.mkdir(ROOT, { recursive: true });
-    await loadMeta();
-    assertSee(user, r);
-    let entries = [];
-    try { entries = await fsp.readdir(abs, { withFileTypes: true }); }
-    catch (e) { if (e.code === "ENOENT") throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 }); throw e; }
-    await backfillRoles(r, entries);
-    const folders = [];
-    const files = [];
-    for (const e of entries) {
-      if (e.name.startsWith(".")) continue;
-      const relPath = r ? `${r}/${e.name}` : e.name;
-      if (!canSee(user, relPath)) continue; // eingeschränkte Ordner anderer Stabsstellen gar nicht anzeigen
-      const st = await fsp.stat(path.join(abs, e.name)).catch(() => null);
-      if (!st) continue;
-      if (e.isDirectory()) {
-        const own = relPath === etbFolder && isProtectedEtbPath(relPath) ? etbAccess : normalizeAccess(meta[relPath]?.access);
-        const eff = effectiveAccess(relPath);
-        folders.push({
-          name: e.name, modified: st.mtime.toISOString(),
-          level: levelFor(user, relPath),                 // Recht des Benutzers: read | write
-          mine: isOwnFolder(user, relPath),               // von der eigenen Rolle angelegt
-          createdRole: meta[relPath]?.role || "", by: meta[relPath]?.by || "",
-          // Freigabe ändern: Ersteller/LtStb UND Schreibrecht im Ordner (sonst lehnt setAccess ab – Codex #837)
-          canManage: !isProtectedEtbPath(relPath) && canManage(user, relPath) && canWrite(user, relPath),
-          canEdit: canManage(user, relPath) && canWrite(user, r),
-          access: own,                                     // eigene Freigabe (null = geerbt)
-          restricted: !!eff && !(eff.others === "write" && !Object.keys(eff.roles).length),
-          effective: eff ? { others: eff.others, roles: eff.roles } : null,
-        });
-      }
-      else if (e.isFile()) {
-        const m = meta[relPath] || {};
-        // ETB-Anhänge gehören in die S3-Ablage, unabhängig von der
-        // erfassenden Stabsstelle. Die Rolle des Uploaders bleibt für die
-        // Herkunft unverändert (auch bei bereits gespeicherten Anhängen).
-        const isEtbAttachment = r === etbFolder && !!m.etbAttachmentId && !!m.etbEntryId && !!m.etbScenarioId;
-        const mine = isEtbAttachment
-          ? userRoleIds(user).some(role => role.toLowerCase() === "s3")
-          : isOwnFolder(user, relPath);
-        files.push({ name: e.name, size: st.size, modified: st.mtime.toISOString(), by: m.by || "", role: m.role || "", mine,
-          canManage: canManage(user, relPath) && canWrite(user, r) });
-      }
-    }
-    folders.sort((a, b) => a.name.localeCompare(b.name, "de"));
-    files.sort((a, b) => b.modified.localeCompare(a.modified));
-    const acc = effectiveAccess(r);
-    return {
-      path: r, folders, files, level: levelFor(user, r),
-      access: acc ? { others: acc.others, roles: acc.roles } : null,
-      isManager: isManager(user), myRoles: userRoleIds(user),
-    };
-  }
-
-  // ETB attachments are written exclusively through the journal endpoint after
-  // its scenario and edit permission checks. The storage folder belongs to S3,
-  // even when the originating ETB editor belongs to another authorized role.
-  async function ensureEtbFolder() {
-    await fsp.mkdir(ROOT,{recursive:true});
-    await checkedPath("","dir");
-    const folder=resolveDir(etbFolder);
-    const st=await fsp.lstat(folder.abs).catch(e=>{if(e.code==="ENOENT")return null;throw e;});
-    if(st) {
-      await checkedPath(etbFolder,"dir");
-      // Never silently expose ETB attachments in a pre-existing shared folder.
-      const ownerRoles=String(meta[etbFolder]?.role||"").split(",").map(r=>r.trim().toLowerCase()).filter(Boolean);
-      const protectedFolder=isProtectedEtbPath(etbFolder);
-      if((!protectedFolder&&!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess))||
-         ownerRoles.some(r=>!["s3","admin","ltstb","ltstbstv"].includes(r))||
-         (!ownerRoles.length&&meta[etbFolder]?.byId!=null))
-        throw Object.assign(new Error("Ordner ETB muss für S3 freigegeben und für übrige Stabsstellen gesperrt sein"),{status:409});
-      // Alte, über setAccess veränderte Freigaben dauerhaft korrigieren.
-      if(protectedFolder&&!sameAccess(normalizeAccess(meta[etbFolder]?.access),etbAccess)){
-        const previous=meta[etbFolder];
-        meta[etbFolder]={...previous,folder:true,access:etbAccess};
-        try{await saveMeta();}catch(e){if(previous)meta[etbFolder]=previous;else delete meta[etbFolder];throw e;}
-        emit("files:changed",{path:"",aclChanged:true});
-      }
-      return folder;
-    }
-    await fsp.mkdir(folder.abs);
-    meta[etbFolder]={by:etbOwner.displayName,byId:etbOwner.id,role:"S3",at:new Date().toISOString(),folder:true,access:etbAccess};
-    try{await saveMeta();}catch(e){delete meta[etbFolder];await fsp.rmdir(folder.abs).catch(()=>{});throw e;}
-    emit("files:changed",{path:""});
-    return folder;
-  }
-  async function listEtbAttachmentsLocked(entry) {
-    const result=[];
-    for(const [rel,m] of Object.entries(meta)){
-      if(m.etbEntryId!==entry.id||m.etbScenarioId!==entry.scenario_id||!m.etbAttachmentId||!rel.startsWith(etbFolder+"/"))continue;
-      try{
-        const file=await checkedPath(rel,"file"),st=await fsp.stat(file.abs);
-        result.push({id:m.etbAttachmentId,name:path.basename(rel),size:st.size,by:m.by||"",at:m.at||"",uploadId:m.etbUploadId});
-      }catch(e){if(e.status!==404)throw e;}
-    }
-    return result.sort((a,b)=>a.name.localeCompare(b.name,"de"));
-  }
-  async function listEtbAttachments(entry){
-    return serial(async()=>{await loadMeta();return listEtbAttachmentsLocked(entry);});
-  }
-  async function addEtbAttachments(entry,uploads,user,uploadId){
-    return serial(async()=>{
-      await loadMeta();
-      const existing=(await listEtbAttachmentsLocked(entry)).filter(f=>f.uploadId===uploadId);
-      if(existing.length){
-        if(existing.length!==uploads.length)throw Object.assign(new Error("Upload-ID bereits verwendet"),{status:409});
-        return existing; // retry after a lost response must never duplicate files
-      }
-      const folder=await ensureEtbFolder(),saved=[];
-      try{
-        for(const upload of uploads){
-          const clean=cleanName(upload.name)||"Datei";
-          const prefix="ETB-"+entry.nr+" - ",ext=path.extname(clean).slice(0,30);
-          const name=await uniqueName(folder.abs,prefix+clean.slice(0,clean.length-path.extname(clean).length).slice(0,150-prefix.length-ext.length)+ext);
-          const rel=etbFolder+"/"+name,dest=path.join(folder.abs,name);
-          await fsp.copyFile(upload.path,dest,fs.constants.COPYFILE_EXCL);
-          const attachmentId=crypto.randomUUID();
-          saved.push({rel,dest,id:attachmentId,name,size:upload.size,by:user?.displayName||user?.username||"",at:new Date().toISOString(),uploadId});
-          meta[rel]={by:saved.at(-1).by,byId:user?.id??user?.username??null,role:roleText(user),at:saved.at(-1).at,
-            etbEntryId:entry.id,etbScenarioId:entry.scenario_id,etbAttachmentId:attachmentId,etbUploadId:uploadId};
-        }
-        await saveMeta();
-      }catch(e){
-        for(const file of saved){delete meta[file.rel];await fsp.rm(file.dest,{force:true}).catch(()=>{});}
-        throw e;
-      }
-      emit("files:changed",{path:etbFolder});
-      return saved.map(({rel,dest,...file})=>file);
-    });
-  }
-  async function etbAttachmentFor(entry,id){
-    return serial(async()=>{
-      await loadMeta();
-      const match=Object.entries(meta).find(([rel,m])=>rel.startsWith(etbFolder+"/")&&m.etbEntryId===entry.id&&m.etbScenarioId===entry.scenario_id&&m.etbAttachmentId===id);
-      if(!match)throw Object.assign(new Error("ETB-Anhang nicht gefunden"),{status:404});
-      const file=await checkedPath(match[0],"file");
-      return {abs:file.abs,name:path.basename(file.rel)};
-    });
-  }
-
-  /** Datei aus einer temporären Datei übernehmen (Upload, Mail-Anhang) */
-  async function addFile(rel, originalName, tmpPath, user, { move = true } = {}) {
-    return serial(async () => {
-      const { abs, rel: r } = resolveDir(rel);
-      if (!fs.existsSync(abs)) throw Object.assign(new Error("Ordner nicht gefunden"), { status: 404 });
-      await loadMeta();
-      assertWrite(user, r);
-      const clean = cleanName(originalName) || `datei-${crypto.randomBytes(3).toString("hex")}`;
-      const name = await uniqueName(abs, clean);
-      const dest = path.join(abs, name);
-      if (move) {
-        try { await fsp.rename(tmpPath, dest); } catch { await fsp.copyFile(tmpPath, dest); await fsp.rm(tmpPath, { force: true }); }
-      } else {
-        await fsp.copyFile(tmpPath, dest);
-      }
-      await loadMeta();
-      const relPath = r ? `${r}/${name}` : name;
-      meta[relPath] = {
-        by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null,
-        role: roleText(user),
-        at: new Date().toISOString(),
-      };
-      await saveMeta();
-      emit("files:changed", { path: r });
-      return { name, path: relPath };
-    });
-  }
-
-  /** access: null = wie übergeordneter Ordner, sonst { others, roles } (alte Form: Liste von Rollen-IDs) */
-  async function mkdir(rel, name, user, access = null) {
-    return serial(async () => {
-      const { abs, rel: r } = resolveDir(rel);
-      await loadMeta();
-      assertWrite(user, r);
-      const clean = cleanName(name);
-      if (!clean) throw Object.assign(new Error("Ungültiger Ordnername"), { status: 400 });
-      const dest = path.join(abs, clean);
-      if (fs.existsSync(dest)) throw Object.assign(new Error("Name bereits vorhanden"), { status: 409 });
-      await fsp.mkdir(dest, { recursive: true });
-      await loadMeta();
-      const relPath = r ? `${r}/${clean}` : clean;
-      const acc = ownAccess(relPath, desiredAccess(user, r, access));
-      meta[relPath] = {
-        by: user?.displayName || user?.username || "", byId: user?.id ?? user?.username ?? null, at: new Date().toISOString(), folder: true,
-        role: roleText(user), // anlegende Rolle(n)
-        ...(acc ? { access: acc } : {}),
-      };
-      await saveMeta();
-      emit("files:changed", { path: r });
-      return { path: relPath };
-    });
-  }
-
-  async function remove(rel, user) {
-    return serial(async () => {
-      const e = resolveEntry(rel);
-      await loadMeta();
-      assertSee(user, e.rel);
-      assertWrite(user, e.parent);
-      if (meta[e.rel]?.etbAttachmentId) throw Object.assign(new Error("ETB-Anhänge dürfen nicht gelöscht werden"),{status:409});
-      if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf löschen"), { status: 403 });
-      const st = await fsp.stat(e.abs).catch(() => null);
-      if (!st) throw Object.assign(new Error("Nicht gefunden"), { status: 404 });
-      if (st.isDirectory() && (await fsp.readdir(e.abs)).some((n) => !n.startsWith("."))) {
-        throw Object.assign(new Error("Ordner ist nicht leer"), { status: 409 });
-      }
-      await fsp.rm(e.abs, { recursive: true, force: true });
-      for (const k of Object.keys(meta)) if (k === e.rel || k.startsWith(`${e.rel}/`)) delete meta[k];
-      await saveMeta();
-      emit("files:changed", { path: e.parent });
-      return { ok: true };
-    });
-  }
-
-  async function rename(rel, newName, user) {
-    return serial(async () => {
-      const e = resolveEntry(rel);
-      await loadMeta();
-      assertSee(user, e.rel);
-      assertWrite(user, e.parent);
-      if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur wer die Datei angelegt hat, LtStb oder Admin darf umbenennen"), { status: 403 });
-      if(e.rel==="ETB"&&Object.keys(meta).some(k=>k.startsWith("ETB/")&&meta[k].etbAttachmentId))throw Object.assign(new Error("ETB-Ordner kann nicht umbenannt werden"),{status:409});
-      const clean = cleanName(newName);
-      if (!clean) throw Object.assign(new Error("Ungültiger Name"), { status: 400 });
-      const dest = path.join(path.dirname(e.abs), clean);
-      if (fs.existsSync(dest)) throw Object.assign(new Error("Name bereits vorhanden"), { status: 409 });
-      if (!fs.existsSync(e.abs)) throw Object.assign(new Error("Nicht gefunden"), { status: 404 });
-      await fsp.rename(e.abs, dest);
-      const newRel = e.parent ? `${e.parent}/${clean}` : clean;
-      for (const k of Object.keys(meta)) {
-        if (k === e.rel) { meta[newRel] = meta[k]; delete meta[k]; }
-        else if (k.startsWith(`${e.rel}/`)) { meta[newRel + k.slice(e.rel.length)] = meta[k]; delete meta[k]; }
-      }
-      await saveMeta();
-      emit("files:changed", { path: e.parent });
-      return { path: newRel };
-    });
-  }
-
-  // Neue Verschiebe- und Mail-Pfade folgen keinen symbolischen Links.
-  async function checkedPath(rel, kind) {
-    const d = resolveDir(rel);
-    let abs = ROOT;
-    const parts = [ROOT, ...d.rel.split("/").filter(Boolean)];
-    for (let i = 0; i < parts.length; i++) {
-      if (i) abs = path.join(abs, parts[i]);
-      const st = await fsp.lstat(abs).catch(e => { if (e.code === "ENOENT") throw Object.assign(new Error("Datei oder Ordner nicht gefunden"), {status:404}); throw e; });
-      if (st.isSymbolicLink() || (i === parts.length - 1 && kind === "file" ? !st.isFile() : !st.isDirectory()))
-        throw Object.assign(new Error("Unzulässiger Datei- oder Ordnerpfad"), {status:400});
-    }
-    return d;
-  }
-
-  async function moveFile(rel, targetFolder, user) {
-    return serial(async () => {
-      const e = resolveEntry(rel);
-      const target = resolveDir(targetFolder);
-      await loadMeta();
-      assertSee(user, e.rel);
-      assertWrite(user, e.parent);
-      assertWrite(user, target.rel);
-      if (!canManage(user, e.rel)) throw Object.assign(new Error("Nur Ersteller, LtStb oder Admin darf verschieben"), {status:403});
-      await checkedPath(e.rel, "file");
-      await checkedPath(target.rel, "dir");
-      if (e.parent === target.rel) return {path:e.rel};
-      if(meta[e.rel]?.etbAttachmentId)throw Object.assign(new Error("ETB-Anhänge müssen im Ordner ETB bleiben"),{status:409});
-      const next = target.rel ? target.rel + "/" + e.name : e.name;
-      const dest = path.join(target.abs, e.name);
-      const exists = await fsp.lstat(dest).then(() => true, err => { if (err.code === "ENOENT") return false; throw err; });
-      if (exists || Object.hasOwn(meta,next)) throw Object.assign(new Error("Name bereits vorhanden"), {status:409});
-      // Hardlink + unlink verhindert auch bei gleichzeitiger externer Anlage das Überschreiben.
-      await fsp.link(e.abs,dest).catch(err => { if (err.code === "EEXIST") throw Object.assign(new Error("Name bereits vorhanden"),{status:409}); throw err; });
-      const old = meta[e.rel];
-      try {
-        if (old !== undefined) { meta[next] = old; delete meta[e.rel]; }
-        await saveMeta();
-      } catch (err) {
-        if (old !== undefined) meta[e.rel] = old;
-        delete meta[next];
-        await fsp.unlink(dest).catch(() => {});
-        throw err;
-      }
-      try { await fsp.unlink(e.abs); }
-      catch (err) {
-        // Original blieb erhalten: Metadaten und neu angelegten Link zurücksetzen.
-        if (old !== undefined) meta[e.rel] = old;
-        delete meta[next];
-        await saveMeta();
-        await fsp.unlink(dest);
-        throw err;
-      }
-      emit("files:changed", {path:e.parent});
-      emit("files:changed", {path:target.rel});
-      return {path:next};
-    });
-  }
-
-  // Snapshot unter derselben Sperre wie Verschieben/Umbenennen/Löschen.
-  async function readMailAttachments(paths, user, maxBytes) {
-    return serial(async () => {
-      await loadMeta();
-      let remaining = maxBytes;
-      const result = [];
-      for (const rel of paths) {
-        const e = resolveEntry(rel);
-        assertSee(user,e.rel);
-        await checkedPath(e.rel,"file");
-        const fd = await fsp.open(e.abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-        try {
-          const st = await fd.stat();
-          if (!st.isFile()) throw Object.assign(new Error("Keine reguläre Datei"),{status:400});
-          if (st.size > remaining) throw Object.assign(new Error("Anhänge insgesamt zu groß"),{status:413});
-          const content = Buffer.alloc(st.size);
-          let offset = 0;
-          while (offset < content.length) {
-            const {bytesRead} = await fd.read(content,offset,content.length-offset,offset);
-            if (!bytesRead) break;
-            offset += bytesRead;
-          }
-          const after = await fd.stat();
-          if (offset !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs)
-            throw Object.assign(new Error("Datei wurde verändert. Bitte erneut auswählen."),{status:409});
-          remaining -= content.length;
-          result.push({filename:e.name, content, contentType:"application/octet-stream"});
-        } finally { await fd.close(); }
-      }
-      return result;
-    });
-  }
-
-  async function fileFor(rel, user) {
-    const e = resolveEntry(rel);
-    await loadMeta();
-    assertSee(user, e.rel);
-    const st = fs.statSync(e.abs, { throwIfNoEntry: false });
-    if (!st?.isFile()) throw Object.assign(new Error("Datei nicht gefunden"), { status: 404 });
-    return { abs: e.abs, name: e.name, size: st.size };
-  }
-
-  /** z. B. nach einer Rücksicherung: Zusatzinfos neu von der Platte lesen */
-  const invalidate = () => { meta = null; };
-
-  /** Freigabe eines Ordners ändern (Ersteller, LtStb, LtStbStv, Admin); null/leer = wie übergeordneter Ordner */
-  async function setAccess(rel, access, user) {
-    return serial(async () => {
-      const e = resolveEntry(rel);
-      await loadMeta();
-      assertSee(user, e.rel);
-      if (!canManage(user, e.rel)) throw Object.assign(new Error("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin"), { status: 403 });
-      assertWrite(user, e.rel); // Ersteller mit nur Leserecht darf sich nicht selbst wieder Schreibrecht geben (Codex #835)
-      const st = await fsp.stat(e.abs).catch(() => null);
-      if (!st?.isDirectory()) throw Object.assign(new Error("Freigabe gibt es nur für Ordner"), { status: 400 });
-      if (isProtectedEtbPath(e.rel)) throw Object.assign(new Error("Die Freigabe der ETB-Ablage ist fest vorgegeben (S3)"), { status: 409 });
-      const clean = ownAccess(e.rel, desiredAccess(user, e.parent, access));
-      meta[e.rel] = { ...(meta[e.rel] || {}), folder: true };
-      if (clean) meta[e.rel].access = clean; else delete meta[e.rel].access;
-      await saveMeta();
-      emit("files:changed", { path: e.parent, aclChanged: true });
-      return { path: e.rel, access: clean, inherited: !clean && !!effectiveAccess(e.rel) };
-    });
-  }
-
-  // Eventpfade unterliegen denselben Rechten wie die HTTP-Liste; unbekannter Cache = kein Versand.
-  const canNotify = (user, rel) => {
-    if (!user || !meta || typeof rel !== "string") return false;
-    try { return canSee(user, resolveDir(rel).rel); } catch { return false; }
+  const roleText=(user)=>userRoleIds(user).filter(x=>x!=="Admin").join(", ")||userRoleIds(user).join(", ");
+  const owns=(rel)=>Object.hasOwn(meta,rel);
+  const folder=(rel)=>{
+    if(rel&&!meta[rel]?.folder)throw fail("Ordner nicht gefunden");
+    return rel;
   };
-  return { listEtbAttachments, addEtbAttachments, etbAttachmentFor, list, addFile, mkdir, remove, rename, moveFile, readMailAttachments, fileFor, setAccess, invalidate, canNotify, root: ROOT };
+  const item=(rel)=>{
+    if(!owns(rel))throw fail("Datei oder Ordner nicht gefunden");
+    return meta[rel];
+  };
+  const stamp=(user)=>({id:crypto.randomUUID(),by:user?.displayName||user?.username||"",byId:user?.id??user?.username??null,
+    role:roleText(user),at:new Date().toISOString()});
+  const newFolder=(user,access)=>({...stamp(user),folder:true,payloadId:null,bytes:0,sha256:"0".repeat(64),...(access?{access}:{})});
+  const logical=(parent,name)=>{
+    const rel=parent?parent+"/"+name:name;
+    if(Buffer.byteLength(rel)>2000)throw fail("Dateipfad zu lang",400);
+    return rel;
+  };
+  const uniqueName=(parent,name)=>{
+    const fullExt=path.extname(name),ext=fullExt.slice(0,30),base=name.slice(0,name.length-fullExt.length);
+    let candidate=name;
+    for(let i=2;owns(logical(parent,candidate));i++)candidate=base.slice(0,Math.max(1,MAX_NAME-ext.length-String(i).length-3))+" ("+i+")"+ext;
+    return candidate;
+  };
+
+  async function protectedDir(dir,mode){
+    await fsp.mkdir(dir,{mode}).catch(e=>{if(e.code!=="EEXIST")throw e;});
+    const st=await fsp.lstat(dir);
+    if(!st.isDirectory()||st.isSymbolicLink()||dir!==ROOT&&process.platform!=="win32"&&(st.mode&0o077))throw fail("Ungeschützte Dateiablage",503);
+  }
+  async function digest(handle,maxBytes=200*1024*1024){
+    const st=await handle.stat();
+    if(!st.isFile()||st.size>maxBytes)throw fail("Datei zu groß oder nicht regulär",413);
+    const hash=crypto.createHash("sha256"),buf=Buffer.allocUnsafe(65536);
+    let bytes=0;
+    while(true){
+      const {bytesRead}=await handle.read(buf,0,buf.length,bytes);
+      if(!bytesRead)break;
+      bytes+=bytesRead;if(bytes>maxBytes)throw fail("Datei zu groß",413);
+      hash.update(buf.subarray(0,bytesRead));
+    }
+    if(bytes!==st.size)throw fail("Datei während des Lesens verändert",409);
+    return {bytes,sha256:hash.digest("hex")};
+  }
+  async function publish(source,user){
+    await protectedDir(ROOT,0o700);await protectedDir(OBJECTS,0o700);await protectedDir(STAGING,0o700);
+    const payloadId=crypto.randomUUID(),dest=path.join(OBJECTS,payloadId),stage=path.join(STAGING,payloadId);
+    let staged=false,published=false;
+    try{
+      await fsp.copyFile(source,stage,fs.constants.COPYFILE_EXCL);staged=true;
+      const fd=await fsp.open(stage,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
+      try{
+        const info=await digest(fd);await fd.chmod(0o400);await fd.sync();
+        // Only complete synced contents appear in the backup-visible directory.
+        await fsp.link(stage,dest);published=true;
+        for(const dir of [OBJECTS,ROOT,dataDir]){const handle=await fsp.open(dir,fs.constants.O_RDONLY);try{await handle.sync();}finally{await handle.close();}}
+        return {...stamp(user),folder:false,payloadId,...info};
+      }finally{await fd.close();}
+    }catch(e){if(published)await fsp.unlink(dest).catch(()=>{});throw e;}
+    finally{if(staged)await fsp.unlink(stage).catch(()=>{});}
+  }
+  async function openVerified(m){
+    if(m.folder)throw fail("Keine Datei");
+    const file=path.join(OBJECTS,m.payloadId);
+    let fd;
+    try{
+      for(const dir of [ROOT,OBJECTS]){
+        const st=await fsp.lstat(dir);
+        if(!st.isDirectory()||st.isSymbolicLink()||dir!==ROOT&&process.platform!=="win32"&&(st.mode&0o077))throw fail("Ungeschützte Dateiablage",503);
+      }
+      fd=await fsp.open(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
+      const info=await digest(fd);
+      if(info.bytes!==m.bytes||info.sha256!==m.sha256)throw fail("Dateiprüfsumme stimmt nicht",503);
+      return {fd,file};
+    }catch(e){await fd?.close().catch(()=>{});throw fail("Referenzierte Datei fehlt oder ist beschädigt",503);}
+  }
+  const list=(rel,user)=>serial(async()=>{
+    const r=resolveDir(rel).rel;folder(r);assertSee(user,r);
+    const folders=[],files=[];
+    for(const [p,m] of Object.entries(meta)){
+      if(p.slice(0,p.lastIndexOf("/")+1)!==(r?r+"/":"")||!canSee(user,p))continue;
+      const name=p.split("/").at(-1),modified=m.at;
+      if(m.folder){
+        const own=p===etbFolder&&isProtectedEtbPath(p)?etbAccess:normalizeAccess(m.access),eff=effectiveAccess(p);
+        folders.push({name,modified,level:levelFor(user,p),mine:isOwnFolder(user,p),createdRole:m.role||"",by:m.by||"",
+          canManage:!isProtectedEtbPath(p)&&canManage(user,p)&&canWrite(user,p),
+          canEdit:canManage(user,p)&&canWrite(user,r),access:own,
+          restricted:!!eff&&!(eff.others==="write"&&!Object.keys(eff.roles).length),
+          effective:eff?{others:eff.others,roles:eff.roles}:null});
+      }else{
+        const etb=r===etbFolder&&m.etbAttachmentId&&m.etbEntryId&&m.etbScenarioId;
+        const mine=etb?userRoleIds(user).some(role=>role.toLowerCase()==="s3"):isOwnFolder(user,p);
+        files.push({name,size:m.bytes,modified,by:m.by||"",role:m.role||"",mine,canManage:canManage(user,p)&&canWrite(user,r)});
+      }
+    }
+    folders.sort((a,b)=>a.name.localeCompare(b.name,"de"));files.sort((a,b)=>b.modified.localeCompare(a.modified));
+    const acc=effectiveAccess(r);
+    return {path:r,folders,files,level:levelFor(user,r),access:acc?{others:acc.others,roles:acc.roles}:null,isManager:isManager(user),myRoles:userRoleIds(user)};
+  });
+
+  const ensureEtbFolder=()=>{
+    if(owns(etbFolder)){
+      const m=meta[etbFolder];
+      const roles=String(m.role||"").split(",").map(r=>r.trim().toLowerCase()).filter(Boolean);
+      if(!m.folder||(!isProtectedEtbPath(etbFolder)&&!sameAccess(normalizeAccess(m.access),etbAccess))||
+        roles.some(r=>!["s3","admin","ltstb","ltstbstv"].includes(r))||(!roles.length&&m.byId!=null))
+        throw fail("Ordner ETB muss für S3 freigegeben und für übrige Stabsstellen gesperrt sein",409);
+      if(isProtectedEtbPath(etbFolder)&&!sameAccess(normalizeAccess(m.access),etbAccess)){m.access=etbAccess;changed({path:"",aclChanged:true});}
+    }else{meta[etbFolder]=newFolder(etbOwner,etbAccess);changed({path:""});}
+  };
+  const etbList=entry=>Object.entries(meta).filter(([rel,m])=>rel.startsWith(etbFolder+"/")&&m.etbEntryId===entry.id&&m.etbScenarioId===entry.scenario_id&&m.etbAttachmentId)
+    .map(([rel,m])=>({id:m.etbAttachmentId,name:path.basename(rel),size:m.bytes,by:m.by||"",at:m.at||"",uploadId:m.etbUploadId}))
+    .sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const listEtbAttachments=entry=>serial(()=>etbList(entry));
+  const addEtbAttachments=(entry,uploads,user,uploadId)=>serial(async()=>{
+    const previous=etbList(entry).filter(f=>f.uploadId===uploadId);
+    if(previous.length){if(previous.length!==uploads.length)throw fail("Upload-ID bereits verwendet",409);return previous;}
+    ensureEtbFolder();
+    const saved=[];
+    for(const upload of uploads){
+      const clean=cleanName(upload.name)||"Datei",prefix="ETB-"+entry.nr+" - ",ext=path.extname(clean).slice(0,30);
+      const name=uniqueName(etbFolder,prefix+clean.slice(0,clean.length-path.extname(clean).length).slice(0,150-prefix.length-ext.length)+ext);
+      const m=await publish(upload.path,user);
+      const id=crypto.randomUUID();
+      meta[etbFolder+"/"+name]={...m,etbEntryId:entry.id,etbScenarioId:entry.scenario_id,etbAttachmentId:id,etbUploadId:uploadId};
+      saved.push({id,name,size:m.bytes,by:m.by,at:m.at,uploadId});
+    }
+    changed({path:etbFolder});return saved;
+  },user,"etb-upload");
+  const etbAttachmentFor=(entry,id)=>serial(async()=>{
+    const match=Object.entries(meta).find(([rel,m])=>rel.startsWith(etbFolder+"/")&&m.etbEntryId===entry.id&&m.etbScenarioId===entry.scenario_id&&m.etbAttachmentId===id);
+    if(!match)throw fail("ETB-Anhang nicht gefunden");
+    const {fd,file}=await openVerified(match[1]);await fd.close();return {abs:file,name:path.basename(match[0])};
+  });
+
+  async function addFile(rel,originalName,tmpPath,user,{move=true}={}){
+    const result=await serial(async()=>{
+      const r=folder(resolveDir(rel).rel);assertWrite(user,r);
+      const name=uniqueName(r,cleanName(originalName)||"datei-"+crypto.randomBytes(3).toString("hex"));
+      const p=logical(r,name);meta[p]=await publish(tmpPath,user);changed({path:r});return {name,path:p};
+    },user,"upload");
+    if(move)await fsp.rm(tmpPath,{force:true}).catch(()=>{});
+    return result;
+  }
+  const mkdir=(rel,name,user,access=null)=>serial(()=>{
+    const r=folder(resolveDir(rel).rel);assertWrite(user,r);
+    const clean=cleanName(name);if(!clean)throw fail("Ungültiger Ordnername",400);
+    const p=logical(r,clean);if(owns(p))throw fail("Name bereits vorhanden",409);
+    meta[p]=newFolder(user,ownAccess(p,desiredAccess(user,r,access)));changed({path:r});return {path:p};
+  },user,"mkdir");
+  const remove=(rel,user)=>serial(()=>{
+    const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);assertWrite(user,e.parent);
+    if(m.etbAttachmentId)throw fail("ETB-Anhänge dürfen nicht gelöscht werden",409);
+    if(!canManage(user,e.rel))throw fail("Nur wer die Datei angelegt hat, LtStb oder Admin darf löschen",403);
+    if(m.folder&&Object.keys(meta).some(k=>k.startsWith(e.rel+"/")))throw fail("Ordner ist nicht leer",409);
+    delete meta[e.rel];changed({path:e.parent});return {ok:true};
+  },user,"remove");
+  const rename=(rel,newName,user)=>serial(()=>{
+    const e=resolveEntry(rel);item(e.rel);assertSee(user,e.rel);assertWrite(user,e.parent);
+    if(!canManage(user,e.rel))throw fail("Nur wer die Datei angelegt hat, LtStb oder Admin darf umbenennen",403);
+    if(e.rel===etbFolder&&Object.keys(meta).some(k=>k.startsWith(etbFolder+"/")&&meta[k].etbAttachmentId))throw fail("ETB-Ordner kann nicht umbenannt werden",409);
+    const clean=cleanName(newName);if(!clean)throw fail("Ungültiger Name",400);
+    const next=logical(e.parent,clean);if(owns(next))throw fail("Name bereits vorhanden",409);
+    if(Object.keys(meta).some(k=>k.startsWith(e.rel+"/")&&Buffer.byteLength(next+k.slice(e.rel.length))>2000))throw fail("Dateipfad zu lang",400);
+    for(const k of Object.keys(meta))if(k===e.rel||k.startsWith(e.rel+"/")){meta[next+k.slice(e.rel.length)]=meta[k];delete meta[k];}
+    changed({path:e.parent});return {path:next};
+  },user,"rename");
+  const moveFile=(rel,targetFolder,user)=>serial(()=>{
+    const e=resolveEntry(rel),m=item(e.rel),target=folder(resolveDir(targetFolder).rel);
+    assertSee(user,e.rel);assertWrite(user,e.parent);assertWrite(user,target);
+    if(!canManage(user,e.rel))throw fail("Nur Ersteller, LtStb oder Admin darf verschieben",403);
+    if(m.folder)throw fail("Nur Dateien verschieben",400);
+    if(e.parent===target)return {path:e.rel};
+    if(m.etbAttachmentId)throw fail("ETB-Anhänge müssen im Ordner ETB bleiben",409);
+    const next=logical(target,e.name);if(owns(next))throw fail("Name bereits vorhanden",409);
+    meta[next]=m;delete meta[e.rel];changed({path:e.parent});changed({path:target});return {path:next};
+  },user,"move");
+  const readMailAttachments=(paths,user,maxBytes)=>serial(async()=>{
+    const result=[];let remaining=maxBytes;
+    for(const rel of paths){
+      const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);
+      if(m.bytes>remaining)throw fail("Anhänge insgesamt zu groß",413);
+      const {fd}=await openVerified(m);
+      try{
+        const content=await fd.readFile();
+        if(content.length!==m.bytes||crypto.createHash("sha256").update(content).digest("hex")!==m.sha256)throw fail("Datei wurde verändert",503);
+        remaining-=content.length;result.push({filename:e.name,content,contentType:"application/octet-stream"});
+      }finally{await fd.close();}
+    }
+    return result;
+  });
+  const fileFor=(rel,user)=>serial(async()=>{
+    const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);
+    const {fd,file}=await openVerified(m);await fd.close();return {abs:file,name:e.name,size:m.bytes};
+  });
+  const setAccess=(rel,access,user)=>serial(()=>{
+    const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);
+    if(!canManage(user,e.rel))throw fail("Freigabe ändern dürfen nur Ersteller, LtStb oder Admin",403);
+    assertWrite(user,e.rel);
+    if(!m.folder)throw fail("Freigabe gibt es nur für Ordner",400);
+    if(isProtectedEtbPath(e.rel))throw fail("Die Freigabe der ETB-Ablage ist fest vorgegeben (S3)",409);
+    const clean=ownAccess(e.rel,desiredAccess(user,e.parent,access));
+    if(clean)m.access=clean;else delete m.access;
+    changed({path:e.parent,aclChanged:true});return {path:e.rel,access:clean,inherited:!clean&&!!effectiveAccess(e.rel)};
+  },user,"access");
+  const invalidate=()=>{meta=null;committedMeta=null;};
+  const canNotify=(user,rel)=>{
+    if(!user||!committedMeta||typeof rel!=="string")return false;
+    // The ACL helpers are synchronous; use only the last committed snapshot.
+    const active=meta;
+    try{meta=committedMeta;const r=resolveDir(rel).rel;return (!r||owns(r))&&canSee(user,r);}catch{return false;}finally{meta=active;}
+  };
+  return {listEtbAttachments,addEtbAttachments,etbAttachmentFor,list,addFile,mkdir,remove,rename,moveFile,readMailAttachments,fileFor,setAccess,invalidate,canNotify,root:ROOT};
 }

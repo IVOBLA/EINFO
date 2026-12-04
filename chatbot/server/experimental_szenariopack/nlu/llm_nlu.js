@@ -1,12 +1,8 @@
 import { callLLMForChat } from "../../llm_client.js";
 import { extractJsonObject } from "../../json_sanitizer.js";
 import { normalizeNluResult, buildDefaultResult } from "./nlu_schema.js";
-import { getExperimentalConfig } from "../config/config_loader.js";
-
-const config = getExperimentalConfig();
-const llmConfig = config?.nlu?.llm || {};
-
-export async function parseWithLlm(text) {
+export async function parseWithLlm(text,config) {
+  const llmConfig=config?.nlu?.llm||{};
   try {
     if (!llmConfig.system_prompt || !llmConfig.options) {
       return buildDefaultResult();

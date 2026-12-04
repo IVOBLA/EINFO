@@ -16,7 +16,8 @@
 // pro Rolle im Adminpanel freigegeben). Der erkannte Text wird an der Cursorposition eingefuegt.
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
-import { applySuggestion, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
+import { acquireLiveSocket } from "../utils/liveSocket.js";
+import { applySuggestion, invalidateThesaurus, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
 import { loadTextInputConfig, loadWordlist, suggestWords } from "../utils/wordlist.js";
 import useSpeechInput, { useSpeechConfig } from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
@@ -36,7 +37,22 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
   const [active, setActive] = useState(0);
   const [navigated, setNavigated] = useState(false);
 
-  useEffect(() => { let alive = true; loadThesaurus().then((e) => alive && setEntries(e)); return () => { alive = false; }; }, []);
+  useEffect(() => {
+    let alive=true;
+    const refresh=()=>{if(!document.hidden)loadThesaurus().then(e=>{if(alive)setEntries(e);});};
+    refresh();
+    let socket;
+    acquireLiveSocket().then(lease=>{
+      if(!alive){lease.disconnect();return;}
+      socket=lease;
+      lease.on("thesaurus:changed",()=>{invalidateThesaurus();refresh();});
+      lease.on("connect",refresh);
+      lease.connect();
+    }).catch(()=>{});
+    const timer=setInterval(refresh,60000);
+    window.addEventListener("focus",refresh);
+    return()=>{alive=false;socket?.disconnect();clearInterval(timer);window.removeEventListener("focus",refresh);};
+  }, []);
 
   // Texteingabe-Hilfen (Admin-Schalter) + Wortliste (nur laden, wenn aktiv)
   const [ti, setTi] = useState(null);

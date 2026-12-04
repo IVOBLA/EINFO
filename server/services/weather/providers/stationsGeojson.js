@@ -1,7 +1,7 @@
 /**
  * Wetter – Messstationen aus beliebigem GeoJSON/JSON (Quelle-Typ „geojson“), z. B. Niederschlagsstationen
  * des Hydrographischen Dienstes Kärnten (info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_niederschlag.json).
- * Alle Feldnamen sind Pfade und werden in weather.json unter stationSources.<name> zugeordnet.
+ * Alle Feldnamen sind Pfade und werden in Config-Modul weather unter stationSources.<name> zugeordnet.
  *
  *   fields: { id, name, altitude, time, temp, precipStep, wind, gust, windDir, humidity, snowDepth, pressure, lon, lat }
  *   stepMinutes: Länge des Niederschlagsintervalls von precipStep (Kärnten 15)

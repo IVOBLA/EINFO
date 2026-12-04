@@ -6,7 +6,6 @@ import os from "node:os";
 import {spawn,spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {assertDeployRuntimeRestored} from "../../server/utils/deployRuntimeGuard.mjs";
-import {User_initStore, User_setupMaster, User_lockMaster, User_authenticateLoose} from "../../server/User_store.mjs";
 
 const helper=fileURLToPath(new URL("../deployRuntimeData.sh",import.meta.url));
 const canRun=process.platform==="linux"&&spawnSync("git",["--version"]).status===0&&spawnSync("bash",["--version"]).status===0;
@@ -24,12 +23,9 @@ function fixture(t){
   return {root,data,git};
 }
 
-test("Git update removing tracked auth files preserves actual administrator login and all runtime data",{skip:!canRun},async t=>{
+test("Git update removing tracked legacy auth files preserves original runtime directory",{skip:!canRun},async t=>{
   const {root,data,git}=fixture(t);
-  User_initStore(data);
-  t.after(()=>User_lockMaster());
-  await User_setupMaster("fixture-master",{username:"admin",password:"deployed-password"});
-  User_lockMaster();
+  for(const name of ["User_master.json","User_users.enc.json","User_authIndex.json"])fs.writeFileSync(path.join(data,"user",name),JSON.stringify({fixture:name}));
   for(const name of ["protocol.csv","conf.json"])fs.writeFileSync(path.join(data,name),"repository defaults");
   fs.writeFileSync(path.join(root,"code.txt"),"old code");
   git("add",".");git("commit","-m","old tree with tracked runtime files");
@@ -66,9 +62,6 @@ test("Git update removing tracked auth files preserves actual administrator logi
   assert.equal(fs.existsSync(path.join(data,"new-default.json")),false);
   assert.equal(fs.readdirSync(path.join(root,"server")).filter(n=>n.startsWith(".deploy-runtime.")).length,0);
   assert.doesNotMatch(git("stash","show","--name-only"),/server\/data/);
-  User_initStore(data);
-  assert.equal((await User_authenticateLoose("admin","deployed-password")).role,"Admin");
-  assert.equal(await User_authenticateLoose("admin","incorrect"),null);
 });
 test("failure during Git operation restores exact runtime directory via EXIT trap",{skip:!canRun},t=>{
   const {root,data,git}=fixture(t);

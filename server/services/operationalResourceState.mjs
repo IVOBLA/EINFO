@@ -69,8 +69,9 @@ export function createOperationalResourceState({scenarios,transaction}){
     if(incidentId!==null&&(typeof incidentId!=="string"||!uuid.test(incidentId)))throw fail("Einsatzstellen-ID ungültig");
     const at=timestamp(recordedAt),by=identity(actor);
     return scenarios.withOperational(scope,async({client})=>{
+      if(incidentId!==null)await lockOperationalBoard(client,scope.id);
       await requireUnit(client,scope.id,unitId);
-      if(incidentId!==null&&!(await client.query("SELECT 1 FROM public.incidents WHERE scenario_id=$1 AND id=$2",[scope.id,incidentId])).rowCount)throw fail("Einsatzstelle nicht gefunden",404);
+      if(incidentId!==null&&!(await client.query("SELECT 1 FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL",[scope.id,incidentId])).rowCount)throw fail("Einsatzstelle nicht gefunden",404);
       const result=await client.query(`INSERT INTO public.vehicle_positions(scenario_id,unit_id,channel,recorded_at,latitude,longitude,source,incident_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(scenario_id,unit_id,channel,recorded_at) DO NOTHING RETURNING *`,[scope.id,unitId,channel,at,lat,lon,source,incidentId]);
       if(!result.rowCount){

@@ -215,7 +215,7 @@ function applyStandingOrders({ state, pegel, tick, operations, activeRoles }) {
   }
 }
 
-export function applyTickRules({ scenario, state, tick, pegel, activeRoles }) {
+export function applyTickRules({ scenario, state, tick, pegel, activeRoles,config }) {
   const operations = createEmptyOperations();
   const stepPlan = Array.isArray(scenario?.verlauf?.step_plan)
     ? scenario.verlauf.step_plan
@@ -276,7 +276,7 @@ export function applyTickRules({ scenario, state, tick, pegel, activeRoles }) {
   applyThresholds({ scenario, state, pegel, operations, activeRoles });
   applyStandingOrders({ state, pegel, tick, operations, activeRoles });
 
-  const npcEvents = generateNpcEvents({ scenario, state, tick, pegel, activeRoles });
+  const npcEvents = generateNpcEvents({ scenario, state, tick, pegel, activeRoles,config });
   for (const entry of npcEvents) {
     addProtocol(operations, entry);
   }
@@ -284,7 +284,7 @@ export function applyTickRules({ scenario, state, tick, pegel, activeRoles }) {
   return operations;
 }
 
-export function applyBaselineRules({ scenario, state, tick, pegel, activeRoles }) {
+export function applyBaselineRules({ scenario, state, tick, pegel, activeRoles,config }) {
   const operations = createEmptyOperations();
   const basis = scenario.standard?.basis_einsatz;
   if (basis && !state.incidents.has(basis.humanId)) {
@@ -304,7 +304,7 @@ export function applyBaselineRules({ scenario, state, tick, pegel, activeRoles }
   applyThresholds({ scenario, state, pegel, operations, activeRoles });
   applyStandingOrders({ state, pegel, tick, operations, activeRoles });
 
-  const npcEvents = generateNpcEvents({ scenario, state, tick, pegel, activeRoles });
+  const npcEvents = generateNpcEvents({ scenario, state, tick, pegel, activeRoles,config });
   for (const entry of npcEvents) {
     addProtocol(operations, entry);
   }

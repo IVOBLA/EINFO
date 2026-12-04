@@ -99,3 +99,22 @@ test("Audiodateien: Freigabe und Grenzen", () => {
   assert.deepEqual(speechAccessForUser(c, { roles: ["MS"] }, (u, r) => u.roles.includes(r)), { browser: false, whisper: false, files: true });
   assert.deepEqual(sanitizeSpeechConfig({}).files, { maxMB: 50, maxMinutes: 30 });
 });
+
+
+test("Whisper service checks current Config permissions and fails closed on an outage",async()=>{
+  const {createWhisperService}=await import("../whisperService.js");
+  let current=sanitizeSpeechConfig({roles:{MS:{browser:true}}});
+  let unavailable=false,spawns=0;
+  const service=createWhisperService({env:{WHISPER_DIR:"/nonexistent-ci-whisper"},spawnFn(){spawns++;throw Error("unexpected spawn");},configStore:{
+    async get(){if(unavailable)throw Object.assign(Error("Config unavailable"),{status:503});return structuredClone(current);},
+    async update(fn){current=fn(structuredClone(current));return structuredClone(current);},
+  }});
+  assert.equal((await service.getConfig()).roles.MS.browser,true);
+  unavailable=true;
+  await assert.rejects(service.getConfig(),{status:503});
+  await assert.rejects(service.transcribe(Buffer.alloc(0)),{status:503});
+  unavailable=false;
+  current=sanitizeSpeechConfig({});
+  assert.deepEqual((await service.getConfig()).roles,{});
+  assert.equal(spawns,0);
+});

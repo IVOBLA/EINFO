@@ -10,7 +10,7 @@ vor erfolgreicher Abnahme und Review des tatsächlich aktuellen Commits.**
 | PostgreSQL-Datenbank | Heute angebundene Fachmodule | Künftige AP4/5-Persistenz |
 |---|---|---|
 | `einfo_core` | ETB, Kandidaten, Lifecycle | Szenario, GZ, Meldungen, Geschäftsbuch, Aufgaben, Einsatzboard, Status/Zuordnungen, fachliche Journale und Dateireferenzen |
-| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | Benutzer/Rollen/Sessions, dauerhafte Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
+| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | dauerhafte restliche Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
 | `einfo_geo` | PostGIS, OSM-/Hydro-Referenzen, bestätigte Web-Orte, Geo-/Wetter-/Pegel-Leser | Nur geografische Referenzdaten und bestätigte Orte |
 
 FKs, Constraints, Indizes und neutrale Startzustände werden durch
@@ -328,6 +328,13 @@ Archivierte Szenario-IDs und Startgenerationen werden nicht neu vergeben.
 Diese Fachtransaktion ist noch nicht mit den produktiven HTTP-Aktionen
 verbunden, solange die operativen Datei-Schreibpfade bestehen.
 
+Das Core-Archivformat v2 enthält zusätzlich Bytezahl und SHA-256 jeder
+exportierten Tabellen-Datei und jeder Nutzdatei. Vor Veröffentlichung und
+Löschung der SQL-Zeilen wird die ZIP-Struktur einschließlich aller CRCs
+geprüft (das vorhandene Installer-Werkzeug `unzip`). Scheitert die
+Prüfung, wird die Transaktion zurückgerollt. Bereits erzeugte v1-Archive
+und ihre Belege bleiben unverändert. Der HTTP-Cutover bleibt ausstehend.
+
 ### Identitäts- und Sitzungsmodell (Config v11)
 
 Der neue SQL-Fachdienst legt Master-Verifier und das erste Admin-Konto
@@ -339,12 +346,12 @@ zugehörigen Sessions. Die globalen Fetcher-Zugangsdaten liegen mit
 Master-Schlüssel verschlüsselt vor. Audits enthalten nur die Akteurs- und
 betroffene Benutzer-ID, keine Zugangsdaten.
 
-Noch **keine** Freigabe der Tabellen für den laufenden Auth-Pfad: Die
-PostgreSQL-Integration nutzt bewusst die isolierte Test-Owner-Verbindung,
-prüft die parallele Ersteinrichtung, Login/Rollen, Widerruf, Verschlüsselung
-und die Sperre gegen Server-/Chatbot-Zugriffe. Die bisherigen HTTP-,
-Socket-, Online-Rollen- und Restore-Pfade müssen gemeinsam wechseln;
-es wird kein alter Benutzerbestand importiert.
+HTTP-Login, Master-Setup, Benutzerverwaltung, Sitzungen, Online-Rollen
+und private Socket-Nachrichten verwenden gemeinsam den SQL-Fachdienst.
+Der Hauptserver hat die erforderlichen begrenzten Runtime-Rechte, der
+Chatbot keine direkten Identitätsrechte. Nach Config-Restore werden alle
+Sitzungen widerrufen und bestehende Socket-Verbindungen getrennt. Alte
+Identitätsdateien werden weder importiert noch bei Datei-Restore eingespielt.
 
 
 ### Dateisicherungs-Konfiguration (Config v12)
@@ -377,3 +384,116 @@ Config-Revision. Teiländerungen erfolgen atomar und auditiert. Die
 Wortliste bleibt als nicht-konfigurierende Nutzdatei erhalten; alte
 `textinput.json`-Dateien werden nicht übernommen. Bei DB-Ausfall werden
 weder Wortlistenfreigaben noch Ersatzkonfigurationen ausgegeben.
+
+
+### Spracheingabe (Config v14)
+
+Browser-/Whisper-Freigaben pro Rolle, Modellparameter und Auftragsgrenzen
+liegen in Config, mit deaktiviertem Whisper und ohne Rollenfreigaben als
+Neuinstallationszustand. API-Anfragen und Transkriptionsaufträge prüfen die
+aktuelle DB-Konfiguration; bei Ausfall wird kein alter Freigabestand
+verwendet. Der lokale Whisper-Prozess wird serialisiert an die
+Konfiguration angepasst. Binärdatei-/Modellpfade bleiben Betreiberwerte,
+keine `speech.json`-Übernahme.
+
+### Pegel-Konfiguration (Config v15)
+
+Quellenauswahl und Betreiberoptionen liegen im revisionspflichtigen Config-Modul
+`pegel` mit vollständigem Installationsseed. Admin-API und Hintergrundabrufe
+lesen ausschließlich Config; die alte Laufzeitdatei wird nicht importiert oder
+gelesen. Andere Quellen bleiben über die Admin-Settings-API konfigurierbar.
+Der Chatbot erhält lediglich drei Freigabebits über eine dedizierte read-only
+View. Pegel-Messungen und Cache-Dateien bleiben externe Datenprodukte;
+bei fehlender Config-Verbindung wird kein alter AI-Freigabestand verwendet.
+
+### AP7 – Ausschluss abgelöster Laufzeit-Konfigurationsdateien
+
+Eine gemeinsame, pfadbezogene Liste verhindert die Wiedererzeugung bereits
+umgestellter JSON-Dateien durch Initialsetup und die getrennte Dateisicherung.
+Ältere Dateiarchive werden vollständig manifestgeprüft; abgelöste
+Config-Dateien werden nicht zurückgespielt. Gleichnamige Nutzerdokumente in
+Upload-Verzeichnissen bleiben erhalten. Bestehende Dateien auf Zielsystemen
+werden dabei nicht gelöscht.
+
+Der veraltete Git-Snapshot `chatbot/server/data/roles.json` wird nicht
+mehr ausgeliefert. Die Synchronisation schreibt weiterhin in den
+konfigurierten Laufzeitdatenpfad, standardmäßig `server/data/roles.json`.
+Die Datei ist momentaner Betriebszustand, keine Config-Vorlage. Die
+separaten LLM-Aufgabenparameter werden ab Config-Schema 18 transaktional im
+Modul `llmTasks` gespeichert. Das EINFO-Adminpanel und der Installer schreiben
+über den Mainserver-Config-Store; der Chatbot liest nur die SQL-Sicht
+`chatbot_llm_tasks`. Keine lokale Override-Datei oder Altdatenmigration.
+
+Config-Schema 19 ergänzt Promptvorlagen als Modul `promptTemplates`. Alle
+20 mitgelieferten Vorlagen sind Installer-Seed, während die KI aktuelle
+Vorlagen über `chatbot_prompt_templates` zur Verwendung liest. Änderungen
+über die vorhandene Admin-Oberfläche sind auch bei gestopptem Chatbot möglich.
+Keine Runtime-TXT-Dateien oder lokalen Backup-Kopien.
+
+Config-Schema 20 bindet experimentelle ScenarioPack-Einstellungen und die zwei
+mitgelieferten Pack-Inhalte an Config an. Aktivierung, NLU, NPC-Regeln,
+Simulationsbudgets und Pack-Vorlagen sind im Adminpanel editierbar. Die
+Szenariovorlage referenziert einen stabilen logischen Pack-Schlüssel; der
+Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
+
+### Config v21 – Postfächer
+- Postfachkonfiguration und Abrufintervall sind in Config gespeichert. IMAP-/SMTP-Passwörter werden getrennt verschlüsselt; das bestehende Adminpanel nutzt einen revisionspflichtigen Schreibpfad und einen Audit-Eintrag.
+- Nachrichtenindex, IMAP-UID-Cursor, Nachrichtentexte und binäre Anhänge werden atomar in Config geschrieben. Die lokale Dateiablage erhält Anhänge weiterhin über den autorisierten Dateiablage-Dienst.
+- Die Dateipfade des abgelösten Mailbox-Stores werden nicht mehr in Datei-Backup oder Initialsetup eingebunden. Keine Altdatenmigration.
+- Protokollverknüpfung und Versandbestätigung nutzen weiterhin das bisherige Protokoll bis zum gemeinsamen AP4-Cutover. Initialsetup löst diese Links weiterhin auf. AP4, Dateimetadaten und SQL-Initialsetup bleiben offen.
+
+### Config v22 – Sitzungsparameter
+- Inaktivitätsdauer und Bereinigungsintervall sind im Adminpanel unter Zugang & Benutzer editierbar, revisionsgesichert und auditierbar.
+- Login, Session-Touch und Online-Rollen verwenden die aktuelle SQL-Policy. Eine Verkürzung beschränkt bestehende Sitzungen atomar; eine Verlängerung belebt keine bereits ungültige Sitzung wieder.
+- Keine Laufzeitabhängigkeit von SESSION_IDLE_TIMEOUT-Umgebungsvariablen; isolierte Testsysteme setzen ihre eigene Policy in der Testdatenbank.
+
+### Config v23 – Textbausteine
+
+- Der Thesaurus wird aus `module_defaults`/`module_settings` gelesen und transaktional mit Revisionsaudit gespeichert; keine Altdatei wird importiert oder als Fallback verwendet.
+- Im Adminpanel **Eingabe & Sprache → Texteingabe** können Kürzel und Langtexte angelegt, bearbeitet und entfernt werden. Alle angemeldeten Benutzer können sie verwenden; Schreiben bleibt Admins vorbehalten.
+- Ungültige oder doppelte Zeilen werden abgelehnt. Nach einer Änderung erhalten aktive Clients ein Aktualisierungssignal, bei Verbindungsverlust greift erneutes Laden.
+- `thesaurus.json` wird nicht mehr aus Datei-Backups wiederhergestellt.
+
+### Config v24 – zentrale Dateiablage
+
+- Logische Pfade, Rollenfreigaben, Eigentümer, Dateigröße, SHA-256 und stabile ETB-Verknüpfungen liegen in `file_metadata`. Die Laufzeit liest keine `files-meta.json` mehr. Vorhandene Altdateien werden nicht importiert.
+- Neue Inhalte werden exklusiv und synchronisiert unter `files/.objects/<UUID>` veröffentlicht. Die SQL-Transaktion macht eine Referenz sichtbar, erst nachdem der Inhalt dauerhaft vorliegt. Verschieben und Umbenennen verändern nur die SQL-Referenz; Downloads prüfen die Prüfsumme.
+- SQL-seitig serialisierte Rechteprüfungen, Revisionsänderungen und Audit-Einträge; nicht registrierte Nutzbytes sind über die API unsichtbar. Dateianhänge im zeitgesteuerten Versand werden über dieselbe SQL-Dateiablage aufgelöst.
+- Bei nicht eindeutig bestätigtem Commit werden unveränderliche Inhalte nicht gelöscht. Entfernte Referenzen bleiben nicht abrufbar; die kontrollierte Freigabe der physischen Bytes (Pins, Aufbewahrung/GC) und die gekoppelte DB-/Datei-Rücksicherung bleiben Teil AP6. Datei-Restore ergänzt bestehende Objekte, überschreibt aber niemals andere Bytes unter derselben UUID.
+
+### Config v25 – automatische Mail-Auswertung
+
+- Eigenständige automatische Eingangsquelle (lokaler EML-Eingang oder IMAP/POP3), getrennt von den Stabsstellenpostfächern. Konfiguration und verschlüsselte Zugangsdaten ausschließlich aus Config, keine MAIL_IMAP-/MAIL_POP3-Umgebungsfallbacks.
+- Adminpanel E-Mail → Automatische Mail-Auswertung: Aktivierung, Quelle, Intervall, Abruflimit, erlaubte Absender, Löschoption, Ruhe-Log, Zugangsdaten und TLS.
+- Rohmails werden vor Entfernen aus der Quelle in SQL aufgenommen. Erfolgreiche Verarbeitung quittiert die Queue und erhält den letzten Abrufstand sowie den Rohinhalt in Config. Wiederanläufe verwenden eine stabile Quell-ID.
+- Der operative Protokolladapter arbeitet noch mit dem bisherigen Protokoll/CSV und wird in AP4 abgelöst. Mail-Abrufstand ohne `.processed.json`; Wechsel einer Quelle bei nicht quittierten Nachrichten wird abgelehnt.
+
+### Config v26 – operative Fachparameter
+- Umkreissuchradius (Minimum, Standard, Maximum), Standard-Aufgabenfrist und optionaler Fetcher-Auto-Stopp werden in `module_defaults`/ `module_settings` gespeichert. Adminpanel: Einsatzdaten & Import → Einsatzparameter.
+- SQL-Validierung und Audit über den vorhandenen Module-Store. Alle Serververbraucher laden die aktuelle Konfiguration; die Aufgabenmaske lädt sie erneut beim Öffnen. Unveränderte Standardfrist wird serverseitig vergeben; ausdrücklich gewählte Fristen bleiben erhalten.
+- Keine fachliche .env-Konfiguration dieser Werte. Bei SQL-Ausfall scheitern die betroffenen Operationen kontrolliert; keine automatische Abschaltung aufgrund veralteter Werte.
+- Die fachlichen Aufgaben-, Board- und Protokolldaten selbst bleiben bis zum gemeinsamen AP4-Cutover offen.
+
+### AP6 – Referenzprüfung vor dem PostgreSQL-Restore
+- Bei Core-/Config-Restore exportiert die bereits exklusiv verbundene psql-Sitzung ein begrenztes technisches Manifest (UUID, Version, Bytezahl, SHA-256) aus der Zwischen-DB. Keine zusätzliche DB-Verbindung und keine Offenlegung der Dateiinhalte.
+- Alle veröffentlichten/gepinnten operativen Anhänge und zentralen Dateiobjekte werden vor dem atomaren Tausch geprüft. Bei fehlenden oder beschädigten Dateien, Symlinks, ungültigen Pfaden oder unvollständigem Manifest bleibt der Altbestand erhalten; das Verfahren verlangt die passende Dateisicherung.
+- Gekoppelte Sicherungspakete, vollständiges SQL-Initialsetup und kontrollierte Aufbewahrung/GC bleiben offen.
+
+### Core v8 – logisches Einsatzboard-Archiv
+- SQL-Fachdienst `operationalIncidents.archive` für „Erledigt leeren“ und Board-Reset, je Arbeitsbereich und unter der gemeinsamen Board-Sperre. Keine physische Löschung: IDs, Geschäfts- und Dateiverknüpfungen sowie historische Einheitenzuordnungen bleiben erhalten.
+- Archivierung, Revisionshistorie und Freigabe aktiver Einheiten erfolgen in einer Transaktion. Ein archivierter Datensatz ist im aktiven Board unsichtbar und kann nicht reaktiviert oder neu zugewiesen werden. Explizite Archivabfragen bleiben möglich.
+- Geschäfts- und Einsatzstellennummern innerhalb desselben Arbeitsbereichs werden dabei nicht wiederverwendet; vollständige Rücksetzung der Nummernkreise nur bei neuem Arbeitsbereich über SQL-Initialsetup.
+- HTTP-/Chatbot-/Fetcher-Cutover weiterhin gemeinsam ausstehend; noch keine Laufzeit-JSON-Spiegelung und keine neuen Core-Runtime-Grants.
+
+### Core v9 – Aufgabenboard-Reihenfolge
+- Fehlenden Drag-and-drop-Befehl im SQL-Fachdienst `operationalTasks` ergänzt: dauerhaft sortierte Aufgaben je Arbeitsbereich, Stabsrolle und Statusspalte, Einfügen neuer Karten oben, Verschieben relativ zu einer Zielkarte oder ans Spaltenende.
+- Rollenboard-Lock und Revisionsprüfung verhindern verlorene Änderungen. Umsortieren, Statuswechsel, Maßnahmenabschluss in der verknüpften Meldung und Aufgabenhistorie committen gemeinsam.
+- Noch kein HTTP-Cutover: die produktiven Endpunkte werden erst zusammen mit den übrigen operativen Verbrauchern auf SQL umgestellt.
+
+### AP4 – Transaktionskomposition
+- Gemeinsamer `operationalDomain`-Adapter für die vorhandenen SQL-Fachdienste, Lebenszyklus und Initialsetup. Lesemodelle können denselben PostgreSQL-Snapshot verwenden; fachliche Schreiboperationen teilen eine Transaktion und einen unveränderlichen Arbeitsbereich.
+- Vorab deklarierte Board-/Rollenboard-Sperren vermeiden wechselnde Sperrreihenfolgen. Fehler in Teiloperationen führen auch dann zum Rollback, wenn der Aufrufer sie abfängt.
+- Automatische Aufgaben aus Meldungen werden anhand von Arbeitsbereich, Meldungs-ID und Rolle idempotent erzeugt. Ein wiederholter Abruf reserviert weder eine zusätzliche Aufgabe noch eine weitere GZ.
+- Noch keine HTTP-Umstellung; Adapter und atomare Protokoll-/Aufgabenoperationen werden in der PostgreSQL-Integration getestet.
+
+- Einsatzboard: `operationalIncidents.move` übernimmt Drag-and-drop als eine transaktionale Revision inklusive Quellspalten-/Revisionsprüfung, relativer Zielposition und bestehender Abschlusslogik. Erste Einheitenzuweisung verschiebt die Karte wie bisher an den Anfang der Spalte „In Bearbeitung“.

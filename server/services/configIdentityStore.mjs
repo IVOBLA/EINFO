@@ -189,23 +189,50 @@ export function createConfigIdentityStore({read,transaction}){
       catch{throw failure("SECRET_UNAVAILABLE",503);}
     });
   }
+  async function policy(c,lock=""){
+    const row=(await c.query("SELECT idle_minutes,sweep_seconds,revision FROM public.session_policy WHERE singleton"+lock)).rows[0];
+    if(!row)throw failure("SESSION_POLICY_UNAVAILABLE",503);
+    return {idleMinutes:row.idle_minutes,sweepSeconds:row.sweep_seconds,revision:Number(row.revision)};
+  }
+  const getSessionPolicy=()=>read(c=>policy(c));
+  async function saveSessionPolicy(input,actor){
+    const by=actorId(actor);
+    if(!Number.isInteger(input?.idleMinutes)||input.idleMinutes<1||input.idleMinutes>10080||
+      !Number.isInteger(input.sweepSeconds)||input.sweepSeconds<5||input.sweepSeconds>300||
+      !Number.isSafeInteger(input.revision)||input.revision<0)throw failure("Ungültige Sitzungseinstellungen",400);
+    return transaction(async c=>{
+      const previous=await policy(c," FOR UPDATE");
+      if(previous.revision!==input.revision)throw failure("Sitzungseinstellungen wurden geändert. Bitte neu laden.",409);
+      await c.query("UPDATE public.session_policy SET idle_minutes=$1,sweep_seconds=$2,revision=revision+1 WHERE singleton",[input.idleMinutes,input.sweepSeconds]);
+      // Shortening takes effect immediately; neither increasing the timeout
+      // nor replaying a previous policy can revive expired/revoked sessions.
+      const expired=input.idleMinutes<previous.idleMinutes?(await c.query(`UPDATE public.user_sessions
+        SET expires_at=LEAST(expires_at,last_seen_at+$1*interval '1 minute')
+        WHERE revoked_at IS NULL AND expires_at>clock_timestamp()
+        RETURNING token_digest,user_id,expires_at`,[input.idleMinutes])).rows.filter(row=>new Date(row.expires_at).getTime()<=Date.now()):[];
+      await c.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+        VALUES($1,'sessionPolicy.update','config','completed',$2,$3::jsonb)`,[by,randomUUID(),JSON.stringify({idleMinutes:input.idleMinutes,sweepSeconds:input.sweepSeconds,revision:previous.revision+1})]);
+      return {policy:await policy(c),expired};
+    });
+  }
   function ttl(value){if(!Number.isSafeInteger(value)||value<1000||value>86400000*7)throw failure("SESSION_TTL_INVALID");return value;}
   async function createSession(user,ttlMs){
     if(!validId(user?.id)||!Number.isSafeInteger(user.revision))throw failure("AUTH_INVALID",401);
-    ttl(ttlMs);const token=randomBytes(24).toString("hex");
+    const token=randomBytes(24).toString("hex");
     const session=await transaction(async c=>{
+      const timeout=ttl(ttlMs??(await policy(c," FOR SHARE")).idleMinutes*60000);
       const result=(await c.query("SELECT revision FROM public.users WHERE id=$1 AND enabled FOR SHARE",[user.id])).rows[0];
       if(!result||Number(result.revision)!==user.revision)throw failure("AUTH_INVALID",401);
       return (await c.query(`INSERT INTO public.user_sessions(token_digest,user_id,auth_revision,expires_at)
         VALUES($1,$2,$3,clock_timestamp()+$4*interval '1 millisecond') RETURNING created_at,last_seen_at,expires_at`,
-        [digest(token),user.id,user.revision,ttlMs])).rows[0];
+        [digest(token),user.id,user.revision,timeout])).rows[0];
     });
     return {token,session,user};
   }
   async function touchSession(token,ttlMs){
     if(!safeToken(token))return null;
-    ttl(ttlMs);
     return transaction(async c=>{
+      const timeout=ttl(ttlMs??(await policy(c," FOR SHARE")).idleMinutes*60000);
       const value=(await c.query("SELECT user_id FROM public.user_sessions WHERE token_digest=$1",[digest(token)])).rows[0];
       if(!value)return null;
       // Match user-update lock order: user before session.
@@ -214,8 +241,38 @@ export function createConfigIdentityStore({read,transaction}){
       const session=(await c.query(`UPDATE public.user_sessions SET last_seen_at=clock_timestamp(),
         expires_at=clock_timestamp()+$3*interval '1 millisecond'
         WHERE token_digest=$1 AND auth_revision=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()
-        RETURNING user_id,created_at,last_seen_at,expires_at`,[digest(token),user.revision,ttlMs])).rows[0];
+        RETURNING user_id,created_at,last_seen_at,expires_at`,[digest(token),user.revision,timeout])).rows[0];
       return session?{session,user:publicUser(user)}:null;
+    });
+  }
+  async function readSession(token){
+    if(!safeToken(token))return null;
+    return read(async c=>{
+      const row=(await c.query(`SELECT s.user_id,s.auth_revision,s.created_at,s.last_seen_at,s.expires_at
+        FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
+        WHERE s.token_digest=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()`,[digest(token)])).rows[0];
+      if(!row)return null;
+      const user=await fetchUser(c,"u.id=$1",[row.user_id]);
+      if(!user||Number(user.revision)!==Number(row.auth_revision))return null;
+      return {session:row,user:publicUser(user)};
+    });
+  }
+  // Capture only currently valid Admin sessions after the application has
+  // drained writers, before the Config pool is suspended. No raw tokens.
+  async function diagnosticSessions(){
+    return read(async c=>(await c.query(`SELECT s.token_digest,s.user_id,s.created_at,s.last_seen_at,s.expires_at
+      FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
+      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
+      AND EXISTS (SELECT 1 FROM public.user_roles r WHERE r.user_id=u.id AND lower(r.role_id)='admin')`)).rows);
+  }
+  async function pruneExpiredSessions(){
+    return transaction(async c=>{
+      const expired=(await c.query(`UPDATE public.user_sessions SET revoked_at=clock_timestamp()
+        WHERE revoked_at IS NULL AND expires_at<=clock_timestamp()
+        RETURNING token_digest,user_id`)).rows;
+      // Old tokens are no longer useful; user IDs and security events remain.
+      await c.query("DELETE FROM public.user_sessions WHERE revoked_at<clock_timestamp()-interval '1 day'");
+      return expired;
     });
   }
   async function revokeSession(token){
@@ -223,14 +280,16 @@ export function createConfigIdentityStore({read,transaction}){
     return transaction(async c=>!!(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE token_digest=$1 AND revoked_at IS NULL",[digest(token)])).rowCount);
   }
   async function onlineRoles(activeWithinMs){
-    ttl(activeWithinMs);
-    return read(async c=>(await c.query(`SELECT DISTINCT r.role_id FROM public.user_sessions s
+    return read(async c=>{
+      const within=ttl(activeWithinMs??(await policy(c)).idleMinutes*60000);
+      return (await c.query(`SELECT DISTINCT r.role_id FROM public.user_sessions s
       JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
       JOIN public.user_roles r ON r.user_id=u.id
-      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.last_seen_at>clock_timestamp()-$1*interval '1 millisecond' ORDER BY r.role_id`,[activeWithinMs])).rows.map(r=>r.role_id));
+      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.last_seen_at>clock_timestamp()-$1*interval '1 millisecond' ORDER BY r.role_id`,[within])).rows.map(r=>r.role_id);
+    });
   }
   async function revokeAll(){
-    await transaction(c=>c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL"));
+    return transaction(async c=>(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL RETURNING token_digest,user_id")).rows);
   }
-  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,revokeSession,onlineRoles,revokeAll});
+  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,readSession,getSessionPolicy,saveSessionPolicy,diagnosticSessions,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
 }

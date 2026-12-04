@@ -123,11 +123,16 @@ export function resolveAttachmentPath(dataDir, filePath) {
 export async function buildScheduledMailAttachments(
   dataDir,
   entry,
-  { onMissingAttachment } = {},
+  { onMissingAttachment,resolveCentralFile } = {},
 ) {
   const resolved = resolveAttachmentPath(dataDir, entry?.attachmentPath || "");
   if (!resolved) return [];
   try {
+    const relative=path.relative(dataDir,resolved).split(path.sep).join("/");
+    if(relative.startsWith("files/")){
+      if(!resolveCentralFile)throw Error("Dateiablage nicht verfügbar");
+      return [await resolveCentralFile(relative.slice("files/".length))];
+    }
     await fs.access(resolved, fsConstants.R_OK);
     const content = await fs.readFile(resolved);
     const filename = path.basename(resolved) || "Anhang";
@@ -138,7 +143,7 @@ export async function buildScheduledMailAttachments(
   }
 }
 
-async function sendScheduledMail(entry, { dataDir, sendMail, logMailEvent, isMailLoggingEnabled }) {
+async function sendScheduledMail(entry, { dataDir, sendMail, logMailEvent, isMailLoggingEnabled, resolveCentralFile }) {
   const rawAttachmentPath = (entry?.attachmentPath || "").trim();
 
   if (rawAttachmentPath) {
@@ -159,8 +164,14 @@ async function sendScheduledMail(entry, { dataDir, sendMail, logMailEvent, isMai
       return false;
     }
 
+    let centralAttachment=null;
+    const relative=path.relative(dataDir,resolved).split(path.sep).join("/");
     try {
-      await fs.access(resolved, fsConstants.R_OK);
+      if(relative.startsWith("files/")){
+        // File-system object names are never an alternative route around SQL ACLs.
+        if(!resolveCentralFile)throw Object.assign(Error("Dateiablage nicht verfügbar"),{code:"EINFO_FILE_UNAVAILABLE"});
+        centralAttachment=await resolveCentralFile(relative.slice("files/".length));
+      }else await fs.access(resolved, fsConstants.R_OK);
     } catch (err) {
       if (isMailLoggingEnabled) {
         await logMailEvent("ATTACHMENT_MISSING: Geplanter Mail-Anhang fehlt oder ist nicht lesbar", {
@@ -176,8 +187,8 @@ async function sendScheduledMail(entry, { dataDir, sendMail, logMailEvent, isMai
       return false;
     }
 
-    const content = await fs.readFile(resolved);
-    const filename = path.basename(resolved) || "Anhang";
+    const content = centralAttachment?.content ?? await fs.readFile(resolved);
+    const filename = centralAttachment?.filename ?? (path.basename(resolved) || "Anhang");
 
     await sendMail({
       to: entry.to,
@@ -202,6 +213,7 @@ export function createMailScheduleRunner({
   dataDir,
   scheduleFile,
   configStore,
+  resolveCentralFile,
   defaultIntervalMinutes,
   minIntervalMinutes,
   sweepIntervalMs,
@@ -257,6 +269,7 @@ export function createMailScheduleRunner({
           try {
             const sent = await sendScheduledMail(normalized, {
               dataDir,
+              resolveCentralFile,
               sendMail,
               logMailEvent,
               isMailLoggingEnabled,

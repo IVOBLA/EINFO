@@ -1,56 +1,7 @@
 // server/utils/auditLog.mjs  (ESM)
 import fs from "fs/promises";
-import fsSync from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { fileMutex } from "./utils/fileMutex.mjs";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const USER_INDEX_FILE = path.join(__dirname, "data", "user", "User_authIndex.json");
-
-const userCache = {
-  mtimeMs: 0,
-  byId: new Map(),
-  byUsername: new Map(),
-  byDisplay: new Map(),
-};
-
-function refreshUserCache() {
-  try {
-    const stat = fsSync.statSync(USER_INDEX_FILE);
-    if (stat.mtimeMs === userCache.mtimeMs) return;
-
-    const raw = fsSync.readFileSync(USER_INDEX_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    const entries = Array.isArray(parsed?.users) ? parsed.users : [];
-
-    userCache.byId.clear();
-    userCache.byUsername.clear();
-    userCache.byDisplay.clear();
-
-    for (const entry of entries) {
-      if (!entry) continue;
-      const id = Number(entry.id);
-      const username = typeof entry.username === "string" ? entry.username.trim() : "";
-      const displayName = typeof entry.displayName === "string" && entry.displayName.trim()
-        ? entry.displayName.trim()
-        : username;
-
-      if (!displayName) continue;
-      if (Number.isFinite(id)) userCache.byId.set(id, displayName);
-      if (username) userCache.byUsername.set(username.toLowerCase(), displayName);
-      userCache.byDisplay.set(displayName.toLowerCase(), displayName);
-    }
-
-    userCache.mtimeMs = stat.mtimeMs;
-  } catch {
-    userCache.byId.clear();
-    userCache.byUsername.clear();
-    userCache.byDisplay.clear();
-    userCache.mtimeMs = 0;
-  }
-}
 
 function looksLikeIp(value) {
   return /^[0-9.]+$/.test(value) || value.includes(":");
@@ -58,21 +9,6 @@ function looksLikeIp(value) {
 
 function looksLikeUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-}
-
-function fromUserCache(raw) {
-  if (!raw) return "";
-  refreshUserCache();
-
-  const id = Number(raw);
-  if (Number.isFinite(id) && userCache.byId.has(id)) {
-    return userCache.byId.get(id) || "";
-  }
-
-  const lower = String(raw).toLowerCase();
-  if (userCache.byUsername.has(lower)) return userCache.byUsername.get(lower) || "";
-  if (userCache.byDisplay.has(lower)) return userCache.byDisplay.get(lower) || "";
-  return "";
 }
 
 function coerceUserName(value) {
@@ -99,9 +35,6 @@ function coerceUserName(value) {
       if (pick) return pick;
     } catch {}
   }
-
-  const cacheHit = fromUserCache(s);
-  if (cacheHit) return cacheHit;
 
   if (/^Basic\s+/i.test(s)) {
     try {

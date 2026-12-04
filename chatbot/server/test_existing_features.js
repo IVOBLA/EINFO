@@ -43,16 +43,16 @@ try {
   const { getModelForTask, checkConfiguredModels } = await import("./llm_client.js");
   console.log("  - Module loaded: ✓");
 
-  const opsTaskConfig = getModelForTask("operations");
+  const opsTaskConfig = await getModelForTask("operations");
   console.log("  - getModelForTask('operations'):", JSON.stringify(opsTaskConfig));
 
-  const chatTaskConfig = getModelForTask("chat");
+  const chatTaskConfig = await getModelForTask("chat");
   console.log("  - getModelForTask('chat'):", JSON.stringify(chatTaskConfig));
 
-  const analysisTaskConfig = getModelForTask("analysis");
+  const analysisTaskConfig = await getModelForTask("analysis");
   console.log("  - getModelForTask('analysis'):", JSON.stringify(analysisTaskConfig));
 
-  const situationTaskConfig = getModelForTask("situation-question");
+  const situationTaskConfig = await getModelForTask("situation-question");
   console.log("  - getModelForTask('situation-question'):", JSON.stringify(situationTaskConfig));
 } catch (err) {
   console.log("  - Error:", err.message);

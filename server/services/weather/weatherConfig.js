@@ -1,32 +1,15 @@
-/**
- * Wetter-Konfiguration.
- *  - Standardwerte: weather.defaults.json (wird mit dem Code ausgeliefert/aktualisiert)
- *  - Eigene Werte:  server/data/conf/weather.json (nicht in git, bleibt bei Updates erhalten)
- *                   oder Pfad aus WEATHER_CONFIG_FILE
- * Eigene Werte überschreiben nur die angegebenen Schlüssel (tiefes Zusammenführen).
- * Änderungen an der Datei werden ohne Neustart beim nächsten Abruf übernommen.
- */
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULTS_FILE = path.join(__dirname, "weather.defaults.json");
-
-let userFile = process.env.WEATHER_CONFIG_FILE || "";
-let cached = null;
-let cachedStamp = "";
-let lastError = null;
-
-export function initWeatherConfig(dataDir) {
-  if (!process.env.WEATHER_CONFIG_FILE && dataDir) {
-    userFile = path.join(dataDir, "conf", "weather.json");
-  }
-  cached = null;
+// Weather configuration is authoritative in Config, not a runtime file.
+import {createWeatherConfigStore} from "./weatherConfigStore.js";
+let store=createWeatherConfigStore();
+export function initWeatherConfig({configStore=createWeatherConfigStore()}={}){store=configStore;}
+export const weatherConfigFile=()=>"PostgreSQL: weather";
+export const readWeatherSettings=()=>store.get();
+export const updateWeatherSettings=(transform,actor)=>store.update(transform,actor);
+export async function getWeatherConfig(){
+  const {custom,defaults}=await readWeatherSettings();
+  return normalizeWeatherConfig(custom,defaults);
 }
-
-export function weatherConfigFile() { return userFile; }
-export function weatherConfigError() { return lastError; }
+export const weatherDefaults=defaults=>stripComments(defaults);
 
 function isPlainObject(v) { return v && typeof v === "object" && !Array.isArray(v); }
 
@@ -123,7 +106,7 @@ function normalizeProviders(c, d, raw) {
   c.providers.stations = [...new Set(want.filter((n) => n === "geosphere" || srcs[n]))];
   c.providerErrors = want.filter((n) => n !== "geosphere" && !srcs[n]).map((n) => `Stationsquelle „${n}“ ist nicht definiert`);
 
-  // Quellenangabe aus den aktiven Anbietern (eigener Wert in weather.json hat Vorrang)
+  // Quellenangabe aus den aktiven Anbietern (eigener Wert in Config-Modul weather hat Vorrang)
   if (!(isPlainObject(raw) && typeof raw.attribution === "string" && raw.attribution.trim())) {
     const names = [c.warnings.enabled ? c.providers.warnings : null, ...GRID_ROLES.filter((k) => c.datasets[k].enabled).map((k) => c.providers[k]),
       ...(c.stations.enabled ? c.providers.stations : [])].filter((n) => n && n !== "none");
@@ -237,55 +220,4 @@ export function normalizeWeatherConfig(raw, defaults) {
   c.notify.includeUpcoming = c.notify.includeUpcoming !== false;
   c.notify.pollSeconds = num(c.notify.pollSeconds, d.notify.pollSeconds, 15, 600);
   return c;
-}
-
-function readJson(file) {
-  return JSON.parse(fs.readFileSync(file, "utf8"));
-}
-
-/** Wetter-Admin: eigene Werte (Inhalt von weather.json) lesen; fehlt die Datei: {}. Fehlerhaft: Exception. */
-export function readUserWeatherConfig() {
-  if (!userFile) return {};
-  try { return readJson(userFile); }
-  catch (err) { if (err?.code === "ENOENT") return {}; throw err; }
-}
-
-/** Wetter-Admin: weather.json atomar schreiben (tmp + rename). Der Dienst übernimmt sie beim nächsten Abruf. */
-export function writeUserWeatherConfig(obj) {
-  if (!userFile) throw new Error("Pfad der Wetter-Konfiguration unbekannt");
-  fs.mkdirSync(path.dirname(userFile), { recursive: true });
-  const tmp = `${userFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, userFile);
-  cached = null;
-}
-
-/** Wetter: Standardwerte (ohne Kommentarschlüssel), z. B. für „auf Standard zurücksetzen“. */
-export function weatherDefaults() {
-  return stripComments(readJson(DEFAULTS_FILE));
-}
-
-/** Aktuelle Konfiguration (neu geladen, wenn sich eine der Dateien geändert hat). */
-export function getWeatherConfig() {
-  const stamp = [DEFAULTS_FILE, userFile].map((f) => {
-    try { const st = fs.statSync(f); return `${st.mtimeMs}:${st.size}`; } catch { return "-"; }
-  }).join("|");
-  if (cached && stamp === cachedStamp) return cached;
-
-  const defaults = readJson(DEFAULTS_FILE);
-  let user = {};
-  lastError = null;
-  if (userFile) {
-    try { user = readJson(userFile); }
-    catch (err) {
-      if (err?.code !== "ENOENT") {
-        lastError = `weather.json fehlerhaft: ${err.message}`;
-        console.warn("[weather]", lastError, "– Standardwerte werden verwendet");
-      }
-      user = {};
-    }
-  }
-  cached = normalizeWeatherConfig(user, defaults);
-  cachedStamp = stamp;
-  return cached;
 }

@@ -1372,23 +1372,6 @@ export function getLastContextFingerprint() {
 // NEU: LLM-basierte Zusammenfassung
 // ============================================
 
-// Lade Templates für LLM-Summarization
-let summarizationSystemTemplate = null;
-let summarizationUserTemplate = null;
-
-function loadSummarizationTemplates() {
-  if (!summarizationSystemTemplate) {
-    try {
-      summarizationSystemTemplate = loadPromptTemplate("summarization_system.txt");
-      summarizationUserTemplate = loadPromptTemplate("summarization_user.txt");
-    } catch (err) {
-      logError("Fehler beim Laden der Summarization-Templates", { error: String(err) });
-      return false;
-    }
-  }
-  return true;
-}
-
 export async function getSummarizationPromptData() {
   const einfoData = await loadCurrentEinfoData();
 
@@ -1443,9 +1426,8 @@ export async function getLLMSummarizedContext({ maxLength = 2000 } = {}) {
 
   try {
     // Templates laden
-    if (!loadSummarizationTemplates()) {
-      throw new Error("Summarization-Templates konnten nicht geladen werden");
-    }
+    const summarizationSystemTemplate=await loadPromptTemplate("summarization_system.txt");
+    const summarizationUserTemplate=await loadPromptTemplate("summarization_user.txt");
 
     const {
       boardData,

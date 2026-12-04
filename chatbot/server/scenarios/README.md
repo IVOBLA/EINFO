@@ -17,7 +17,7 @@ Diese Dokumentation beschreibt alle Parameter der Szenario-Templates für das EI
 
 ## Dateistruktur
 
-Szenario-Templates sind JSON-Dateien im Verzeichnis `chatbot/server/scenarios/`. Jede Datei definiert ein vollständiges Übungsszenario.
+Szenario-Templates werden im EINFO-Adminpanel unter KI & Chatbot → Szenariovorlagen verwaltet. PostgreSQL Config ist die einzige Laufzeitquelle. Die JSON-Dateien unter `server/db/seeds/scenarios/` dienen ausschließlich der Installation. Jede Vorlage definiert ein vollständiges Übungsszenario.
 
 ```
 scenarios/
