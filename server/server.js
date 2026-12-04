@@ -1121,7 +1121,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
     next();
   });
 }
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,operational:true});
+const etbAutomation=createEtbService({withConfigClient:withConfigDbClient,withTransaction:coreTransaction});
 app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and

@@ -1,7 +1,6 @@
 import {operationalActorId} from "../utils/operationalActorId.mjs";
-// AP4 SQL boundary. Caller must use verified Core transactions; do not combine
-// these writes with legacy file writes. Runtime remains file-authoritative
-// until all scenario/lifecycle consumers have been switched together.
+// AP4 authoritative SQL boundary. Caller must use verified Core transactions;
+// do not combine these writes with legacy file writes.
 import {isDeepStrictEqual} from "node:util";
 import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
@@ -26,7 +25,7 @@ function rolesOf(actor){
 }
 async function lifecycleEtb(client,{id,generation,kind,at,stab,title,actor,roles}){
   // Same advisory lock as the existing ETB writer. Lock order is state
-  // before ETB; when ETB is cut over it must follow the same order.
+  // before ETB; the ETB service follows the same order.
   await client.query("SELECT pg_advisory_xact_lock(71356, 31)");
   const history=(await client.query("SELECT id,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[id])).rows;
   if(kind==="start"&&history.length||kind==="end"&&(history.length!==1||history[0].lifecycle_key!=="start"||history[0].id!==generation))throw fail("Inkonsistenter ETB-Lebenszyklus",409);
