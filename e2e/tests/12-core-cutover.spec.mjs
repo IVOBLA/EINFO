@@ -1,6 +1,8 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
-import {asRole,createProtocolUI,fuelleUndSpeichereProtokoll,listProtocols,neueAufgabeUI,
+import pg from "pg";
+import {validateJournalCsv} from "../support/journal-integrity.mjs";
+import {asRole,createProtocolApi,createProtocolUI,fuelleUndSpeichereProtokoll,listProtocols,neueAufgabeUI,
   aufgabeWeiterschaltenUI,listAufgaben,uniq} from "../support/helpers.mjs";
 
 test.skip(process.env.E2E_CORE_SQL!=="1","SQL Core browser fixture only");
@@ -87,4 +89,102 @@ test("SQL Lifecycle: Start/Ende, ETB-Grenze und Altaufträge @prio1",async({brow
     const access=await ok(await lt.api.get("/api/protokolle/etb/access"));
     expect(access.canEdit).toBe(false);
   }finally{await lt.close();}
+});
+
+test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schreibgrenze",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.GITHUB_ACTIONS!=="true","Isolierte CI-Datenbank erforderlich");
+  const lt=await asRole(browser,"LTSTB"),admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2");
+  const db=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
+  const entries="/api/protokolle/etb/entries",inbox="/api/protokolle/etb/proposals",rulesUrl="/api/admin/etb-rules";
+  let originalRules,scope;
+  const post=(url,data,h=scope)=>lt.api.post(url,{headers:scoped(h),data});
+  try{
+    await db.connect();
+    const prior=await context(lt.api),generation=randomUUID();
+    const title=uniq("SQL ETB");
+    originalRules=(await ok(await admin.api.get(rulesUrl))).rules;
+    const rules=Object.fromEntries(Object.keys(originalRules).map(key=>[key,"proposal"]));
+    await ok(await admin.api.put(rulesUrl,{data:{rules}}));
+    await ok(await lt.api.post("/api/protocol/stab/hochfahren",{headers:{...scoped(prior),"X-EINFO-Lifecycle-Request":generation},
+      data:{einsatztitel:title,exercise:true,dienststelle:"Teststab"}}));
+    scope=await context(lt.api);
+    const scenarioId=scope.id;
+    expect(scope.generation).toBe(generation);
+    expect((await ok(await lt.api.get(entries))).entries.map(e=>e.lifecycle_key)).toEqual(["start"]);
+    const input={scenarioId,direction:"intern",information:"Lagebeurteilung",notes:"Entscheidung",requestId:randomUUID()};
+    expect((await post(entries,input,prior)).status()).toBe(409);
+    expect((await lt.api.post(entries,{data:input})).status()).toBe(428);
+    const created=await post(entries,input);
+    expect(created.status()).toBe(201);
+    const first=(await created.json()).entry;
+    expect(first.nr).toBe(2);
+    const replay=await post(entries,input);
+    expect(replay.status()).toBe(200);
+    expect((await replay.json()).entry.id).toBe(first.id);
+    expect((await post(entries,{...input,information:"anderer Inhalt"})).status()).toBe(409);
+    const message=await createProtocolApi(s2.api,{information:title+" Lagemeldung",infoTyp:"Lagemeldung"});
+    expect(message.ok,JSON.stringify(message)).toBe(true);
+    const {card}=await ok(await s2.api.post("/api/cards",{headers:scoped(scope),data:{title:title+" Einsatz",columnId:"neu",ort:"Feldkirchen"}}));
+    const related={scenarioId,direction:"ein",address:"FF Poitschach",information:"Bezug zur Meldung",gz:message.nr,gzId:message.id,requestId:randomUUID()};
+    const correction={...input,information:"Korrektur",correctionOf:2,requestId:randomUUID()};
+    const pair=await Promise.all([related,correction].map(async data=>(await ok(await post(entries,data))).entry));
+    expect(pair.map(e=>e.nr).sort((a,b)=>a-b)).toEqual([3,4]);
+    expect((await post(entries,{...related,gzId:"falsche-id",requestId:randomUUID()})).status()).toBe(404);
+    const incident=(await ok(await post(entries,{...input,incidentId:card.id,requestId:randomUUID()}))).entry;
+    expect(incident).toMatchObject({nr:5,incident_id:card.id,incident_label:String(card.humanId)});
+    const patch={scenarioId,revision:0,direction:"intern",sender:first.sender,information:"Präzisiert",notes:"Nachtrag"};
+    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:{...patch,sender:""}})).status()).toBe(400);
+    const edited=(await ok(await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch}))).entry;
+    expect(edited).toMatchObject({nr:2,revision:1,information:patch.information});
+    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(scope),data:patch})).status()).toBe(409);
+    const attachmentPath=entries+"/"+first.id+"/attachments";
+    const uploadUrl=attachmentPath+"?scenarioId="+encodeURIComponent(scenarioId)+"&uploadId="+randomUUID();
+    const multipart={files:{name:"Lageplan.txt",mimeType:"text/plain",buffer:Buffer.from("SQL ETB-Anhang")}};
+    const uploaded=(await ok(await lt.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files;
+    expect(uploaded).toHaveLength(1);
+    expect((await ok(await lt.api.post(uploadUrl,{headers:scoped(scope),multipart}))).files.map(f=>f.id)).toEqual(uploaded.map(f=>f.id));
+    const downloadUrl=attachmentPath+"/"+uploaded[0].id+"?scenarioId="+encodeURIComponent(scenarioId);
+    const download=await lt.api.get(downloadUrl);
+    expect(download.ok()).toBe(true);
+    expect(await download.text()).toBe("SQL ETB-Anhang");
+    const proposals=await ok(await lt.api.get(inbox));
+    expect(proposals.automationStatus).toBe("active");
+    const proposal=proposals.proposals.find(p=>p.payload.incidentId===card.id&&p.payload.rule==="incident.created");
+    expect(proposal).toBeTruthy();
+    const decision={scenarioId,sourceKey:proposal.source_key,decision:"accept",notes:"Bestätigt"};
+    const decisions=await Promise.all([post(inbox+"/decision",decision),post(inbox+"/decision",decision)]);
+    expect(decisions.map(r=>r.status()).sort()).toEqual([200,409]);
+    await ok(await admin.api.put(rulesUrl,{data:{rules:{...rules,"incident.created":"auto"}}}));
+    const {card:autoCard}=await ok(await s2.api.post("/api/cards",{headers:scoped(scope),data:{title:title+" Automatik",columnId:"neu"}}));
+    await ok(await lt.api.get(inbox));
+    await ok(await lt.api.get(inbox));
+    const stored=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
+    expect(stored.map(e=>e.nr)).toEqual([1,2,3,4,5,6,7]);
+    expect(stored[1].revision_history[0]).toMatchObject({before:{information:input.information},after:{information:patch.information}});
+    expect(stored.find(e=>e.gz_id===message.id)).toMatchObject({gz:message.nr,information:related.information});
+    expect(stored.filter(e=>e.incident_id===autoCard.id&&e.source_mode==="auto")).toHaveLength(1);
+    expect(stored.filter(e=>e.source_key===proposal.source_key)).toHaveLength(1);
+    const csv=await lt.api.get("/api/protokolle/etb/download");
+    expect(csv.ok()).toBe(true);
+    const rows=validateJournalCsv(await csv.text(),"Einsatztagebuch.csv");
+    expect(rows.map(r=>[Number(r[0]),r[6]])).toEqual(stored.map(e=>[e.nr,e.information]));
+    const xlsx=await lt.api.get("/api/protokolle/etb/download?format=xlsx");
+    expect(xlsx.ok()).toBe(true);
+    expect((await xlsx.body()).subarray(0,4).toString("hex")).toBe("504b0304");
+    await ok(await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(scope)}));
+    const ended=await context(lt.api);
+    expect((await post(entries,{...input,requestId:randomUUID()},ended)).status()).toBe(409);
+    expect((await lt.api.put(entries+"/"+first.id,{headers:scoped(ended),data:{...patch,revision:1}})).status()).toBe(409);
+    expect((await lt.api.post(uploadUrl,{headers:scoped(ended),multipart})).status()).toBe(409);
+    expect((await post(inbox+"/decision",decision,ended)).status()).toBe(409);
+    const final=(await db.query("SELECT nr,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
+    expect(final.map(e=>e.nr)).toEqual([1,2,3,4,5,6,7,8]);
+    expect(final.at(-1).lifecycle_key).toBe("end");
+  }finally{
+    if(scope){const result=await lt.api.get("/api/operational/status");if(result.ok()&&(await result.json()).active)
+      await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(scope)});}
+    if(originalRules)await admin.api.put(rulesUrl,{data:{rules:originalRules}});
+    await db.end().catch(()=>{});
+    await Promise.allSettled([lt.close(),admin.close(),s2.close()]);
+  }
 });
