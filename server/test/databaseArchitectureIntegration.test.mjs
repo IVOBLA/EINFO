@@ -1222,6 +1222,38 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(editedChild.revision,1);assert.equal(editedChild.latitude,null);assert.equal(editedChild.manualPersonnel,4);
       const closedChild=(await boardCommands.move({scope:active,actor,id:childCard.id,from:"neu",to:"erledigt",toIndex:0,expectedRevision:1})).card;
       assert.equal(closedChild.everPersonnel,4);
+      const templates=[{id:"template-ci",label:"Template CI",ort:"CI",mannschaft:3}];
+      assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,1);
+      assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,0);
+      await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false});
+      assert.equal((await units.registerTemplates({scope:active,actor,templates:[{...templates[0],mannschaft:4}]})).length,1);
+      const resourceView=await domain.snapshot((_state,read)=>read.resourceView());
+      assert.equal(resourceView.vehicles.find(row=>row.id==="template-ci").mannschaft,4);
+      assert.equal(resourceView.vehicles.find(row=>row.id==="template-ci").available,false);
+      const extraCommand={scope:active,actor,unitId:"extra-ci",input:{label:"Extra CI",organization:"CI",crew:2,status:"available",origin:"extra"}};
+      await units.register(extraCommand);
+      await assert.rejects(units.register({...extraCommand,unitId:"extra-duplicate"}),{status:409});
+      const cloneCommand={scope:active,actor,unitId:"clone-ci",input:{label:"Clone CI",organization:"CI",crew:1,status:"available",origin:"clone",cloneOf:"extra-ci"}};
+      await assert.rejects(units.register({...cloneCommand,input:{...cloneCommand.input,cloneOf:"not-present"}}),{status:409});
+      await units.register(cloneCommand);
+      await units.transfer({scope:active,actor,unitIds:["clone-ci"],targetId:sectionCard.id,expectedSources:{"clone-ci":null}});
+      const releaseClone={scope:active,actor,unitIds:["clone-ci"],targetId:null,expectedSources:{"clone-ci":sectionCard.id}};
+      rollbackNext=true;
+      await assert.rejects(units.transfer(releaseClone),/injected before commit/);
+      assert.ok((await units.list({scenarioId:active.id})).some(row=>row.unit_id==="clone-ci"));
+      await units.transfer(releaseClone);
+      assert.ok(!(await units.list({scenarioId:active.id})).some(row=>row.unit_id==="clone-ci"));
+      assert.ok(!(await resources.list({scenarioId:active.id})).some(row=>row.unit_id==="clone-ci"));
+      assert.ok((await incidents.list({scenarioId:active.id})).find(row=>row.id===sectionCard.id).ever_unit_ids.includes("clone-ci"));
+      await assert.rejects(units.register(cloneCommand),{status:409});
+      const cloneClose={...cloneCommand,unitId:"clone-close"};
+      await units.register(cloneClose);
+      await units.transfer({scope:active,actor,unitIds:["clone-close"],targetId:sectionCard.id,expectedSources:{"clone-close":null}});
+      const sectionBeforeClose=(await incidents.list({scenarioId:active.id})).find(row=>row.id===sectionCard.id);
+      await boardCommands.move({scope:active,actor,id:sectionCard.id,from:"in-bearbeitung",to:"erledigt",expectedRevision:sectionBeforeClose.revision});
+      assert.ok(!(await units.list({scenarioId:active.id})).some(row=>row.unit_id==="clone-close"));
+      assert.ok((await units.list({scenarioId:active.id})).some(row=>row.unit_id==="extra-ci"));
+
       const archivedCompleted=await boardCommands.archiveCompleted({scope:active,actor});
       assert.ok(archivedCompleted.incidentIds.includes(childCard.id));
 

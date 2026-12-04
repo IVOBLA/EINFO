@@ -728,3 +728,21 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Fahrzeug-/Clone-Lebenszyklus, externe Import-/Wetterfolgen und die
   produktiven Router müssen beim gemeinsamen Core-Cutover noch angebunden
   werden.
+
+### Core v13 – Operative Zusatzfahrzeuge, Ressourcen und Clones
+
+- Die Herkunft eines Fahrzeugs (Config-Vorlage, operative Zusatzeinheit,
+  geteilte Einheit) sowie die ursprüngliche Einheit werden im Arbeitsbereich
+  gespeichert. Freigegebene Clones werden logisch stillgelegt statt gelöscht.
+  Zuordnungs- und Positionshistorien bleiben bis zur Archivierung erhalten.
+- Massenhafte Registrierung vorhandener Config-Vorlagen verwendet eine
+  mengenbasierte Anweisung und bewahrt geänderte operative Verfügbarkeit.
+  Änderungen an Labels/Mannschaftsstärke werden auditiert; entfernte
+  Config-Vorlagen müssen beim endgültigen Cutover gesondert behandelt werden.
+- Das API-kompatible Ressourcen-Lesemodell kombiniert zeitabhängige Gruppen-
+  und Fahrzeugverfügbarkeit sowie GPS-vorrangige Positionsdaten.
+  Befehlsadapter für Zusatzeinheiten, Verfügbarkeit und Positionsänderungen
+  arbeiten unter der verifizierten Board-Sperre.
+- Core v13; Config v29 und Geo v1 unverändert. Produktive Registrierungs-,
+  GPS-, Gruppenalarm- und Router-Anbindung sowie Freigabe manueller
+  Positionsüberschreibungen bei Zuweisungen bleiben ausständig.

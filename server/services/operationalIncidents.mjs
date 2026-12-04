@@ -3,6 +3,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // The existing board, simulation and all readers must be cut over together.
 import {isDeepStrictEqual} from "node:util";
 import {incidentColumns,incidentFields,columns,appendOperationalAudit,prepared} from "./operationalRepository.mjs";
+import {retireReleasedClones} from "./operationalUnitLifecycle.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -158,7 +159,8 @@ export function createOperationalIncidents({scenarios,transaction}){
       revision=revision+1,changed_at=clock_timestamp(),closed_at=CASE WHEN $4='erledigt' THEN COALESCE(closed_at,clock_timestamp()) ELSE NULL END
       WHERE scenario_id=$1 AND id=$2 RETURNING ${incidentFields}`,[scope.id,id,...values(d)]);
     if(d.column_id==="erledigt"&&old.column_id!=="erledigt"){
-      await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL",[scope.id,id]);
+      const released=(await client.query("UPDATE public.unit_assignments SET released_at=clock_timestamp() WHERE scenario_id=$1 AND incident_id=$2 AND released_at IS NULL RETURNING unit_id",[scope.id,id])).rows;
+      await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
     }
     const row=rowValue(result.rows[0]);await recordIncidentHistoryInTransaction(client,row,by,historyAction??(old.column_id===d.column_id?"update":"status"));
     return row;
@@ -210,6 +212,7 @@ export function createOperationalIncidents({scenarios,transaction}){
       const released=(await client.query(`UPDATE public.unit_assignments SET released_at=clock_timestamp()
         WHERE scenario_id=$1 AND incident_id=ANY($2::uuid[]) AND released_at IS NULL RETURNING unit_id,incident_id`,[scope.id,ids])).rows;
       await appendOperationalAudit(client,scope.id,"unit",by,released.map(a=>({entity_id:a.unit_id,action:"archive-release",snapshot:{from:a.incident_id,to:null}})));
+      await retireReleasedClones(client,scope.id,released.map(a=>a.unit_id),by);
       return {count:ids.length,incidentIds:ids};
     });
   }

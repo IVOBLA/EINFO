@@ -23,7 +23,7 @@ function availability(available,until){
 }
 const audit=(client,scope,entity,id,action,actor,snapshot)=>appendOperationalAudit(client,scope.id,entity,actor,[{entity_id:id,action,snapshot}]);
 async function requireUnit(client,scope,id){
-  const unit=(await client.query(`SELECT ${unitFields} FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2`,[scope,id])).rows[0];
+  const unit=(await client.query(`SELECT ${unitFields} FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2 AND retired_at IS NULL`,[scope,id])).rows[0];
   if(!unit)throw fail("Einheit nicht gefunden",404);
   return unit;
 }
@@ -47,7 +47,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     const next=available===undefined?null:availability(available,until??null);
     return scenarios.withOperational(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
-      if(!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 LIMIT 1",[scope.id,organization])).rowCount)throw fail("Organisation nicht gefunden",404);
+      if(!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 AND retired_at IS NULL LIMIT 1",[scope.id,organization])).rowCount)throw fail("Organisation nicht gefunden",404);
       const old=(await client.query("SELECT scenario_id,organization_label,available,unavailable_until,alerted,changed_at FROM public.group_status WHERE scenario_id=$1 AND organization_label=$2",[scope.id,organization])).rows[0]??{available:true,unavailable_until:null,alerted:false};
       const merged={available:next?.available??old.available,unavailable_until:next?next.unavailable_until:old.unavailable_until,alerted:alerted??old.alerted};
       const groupChanged=!Object.keys(merged).every(k=>isDeepStrictEqual(merged[k],old[k]));
@@ -56,7 +56,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       // must never alter a member's independent availability.
       if(next){
         const members=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,changed_at=clock_timestamp()
-          WHERE scenario_id=$1 AND organization_label=$2
+          WHERE scenario_id=$1 AND organization_label=$2 AND retired_at IS NULL
           AND (available IS DISTINCT FROM $3 OR unavailable_until IS DISTINCT FROM $4)
           RETURNING unit_id,available,unavailable_until`,[scope.id,organization,next.available,next.unavailable_until])).rows;
         await appendOperationalAudit(client,scope.id,"unit",by,members.map(member=>({entity_id:member.unit_id,action:"group-availability",
@@ -78,7 +78,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     if(incidentId!==null&&(typeof incidentId!=="string"||!uuid.test(incidentId)))throw fail("Einsatzstellen-ID ungültig");
     const at=timestamp(recordedAt),by=identity(actor);
     return scenarios.withOperational(scope,async({client})=>{
-      if(incidentId!==null)await lockOperationalBoard(client,scope.id);
+      await lockOperationalBoard(client,scope.id);
       await requireUnit(client,scope.id,unitId);
       if(incidentId!==null&&!(await client.query("SELECT 1 FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL",[scope.id,incidentId])).rowCount)throw fail("Einsatzstelle nicht gefunden",404);
       const result=await client.query(`INSERT INTO public.vehicle_positions(scenario_id,unit_id,channel,recorded_at,latitude,longitude,source,incident_id)
@@ -110,7 +110,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       LEFT JOIN LATERAL (SELECT latitude,longitude,source FROM public.vehicle_positions p
         WHERE p.scenario_id=u.scenario_id AND p.unit_id=u.unit_id AND p.channel='override' AND recorded_at <= $2
         ORDER BY recorded_at DESC LIMIT 1) ov ON true
-      WHERE u.scenario_id=$1 ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available})));
+      WHERE u.scenario_id=$1 AND u.retired_at IS NULL ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available})));
   }
   async function groups({scenarioId,at=new Date()}){
     text(scenarioId,"Ereignis-ID");const time=timestamp(at);
@@ -119,7 +119,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       CASE WHEN NOT g.available AND (g.unavailable_until IS NULL OR g.unavailable_until > $2)
         THEN g.unavailable_until END AS unavailable_until,
       COALESCE(g.alerted,false) AS alerted
-      FROM (SELECT organization_label FROM public.unit_status WHERE scenario_id=$1
+      FROM (SELECT organization_label FROM public.unit_status WHERE scenario_id=$1 AND retired_at IS NULL
         UNION SELECT organization_label FROM public.group_status WHERE scenario_id=$1) names
       LEFT JOIN public.group_status g ON g.scenario_id=$1 AND g.organization_label=names.organization_label
       ORDER BY names.organization_label`,[scenarioId,time])).rows);

@@ -1,7 +1,7 @@
 // Shared explicit SQL projections for Core repositories. Keep column names
 // independent from caller input and reusable in reads and RETURNING clauses.
 export const incidentColumns=["id","scenario_id","human_id","title","column_id","sort_order","incident_type","address","latitude","longitude","description","notes","created_at","changed_at","closed_at","revision","details","card_kind","area_card_id","manual_personnel","area_parent_kind","closed_personnel","section_color","archived_at","origin","status_since","independent_area_color"];
-export const unitColumns=["scenario_id","unit_id","unit_label","organization_label","crew","status","alerted_at","changed_at","available","unavailable_until"];
+export const unitColumns=["scenario_id","unit_id","unit_label","organization_label","crew","status","alerted_at","changed_at","available","unavailable_until","origin","clone_of","retired_at"];
 export const columns=(fields,alias="")=>fields.map(field=>alias?alias+"."+field:field).join(",");
 export const prepared=(client,name,text,values)=>client.query({name,text,values});
 export const incidentFields=columns(incidentColumns);

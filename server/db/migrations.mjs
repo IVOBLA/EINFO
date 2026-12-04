@@ -82,6 +82,10 @@ export function migrationsForRole(role) {
     version:12, description:"Indexed recent protocol intake duplicate lookup",
     async up(client){await client.query(await readFile(new URL("./migrations/core-012.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:13, description:"Scoped extra units and retired split vehicles",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-013.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

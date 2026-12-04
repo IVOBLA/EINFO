@@ -10,6 +10,7 @@ import {createOperationalProtocol} from "./operationalProtocol.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
+import {projectOperationalResources} from "./operationalResourceProjection.mjs";
 import {projectOperationalTaskBoards} from "./operationalTaskProjection.mjs";
 import {projectOperationalProtocol} from "./operationalProtocolProjection.mjs";
 import {projectOperationalBoard,projectOperationalCard} from "./operationalBoardProjection.mjs";
@@ -43,12 +44,14 @@ function scopedRead(services,state,ensureOpen){
   const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
   const incidents=readers("incidents",services.incidents,["list","history"]);
   const tasks=readers("tasks",services.tasks,["list","listByRoles","history"]);
+  const resources=readers("resources",services.resources,["list","groups","positionHistory"]);
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
-    resources:readers("resources",services.resources,["list","groups","positionHistory"]),
+    resources,
+    resourceView:async({at=new Date()}={})=>projectOperationalResources(await resources.list({at}),await resources.groups({at})),
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
@@ -137,7 +140,7 @@ export function createOperationalDomain({transaction,dataDir}){
               return projectOperationalCard(rows[0]);
             }),
           }),
-          units:methods(bound.units,["register","transfer"],requireBoard,invoke),
+          units:methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
