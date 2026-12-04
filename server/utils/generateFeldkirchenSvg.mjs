@@ -1,19 +1,20 @@
 // server/utils/generateFeldkirchenSvg.mjs
-// Erzeugt eine SVG-Karte für den Bezirk Feldkirchen mit Punkten aus board.json.
+// Erzeugt eine SVG-Karte für den Bezirk Feldkirchen mit Punkten aus dem operativen Core.
 // Filter über Optionen:
 //   - show: "weather" | "all"
 //   - hours: wie viele Stunden zurück ab jetzt.
 
 import fsp from "node:fs/promises";
+import {DATA_ROOT} from "./pdfPaths.mjs";
+import {createOperationalDomain} from "../services/operationalDomain.mjs";
+import {coreTransaction} from "../db/runtime.mjs";
 import {configCatalogs} from "../services/configCatalogs.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, "../data");
-const BOARD_FILE = path.join(DATA_DIR, "board.json");
+const DATA_DIR = DATA_ROOT;
 const BASE_MAP_FILE = path.join(DATA_DIR, "conf", "feldkirchen_base.png");
 
 const OUT_DIR = path.join(DATA_DIR, "prints", "uebersicht");
@@ -29,14 +30,6 @@ const BOUNDS = {
   minLon: 13.751214,
   maxLon: 14.299844,
 };
-
-async function readJson(file, fallback = null) {
-  try {
-    return JSON.parse(await fsp.readFile(file, "utf8"));
-  } catch {
-    return fallback;
-  }
-}
 
 function escapeXml(value) {
   return String(value)
@@ -179,8 +172,7 @@ function project(lon, lat) {
   return [x, y];
 }
 
-async function readBoardItems() {
-  const board = await readJson(BOARD_FILE, null);
+function readBoardItems(board) {
   if (!board || typeof board !== "object") return [];
 
   if (Array.isArray(board.items)) return board.items;
@@ -200,6 +192,11 @@ async function readBoardItems() {
 
 const DEFAULT_POINT_COLOR = "#e11d48";
 
+async function readCoreBoard(){
+  const domain=createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
+  return domain.snapshot((_state,read)=>read?.board()??{columns:{}});
+}
+
 export async function generateFeldkirchenSvg(options = {}) {
   const { show, hours } = normalizeOptions(options);
 
@@ -211,7 +208,8 @@ export async function generateFeldkirchenSvg(options = {}) {
   const categoryColorMap = buildCategoryColorMap(categories);
   const colorsByType = new Map();
   const paletteOffset = categoryColorMap.size;
-  const items = await readBoardItems();
+  const board = options.board ?? await (options.readOperationalBoard ?? readCoreBoard)();
+  const items = readBoardItems(board);
 
   const points = [];
 
@@ -269,7 +267,7 @@ export async function generateFeldkirchenSvg(options = {}) {
       return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(
         1
       )}" r="6" fill="${p.color}" stroke="#111827" stroke-width="1.5">
-  <title>${title}</title>
+  <title>${escapeXml(title)}</title>
 </circle>`;
     })
     .join("\n  ");
@@ -346,5 +344,6 @@ export async function generateFeldkirchenMapSvg(options = {}) {
 if (import.meta.url === `file://${__filename}`) {
   generateFeldkirchenSvg().catch((err) => {
     console.error("[svg] Fehler beim Erzeugen der Karte:", err);
+    process.exitCode=1;
   });
 }

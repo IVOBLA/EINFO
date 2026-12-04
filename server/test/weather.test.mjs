@@ -283,7 +283,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   t.after(async () => { globalThis.fetch = realFetch; await fs.rm(dir, { recursive: true, force: true }); });
 
   const svc = await import("../services/weather/weatherService.js");
-  await svc.startWeather({ dataDir: dir, configStore:{async get(){return {defaults,custom};}} });
+  await svc.startWeather({ dataDir: dir, readOperationalBoard:async()=>({columns:{}}), configStore:{async get(){return {defaults,custom};}} });
   const status = await svc.refreshWeatherNow();
 
   assert.equal(status.sources.measured.error, null);

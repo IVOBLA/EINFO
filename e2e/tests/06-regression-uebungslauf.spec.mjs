@@ -260,17 +260,30 @@ test.describe("Regression Übungslauf @prio1", () => {
     const s2 = await asRole(browser, "S2");
     try {
       // Konfiguration kommt wie bei lahmem Netz erst NACH dem Tippen und mit anderem Standard-Fristwert als der Vorbelegung
+      let releaseConfig;
+      const configGate=new Promise(resolve=>{releaseConfig=resolve;});
       await s2.page.route("**/api/aufgaben/config**", async (route) => {
-        await sleep(4_000);
+        await configGate;
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, defaultDueOffsetMinutes: 37 }) });
       });
       const konfig = s2.page.waitForResponse((r) => r.url().includes("/api/aufgaben/config"), { timeout: 30_000 });
+      // A slow initial board snapshot must not permit opening a dialog with
+      // an absent/previous role generation before the actual response arrives.
+      let releaseBoard;
+      const boardGate=new Promise(resolve=>{releaseBoard=resolve;});
+      await s2.page.route(/\/api\/aufgaben(?:\?.*)?$/,async route=>{
+        await boardGate;
+        await route.continue();
+      });
       await s2.page.goto("/aufgaben");
+      try{await expect(s2.page.getByTitle("Aufgabe anlegen")).toBeDisabled();}
+      finally{releaseBoard();}
       await s2.page.getByTitle("Aufgabe anlegen").click();
       const form = s2.page.locator("form").filter({ has: s2.page.getByRole("button", { name: "Anlegen", exact: true }) });
       const titel = uniq("Regr-B4");
       await form.locator("label", { hasText: "Titel" }).locator("input").fill(titel);
       await form.locator("label", { hasText: /^Typ/ }).locator("input").fill("documentation");
+      releaseConfig();
       await konfig; await sleep(1_000); // Antwort ist eingetroffen und verarbeitet
       await expect(form.locator("label", { hasText: "Titel" }).locator("input"), "Titel darf durch die spät eintreffende Konfiguration nicht gelöscht werden").toHaveValue(titel);
       await expect(form.locator("label", { hasText: /^Typ/ }).locator("input")).toHaveValue("documentation");

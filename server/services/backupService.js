@@ -89,7 +89,7 @@ export function isRetiredOperationalPath(relative){
   if(parts[0]==="conf"&&parts.length===2)return ["group-alerted.json","line-print-state.json","stab_status.json","stab_start_pending.json"].includes(parts[1]);
   return parts.length===1&&(["board.json","lage_log.csv","board-transaction.json","protocol.json","protocol.csv","scenario_config.json",
     "vehicles-overrides.json","vehicles-extra.json","vehicles-availability.json","vehicles_gps.json","group-availability.json","einsatz_upload_log.csv",
-    "geschaeftsbuch.csv","einsatztagebuch.csv"].includes(parts[0])||/^aufg_(board_.+\.json|log_.+\.csv)$/.test(parts[0]));
+    "geschaeftsbuch.csv","einsatztagebuch.csv","contacts_audit.csv"].includes(parts[0])||/^aufg_(board_.+\.json|log_.+\.csv)$/.test(parts[0]));
 }
 const uuidPart="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const attachmentPath=new RegExp("^operational-payloads/"+uuidPart+"/[1-9][0-9]*-"+uuidPart+"$");
@@ -99,6 +99,16 @@ const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("op
 const validImmutablePath=rel=>attachmentPath.test(rel)||archivePath.test(rel)||configObjectPath.test(rel);
 function isExcludedFile(rel, name) {
   return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+}
+
+// A SQL package may contain only the same file payloads that the Core-mode
+// backup writer selects; do not let a manifest reintroduce retired authority.
+export function isRestorablePackagePath(rel){
+  const top=rel.split("/")[0].toLowerCase(),name=rel.split("/").at(-1);
+  return !isRetiredOperationalPath(rel)&&!isExcludedFile(rel,name)&&
+    !top.startsWith(".restore-")&&!top.startsWith(".stage-")&&
+    (!EXCLUDE_DIRS.has(top)||archivePath.test(rel))&&
+    (!isImmutablePath(rel)||validImmutablePath(rel));
 }
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

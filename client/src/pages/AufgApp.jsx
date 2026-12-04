@@ -222,6 +222,7 @@ function nextStatus(s) {
 export default function AufgApp() {
   const [items, setItems] = useState([]);
   const boardContext = useRef(null);
+  const [boardLoadedRole,setBoardLoadedRole] = useState(null);
   const createContext = useRef(null);
   const dragContext = useRef(null);
   const loadSequence = useRef(0);
@@ -257,6 +258,9 @@ export default function AufgApp() {
   // Kein verzögertes Edit-Flag beim Rollenwechsel: dieselbe Rolle wie in den API-Aufrufen.
   const allowEdit = roleOptions.some(opt => opt.id === roleId) &&
     canEditAppForRole("aufgabenboard", roleId, user);
+  // Opening a new command requires a snapshot for this exact role. The role
+  // policy can arrive before the board response; never capture a null scope.
+  const canCreate = allowEdit && boardLoadedRole === roleId;
   const { roles: onlineRoles } = useOnlineRoles();
   const ltStbOnline = useMemo(
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
@@ -531,6 +535,7 @@ export default function AufgApp() {
       const data = attachOperationalScope(await res.json(), res.headers);
       if(seq!==loadSequence.current||roleId!==currentRole.current)return;
       boardContext.current = {operationalScope:data.operationalScope,boardRole:roleId};
+      setBoardLoadedRole(roleId);
       const arr = Array.isArray(data?.items) ? data.items : [];
       const mapped = arr
         .map((x) => mapTaskItem({...x,boardRole:roleId}))
@@ -564,6 +569,7 @@ export default function AufgApp() {
   useEffect(() => {
     loadSequence.current++;
     boardContext.current = null;
+    setBoardLoadedRole(null);
     setItems([]);setActiveItem(null);setAddOpen(false);
     prevIdsRef.current = new Set();
     initialLoadRef.current = true;
@@ -775,7 +781,7 @@ export default function AufgApp() {
   const confirmDoneTransition = useCallback(() => window.confirm("Sind sie sicher?"), []);
 
   const handleAddOpen = () => {
-    if (!allowEdit) return;
+    if (!canCreate || boardContext.current?.boardRole!==roleId) return;
     createContext.current = boardContext.current;
     setAddOpen(true); // Öffnet das "Neu"-Modal
   };
@@ -942,7 +948,7 @@ export default function AufgApp() {
         helpHref="/Hilfe_Aufgabenboard.pdf"
         helpTitle="Hilfe – Aufgabenboard"
         onAdd={handleAddOpen}
-        addDisabled={!allowEdit}
+        addDisabled={!canCreate}
         addTitle={allowEdit ? "Aufgabe anlegen" : "Keine Berechtigung"}
         navButtons={getNavButtons("aufgaben", hasRole("Admin", user))}
       />
@@ -992,8 +998,8 @@ export default function AufgApp() {
             <button
               onClick={handleAddOpen}
               className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={!allowEdit}
-              title={allowEdit ? undefined : "Keine Berechtigung (Aufgabenboard)"}
+              disabled={!canCreate}
+              title={!allowEdit ? "Keine Berechtigung (Aufgabenboard)" : !canCreate ? "Aufgabenboard wird geladen" : undefined}
             >
               + Neu
             </button>

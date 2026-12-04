@@ -141,7 +141,10 @@ function normalizeProtokoll(raw) {
   return raw;
 }
 
-export const usesOperationalCore=()=>process.env.EINFO_CORE_CHATBOT==="1";
+// Standalone starts are SQL-only as well. The historical unit/fixture path
+// is reachable only in the test environment, never by a deployed worker.
+export const usesOperationalCore=()=>process.env.NODE_ENV!=="test"||process.env.EINFO_CORE_CHATBOT==="1"||
+  !(process.env.VITEST==="true"||process.env.EINFO_LEGACY_FIXTURE==="1");
 export async function readCoreInputs(){
   const snapshot=await createOperationalWorkerLink()("chatbot-snapshot");
   if(!snapshot?.scope?.id||!Array.isArray(snapshot.protocol)||!snapshot.taskBoards||!snapshot.board?.columns)

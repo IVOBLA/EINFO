@@ -1,5 +1,6 @@
 // test/simulation_helpers.test.js
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import {usesOperationalCore,readEinfoInputs} from '../server/einfo_io.js';
 import {
   isStabsstelle,
   isMeldestelle,
@@ -137,4 +138,15 @@ describe('Simulation Helpers', () => {
       expect(normalizeRole(roleWithSpecialChars)).toBe('S1/S2');
     });
   });
+});
+
+it('standalone production chatbot never falls back even with legacy flags', async()=>{
+  vi.stubEnv('NODE_ENV','production');
+  vi.stubEnv('EINFO_CORE_CHATBOT','0');
+  vi.stubEnv('EINFO_LEGACY_FIXTURE','1');
+  vi.stubEnv('EINFO_INTERNAL_SERVICE_TOKEN','');
+  try {
+    expect(usesOperationalCore()).toBe(true);
+    await expect(readEinfoInputs()).rejects.toThrow('Worker-Autorisierung oder Port fehlt');
+  } finally { vi.unstubAllEnvs(); }
 });

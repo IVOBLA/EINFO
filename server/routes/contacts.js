@@ -1,6 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { appendCsvRow, resolveUserName } from "../auditLog.mjs";
+import {contactJournal} from "../services/contactJournal.mjs";
 import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import {
   createContact,
@@ -89,10 +90,10 @@ function sendContactFailure(res, error, fallback) {
   return res.status(500).json({ error: fallback });
 }
 
-export default function createContactsRouter({ dataDir = DATA_ROOT } = {}) {
+export default function createContactsRouter({ dataDir = DATA_ROOT, legacyFixture=false } = {}) {
   const router = express.Router();
   const appendContactsAudit = (req, payload) =>
-    writeContactsAudit(path.join(dataDir, "contacts_audit.csv"), req, payload);
+    legacyFixture?writeContactsAudit(path.join(dataDir, "contacts_audit.csv"), req, payload):contactJournal.append({actor:contactActor(req),user:resolveUserName(req)||req.user?.username||"",roles:getRoleIds(req),...payload});
 
   router.get("/", async (req, res) => {
     const q = String(req.query?.q ?? "");

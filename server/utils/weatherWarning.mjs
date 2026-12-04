@@ -7,12 +7,7 @@
 import fsp from "node:fs/promises";
 import {configCatalogs} from "../services/configCatalogs.mjs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const DATA_DIR = path.resolve(__dirname, "../data");
+import {DATA_ROOT as DATA_DIR} from "./pdfPaths.mjs";
 const WARNING_DATE_FILE =
   process.env.WEATHER_WARNING_DATE_FILE ||
   path.join(DATA_DIR, "weather-warning-dates.txt");
@@ -199,7 +194,7 @@ async function regenerateAndInvalidateSvg(overrides = {}) {
   const cacheResult = await inval({ show: "weather", hours: 24 });
   debugLog("cache invalidated", cacheResult);
 
-  const svgPath = await gen({ show: "weather", hours: 24, force: true });
+  const svgPath = await gen({ show: "weather", hours: 24, force: true, board:overrides.board, readOperationalBoard:overrides.readOperationalBoard });
   debugLog("svg regenerated", svgPath);
 
   return { svgPath, cacheResult };

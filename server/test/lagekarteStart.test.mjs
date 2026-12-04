@@ -30,7 +30,8 @@ test("Startansicht: Wetter-Gebiet, Einsatzstellen, Rechteck, aus; keine Dateifal
     throw Error("Unexpected SQL");
   };
   const run=fn=>fn({query});
-  const {getStartConfig,saveStartConfig,getStartView}=createLagekarteStart({dataDir:dir,read:run,transaction:run});
+  let board={columns:{}};
+  const {getStartConfig,saveStartConfig,getStartView}=createLagekarteStart({readOperationalBoard:async()=>board,read:run,transaction:run});
 
   let v = await getStartView();
   assert.equal(v.enabled, true);
@@ -42,11 +43,12 @@ test("Startansicht: Wetter-Gebiet, Einsatzstellen, Rechteck, aus; keine Dateifal
   v = await getStartView();
   assert.equal(v.source, "area", "keine Einsätze -> Wetter-Gebiet");
 
-  await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {
+  await fs.writeFile(path.join(dir,"board.json"),"{kaputt");
+  board={ columns: {
     neu: { items: [{ id: 1, content: "Brand", latitude: 46.72, longitude: 14.09 }] },
     "in-bearbeitung": { items: [{ id: 2, content: "Wasser", latitude: 46.75, longitude: 14.03 }, { id: 3, content: "ohne Koordinaten" }] },
     erledigt: { items: [{ id: 4, latitude: 47.5, longitude: 15 }] },
-  } }));
+  } };
   v = await getStartView();
   assert.deepEqual([v.source, v.count, v.bbox, v.maxZoom], ["incidents", 2, [14.03, 46.72, 14.09, 46.75], 15]);
 

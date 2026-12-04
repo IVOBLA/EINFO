@@ -12,9 +12,12 @@ import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
+import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
+import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
+import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:180000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -38,7 +41,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await fs.symlink(path.join(source,"node_modules"),path.join(server,"node_modules"),"junction");
     // Any accidental legacy access will fail; no old data is imported.
     const poison="not JSON: legacy access is forbidden";
-    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json","contacts_audit.csv"])
       await fs.writeFile(path.join(data,file),poison);
     const listener=net.createServer();
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
@@ -94,6 +97,33 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    // The poisoned board.json must remain untouched. Map consumers use the
+    // very same committed Core incidents rather than an empty file fallback.
+    const startView=(await request("/api/lagekarte/start/admin",{method:"PUT",body:{start:{mode:"incidents",maxZoom:14}}})).result.preview;
+    assert.equal(startView.source,"incidents");
+    assert.equal(startView.count,2);
+    assert.deepEqual(startView.bbox,[14.1,46.6,14.2,46.8]);
+    assert.deepEqual((await request("/api/lagekarte/start")).result.bbox,startView.bbox);
+    const svg=(await request("/api/internal/feldkirchen-map?show=all&hours=24")).result;
+    assert.ok(svg.includes(created.id));
+    assert.equal(await fs.readFile(path.join(data,"board.json"),"utf8"),poison);
+    const contact=(await request("/api/contacts",{method:"POST",body:{display_name:"CI Journal"},expected:201})).result;
+    await request("/api/contacts/"+contact.id,{method:"POST",body:{display_name:"CI Journal geändert"}});
+    await request("/api/contacts/"+contact.id);
+    await request("/api/contacts/"+contact.id+"/active",{method:"POST",body:{is_active:false}});
+    await request("/api/contacts/"+contact.id,{method:"DELETE"});
+    await request("/api/contacts/"+contact.id,{expected:404});
+    const contactJournal=(await request("/api/protokolle/kontakte/download")).result;
+    assert.match(contactJournal,/;create;.*;ok;/);
+    assert.match(contactJournal,/;read_detail;.*;forbidden_or_not_found;/);
+    assert.doesNotMatch(contactJournal,/not JSON/);
+    const journalDb=await connect("einfo_config");
+    try{
+      const rows=(await journalDb.query("SELECT action,metadata FROM public.system_audit WHERE action LIKE 'contact-journal.%' ORDER BY recorded_at,id")).rows;
+      assert.deepEqual(rows.map(r=>r.action.slice("contact-journal.".length)),["create","update","read_detail","set_active","delete","read_detail"]);
+      assert.ok(rows.every(r=>String(r.metadata.contact_id)===String(contact.id)));
+      assert.equal(rows.at(-1).metadata.result,"forbidden_or_not_found");
+    }finally{await journalDb.end();}
     const catalogUrl="/api/admin/catalogs/unitTemplates";
     const catalog=(await request(catalogUrl)).result;
     assert.deepEqual(catalog.operationalScope,scope);
@@ -193,16 +223,91 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE action='manual-archive'")).rows[0].n,0);
     }finally{await receiptsDb.end();}
-    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
+    // Publish a real Config-owned immutable payload via the authenticated API.
+    // Both file references and Core archive receipts must survive package restore.
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    await request("/api/files/folder",{method:"POST",body:{path:"",name:"CI Restore",access:{others:"none",roles:{S2:"write"}}}});
+    const fixtureContent="CI Systempaket referenzierte Datei";
+    const form=new FormData();
+    form.append("files",new Blob([fixtureContent],{type:"text/plain"}),"restore.txt");
+    const upload=await fetch(base+"/api/files/upload?path="+encodeURIComponent("CI Restore"),{method:"POST",headers:{Cookie:cookie},body:form});
+    assert.equal(upload.status,200,await upload.text());
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
+    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
-    for(let n=0;n<250;n++){
+    for(let n=0;n<450;n++){
       completed=JSON.parse(await fs.readFile(path.join(jobDir,"job.json"),"utf8"));
       if(completed.status!=="running")break;
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
     const packageFile=path.join(jobDir,"package.tar");
+    const verifyRoot=path.join(root,"package-verification");await fs.mkdir(verifyRoot,{mode:0o700});
+    const verified=await stageVerifiedSystemPackage({file:packageFile,sha256:completed.sha256,stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID});
+    assert.equal(verified.manifest.type,packageType);
+    if(packageType==="system"){
+      assert.ok((await fs.stat(verified.databases.config)).size>0);
+      assert.deepEqual(await fs.readFile(verified.bootstrap),await fs.readFile(process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE));
+    }
+    assert.ok((await fs.stat(verified.databases.core)).size>0);
+    assert.deepEqual(await fs.readFile(path.join(verified.filesRoot,"archive","operational-core",manualArchive.file)),bytes);
+    // Actual PostgreSQL restore from the verified package, into throwaway
+    // names only. No production-style cutover: original database OIDs and
+    // application state must be unchanged, even on validation failures.
+    const oids=async()=> (await admin.query("SELECT datname,oid FROM pg_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo') ORDER BY datname")).rows;
+    const beforeRestore=await oids();
+    try{
+      for(const [role,dump] of Object.entries(verified.databases)){
+        const name="einfo_ci_package_"+randomUUID().replaceAll("-","");
+        await admin.query('CREATE DATABASE "'+name+'" TEMPLATE template0');
+        let restored;
+        try{
+          execFileSync(path.join(process.env.EINFO_PG_BIN_DIR||"/usr/bin","pg_restore"),[
+            "--exit-on-error","--single-transaction","--dbname",name,dump],
+            {env:{PATH:process.env.PATH,PGHOST:cfg.host,PGPORT:String(cfg.port),PGUSER:cfg.user,PGPASSWORD:cfg.password},timeout:45000,stdio:"pipe"});
+          restored=await connect(name);
+          await restored.query(restoredSchemaValidation({role,installationId:env.EINFO_DB_INSTALLATION_ID}));
+          const refs=[];
+          for(const sql of payloadValidationQueries(role))refs.push(...(await restored.query(sql)).rows);
+          await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
+          if(role==="core"){
+            const receipt=(await restored.query("SELECT archive_name,archive_sha256,archive_bytes FROM public.manual_archive_history WHERE archive_name=$1",[manualArchive.file])).rows[0];
+            assert.ok(receipt);
+            assert.equal(receipt.archive_sha256,manualArchive.sha256);
+            assert.equal(Number(receipt.archive_bytes),manualArchive.size);
+            assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+          }else if(role==="config"){
+            const ref=(await restored.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0];
+            assert.ok(ref);
+            const file=path.join(verified.filesRoot,"files",".objects",ref.payload_id);
+            const content=await fs.readFile(file);
+            assert.equal(content.toString(),fixtureContent);
+            // A same-size manipulation and missing payload cannot pass the
+            // database-to-file SHA check even after the outer package passed.
+            const originalMode=(await fs.stat(file)).mode&0o777;
+            await fs.chmod(file,0o600); // damage only this private extracted test copy
+            try{
+              await fs.writeFile(file,Buffer.alloc(content.length));
+              await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
+              await fs.rm(file);
+              await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
+            }finally{await fs.writeFile(file,content);await fs.chmod(file,originalMode);}
+            await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
+          }
+        }finally{
+          await restored?.end();
+          await admin.query('DROP DATABASE "'+name+'"');
+        }
+      }
+      assert.deepEqual(await oids(),beforeRestore);
+      assert.equal((await request("/api/operational/status")).result.active,false);
+    }finally{await verified.cleanup();}
+
+    await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
     const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});
@@ -210,7 +315,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.ok(entries.split("\n").some(line=>line.endsWith("archive/operational-core/"+manualArchive.file)));
     assert.doesNotMatch(entries,/\/(?:board|protocol|vehicles-extra|vehicles-overrides)\.json/);
     assert.ok((await fs.stat(path.join(staged,"core","database.dump"))).size>0);
-    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json","contacts_audit.csv"])
       assert.equal(await fs.readFile(path.join(data,file),"utf8"),poison);
   }finally{
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}

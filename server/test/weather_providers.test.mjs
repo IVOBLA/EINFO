@@ -137,7 +137,7 @@ test("Dienst: Prognose auf Open-Meteo umschalten, Warnungen abwählen, Stationen
   };
   const svc = await import("../services/weather/weatherService.js");
   t.after(async () => { svc.stopWeather(); globalThis.fetch = real; await fs.rm(dir, { recursive: true, force: true }); });
-  await svc.startWeather({ dataDir: dir,configStore:{async get(){return {defaults,custom};}} });
+  await svc.startWeather({ dataDir: dir, readOperationalBoard:async()=>({columns:{}}),configStore:{async get(){return {defaults,custom};}} });
 
   let st = await svc.refreshWeatherNow();
   assert.equal(st.sources.forecast.provider, "geosphere");

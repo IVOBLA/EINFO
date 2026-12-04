@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
 import { roleApps } from "./roleApps.mjs";
+import {contactJournal} from "../services/contactJournal.mjs";
 import {configRoles} from "../services/configRoles.mjs";
 import { withProtocolLock } from "./atomicFile.mjs";
 import { fileMutex } from "./fileMutex.mjs";
@@ -77,28 +78,33 @@ export function projectOperationalJournalRows(rows){
       const records=tasks.get(role)??[];
       records.push({...buildAufgabenLog({role,user:row.actor_label,action:row.action==="update"?"edit":row.action,
         item:{id:row.entity_id,title:s.title,type:s.details?.type,responsible:s.responsible_label,status:s.status,relatedIncidentId:s.incident_id,desc:s.description},
-        fromStatus:p.status,toStatus:s.status,note:row.action==="link-protocol"?"Meldungsbezug hinzugefügt":undefined}), ...base});
+        fromStatus:["status","reorder"].includes(row.action)?p.status:"",toStatus:s.status,note:row.action==="link-protocol"?"Meldungsbezug hinzugefügt":undefined}), ...base});
       tasks.set(role,records);
     }else{
       const card=row.family==="incident";
       const prefix=s.card_kind!=="incident"?"B":s.origin==="import"?"E":"M";
-      const action=card&&row.action==="create"?(s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt"):row.action;
+      const columns={neu:"Neu","in-bearbeitung":"In Bearbeitung",erledigt:"Erledigt"};
+      const created=row.action==="create",moved=row.action==="status";
+      const action=card?(created?(s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt"):
+        ({status:"Status gewechselt",update:"Einsatz aktualisiert",reorder:"Position geändert",archive:"Einsatz archiviert"}[row.action]??row.action)):row.action;
+      const note=created?[s.card_kind==="area"?"Freier Bereich":s.card_kind==="section"?"Abschnitt":"",s.details?.ort].filter(Boolean).join(" – "):"";
       board.push({...base,EinsatzID:card&&s.human_id?prefix+"-"+s.human_id:"",Einsatz:card?s.title:"",
-        Aktion:action,Von:card?p.column_id:s.from,Nach:card?s.column_id:s.to,
+        Aktion:action,Von:card?(created?columns[s.column_id]:moved?columns[p.column_id]:""):s.from,Nach:card?(moved?columns[s.column_id]:""):s.to,
         Einheit:card?"":[s.unit_label,s.organization_label].filter(Boolean).join(" ")||row.entity_id,
-        Bemerkung:card?"":JSON.stringify(s),InternID:row.entity_id});
+        Bemerkung:card?note:JSON.stringify(s),InternID:row.entity_id});
     }
   }
   return {lage:asCsv(BOARD_LOG_HEADERS,board),uploads:uploads.length?asCsv(["Zeitpunkt","Benutzer","Aktion","Einsatz","Notiz"],uploads):null,tasks:new Map([...tasks].map(([role,records])=>[role,asCsv(AUFG_HEADERS,records)]))};
 }
 async function operationalJournals(domain){
-  return domain.snapshot(async(state,read)=>{
+  const projected=await domain.snapshot(async(state,read)=>{
     if(!read)throw Object.assign(Error("Arbeitsbereich noch nicht eingerichtet"),{status:503});
     const [items,lifecycle,rows]=await Promise.all([read.protocolEntries(),read.lifecycleJournal(),read.operationalJournalRows()]);
     const journals=projectOperationalJournalRows(rows);
     return new Map([["geschaeftsbuch",businessCsv(items)],["meldungsverlauf",protocolHistoryCsv([...items,...projectLifecycleJournal(lifecycle)])],
       ["lage",journals.lage],...(journals.uploads?[["einsatzimport",journals.uploads]]:[]),...[...journals.tasks].map(([role,csv])=>["Aufg_log_"+role+".csv",csv])]);
   });
+  return projected;
 }
 export async function listJournals(dataDir,sql=null) {
   const entries = await fs.readdir(dataDir, { withFileTypes: true });
@@ -107,7 +113,7 @@ export async function listJournals(dataDir,sql=null) {
     id: n, title: "Aufgabenjournal – " + n.slice(9, -4), filename: n, source: n,
     description: "Änderungen im Aufgabenboard dieser Rolle."
   }));
-  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || (sql&&j.id!=="kontakte"?sql.has(j.id):names.has(j.source)) }));
+  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || (sql?sql.has(j.id):names.has(j.source)) }));
 }
 async function readRegularFile(file) {
   // Nur reguläre Dateien aus der Allowlist; insbesondere keine Symlinks.
@@ -117,15 +123,15 @@ async function readRegularFile(file) {
     return await handle.readFile();
   } finally { await handle.close(); }
 }
-export async function downloadJournal(dataDir, id, withBoardLock, etb = null, domain=null) {
-  const sql=domain?await operationalJournals(domain):null;
+export async function downloadJournal(dataDir, id, withBoardLock, etb = null, domain=null,contactStore=contactJournal) {
+  const sql=domain?(id==="kontakte"?new Map([["kontakte",await contactStore.csv()]]):await operationalJournals(domain)):null;
   const j = (await listJournals(dataDir,sql)).find(item => item.id === id && item.available);
   if (!j) return null;
   return readJournalEntry(dataDir, j, withBoardLock, etb,sql);
 }
 async function readJournalEntry(dataDir, j, withBoardLock, etb,sql=null) {
   if(sql?.has(j.id))return {filename:j.filename,body:Buffer.from(sql.get(j.id),"utf8")};
-  if(sql&&j.id!=="etb"&&j.id!=="kontakte")throw Error("Core-Journal nicht verfügbar");
+  if(sql&&j.id!=="etb")throw Error("Core-Journal nicht verfügbar");
   if (j.id === "etb") {
     if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
     const snapshot=await etb.list();
@@ -142,8 +148,9 @@ async function readJournalEntry(dataDir, j, withBoardLock, etb,sql=null) {
 }
 
 // Same snapshots and locks as the downloads; per-journal failure must not hide other cards.
-export async function listJournalsWithPeriod(dataDir, withBoardLock, etb,domain=null) {
+export async function listJournalsWithPeriod(dataDir, withBoardLock, etb,domain=null,contactStore=contactJournal) {
   const sql=domain?await operationalJournals(domain):null;
+  if(sql)sql.set("kontakte",await contactStore.csv());
   const journals = await listJournals(dataDir,sql);
   const result = [];
   for (const j of journals) {

@@ -14,6 +14,9 @@ Group=bfkdo
 WorkingDirectory=/home/bfkdo/kanban/server
 # PORT, DATA_DIR, EINFO_AI_ENABLED usw. kommen aus server/.env (Vorlage: script/dot.env.linux)
 EnvironmentFile=/home/bfkdo/kanban/server/.env
+EnvironmentFile=/etc/einfo/database/runtime.env
+EnvironmentFile=-/etc/einfo/database/restore.env
+Environment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node /home/bfkdo/kanban/server/server.js
 Restart=on-failure

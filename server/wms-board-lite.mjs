@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "./utils/deployRuntimeGuard.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors } from "./utils/technicalLogger.mjs";
 import { wmsLogMiddleware } from "./utils/wmsLogger.mjs";

@@ -417,14 +417,10 @@ svc() {
 # Never interrupt a known active/starting/unknown Stab for a code update.
 # Check once before stopping, and again after all known writers are stopped.
 deploy_inactive_stab() {
-    node --input-type=module - "$PROJECT_DIR" <<'NODE'
-import { pathToFileURL } from "node:url";
-import path from "node:path";
-const project=process.argv[2];
-const {readBackupStabStatus}=await import(pathToFileURL(path.join(project,"server/services/backupPressure.mjs")));
-const status=await readBackupStabStatus(path.join(project,"server/data"));
-if(status.active!==false) process.exitCode=1;
-NODE
+    # The backup-worker token is intentionally process-local. Deployment must
+    # also check after stopping that process; use the root-bound local SQL
+    # identity instead of the retired status JSON.
+    sudo bash "$SCRIPT_DIR/checkDeployStab.sh"
 }
 
 deploy_stop_runtime_writers() {
@@ -439,7 +435,7 @@ deploy_stop_runtime_writers() {
     node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" || return 1
     [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
     # Only after the live process's startup-resolved data root has been
-    # verified can the default path be used for status, backup and guard.
+    # verified can the default path be used for backup and guard.
     deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
     einfo_deploy_begin_runtime_guard "$PROJECT_DIR" || return 1
     [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1

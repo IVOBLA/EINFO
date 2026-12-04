@@ -29,7 +29,9 @@ const LIST_PATH   = process.env.FF_LIST_PATH || "/list";
 const LIST_EXTRA  = process.env.FF_LIST_EXTRA || "";
 const TIMEOUT_MIN = Number(process.env.FF_LIST_TIMEOUT_MIN || 1440); // Minuten
 const GPS_PATH    = process.env.FF_GPS_PATH || "/status/gps";
-const coreFetcher = process.env.EINFO_CORE_FETCHER === "1" ? createOperationalFetcherLink() : null;
+// Legacy output is permitted only for the temporary, explicitly isolated test harness.
+const legacyFixture = process.env.NODE_ENV === "test" && process.env.EINFO_LEGACY_FIXTURE === "1" && process.env.EINFO_CORE_FETCHER === "0";
+const coreFetcher = legacyFixture ? null : createOperationalFetcherLink();
 const RUN_ONCE    = String(process.env.FF_ONCE || "0") === "1";
 
 // Exitcodes

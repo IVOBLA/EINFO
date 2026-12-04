@@ -4,8 +4,8 @@
 import express from "express";
 import { createLagekarteStart, MODES } from "../services/lagekarteStart.js";
 
-export default function createLagekarteStartRoutes({ dataDir, requireAdmin } = {}) {
-  const {getStartConfig,saveStartConfig,getStartView}=createLagekarteStart({dataDir});
+export default function createLagekarteStartRoutes({ readOperationalBoard, requireAdmin } = {}) {
+  const {getStartConfig,saveStartConfig,getStartView}=createLagekarteStart({readOperationalBoard});
   const router = express.Router();
   const admin = typeof requireAdmin === "function"
     ? requireAdmin

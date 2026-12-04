@@ -25,6 +25,7 @@ import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
+import {projectOperationalBoard} from "./services/operationalBoardProjection.mjs";
 import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
 import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
 import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
@@ -206,6 +207,7 @@ const DATA_DIR  = DATA_ROOT;
 const legacyFixture=process.env.EINFO_LEGACY_FIXTURE==="1";
 if(legacyFixture&&process.env.NODE_ENV!=="test")throw Error("JSON-Testfixture außerhalb isolierter Tests unzulässig");
 const operationalDomain=legacyFixture?null:createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
+const readOperationalBoard=()=>operationalDomain?operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}}):readBoardStrict(BOARD_FILE).then(board=>board??{columns:{}});
 if(operationalDomain){
   configureChatbotOperationalCore(true);
   configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
@@ -2093,13 +2095,19 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
     try{
       await operationalDomain.atomic({scope,board:true},async tx=>{
         await tx.incidents.get({id:result.card.id});
-        await handleWeatherIncidentAndSvgForNewCard(result.card,{source:"ui"});
+        const board=projectOperationalBoard(await tx.incidents.list());
+        await handleWeatherIncidentAndSvgForNewCard(result.card,{source:"ui"},{board});
       });
     }catch(e){console.warn("[core weather hook]",e.message);}
   }
   if(kind==="incidents"){
     importLastLoadedAt=Date.now();importLastFile=AUTO_DEFAULT_FILENAME;
-    for(const card of result.weatherCards??[])try{await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});}catch(e){console.warn("[core weather hook]",e.message);}
+    if(result.weatherCards?.length)try{
+      await operationalDomain.atomic({scope,board:true},async tx=>{
+        const board=projectOperationalBoard(await tx.incidents.list());
+        for(const card of result.weatherCards)await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"},{board});
+      });
+    }catch(e){console.warn("[core weather hook]",e.message);}
   }
 }
 if(operationalDomain){
@@ -2285,7 +2293,7 @@ app.get(FELDKIRCHEN_MAP_PATH, async (req, res) => {
   const hours = normalizePositiveNumber(req.query?.hours, 24);
 
   try {
-    const outputFile = await generateFeldkirchenSvg({ show, hours });
+    const outputFile = await generateFeldkirchenSvg({ show, hours, readOperationalBoard });
     res.type("image/svg+xml");
     return res.sendFile(outputFile);
   } catch (err) {
@@ -2985,7 +2993,7 @@ app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
     return { board, card, key };
   });
 
-  if (cardKind(card) === "incident") await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" });
+  if (cardKind(card) === "incident") await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" },{readOperationalBoard});
   markActivity("card:create");
   res.json({ ok: true, card, column: key });
 }));
@@ -4555,7 +4563,7 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
   if(result.created||result.updated)triggerEtbSync();
   importLastLoadedAt = Date.now();
   importLastFile = filename;
-  for(const card of weatherCards) await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"});
+  for(const card of weatherCards) await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"},{readOperationalBoard});
   return result;
 }
 
@@ -5311,13 +5319,13 @@ const audioFileService = createAudioFileService({ whisper: speechService, getCon
 process.once("exit", () => speechService.killSync());
 app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
 app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
-app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
+app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR, legacyFixture }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: Config-Datenbank (Modul weather)
-app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"weather") }));
+app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, readOperationalBoard, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"weather") }));
 app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"pegel") })); // Pegel
-app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht
+app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ readOperationalBoard, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht
 
 // Fehler-Middleware zuletzt, auch für die später eingebundenen Router.
 app.use(async (err, req, res, next) => {

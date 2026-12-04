@@ -68,6 +68,14 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
       - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+      - name: Protected encrypted fixture envelope for complete SQL package
+        run: |
+          set -euo pipefail
+          envelope=$(mktemp "$RUNNER_TEMP/einfo-bootstrap.XXXXXX")
+          printf 'isolated CI bootstrap fixture only' | gpg --batch --yes --pinentry-mode loopback --passphrase 'ci-fixture-only' --symmetric --output "$envelope"
+          sudo chown root:"$(id -gn)" "$envelope"
+          sudo chmod 640 "$envelope"
+          echo "EINFO_BACKUP_BOOTSTRAP_ENVELOPE=$envelope" >> "$GITHUB_ENV"
       - run: node --test server/test/operationalServerCutoverIntegration.test.mjs
   installer:
     runs-on: ubuntu-24.04
@@ -105,7 +113,15 @@ jobs:
           test "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo_local.web_places')" = 0
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_config -c "UPDATE public.unit_templates SET crew=0 WHERE id='KLFA-1'"
           before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
+          # Exercise the managed-service upgrade adapter without starting a
+          # real service or exposing database credentials in a unit file.
+          for unit in kanban-server kanban-wms; do
+            printf '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n' | sudo tee "/etc/systemd/system/$unit.service" >/dev/null
+          done
           sudo bash script/databaseSetup.sh upgrade
+          sudo grep -Fx 'EnvironmentFile=/etc/einfo/database/runtime.env' /etc/systemd/system/kanban-server.service.d/10-einfo-db-runtime.conf
+          sudo grep -Fx 'EnvironmentFile=/etc/einfo/database/wms.env' /etc/systemd/system/kanban-wms.service.d/10-einfo-wms-catalog.conf
+          ! sudo grep -F 'runtime.env' /etc/systemd/system/kanban-wms.service.d/10-einfo-wms-catalog.conf
           test "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" = "$before"
           test "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")" = 0
           sudo bash script/databaseSetup.sh geo rebuild auto
@@ -114,6 +130,23 @@ jobs:
         run: |
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE einfo_restore_ci LOGIN SUPERUSER PASSWORD 'einfo_restore_ci_only'"
           sudo bash -c 'set -a; source /etc/einfo/database/runtime.env; set +a; export EINFO_RUN_DB_DUMP_TEST=1 EINFO_RUN_DB_RESTORE_TEST=1 GITHUB_ACTIONS=true EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin; node --test server/test/databaseDumpIntegration.test.mjs'
+
+  fullsetup-ubuntu:
+    # Dedicated disposable host, not the DB adapter job. Exercise the actual
+    # fullinstall on Ubuntu with no prior EINFO bootstrap, data or service.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fresh Ubuntu fullsetup and restart smoke
+        run: bash script/test/freshUbuntuFullsetup.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
 
   encrypted-transfer:
     runs-on: ubuntu-24.04
