@@ -10,6 +10,7 @@ import {createOperationalProtocol} from "./operationalProtocol.mjs";
 import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
+import {projectOperationalProtocol} from "./operationalProtocolProjection.mjs";
 import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
 
@@ -24,7 +25,8 @@ function factories(transaction,dataDir,verifiedLifecycle){
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
 }
-function scopedRead(services,scenarioId,ensureOpen){
+function scopedRead(services,state,ensureOpen){
+  const scenarioId=state.scenario_id;
   const adapt=args=>({...args,scenarioId});
   const cache=new Map();
   // Snapshot-local data only. Identical reads share a promise; returned
@@ -39,13 +41,15 @@ function scopedRead(services,scenarioId,ensureOpen){
   }
   const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
   const incidents=readers("incidents",services.incidents,["list","history"]);
+  const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources:readers("resources",services.resources,["list","groups","positionHistory"]),
     tasks:readers("tasks",services.tasks,["list","listByRoles","history"]),
-    protocol:readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory"]),
+    protocol,
+    protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     // A verified file handle is a resource, not cacheable data.
     payloads:methods(services.payloads,["openVerified"],adapt)
   });
@@ -67,7 +71,7 @@ export function createOperationalDomain({transaction,dataDir}){
       },dataDir);
       try{
         const state=await bound.scenarios.read();
-        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state.scenario_id,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");}));
+        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");}));
       }finally{closed=true;}
     });
   }

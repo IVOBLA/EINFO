@@ -218,6 +218,12 @@ export function createOperationalProtocol({scenarios,transaction}){
       return result.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
+  async function printJournal({scenarioId}){
+    str(scenarioId,"Ereignis-ID",{max:200});
+    return transaction(async client=>(await client.query(`SELECT ${columns(protocolPrintColumns,"p")}
+      FROM public.protocol_print_history p JOIN public.protocol_entries e ON e.id=p.entry_id
+      WHERE e.scenario_id=$1 ORDER BY p.printed_at,p.id`,[scenarioId])).rows.map(row=>({...row,printed_revision:Number(row.printed_revision)})));
+  }
   async function printHistory({scenarioId,id}){
     str(scenarioId,"Ereignis-ID",{max:200});
     if(!uuid.test(id))throw fail("Meldungs-ID ungültig");
@@ -252,5 +258,5 @@ export function createOperationalProtocol({scenarios,transaction}){
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,createIntake,revise,history,list,listByGz,journal,printHistory,recordPrint});
+  return Object.freeze({create,createIntake,revise,history,list,listByGz,journal,printHistory,printJournal,recordPrint});
 }

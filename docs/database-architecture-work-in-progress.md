@@ -659,3 +659,16 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   vermeidet ETB-Vorschläge bei bloßer Sortierung oder Druck-/Statuspflege
   einer Meldung und verwendet stabile Quellschlüssel. Die Verarbeitung
   ist durch die SQL-Aktivsperre an die aktuelle Startgeneration gebunden.
+
+### AP4 – Meldestellen-Lesemodell
+
+- `operationalDomain.snapshot(...read.protocolEntries())` erzeugt das
+  bestehende Meldestellen-Format aus kanonischen Core-Daten, unveränderlichen
+  Revisionen und gebündelten Drucknachweisen. GZ, IDs, Ersteller und Scope
+  lassen sich nicht durch Metadaten überschreiben. Österreichische
+  Datums-/Zeitdarstellung, Maßnahmen, Empfänger und Geschäftsbuch-CSV
+  bleiben kompatibel.
+- Erfolgreiche Drucke beziehen sich auf genau die gedruckte Revision;
+  Einzeldrucke erhöhen den Sammeldruckzähler nicht und fehlgeschlagene
+  Druckversuche werden nicht zu erfolgreichen Druckereignissen umgedeutet.
+- HTTP-/Druck-/Mailbox-Umschaltung noch ausständig.
