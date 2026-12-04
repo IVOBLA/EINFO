@@ -328,6 +328,20 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["42",2]]);
         });
       }finally{await fs.rm(textDir,{recursive:true,force:true});}
+      const {createWhisperService}=await import("../whisperService.js");
+      const speech=createWhisperService({env:{WHISPER_DIR:"/nonexistent-ci-whisper"}});
+      const speechDefaults=await speech.getConfig();
+      assert.equal(speechDefaults.whisper.enabled,false);
+      assert.deepEqual(speechDefaults.roles,{});
+      await assert.rejects(speech.applyConfig({...speechDefaults,roles:{MS:{browser:true}}}),{status:401});
+      await speech.applyConfig({...speechDefaults,roles:{MS:{browser:true}}},42);
+      const speechRestarted=createWhisperService({env:{WHISPER_DIR:"/nonexistent-ci-whisper"}});
+      assert.deepEqual((await speechRestarted.getConfig()).roles,{MS:{browser:true,whisper:false,files:false}});
+      assert.equal(speechRestarted.getStatus().status,"stopped");
+      await contactRegistry.withConfigDbClient(async c=>{
+        const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='speech.update'")).rows[0];
+        assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

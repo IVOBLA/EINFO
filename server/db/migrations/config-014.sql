@@ -1,0 +1,1 @@
+INSERT INTO public.module_defaults(module,settings) VALUES('speech','{"version":1,"preferred":"browser","browser":{"requireLocal":true,"lang":"de-DE"},"files":{"maxMB":50,"maxMinutes":30},"whisper":{"enabled":false,"model":"small","threads":4,"language":"de","prompt":"","port":8178,"maxSeconds":120,"maxQueue":8},"roles":{}}'::jsonb);

@@ -377,3 +377,14 @@ Config-Revision. Teiländerungen erfolgen atomar und auditiert. Die
 Wortliste bleibt als nicht-konfigurierende Nutzdatei erhalten; alte
 `textinput.json`-Dateien werden nicht übernommen. Bei DB-Ausfall werden
 weder Wortlistenfreigaben noch Ersatzkonfigurationen ausgegeben.
+
+
+### Spracheingabe (Config v14)
+
+Browser-/Whisper-Freigaben pro Rolle, Modellparameter und Auftragsgrenzen
+liegen in Config, mit deaktiviertem Whisper und ohne Rollenfreigaben als
+Neuinstallationszustand. API-Anfragen und Transkriptionsaufträge prüfen die
+aktuelle DB-Konfiguration; bei Ausfall wird kein alter Freigabestand
+verwendet. Der lokale Whisper-Prozess wird serialisiert an die
+Konfiguration angepasst. Binärdatei-/Modellpfade bleiben Betreiberwerte,
+keine `speech.json`-Übernahme.
