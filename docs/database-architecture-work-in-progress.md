@@ -414,3 +414,10 @@ umgestellter JSON-Dateien durch Initialsetup und die getrennte Dateisicherung.
 Config-Dateien werden nicht zurückgespielt. Gleichnamige Nutzerdokumente in
 Upload-Verzeichnissen bleiben erhalten. Bestehende Dateien auf Zielsystemen
 werden dabei nicht gelöscht.
+
+Der veraltete Git-Snapshot `chatbot/server/data/roles.json` wird nicht
+mehr ausgeliefert. Die Synchronisation schreibt weiterhin in den
+konfigurierten Laufzeitdatenpfad, standardmäßig `server/data/roles.json`.
+Die Datei ist momentaner Betriebszustand, keine Config-Vorlage. Die
+separaten LLM-Aufgabenparameter (`task-config.json` und lokaler Override)
+sind noch dateiautoritativ und gehören in die verbleibende AP5-Abnahme.
