@@ -44,7 +44,7 @@ function scopedRead(services,scenarioId,ensureOpen){
     units:readers("units",services.units,["list"]),
     resources:readers("resources",services.resources,["list","groups","positionHistory"]),
     tasks:readers("tasks",services.tasks,["list","listByRoles","history"]),
-    protocol:readers("protocol",services.protocol,["list","history","journal","printHistory"]),
+    protocol:readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory"]),
     // A verified file handle is a resource, not cacheable data.
     payloads:methods(services.payloads,["openVerified"],adapt)
   });
@@ -123,7 +123,7 @@ export function createOperationalDomain({transaction,dataDir}){
           units:methods(bound.units,["register","transfer"],requireBoard,invoke),
           resources:methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition"],requireBoard,invoke),
           tasks:methods(bound.tasks,["create","ensureFromProtocol","revise","remove","reorder"],requireRole,invoke),
-          protocol:methods(bound.protocol,["create","revise","recordPrint"],adapt,invoke),
+          protocol:methods(bound.protocol,["create","createIntake","revise","recordPrint"],adapt,invoke),
           payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
         });
         try{

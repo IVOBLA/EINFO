@@ -47,3 +47,27 @@ test("multiple role boards use one parameterized query and do not read unrestric
   assert.equal(calls.length,1);
   await assert.rejects(repository.listByRoles({scenarioId:"workspace",roleIds:[null]}),{status:400});
 });
+
+test("intake duplicate suspicion is checked inside the workspace lock before reserving GZ",async()=>{
+  const {createOperationalProtocol}=await import("../services/operationalProtocol.mjs");
+  const id=randomUUID(),calls=[];
+  const input={direction:"ein",sender:" Von: FF TEST ",messageType:"Lage",content:"Straße   gesperrt",eventAt:"2026-12-04T12:00:00Z",status:"open",actions:[],recipients:[]};
+  const client={async query(query,args){
+    calls.push(typeof query==="string"?{text:query,values:args}:query);
+    if(typeof query==="string"){
+      if(query.includes("pg_advisory_xact_lock"))return {rows:[]};
+      if(query.includes("request_digest"))return {rows:[]};
+    }else if(query.name==="core-protocol-recent-duplicates-v12"){
+      return {rows:[{id,gz:"42",direction:"ein",sender:"ff test",message_type:"lage",content:"straße gesperrt",event_at:input.eventAt}]};
+    }
+    throw Error("Unexpected SQL");
+  }};
+  const service=createOperationalProtocol({transaction:fn=>fn(client),scenarios:{withOperational:(scope,fn)=>fn({client,next(){throw Error("GZ must not be allocated");}})}});
+  const command={scope:{id:"active",generation:randomUUID()},requestKey:randomUUID(),actor:{id:1,label:"MS"},input};
+  await assert.rejects(service.createIntake(command),{status:409,message:"DUPLICATE_SUSPECT",existingId:id,existingNr:42,existingEventAt:"2026-12-04T12:00:00.000Z"});
+  assert.equal(calls.length,4);
+  assert.match(calls[2].text,/71363/);
+  assert.deepEqual(calls[3].values,["active",10]);
+  await assert.rejects(service.createIntake({...command,confirmDuplicate:"yes"}),{status:400});
+  assert.equal(calls.length,4);
+});

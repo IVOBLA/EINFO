@@ -624,3 +624,18 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   verwenden explizite Spaltenlisten.
 - Der bestehende HTTP-Cutover bleibt offen; keine parallele operative
   Schreibhaltung und keine vorzeitige Erweiterung der Runtime-Rechte.
+
+### Core v12 – Meldungsaufnahme
+
+- SQL-Meldungsaufnahme über `operationalDomain.atomic(...tx.protocol.createIntake)`
+  prüft normalisierte inhaltliche Dubletten innerhalb des bisherigen
+  konfigurierbaren Zeitfensters. Der fachliche Fingerprint wird je
+  Arbeitsbereich transaktional gesperrt, auch für bestätigte Dubletten.
+  Wiederholungen derselben Anfrage behalten ihre bestehende Kennung; eine
+  unbestätigte Dublette reserviert keine Geschäftsnummer.
+- Composite-Index für aktuelle Meldungen je Arbeitsbereich; mehrere
+  Geschäftsnummern werden über `read.protocol.listByGz` in einer Abfrage
+  aufgelöst, ohne fremde Arbeitsbereiche einzubeziehen.
+- Die produktiven Meldestellen-Endpunkte müssen diese Aufnahmefunktion
+  beim gemeinsamen Core-Cutover anbinden; der isolierte Dienst allein
+  ist noch keine vollständige Umstellung.

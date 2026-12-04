@@ -942,6 +942,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(entry.id,p2.entry.id);
       assert.equal(entry.gz,9);
       assert.equal([p1,p2].filter(p=>p.replayed).length,1);
+      assert.equal((await protocol.createIntake(create)).entry.id,entry.id);
+      await assert.rejects(protocol.createIntake({...create,requestKey:randomUUID(),
+        input:{...input,sender:" Von: TEST ",content:" testmeldung "}}),{status:409,message:"DUPLICATE_SUSPECT",existingNr:entry.gz});
+      // Confirmed duplicate creation must be permitted, but its rollback must
+      // not consume a GZ or leave a partial entry/history.
+      rollbackNext=true;
+      await assert.rejects(protocol.createIntake({...create,requestKey:randomUUID(),confirmDuplicate:true}),/injected before commit/);
+      assert.deepEqual((await protocol.listByGz({scenarioId:active.id,numbers:[entry.gz,entry.gz]})).map(row=>row.id),[entry.id]);
+      assert.deepEqual(await protocol.listByGz({scenarioId:otherScenario,numbers:[entry.gz]}),[]);
+
       await assert.rejects(protocol.create({...create,input:{...input,content:"anders"}}),{status:409});
       await assert.rejects(protocol.create({...create,actor:{id:"other",label:"Other"}}),{status:403});
       const edit={scope:active,id:entry.id,expectedRevision:0,actor,input:{...input,status:"done",actions:[{...input.actions[0],status:"done"}]},action:"status"};

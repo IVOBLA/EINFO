@@ -3,9 +3,9 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // Existing HTTP contracts, duplicate confirmation, role checks, task effects,
 // print and mail integration must all be migrated before wiring these methods.
 // Core is the only storage backend here; CSV will be a projection of history.
-import {columns,protocolPrintColumns} from "./operationalRepository.mjs";
+import {columns,protocolPrintColumns,prepared} from "./operationalRepository.mjs";
 import {createHash,randomUUID} from "node:crypto";
-import {sanitizeClientRequestId} from "../utils/protocolDuplicates.mjs";
+import {sanitizeClientRequestId,normalizeText,normalizeAnvonForCompare,getDuplicateWindowMinutes} from "../utils/protocolDuplicates.mjs";
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function str(value,label,{optional=false,max=128000}={}){
@@ -52,6 +52,9 @@ function normalize(input){
     acknowledgedAt:date(input.acknowledgedAt,"Empfangszeit",true),completedAt:date(input.completedAt,"Erledigungszeit",true),
     incidentId:input.incidentId??null,details,actions,recipients};
 }
+const contentFingerprint=d=>JSON.stringify([
+  d.direction,normalizeAnvonForCompare(d.sender),normalizeText(d.messageType),normalizeText(d.content)
+]);
 const fields=d=>[d.eventAt,d.direction,d.channel,d.messageType,d.sender,d.content,d.responsibility,d.status,d.acknowledgedAt,d.completedAt,d.incidentId,JSON.stringify(d.details)];
 async function replaceChildren(client,id,d){
   await client.query("DELETE FROM public.protocol_actions WHERE entry_id=$1",[id]);
@@ -65,7 +68,7 @@ async function replaceChildren(client,id,d){
      SELECT $1,(r.ordinality-1)::int,r.value->>'id',r.value->>'label',(r.value->>'acknowledgedAt')::timestamptz
      FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS r(value,ordinality)`,[id,JSON.stringify(d.recipients)]);
 }
-async function snapshots(client,scenarioId,ids=null){
+async function snapshots(client,scenarioId,ids=null,numbers=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
@@ -75,7 +78,8 @@ async function snapshots(client,scenarioId,ids=null){
         FROM public.protocol_actions a WHERE a.entry_id=e.id),'[]') AS actions,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.recipient_id,'label',r.recipient_label,'acknowledgedAt',r.acknowledged_at) ORDER BY r.position,r.recipient_id)
         FROM public.protocol_recipients r WHERE r.entry_id=e.id),'[]') AS recipients
-    FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid[] IS NULL OR e.id=ANY($2::uuid[])) ORDER BY e.gz`,[scenarioId,ids]);
+    FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid[] IS NULL OR e.id=ANY($2::uuid[]))
+      AND ($3::bigint[] IS NULL OR e.gz=ANY($3::bigint[])) ORDER BY e.gz`,[scenarioId,ids,numbers]);
   return r.rows.map(row=>{
     const printCount=Number(row.print_count);
     if(!Number.isSafeInteger(printCount))throw fail("Druckanzahl zu groß",503);
@@ -121,7 +125,7 @@ export async function completeProtocolActionsInTransaction(client,{scenarioId,pr
 }
 export function createOperationalProtocol({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
-  async function create({scope,actor,requestKey,input}){
+  async function create({scope,actor,requestKey,input},duplicatePolicy=null){
     const identity=actorValues(actor),d=normalize(input);
     if(!requestKey||sanitizeClientRequestId(requestKey)!==requestKey)throw fail("Meldungsanfrage-ID ungültig");
     const digest=createHash("sha256").update(JSON.stringify(d)).digest("hex");
@@ -133,6 +137,19 @@ export function createOperationalProtocol({scenarios,transaction}){
         if(old.request_digest!==digest)throw fail("Anfrage enthält abweichende Meldungsdaten",409);
         return {entry:await snapshot(client,scope.id,old.id),replayed:true};
       }
+      if(duplicatePolicy?.windowMinutes>0){
+        // The request key serializes retries; the content fingerprint
+        // serializes even different request IDs submitted concurrently.
+        const fingerprint=contentFingerprint(d);
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71363))",[JSON.stringify([scope.id,createHash("sha256").update(fingerprint).digest("hex")])]);
+        if(!duplicatePolicy.confirmed){
+          const recent=(await prepared(client,"core-protocol-recent-duplicates-v12",`SELECT id,gz,created_at,event_at,direction,sender,message_type,content
+            FROM public.protocol_entries WHERE scenario_id=$1 AND created_at>=clock_timestamp()-($2::double precision * interval '1 minute')
+            ORDER BY gz DESC`,[scope.id,duplicatePolicy.windowMinutes])).rows;
+          const duplicate=recent.find(row=>contentFingerprint({direction:row.direction,sender:row.sender,messageType:row.message_type,content:row.content})===fingerprint);
+          if(duplicate)throw Object.assign(fail("DUPLICATE_SUSPECT",409),{existingNr:Number(duplicate.gz),existingId:duplicate.id,existingEventAt:new Date(duplicate.event_at).toISOString()});
+        }
+      }
       const gz=await next("gz"),id=randomUUID();
       await client.query(`INSERT INTO public.protocol_entries
         (id,scenario_id,gz,request_key,request_digest,created_by,created_by_label,event_at,direction,channel,message_type,sender,
@@ -143,6 +160,14 @@ export function createOperationalProtocol({scenarios,transaction}){
       const row=await snapshot(client,scope.id,id);await auditHistory(client,row,identity,"create");
       return {entry:row,replayed:false};
     });
+  }
+  // Intake uses the same normalized content semantics as the legacy
+  // duplicate guard. Explicit confirmation is required for similar entries.
+  // System-generated internal commands may intentionally use create().
+  async function createIntake({confirmDuplicate=false,duplicateWindowMinutes=getDuplicateWindowMinutes(),...command}){
+    if(typeof confirmDuplicate!=="boolean"||typeof duplicateWindowMinutes!=="number"||!Number.isFinite(duplicateWindowMinutes)||duplicateWindowMinutes<0)
+      throw fail("Dublettenprüfung ungültig");
+    return create(command,{confirmed:confirmDuplicate,windowMinutes:duplicateWindowMinutes});
   }
   async function revise({scope,id,expectedRevision,actor,input,action="edit"}){
     if(!uuid.test(id)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Meldungsrevision ungültig");
@@ -174,6 +199,13 @@ export function createOperationalProtocol({scenarios,transaction}){
   async function list({scenarioId}){
     str(scenarioId,"Ereignis-ID",{max:200});
     return transaction(client=>snapshots(client,scenarioId));
+  }
+  async function listByGz({scenarioId,numbers}){
+    str(scenarioId,"Ereignis-ID",{max:200});
+    if(!Array.isArray(numbers)||numbers.length>500||numbers.some(n=>!Number.isSafeInteger(n)||n<=0))throw fail("Geschäftszahlen ungültig");
+    const gz=[...new Set(numbers)];
+    if(!gz.length)return [];
+    return transaction(client=>snapshots(client,scenarioId,null,gz));
   }
   async function journal({scenarioId}){
     str(scenarioId,"Ereignis-ID",{max:200});
@@ -220,5 +252,5 @@ export function createOperationalProtocol({scenarios,transaction}){
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,revise,history,list,journal,printHistory,recordPrint});
+  return Object.freeze({create,createIntake,revise,history,list,listByGz,journal,printHistory,recordPrint});
 }

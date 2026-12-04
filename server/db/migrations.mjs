@@ -78,6 +78,10 @@ export function migrationsForRole(role) {
     version:11, description:"Board status duration, display origin and immutable unit labels",
     async up(client){await client.query(await readFile(new URL("./migrations/core-011.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:12, description:"Indexed recent protocol intake duplicate lookup",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-012.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
