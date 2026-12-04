@@ -80,7 +80,7 @@ info() { echo -e "${BLUE}[INFO]${NC} $*"; }
 ok()   { echo -e "${GREEN}[OK]${NC} $*"; }
 warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 die()  { echo -e "${RED}[FEHLER]${NC} $*" >&2; exit 1; }
-as_app() { sudo -u "$APP_USER" -H bash -c "$*"; }
+as_app() { (cd "$APP_HOME" && sudo -u "$APP_USER" -H bash -c "$*"); }
 
 usage() {
   sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
@@ -357,8 +357,10 @@ ASKPASS
   chown -R "$run_user" "$dir"
   # env setzt die Variablen NACH dem Benutzerwechsel -> unabhängig von sudo/sudo-rs.
   # Die Argumente enthalten nur den Pfad, nicht den Token.
-  sudo -u "$run_user" -H env GIT_ASKPASS="$dir/askpass" GIT_TERMINAL_PROMPT=0 \
-    git -c credential.helper= "$@" || rc=$?
+  # A root-only caller CWD is not accessible after the UID switch (git
+  # index-pack may otherwise fail before reading even a valid clone URL).
+  (cd "$dir" && sudo -u "$run_user" -H env GIT_ASKPASS="$dir/askpass" GIT_TERMINAL_PROMPT=0 \
+    git -c credential.helper= "$@") || rc=$?
   rm -rf "$dir"
   return $rc
 }

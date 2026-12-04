@@ -15,7 +15,7 @@ chmod 644 "$tmp/repo.bundle"
 # three SQL DBs and provisions the actual service account and application.
 install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --ohne-geo --ohne-hydro --ohne-whisper)
 sudo bash script/fullinstall.sh "${install_args[@]}"
-sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD | grep -Fx "$GITHUB_SHA"
+(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
   [[ ! -e "/home/bfkdo/kanban/server/data/$file" ]]
@@ -49,6 +49,7 @@ curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
 sudo systemctl stop kanban-wms kanban-server
 sudo bash script/checkDeployStab.sh
 sudo systemctl start kanban-server kanban-wms
+rm -f "$tmp/map.png"
 for i in $(seq 1 60); do
   if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null &&
      curl -fsS -o "$tmp/map.png" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&CRS=EPSG:3857&BBOX=0,0,100,100&WIDTH=16&HEIGHT=16&FORMAT=image/png' 2>/dev/null; then break; fi
