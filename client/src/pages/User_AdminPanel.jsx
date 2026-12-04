@@ -18,6 +18,7 @@ import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
 import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
+import ConfigCatalogAdminPanel from "../components/ConfigCatalogAdminPanel.jsx";
 import OperationalPolicyAdminPanel from "../components/OperationalPolicyAdminPanel.jsx";
 import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
@@ -34,7 +35,7 @@ const ADMIN_AREAS = [
   { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
     ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["session-policy","Sitzungseinstellungen"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
-    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
+    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
@@ -1938,6 +1939,7 @@ export default function User_AdminPanel() {
           {area === "einsatz" && (
             <>
               <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
+              <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /></div>
               <AdminSection id={sectionDomId("import")} title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
                   save={() => saveAutoConfig(autoConfigDraft)} />

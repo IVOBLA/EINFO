@@ -120,6 +120,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(afterTypes.length,7);
       assert.equal(afterTypes[6].toLowerCase(),"test-einsatz");
       assert.equal(await configCatalogs.rememberIncidentType(" BRAND ","ci-admin"),false);
+      const {configCatalogAdmin}=await import("../services/configCatalogAdmin.mjs");
+      const baseTypes=await configCatalogAdmin.get("incidentTypes");
+      const newer=await configCatalogAdmin.update("incidentTypes",{...baseTypes,items:[...baseTypes.items,"CI-Admin-Einsatz"]},42);
+      assert.ok((await configCatalogs.incidentTypes()).includes("CI-Admin-Einsatz"));
+      await assert.rejects(configCatalogAdmin.update("incidentTypes",baseTypes,42),{status:409});
+      await configCatalogAdmin.update("incidentTypes",{...newer,items:baseTypes.items},42);
+      const baseLocations=await configCatalogAdmin.get("groupLocations");
+      const newerLocations=await configCatalogAdmin.update("groupLocations",{...baseLocations,items:[...baseLocations.items,{name:"CI-Admin-Standort",lat:46.72,lon:14.1}]},42);
+      assert.deepEqual((await configCatalogs.groupLocations())["CI-Admin-Standort"],{lat:46.72,lon:14.1});
+      await configCatalogAdmin.update("groupLocations",{...newerLocations,items:baseLocations.items},42);
+      const baseWeather=await configCatalogAdmin.get("weatherCategories");
+      const newerWeather=await configCatalogAdmin.update("weatherCategories",{...baseWeather,items:[...baseWeather.items,"Hagel"]},42);
+      assert.ok((await configCatalogs.weatherCategories()).includes("Hagel"));
+      await configCatalogAdmin.update("weatherCategories",{...newerWeather,items:baseWeather.items},42);
+      await contactRegistry.withConfigDbClient(async c=>{
+        const audits=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'catalog.%'")).rows;
+        assert.equal(audits.length,6);
+        assert.ok(audits.every(row=>row.actor_id==="42"&&Array.isArray(row.metadata.before)&&Array.isArray(row.metadata.after)));
+      });
       const {createLagekarteStart}=await import("../services/lagekarteStart.js");
       const startStore=createLagekarteStart();
       assert.equal((await startStore.getStartConfig()).start.mode,"area");

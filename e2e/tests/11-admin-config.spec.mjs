@@ -148,3 +148,28 @@ test("Einsatzparameter im Adminpanel ändern und fachlich sofort anwenden",async
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Stammdaten im Adminpanel bearbeiten und ohne Dateibearbeitung verwenden",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/catalogs/incidentTypes";
+  let original;
+  try{
+    original=await (await admin.api.get(url)).json();
+    expect((await s2.api.get(url)).status()).toBe(403);
+    expect((await s2.api.put(url,{data:original})).status()).toBe(403);
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    const add=admin.page.getByRole("button",{name:"Eintrag hinzufügen – Einsatzarten",exact:true});
+    await add.click();
+    await admin.page.getByRole("textbox",{name:"Einsatzarten "+(original.items.length+1),exact:true}).fill("CI-Admin-Stammdaten");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await s2.api.get("/api/types")).json()).includes("CI-Admin-Stammdaten")).toBe(true);
+    expect((await admin.api.put(url,{data:original})).status()).toBe(409);
+  }finally{
+    if(original){
+      const current=await (await admin.api.get(url)).json();
+      expect((await admin.api.put(url,{data:{revision:current.revision,items:original.items}})).ok()).toBeTruthy();
+    }
+    await Promise.all([admin.close(),s2.close()]);
+  }
+});

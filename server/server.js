@@ -1849,6 +1849,8 @@ app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restor
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
+import {createConfigCatalogRoutes} from "./routes/configCatalogRoutes.mjs";
+app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";

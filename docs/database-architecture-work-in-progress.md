@@ -514,3 +514,13 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Wiederholung desselben Auftrags darf keine doppelte Zählung oder einen
   geänderten Nachweis erzeugen. Der Druckrouter bleibt bis zum AP4-Cutover
   dateibasiert; der aktuelle SQL-Druckstand und die Historie sind lesbar.
+
+### AP5 – Stammdaten im Adminpanel
+- Einsatzarten, Feuerwehr-/Gruppenstandorte und Wetter-Einsatzkategorien
+  sind unter **Einsatzdaten & Import → Stammdaten** vollständig bearbeitbar.
+- Änderungen sind validiert, Admin-geschützt, gegen einen veralteten
+  Editorstand abgesichert und mit Vorher/Nachher im SQL-Audit gespeichert.
+- Automatisch gelernte Einsatztypen verwenden dieselbe SQL-Sperre.
+  Fachliche Verbraucher lesen die aktuellen Kataloge aus Config.
+- Fahrzeugstammdaten-Cutover bleibt separat offen, da Altverbraucher
+  (Einsatzboard, WMS und Chatbot) gemeinsam umgestellt werden müssen.
