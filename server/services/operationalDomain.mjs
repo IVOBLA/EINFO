@@ -73,7 +73,7 @@ function scopedRead(services,state,ensureOpen,client){
         FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1
         UNION ALL
         SELECT entity_type,entity_id,0::bigint,recorded_at,action,actor_label,snapshot,NULL::jsonb
-        FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group')
+        FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
       ) SELECT * FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
     },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
@@ -83,7 +83,7 @@ function scopedRead(services,state,ensureOpen,client){
       return projectOperationalProtocol([row],await protocol.history({id:row.id}),await protocol.printHistory({id:row.id}),state)[0];
     },
     // A verified file handle is a resource, not cacheable data.
-    payloads:methods(services.payloads,["openVerified"],adapt)
+    payloads:Object.freeze({...methods(services.payloads,["openVerified"],adapt),...readers("payloads",services.payloads,["list"])})
   });
 }
 export function createOperationalDomain({transaction,dataDir}){
@@ -192,7 +192,7 @@ export function createOperationalDomain({transaction,dataDir}){
                 await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
             }),
           }),
-          payloads:methods(bound.payloads,["publish"],args=>({...args,scenarioId:expected.id}),invoke),
+          payloads:methods(bound.payloads,["publish","list","remove"],args=>({...args,scenarioId:expected.id}),invoke),
         });
         try{
           const value=await fn(command,scenario);

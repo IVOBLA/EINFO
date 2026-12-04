@@ -1416,6 +1416,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const second=contenders.find(x=>x.status==="fulfilled").value;
       assert.equal(second.version,2);
       assert.equal(second.storage_key,first.storage_key);
+      assert.deepEqual((await payloads.list({scenarioId,parent})).map(file=>file.id),[second.id]);
+      await assert.rejects(payloads.remove({scenarioId,parent,id:first.id}),{status:409});
+      assert.deepEqual(await payloads.remove({scenarioId,parent,id:second.id,actor,roleId:"S3"}),{removed:true});
+      assert.deepEqual(await payloads.remove({scenarioId,parent,id:second.id,actor,roleId:"S3"}),{removed:false});
+      assert.deepEqual(await payloads.list({scenarioId,parent}),[]);
+      await assert.rejects(payloads.openVerified({scenarioId,parent,id:second.id}),{status:404});
       // The composite FK rejects binding a file to an entity in another scenario.
       await assert.rejects(publish("wrong scenario",{scenarioId:otherScenario}),{code:"23503"});
       const emptyBackupId=randomUUID(),expiresAt=new Date(Date.now()+60_000);

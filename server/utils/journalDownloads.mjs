@@ -60,7 +60,15 @@ export function projectOperationalJournalRows(rows){
   const board=[],tasks=new Map();
   for(const row of rows){
     const s=row.snapshot??{},p=row.previous??{},base={Zeitpunkt:stamp(row.recorded_at),Benutzer:row.actor_label};
-    if(row.family==="task"){
+    if(row.family==="attachment"&&s.parent?.kind==="task"){
+      const role=s.role_id;
+      if(typeof role!=="string"||!/^[A-Za-z0-9_-]+$/.test(role))continue;
+      const records=tasks.get(role)??[];
+      records.push({...buildAufgabenLog({role,user:row.actor_label,action:"edit",
+        actionLabel:row.action==="delete"?"Datei geloescht":"Datei hochgeladen",
+        item:{id:s.parent.id},note:`name=${s.name}, size=${s.size}`}),...base});
+      tasks.set(role,records);
+    }else if(row.family==="task"){
       const role=s.role_id;
       if(typeof role!=="string"||!/^[A-Za-z0-9_-]+$/.test(role))continue;
       const records=tasks.get(role)??[];

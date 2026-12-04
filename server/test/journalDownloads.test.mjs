@@ -167,7 +167,8 @@ test("SQL journal mode uses one scoped snapshot and does not inspect legacy oper
     const domain={snapshot:async fn=>{count++;return fn({scenario_id:"workspace"},{protocolEntries:async()=>[first],
       lifecycleJournal:async()=>[],operationalJournalRows:async()=>[
         {family:"incident",entity_id:"incident",action:"create",recorded_at:at,actor_label:"CI",snapshot:{human_id:1,card_kind:"incident",origin:"manual",title:"Test",column_id:"neu"}},
-        {family:"task",entity_id:"task",action:"status",recorded_at:at,actor_label:"CI",snapshot:{role_id:"S3",title:"Aufgabe",status:"Erledigt"},previous:{status:"Neu"}}
+        {family:"task",entity_id:"task",action:"status",recorded_at:at,actor_label:"CI",snapshot:{role_id:"S3",title:"Aufgabe",status:"Erledigt"},previous:{status:"Neu"}},
+        {family:"attachment",entity_id:"attachment",action:"upload",recorded_at:at,actor_label:"CI",snapshot:{role_id:"S3",parent:{kind:"task",id:"task"},name:"plan.pdf",size:123}}
       ]});}};
     const etb={list:async()=>({entries:[]})}, boardLock=()=>{throw Error("legacy lock used")};
     const items=await listJournalsWithPeriod(dir,boardLock,etb,domain);
@@ -181,5 +182,6 @@ test("SQL journal mode uses one scoped snapshot and does not inspect legacy oper
     assert.equal(await downloadJournal(dir,"einsatzimport",boardLock,etb,domain),null);
     const task=await downloadJournal(dir,"Aufg_log_S3.csv",boardLock,etb,domain);
     assert.match(task.body.toString(),/Neu;Erledigt/);
+    assert.match(task.body.toString(),/Datei hochgeladen/);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

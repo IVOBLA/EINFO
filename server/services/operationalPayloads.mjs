@@ -2,6 +2,8 @@
 // into the file-backed modules. A failed/ambiguous SQL commit must never cause
 // removal of a potentially committed payload. No GC or legacy-data import.
 import fs from "node:fs/promises";
+import {appendOperationalAudit} from "./operationalRepository.mjs";
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 import { constants } from "node:fs";
 import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
@@ -36,10 +38,10 @@ function number(value, label) {
   if (!Number.isSafeInteger(n) || n < 0) throw fail(label + " ungültig", 503);
   return n;
 }
-function descriptor(row) {
+function descriptor(row,{includeDeleted=false}={}) {
   const match = KEY.exec(row.storage_key);
   if (!match || !UUID.test(match[1]) || !UUID.test(row.id) || !/^[0-9a-f]{64}$/.test(row.sha256) ||
-      row.state !== "published") throw fail("Ungültige veröffentlichte Dateireferenz", 503);
+      (row.state !== "published"&&!(includeDeleted&&row.state==="delete_pending"))) throw fail("Ungültige veröffentlichte Dateireferenz", 503);
   const version = number(row.version, "Dateiversion");
   if (!version) throw fail("Ungültige Dateiversion", 503);
   return { ...row, version, byte_count: number(row.byte_count, "Dateigröße") };
@@ -132,7 +134,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
       throw fail("Referenzierte Datei nicht lesbar", 503);
     }
   }
-  async function publish({ scenarioId, parent, originalName, source, requestId, previousId = null }) {
+  async function publish({ scenarioId, parent, originalName, source, requestId, previousId = null, actor=null, roleId=null }) {
     scenario(scenarioId);
     name(originalName);
     const fields = parentFields(parent);
@@ -191,11 +193,46 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
           (id,scenario_id,storage_key,version,sha256,byte_count,original_name,state,protocol_id,incident_id,task_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,'published',$8,$9,$10) RETURNING *`,
           [id, scenarioId, key, version, staged.sha256, staged.bytes, originalName, ...fields])).rows[0];
+        if(actor)await appendOperationalAudit(db,scenarioId,"attachment",[operationalActorId(actor.id),actor.label],[{
+          entity_id:id,action:"upload",snapshot:{parent,role_id:roleId,name:originalName,size:staged.bytes}
+        }]);
         return descriptor(inserted);
       });
     } finally {
       await fs.unlink(staged.file).catch(() => {});
     }
+  }
+
+  // Return only the latest visible version of each logical file. A deleted
+  // latest version must never reveal an older published version.
+  async function list({scenarioId,parent}){
+    scenario(scenarioId);parentFields(parent);
+    const column=PARENTS[parent.kind];
+    const rows=await transaction(async db=>(await db.query(`SELECT * FROM (
+      SELECT DISTINCT ON(storage_key) * FROM public.attachment_references
+      WHERE scenario_id=$1 AND ${column}=$2 AND mailbox_message_id IS NULL
+      ORDER BY storage_key,version DESC
+    ) latest WHERE state='published' ORDER BY created_at DESC,id`,[scenarioId,parent.id])).rows);
+    return rows.map(descriptor);
+  }
+  async function remove({scenarioId,parent,id,actor=null,roleId=null}){
+    scenario(scenarioId);uuid(id,"Datei-ID");const fields=parentFields(parent);
+    return transaction(async db=>{
+      const row=(await db.query("SELECT * FROM public.attachment_references WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rows[0];
+      if(!row||!matchesParent(row,fields))throw fail("Datei nicht gefunden",404);
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71356))",[row.storage_key]);
+      const latest=(await db.query("SELECT * FROM public.attachment_references WHERE storage_key=$1 ORDER BY version DESC LIMIT 1",[row.storage_key])).rows[0];
+      if(latest?.id!==id)throw fail("Dateiversion wurde bereits geändert",409);
+      if(latest.state==="delete_pending")return {removed:false};
+      descriptor(latest);
+      // Retain immutable bytes and metadata for existing backup pins. No GC
+      // or physical unlink occurs within this request.
+      await db.query("UPDATE public.attachment_references SET state='delete_pending' WHERE id=$1 AND scenario_id=$2",[id,scenarioId]);
+      if(actor)await appendOperationalAudit(db,scenarioId,"attachment",[operationalActorId(actor.id),actor.label],[{
+        entity_id:id,action:"delete",snapshot:{parent,role_id:roleId,name:row.original_name,size:Number(row.byte_count)}
+      }]);
+      return {removed:true};
+    });
   }
 
   // Metadata and association are retrieved from SQL, never inferred from a
@@ -228,16 +265,16 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
       await db.query("INSERT INTO public.attachment_backup_sets(backup_id,scenario_id,expires_at) VALUES($1,$2,$3)",[backupId,scenarioId,new Date(deadline).toISOString()]);
       const rows = (await db.query(`WITH pinned AS (
         INSERT INTO public.attachment_backup_pins(backup_id,attachment_id,expires_at)
-        SELECT $1,id,$3 FROM public.attachment_references WHERE scenario_id=$2 AND state='published'
+        SELECT $1,id,$3 FROM public.attachment_references WHERE scenario_id=$2 AND state IN ('published','delete_pending')
         RETURNING attachment_id)
         SELECT a.* FROM pinned p JOIN public.attachment_references a ON a.id=p.attachment_id
         ORDER BY a.storage_key,a.version`, [backupId, scenarioId, new Date(deadline).toISOString()])).rows;
       return rows.map(row => {
-        const ref = descriptor(row);
+        const ref = descriptor(row,{includeDeleted:true});
         return { ...ref, relativePath: rowPath(ref).split(path.sep).join("/") };
       });
     });
   }
 
-  return Object.freeze({ publish, openVerified, pinScenario });
+  return Object.freeze({ publish, openVerified, pinScenario, list, remove });
 }

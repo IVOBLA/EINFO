@@ -15,7 +15,7 @@ export function payloadValidationCommand(role){
   // or user data. JSON output is a bounded line-oriented manifest.
   const query=role==="config"
     ? "SELECT json_build_object('id',payload_id,'bytes',byte_count::text,'sha256',sha256)::text FROM public.file_metadata WHERE NOT is_folder ORDER BY payload_id"
-    : "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text FROM public.attachment_references WHERE state='published' OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id";
+    : "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text FROM public.attachment_references WHERE state IN ('published','delete_pending') OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id";
   return {marker,sql:"\nSELECT '"+marker+"_BEGIN';\n"+query+";\nSELECT '"+marker+"_END';\n"};
 }
 function referencePath(dataDir,role,ref){

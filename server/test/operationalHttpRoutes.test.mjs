@@ -16,6 +16,8 @@ function fixture(){
     resources:{list:async()=>[{unit_id:"a",unit_label:"TLF",organization_label:"FF",position_channel:"gps",latitude:46.6,longitude:14.2},
       {unit_id:"b",position_channel:"override",latitude:46.6,longitude:14.2}]},
     protocolEntries:async()=>[],
+    tasks:{listByRoles:async({roleIds,taskId})=>roleIds.includes("S2")&&taskId===cardId?[{id:cardId}]:[]},
+    payloads:{list:async()=>[{id:cardId,original_name:"plan.pdf",byte_count:5,version:1,created_at:new Date(0)}]},
     taskBoards:async({roleIds})=>Object.fromEntries(roleIds.map(id=>[id,{items:[]}]))};
   const domain={
     snapshot:fn=>fn(state(),read),
@@ -26,7 +28,8 @@ function fixture(){
       return fn({
         incidents:{create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
-        tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2"}),linkFromProtocol:async()=>{}},
+        tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2",revision:2}),linkFromProtocol:async()=>{}},
+        payloads:{remove:async command=>{calls.push(command);return {removed:true};}},
         protocol:{findIntakeReplay:async c=>replays.get(c.requestKey)??null,createIntake:async c=>{
           calls.push(c);const result={entry:{id:cardId,gz:1},replayed:false};replays.set(c.requestKey,{...result,replayed:true});return result;
         }}
@@ -117,4 +120,22 @@ test("Lifecycle endpoints read scope and reject unauthorized or unkeyed starts",
   assert.equal((await request("/protocol/stab/hochfahren",{method:"POST",scope,body,role:"LTSTB"})).status,400);
   const ok=await request("/protocol/stab/hochfahren",{method:"POST",scope,body,role:"LTSTB",extraHeaders:{"X-EINFO-Lifecycle-Request":active.generation}});
   assert.equal(ok.status,200);assert.deepEqual(calls.at(-1).expectedScope,scope);assert.equal(calls.at(-1).start.generation,active.generation);
+}));
+
+test("Task attachment routes enforce the role, captured workspace, and task revision",()=>withServer(async({request,calls,changeScope})=>{
+  const base="/aufgaben/S2/"+cardId+"/files";
+  assert.equal((await request(base)).status,428);
+  const listed=await request(base,{scope});
+  assert.equal(listed.status,200);assert.equal((await listed.json())[0].name,"plan.pdf");
+  assert.equal((await request(base,{scope,role:"S4"})).status,403);
+  assert.equal((await request(base+"/"+cardId,{scope,method:"DELETE"})).status,428);
+  const cmd={scope,method:"DELETE",extraHeaders:{"X-EINFO-Task-Revision":"1"}};
+  assert.equal((await request(base+"/"+cardId,cmd)).status,409);
+  cmd.extraHeaders["X-EINFO-Task-Revision"]="2";
+  assert.equal((await request(base+"/"+cardId,cmd)).status,200);
+  assert.equal(calls.at(-1).parent.id,cardId);
+  assert.equal(calls.at(-1).actor.id,"12");
+  changeScope(active);
+  assert.equal((await request(base,{scope})).status,409);
+  assert.equal((await request(base+"/"+cardId,cmd)).status,409);
 }));

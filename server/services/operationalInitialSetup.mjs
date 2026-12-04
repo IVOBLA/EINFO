@@ -58,7 +58,7 @@ async function writeJson(file,obj){
 async function copyReference(dataDir,stage,row){
   if(!uuid.test(row.id)||!sha256.test(row.sha256)||!/^operational-payloads\/[0-9a-f-]{36}$/.test(row.storage_key)||
     !uuid.test(row.storage_key.split("/")[1])||!Number.isSafeInteger(Number(row.version))||Number(row.version)<1||
-    !Number.isSafeInteger(Number(row.byte_count))||Number(row.byte_count)<0||row.state!=="published")throw fail("Ungültige oder unveröffentlichte Dateireferenz im Archiv",503);
+    !Number.isSafeInteger(Number(row.byte_count))||Number(row.byte_count)<0||!["published","delete_pending"].includes(row.state))throw fail("Ungültige oder unveröffentlichte Dateireferenz im Archiv",503);
   const name=row.version+"-"+row.id;
   await checkedDir(path.join(dataDir,"operational-payloads"),true);
   await checkedDir(path.join(dataDir,row.storage_key),true);
@@ -105,7 +105,7 @@ async function publishArchive(client,dataDir,requestId){
       }finally{await h.close();}
       counts[table]=offset;files[relative]={bytes,sha256:digest.digest("hex")};
     }
-    // Preserve all published versions, not only currently visible versions.
+    // Preserve published and logically deleted versions; deletion does not unlink bytes.
     for(const row of (await client.query("SELECT * FROM public.attachment_references ORDER BY id")).rows){
       await copyReference(dataDir,stage,row);
       files["payloads/"+row.id]={bytes:Number(row.byte_count),sha256:row.sha256};
