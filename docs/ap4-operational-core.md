@@ -156,3 +156,31 @@ Runtime-Rechte und noch keine Umstellung der HTTP-/Fetcher-Pfade.
 AP5: PDF- und Zeilendruck-Initialisierung wiederholt bei Config-Ausfall
 kontrolliert den DB-Abruf. Ein neuer Startauftrag entwertet eine alte
 asynchrone Initialisierung bzw. deren Wiederholungs-Timer.
+
+### AP6 – Initialsetup im SQL-Domänenmodell
+
+Core-Schema v4 führt dauerhafte Initialsetup-Belege ein. Der SQL-Reset
+sperrt die aktuelle Szenario-ID/Generation, lehnt einen aktiven Stab
+und gültige Dateisicherungs-Pins ab und sichert **alle** operativen Tabellen,
+einschließlich der Historien, ETB mit Vorschlägen, Positionsdaten und aller
+veröffentlichten Dateiversionen. Das private ZIP enthält JSONL-Tabellen,
+ein Manifest mit Datenbankidentität und Zeilenzahlen sowie nach SHA-256
+und Größe geprüfte Payloads. Veröffentlichung erfolgt exklusiv nach
+vollständig abgeschlossenem ZIP, Dateisync und Prüfsumme.
+
+Erst danach werden die operativen Tabellen transaktional geleert;
+die feste Spaltenstruktur bleibt erhalten, ein neuer inaktiver
+Normalbetriebs-Arbeitsbereich erhält die Nummernkreise ab 1. Config und
+Geo werden nicht angesprochen. Ein dauerhafter Reset-Beleg erlaubt
+wiederholte identische Anfragen nach Prüfung des Archivs. Bei einem
+Abbruch vor Commit bleiben alle SQL-Daten bestehen; ein bereits
+erstelltes Archiv bleibt erhalten. Physische Payload-Dateien werden
+noch nicht bereinigt (kein ungesicherter GC).
+
+Reale PostgreSQL-Integration prüft aktive-Stab-/Backup-Pin-Sperre,
+beschädigte Payloads, Rollback nach Archivveröffentlichung, ZIP-Inhalt,
+leere operative Tabellen und Request-Wiederholung. **Noch nicht**
+mit der Admin-/Stabsstart-Route verbinden, solange deren übrige
+Schreiber dateiautoritativ sind. Die spätere API-Anbindung muss auch
+Archiv-Download, Schutz vor unzulässigen Pfaden, bestehende Dateidienste
+und vollständige Schreibkoordination umstellen.

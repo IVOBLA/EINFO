@@ -6,6 +6,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { Readable } from "node:stream";
+import {execFileSync} from "node:child_process";
+import {createOperationalInitialSetup,OPERATIVE_TABLES} from "../services/operationalInitialSetup.mjs";
 import { createOperationalResourceState } from "../services/operationalResourceState.mjs";
 import { createOperationalUnits } from "../services/operationalUnits.mjs";
 import { createOperationalTasks } from "../services/operationalTasks.mjs";
@@ -50,7 +52,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,3);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,4);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -511,6 +513,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(protocol.create({...create,scope:normalScope,requestKey:randomUUID()}),{status:409});
       await assert.rejects(scenarios.prepareNormal(normalParams),{status:409});
       assert.equal((await protocol.history({scenarioId:normalParams.id,id:normalMessage.id})).length,1);
+      const initialSetup=createOperationalInitialSetup({dataDir:payloadDir,transaction});
+      const resetCommand={requestId:randomUUID(),expectedScope:{id:nextStart.id,generation:nextStart.generation},
+        newWorkspace:{id:"reset-"+randomUUID(),title:"Normalbetrieb",stab:"CI"},actor};
+      await assert.rejects(initialSetup.reset(resetCommand),{status:409});
       await scenarios.end(nextStart);
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.scenario_state"),{code:"42501"}));
       await transaction(async owner=>{
@@ -547,6 +553,37 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       try{assert.equal((await opened.handle.readFile()).toString(),"first");}
       finally{await opened.handle.close();}
       await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.attachment_references"),{code:"42501"}));
+      await assert.rejects(initialSetup.reset(resetCommand),{status:409});
+      await transaction(c=>c.query("UPDATE public.attachment_backup_sets SET expires_at=clock_timestamp()-interval '1 minute'"));
+      const payloadPath=path.join(payloadDir,first.storage_key,first.version+"-"+first.id);
+      await fs.chmod(payloadPath,0o600);
+      await fs.writeFile(payloadPath,"broken");
+      await assert.rejects(initialSetup.reset(resetCommand),/Archivdatei beschädigt/);
+      assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
+      await fs.writeFile(payloadPath,"first");await fs.chmod(payloadPath,0o400);
+      rollbackNext=true;
+      await assert.rejects(initialSetup.reset(resetCommand),/injected before commit/);
+      assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
+      assert.equal((await scenarios.read()).scenario_id,nextStart.id);
+      const receipt=await initialSetup.reset(resetCommand);
+      assert.equal(receipt.replayed,false);
+      assert.equal(receipt.row_counts.attachment_references,2);
+      assert.ok(receipt.row_counts.protocol_history>0);
+      const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
+      const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
+      assert.equal(manifestData.requestId,resetCommand.requestId);
+      assert.equal(manifestData.rowCounts.attachment_references,2);
+      assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
+      assert.equal((await scenarios.read()).status,"planned");
+      assert.equal((await scenarios.read()).scenario_id,resetCommand.newWorkspace.id);
+      await transaction(async c=>{
+        for(const table of OPERATIVE_TABLES)assert.equal(await count(c,"public."+table),["scenario_sequences","scenarios"].includes(table)?1:0,table);
+        const seq=(await c.query("SELECT next_gz,next_incident FROM public.scenario_sequences")).rows[0];
+        assert.deepEqual(seq,{next_gz:"1",next_incident:"1"});
+      });
+      assert.equal((await initialSetup.reset(resetCommand)).archive_name,receipt.archive_name);
+      await assert.rejects(initialSetup.reset({...resetCommand,newWorkspace:{...resetCommand.newWorkspace,title:"Anders"}}),{status:409});
+      await registry.withCoreDbClient(c=>assert.rejects(c.query("SELECT * FROM public.initialsetup_history"),{code:"42501"}));
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
     // The same installer entry point must preserve changed defaults.
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
