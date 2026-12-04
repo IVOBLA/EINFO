@@ -484,3 +484,8 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Archivierung, Revisionshistorie und Freigabe aktiver Einheiten erfolgen in einer Transaktion. Ein archivierter Datensatz ist im aktiven Board unsichtbar und kann nicht reaktiviert oder neu zugewiesen werden. Explizite Archivabfragen bleiben möglich.
 - Geschäfts- und Einsatzstellennummern innerhalb desselben Arbeitsbereichs werden dabei nicht wiederverwendet; vollständige Rücksetzung der Nummernkreise nur bei neuem Arbeitsbereich über SQL-Initialsetup.
 - HTTP-/Chatbot-/Fetcher-Cutover weiterhin gemeinsam ausstehend; noch keine Laufzeit-JSON-Spiegelung und keine neuen Core-Runtime-Grants.
+
+### Core v9 – Aufgabenboard-Reihenfolge
+- Fehlenden Drag-and-drop-Befehl im SQL-Fachdienst `operationalTasks` ergänzt: dauerhaft sortierte Aufgaben je Arbeitsbereich, Stabsrolle und Statusspalte, Einfügen neuer Karten oben, Verschieben relativ zu einer Zielkarte oder ans Spaltenende.
+- Rollenboard-Lock und Revisionsprüfung verhindern verlorene Änderungen. Umsortieren, Statuswechsel, Maßnahmenabschluss in der verknüpften Meldung und Aufgabenhistorie committen gemeinsam.
+- Noch kein HTTP-Cutover: die produktiven Endpunkte werden erst zusammen mit den übrigen operativen Verbrauchern auf SQL umgestellt.

@@ -66,6 +66,10 @@ export function migrationsForRole(role) {
     version:8, description:"Logical incident archive and board reset",
     async up(client){await client.query(await readFile(new URL("./migrations/core-008.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:9, description:"Persistent role task board ordering",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-009.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

@@ -54,7 +54,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await owner.query("INSERT INTO public.einfo_etb(id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,sender) VALUES($1,'ci-upgrade',1,'intern','CI','unverändert','','CI','CI','CI','CI',ARRAY['S3'],$2,'{}','CI')",[etbId,randomUUID()]);
         await applyDatabaseMigrations(owner,{role:"core",installationId,migrations:migrationsForRole("core")});
         assert.equal((await owner.query("SELECT information FROM public.einfo_etb WHERE id=$1",[etbId])).rows[0].information,"unverändert");
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,8);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,9);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
@@ -867,6 +867,24 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(th.map(x=>[x.revision,x.action,x.snapshot.status]),[[0,"create","Neu"],[1,"status","Erledigt"],[2,"delete","Erledigt"]]);
       assert.ok(th[2].snapshot.deleted_at);
       await assert.rejects(tasks.history({scenarioId:active.id,roleId:"S1",taskId:taskCreate.taskId}),{status:404});
+      const reorderMessage=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[{action:"S4 prüfen",responsibility:"S4",status:"open"}]}})).entry;
+      const ordering=[randomUUID(),randomUUID(),randomUUID()];
+      for(const [index,taskId] of ordering.entries())await tasks.create({scope:active,actor,roleId:"S4",taskId,input:{...taskInput,title:"Order "+index,roleLabel:"S4",responsibleId:"S4",protocolIds:index===0?[reorderMessage.id]:[],originProtocolId:null,incidentId:null}});
+      const order=async()=> (await tasks.list({scenarioId:active.id,roleId:"S4"})).map(x=>x.id);
+      assert.deepEqual(await order(),[...ordering].reverse());
+      const reorder={scope:active,actor,roleId:"S4",taskId:ordering[0],expectedRevision:0,toStatus:"Neu",beforeId:ordering[2]};
+      rollbackNext=true;
+      await assert.rejects(tasks.reorder(reorder),/injected before commit/);
+      assert.deepEqual(await order(),[...ordering].reverse());
+      await tasks.reorder(reorder);
+      assert.deepEqual(await order(),[ordering[0],ordering[2],ordering[1]]);
+      await assert.rejects(tasks.reorder(reorder),{status:409});
+      await tasks.reorder({...reorder,expectedRevision:1,toStatus:"Erledigt",beforeId:null});
+      assert.deepEqual(await order(),[ordering[2],ordering[1],ordering[0]]);
+      const orderedHistory=await tasks.history({scenarioId:active.id,roleId:"S4",taskId:ordering[0]});
+      assert.deepEqual(orderedHistory.map(h=>h.action),["create","reorder","reorder"]);
+      assert.equal(orderedHistory[1].snapshot.before_id,ordering[2]);
+      assert.equal((await protocol.history({scenarioId:active.id,id:reorderMessage.id})).at(-1).snapshot.actions[0].status,"done");
       const boardReset=await incidents.archive({scope:active,actor,completedOnly:false});
       assert.ok(boardReset.incidentIds.includes(incidentCreate.id));
       assert.deepEqual(await incidents.list({scenarioId:active.id}),[]);
