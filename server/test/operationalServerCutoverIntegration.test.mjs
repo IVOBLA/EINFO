@@ -288,12 +288,14 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
             assert.equal(content.toString(),fixtureContent);
             // A same-size manipulation and missing payload cannot pass the
             // database-to-file SHA check even after the outer package passed.
+            const originalMode=(await fs.stat(file)).mode&0o777;
+            await fs.chmod(file,0o600); // damage only this private extracted test copy
             try{
               await fs.writeFile(file,Buffer.alloc(content.length));
               await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
               await fs.rm(file);
               await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
-            }finally{await fs.writeFile(file,content);}
+            }finally{await fs.writeFile(file,content);await fs.chmod(file,originalMode);}
             await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
           }
         }finally{
