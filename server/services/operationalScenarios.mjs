@@ -2,6 +2,9 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL boundary. Caller must use verified Core transactions; do not combine
 // these writes with legacy file writes. Runtime remains file-authoritative
 // until all scenario/lifecycle consumers have been switched together.
+import {isDeepStrictEqual} from "node:util";
+import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
+import {syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
 import {randomUUID} from "node:crypto";
 import {etbActorLabel} from "../utils/etbAutomation.mjs";
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -43,10 +46,10 @@ async function state(client,lock=" FOR SHARE"){
   const {rows}=await client.query("SELECT active,scenario_id,generation,changed_at FROM public.scenario_state WHERE singleton=true"+lock);
   if(rows.length!==1)throw fail("Stabsstatus fehlt",503);
   const row=rows[0];
-  const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at,title,stab FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
+  const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at,title,stab,exercise,event_type,initial_situation,weather,details FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
   if((row.scenario_id!==null&&!result)||(row.active && (result?.status!=="active"||!row.generation||!result.started_at||result.ended_at))||
       (!row.active&&result?.status==="active")||(!row.active&&result?.status==="planned"&&(row.generation||result.started_at||result.ended_at)))throw fail("Inkonsistenter Stabsstatus",503);
-  return {...row,status:result?.status??null,started_at:result?.started_at??null,ended_at:result?.ended_at??null,title:result?.title??null,stab:result?.stab??null};
+  return {...row,status:result?.status??null,started_at:result?.started_at??null,ended_at:result?.ended_at??null,title:result?.title??null,stab:result?.stab??null,exercise:result?.exercise??false,event_type:result?.event_type??null,initial_situation:result?.initial_situation??null,weather:result?.weather??null,details:result?.details??{}};
 }
 async function audit(client,id,actor,action,generation,snapshot){
   await client.query(`INSERT INTO public.operational_audit
@@ -73,7 +76,7 @@ export async function insertOperationalStart(client,command){
   await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
   await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
   await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
-  await audit(client,id,identity,"start",generation,data);
+  await audit(client,id,identity,"start",generation,{...data,actorRoles:roles});
   return state(client);
 }
 export function createOperationalScenarios({transaction}){
@@ -83,7 +86,7 @@ export function createOperationalScenarios({transaction}){
   // will call this only after the requested archive/reset has completed.
   // It has no ETB boundary or generation; never synthesize a scenario from
   // a timestamp or turn a normal-operation request into an active Stab.
-  async function prepareNormal({id,title,stab,actor}){
+  async function prepareNormal({id,title,stab,actor,templates=[]}){
     required(id,"Arbeitsbereich-ID");required(title,"Arbeitsbereichstitel",1000);required(stab,"Dienststelle");
     const identity=actorIdentity(actor);
     return transaction(async client=>{
@@ -98,20 +101,20 @@ export function createOperationalScenarios({transaction}){
       await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
       await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,changed_at=clock_timestamp() WHERE singleton",[id]);
       await audit(client,id,identity,"prepare-normal",null,{title,stab});
+      await registerOperationalTemplatesInTransaction(client,id,templates,actor);
       return state(client);
     });
   }
   async function start(input){
     const command=normalizeOperationalStart(input);
-    const {id,generation,title,stab,exercise,eventType,initialSituation,weather,serializedDetails}=command;
+    const {id,generation}=command;
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
       if(current.active){
         if(current.scenario_id!==id||current.generation!==generation)throw fail("Stab bereits aktiv",409);
-        const result=await client.query(`SELECT 1 FROM public.scenarios WHERE id=$1 AND title=$2 AND stab=$3 AND exercise=$4
-          AND event_type IS NOT DISTINCT FROM $5 AND initial_situation IS NOT DISTINCT FROM $6
-          AND weather IS NOT DISTINCT FROM $7::jsonb AND details=$8::jsonb`,[id,title,stab,exercise,eventType,initialSituation,weather===null?null:JSON.stringify(weather),serializedDetails]);
-        if(!result.rowCount)throw fail("Abweichender Startauftrag",409);
+        const original=(await client.query("SELECT snapshot FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='scenario' AND action='start' AND correlation_id=$2",[id,generation])).rows[0]?.snapshot;
+        const keys=Object.keys(command.data);
+        if(!original||!keys.every(key=>isDeepStrictEqual(command.data[key],original[key])))throw fail("Abweichender Startauftrag",409);
         return current;
       }
       const existing=await client.query("SELECT 1 FROM public.scenarios WHERE id=$1 UNION ALL SELECT 1 FROM public.initialsetup_history WHERE previous_scenario_id=$1 OR new_scenario_id=$1 UNION ALL SELECT 1 FROM public.archived_scope_ids WHERE kind='scenario' AND value=$1",[id]);
@@ -121,7 +124,7 @@ export function createOperationalScenarios({transaction}){
       return insertOperationalStart(client,command);
     });
   }
-  async function end({id,generation,actor}){
+  async function end({id,generation,actor,etbPolicy=null}){
     required(id,"Ereignis-ID");generationId(generation);const identity=actorIdentity(actor),roles=rolesOf(actor);
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
@@ -130,10 +133,42 @@ export function createOperationalScenarios({transaction}){
         if(current.status==="ended")return current;
         throw fail("Stab nicht aktiv",409);
       }
+      if(etbPolicy)await syncOperationalEtbInTransaction(client,current,etbPolicy.rules,etbPolicy.version);
       await client.query("UPDATE public.scenarios SET status='ended',ended_at=clock_timestamp() WHERE id=$1",[id]);
       await client.query("UPDATE public.scenario_state SET active=false,changed_at=clock_timestamp() WHERE singleton");
       await lifecycleEtb(client,{id,generation,kind:"end",stab:current.stab,title:current.title,actor:identity,roles});
-      await audit(client,id,identity,"end",generation,{status:"ended"});
+      await audit(client,id,identity,"end",generation,{status:"ended",title:current.title,stab:current.stab,actorRoles:roles});
+      return state(client);
+    });
+  }
+  async function updateSettings({scope,actor,patch}){
+    const identity=actorIdentity(actor);
+    if(!patch||Array.isArray(patch)||Object.getPrototypeOf(patch)!==Object.prototype)throw fail("Szenariometadaten ungültig");
+    const allowed=["einsatztitel","ausgangslage","artDesEreignisses","geografischerBereich","zeit","wetter","infrastruktur","bbox"];
+    if(Object.keys(patch).some(key=>!allowed.includes(key)))throw fail("Unbekanntes Szenariofeld");
+    const input=structuredClone(patch);
+    if(JSON.stringify(input).length>500000)throw fail("Szenariometadaten zu groß");
+    if(Object.hasOwn(input,"bbox")&&input.bbox!==null){
+      const b=input.bbox;
+      if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[0]>=b[2]||b[1]>=b[3])throw fail("Ungültige BBox");
+    }
+    if(Object.hasOwn(input,"einsatztitel"))required(input.einsatztitel,"Einsatztitel",1000);
+    for(const key of ["ausgangslage","artDesEreignisses"]){
+      if(Object.hasOwn(input,key)&&input[key]!==null&&(typeof input[key]!=="string"||input[key].includes("\0")||input[key].length>100000))throw fail("Szenariometadaten ungültig");
+    }
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(!scope||!current.scenario_id||scope.id!==current.scenario_id||scope.generation!==current.generation||current.status==="ended")throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+      const next={title:current.title,initial_situation:current.initial_situation,event_type:current.event_type,weather:current.weather,details:{...current.details}};
+      const columns={einsatztitel:"title",ausgangslage:"initial_situation",artDesEreignisses:"event_type",wetter:"weather"};
+      for(const [key,value] of Object.entries(input)){
+        if(Object.hasOwn(columns,key))next[columns[key]]=value;
+        else next.details[key]=value;
+      }
+      if(Object.keys(next).every(key=>isDeepStrictEqual(next[key],current[key])))return current;
+      await client.query("UPDATE public.scenarios SET title=$2,initial_situation=$3,event_type=$4,weather=$5::jsonb,details=$6::jsonb WHERE id=$1",
+        [current.scenario_id,next.title,next.initial_situation,next.event_type,next.weather===null?null:JSON.stringify(next.weather),JSON.stringify(next.details)]);
+      await audit(client,current.scenario_id,identity,"settings",current.generation,next);
       return state(client);
     });
   }
@@ -162,5 +197,5 @@ export function createOperationalScenarios({transaction}){
   }
   const withActive=(scope,fn)=>withScope(scope,fn,true);
   const withOperational=(scope,fn)=>withScope(scope,fn,false);
-  return Object.freeze({read,prepareNormal,start,end,withActive,withOperational});
+  return Object.freeze({read,prepareNormal,start,end,updateSettings,withActive,withOperational});
 }

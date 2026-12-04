@@ -145,7 +145,7 @@ export function createOperationalProtocol({scenarios,transaction}){
   }
   async function create({scope,actor,requestKey,input,requestInput},duplicatePolicy=null){
     const d=normalize(input),{identity,digest}=requestIdentity(actor,requestKey,duplicatePolicy&&requestInput?requestInput:input);
-    return scenarios.withOperational(scope,async({client,next})=>{
+    return scenarios.withOperational(scope,async({client,next,scenario})=>{
       const replay=await lockReplay(client,scope,requestKey,identity,digest);
       if(replay)return replay;
       if(duplicatePolicy?.windowMinutes>0){
@@ -161,6 +161,7 @@ export function createOperationalProtocol({scenarios,transaction}){
           if(duplicate)throw Object.assign(fail("DUPLICATE_SUSPECT",409),{existingNr:Number(duplicate.gz),existingId:duplicate.id,existingEventAt:new Date(duplicate.event_at).toISOString()});
         }
       }
+      d.details.businessContext={scenarioId:scenario.scenario_id,einsatztitel:scenario.title,stab:scenario.stab};
       const gz=await next("gz"),id=randomUUID();
       await client.query(`INSERT INTO public.protocol_entries
         (id,scenario_id,gz,request_key,request_digest,created_by,created_by_label,event_at,direction,channel,message_type,sender,
@@ -192,9 +193,11 @@ export function createOperationalProtocol({scenarios,transaction}){
     str(action,"Aktion",{max:100});
     if(action==="create")throw fail("Bearbeitung darf keine zweite Anlage erzeugen");
     return scenarios.withOperational(scope,async({client})=>{
-      const r=await client.query("SELECT revision FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scope.id,id]);
+      const r=await client.query("SELECT revision,details FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scope.id,id]);
       if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
       if(Number(r.rows[0].revision)!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
+      delete d.details.businessContext;
+      if(r.rows[0].details?.businessContext)d.details.businessContext=r.rows[0].details.businessContext;
       await client.query(`UPDATE public.protocol_entries SET event_at=$3,direction=$4,channel=$5,message_type=$6,sender=$7,content=$8,
         responsibility=$9,status=$10,acknowledged_at=$11,completed_at=$12,incident_id=$13,details=$14::jsonb,revision=revision+1
         WHERE scenario_id=$1 AND id=$2`,[scope.id,id,...fields(d)]);

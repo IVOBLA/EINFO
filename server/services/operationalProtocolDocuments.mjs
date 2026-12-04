@@ -4,6 +4,7 @@
 import {randomUUID} from "node:crypto";
 import {businessCsv} from "../utils/geschaeftsbuch.mjs";
 import {protocolHistoryCsv} from "../utils/protocolCsv.mjs";
+import {projectLifecycleJournal} from "./operationalScenarioProjection.mjs";
 import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 function verify(state,scope){
@@ -42,7 +43,7 @@ export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
     return domain.snapshot(async(state,read)=>{
       verify(state,scope);
       const items=await read.protocolEntries();
-      return {geschaeftsbuch:businessCsv(items),meldungsverlauf:protocolHistoryCsv(items)};
+      return {geschaeftsbuch:businessCsv(items),meldungsverlauf:protocolHistoryCsv([...items,...projectLifecycleJournal(await read.lifecycleJournal())])};
     });
   }
   return Object.freeze({print,journals});

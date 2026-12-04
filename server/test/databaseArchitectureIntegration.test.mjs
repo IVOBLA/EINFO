@@ -1412,7 +1412,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);
-      assert.equal(receipt.row_counts.protocol_print_history,3);
+      assert.equal(receipt.row_counts.protocol_print_history,4);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
       assert.equal(manifestData.format,"einfo-core-archive-v2");
@@ -1425,8 +1425,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       const archivedPrints=execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"}).trim().split("\n").map(line=>JSON.parse(line));
-      assert.equal(archivedPrints.length,3);
-      assert.ok(archivedPrints.every(row=>Number(row.printed_revision)===0));
+      assert.equal(archivedPrints.length,4);
+      assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0).length===3);
       assert.equal(archivedPrints.find(row=>row.id===attempt.attemptId).page_count,3);
       assert.equal(execFileSync("unzip",["-p",zipPath,"payloads/"+first.id],{encoding:"utf8"}),"first");
       assert.equal((await scenarios.read()).status,"planned");
@@ -1448,7 +1448,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       // The Stabsstart variant archives the current normal workspace AND
       // commits active scenario, ETB boundary and fresh sequences together.
       const startCommand={requestId:randomUUID(),expectedScope:{id:resetCommand.newWorkspace.id,generation:null},
-        newWorkspace:{id:"staff-"+randomUUID(),title:"Hochwasser",stab:"CI"},actor,
+        newWorkspace:{id:"staff-"+randomUUID(),title:"Hochwasser",stab:"CI"},actor,templates:[{id:"fresh-template",label:"LF",ort:"CI",mannschaft:4}],
         start:{generation:randomUUID(),exercise:false,eventType:"Hochwasser",initialSituation:"Test",weather:{description:"Regen"},details:{bbox:[14,46,15,47]}}};
       rollbackNext=true;
       await assert.rejects(initialSetup.resetAndStart(startCommand),/injected before commit/);
@@ -1468,7 +1468,44 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       });
       assert.equal((await initialSetup.resetAndStart(startCommand)).archive_name,startReceipt.archive_name);
       await assert.rejects(initialSetup.resetAndStart({...startCommand,start:{...startCommand.start,details:{changed:true}}}),{status:409});
-      await scenarios.end({id:startCommand.newWorkspace.id,generation:startCommand.start.generation,actor});
+      const lastScope={id:startCommand.newWorkspace.id,generation:startCommand.start.generation};
+      assert.equal((await units.list({scenarioId:lastScope.id}))[0].unit_id,"fresh-template");
+      // Scenario edits must not rewrite the captured business context or
+      // silently resurrect a stale workspace.
+      const newInput={...input,messageType:"Lage",details:{businessContext:{scenarioId:lastScope.id,einsatztitel:"gefälscht"} }};
+      const lastProtocol=(await protocol.create({scope:lastScope,actor,requestKey:randomUUID(),input:newInput})).entry;
+      assert.deepEqual(lastProtocol.details.businessContext,{scenarioId:lastScope.id,einsatztitel:"Hochwasser",stab:"CI"});
+      const patch={scope:lastScope,actor,patch:{einsatztitel:"Neue Lage",bbox:[14,46,16,48],geografischerBereich:"CI"}};
+      await assert.rejects(scenarios.updateSettings({...patch,scope:active}),{status:409});
+      await assert.rejects(scenarios.updateSettings({...patch,patch:{bbox:[15,46,14,47]}}),{status:400});
+      rollbackNext=true;
+      await assert.rejects(scenarios.updateSettings(patch),/injected before commit/);
+      assert.equal((await scenarios.read()).title,"Hochwasser");
+      const changed=await scenarios.updateSettings(patch);
+      assert.equal(changed.title,"Neue Lage");assert.deepEqual(changed.details.bbox,[14,46,16,48]);
+      await protocol.revise({scope:lastScope,id:lastProtocol.id,expectedRevision:0,actor,input:{...newInput,content:"Aktualisierte Lage"}});
+      await domain.snapshot(async(state,read)=>{
+        const item=await read.protocolEntry({nr:Number(lastProtocol.gz)});
+        assert.equal(item.businessContext.einsatztitel,"Hochwasser");
+        assert.ok(item.history.every(h=>h.after.businessContext.einsatztitel==="Hochwasser"));
+        assert.equal((await read.lifecycleJournal()).length,1);
+      });
+      const etbPolicy={version:1,rules:Object.fromEntries(Object.keys(DEFAULT_ETB_RULES).map(k=>[k,"auto"]))};
+      rollbackNext=true;
+      await assert.rejects(scenarios.end({...lastScope,actor,etbPolicy}),/injected before commit/);
+      assert.equal((await scenarios.read()).active,true);
+      assert.equal(await transaction(c=>count(c,"public.einfo_etb")),1);
+      await scenarios.end({...lastScope,actor,etbPolicy});
+      await transaction(async c=>{
+        const rows=(await c.query("SELECT nr,lifecycle_key,source_mode FROM public.einfo_etb ORDER BY nr")).rows;
+        assert.equal(rows.at(-1).lifecycle_key,"end");
+        assert.equal(rows.filter(r=>r.source_mode==="auto").length,2);
+      });
+      await domain.snapshot(async(state,read)=>{
+        assert.equal(state.active,false);
+        assert.deepEqual((await read.lifecycleJournal()).map(r=>r.action),["start","end"]);
+      });
+      await assert.rejects(scenarios.updateSettings(patch),{status:409});
       await assert.rejects(scenarios.prepareNormal({...normalParams,id:active.id}),{status:409});
       assert.equal((await initialSetup.resetAndStart(startCommand)).active,false);
       await assert.rejects(initialSetup.resetAndStart({...startCommand,requestId:randomUUID(),

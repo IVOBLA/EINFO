@@ -16,6 +16,8 @@ export function projectOperationalProtocolRow(row,context){
   if(!Number.isSafeInteger(nr)||nr<1||!Number.isSafeInteger(revision)||revision<0||row.scenario_id!==context.scenario_id)
     throw Error("Ungültige Meldungskennung in Core");
   const details=row.details??{};
+  const businessContext=details.businessContext?.scenarioId===row.scenario_id?details.businessContext:
+    {scenarioId:context.scenario_id,einsatztitel:context.title??null,stab:context.stab??null};
   const extra=Object.fromEntries(fields.filter(k=>Object.hasOwn(details,k)).map(k=>[k,structuredClone(details[k])]));
   return {...extra,id:row.id,nr,revision,...protocolWallTime(row.event_at),
     uebermittlungsart:{kanalNr:row.channel??"",ein:["ein","both"].includes(row.direction),aus:["aus","both"].includes(row.direction),...(row.direction==="intern"?{intern:true}:{})},
@@ -25,7 +27,7 @@ export function projectOperationalProtocolRow(row,context){
     massnahmen:(row.actions??[]).map(a=>({massnahme:a.action,verantwortlich:a.responsibility??"",done:a.status==="done"})),
     createdBy:row.created_by_label,DuMeBest:row.completed_at!=null,
     relatedIncidentId:row.incident_id??null,
-    businessContext:{scenarioId:context.scenario_id,einsatztitel:context.title??null,stab:context.stab??null},
+    businessContext:structuredClone(businessContext),
   };
 }
 function diff(before,after){

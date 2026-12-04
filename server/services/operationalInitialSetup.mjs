@@ -1,4 +1,5 @@
 import {normalizeOperationalStart,insertOperationalStart} from "./operationalScenarios.mjs";
+import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP6 coordinator for the SQL domain only. Enable at HTTP cutover, never
 // alongside legacy file authorities. Archive is durable before row deletion;
@@ -132,7 +133,7 @@ async function publishArchive(client,dataDir,requestId){
 }
 export function createOperationalInitialSetup({dataDir,transaction}){
   if(!path.isAbsolute(dataDir)||typeof transaction!=="function")throw new TypeError("Core archive configuration required");
-  async function reset({requestId,expectedScope,newWorkspace,actor,start=null}){
+  async function reset({requestId,expectedScope,newWorkspace,actor,start=null,templates=[]}){
     if(!uuid.test(requestId||""))throw fail("Initialsetup-Auftrags-ID ungültig");
     if(!expectedScope||!Object.hasOwn(expectedScope,"id")||!Object.hasOwn(expectedScope,"generation"))throw fail("Erwarteter Arbeitsbereich fehlt");
     const oldId=expectedScope.id===null?null:text(expectedScope.id,"Arbeitsbereich-ID");
@@ -187,6 +188,7 @@ export function createOperationalInitialSetup({dataDir,transaction}){
         await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
         await client.query("UPDATE public.scenario_state SET scenario_id=$1,changed_at=clock_timestamp() WHERE singleton",[id]);
       }
+      await registerOperationalTemplatesInTransaction(client,id,templates,actor);
       const receipt=(await client.query(`INSERT INTO public.initialsetup_history(request_id,previous_scenario_id,previous_generation,new_scenario_id,
         actor_id,actor_label,archive_name,archive_sha256,archive_bytes,row_counts,request_digest,new_generation)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,

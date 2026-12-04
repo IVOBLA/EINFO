@@ -56,6 +56,20 @@ export async function publishEtbSourceBatch(db,context,events,policy,window,vers
   return inserted.length;
 }
 
+// Also used under the exclusive end lock: all earlier writers have committed,
+ // and no writer can add a source after this final collection.
+export async function syncOperationalEtbInTransaction(client,scenario,policy,version){
+  if(!Number.isSafeInteger(version)||version<1)throw Object.assign(Error("ETB-Regelversion ungültig"),{status:400});
+  const rules=validateRules(policy);
+  if(!scenario.active||!scenario.generation)throw Object.assign(Error("Stab nicht aktiv"),{status:409});
+  await client.query("SELECT pg_advisory_xact_lock(71356,31)");
+  const start=new Date(scenario.started_at);
+  if(!Number.isFinite(start.getTime()))throw Object.assign(Error("Stabsbeginn ungültig"),{status:503});
+  const scope={id:scenario.scenario_id,generation:scenario.generation};
+  const events=await collectCoreEtbEvents(client,scope,start.toISOString());
+  return publishEtbSourceBatch(client,{scenarioId:scope.id,stab:scenario.stab,einsatztitel:scenario.title},events,rules,{generation:scope.generation},version);
+}
+
 // SQL lifecycle entry point for the unified Core runtime. Unlike a legacy
 // journal replay this cannot rely on a file-based generation or supplied
 // context: the authoritative state row is locked before the ETB lock.
@@ -84,16 +98,7 @@ export function createOperationalEtbPublisher({scenarios}){
     });
   }
   async function sync({scope,policy,version}){
-    if(!Number.isSafeInteger(version)||version<1)throw Object.assign(Error("ETB-Regelversion ungültig"),{status:400});
-    const rules=validateRules(policy),expected={id:scope?.id,generation:scope?.generation};
-    return scenarios.withActive(expected,async({client,scenario})=>{
-      await client.query("SELECT pg_advisory_xact_lock(71356,31)");
-      const start=new Date(scenario.started_at);
-      if(!Number.isFinite(start.getTime()))throw Object.assign(Error("Stabsbeginn ungültig"),{status:503});
-      const events=await collectCoreEtbEvents(client,expected,start.toISOString());
-      const context={scenarioId:expected.id,stab:scenario.stab,einsatztitel:scenario.title};
-      return publishEtbSourceBatch(client,context,events,rules,{generation:expected.generation},version);
-    });
+    return scenarios.withActive(scope,({client,scenario})=>syncOperationalEtbInTransaction(client,scenario,policy,version));
   }
   return Object.freeze({publish,sync});
 }

@@ -6,7 +6,7 @@ const actor={id:1,label:"MS"},entry={id:"id",nr:7,revision:2,DuMeBest:true,ueber
   history:[{action:"create",ts:Date.parse("2026-12-04T10:00:00Z"),by:"MS"}]};
 function fixture({item=entry,render}={}){
   const commands=[];
-  const domain={snapshot:async fn=>fn(state,{protocolEntry:async()=>structuredClone(item),protocolEntries:async()=>[structuredClone(item)]}),
+  const domain={snapshot:async fn=>fn(state,{protocolEntry:async()=>structuredClone(item),protocolEntries:async()=>[structuredClone(item)],lifecycleJournal:async()=>[{id:"start",scenario_id:scope.id,recorded_at:"2026-12-04T09:00:00Z",action:"start",actor_label:"CI",snapshot:{initial_situation:"Lage",actorRoles:["S3"]}}]}),
     atomic:async(options,fn)=>{assert.deepEqual(options,{scope});return fn({protocol:{recordPrint:async cmd=>commands.push(cmd)}});}};
   return {commands,service:createOperationalProtocolDocuments({domain,renderBundlePdf:render??(async()=>({fileName:"test.pdf",pageCount:1}))})};
 }
@@ -32,4 +32,6 @@ test("journal export uses the same scoped SQL projection for both CSVs",async()=
   assert.match(result.geschaeftsbuch,/GZ;DATUM;UHRZEIT/);
   assert.match(result.meldungsverlauf,/ZEITPUNKT;AKTION;PROTOKOLL-NR/);
   assert.match(result.meldungsverlauf,/;create;7;/);
+  assert.match(result.meldungsverlauf,/;create;0;/);
+  assert.doesNotMatch(result.geschaeftsbuch,/Stab hochgefahren|;Lage;/);
 });

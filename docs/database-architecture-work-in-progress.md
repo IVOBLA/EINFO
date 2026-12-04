@@ -774,3 +774,22 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
   identisch. Core v14 ist vorbereitet und Restore prüft die neuen
   Tabellen/Felder; produktiver HTTP-/Druck-/Mailbox-/Worker-Cutover und
   Runtime-Grants folgen gemeinsam, ohne zusätzliche operative Spiegelung.
+
+### Core v14 – Operativer Lebenszyklus und Szenariometadaten
+
+- SQL-Szenariostatus und Szenario-Konfiguration werden im bisherigen HTTP-Format
+  projiziert. Änderungen sperren den Singleton exklusiv, prüfen Arbeitsbereich
+  und Startgeneration und werden als Szenario-Audit gespeichert.
+- Meldungen halten ihren bei Anlage serverseitig erfassten Geschäftskontext
+  auch nach einer Titeländerung. Bearbeitung oder Browser-Nutzdaten können
+  den ursprünglichen Kontext nicht ersetzen.
+- Der Initialsetup-/Stabsstart-Adapter verwendet stabile Auftrags-IDs und
+  übernimmt Config-Fahrzeugvorlagen innerhalb der Archiv-/Core-Transaktion.
+  Eine Wiederholung erzeugt weder ein neues Archiv noch neue Einheiten.
+- Beim Endebefehl unter exklusiver Lebenszyklussperre werden die letzten
+  noch unverarbeiteten SQL-ETB-Quellen vor dem ETB-Endeeintrag synchronisiert.
+  Scheitert der Commit, bleiben Stab und ETB unverändert. Start-/Ende-Audits
+  werden als Nr. 0 nur im Meldungsverlauf ausgegeben, ohne GZ-Verbrauch.
+- Der Archivtest prüft nun auch den zusätzlichen Meldestellen-Drucknachweis.
+  Die SQL-Adapter sind noch nicht als produktive Router verdrahtet; bestehende
+  Dateiautorität bleibt bis zur vollständigen gemeinsamen Umschaltung bestehen.

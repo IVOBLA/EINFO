@@ -28,7 +28,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
 }
-function scopedRead(services,state,ensureOpen){
+function scopedRead(services,state,ensureOpen,client){
   const scenarioId=state.scenario_id;
   const adapt=args=>({...args,scenarioId});
   const cache=new Map();
@@ -56,6 +56,10 @@ function scopedRead(services,state,ensureOpen){
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
+    lifecycleJournal:async()=>{
+      ensureOpen();
+      return (await client.query("SELECT id,scenario_id,recorded_at,actor_label,action,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='scenario' AND action IN ('start','end') ORDER BY recorded_at,id",[scenarioId])).rows;
+    },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{
       const [row]=await protocol.listByGz({numbers:[nr]});
@@ -83,7 +87,7 @@ export function createOperationalDomain({transaction,dataDir}){
       },dataDir);
       try{
         const state=await bound.scenarios.read();
-        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");}));
+        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
       }finally{closed=true;}
     });
   }
