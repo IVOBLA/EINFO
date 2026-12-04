@@ -13,9 +13,11 @@ import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
+import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
+import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:180000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -221,6 +223,18 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
       assert.equal((await receiptsDb.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE action='manual-archive'")).rows[0].n,0);
     }finally{await receiptsDb.end();}
+    // Publish a real Config-owned immutable payload via the authenticated API.
+    // Both file references and Core archive receipts must survive package restore.
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    await request("/api/files/folder",{method:"POST",body:{path:"",name:"CI Restore",access:{others:"none",roles:{S2:"write"}}}});
+    const fixtureContent="CI Systempaket referenzierte Datei";
+    const form=new FormData();
+    form.append("files",new Blob([fixtureContent],{type:"text/plain"}),"restore.txt");
+    const upload=await fetch(base+"/api/files/upload?path="+encodeURIComponent("CI Restore"),{method:"POST",headers:{Cookie:cookie},body:form});
+    assert.equal(upload.status,200,await upload.text());
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
     const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
@@ -241,7 +255,56 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     }
     assert.ok((await fs.stat(verified.databases.core)).size>0);
     assert.deepEqual(await fs.readFile(path.join(verified.filesRoot,"archive","operational-core",manualArchive.file)),bytes);
-    await verified.cleanup();
+    // Actual PostgreSQL restore from the verified package, into throwaway
+    // names only. No production-style cutover: original database OIDs and
+    // application state must be unchanged, even on validation failures.
+    const oids=async()=> (await admin.query("SELECT datname,oid FROM pg_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo') ORDER BY datname")).rows;
+    const beforeRestore=await oids();
+    try{
+      for(const [role,dump] of Object.entries(verified.databases)){
+        const name="einfo_ci_package_"+randomUUID().replaceAll("-","");
+        await admin.query('CREATE DATABASE "'+name+'" TEMPLATE template0');
+        let restored;
+        try{
+          execFileSync(path.join(process.env.EINFO_PG_BIN_DIR||"/usr/bin","pg_restore"),[
+            "--exit-on-error","--single-transaction","--dbname",name,dump],
+            {env:{PATH:process.env.PATH,PGHOST:cfg.host,PGPORT:String(cfg.port),PGUSER:cfg.user,PGPASSWORD:cfg.password},timeout:45000,stdio:"pipe"});
+          restored=await connect(name);
+          await restored.query(restoredSchemaValidation({role,installationId:env.EINFO_DB_INSTALLATION_ID}));
+          const refs=[];
+          for(const sql of payloadValidationQueries(role))refs.push(...(await restored.query(sql)).rows);
+          await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
+          if(role==="core"){
+            const receipt=(await restored.query("SELECT archive_name,archive_sha256,archive_bytes FROM public.manual_archive_history WHERE archive_name=$1",[manualArchive.file])).rows[0];
+            assert.ok(receipt);
+            assert.equal(receipt.archive_sha256,manualArchive.sha256);
+            assert.equal(Number(receipt.archive_bytes),manualArchive.size);
+            assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+          }else if(role==="config"){
+            const ref=(await restored.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0];
+            assert.ok(ref);
+            const file=path.join(verified.filesRoot,"files",".objects",ref.payload_id);
+            const content=await fs.readFile(file);
+            assert.equal(content.toString(),fixtureContent);
+            // A same-size manipulation and missing payload cannot pass the
+            // database-to-file SHA check even after the outer package passed.
+            try{
+              await fs.writeFile(file,Buffer.alloc(content.length));
+              await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
+              await fs.rm(file);
+              await assert.rejects(verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs}),{status:409});
+            }finally{await fs.writeFile(file,content);}
+            await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
+          }
+        }finally{
+          await restored?.end();
+          await admin.query('DROP DATABASE "'+name+'"');
+        }
+      }
+      assert.deepEqual(await oids(),beforeRestore);
+      assert.equal((await request("/api/operational/status")).result.active,false);
+    }finally{await verified.cleanup();}
+
     await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
