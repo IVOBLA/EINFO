@@ -68,6 +68,7 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
       - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+      - run: node --test server/test/operationalServerCutoverIntegration.test.mjs
   installer:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

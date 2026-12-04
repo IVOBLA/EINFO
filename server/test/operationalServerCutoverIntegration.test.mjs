@@ -1,0 +1,109 @@
+// Disposable CI PostgreSQL only. Exercise server.js, not a test Express router.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import net from "node:net";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {provisionDatabaseArchitecture} from "../db/provision.mjs";
+import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
+import {scopeHeader} from "../routes/operationalHttp.mjs";
+
+test("real server mounts one SQL Core authority and rejects unconverted routes",{
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:120000
+},async()=>{
+  assert.equal(process.env.PGHOST,"127.0.0.1");
+  assert.equal(process.env.PGUSER,"einfo_ci");
+  assert.equal(process.env.PGDATABASE,"einfo_ci");
+  const {default:pg}=await import("pg");
+  const cfg={host:"127.0.0.1",port:Number(process.env.PGPORT||5432),user:"einfo_ci",password:process.env.PGPASSWORD};
+  const connect=async database=>{const client=new pg.Client({...cfg,database});await client.connect();return client;};
+  const admin=await connect("einfo_ci");
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-core-server-"));
+  let env,child,logs="";
+  try{
+    env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    const source=fileURLToPath(new URL("../",import.meta.url)),server=path.join(root,"server"),data=path.join(root,"data");
+    await fs.mkdir(server);await fs.mkdir(data);
+    for(const file of await fs.readdir(source)){
+      if(["node_modules","data","dist","test","dot.env","dot.env.local",".env",".ENV"].includes(file))continue;
+      await fs.cp(path.join(source,file),path.join(server,file),{recursive:true});
+    }
+    await fs.symlink(path.join(source,"..","node_modules"),path.join(root,"node_modules"),"junction");
+    // Any accidental legacy access will fail; no old data is imported.
+    const poison="not JSON: legacy access is forbidden";
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+      await fs.writeFile(path.join(data,file),poison);
+    const listener=net.createServer();
+    listener.listen(0,"127.0.0.1");await once(listener,"listening");
+    const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
+    child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
+      ...process.env,...env,NODE_ENV:"test",EINFO_CORE_CUTOVER_TEST:"1",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
+      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
+    },stdio:["ignore","pipe","pipe"]});
+    child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
+    child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
+    const base="http://127.0.0.1:"+port;
+    for(let n=0;;n++){
+      if(child.exitCode!==null||n>200)assert.fail("Serverstart fehlgeschlagen: "+logs);
+      try{if((await fetch(base+"/api/user/master/state",{signal:AbortSignal.timeout(500)})).ok)break;}catch{}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    let cookie;
+    async function request(url,{method="GET",body,scope,expected=200,headers={}}={}){
+      const res=await fetch(base+url,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{}),
+        ...(scope?{[scopeHeader]:JSON.stringify(scope)}:{}),...(body?{"Content-Type":"application/json"}:{})},
+        ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+      const raw=await res.text();
+      assert.equal(res.status,expected,url+": "+raw+"\n"+logs);
+      let result;try{result=JSON.parse(raw);}catch{result=raw;}
+      return {result,headers:res.headers};
+    }
+    await request("/api/user/master/setup",{method:"POST",body:{password:"ci-master-123",adminUser:"ci-admin",adminPass:"ci-admin-123"}});
+    let login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    await request("/api/user/users",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123",displayName:"CI S2",role:"S2"}});
+    await request("/api/user/users",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123",displayName:"CI LTSTB",role:"LTSTB"}});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const first=await request("/api/board");
+    const scope=JSON.parse(first.headers.get(scopeHeader));
+    assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
+    assert.deepEqual(first.result.columns.neu.items,[]);
+    await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});
+    const created=(await request("/api/cards",{method:"POST",body:{title:"SQL-Einsatz",latitude:46.6,longitude:14.2},scope})).result.card;
+    assert.equal(created.content,"SQL-Einsatz");
+    const board=(await request("/api/board")).result;
+    assert.equal(board.columns.neu.items[0].id,created.id);
+    const db=await connect("einfo_core");
+    try{assert.equal((await db.query("SELECT title FROM public.incidents WHERE id=$1",[created.id])).rows[0].title,"SQL-Einsatz");}
+    finally{await db.end();}
+    await request("/api/import/trigger",{method:"POST",expected:503});
+    await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const generation=randomUUID();
+    const start=await request("/api/protocol/stab/hochfahren",{method:"POST",scope,body:{einsatztitel:"CI Übung",exercise:true},
+      headers:{"X-EINFO-Lifecycle-Request":generation}});
+    assert.equal(start.result.generation,generation);
+    await request("/api/cards",{method:"POST",scope,body:{title:"stale"},expected:409});
+    const fresh=await request("/api/board");
+    assert.equal(JSON.parse(fresh.headers.get(scopeHeader)).generation,generation);
+    assert.deepEqual(fresh.result.columns.neu.items,[]);
+    for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
+      assert.equal(await fs.readFile(path.join(data,file),"utf8"),poison);
+  }finally{
+    if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}
+    await fs.rm(root,{recursive:true,force:true});
+    if(env){
+      for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
+      for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"])
+        await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);
+    }
+    await admin.end();
+  }
+});

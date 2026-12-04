@@ -4,7 +4,7 @@ import {normalizeGroupNameForAlert,extractAlertedGroupsFromItem,mapIncomingItemT
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
-import {monitorBackupPressure,handleCoreBackupStatus} from "./services/backupPressure.mjs";
+import {monitorBackupPressure,handleCoreBackupStatus,configureCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
@@ -20,7 +20,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
-import protocolRouter from "./routes/protocol.js";
+import protocolRouter,{userHasProtocolEditPermission,userHasAufgabenboardEditPermission,stabRoleCheck} from "./routes/protocol.js";
+import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
+import {createOperationalDomain} from "./services/operationalDomain.mjs";
+import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
+import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
+import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
+import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
@@ -33,9 +39,9 @@ import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
-import aufgabenRoutes from "./routes/aufgabenRoutes.js";
+import aufgabenRoutes,{targetRoleOrSend,requireAufgabenEdit,userRoleFromReq} from "./routes/aufgabenRoutes.js";
 import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
-import incidentUploadsRoutes from "./routes/incidentUploadsRoutes.js";
+import incidentUploadsRoutes,{createIncidentUploadsRoutes} from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import {createAdminWebSearchRoutes} from "./routes/adminWebSearch.js";
@@ -108,12 +114,12 @@ import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
+import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -190,6 +196,32 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
+// Temporary integration-test entry point, not a production configuration.
+// Until every remaining background consumer is switched, the SQL test
+// instance must reject all unconverted operations rather than use JSON.
+const coreCutoverTest=process.env.EINFO_CORE_CUTOVER_TEST==="1";
+if(coreCutoverTest&&process.env.NODE_ENV!=="test")throw Error("Core-Umschalttest nur in isolierten Tests");
+const operationalDomain=coreCutoverTest?createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR}):null;
+if(operationalDomain){
+  configureChatbotOperationalCore(true);
+  configureCoreBackupStatus({read:async()=>projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
+  app.use((req,res,next)=>{
+    const p=req.path;
+    if(!p.startsWith("/api/"))return next();
+    // Operative SQL paths, independent auth/config reads and internal
+    // transports. Everything else remains closed during integration tests.
+    if(/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|protokolle|operational|mailbox)(?:\/|$)/.test(p)
+      ||/^\/api\/user\/(master|login|logout|me|roles|users|online-roles)(?:\/|$)/.test(p)
+      ||p==="/api/user/admin/initialsetup"||p==="/api/admin/filtering-rules/scenario"
+      ||p==="/api/admin/etb-rules"||p==="/api/log.csv"||p==="/api/types"||p==="/api/nearby"||p==="/api/export/pdf"
+      ||p==="/api/incident-upload"||/^\/api\/incidents\/[^/]+\/(upload-invite|uploads)(?:\/|$)/.test(p)
+      ||/^\/api\/internal\/(chatbot-(snapshot|scenario|step)|fetcher-(scope|incidents|gps)|wms-(board-snapshot|unit-templates)|worker-config|backup-status)$/.test(p)
+      ||p==="/api/lagekarte/markers"||p==="/api/activity/status"
+      ||req.method==="GET"&&/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
+    return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
+  });
+}
+
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);
 const DIST_DIR  = path.join(ROOT, "dist");
 const PUBLIC_DIR = path.join(ROOT, "public");
@@ -742,9 +774,11 @@ function startMailInboxPolling(){
   void runner();mailInboxPollTimer=setInterval(runner,5000);mailInboxPollTimer.unref?.();
 }
 
-startMailInboxPolling();
-attachPrintRoutes(app, "/api/protocol");
-attachIncidentPrintRoutes(app, "/api/incidents");
+if(!operationalDomain){
+  startMailInboxPolling();
+  attachPrintRoutes(app, "/api/protocol");
+  attachIncidentPrintRoutes(app, "/api/incidents");
+}
 
 function areaLabel(card = {}, board = null) {
   if (!card) return "";
@@ -1904,6 +1938,7 @@ import { simpleParser } from "mailparser";
 import { createMailboxService } from "./services/mailboxService.js";
 import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from "./routes/mailboxRoutes.js";
 const mailboxService = createMailboxService({
+  domain:operationalDomain,
   runBackground: fn=>restoreGate.run(fn,"mailbox"),
   dataDir: DATA_DIR,
   sendMail,
@@ -1928,6 +1963,7 @@ onConfigTableChanged(table=>{
   });
 });
 import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
+if(!operationalDomain){
 onInitialSetup(() => mailboxService.clearProtocolLinks());
 // Initialsetup / "Stab hochfahren": Einsatzboard wie "Board zurücksetzen" archivieren und leeren.
 // (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
@@ -1939,6 +1975,7 @@ onInitialSetup(async ({ dataDir, managedFiles }) => {
     managedFiles.add(path.relative(dataDir, file).split(path.sep).join("/").toLowerCase());
   }
 }, { critical: true, phase: "before" }); // vor jedem generischen Löschen/Kopieren
+}
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
@@ -1957,9 +1994,37 @@ app.use((req,res,next)=>{
     res.once("finish",()=>{if(res.statusCode<400)triggerEtbSync();});
   next();
 });
-app.use("/api/protocol", protocolRouter);
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock});
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService }));
+function onCoreCommitted({result}){
+  markActivity("core:commit");
+  triggerEtbSync();
+  emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
+  emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+}
+if(operationalDomain){
+  attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
+  const {router}=createOperationalCoreRoutes({
+    domain:operationalDomain,permissions:{
+      requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
+      requireBoardEdit:(req,res,next)=>requireBoardEdit(req,res,next),
+      requireFreeUnitsEdit:(req,res,next)=>requireFreeUnitsEdit(req,res,next),
+      requireJournalPermission:requireJournalPermission(DATA_DIR),
+      targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
+      canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
+      canManageStab:async req=>(await stabRoleCheck(req)).ok,
+    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
+    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,onCommitted:onCoreCommitted
+  });
+  app.use("/api",router);
+  // Do not let an unmatched command reach a legacy board/task/protocol
+  // handler. Protocol print routes above have their own SQL implementation.
+  app.use((req,res,next)=>{
+    if(/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol)(?:\/|$)/.test(req.path))
+      return res.status(404).json({ok:false,error:"Core-Route nicht verfügbar"});
+    next();
+  });
+}else app.use("/api/protocol", protocolRouter);
+const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock,operational:!!operationalDomain});
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.
@@ -2015,7 +2080,7 @@ function isInternalAutoPrintRequest(req) {
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
 app.get("/api/log.csv", User_requireAuth, requireJournalPermission(DATA_DIR), async (_req, res) => {
-  const snapshot = await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
+  const snapshot = operationalDomain?(await downloadJournal(DATA_DIR,"lage",withBoardLock,etbAutomation,operationalDomain)).body:await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');
   return res.send(snapshot);
@@ -2051,7 +2116,7 @@ app.get("/api/internal/wms-unit-templates",async(req,res)=>{
 
 // Both WMS processes now consume the same authoritative payload through this
 // process. Switch this single provider together with all Core HTTP/worker paths.
-const readWmsBoardSnapshot=()=>withBoardLock(()=>readLegacyWmsSnapshot(DATA_DIR));
+const readWmsBoardSnapshot=()=>operationalDomain?readOperationalWmsSnapshot(operationalDomain):withBoardLock(()=>readLegacyWmsSnapshot(DATA_DIR));
 app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
   if(!authorizedWmsRequest(req,wmsToken()))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   res.set("Cache-Control","no-store");
@@ -3498,7 +3563,8 @@ app.get("/api/nearby", async (req, res) => {
   try{radiusKm=resolveNearbyRadius(req.query.radiusKm,await operationalPolicy.get());}
   catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
 
-  const board = await ensureBoard();
+  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
+  const board = operationalDomain?snapshot.board:await ensureBoard();
   const ref   = findCardRef(board, cardId);
   if (!ref) return res.status(404).json({ ok:false, error:"card not found" });
 
@@ -3517,7 +3583,7 @@ app.get("/api/nearby", async (req, res) => {
     }
   }
 
-  const vehicles = await getAllVehiclesMerged();
+  const vehicles = operationalDomain?snapshot.vehicles:await getAllVehiclesMerged();
 
   // Gruppen-Positionen
   let groupsRaw;
@@ -4660,8 +4726,9 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const board=await ensureBoard();
-  const vmap=vehiclesByIdMap(await getAllVehicles());
+  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
+  const board=operationalDomain?snapshot.board:await ensureBoard();
+  const vmap=vehiclesByIdMap(operationalDomain?snapshot.vehicles:await getAllVehicles());
 
   res.setHeader("Content-Type","application/pdf");
   res.setHeader("Content-Disposition",`inline; filename="einsatz_${tsFile()}.pdf"`);
@@ -4723,7 +4790,7 @@ app.get("/Hilfe.pdf", async (_req,res)=>{
 });
 app.get("/status", (_req,res)=>res.sendFile(path.join(DIST_DIR,"index.html")));
 
-app.use(incidentUploadsRoutes);
+app.use(operationalDomain?createIncidentUploadsRoutes({domain:operationalDomain,onCommitted:onCoreCommitted}):incidentUploadsRoutes);
 
 // Generischer Tile-Caching-Proxy (offline-fähig, für MapModal + Lagekarte)
 app.use("/api/tileproxy", createTileProxyRouter());
@@ -4854,7 +4921,12 @@ process.on("unhandledRejection", async (reason)=>{
 });
 
 // Replay a committed pair before accepting requests or starting periodic jobs.
-await withBoardLock(async () => {});
+if(operationalDomain){
+  if(restoreGate.active)throw Error("Core-Umschalttest während Rücksicherung nicht möglich");
+  const state=await operationalDomain.lifecycle.read();
+  if(!state.scenario_id)await operationalDomain.lifecycle.prepareNormal({id:"normal_"+crypto.randomUUID(),title:"Normalbetrieb",stab:"BFKDO",
+    actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
+}else await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
@@ -4864,20 +4936,24 @@ httpServer.listen(PORT, async ()=>{
   catch(e){await appendError("startup:autoimport-disabled",e);}
   markActivity("startup:autoimport-disabled");
   console.log("[auto-import] beim Start automatisch deaktiviert");
-  await startAutoPrintTimer();
-  await startLinePrintTimer();
-  await startMailScheduleTimer({ immediate: true });
-  await startApiScheduleTimer({ immediate: true });
+  if(!operationalDomain){
+    await startAutoPrintTimer();
+    await startLinePrintTimer();
+    await startMailScheduleTimer({ immediate: true });
+    await startApiScheduleTimer({ immediate: true });
+  }
 });
 
 // Routen aus Aufgaben-Board
-app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
-app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
+if(!operationalDomain){
+  app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
+  app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
+}
 
  // Admin-Maintenance: DATA_DIR an Routes durchreichen (synchron zu server.js)
  process.env.DATA_DIR = DATA_DIR;
 import createAdminMaintenanceRoutes from "./routes/userAdminMaintenanceRoutes.js";
-app.use(
+if(!operationalDomain)app.use(
   "/api/user/admin",
   User_requireAdmin,
   createAdminMaintenanceRoutes({
@@ -4970,11 +5046,11 @@ const backupService = createBackupService({
   },
 });
 app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
-if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
+if (!operationalDomain && !databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";
-app.use("/api/admin/filtering-rules", User_requireAuth, adminFilteringRouter);
+if(!operationalDomain)app.use("/api/admin/filtering-rules", User_requireAuth, adminFilteringRouter);
 
 // PostGIS (Geo-Pipeline) Admin-Konfiguration
 import createAdminPostgisRoutes from "./routes/adminPostgis.js";
@@ -5004,7 +5080,7 @@ app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesServic
 // E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)
 app.use("/api/mailbox", User_requireAuth, createMailboxRoutes({ service: mailboxService, files: filesService }));
 app.use("/api/admin/mailbox", User_requireAuth, createAdminMailboxRoutes({ service: mailboxService }));
-mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
+if(!operationalDomain)mailboxService.start().catch((e) => console.warn("[mailbox] Start fehlgeschlagen:", e.message));
 
 // Texteingabe-Hilfen: Wortvorschläge (österreichische Wortliste) + Rechtschreibprüfung, im Adminpanel schaltbar
 import { createTextInputService, createTextInputRoutes, createAdminTextInputRoutes } from "./routes/textInputRoutes.js";
