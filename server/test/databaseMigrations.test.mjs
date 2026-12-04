@@ -53,3 +53,22 @@ test("installer defaults are version-controlled separately from runtime data", a
   assert.equal(seeds.types.length,6);
   assert.equal(seeds.autoPrint.enabled,false);
 });
+
+test("protected installer staging contains all late migration seeds",async()=>{
+  const fs=await import("node:fs/promises");
+  const os=await import("node:os");
+  const path=await import("node:path");
+  const {fileURLToPath,pathToFileURL}=await import("node:url");
+  const {execFileSync}=await import("node:child_process");
+  const stage=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-db-stage-"));
+  try{
+    execFileSync(process.execPath,[fileURLToPath(new URL("../scripts/stageDatabaseInstaller.mjs",import.meta.url)),stage]);
+    const staged=await import(pathToFileURL(path.join(stage,"server/db/migrations.mjs")).href);
+    const calls=[];
+    for(const migration of staged.migrationsForRole("config").slice(1))
+      await migration.up({query:async (...args)=>calls.push(args)});
+    const pegel=calls.find(([sql])=>sql.includes("VALUES('pegel'"));
+    assert.deepEqual(JSON.parse(pegel[1][0]).source,["ktn-abfluss","ktn-see"]);
+    assert.ok(calls.some(([,parameters])=>parameters?.[0]==="server/db/seeds/pegel.defaults.json"));
+  }finally{await fs.rm(stage,{recursive:true,force:true});}
+});

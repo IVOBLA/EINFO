@@ -13,7 +13,7 @@ import { wfsUrl, normalizeWfs, exceptionText, parseGml, wfsVariants, fetchWfs, r
 import { loadSource } from "../services/pegel/sources/index.js";
 import { addHistory, trendOf, flowTrendOf, fmtFlow, buildPegelSummary, pegelBbox, nextThreshold } from "../services/pegel/pegelService.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/pegel/pegel.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/pegel.defaults.json", import.meta.url), "utf8"));
 const KTN = await fs.readFile(new URL("./fixtures/pegel_ktn_abfluss.json", import.meta.url), "utf8");
 const cfg = normalizePegelConfig({}, defaults);
 const wfs = cfg.sources["ehyd-wfs"];

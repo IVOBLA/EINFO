@@ -15,7 +15,7 @@ import {createConfigModuleStore} from "../configModuleStore.mjs";
 import { SOURCE_TYPES } from "./sources/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULTS_FILE = path.join(__dirname, "pegel.defaults.json");
+const DEFAULTS_FILE = path.join(__dirname, "../../db/seeds/pegel.defaults.json");
 const LEGACY_WFS = "ehyd-wfs";
 
 const defaultStore = createConfigModuleStore("pegel");

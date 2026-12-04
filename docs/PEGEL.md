@@ -102,7 +102,7 @@ Ohne PostGIS/Hydro-Tabellen fehlen nur Einzugsgebiet und Niederschlag oberhalb.
 
 ## Konfiguration (allgemein)
 
-Installationsseed: `server/services/pegel/pegel.defaults.json`. Laufzeit: Config-Modul `pegel` (PostgreSQL).
+Installationsseed: `server/db/seeds/pegel.defaults.json`. Laufzeit: Config-Modul `pegel` (PostgreSQL).
 `GET /api/pegel/admin/settings` liest die aktuelle Konfiguration, PUT aktualisiert Teilwerte revisionspflichtig mit Audit.
 Bei DB-Ausfall werden keine Ersatzkonfiguration und keine KI-Freigaben verwendet.
 
