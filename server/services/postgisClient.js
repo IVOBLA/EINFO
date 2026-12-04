@@ -2,67 +2,13 @@
  * PostGIS Client Service
  * Creates pg Pool/Client connections with SSL, timeout, and maxRows support.
  */
-import pg from "pg";
-
-const { Pool } = pg;
-
-let currentPool = null;
-let currentConfigHash = "";
-
-function configHash(cfg) {
-  return JSON.stringify({
-    host: cfg.host,
-    port: cfg.port,
-    database: cfg.database,
-    user: cfg.user,
-    password: cfg.password,
-    schema: cfg.schema,
-    sslMode: cfg.sslMode,
-    statementTimeoutMs: cfg.statementTimeoutMs,
-  });
-}
-
-function buildSslConfig(sslMode) {
-  if (sslMode === "require") {
-    return { rejectUnauthorized: false };
-  }
-  if (sslMode === "verify-full") {
-    return { rejectUnauthorized: true };
-  }
-  return false;
-}
-
-function getPool(config) {
-  const hash = configHash(config);
-  if (currentPool && currentConfigHash === hash) {
-    return currentPool;
-  }
-  // Tear down old pool
-  if (currentPool) {
-    currentPool.end().catch(() => {});
-  }
-  const ssl = buildSslConfig(config.sslMode);
-  currentPool = new Pool({
-    host: config.host || "127.0.0.1",
-    port: Number(config.port) || 5432,
-    database: config.database || undefined,
-    user: config.user || undefined,
-    password: config.password || undefined,
-    ssl,
-    max: 3,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: Number(config.statementTimeoutMs) || 5000,
-  });
-  currentConfigHash = hash;
-  return currentPool;
-}
+import { geoPool } from "../db/runtime.mjs";
 
 /**
  * Test the connection by running SELECT 1 and optionally SHOW server_version.
  */
 export async function testConnection(config) {
-  const pool = getPool(config);
+  const pool = geoPool;
   const start = Date.now();
   const client = await pool.connect();
   try {
@@ -103,38 +49,42 @@ export async function executeQuery(config, sql) {
     throw new Error("Mehrfach-Statements (;) sind nicht erlaubt.");
   }
 
-  const maxRows = Number(config.maxRows) || 200;
-  const pool = getPool(config);
+  const maxRows = boundedRows(config.maxRows);
   const start = Date.now();
-  const client = await pool.connect();
+  const client = await geoPool.connect();
   try {
-    // Set statement timeout for this query
-    await client.query(`SET statement_timeout = ${Number(config.statementTimeoutMs) || 5000}`);
-    // Set search_path
-    if (config.schema && config.schema !== "public") {
-      await client.query(`SET search_path TO ${pg.Client.prototype.escapeIdentifier ? escapeIdent(config.schema) : '"' + config.schema.replace(/"/g, '""') + '"'}, public`);
-    }
-
-    // Enforce maxRows: wrap in subquery with LIMIT if no LIMIT present
+    await client.query("BEGIN READ ONLY");
+    const timeout = Math.max(100, Math.min(60000, Math.trunc(Number(config.statementTimeoutMs) || 5000)));
+    await client.query("SELECT set_config('statement_timeout',$1,true)", [String(timeout)]);
+    const schema = geoSchema(config.schema || "public");
+    await client.query("SELECT set_config('search_path',$1,true)", ["pg_catalog," + escapeIdent(schema) + ",public"]);
     let finalSql = trimmed;
-    if (upper.startsWith("SELECT") && !upper.includes("LIMIT")) {
+    if (upper.startsWith("SELECT")) {
       finalSql = `SELECT * FROM (${trimmed.replace(/;$/, "")}) AS _limited LIMIT ${maxRows}`;
     }
-
-    const result = await client.query(finalSql);
-    const durationMs = Date.now() - start;
-    // Enforce row count guard
-    const rows = result.rows ? result.rows.slice(0, maxRows) : [];
-    return {
-      success: true,
-      columns: result.fields ? result.fields.map((f) => f.name) : [],
-      rows,
-      rowCount: rows.length,
-      durationMs,
-    };
+    // Extended protocol rejects multiple commands regardless of SQL quoting.
+    const result = await client.query({text:finalSql,queryMode:"extended"});
+    await client.query("COMMIT");
+    const rows = result.rows?.slice(0,maxRows) ?? [];
+    return {success:true,columns:result.fields?.map(f=>f.name)??[],rows,rowCount:rows.length,durationMs:Date.now()-start};
+  } catch(error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    throw error;
   } finally {
-    client.release();
+    // Arbitrary admin SELECTs may change session-level state (e.g. advisory
+    // locks or set_config); never return that physical connection to the pool.
+    client.release(true);
   }
+}
+
+const GEO_SCHEMAS = new Set(["public","einfo","einfo_local"]);
+function geoSchema(schema) {
+  if (!GEO_SCHEMAS.has(schema)) throw new Error("Nur geografische Schemata sind zulässig");
+  return schema;
+}
+function boundedRows(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.min(10000, Math.floor(n)) : 200;
 }
 
 function escapeIdent(id) {
@@ -168,28 +118,19 @@ function containsMultiStatement(sql) {
   return false;
 }
 
-export async function destroyPool() {
-  if (currentPool) {
-    const old = currentPool;
-    currentPool = null;
-    currentConfigHash = "";
-    await old.end();
-  }
-}
-
 /**
  * List all user tables across all non-system schemas.
  * Returns schema-qualified names ("schema.tablename") so the admin can
  * manage every table in the database, not just the configured geo-schema.
  */
 export async function listTables(config) {
-  const pool = getPool(config);
+  const pool = geoPool;
   const client = await pool.connect();
   try {
     const result = await client.query(
       `SELECT table_schema, table_name
        FROM information_schema.tables
-       WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+       WHERE table_schema IN ('public','einfo','einfo_local')
          AND table_type = 'BASE TABLE'
        ORDER BY table_schema, table_name`
     );
@@ -207,11 +148,11 @@ function parseTableName(config, tableName) {
   const dot = tableName.indexOf(".");
   if (dot !== -1) {
     return {
-      schema: tableName.slice(0, dot),
+      schema: geoSchema(tableName.slice(0, dot)),
       table: tableName.slice(dot + 1),
     };
   }
-  return { schema: config.schema || "public", table: tableName };
+  return { schema: geoSchema(config.schema || "public"), table: tableName };
 }
 
 /**
@@ -219,7 +160,7 @@ function parseTableName(config, tableName) {
  */
 export async function getTableColumns(config, tableName) {
   const { schema, table } = parseTableName(config, tableName);
-  const pool = getPool(config);
+  const pool = geoPool;
   const client = await pool.connect();
   try {
     const colResult = await client.query(
@@ -259,8 +200,8 @@ export async function getTableColumns(config, tableName) {
  */
 export async function getTableRows(config, tableName, limit) {
   const { schema, table } = parseTableName(config, tableName);
-  const maxRows = limit || Number(config.maxRows) || 200;
-  const pool = getPool(config);
+  const maxRows = boundedRows(limit || config.maxRows);
+  const pool = geoPool;
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
   const tableEsc = escapeIdent(table);
@@ -296,7 +237,7 @@ export async function getTableRows(config, tableName, limit) {
  */
 export async function insertRow(config, tableName, rowData) {
   const { schema, table } = parseTableName(config, tableName);
-  const pool = getPool(config);
+  const pool = geoPool;
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
   const tableEsc = escapeIdent(table);
@@ -338,8 +279,9 @@ export async function insertRow(config, tableName, rowData) {
  * Update a row in a table identified by pkValues. Geometry columns are wrapped with ST_GeomFromText.
  */
 export async function updateRow(config, tableName, pkValues, rowData) {
+  if (!pkValues || !Object.keys(pkValues).length) throw new Error("Primärschlüssel erforderlich");
   const { schema, table } = parseTableName(config, tableName);
-  const pool = getPool(config);
+  const pool = geoPool;
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
   const tableEsc = escapeIdent(table);
@@ -385,8 +327,9 @@ export async function updateRow(config, tableName, pkValues, rowData) {
  * Delete a row from a table identified by pkValues.
  */
 export async function deleteRow(config, tableName, pkValues) {
+  if (!pkValues || !Object.keys(pkValues).length) throw new Error("Primärschlüssel erforderlich");
   const { schema, table } = parseTableName(config, tableName);
-  const pool = getPool(config);
+  const pool = geoPool;
   const client = await pool.connect();
   const schemaEsc = escapeIdent(schema);
   const tableEsc = escapeIdent(table);

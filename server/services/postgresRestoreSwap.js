@@ -5,6 +5,7 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {databaseLoginNames,restoredSchemaValidation} from "../db/restoreValidation.mjs";
 
 const ident = v => '"' + String(v).replaceAll('"', '""') + '"';
 const literal = v => "'" + String(v).replaceAll("'", "''") + "'";
@@ -17,8 +18,12 @@ const infoSql = `SELECT d.oid, d.datallowconn, d.datistemplate, d.datconnlimit,
   pg_catalog.pg_get_userbyid(d.datdba) AS owner,
   pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
   d.datcollate, d.datctype, t.spcname,
-  to_jsonb(d) - ARRAY['oid','datname','datallowconn','datfrozenxid','datminmxid'] AS properties,
+  to_jsonb(d) - ARRAY['oid','datname','datallowconn','datfrozenxid','datminmxid','datacl'] AS properties,
   d.datacl IS NULL AS default_acl,
+  (SELECT jsonb_agg(jsonb_build_object('grantee', CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+    'grantor',pg_get_userbyid(a.grantor),'privilege',a.privilege_type,'grantable',a.is_grantable)
+    ORDER BY a.grantee,a.grantor,a.privilege_type)
+    FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a) AS acl,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('role',setrole,'settings',setconfig) ORDER BY setrole)
     FROM pg_db_role_setting WHERE setdatabase=d.oid),'[]'::jsonb) AS settings,
   NOT EXISTS (SELECT 1 FROM pg_shdescription WHERE objoid=d.oid AND classoid='pg_database'::regclass) AS no_comment,
@@ -40,7 +45,7 @@ export function assertSupportedArchive(toc) {
     throw conflict("Dump enthält nicht unterstützte Datenbank- oder Replikationsdefinitionen.");
 }
 
-export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql, env, journal }) {
+export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql, env, journal, expected }) {
   const target = cfg.database;
   const nonce = randomBytes(12).toString("hex");
   const staging = "einfo_restore_" + nonce;
@@ -49,7 +54,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
   const admin = connect(cfg, "postgres");
   let locked = false, created = false, frozen = false, swapped = false, oldRemoved = false, unknown = false;
   let targetOid, stagingOid;
-  const record = phase => journal?.({target, staging, previous, targetOid, stagingOid, phase});
+  const record = phase => journal?.({target, staging, previous, targetOid, stagingOid, phase,...(expected?{role:expected.role,installationId:expected.installationId,host:expected.host,port:expected.port,architectureVersion:1}:{} )});
   const clear = () => journal?.(null);
   const definite = e => typeof e.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) &&
     !e.code.startsWith("08") && !e.code.startsWith("57");
@@ -75,7 +80,16 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       FROM pg_roles WHERE rolname=current_user`,[original.owner])).rows[0];
     if (!rights?.can_create || !rights.can_own)
       throw conflict("Restore-Operator benötigt vorhandenes CREATEDB und Eigentümerrechte der Ziel-DB; keine Rechte werden automatisch vergeben.");
-    const checks = ["default_acl","no_comment","no_label","no_slots","no_subscription"];
+    const checks = ["no_comment","no_label","no_slots","no_subscription"];
+    if(!expected)checks.push("default_acl"); // Legacy tests exercise original default-ACL algorithm only.
+    if(expected){
+      const allowed=databaseLoginNames(expected.role);
+      const acl=original.acl||[];
+      if(!acl.length||acl.some(a=>a.grantor!==original.owner||
+        (a.grantee!==original.owner&&(!allowed.includes(a.grantee)||a.privilege!=="CONNECT"||a.grantable)))||
+        allowed.some(user=>!acl.some(a=>a.grantee===user&&a.privilege==="CONNECT")))
+        throw conflict("Zieldatenbank-Berechtigungen weichen von der vorgesehenen Architektur ab.");
+    }
     const unsupported = checks.filter(key=>original[key]!==true);
     if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "));
     // A separate connection lock is necessary even with all EINFO pools drained.
@@ -94,6 +108,10 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     stagingOid = fresh?.oid;
     if (!fresh || checks.some(key=>fresh[key]!==true) || fresh.settings.length !== 0 || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
       throw conflict("Zieldatenbank-Eigenschaften sind nicht exakt reproduzierbar (Locale, Provider, Tabellenbereich oder Eigentümer).");
+    if(expected){
+      await change(`REVOKE ALL ON DATABASE ${s} FROM PUBLIC`);
+
+    }
     // Produce SQL from the trusted custom archive. This is not a backup of the target.
     // psql is needed to keep the same connection after closing the staging database.
     const sql = path.join(dir, "restore.sql");
@@ -105,13 +123,20 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       await exclusiveCheck(admin, staging, pid);
       const active = await admin.query("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid=$2) AS present",[staging,pid]);
       if (!active.rows[0]?.present) throw conflict("Restore-Verbindung nicht nachweisbar.");
-    });
+    },expected?restoredSchemaValidation(expected):"");
+    if(expected){
+      for(const user of databaseLoginNames(expected.role))
+        await change(`GRANT CONNECT ON DATABASE ${s} TO ${ident(user)}`);
+      // Only the provisioned read-only backup session setting is copied.
+      await change(`ALTER ROLE ${ident("einfo_"+expected.role+"_backup")} IN DATABASE ${s} SET default_transaction_read_only=on`);
+    }
     const restored = (await admin.query(infoSql,[staging])).rows[0];
     // Some extensions (e.g. PostGIS raster) create database-local GUCs on
     // installation. They must be recreated by the dump, not copied blindly.
     // Do not silently drop target-specific settings which a dump cannot encode.
     if (!restored || restored.datallowconn || checks.some(key=>restored[key]!==true) ||
       JSON.stringify(restored.properties)!==JSON.stringify(original.properties) ||
+      (expected && JSON.stringify(restored.acl)!==JSON.stringify(original.acl)) ||
       (original.settings.length && JSON.stringify(restored.settings)!==JSON.stringify(original.settings)))
       throw conflict("Dump reproduziert die Datenbank-Eigenschaften oder DB-spezifischen Einstellungen nicht vollständig.");
     // Both DBs must be disconnected. RENAME itself acquires a database-exclusive
@@ -159,7 +184,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     unknown = true;
     await admin.query(`ALTER DATABASE ${q} ALLOW_CONNECTIONS true`);
     unknown = false; frozen = false;
-    await clear();
+    if(expected)await record("verification");else await clear();
   } catch (e) {
     technicalLog("restore","failed",technicalErrorFields(e));
     if (unknown || swapped || oldRemoved) throw uncertain();

@@ -53,7 +53,7 @@ test("runtime never reuses bound privileged credentials against another target",
   for(const change of [{host:"remote.example"},{port:5433},{database:"different"}])
     assert.throws(()=>resolveRestoreOperator({...cfg,...change},env),{status:409});
   assert.throws(()=>resolveRestoreOperator(cfg,{...env,EINFO_DB_RESTORE_PORT:undefined}),{status:409});
-  assert.equal(resolveRestoreOperator(cfg,{}),cfg);
+  assert.throws(()=>resolveRestoreOperator(cfg,{}),{status:409});
   assert.equal(resolveRestoreOperator(cfg,{EINFO_DB_RESTORE_USER:input.user,EINFO_DB_RESTORE_PASSWORD:input.password}).user,input.user);
 });
 
@@ -121,8 +121,15 @@ test("full and follow-up installation reload systemd before restarting the resto
   const script=await readFile(new URL("../../script/fullinstall.sh",import.meta.url),"utf8");
   const helper=script.match(/^activate_restore_operator\(\) \{\n[\s\S]*?^\}/m)?.[0];
   assert.ok(helper,"shared activation helper exists");
-  assert.match(script,/setup_restore_operator\n  activate_restore_operator\n  exit 0/);
-  assert.match(script,/setup_service\nsetup_restore_operator\nif \[\[ -n "\$RESTORE_OPERATOR_FILE" \]\]; then activate_restore_operator; fi/);
+  // Fullsetup configures protected credentials before starting the service,
+  // and reloads/restarts an already running service. Follow-up activation
+  // is reachable only after a successful config check (or explicit off).
+  assert.match(script,/setup_postgres\nsetup_env[\s\S]*?setup_service\nif \[\[ -n "\$RESTORE_OPERATOR_FILE" \]\]; then activate_restore_operator/);
+  const followUp=[...script.matchAll(/^if \$ONLY_RESTORE_OPERATOR; then\n[\s\S]*?^fi$/gm)].at(-1)?.[0];
+  assert.ok(followUp);
+  assert.match(followUp,/configureRestoreOperator\.sh" "\$RESTORE_OPERATOR_FILE" \|\| die/);
+  assert.match(followUp,/\n  activate_restore_operator \|\| die[^\n]*\n  exit 0/);
+  assert.match(script,/EnvironmentFile=-\/etc\/einfo\/database\/restore\.env/);
   for(const code of [0,1]){
     const program=helper+"\n"+'systemctl() { printf "%s\\n" "$*"; if [[ "$1" == daemon-reload ]]; then return '+code+'; fi; return 0; }'+"\nactivate_restore_operator";
     const result=spawnSync("bash",["-c",program],{encoding:"utf8"});

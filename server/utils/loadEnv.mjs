@@ -14,6 +14,9 @@ const restoreKeys = ["EINFO_DB_RESTORE_USER","EINFO_DB_RESTORE_PASSWORD","EINFO_
 const managedRestore = restoreKeys.slice(2).some(key=>process.env[key]!==undefined)
   ? restoreKeys.map(key=>[key,process.env[key]]) : null;
 
+// A managed DB binding is indivisible; dotenv must not override or complete it.
+const managedDatabase = process.env.EINFO_DB_INSTALLATION_ID !== undefined
+  ? Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("EINFO_DB_"))) : null;
 const envFiles = [".env", ".ENV", "dot.env"];
 let loaded = false;
 
@@ -34,4 +37,11 @@ if (managedRestore) {
     if (value===undefined) delete process.env[key];
     else process.env[key]=value;
   }
+}
+
+if (managedDatabase) {
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith("EINFO_DB_")) delete process.env[key];
+  }
+  Object.assign(process.env, managedDatabase);
 }

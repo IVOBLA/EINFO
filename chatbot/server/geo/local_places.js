@@ -14,44 +14,12 @@ import { getWebConfig } from "../web/web_config.js";
 
 export const LOCAL_PLACES_TABLE = "einfo_local.web_places";
 
-const DDL = `
-  CREATE SCHEMA IF NOT EXISTS einfo_local;
-  CREATE TABLE IF NOT EXISTS einfo_local.web_places (
-    id            BIGSERIAL PRIMARY KEY,
-    name          TEXT,
-    category_norm TEXT NOT NULL DEFAULT 'web:address',
-    street        TEXT NOT NULL,
-    housenumber   TEXT,
-    postcode      TEXT,
-    city          TEXT,
-    address_full  TEXT,
-    municipality  TEXT,
-    lat           DOUBLE PRECISION NOT NULL,
-    lon           DOUBLE PRECISION NOT NULL,
-    geom          geometry(Point, 4326) NOT NULL,
-    geocoder      TEXT,
-    source_url    TEXT,
-    source_title  TEXT,
-    confirmed_by  TEXT,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS web_places_uniq
-    ON einfo_local.web_places (lower(street), lower(coalesce(housenumber,'')), coalesce(postcode,''), lower(coalesce(name,'')));
-  CREATE INDEX IF NOT EXISTS web_places_geom_gix ON einfo_local.web_places USING GIST (geom);
-`;
-
-let schemaReady = false;
-
 async function ensureSchema(p) {
-  if (schemaReady) return true;
   try {
-    await p.query(DDL);
-    schemaReady = true;
-    resetLocalPlacesCache();
-    return true;
-  } catch (err) {
-    logError("PostGIS: einfo_local.web_places konnte nicht angelegt werden", { error: String(err) });
+    const result = await p.query("SELECT to_regclass('einfo_local.web_places') IS NOT NULL AS ok");
+    return result.rows[0]?.ok === true;
+  } catch {
+    logError("PostGIS: einfo_local.web_places nicht verfügbar");
     return false;
   }
 }
@@ -206,7 +174,8 @@ async function geocodeFromNominatim(c, geoCfg) {
  * @param {object} meta - { confirmedBy, model }
  * @returns {Promise<{saved:number, skipped:number}>}
  */
-export async function saveAddressesFromWebResults(results, { confirmedBy = "unknown", model = null } = {}) {
+export async function saveAddressesFromWebResults(results, { confirmedBy = null, model = null } = {}) {
+  if (typeof confirmedBy !== "string" || !confirmedBy.trim() || confirmedBy === "unknown") return { saved: 0, skipped: 0, reason: "confirmation_required" };
   const p = getGeoPool();
   if (!p) return { saved: 0, skipped: 0, reason: "postgis_not_configured" };
   if (!(await ensureSchema(p))) return { saved: 0, skipped: 0, reason: "schema_failed" };
@@ -263,6 +232,6 @@ export async function saveAddressesFromWebResults(results, { confirmedBy = "unkn
     }
   }
 
-  if (saved) logInfo("LocalPlaces: Web-Adressen gespeichert", { saved, skipped });
+  if (saved) { resetLocalPlacesCache(); logInfo("LocalPlaces: Web-Adressen gespeichert", { saved, skipped }); }
   return { saved, skipped };
 }

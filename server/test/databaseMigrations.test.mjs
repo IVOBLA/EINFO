@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { migrationsForRole } from "../db/migrations.mjs";
+import { grantRuntimePrivileges } from "../db/permissions.mjs";
+import { DEFAULT_ETB_RULES } from "../utils/etbAutomation.mjs";
+
+test("separate initial SQL migrations and config-only ETB rules", async () => {
+  const sql = {};
+  for (const role of ["core","geo","config"]) {
+    const calls = [];
+    await migrationsForRole(role)[0].up({query:async (...args)=>calls.push(args)});
+    sql[role] = calls[0][0];
+    if (role === "config") assert.deepEqual(JSON.parse(calls[1][1][0]),DEFAULT_ETB_RULES);
+  }
+  assert.match(sql.core,/CREATE TABLE public\.einfo_etb_candidates/);
+  assert.doesNotMatch(sql.core,/CREATE TABLE public\.einfo_etb_rules|CREATE EXTENSION|CREATE TABLE public\.contacts/);
+  assert.match(sql.config,/CREATE TABLE public\.contacts/);
+  assert.match(sql.config,/CREATE TABLE public\.einfo_etb_rules/);
+  assert.doesNotMatch(sql.config,/CREATE EXTENSION|CREATE TABLE public\.einfo_etb\s*\(/);
+  assert.match(sql.geo,/CREATE EXTENSION postgis/);
+  assert.match(sql.geo,/CREATE TABLE einfo_local\.web_places/);
+  assert.doesNotMatch(sql.geo,/CREATE TABLE public\.contacts|CREATE TABLE public\.einfo_etb/);
+});
+test("only role-specific DML and marker-read rights are granted", async () => {
+  for (const role of ["core","geo","config"]) {
+    const calls = [];
+    const client = {query:async sql=>{
+      calls.push(sql);
+      return {rows:[{database:`einfo_${role}`,rolcanlogin:true,rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolbypassrls:false,has_membership:false,owns_database:false}]};
+    }};
+    await grantRuntimePrivileges(client,{role,user:`runtime_${role}`});
+    const all = calls.join("\n");
+    assert.match(all,/GRANT SELECT ON einfo_meta\.database_identity/);
+    assert.doesNotMatch(all,/GRANT (?:ALL|CREATE|TRUNCATE)|GRANT .*UPDATE.*einfo_meta/);
+    if (role!=="core") assert.doesNotMatch(all,/GRANT .*public\.einfo_etb_candidates/);
+    if (role!=="config") assert.doesNotMatch(all,/GRANT .*public\.contacts/);
+  }
+});
+test("privileged runtime role and invalid SQL identifier rejected before privilege changes", async () => {
+  const calls=[];
+  const client={query:async sql=>{calls.push(sql);return {rows:[{database:"einfo_core",rolcanlogin:true,rolsuper:true}]}}};
+  await assert.rejects(grantRuntimePrivileges(client,{role:"core",user:'bad";drop'}),/Rollenname/);
+  assert.equal(calls.length,0);
+  await assert.rejects(grantRuntimePrivileges(client,{role:"core",user:"runtime_core"}),/unzulässige/);
+  assert.equal(calls.length,1);
+});

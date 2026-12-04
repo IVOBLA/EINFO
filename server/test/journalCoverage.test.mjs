@@ -30,6 +30,12 @@ const writerFamilies = {
   "server/chatbot_worker.js": ["Lage_log.csv"],
   "chatbot/server/simulation_helpers.js": ["Lage_log.csv"],
 };
+// SQL-only journals have independent content tests, not CSV downloads.
+const sqlWriterContracts={
+  "server/services/databaseAudit.mjs":{tables:["system_audit"],test:"server/test/databaseAudit.test.mjs"},
+  // The installer inserts rule defaults, not an ETB entry.
+  "server/db/migrations.mjs":{tables:["einfo_etb_rules"],test:"server/test/databaseMigrations.test.mjs"},
+};
 function* files(dir) {
   for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
     if (["node_modules","dist","data","test","tests","logs","archive","coverage"].includes(entry.name)) continue;
@@ -45,8 +51,15 @@ test("Jeder neue CSV-Journal-Schreiber benötigt eine registrierte Testzuordnung
       const relative=path.relative(root,file).split(path.sep).join("/");
       const content=fs.readFileSync(file,"utf8");
       if (!/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(|\bINSERT\s+INTO\s+(?:public\.)?[a-z_]*(?:journal|audit|etb)[a-z_]*\b/i.test(content)) continue;
-      if (!writerFamilies[relative]) missing.push(relative);
-      else for(const name of writerFamilies[relative]) assert.ok(families.has(name),relative+": "+name);
+      if (writerFamilies[relative]) {
+        for(const name of writerFamilies[relative]) assert.ok(families.has(name),relative+": "+name);
+      } else if (sqlWriterContracts[relative]) {
+        const contract=sqlWriterContracts[relative];
+        const sqlTables=[...content.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?([a-z_]*(?:journal|audit|etb)[a-z_]*)\b/gi)].map(m=>m[1].toLowerCase());
+        assert.deepEqual([...new Set(sqlTables)].sort(),[...contract.tables].sort(),relative);
+        assert.ok(fs.statSync(path.join(root,contract.test)).isFile(),relative+": content test missing");
+        assert.doesNotMatch(content,/\b(?:appendCsvRow|appendHistoryEntriesToCsv|commitBoardPair|ensureCreateRowInCsv|rewriteCsvFromJson)\s*\(/);
+      } else missing.push(relative);
     }
   }
   assert.deepEqual(missing,[],"Neue Journal-Schreiber: Vertrag und echtes Inhaltsszenario ergänzen");

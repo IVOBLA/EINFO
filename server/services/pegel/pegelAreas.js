@@ -5,32 +5,10 @@
  * Fehlen die Hydro-Tabellen oder ist PostGIS nicht erreichbar, bleibt die Zuordnung leer –
  * Pegelstände funktionieren trotzdem.
  */
-import pg from "pg";
-import { initConfigStore, loadConfig } from "../postgisConfigStore.js";
+import { geoPool } from "../../db/runtime.mjs";
 
-const { Pool } = pg;
-let pool = null;
-let poolKey = "";
+export function initPegelAreas() {}
 
-export function initPegelAreas(dataDir) { if (dataDir) initConfigStore(dataDir); }
-
-async function getPool() {
-  const cfg = await loadConfig();
-  if (!cfg.database) throw new Error("PostGIS nicht konfiguriert");
-  const key = JSON.stringify([cfg.host, cfg.port, cfg.database, cfg.user, cfg.password, cfg.sslMode]);
-  if (pool && key === poolKey) return pool;
-  if (pool) pool.end().catch(() => {});
-  const ssl = cfg.sslMode === "require" ? { rejectUnauthorized: false }
-    : cfg.sslMode === "verify-full" ? { rejectUnauthorized: true } : undefined;
-  pool = new Pool({
-    host: cfg.host || "127.0.0.1", port: Number(cfg.port) || 5432, database: cfg.database,
-    user: cfg.user || undefined, password: cfg.password || undefined, ssl,
-    max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000, statement_timeout: 120000,
-  });
-  pool.on("error", () => {});
-  poolKey = key;
-  return pool;
-}
 
 /**
  * Je Pegel: { basinId, catchmentKm2, basinWater, indices: [Rasterpunkt-Index im Einzugsgebiet oberhalb] }
@@ -42,7 +20,7 @@ export async function gaugeCatchments(gauges, points = []) {
   const out = new Map();
   if (!gauges.length) return out;
   try {
-    const p = await getPool();
+    const p = geoPool;
     const ok = await p.query("SELECT to_regprocedure('einfo.hydro_basin_at(double precision,double precision)') IS NOT NULL AS ok");
     if (!ok.rows[0]?.ok) return out;
     const r = await p.query(
@@ -79,6 +57,3 @@ export async function gaugeCatchments(gauges, points = []) {
   return out;
 }
 
-export async function closePegelAreas() {
-  if (pool) { const p = pool; pool = null; poolKey = ""; await p.end(); }
-}

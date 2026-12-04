@@ -1,3 +1,5 @@
+import {createDatabaseAudit} from "./services/databaseAudit.mjs";
+import {monitorBackupPressure} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
@@ -17,7 +19,7 @@ import protocolRouter from "./routes/protocol.js";
 import { businessFieldsForMail } from "./utils/geschaeftsbuch.mjs";
 import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withEinfoDbClient } from "./services/contactsDb.js";
+import { withCoreDbClient, withConfigDbClient, coreTransaction } from "./db/runtime.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
@@ -1827,6 +1829,8 @@ app.get("/api/chatbot/available", async (_req, res) => {
   res.json({ ok: true, ready: chatbotAvailCache.ready, aiEnabled: true });
 });
 
+const backupPressure = monitorBackupPressure(DATA_DIR);
+app.use(backupPressure.middleware);
 app.use(User_authMiddleware({ secureCookies: SECURE_COOKIES }));
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
@@ -1840,7 +1844,7 @@ app.use((req, res, next) => {
   // Read-only admin diagnostics must also be available after an uncertain restore.
   if (req.method === "GET" && p === "/api/user/admin/logs/download") return next();
   if (restoreGate.active && p.startsWith("/api/admin/backup") &&
-      !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target"].includes(p)))
+      !(req.method === "GET" && ["/api/admin/backup", "/api/admin/backup/", "/api/admin/backup/database/restore-target","/api/admin/backup/database/packages"].includes(p)))
     return res.status(503).json({ok:false,error:"Wartungsmodus: Rücksicherung läuft oder Wiederaufnahme erforderlich."});
   if (!p.startsWith("/api/") || p.startsWith("/api/admin/backup") || RESTORE_GATE_EXEMPT.has(p)) return next();
   if (isRestoreReadOnlyStream(req.method,p)) return next(); // only verified read-only status streams
@@ -1925,7 +1929,7 @@ app.use((req,res,next)=>{
   next();
 });
 app.use("/api/protocol", protocolRouter);
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withEinfoDbClient,withBoardLock});
+const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock});
 app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
@@ -4967,7 +4971,7 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
-import { closePostgresPoolsAndCaches } from "./services/postgresRestoreMaintenance.js";
+import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
@@ -4986,12 +4990,16 @@ const databaseQuiesce = {
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
   },
-  async leave() { restoreGate.leave(); },
+  async verify(role) {
+    if(role==="config")User_invalidateAllSessions();
+  },
+  async leave() { await resumePostgresPools(); restoreGate.leave(); },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
-  snapshotBoard: withBoardLock,
+  audit:createDatabaseAudit(DATA_DIR),
+  maintenance:()=>restoreGate.active,
   quiesce: {
     enter: async () => {
       await restoreGate.enter(15000);
@@ -5032,7 +5040,7 @@ const backupService = createBackupService({
     }
   },
 });
-app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal }));
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
 if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)

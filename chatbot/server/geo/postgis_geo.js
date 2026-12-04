@@ -6,7 +6,8 @@ import pg from "pg";
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
-import crypto from "crypto";
+import { createDatabaseRegistry, readDatabaseBootstrap } from "../../../server/db/registry.mjs";
+import { cleanPostgisOptions } from "../../../server/utils/postgisOptions.mjs";
 import { fileURLToPath } from "url";
 import { logDebug, logError, logInfo } from "../logger.js";
 
@@ -18,12 +19,9 @@ const __dirname = path.dirname(__filename);
 // Connection Pool (Singleton) + Config-File-Sharing
 // ============================================================
 
-let pool = null;
+const registry = createDatabaseRegistry({ Pool, roles: ["geo", "config"] });
 let connectionChecked = false;
 let connectionAvailable = false;
-let lastConfigFingerprint = "";
-let lastConfigMtime = 0;
-let cachedFileConfig = null;
 
 // TTL/Retry availability state (Task 8)
 let lastCheckAt = 0;       // ms epoch of last availability check
@@ -34,7 +32,7 @@ let inFlightCheckPromise = null; // concurrency guard
 
 // ============================================================
 // In-memory keyword cache (populated async from DB)
-// Keywords are stored in einfo_chatbot_config table, not in postgis.json.
+// Keywords are stored in the Config DB einfo_chatbot_config table.
 // The synchronous getters (getGeoKeywords / getCriticalInfraCategoryNorms)
 // return cached values; the cache is refreshed whenever the pool is (re-)created.
 // ============================================================
@@ -42,55 +40,29 @@ const KEYWORDS_TABLE = "einfo_chatbot_config";
 let cachedGeoKeywords = null;        // string[]|null
 let cachedCategoryNorms = null;      // string[]|null
 let keywordsCachePopulated = false;  // true after first successful DB read
-let keywordsRefreshInFlight = false; // concurrency guard
+let keywordsRefreshInFlight = null;
+let keywordsCheckedAt = 0;
 
-/**
- * Lädt PostGIS-Config aus server/data/conf/postgis.json (gleiche Datei wie Admin-Panel).
- * Robust gegenüber unterschiedlichen cwd.
- * @returns {object|null} Config-Objekt oder null
- */
-function loadPostgisConfig() {
-  const candidates = [
-    path.join(process.cwd(), "server/data/conf/postgis.json"),
-    path.join(process.cwd(), "data/conf/postgis.json"),
-    path.join(__dirname, "../../../server/data/conf/postgis.json"),
-  ];
-
-  if (process.env.EINFO_DATA_DIR) {
-    candidates.push(path.join(process.env.EINFO_DATA_DIR, "conf/postgis.json"));
+// DATA_DIR is the canonical, absolute data root inherited from server.js.
+// Standalone workers can use EINFO_DATA_DIR or KANBAN_DATA_DIR. Never fall
+// back to a different installation or to the legacy credential-bearing file.
+function loadPostgisOptions() {
+  const serverRoot=path.resolve(__dirname,"../../../server");
+  const raw=[process.env.DATA_DIR,process.env.EINFO_DATA_DIR,process.env.KANBAN_DATA_DIR]
+    .find(value=>typeof value==="string"&&value.trim());
+  const configured=raw?.trim().replace(/^~\//,process.env.HOME?process.env.HOME+"/":"~/");
+  const file=path.join(configured?path.resolve(serverRoot,configured):path.join(serverRoot,"data"),
+    "conf","postgis-options.json");
+  try{return cleanPostgisOptions(JSON.parse(fs.readFileSync(file,"utf8")));}
+  catch(error){
+    return cleanPostgisOptions(error.code==="ENOENT"?{}:{persistLogs:false});
   }
-
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate)) {
-        const raw = fs.readFileSync(candidate, "utf8");
-        const parsed = JSON.parse(raw);
-        const stat = fs.statSync(candidate);
-        const fingerprint = crypto.createHash("md5").update(raw).digest("hex");
-        return { config: parsed, fingerprint, mtime: stat.mtimeMs, filePath: candidate };
-      }
-    } catch {
-      // skip invalid file, try next
-    }
-  }
-  return null;
 }
 
-/**
- * Ermittelt die Logging-Config aus postgis.json.
- * @returns {object} Logging-relevante Flags
- */
-function getLoggingConfig() {
-  const result = loadPostgisConfig();
-  if (!result) return { logSql: false, logResponse: false, logErrors: true, persistLogs: false, maskSensitive: true };
-  const c = result.config;
-  return {
-    logSql: !!c.logSql,
-    logResponse: !!c.logResponse,
-    logErrors: c.logErrors !== false,
-    persistLogs: !!c.persistLogs,
-    maskSensitive: c.maskSensitive !== false,
-  };
+/** Logging flags use the same allowlist/defaults as the Admin console. */
+export function getLoggingConfig() {
+  const {logSql,logResponse,logErrors,persistLogs,maskSensitive}=loadPostgisOptions();
+  return {logSql,logResponse,logErrors,persistLogs,maskSensitive};
 }
 
 // ============================================================
@@ -265,124 +237,44 @@ async function queryWithLogging(p, sql, params) {
   }
 }
 
-/**
- * Liest geoKeywords und criticalInfraCategoryNorms aus der DB-Tabelle
- * einfo_chatbot_config und aktualisiert den In-Memory-Cache.
- * Wird asynchron (fire-and-forget) aufgerufen – blockiert keine Anfragen.
- * @param {import('pg').Pool} p - Aktiver pg-Pool
- */
-async function refreshKeywordsFromDb(p) {
-  if (keywordsRefreshInFlight || !p) return;
-  keywordsRefreshInFlight = true;
-  try {
-    // Ensure table exists (idempotent)
-    await p.query(`
-      CREATE TABLE IF NOT EXISTS ${KEYWORDS_TABLE} (
-        key        TEXT PRIMARY KEY,
-        value      JSONB NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    const res = await p.query(
-      `SELECT key, value FROM ${KEYWORDS_TABLE} WHERE key IN ('geoKeywords', 'criticalInfraCategoryNorms')`
-    );
-    for (const row of res.rows) {
-      const val = Array.isArray(row.value) ? row.value : null;
-      if (row.key === "geoKeywords") cachedGeoKeywords = val;
-      if (row.key === "criticalInfraCategoryNorms") cachedCategoryNorms = val;
+/** Refresh Config independently of Geo; never create tables at runtime. */
+export async function refreshGeoKeywords() {
+  if (keywordsRefreshInFlight) return keywordsRefreshInFlight;
+  if (Date.now() - keywordsCheckedAt < (keywordsCachePopulated ? 30000 : 5000)) return keywordsCachePopulated;
+  keywordsRefreshInFlight = (async () => {
+    try {
+      const result = await registry.configPool.query(
+        "SELECT key, value FROM public.einfo_chatbot_config WHERE key IN ('geoKeywords', 'criticalInfraCategoryNorms')"
+      );
+      const values = new Map(result.rows.map(row => [row.key, row.value]));
+      for (const key of ["geoKeywords", "criticalInfraCategoryNorms"]) {
+        const value = values.get(key);
+        if (!Array.isArray(value) || value.some(item => typeof item !== "string")) throw new Error("Ungültige Keyword-Konfiguration");
+      }
+      cachedGeoKeywords = values.get("geoKeywords");
+      cachedCategoryNorms = values.get("criticalInfraCategoryNorms");
+      keywordsCachePopulated = true;
+    } catch {
+      cachedGeoKeywords = null;
+      cachedCategoryNorms = null;
+      keywordsCachePopulated = false;
+      logError("Config-Datenbank: Geo-Keywords nicht verfügbar");
+    } finally {
+      keywordsCheckedAt = Date.now();
+      keywordsRefreshInFlight = null;
     }
-    keywordsCachePopulated = true;
-    logDebug("PostGIS: Keywords aus DB geladen", {
-      geoKeywords: cachedGeoKeywords?.length ?? 0,
-      categoryNorms: cachedCategoryNorms?.length ?? 0,
-    });
-  } catch (err) {
-    logDebug("PostGIS: Keywords-Cache Refresh fehlgeschlagen", { error: String(err) });
-  } finally {
-    keywordsRefreshInFlight = false;
-  }
+    return keywordsCachePopulated;
+  })();
+  return keywordsRefreshInFlight;
 }
 
 function getPool() {
-  // Check if config file changed -> rebuild pool + reset connection state
-  const fileResult = loadPostgisConfig();
-  if (fileResult) {
-    const { config, fingerprint, mtime } = fileResult;
-    const configChanged = fingerprint !== lastConfigFingerprint || mtime !== lastConfigMtime;
-    if (configChanged) {
-      if (pool) {
-        logInfo("PostGIS: Config-Datei geändert, Pool wird neu erstellt");
-        pool.end().catch(() => {});
-        pool = null;
-      }
-      // Always reset connection state when config changes — even if pool
-      // was null (e.g. initial check failed before config existed)
-      connectionChecked = false;
-      connectionAvailable = false;
-      lastConfigFingerprint = fingerprint;
-      lastConfigMtime = mtime;
-    }
-
-    // Use file config if it has meaningful connection info
-    if (!pool && config.host && config.database && config.user && config.password) {
-      const sslConfig = config.sslMode === "require"
-        ? { rejectUnauthorized: false }
-        : config.sslMode === "verify-full"
-          ? true
-          : false;
-
-      pool = new Pool({
-        host: config.host,
-        port: Number(config.port) || 5432,
-        database: config.database,
-        user: config.user,
-        password: config.password,
-        max: 5,
-        ssl: sslConfig || undefined,
-      });
-      pool.on("error", (err) => {
-        logError("PostGIS Pool-Fehler", { error: String(err) });
-      });
-      logDebug("PostGIS: Pool aus postgis.json erstellt", { host: config.host, database: config.database });
-      cachedFileConfig = config;
-      // Refresh keyword cache from DB (fire-and-forget)
-      keywordsCachePopulated = false;
-      refreshKeywordsFromDb(pool).catch(() => {});
-      return pool;
-    }
+  try {
+    readDatabaseBootstrap(process.env, ["geo", "config"]);
+    return registry.geoPool;
+  } catch {
+    return null;
   }
-
-  if (pool) return pool;
-
-  // Fallback: ENV-Variablen (bisheriges Verhalten)
-  const pgUrl = process.env.EINFO_PG_URL;
-
-  if (pgUrl) {
-    pool = new Pool({ connectionString: pgUrl, max: 5 });
-  } else {
-    const host = process.env.EINFO_DB_HOST || "localhost";
-    const port = parseInt(process.env.EINFO_DB_PORT || "5432", 10);
-    const database = process.env.EINFO_DB_NAME || "einfo_osm";
-    const user = process.env.EINFO_DB_USER || "einfo";
-    const password = process.env.EINFO_DB_PASS;
-
-    if (!password) {
-      logDebug("PostGIS: Kein postgis.json und kein EINFO_DB_PASS/EINFO_PG_URL — PostGIS deaktiviert");
-      return null;
-    }
-
-    pool = new Pool({ host, port, database, user, password, max: 5 });
-  }
-
-  pool.on("error", (err) => {
-    logError("PostGIS Pool-Fehler", { error: String(err) });
-  });
-
-  // Refresh keyword cache from DB (fire-and-forget)
-  keywordsCachePopulated = false;
-  refreshKeywordsFromDb(pool).catch(() => {});
-
-  return pool;
 }
 
 /**
@@ -427,15 +319,6 @@ async function performHealthcheck(p, timeoutMs) {
     connectionChecked = true;
     lastErrAt = now;
     lastError = errMsg;
-
-    // Auto-recovery: on connection errors, destroy and recreate pool
-    const isConnectionError = /ECONNRESET|ECONNREFUSED|connection terminated|timeout|ETIMEDOUT|EPIPE/i.test(errMsg);
-    if (isConnectionError && pool) {
-      logInfo("PostGIS: Pool wird nach Verbindungsfehler neu initialisiert");
-      pool.end().catch(() => {});
-      pool = null;
-      lastConfigFingerprint = ""; // Force pool recreation on next getPool()
-    }
 
     return false;
   }
@@ -517,6 +400,7 @@ export function resetConnectionCheck() {
   inFlightCheckPromise = null;
   // Invalidate keyword cache so next request triggers a fresh DB read
   keywordsCachePopulated = false;
+  keywordsCheckedAt = 0;
   cachedGeoKeywords = null;
   cachedCategoryNorms = null;
 }
@@ -528,46 +412,16 @@ export function resetConnectionCheck() {
  * @returns {string[]|null}
  */
 export function getGeoKeywords() {
-  // Trigger cache refresh if cache not yet populated and pool available
-  if (!keywordsCachePopulated) {
-    const p = getPool();
-    if (p) refreshKeywordsFromDb(p).catch(() => {});
-  }
-  return (Array.isArray(cachedGeoKeywords) && cachedGeoKeywords.length > 0)
-    ? cachedGeoKeywords
-    : null;
+  return cachedGeoKeywords;
 }
 
-/**
- * Liefert die konfigurierten Critical-Infrastructure-Kategorien aus dem DB-Cache.
- * Gibt null zurück wenn der Cache noch nicht befüllt ist (Caller verwendet dann Defaults).
- * @returns {string[]|null}
- */
 export function getCriticalInfraCategoryNorms() {
-  if (!keywordsCachePopulated) {
-    const p = getPool();
-    if (p) refreshKeywordsFromDb(p).catch(() => {});
-  }
-  return (Array.isArray(cachedCategoryNorms) && cachedCategoryNorms.length > 0)
-    ? cachedCategoryNorms
-    : null;
+  return cachedCategoryNorms;
 }
 
-/**
- * Liefert die Availability-Config aus postgis.json.
- * @returns {{ okTtlMs: number, failTtlMs: number, queryTimeoutMs: number }}
- */
-function getAvailabilityConfig() {
-  const result = loadPostgisConfig();
-  const defaults = { okTtlMs: 300000, failTtlMs: 15000, queryTimeoutMs: 2000 };
-  if (!result) return defaults;
-  const av = result.config.availability;
-  if (!av || typeof av !== "object") return defaults;
-  return {
-    okTtlMs: Math.max(1000, Number(av.okTtlMs) || defaults.okTtlMs),
-    failTtlMs: Math.max(1000, Number(av.failTtlMs) || defaults.failTtlMs),
-    queryTimeoutMs: Math.max(500, Number(av.queryTimeoutMs) || defaults.queryTimeoutMs),
-  };
+/** Availability TTLs and timeout use the Admin console's bounded options. */
+export function getAvailabilityConfig() {
+  return loadPostgisOptions().availability;
 }
 
 // ============================================================
@@ -1293,16 +1147,8 @@ function formatProviderRow(row) {
  * Fährt den Pool herunter (für graceful shutdown).
  */
 export async function shutdownPool() {
-  if (pool) {
-    await pool.end();
-    pool = null;
-    connectionChecked = false;
-    connectionAvailable = false;
-    lastCheckAt = 0;
-    lastOkAt = 0;
-    lastErrAt = 0;
-    lastError = "";
-    inFlightCheckPromise = null;
-    logInfo("PostGIS: Pool heruntergefahren");
-  }
+  await registry.pauseAndDrain();
+  resetConnectionCheck();
+  resetLocalPlacesCache();
+  logInfo("PostGIS: Pools heruntergefahren");
 }

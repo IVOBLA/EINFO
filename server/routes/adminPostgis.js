@@ -49,7 +49,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       let geoKeywords = null;
       let criticalInfraCategoryNorms = null;
       try {
-        const dbKeywords = await getKeywordsFromDb(config);
+        const dbKeywords = await getKeywordsFromDb();
         if (dbKeywords) {
           geoKeywords = dbKeywords.geoKeywords;
           criticalInfraCategoryNorms = dbKeywords.criticalInfraCategoryNorms;
@@ -71,10 +71,9 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
     try {
       const body = req.body || {};
 
-      // Connection / logging fields go to JSON file (existing behaviour)
+      // Only console options are editable; the bootstrap is installer-owned.
       const jsonAllowed = [
-        "host", "port", "database", "user", "password", "schema",
-        "sslMode", "statementTimeoutMs", "maxRows",
+        "schema", "statementTimeoutMs", "maxRows",
         "logSql", "logResponse", "logErrors", "persistLogs", "maskSensitive",
         "availability",
       ];
@@ -100,13 +99,13 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       }
 
       if (Object.keys(dbUpdate).length > 0) {
-        await saveKeywordsToDb(saved, dbUpdate);
+        await saveKeywordsToDb(dbUpdate);
       }
       // Keywords ausschließlich aus der DB lesen
       let geoKeywords = null;
       let criticalInfraCategoryNorms = null;
       try {
-        const dbKeywords = await getKeywordsFromDb(saved);
+        const dbKeywords = await getKeywordsFromDb();
         if (dbKeywords) {
           geoKeywords = dbKeywords.geoKeywords;
           criticalInfraCategoryNorms = dbKeywords.criticalInfraCategoryNorms;

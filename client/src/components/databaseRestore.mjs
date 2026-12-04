@@ -1,7 +1,7 @@
 // Separate from the ZIP backup workflow.
-export function databaseRestoreUrl(base, target, confirmed, trusted) {
-  if (!target || !confirmed || !trusted) throw new Error("Ziel, vollständiger Datenverlust und vertrauenswürdiger Dump müssen bestätigt werden.");
-  return base + "/database/restore?" + new URLSearchParams({confirm:"true", trusted:"true", target});
+export function databaseRestoreUrl(base, target, confirmed, trusted, role) {
+  if (!["core","config","geo"].includes(role) || target!=="einfo_"+role || !confirmed || !trusted) throw new Error("Ziel, vollständiger Datenverlust und vertrauenswürdiger Dump müssen bestätigt werden.");
+  return base + "/database/restore?" + new URLSearchParams({confirm:"true", trusted:"true", role, target});
 }
 export async function databaseRestoreResult(response) {
   let data;

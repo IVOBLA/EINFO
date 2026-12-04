@@ -5,15 +5,9 @@ set -euo pipefail
 
 echo "=== [05] Gemeindegrenzen nach PostGIS laden ==="
 
-EINFO_DB_NAME="${EINFO_DB_NAME:-einfo_osm}"
-EINFO_DB_USER="${EINFO_DB_USER:-einfo}"
-EINFO_DB_HOST="${EINFO_DB_HOST:-localhost}"
-EINFO_DB_PORT="${EINFO_DB_PORT:-5432}"
+source "$(dirname "${BASH_SOURCE[0]}")/geo_target.sh"
+geo_target
 
-if [ -z "${EINFO_DB_PASS:-}" ]; then
-  echo "FEHLER: EINFO_DB_PASS muss gesetzt sein."
-  exit 1
-fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GEOJSON="${SCRIPT_DIR}/tmp/municipalities_admin8.geojson"
@@ -25,15 +19,15 @@ fi
 
 export PGPASSWORD="$EINFO_DB_PASS"
 
-PG_CONN="PG:dbname=${EINFO_DB_NAME} user=${EINFO_DB_USER} password=${EINFO_DB_PASS} host=${EINFO_DB_HOST} port=${EINFO_DB_PORT}"
+PG_CONN="PG:dbname=${EINFO_DB_NAME} user=${EINFO_DB_USER} host=${EINFO_DB_HOST} port=${EINFO_DB_PORT}"
 
 # Schritt 1: Raw-Import per ogr2ogr
 echo "  [1/3] ogr2ogr Import -> einfo.municipalities_raw ..."
 
 # Alte Tabelle droppen falls vorhanden
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
-  -c "DROP TABLE IF EXISTS einfo.municipalities_raw CASCADE;" 2>/dev/null || true
+  -c "DROP TABLE IF EXISTS einfo.municipalities_raw CASCADE;"
 
 ogr2ogr -f "PostgreSQL" \
   "$PG_CONN" \
@@ -50,7 +44,7 @@ echo "  Raw-Import abgeschlossen."
 # Schritt 2: Cleanup - nur admin_level=8, name validiert, Geometrie repariert
 echo "  [2/3] Erstelle einfo.municipalities (admin_level=8 only) ..."
 
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" <<'SQL'
 
 DROP TABLE IF EXISTS einfo.municipalities CASCADE;
@@ -88,14 +82,14 @@ SQL
 
 # Schritt 3: Statistik
 echo "  [3/3] Statistik ..."
-MUNI_COUNT=$(psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+MUNI_COUNT=$(psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -tAc "SELECT count(*) FROM einfo.municipalities;" 2>/dev/null || echo "?")
 
 echo "  Gemeinden geladen: $MUNI_COUNT"
 
 # Beispiel-Gemeinden ausgeben
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -c "SELECT name, ST_NPoints(geom) AS vertices FROM einfo.municipalities ORDER BY name LIMIT 10;"
 

@@ -1,8 +1,9 @@
+\ir geo_target.sql
 -- 10_build_hydro_catchments.sql
 -- Baut aus einfo.hydro_*_raw die Tabellen + Funktionen für Einzugsgebiete.
 --
 -- Aufruf:
---   psql -h 127.0.0.1 -U einfo -d einfo_osm -f 10_build_hydro_catchments.sql
+--   psql -h 127.0.0.1 -U einfo_geo_importer -d einfo_geo -f 10_build_hydro_catchments.sql
 -- Optional, wenn das Richtungsattribut fehlt, die Linien aber in Fließrichtung
 -- digitalisiert sind (vorher mit 11_check_hydro.sql + Stichprobe prüfen!):
 --   psql ... -v assume_digitized=1 -f 10_build_hydro_catchments.sql
@@ -15,7 +16,6 @@
   \set assume_digitized 0
 \endif
 
-CREATE EXTENSION IF NOT EXISTS postgis;
 
 -- ============================================================
 -- 0) ANPASSUNGSSTELLE: Mapping Rohspalten -> normierte Namen

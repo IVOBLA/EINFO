@@ -34,7 +34,24 @@ export default function BackupPanel({ locked = false }) {
   const [err, setErr] = useState("");
   const [uploadFile, setUploadFile] = useState(null);
   const uploadInput = useRef(null);
-  const [dbTarget, setDbTarget] = useState(null);
+  const [dbTargetState, setDbTarget] = useState(null);
+  const [dbRestoreRole,setDbRestoreRole]=useState("core");
+  const dbTarget={...dbTargetState?.targets?.find(t=>t.role===dbRestoreRole),maintenance:dbTargetState?.maintenance};
+  const [dbBackupTarget,setDbBackupTarget]=useState("core");
+  const [dbJobs,setDbJobs]=useState([]);
+  const [dbStatus,setDbStatus]=useState([]);
+  const [packs,setPacks]=useState([]);
+  const [packType,setPackType]=useState("operational");
+  const refreshPacks=useCallback(async()=>{try{setPacks((await call("GET","/database/packages")).packages||[]);}catch{}},[]);
+  useEffect(()=>{refreshPacks();const timer=setInterval(refreshPacks,3000);return()=>clearInterval(timer);},[refreshPacks]);
+  const [dbSchedule,setDbSchedule]=useState(null);
+  const [dbScheduleDraft,setDbScheduleDraft]=useState(null);
+  const refreshSchedules=useCallback(async()=>{try{const data=await call("GET","/database/schedules");setDbSchedule(data);setDbScheduleDraft(d=>d??data.config);}catch{}},[]);
+  useEffect(()=>{refreshSchedules();const timer=setInterval(refreshSchedules,15000);return()=>clearInterval(timer);},[refreshSchedules]);
+  const editSchedule=(k,field,value)=>setDbScheduleDraft(d=>({...d,[k]:{...d[k],[field]:value}}));
+  useEffect(()=>{const refresh=()=>call("GET","/database/status").then(r=>setDbStatus(r.databases||[])).catch(()=>{});refresh();const timer=setInterval(refresh,30000);return()=>clearInterval(timer);},[]);
+  const refreshDbJobs=useCallback(async()=>{try{setDbJobs((await call("GET","/database/jobs")).jobs||[]);}catch{}},[]);
+  useEffect(()=>{refreshDbJobs();const timer=setInterval(refreshDbJobs,3000);return()=>clearInterval(timer);},[refreshDbJobs]);
   const [dbDump, setDbDump] = useState(null);
   const [dbTrusted, setDbTrusted] = useState(false);
   const [dbConfirm, setDbConfirm] = useState("");
@@ -65,7 +82,7 @@ export default function BackupPanel({ locked = false }) {
     } catch (e) { setErr(e.message); }
   }, []);
 
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
 
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
@@ -103,14 +120,39 @@ export default function BackupPanel({ locked = false }) {
         )}
 
         <section className="grid gap-2 border rounded p-3">
-          <div className="font-medium">PostgreSQL – gesamte Datenbank (nur manuell)</div>
-          <div className="text-gray-600">Die Datenbank ist nicht in automatischen Sicherungen enthalten. Der Download umfasst alle Schemas und Daten der konfigurierten Datenbank. Die Rücksicherung ersetzt die aktuell konfigurierte Datenbank vollständig. Es wird kein automatisches PostgreSQL-Backup erzeugt.</div>
-          <div>
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy}
-              onClick={() => { if (window.confirm("Gesamte PostgreSQL-Datenbank jetzt manuell sichern?")) window.location.assign(API + "/database/download"); }}>
-              Gesamte DB herunterladen
-            </button>
+          <div className="font-medium">PostgreSQL – getrennte Datenbank-Sicherungen</div>
+          <div className="grid gap-2 sm:grid-cols-3">{dbStatus.map(db=><div key={db.role} className="border rounded p-2">
+            <strong>{db.role.toUpperCase()} · {db.database}</strong>
+            <div className={db.ready?"text-green-700":"text-red-700"}>{db.ready?"Bereit":db.error}</div>
+            {db.host&&<div>{db.host}:{db.port}</div>}
+            {db.ready&&<div>PostgreSQL {db.version} · Schema {db.schemaVersion} · {fmtSize(Number(db.bytes))}</div>}
+          </div>)}</div>
+          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Solange die Belastungsprüfung nicht abgeschlossen ist, werden Sicherungen bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <label>Datenbestand
+              <select className="border rounded ml-2 px-2 py-1" value={dbBackupTarget} onChange={e=>setDbBackupTarget(e.target.value)} disabled={disabled}>
+                <option value="core">Core – operative SQL-Daten</option>
+                <option value="config">Config – Konfiguration und Stammdaten</option>
+                <option value="geo">Geo – Geodaten und Web-Orte (vollständig)</option>
+                <option value="webplaces">Bestätigte Web-Orte (Teil-Export)</option>
+              </select>
+            </label>
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy || dbJobs.some(j=>j.status==="running")}
+              onClick={()=>void act(async()=>{const r=await call("POST","/database/jobs",{target:dbBackupTarget});await refreshDbJobs();return r;},"Sicherungsauftrag gestartet. Status wird aktualisiert.")}>Sicherung starten</button>
           </div>
+          {dbJobs.length>0 && <div className="grid gap-1">{dbJobs.slice(0,20).map(job=><div key={job.id} className="flex flex-wrap gap-2 items-center">
+            <strong>{job.target}</strong><span>{fmtDate(job.startedAt)}</span>
+            <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
+            {job.external&&<span>Extern: {job.external.status}</span>}
+            {job.auditIncomplete&&<span className="text-amber-700">Abschluss-Audit fehlt – Speicher prüfen</span>}
+            {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)} · Datenstand {fmtDate(job.manifest.completedAt)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
+              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
+          </div>)}</div>}
+          <label>Rücksicherungsziel
+            <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);}}>
+              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option>
+            </select>
+          </label>
           {dbTarget?.enabled ? <>
             <div>Aktive Zieldatenbank: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden. Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
@@ -126,7 +168,7 @@ export default function BackupPanel({ locked = false }) {
                 if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diesen Dump ersetzen?`)) return;
                 setDbRestoring(true);
                 void act(async () => {
-                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted);
+                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted, dbRestoreRole);
                   const response = await fetch(url, {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
                   const data = await databaseRestoreResult(response);
                   setDbDump(null); setDbTrusted(false); setDbConfirm("");
@@ -134,9 +176,43 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>Gesamte DB rücksichern</button>
-          </> : <div className="text-gray-600">Keine gültige aktive PostgreSQL-Datenbank konfiguriert.</div>}
+          </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
         </section>
 
+        <section className="border rounded p-3 grid gap-2">
+          <div className="font-medium">Zusammengehörige Sicherungspakete</div>
+          <p className="text-gray-600">Nur im ausdrücklich bestätigten Wartungsfenster außerhalb der Stabsarbeit. Das Systempaket enthält geschützten Bootstrap; für alle Pakete sind die einzelnen Datenbank- und Dateistände ausgewiesen.</p>
+          <select className="border rounded p-1" value={packType} onChange={e=>setPackType(e.target.value)} disabled={disabled}>
+            <option value="operational">Operativ (Core und Dateien)</option>
+            <option value="system">System ohne Geo (Core, Config, Dateien, Bootstrap)</option>
+            <option value="full">Vollständig inklusive Geo – ausschließlich manuell</option>
+          </select>
+          <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")}
+            onClick={()=>{if(window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))void act(async()=>{const r=await call("POST","/database/packages",{type:packType,confirmMaintenance:true});await refreshPacks();return r;},"Paketauftrag gestartet.");}}>Paket starten</button>
+          {packs.map(p=><div key={p.id} className="flex flex-wrap gap-2"><strong>{p.type}</strong><span>{fmtDate(p.startedAt)} – {p.status}</span>
+            {p.status==="completed"&&<><a className="underline" href={API+"/database/packages/"+p.id+"/download"}>Paket herunterladen ({fmtSize(p.bytes)})</a>
+              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/packages/"+p.id+"/external"),"Paketübertragung beauftragt; Status siehe Paket.",true)}>Extern übertragen</button></>}</div>)}
+        </section>
+        {dbScheduleDraft&&<section className="border rounded grid gap-3 p-3">
+          <div className="font-medium">Datenbank-Zeitpläne (Core, Config, System ohne Geo)</div>
+          {Object.entries(dbScheduleDraft).map(([k,value])=><fieldset key={k} className="border rounded p-2 grid gap-2">
+            <legend className="font-semibold">{k.split(":")[0].toUpperCase()} · {k.endsWith(":internal")?"intern":"extern"}</legend>
+            <label><input type="checkbox" checked={value.enabled} disabled={disabled} onChange={e=>editSchedule(k,"enabled",e.target.checked)}/> Aktiv</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label>Normal (Min.) <input type="number" min="1" max="43200" className="border rounded w-24" value={value.normalMinutes} onChange={e=>editSchedule(k,"normalMinutes",Number(e.target.value))}/></label>
+              <label>Stab (Min.) <input type="number" min="1" max="43200" className="border rounded w-20" value={value.activeMinutes} onChange={e=>editSchedule(k,"activeMinutes",Number(e.target.value))}/></label>
+              <label>Startzeit <input type="time" className="border rounded" value={value.at} onChange={e=>editSchedule(k,"at",e.target.value)}/></label>
+              <label>Aufbewahren <input type="number" min="1" max="365" className="border rounded w-16" value={value.keep} onChange={e=>editSchedule(k,"keep",Number(e.target.value))}/></label>
+              <label><input type="checkbox" checked={value.onStart??false} onChange={e=>editSchedule(k,"onStart",e.target.checked)}/> bei Stabsbeginn</label>
+              <label><input type="checkbox" checked={value.onEnd??false} onChange={e=>editSchedule(k,"onEnd",e.target.checked)}/> bei Stabsende</label>
+            </div>
+            <div className="text-gray-600">Letzter Erfolg: {fmtDate(dbSchedule?.state?.[k]?.lastSuccess?.at)} · Datenstand: {fmtDate(dbSchedule?.state?.[k]?.lastSuccess?.dataAt)} · Nächster Lauf: {fmtDate(dbSchedule?.next?.[k])} · {dbSchedule?.state?.[k]?.reason||dbSchedule?.state?.[k]?.status||"Noch kein Lauf"}</div>
+          </fieldset>)}
+          <button type="button" className="border rounded px-3 py-1" disabled={disabled} onClick={()=>void act(async()=>{const r=await call("PUT","/database/schedules",dbScheduleDraft);setDbSchedule(r);setDbScheduleDraft(r.config);return r;},"Datenbank-Zeitpläne gespeichert.")}>Zeitpläne speichern</button>
+          <div className="text-gray-600">Externe Datenbank-Sicherungen benötigen einen hinterlegten geprüften SSH-Hostschlüssel und einen geschützten Verschlüsselungsempfänger. Geo und Web-Orte bleiben manuell. Systempaket-Termine werden ohne freigegebenes gemeinsames Wartungsfenster verschoben.</div>
+        </section>}
+
+        {state?.manualJob&&<div>Dateisicherungsauftrag: {state.manualJob.status}</div>}
         {/* Einstellungen */}
         <section className="grid gap-2">
           <div className="font-medium">Automatische interne Sicherung</div>
@@ -158,6 +234,9 @@ export default function BackupPanel({ locked = false }) {
                 value={cfg.keep} onChange={(e) => setCfg({ ...cfg, keep: e.target.value })} />
             </label>
           </div>
+          <label>Startzeit Normalbetrieb <input type="time" value={cfg.startAt||""} onChange={e=>setCfg({...cfg,startAt:e.target.value})}/></label>
+          <label><input type="checkbox" checked={cfg.onStart??true} onChange={e=>setCfg({...cfg,onStart:e.target.checked})}/> bei Stabsbeginn</label>
+          <label><input type="checkbox" checked={cfg.onEnd??false} onChange={e=>setCfg({...cfg,onEnd:e.target.checked})}/> bei Stabsende</label>
           <div className="text-gray-600">
             <div className={state?.stabStatus?.active === false ? "text-gray-600" : "text-amber-700"}>
               {state?.stabStatus?.active === true ? "Stab hochgefahren" : state?.stabStatus?.active === false ? "Normalbetrieb" : "Stabsstatus unbekannt – vorsorglich kurzes Intervall"}
@@ -179,9 +258,14 @@ export default function BackupPanel({ locked = false }) {
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label>Intervall extern (Minuten)<input type="number" min="5" max="10080" className="border rounded px-2 py-1 w-full" value={cfg.external.intervalMinutes} onChange={(e) => setExt("intervalMinutes", e.target.value)} /></label>
+            <label>Intervall Stab extern (Min.)<input type="number" min="1" max="10080" className="border rounded px-2 py-1 w-full" value={cfg.external.activeStabIntervalMinutes} onChange={e=>setExt("activeStabIntervalMinutes",e.target.value)}/></label>
+            <label>Startzeit Normalbetrieb extern<input type="time" value={cfg.external.startAt||""} onChange={e=>setExt("startAt",e.target.value)}/></label>
+            <label><input type="checkbox" checked={cfg.external.onStart??false} onChange={e=>setExt("onStart",e.target.checked)}/> bei Stabsbeginn</label>
+            <label><input type="checkbox" checked={cfg.external.onEnd??false} onChange={e=>setExt("onEnd",e.target.checked)}/> bei Stabsende</label>
             <label>Host<input className="border rounded px-2 py-1 w-full" value={cfg.external.host} onChange={(e) => setExt("host", e.target.value)} placeholder="nas.example.at" /></label>
             <label>Port<input type="number" className="border rounded px-2 py-1 w-full" value={cfg.external.port} onChange={(e) => setExt("port", e.target.value)} /></label>
             <label>Benutzer<input className="border rounded px-2 py-1 w-full" value={cfg.external.user} onChange={(e) => setExt("user", e.target.value)} /></label>
+            <label>Externe Zwischenarchive lokal behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepLocal ?? 10} onChange={(e) => setExt("keepLocal", e.target.value)} /></label>
             <label>Anzahl extern behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepRemote} onChange={(e) => setExt("keepRemote", e.target.value)} /></label>
             <label className="col-span-2">Private Schlüsseldatei (Pfad auf dem StabServer)
               <input className="border rounded px-2 py-1 w-full" value={cfg.external.keyFile} onChange={(e) => setExt("keyFile", e.target.value)} placeholder="/home/bfkdo/.ssh/esas_backup" /></label>
@@ -202,18 +286,18 @@ export default function BackupPanel({ locked = false }) {
             Verbindung testen
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(() => call("POST", "/run"), (r) => `Interne Sicherung erstellt: ${r.result?.name}`)}>
+            onClick={() => act(() => call("POST", "/run"), "Dateisicherungsauftrag gestartet. Status wird angezeigt.")}>
             Jetzt intern sichern
           </button>
           <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !state?.config?.external?.enabled}
-            onClick={() => act(() => call("POST", "/external/run"), (r) => `Extern abgelegt: ${r.result?.name}`, true)}>
+            onClick={() => act(() => call("POST", "/external/run"), "Externe Sicherung beauftragt; Status siehe letzte Übertragung.", true)}>
             Jetzt extern sichern
           </button>
         </div>
 
         <section className="grid gap-2">
           <div className="font-medium">Rücksicherung von diesem PC</div>
-          <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Der aktuelle Stand wird vor dem Zurückspielen gesichert. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
+          <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Es wird keine automatische Sicherung des aktuellen Stands erstellt. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
           <input ref={uploadInput} type="file" accept=".tar.gz,.tgz,application/gzip"
             aria-label="Lokale ESAS-Sicherungsdatei" disabled={disabled}
             onChange={(e) => setUploadFile(e.target.files?.[0] || null)} />
@@ -221,7 +305,7 @@ export default function BackupPanel({ locked = false }) {
           <button type="button" className="border rounded px-3 py-1 text-red-700"
             disabled={disabled || !uploadFile || !uploadFile.size}
             onClick={() => {
-              if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Vorher wird eine Sicherheitssicherung angelegt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;
+              if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Es wird keine automatische Sicherung davor erzeugt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;
               act(async () => {
                 const r = await fetch(`${API}/restore-upload?confirm=true`, {
                   method: "POST", credentials: "include",
@@ -234,7 +318,7 @@ export default function BackupPanel({ locked = false }) {
                 setUploadFile(null);
                 if (uploadInput.current) uploadInput.current.value = "";
                 return data;
-              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
+              }, (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
             }}>Datei hochladen und wiederherstellen</button>
         </section>
 
@@ -251,7 +335,7 @@ export default function BackupPanel({ locked = false }) {
               <a className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
               {cfg.external.enabled && (
                 <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
-                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Extern abgelegt.", true)}>Extern senden</button>
+                  onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Externe Übertragung beauftragt.", true)}>Extern senden</button>
               )}
               <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {
@@ -259,11 +343,11 @@ export default function BackupPanel({ locked = false }) {
                     `Rücksicherung aus ${fmtDate(b.createdAt)} durchführen?\n\n` +
                     "Alle in der Sicherung enthaltenen Dateien (Protokoll, Einsatzboard, Aufgaben, Rollen, Konfiguration, Uploads) werden auf diesen Stand zurückgesetzt.\n" +
                     "Dateien, die in der Sicherung nicht vorhanden sind (z. B. später hochgeladene Anhänge), bleiben unverändert erhalten.\n" +
-                    "Vorher wird automatisch eine Sicherung des aktuellen Stands angelegt (Typ „vor Rücksicherung“).\n\n" +
+                    "Es wird keine automatische Sicherung davor erzeugt. Falls erforderlich, zuerst manuell sichern.\n\n" +
                     "Während der Rücksicherung (wenige Sekunden) werden Speichervorgänge abgewiesen. Eine laufende Simulation/den Chatbot-Worker vorher anhalten.\n\n" +
                     "Fortfahren?")) return;
                   act(() => call("POST", "/restore", { name: b.name, confirm: true }),
-                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). Stand davor: ${r.safetyBackup}. ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
+                    (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
             </div>
           ))}

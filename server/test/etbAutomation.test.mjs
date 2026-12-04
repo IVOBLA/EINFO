@@ -8,6 +8,8 @@ import {createEtbService,etbCsv} from "../utils/einsatztagebuch.mjs";
 import { BOARD_LOG_HEADERS } from "../utils/boardTransaction.mjs";
 import {AUFG_HEADERS,buildAufgabenLog} from "../utils/aufgabenLog.mjs";
 import {formatAuditRow} from "../auditLog.mjs";
+import {activeFixture,prepareStart,activateFixture,isLifecycleQuery} from "./fixtures/etbLifecycle.mjs";
+import {setStabStatus} from "../utils/stabStatus.mjs";
 
 const start=Date.now()-10000;
 const message=(scenarioId="exercise")=>{
@@ -48,10 +50,10 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-auto-"));
   const proposals=new Map(),entries=[],user={id:"s3",role:"S3",displayName:"S3"};
   const rules={...DEFAULT_ETB_RULES,"message.changed":"auto"};
-  let unavailable=true;
+  let unavailable=true, lifecycle;
   const db={query:async(sql,args=[])=>{
-    if(sql.startsWith("SELECT lifecycle_key"))return {rows:[{lifecycle_key:"start",registered_at:new Date(start)}]};
-    if(sql.startsWith("SELECT rules"))return {rows:[{rules}]};
+    if(isLifecycleQuery(sql))return {rows:[lifecycle]};
+    if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...proposals.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
       if(proposals.has(args[1]))return {rows:[],rowCount:0};
@@ -69,9 +71,9 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     return {rows:[]};
   }};
   try {
-    await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId:"exercise"}));
+    lifecycle=await activeFixture(dir,"exercise",start);
     await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([message()]));
-    const service=createEtbService({dataDir:dir,withClient:async fn=>{if(unavailable)throw Error("DB offline");return fn(db);}});
+    const service=createEtbService({dataDir:dir,withClient:async fn=>{if(unavailable)throw Error("DB offline");return fn(db);},withConfigClient:fn=>fn({query:async()=>({rows:[{rules,version:1}]})})});
     await assert.rejects(service.sync(),/offline/);
     unavailable=false;
     assert.equal((await service.sync()).processed,2);
@@ -88,13 +90,13 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
-test("Altereignis ohne Startzeile: importierte Einsatzstelle und Meldung werden nachgeholt, keine Altdaten vor Einsatzbeginn",async()=>{
+test("Ohne bestätigten Start keine Nachträge; bei aktiver Generation nur Ereignisse seit Aktivierung",async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-existing-"));
   const records=new Map(), scenarioId="scenario_"+start;
   let lifecycle=[];
   const db={query:async(sql,args=[])=>{
-    if(sql.startsWith("SELECT lifecycle_key"))return {rows:lifecycle};
-    if(sql.startsWith("SELECT rules"))return {rows:[]};
+    if(isLifecycleQuery(sql))return {rows:lifecycle};
+    if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...records.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
       records.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
@@ -111,18 +113,21 @@ test("Altereignis ohne Startzeile: importierte Einsatzstelle und Meldung werden 
     await fs.writeFile(path.join(dir,"scenario_config.json"),JSON.stringify({scenarioId,einsatztitel:"Testlauf"}));
     await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([message(scenarioId),message("foreign-scenario")]));
     await fs.writeFile(path.join(dir,"Lage_log.csv"),BOARD_LOG_HEADERS.join(";")+"\n"+imported("old",start-10000)+imported("new",start+3000));
-    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db),withConfigClient:fn=>fn({query:async()=>({rows:[{rules:DEFAULT_ETB_RULES,version:1}]})})});
     assert.equal(scenarioStartTime(scenarioId),start);
     assert.equal(scenarioStartTime("opaque-id"),null);
     assert.equal(scenarioStartTime("scenario_"+(Date.now()+600000)),null);
+    const inactive=await service.sync();
+    assert.equal(inactive.status,"inactive");assert.equal(inactive.processed,0);assert.equal(records.size,0);
+    lifecycle=[await activeFixture(dir,scenarioId,start)];
     const first=await service.sync();
-    assert.equal(first.status,"existing-scenario");assert.equal(first.processed,3);
+    assert.equal(first.status,"active");assert.equal(first.processed,3);
     const all=[...records.values()];
     assert.equal(all.filter(e=>e.rule==="incident.created").length,1);
     assert.equal(all.find(e=>e.rule==="incident.created").incidentId,"new");assert.equal(all.find(e=>e.rule==="incident.created").sender,"Auto-Import");
     assert.equal(all.filter(e=>e.rule==="message.in").length,1);
     assert.equal((await service.sync()).processed,0);
-    lifecycle=[{lifecycle_key:"end",registered_at:new Date()}];
+    lifecycle.push({lifecycle_key:"end",registered_at:new Date()});
     await fs.appendFile(path.join(dir,"Lage_log.csv"),imported("after-end",Date.now()));
     assert.equal((await service.sync()).status,"ended");
     assert.equal(records.size,3);
@@ -189,8 +194,8 @@ test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereignisze
         revision_history:[...row.revision_history,...JSON.parse(args[8])]};
       return {rows:[row]};
     }
-    if(sql.startsWith("SELECT lifecycle_key"))return {rows:[row]};
-    if(sql.startsWith("SELECT rules"))return {rows:[]};
+    if(isLifecycleQuery(sql))return {rows:[row]};
+    if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
       candidates.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
@@ -202,9 +207,11 @@ test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereignisze
     // One pre-start record; two valid messages were written before delayed DB registration.
     const old=message(scenarioId);old.id="old";old.nr=2;old.history=[{...old.history[0],ts:start-2000}];
     await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([old,message(scenarioId)]));
-    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db)});
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db),withConfigClient:fn=>fn({query:async()=>({rows:[{rules:DEFAULT_ETB_RULES,version:1}]})})});
     const user={id:"chief",displayName:"Stab",roles:["LTSTB"]};
+    await prepareStart(dir,scenarioId,user,original);
     await service.recordLifecycleLocked("start",user,{scenarioId},original);
+    await activateFixture(dir,scenarioId,row,original);
     assert.equal(row.request_payload.lifecycleStartedAt,original);
     const input={scenarioId,direction:"intern",sender:row.sender,information:row.information,notes:""};
     for(const eventTime of [new Date(start+6000).toISOString(),new Date(start-6000).toISOString(),null]){
@@ -215,17 +222,12 @@ test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereignisze
       assert.equal((await service.sync()).processed,2);
       assert.ok([...candidates.values()].every(c=>c.gzId==="gz-1"));
     }
-    // Rows produced by #931 before immutable metadata was introduced: use first
-    // revision, never the latest edited time or the later registration time.
+    // An old row without immutable generation metadata cannot authorize writes.
     row.request_payload={kind:"start"};
     candidates.clear();
-    assert.equal((await service.sync()).processed,2);
-    // Even older lifecycle records had no event_time at creation; a later edit
-    // must not move their immutable registration boundary back.
-    row.revision_history=[{before:{event_time:null}}];
-    row.event_time=new Date(start-6000).toISOString();
-    candidates.clear();
     assert.equal((await service.sync()).processed,0);
+    assert.equal((await service.sync()).status,"inactive");
+
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
@@ -248,4 +250,46 @@ test("Aufgabenabschluss per Drag-and-drop und Statusbutton, jedoch keine reine U
   ]);
   assert.equal(new Set(events.map(e=>e.key)).size,3);
   assert.deepEqual(auditEvents(csv,"Aufg_log_S3.csv",start),events);
+});
+
+test("ETB verarbeitet und bestätigt Journalereignisse aus der ersten aktiven Sekunde",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-first-second-"));
+  const boundary=Math.floor(start/1000)*1000+750;
+  const scenarioId="exercise",candidates=new Map(),entries=[];
+  let lifecycle;
+  const db={query:async(sql,args=[])=>{
+    if(isLifecycleQuery(sql))return {rows:[lifecycle]};
+    if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
+    if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
+      const candidate={source_key:args[1],payload:JSON.parse(args[2]),status:args[3]};
+      candidates.set(args[1],candidate);return {rowCount:1,rows:[candidate]};
+    }
+    if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
+      const entry={nr:args[2],incident_id:args[17],source_mode:args[20],event_time:args[3]};
+      entries.push(entry);return {rows:[entry]};
+    }
+    if(sql.startsWith("SELECT * FROM public.einfo_etb_candidates"))return {rows:[candidates.get(args[1])].filter(Boolean)};
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates SET status"))candidates.get(args[1]).status=args[2];
+    return {rows:[]};
+  }};
+  const stamp=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,"0");
+    return p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear()+"  "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());};
+  const audit=(id,action,ms)=>formatAuditRow(BOARD_LOG_HEADERS,{Zeitpunkt:stamp(ms),Benutzer:"S2",Aktion:action,Einsatz:"Test",InternID:id,Von:"neu",Nach:"in Arbeit"},null);
+  try{
+    lifecycle=await activeFixture(dir,scenarioId,boundary);
+    const oldMessage=message(scenarioId);oldMessage.history=[{...oldMessage.history[0],ts:boundary-100}];
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([oldMessage]));
+    await fs.writeFile(path.join(dir,"Lage_log.csv"),BOARD_LOG_HEADERS.join(";")+"\n"+
+      audit("old","Einsatz erstellt",boundary-1000)+audit("new","Einsatz erstellt",boundary+10)+audit("new","Status gewechselt",boundary+20));
+    const rules={...DEFAULT_ETB_RULES,"incident.created":"auto"};
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db),withConfigClient:fn=>fn({query:async()=>({rows:[{rules,version:1}]})})});
+    assert.equal((await service.sync()).processed,2,"Nur die zwei sekundengenauen Audit-Ereignisse, keine ältere Meldung");
+    assert.deepEqual(entries.map(e=>[e.incident_id,e.source_mode,e.event_time]),[["new","auto",new Date(Math.floor(boundary/1000)*1000).toISOString()]]);
+    const proposal=[...candidates.values()].find(c=>c.status==="pending");
+    await service.decide({scenarioId,sourceKey:proposal.source_key,decision:"accept",information:"Status bestätigt"},{id:"s3",displayName:"S3",roles:["S3"]});
+    assert.equal(entries.length,2);
+    assert.equal(entries[1].source_mode,"proposal");
+    assert.equal((await service.sync()).processed,0);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

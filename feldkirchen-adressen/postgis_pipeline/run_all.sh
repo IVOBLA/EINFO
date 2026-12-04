@@ -44,16 +44,9 @@ if [ ! -f "$PBF" ]; then
   exit 1
 fi
 
-if [ -z "${EINFO_DB_PASS:-}" ]; then
-  echo "FEHLER: EINFO_DB_PASS muss als Umgebungsvariable gesetzt sein."
-  exit 1
-fi
+source "$(dirname "${BASH_SOURCE[0]}")/geo_target.sh"
+geo_target
 
-export EINFO_DB_NAME="${EINFO_DB_NAME:-einfo_osm}"
-export EINFO_DB_USER="${EINFO_DB_USER:-einfo}"
-export EINFO_DB_PASS
-export EINFO_DB_HOST="${EINFO_DB_HOST:-localhost}"
-export EINFO_DB_PORT="${EINFO_DB_PORT:-5432}"
 export CACHE_MB
 
 echo "============================================================"
@@ -97,7 +90,7 @@ echo ""
 # Schritt 6: Views erstellen
 echo "=== [06] SQL Views erstellen ==="
 export PGPASSWORD="$EINFO_DB_PASS"
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -f "${SCRIPT_DIR}/06_create_views.sql"
 echo "[06] Views erstellt."
@@ -105,31 +98,25 @@ echo ""
 
 # Schritt 7: Indices erstellen
 echo "=== [07] SQL Indices erstellen ==="
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -f "${SCRIPT_DIR}/07_create_indices.sql"
 echo "[07] Indices erstellt."
 echo ""
 
-# Schritt 7b: Lokale Tabellen (Web-Adressen) - bleiben bei Neuimport erhalten
-echo "=== [07b] Lokale Tabellen (einfo_local) sicherstellen ==="
-psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
-  -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
-  -f "${SCRIPT_DIR}/08_create_local_tables.sql"
-echo "[07b] einfo_local bereit."
-echo ""
+# Web-Orte werden ausschließlich vom zentralen Installer provisioniert.
 
 # Schritt 7c (optional): Einzugsgebiete aus INSPIRE (WITH_HYDRO=1)
 # Unabhängig vom OSM-Import; Tabellen einfo.hydro_* bleiben bei --reimport erhalten.
 if [ "${WITH_HYDRO:-0}" = "1" ]; then
   echo "=== [07c] Einzugsgebiete (INSPIRE) ==="
   bash "${SCRIPT_DIR}/09_load_hydro_static.sh"
-  psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+  psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
     -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
     --single-transaction -v ON_ERROR_STOP=1 \
     -v assume_digitized="${HYDRO_ASSUME_DIGITIZED:-0}" \
     -f "${SCRIPT_DIR}/10_build_hydro_catchments.sql"
-  psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+  psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
     -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
     -f "${SCRIPT_DIR}/11_check_hydro.sql"
   echo "[07c] Einzugsgebiete geladen."
@@ -141,13 +128,13 @@ echo "=== [08] Sanity Checks ==="
 echo ""
 
 for VIEW in einfo.poi_src einfo.building_src einfo.provider_src einfo.addr_src; do
-  COUNT=$(psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+  COUNT=$(psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
     -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
     -tAc "SELECT count(*) FROM ${VIEW};" 2>/dev/null || echo "FEHLER")
   printf "  %-30s %s\n" "$VIEW" "$COUNT"
 done
 
-MUNI_COUNT=$(psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
+MUNI_COUNT=$(psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -tAc "SELECT count(*) FROM einfo.municipalities;" 2>/dev/null || echo "FEHLER")
 printf "  %-30s %s\n" "einfo.municipalities" "$MUNI_COUNT"
@@ -158,20 +145,6 @@ echo ""
 echo "============================================================"
 echo "  Pipeline abgeschlossen!"
 echo "============================================================"
-echo ""
-echo "  EINFO Chatbot starten mit:"
-echo ""
-echo "    export EINFO_DB_NAME=${EINFO_DB_NAME}"
-echo "    export EINFO_DB_USER=${EINFO_DB_USER}"
-echo "    export EINFO_DB_PASS=<passwort>"
-echo "    export EINFO_DB_HOST=${EINFO_DB_HOST}"
-echo "    export EINFO_DB_PORT=${EINFO_DB_PORT}"
-echo "    cd chatbot && npm start"
-echo ""
-echo "  Oder via Connection-URL:"
-echo ""
-echo "    export EINFO_PG_URL=postgresql://${EINFO_DB_USER}:<pass>@${EINFO_DB_HOST}:${EINFO_DB_PORT}/${EINFO_DB_NAME}"
-echo "    cd chatbot && npm start"
 echo ""
 echo "  Healthcheck SQL:"
 echo "    psql -d ${EINFO_DB_NAME} -c \"SELECT count(*) FROM einfo.poi_src;\""

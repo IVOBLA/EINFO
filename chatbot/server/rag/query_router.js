@@ -11,7 +11,7 @@ import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
 import { getWeatherContext } from "../weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
@@ -146,7 +146,7 @@ async function resolveMunicipalityBbox(municipality) {
   return normalizeBbox(entry?.bbox);
 }
 
-// Hardcoded fallback keywords (used when postgis.json has no geoKeywords)
+// Hardcoded fallback keywords (used when Config DB keywords are unavailable)
 const CATCHMENT_RE = /(einzugsgebiet|oberlieger|unterlieger|entw(ä|ae)sserungsgebiet|oberliegend|unterliegend)/i;
 
 const DEFAULT_GEO_KEYWORDS = [
@@ -164,7 +164,7 @@ const DEFAULT_GEO_KEYWORDS = [
 
 /**
  * Prüft ob eine Anfrage Geo-Kontext hat.
- * Keywords werden aus postgis.json geladen (Admin-wartbar) mit Fallback auf Defaults.
+ * Keywords werden aus der Config-Datenbank geladen (Admin-wartbar) mit Fallback auf Defaults.
  */
 export function hasGeoContext(query) {
   if (!query || typeof query !== "string") return false;
@@ -260,7 +260,7 @@ export function detectIntent(query) {
       "amenity:pharmacy", "power:substation", "man_made:water_works",
     ];
     let categoryNorms = getCriticalInfraCategoryNorms();
-    if (!categoryNorms || categoryNorms.length === 0) {
+    if (!categoryNorms) {
       logDebug("QueryRouter: criticalInfraCategoryNorms leer/fehlend, verwende Defaults", {
         defaults: DEFAULT_CRITICAL_INFRA,
       });
@@ -517,6 +517,7 @@ export function detectIntent(query) {
  * @returns {object} - { intent, results, context }
  */
 export async function routeQuery(query, context = {}) {
+  await refreshGeoKeywords();
   const intent = detectIntent(query);
   const taskKey = context?.taskType || "chat";
   const taskGeo = normalizeGeoConfig(CONFIG.llm.tasks?.[taskKey]?.geo);

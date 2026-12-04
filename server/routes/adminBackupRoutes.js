@@ -3,9 +3,17 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import { User_requireAdmin } from "../User_auth.mjs";
-import { createDatabaseDump, databaseRestoreTarget, restoreDatabaseUpload } from "../services/manualDatabaseBackup.js";
+import {createDatabaseAudit} from "../services/databaseAudit.mjs";
+import {createDatabasePackages} from "../services/databasePackages.mjs";
+import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
+import {createDatabaseExternal} from "../services/databaseExternal.mjs";
+import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
+import {databaseStatus} from "../db/status.mjs";
+import {typedRestoreTargets} from "../db/restoreTargets.mjs";
+import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
+import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
-export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal }) {
+export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir }) {
   const router = express.Router();
   router.use(User_requireAdmin);
 
@@ -14,35 +22,94 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     res.status(status).json({ ok: false, error: e?.message || "Fehler" });
   };
 
-  // Absichtlich keine Scheduler-/SFTP-Verknüpfung: nur manuelle Admin-Aktion.
-  router.get("/database/download", async (_req, res) => {
-    let dump, release;
-    technicalLog("backup","start",{phase:"database-download"});
-    try {
-      release = service.reserveDatabaseOperation();
-      dump = await createDatabaseDump();
-      res.set("Cache-Control", "no-store");
-      res.download(dump.file, dump.name, (err) => {
-        technicalLog("backup",err?"failed":"completed",{phase:"database-download",...technicalErrorFields(err)});
-        void dump.cleanup().catch(()=>{}).finally(release);
-        if (err && !res.headersSent && !res.destroyed) fail(res, err);
-      });
-    } catch (e) { technicalLog("backup","failed",{phase:"database-download",...technicalErrorFields(e)}); try { if (dump) await dump.cleanup(); } finally { release?.(); } if (!res.destroyed) res.status(e.status || 500).json({ok:false,error:"Datenbank-Download fehlgeschlagen; Verbindung, Rechte und Werkzeuge prüfen."}); }
-  });
-
-  router.get("/database/restore-target", async (_req,res) => {
-    try { res.json({...await databaseRestoreTarget(), maintenance:!!databaseQuiesce?.active}); } catch(e) { fail(res,e); }
-  });
-  router.post("/database/restore", async (req,res) => {
+  const audit=dataDir?createDatabaseAudit(dataDir):null;
+  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,reserve:()=>service.reserveDatabaseOperation()}) : null;
+  const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,audit,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
+  const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
+  router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
+  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}catch(e){fail(res,e);}});
+  router.get("/database/packages/:id/download",async(req,res)=>{
     let release;
-    try {
-      if (req.query.confirm !== "true" || req.query.trusted !== "true" || typeof req.query.target !== "string") return res.status(400).json({ok:false,error:"Bestätigung fehlt"});
-      if (!req.is("application/octet-stream")) return res.status(415).json({ok:false,error:"Binärer PostgreSQL-Dump erforderlich"});
-      const length = req.get("content-length");
-      release = service.reserveDatabaseOperation();
-      res.json(await restoreDatabaseUpload(req,{target:req.query.target,trusted:true, contentLength:length==null?null:Number(length),quiesce:databaseQuiesce,journal:databaseJournal}));
-    } catch(e) { if(e.maintenanceRequired) release = null; if(!res.destroyed) fail(res,e); }
-    finally { release?.(); }
+    try{
+      release=service.reserveDatabaseOperation();
+      const item=await packages.openDownload(req.params.id);
+      res.set("Cache-Control","no-store");res.set("X-EINFO-Backup-SHA256",item.sha256);
+      const monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
+      res.download(item.file,item.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
+    }catch(e){release?.();fail(res,e);}
+  });
+  const sendPackageExternal=packages?createDatabaseExternal({dataDir,audit,jobs:packages,reserve:()=>service.reserveDatabaseOperation(),
+    loadConfig:()=>service.loadConfig(),packageMode:true}):null;
+  router.post("/database/packages/:id/external",async(req,res)=>{
+    try{
+      const id=req.params.id,item=await packages.read(id);
+      if(item.external?.status==="running")throw Object.assign(Error("Übertragung läuft"),{status:409});
+      await packages.externalState(id,{status:"running",at:new Date().toISOString()});
+      void sendPackageExternal(id,"manual",30,req.user?.id).then(()=>packages.externalState(id,{status:"completed",at:new Date().toISOString()}),e=>packages.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
+      res.status(202).json({ok:true,id});
+    }catch(e){fail(res,e);}
+  });
+  const schedules=databaseJobs?createDatabaseSchedules({dataDir,jobs:databaseJobs,sendExternal:sendDatabaseExternal,packages,sendPackageExternal,
+    reserve:()=>service.reserveDatabaseOperation(),maintenance:()=>!!databaseQuiesce?.active}):null;
+  if(schedules&&process.env.BACKUP_AUTO!=="off"&&!databaseQuiesce?.active)schedules.start();
+  router.get("/database/schedules",async(_req,res)=>{try{res.json({ok:true,...await schedules.getState()});}catch(e){fail(res,e);}});
+  router.put("/database/schedules",async(req,res)=>{try{res.json({ok:true,...await schedules.saveConfig(req.body)});}catch(e){fail(res,e);}});
+  router.post("/database/jobs/:id/external",async(req,res)=>{
+    try{if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
+      const id=req.params.id,job=await databaseJobs.read(id);
+      if(job.external?.status==="running")throw Object.assign(new Error("Übertragung läuft bereits"),{status:409});
+      await databaseJobs.externalState(id,{status:"running",at:new Date().toISOString()});
+      void sendDatabaseExternal(id,"manual",30,req.user?.id).then(()=>databaseJobs.externalState(id,{status:"completed",at:new Date().toISOString()}),
+        e=>databaseJobs.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
+      res.status(202).json({ok:true,id});
+    }catch(e){fail(res,e);}
+  });
+  router.get("/database/status",async(_req,res)=>{try{res.json({ok:true,databases:await databaseStatus()});}catch(e){fail(res,e);}});
+  router.get("/database/jobs", async (_req,res)=>{
+    try { res.json({ok:true,jobs:databaseJobs?await databaseJobs.list():[]}); } catch(e){fail(res,e);}
+  });
+  router.post("/database/jobs", async (req,res)=>{
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      // The HTTP API can only request a manual job. Scheduler policy lives in the service.
+      if(req.body?.kind!==undefined&&req.body.kind!=="manual")throw Object.assign(new Error("Unzulässige Ausführungsart"),{status:400});
+      const job=await databaseJobs.start(req.body?.target,"manual",req.user?.id);
+      technicalLog("backup","start",{phase:"database-job",target:job.target});
+      res.status(202).json({ok:true,job});
+    }catch(e){fail(res,e);}
+  });
+  router.get("/database/jobs/:id/download", async (req,res)=>{
+    let release;
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      release=service.reserveDatabaseOperation();
+      const dump=await databaseJobs.openDownload(req.params.id);
+      res.set("Cache-Control","no-store");
+      res.set("X-EINFO-Backup-SHA256",dump.manifest.sha256);
+      const monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
+      res.download(dump.file,dump.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
+    }catch(e){release?.();if(!res.destroyed)fail(res,e);}
+  });
+  router.get("/database/restore-target", (_req,res)=>res.json({targets:typedRestoreTargets(),maintenance:!!databaseQuiesce?.active}));
+  router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
+  router.post("/database/restore",async(req,res)=>{
+    let release,auditId;
+    try{
+      if(req.query.confirm!=="true"||req.query.trusted!=="true")throw Object.assign(new Error("Verlust- und Vertrauensbestätigung erforderlich"),{status:400});
+      const {role,target}=req.query;
+      if(!["core","config","geo"].includes(role)||target!=="einfo_"+role)
+        throw Object.assign(new Error("Logische Rolle und exakten Zielnamen bestätigen"),{status:400});
+      if(!req.is("application/octet-stream"))throw Object.assign(new Error("PostgreSQL-Custom-Dump erforderlich"),{status:415});
+      release=service.reserveDatabaseOperation();
+      auditId=audit?.newId();
+      if(auditId)await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"start"});
+      const length=req.get("content-length");
+      const result=await restoreDatabaseUpload(req,{role,target,trusted:true,contentLength:length==null?null:Number(length),
+        quiesce:databaseQuiesce,journal:databaseJournal,dataDir});
+      if(auditId){await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"completed"}).catch(()=>technicalLog("backup","failed",{phase:"restore-audit-final",target:role}));await audit.replay().catch(()=>{});}
+      res.json(result);
+    }catch(e){if(auditId)await audit.event({id:auditId,action:"restore",target:req.query.role,actor:req.user?.id,result:"failed"}).catch(()=>{});if(!res.destroyed)fail(res,e);}
+    finally{release?.();}
   });
 
   router.get("/", async (_req, res) => {
@@ -54,7 +121,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.post("/run", async (_req, res) => {
-    try { res.json({ ok: true, result: await service.createBackup({ kind: "manual" }) }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ok:true,job:await service.queueManualBackup(_req.user?.id)}); } catch (e) { fail(res, e); }
   });
 
   router.get("/download/:name", async (req, res) => {
@@ -72,7 +139,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.post("/restore", async (req, res) => {
     try {
       if (req.body?.confirm !== true) return res.status(400).json({ ok: false, error: "Bestätigung fehlt" });
-      res.json(await service.restoreBackup(String(req.body?.name || "")));
+      res.json(await service.restoreBackup(String(req.body?.name || ""),req.user?.id));
     } catch (e) { fail(res, e); }
   });
 
@@ -83,7 +150,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if (!req.is("application/octet-stream"))
         return res.status(415).json({ ok: false, error: "Backup-Datei als application/octet-stream erforderlich" });
       const length = req.get("content-length");
-      res.json(await service.restoreUpload(req, { contentLength: length == null ? null : Number(length) }));
+      res.json(await service.restoreUpload(req, { contentLength: length == null ? null : Number(length),actor:req.user?.id }));
     } catch (e) { if (!res.destroyed) fail(res, e); }
   });
 
@@ -101,11 +168,11 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
 
   router.post("/external/run", async (_req, res) => {
-    try { res.json({ ok: true, result: await service.runExternalNow() }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ ok: true, job: await service.queueManualExternal(null,_req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   router.post("/external/send", async (req, res) => {
-    try { await service.sendExternal(String(req.body?.name || "")); res.json({ ok: true }); } catch (e) { fail(res, e); }
+    try { res.status(202).json({ ok: true,job:await service.queueManualExternal(String(req.body?.name||""),req.user?.id) }); } catch (e) { fail(res, e); }
   });
 
   return router;

@@ -1,0 +1,240 @@
+# EINFO3 – Drei-Datenbank-Architektur (PR A / AP 1–3)
+
+Basis: main `0c62ded4cad04f9316200cc9f8164a057377167d` (PR #939).
+Dieses Dokument beschreibt den Entwicklungsbranch. **Keine Installation auf
+einem bestehenden Stabsserver, keine Übernahme alter Daten, keine Freigabe
+vor erfolgreicher Abnahme und Review des tatsächlich aktuellen Commits.**
+
+## 1. Ziele, Datenhoheit und Grenzen
+
+| PostgreSQL-Datenbank | Heute angebundene Fachmodule | Künftige AP4/5-Persistenz |
+|---|---|---|
+| `einfo_core` | ETB, Kandidaten, Lifecycle | Szenario, GZ, Meldungen, Geschäftsbuch, Aufgaben, Einsatzboard, Status/Zuordnungen, fachliche Journale und Dateireferenzen |
+| `einfo_config` | Kontakte und Kanaloptionen, ETB-Regeln, Chatbot-Konfiguration/Keywords, Systemaudit, explizite Stammdaten-Seeds | Benutzer/Rollen/Sessions, dauerhafte Modulkonfiguration, allgemeine Dateimetadaten, Postfächer |
+| `einfo_geo` | PostGIS, OSM-/Hydro-Referenzen, bestätigte Web-Orte, Geo-/Wetter-/Pegel-Leser | Nur geografische Referenzdaten und bestätigte Orte |
+
+FKs, Constraints, Indizes und neutrale Startzustände werden durch
+versionierte SQL-Migrationen erstellt. Die strukturell vorbereiteten AP4/5
+Tabellen werden bis zum jeweiligen vollständigen Fachmodul-Cutover nicht
+von Runtime-Konten beschrieben. JSON/CSV der Übergangsmodule bleiben
+autoritativ; keine Dual-Writes, kein SQL-Fehler-Fallback. Historische und
+aktuelle Betriebsdaten werden nicht aus alten Dateien importiert.
+Einsatzarchivierung, vollständiger Initialsetup-SQL-Reset und operative
+Dateiversionierung folgen in AP4–6.
+
+### DDL, Rollen und Bootstrap
+
+- `server/db/registry.mjs`: Rollen-Allowlist, fest vorgegebene DB-Namen,
+  drei begrenzte Pools, geprüfter Marker (`einfo_meta.database_identity`:
+  logische Rolle, Installations-UUID, Architektur- und Schema-Version).
+  Keine frei übergebbaren DSNs, `PGDATABASE`- oder `postgis.json`-Fallbacks.
+- `server/db/schema.mjs`: transaktionale Migrationen, Sperre,
+  Prüfsummen und strikte Versions-/Identitätsprüfung. Kein implizites
+  Zurücksetzen fremder oder unmarkierter nichtleerer Datenbanken.
+- `server/db/provision.mjs`: Installer/Schema-Owner, getrennte Runtime-
+  und Backup-Konten pro Rolle, separate Chatbot-Konten für Geo und Config
+  sowie Geo-Importer. Keine Core-Credentials für Chatbot, keine DDL im
+  fachlichen Request. Backup-Konten lesen ausschließlich ihr Ziel.
+- `server/db/seedData.mjs`: deterministische Ableitung aus den
+  mitgelieferten Standarddaten, Seed-Version, Manifest und Prüfsummen.
+  Initiale Fahrzeuge/Einheiten, Einsatztypen, Rollen, Gruppenstandorte,
+  Kontaktfelder, ETB-Regeln, Keywords/Chatbot-Defaults. Keine Benutzer,
+  Passwörter, Einsatzmeldungen, operativen Karten oder bestätigten Web-Orte.
+  Upgrade bewahrt geänderte Stammdaten, statt Defaults erneut einzuspielen.
+
+### ETB-Regel
+
+Eine vorhandene Szenario-Datei genügt nicht. Ein bestätigter Stabsstatus,
+eine aktive Szenario-ID, persistierter Startzeitpunkt und zugehörige SQL-
+Startgeneration sind erforderlich. Ein Ende-Eintrag sperrt auch bei
+fehlgeschlagener Statusdatei-Aktualisierung. Schreibende Pfade (manuelle
+Einträge, Bearbeiten, Anhang, Vorschlagsentscheidung, Automatik) prüfen
+unter der gemeinsamen Lifecycle-Koordination; alte/inaktive Quellereignisse
+werden nicht nachgetragen. Lesen, Export und vorhandene Historien bleiben
+berechtigt verfügbar. Die Regeldaten in Config sind unabhängig editierbar.
+
+## 2. Neuinstallation und Betrieb
+
+Nur auf einem leeren, isolierten Ubuntu-Testsystem: vorhandene
+`script/fullinstall.sh` Optionen verwenden. Der Installer ruft
+`script/databaseSetup.sh install` vor den Dienststarts auf; Geo-Schema
+und PostGIS existieren auch ohne optionale OSM-/Hydro-Daten.
+Der eigene Erstadministrator/Master-Key wird individuell erzeugt; es wird
+kein festes Anmeldepasswort verteilt.
+
+Root-protegierter Bootstrap:
+- `/etc/einfo/database/bootstrap.json` (kanonischer Installationsdatensatz)
+- `/etc/einfo/database/runtime.env` (Anwendung, separate Rollen)
+- `/etc/einfo/database/import.env` (ausschließlich Geo-Importer)
+- optional `/etc/einfo/database/restore.env` (gesondert autorisierte
+  permanente Restore-Operatoren)
+
+Verzeichnis 0700, Dateien 0600, Eigentümer root. Installer nutzt lokale
+Peer-Authentisierung und SCRAM; dient dem Neuaufbau, nicht der
+Altdatenmigration. `script/databaseSetup.sh upgrade` ist nur für bereits
+markierte drei DBs. `script/deploy.sh` prüft diesen Zustand vor Upgrade.
+Geo-/Hydro-Pipeline prüft vor jedem Import die feste Rolle und Marker,
+lässt `einfo_local.web_places` und die anderen DBs unberührt.
+Kein Auto-Backup bei Geo-Import. Tatsächliche PBF-/INSPIRE-Downloads und
+Importe müssen separat auf einem passenden Testsystem geprüft werden.
+
+Für Windows-Entwicklung: explizite EINFO_DB_* Umgebungswerte mit denselben
+festen DB-Namen/Markern; der Einstieg setzt zuvor provisionierte
+PostgreSQL-/PostGIS-Ziele voraus. Keine Klartextdaten in versionierten
+Dateien. Windows-spezifischer Vollstart wurde nicht als erfolgreich
+abgenommen.
+
+## 3. Backup- und Restore-Strategie
+
+| Bestand | Planbar intern/extern | Manuell | Typ |
+|---|---|---|---|
+| Core | ja, getrennt | ja | vollständige Custom-DB-Dumps, ohne Dateisnapshot |
+| Config | ja, getrennt | ja | vollständige Custom-DB-Dumps |
+| Dateien | ja, getrennt | ja | verifizierte Dateiarchive, kein DB-Gesamtstand |
+| System ohne Geo | terminierbar; verschoben bis passendes manuelles Paket existiert | ja | Core + Config + Dateien + verschlüsselter Bootstrap |
+| Geo | nein | ja | vollständiger Geo-Dump |
+| bestätigte Web-Orte | nein | ja | partieller Dump einer Tabelle, kein voller Restore |
+| Full inkl. Geo | nein | ja | alle drei DBs + Dateien + verschlüsselter Bootstrap |
+
+Alle schwereren Sicherungs-/Transferaufgaben laufen in eigenen niedrig
+priorisierten Prozessen, mit separatem Backup-Konto, Custom-Dump,
+Lock-Wartezeit (1 s), Zeit-/Größenlimit, persistentem Staging, Reserve,
+Prüfsumme und veröffentlichtem Manifest erst nach vollständigem Erfolg.
+Lokale Backups müssen auf einem zugriffsgeschützten, vorzugsweise
+verschlüsselten persistenten Datenträger liegen; keine RAM-Dateisysteme.
+Die Backups sind keine Cluster-/Rollenbackups. Logische DB-Identität und
+Ziel-ACLs werden separat geprüft.
+
+Zeitpläne in `conf/database-backup-schedule.json`, Datei-Plan separat
+in `conf/backup.json`; Schalter für Normal-/Stabsbetrieb, Startzeit,
+Lifecycle-Ereignisse, Aufbewahrungsanzahl, Status und nächster Termin.
+Externe Fälligkeit nutzt passende verifizierte lokale Stände (Datenzeitpunkt neuer als letzter erfolgreicher Stand; Wiederholung des ausgewählten Artefakts, solange frisch) oder erzeugt
+einen eigenen Stand. Datei-Zwischenarchive haben eine separate lokale Aufbewahrung;
+für manuell ausgelöste externe Übertragungen gilt keine automatische Rotation.
+Kein Automatismus für Geo, Web-Orte oder Full-Paket.
+Fehlgeschlagene Laufstände sind nicht erfolgreich. Ein vorhandenes Systempaket wird auch für einen internen Termin vor der Erfolgsmeldung per Prüfsumme verifiziert. Bei fehlgeschlagenem abschließenden Audit bleibt ein bereits vollständig verifizierter DB-Dump erhalten und die Admin-Oberfläche weist auf das fehlende Audit hin. Manuelle Bestände
+werden von der automatischen DB-Rotation nicht gelöscht.
+
+Extern: nur SSH/SFTP mit vorher unabhängig geprüftem Host-Key in
+`conf/backup_known_hosts`, festem GPG-Empfänger `EINFO_BACKUP_GPG_RECIPIENT`,
+privatem Schlüsselpfad, begrenzter Transferrate. Verschlüsselte Artefakte
+und Manifest werden auf dem Ziel gehasht, erst dann publiziert. Private
+GPG-Entschlüsselungsschlüssel gehören auf ein separates Recovery-System,
+nicht in die Anwendung. Sicherungs-/Datenzeitpunkt und Transferzeit
+unterscheiden. Root-Dateisicherung `script/backup.sh` nur manuell
+außerhalb aktiver Stabszeit im ausdrücklich bestätigten Wartungsfenster,
+ohne einen Dienst selbst anzuhalten.
+
+### Vorrang der Stabsarbeit
+
+Bis ein nonblocking zusammengehöriger Snapshot und Zielhardware-
+Lastnachweis verfügbar sind, werden **alle** Sicherungen und schweren
+Transfers bei aktivem, unbekanntem oder im Start befindlichem Stab
+verschoben. Keine Backup-Wartung, kein operativer Schreiblock, kein
+Anhalten fachlicher Worker. Laufende Worker überwachen den Status und
+brechen bei Übergang ab. Administrative Queue getrennt von operativen
+Operationen. Bei CPU-, RAM-, I/O- oder beobachteter HTTP/Event-Loop-
+Lastspitze sowie knappem Speicher verschiebt sich Backup; operationaler
+Request wird nie gedrosselt. Grenzwerte sind über EINFO_BACKUP_* anpassbar.
+Eine absolute Null-Latenzgarantie wird ausdrücklich nicht behauptet.
+Für konsistente AP4-DB-/Payload-Pakete sind unveränderliche Datei-
+Versionen/Backuppins erforderlich; bis dahin unabhängige Stände oder
+bestätigte Wartung außerhalb des Einsatzes.
+
+### Manuelle Pakete
+
+Vor einem zusammengehörigen Wartungspaket muss die Anwendung
+nach ausdrücklicher Wartungsbestätigung bei eindeutig inaktivem Stab
+alle eigenen Mutatoren drainen und externe DB-Verbindungen dürfen nicht
+vorhanden sein. Unabhängige Dumps ohne solche Koordination gelten nicht
+als zeitgleicher Gesamtstand. Paketmanifest enthält Zeitfenster und
+ausdrücklich keinen DB-übergreifenden ACID-Snapshot.
+Für System-/Full-Pakete verschlüsseltes Bootstrap-Envelope separat
+durch root vorbereiten:
+`sudo bash script/backupBootstrap.sh <öffentlicher-GPG-Fingerprint> <Dienstgruppe>`.
+Der öffentliche Schlüssel muss in der root-GPG-Konfiguration vorhanden
+sein. Ohne Envelope ist der Systempaketstart gesperrt.
+Private Recovery-Schlüssel und erforderliche Servicekonfiguration
+getrennt dokumentieren und schützen.
+
+### Rücksicherung
+
+Nur berechtigte Administratoren, explizite Verlust- und
+Vertrauensbestätigung, feste logische Rolle und exakter DB-Name.
+Keine automatische Vor-Restore-Sicherung, kein Scheduler-Restore.
+`postgresRestoreSwap.js` nutzt eine Staging-DB aus template0,
+transaktionalen Restore, Verifikation von Marker, Tabellen und
+Berechtigungen, kontrollierten Namenswechsel, Wiederanlaufprüfung und
+Recovery-Journal. Die zwei anderen DBs werden nicht umbenannt oder
+ersetzt. Bei unklarem Commit bleibt Wartung aktiv. Fremde Sessions
+werden nicht erzwungen beendet. Config-Restore invalidiert Sessions;
+Anmeldung anschließend mit den berechtigten Daten des wiederhergestellten
+Stands. Für unklare Recovery-Zustände lokalen DB-Administrator einschalten,
+nicht blind löschen oder neu starten.
+
+Restore-Operatoren sind **vorbestehende dauerhaft autorisierte** Logins
+mit erforderlicher Eigentümer-/CREATEDB-/Extension-Berechtigung, nicht
+Runtime- oder Backup-User. Bereitstellung in root-geschützter (0600)
+ENV-Datei mit genau je Rolle
+`EINFO_DB_RESTORE_CORE_USER/PASSWORD/HOST/PORT/DATABASE` (analog CONFIG,
+GEO). Physischer Datenbankname muss zur Rolle passen, Host/Port zur
+Installation. `sudo bash script/configureRestoreOperator.sh DATEI`
+prüft Identität und bestehende Rechte und publiziert die Konfiguration;
+keine automatische Rechtevergabe. Wirkung erst nach ausdrücklich
+freigegebenem Neustart. Alternativ führt das explizite
+`fullinstall.sh --nur-restore-operator --restore-operator-file DATEI`
+die Prüfung und den Dienstneustart durch; nur im freigegebenen
+Wartungsfenster verwenden. Ohne Operator bleibt dieser Restore gesperrt.
+Das Geheimnis gehört nicht ins Repo oder Admin-UI.
+
+Die gesonderte Teilwiederherstellung bestätigter Web-Orte findet im
+root-Wartungsfenster mit angehaltenen Diensten statt:
+`sudo EINFO_MAINTENANCE_CONFIRMED=yes bash script/reimportWebPlaces.sh DUMP SHA256 DATA_DIR`.
+Nur vertrauenswürdige eigene Dumps. Privater Staging-Dump, selektierter
+Daten-TOC, isolierte Geo-Staging-DB, Prüfung bestätigter Punkte/
+Koordinaten, transaktionales INSERT ohne Überschreiben vorhandener Orte.
+Kein Austausch der Geo-Datenbank, keine Core-/Config-Veränderung.
+Der Reimport muss bei aktiver Stabsarbeit ablehnen.
+
+Geschützter Backup-/Restore-Audit in `conf/backup-audit` bleibt bei
+Datei-/Config-Restore erhalten; Ereignisse schreiben in Config
+`system_audit` mit Korrelations-ID idempotent nach. Keine Passwörter,
+Rohfehlermeldungen oder Requestdaten in Audit-/Manifest.
+
+## 4. Prüfstand
+
+- Echte PostgreSQL-/PostGIS-Provisionierung auf isolierter GitHub-Runner-
+  Maschine, kein SQLite. Beispielsweise [Installations-/Restore- und
+  Serverchecks auf fbbc224](https://github.com/IVOBLA/EINFO/actions/runs/47202193254).
+  Diese früheren Ergebnisse ersetzen nicht die Abnahme neuer Commits.
+- Alle acht Normal-/Großeinsatzlastprofile auf [1e2ae2a](https://github.com/IVOBLA/EINFO/actions/runs/47203182587) erfolgreich; Installer, SSH/GPG und isolierter E2E-Lauf dort fehlgeschlagen. Die Korrekturen wurden in 4cedff44 eingebaut; dessen CI-Jobs konnten auch nach Wiederholung keinerlei Schritte ausführen. Auch [deb421a](https://github.com/IVOBLA/EINFO/actions/runs/47205757890) scheitert in allen CI-Jobs ohne ausgeführte Schritte. Die Ursache des Runner-Ausfalls ist nicht verifiziert.
+- Am 04.12.2026 lokal mit Node.js 22: 493 Server-Tests, davon
+  486 bestanden, 7 umgebungsabhängig übersprungen; 23 Client-/Nginx-
+  Tests und Client-Build erfolgreich; 187 Chatbot-Tests erfolgreich.
+  Die Backup-Tests liefen auf einem persistenten Testdateisystem
+  (kein tmpfs). SQL-Integration separat auf isoliertem PostgreSQL 17.12/
+  PostGIS 3.5.2: Architektur, Rechte, Seeds, getrennte Dumps,
+  Restore aller drei Datenbanktypen und Web-Orte-Reimport erfolgreich.
+  Shell-Syntaxprüfung der Installationsskripte erfolgreich.
+- Playwright konnte in der lokalen Umgebung nicht vollständig laufen:
+  Chromium bricht beim Erstellen eines Unix-Domain-Sockets ab
+  (Operation not permitted). Reale SSH-/GPG-, Root-Installer- und
+  Browserprüfungen bleiben daher für GitHub Actions offen.
+- Auch die Wiederholung des CI-Laufs auf 9985dbd schlug bereits vor
+  Ausführung der Steps fehl. Logabruf lieferte keine Job-Logs;
+  Ursache nicht verifiziert. Die lokalen Tests ersetzen nicht die
+  finalen CI- und Zielhardware-Prüfungen.
+- Rollenlastprofile Normal (150 Ausgangsmeldungen, 10 Clients, 5 Minuten)
+  und Großeinsatz (500 Meldungen, 20 Clients, 10 Minuten), je ohne fällige
+  Sicherung, intern fällig, extern fällig und beide fällig. Lastprofil
+  bleibt identisch; gegenwärtig erwartete kontrollierte Verschiebung
+  während aktiver Stabsarbeit. P50/P95/P99 pro Operation/Rolle, Fehler,
+  Integrität und Hostdaten als CI-Artefakte. Keine Zielhardware-
+  Freigabe aus diesen Runner-Ergebnissen ableiten.
+- Reale vollständige Importdaten, Zielhardware-Baseline, wiederholte
+  Zielhardwaremessungen sowie finaler Codex-Review sind noch nicht
+  nachgewiesen. **Keinen Merge oder Produktionsstart daraus ableiten.**
+
+AP 4–7 werden anschließend als getrennte, kohärente Änderungsstände
+durchgeführt; keinen operativen Dateipfad vor vollständiger
+Fachmodul-Umstellung entfernen.

@@ -1,0 +1,106 @@
+// Only on the isolated CI installer machine. Never use real installations.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import {createReadStream} from "node:fs";
+import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
+import {writeRestoreJournal} from "../services/postgresRestoreJournal.js";
+import path from "node:path";
+import pg from "pg";
+import {createDatabaseBackupJobs} from "../services/databaseBackupJobs.mjs";
+import {backupDatabaseTarget} from "../db/backupTargets.mjs";
+import {checkBackupPressure} from "../services/backupPressure.mjs";
+import {reimportWebPlaces} from "../services/webPlacesReimport.mjs";
+import {setStabStatus} from "../utils/stabStatus.mjs";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test("real custom dumps from separately provisioned read-only accounts",{
+  skip:process.env.EINFO_RUN_DB_DUMP_TEST!=="1",timeout:300000
+},async()=>{
+  assert.equal(process.env.GITHUB_ACTIONS,"true");
+  assert.equal(process.env.EINFO_DB_HOST,"127.0.0.1");
+  const dir=await fs.mkdtemp(path.join(process.env.EINFO_DB_TEST_TMP||"/var/tmp","einfo-db-dump-ci-"));
+  let reserved=false;
+  try{
+    await setStabStatus(dir,false);
+    const jobs=createDatabaseBackupJobs({dataDir:dir,reserve:()=>{
+      assert.equal(reserved,false);reserved=true;return()=>{reserved=false;};
+    }});
+    // Do not disable resource guards for the real test. Allow CI provisioning
+    // I/O/CPU pressure to subside before attempting the read-only dump.
+    for(let i=0;;i++){
+      try{await checkBackupPressure(dir);break;}catch(e){if(i>=90)throw e;await sleep(2000);}
+    }
+    const dumps={};
+    const fixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
+    if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
+      await fixture.connect();
+      try{await fixture.query("INSERT INTO einfo_local.web_places(name,street,lat,lon,geom,confirmed_by) VALUES('CI-Ort','CI-Straße',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326),'CI')");}finally{await fixture.end();}
+    }
+    for(const target of ["core","config","geo","webplaces"]){
+      const cfg=backupDatabaseTarget(target,"manual");
+      const client=new pg.Client({host:cfg.host,port:cfg.port,database:cfg.database,user:cfg.user,password:cfg.password});
+      try{
+        await client.connect();
+        await assert.rejects(client.query("UPDATE einfo_meta.database_identity SET schema_version=2"));
+        await assert.rejects(client.query("CREATE TABLE public.backup_cannot_write(id int)"));
+      }finally{await client.end();}
+      const initial=await jobs.start(target);
+      assert.equal(initial.status,"running");
+      for(let i=0;i<300&&reserved;i++)await sleep(100);
+      assert.equal(reserved,false);
+      const done=await jobs.read(initial.id);
+      assert.equal(done.status,"completed",`Backup ${target}: ${done.status} ${done.reason||""}`);
+      assert.equal(done.manifest.target,target);
+      assert.equal(done.manifest.scope,target==="webplaces"?"confirmed-webplaces-only":"database-only");
+      const {file}=await jobs.openDownload(done.id);
+      dumps[target]={file,bytes:done.manifest.bytes,sha256:done.manifest.sha256};
+      const handle=await fs.open(file,"r");
+      try{const signature=Buffer.alloc(5);await handle.read(signature,0,5,0);assert.equal(signature.toString(),"PGDMP");}
+      finally{await handle.close();}
+    }
+    if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
+      const env={...process.env};
+      for(const role of ["core","config","geo"]){
+        const p="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
+        Object.assign(env,{[p+"USER"]:"einfo_restore_ci",[p+"PASSWORD"]:"einfo_restore_ci_only",
+          [p+"HOST"]:env.EINFO_DB_HOST,[p+"PORT"]:env.EINFO_DB_PORT,[p+"DATABASE"]:"einfo_"+role});
+      }
+      const journalFile=path.join(dir,"recovery.json");
+      const admin=new pg.Client({host:env.EINFO_DB_HOST,port:Number(env.EINFO_DB_PORT),database:"postgres",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
+      await admin.connect();
+      const oids=async()=>Object.fromEntries((await admin.query("SELECT datname,oid FROM pg_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo')")).rows.map(r=>[r.datname,r.oid]));
+      let maintenance=false;
+      const restore=(source,role)=>restoreDatabaseUpload(createReadStream(dumps[source].file),{
+        contentLength:dumps[source].bytes,role,target:"einfo_"+role,trusted:true,dataDir:dir,env,
+        quiesce:{enter:async()=>{assert.equal(maintenance,false);maintenance=true;},leave:async()=>{maintenance=false;}},
+        journal:record=>writeRestoreJournal(journalFile,record)});
+      try{
+        const before=await oids();
+        await assert.rejects(restore("webplaces","geo"),{status:400});
+        for(const source of ["core","config","geo"])for(const target of ["core","config","geo"])if(source!==target){
+          await assert.rejects(restore(source,target),{status:409});
+          assert.deepEqual(await oids(),before);
+        }
+        assert.deepEqual(await oids(),before);
+        assert.equal(maintenance,false);
+        for(const role of ["core","config","geo"]){
+          const before=await oids();
+          const result=await restore(role,role);
+          assert.equal(result.ok,true);assert.equal(maintenance,false);
+          const after=await oids();
+          assert.notEqual(after["einfo_"+role],before["einfo_"+role]);
+          for(const other of ["core","config","geo"].filter(r=>r!==role))assert.equal(after["einfo_"+other],before["einfo_"+other]);
+          await assert.rejects(fs.access(journalFile),{code:"ENOENT"});
+        }
+        const beforePartial=await oids();
+        const geo=new pg.Client({host:env.EINFO_DB_HOST,port:Number(env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
+        await geo.connect();try{await geo.query("DELETE FROM einfo_local.web_places WHERE name='CI-Ort'");}finally{await geo.end();}
+        const options={file:dumps.webplaces.file,sha256:dumps.webplaces.sha256,confirmed:true,trusted:true,dataDir:dir,env};
+        await assert.rejects(reimportWebPlaces({...options,file:dumps.core.file,sha256:dumps.core.sha256}),{status:400});
+        const restored=await reimportWebPlaces(options);assert.equal(restored.inserted,1);
+        const repeated=await reimportWebPlaces(options);assert.equal(repeated.inserted,0);assert.equal(repeated.existing,1);
+        assert.deepEqual(await oids(),beforePartial);
+      }finally{await admin.end();}
+    }
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

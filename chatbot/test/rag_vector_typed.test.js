@@ -2,31 +2,27 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import os from "node:os";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const indexDir = path.resolve(__dirname, "../knowledge_index");
-const files = ["meta.json", "embeddings.json"];
-const backup = {};
-
+// Test the real file-backed writer without changing the bundled RAG index
+// or racing the read-only RAG suite in another Vitest worker.
+let indexDir;
+vi.mock("../server/config.js",async(importOriginal)=>{
+  const actual=await importOriginal();
+  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir}};
+});
 vi.mock("../server/rag/embedding.js", () => ({
   embedText: vi.fn(async () => Float32Array.from([0.1, 0.2, 0.3])),
   embedTextBatch: vi.fn()
 }));
 
 beforeAll(() => {
-  // Index-Dateien sichern, der Test schreibt hinein
-  for (const f of files) {
-    const p = path.join(indexDir, f);
-    backup[f] = fs.existsSync(p) ? fs.readFileSync(p) : null;
-  }
+  indexDir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-rag-writer-"));
+  fs.writeFileSync(path.join(indexDir,"meta.json"),JSON.stringify({dim:3,generation:"fixture",chunks:[]}));
+  fs.writeFileSync(path.join(indexDir,"embeddings.json"),JSON.stringify({dim:3,generation:"fixture",vectors:[]}));
 });
-
 afterAll(() => {
-  for (const f of files) {
-    const p = path.join(indexDir, f);
-    if (backup[f]) fs.writeFileSync(p, backup[f]); else if (fs.existsSync(p)) fs.unlinkSync(p);
-  }
+  if(indexDir)fs.rmSync(indexDir,{recursive:true,force:true});
 });
 
 describe("Vector-RAG mit Float32Array-Embeddings", () => {

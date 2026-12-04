@@ -1,118 +1,26 @@
-/**
- * PostGIS Configuration Store
- * Persists PostGIS connection config to server/data/conf/postgis.json.
- * Passwords are stored server-side only and never returned to the frontend.
- */
-import fs from "fs/promises";
-import path from "path";
-
-
-const DEFAULT_AVAILABILITY = {
-  okTtlMs: 300000,     // 5 min
-  failTtlMs: 15000,    // 15 s
-  queryTimeoutMs: 2000, // 2 s
-};
-
-const DEFAULT_CONFIG = {
-  host: "127.0.0.1",
-  port: 5432,
-  database: "",
-  user: "",
-  password: "",
-  schema: "public",
-  sslMode: "disabled",
-  statementTimeoutMs: 5000,
-  maxRows: 200,
-  logSql: false,
-  logResponse: false,
-  logErrors: true,
-  persistLogs: true,
-  maskSensitive: true,
-  // geoKeywords and criticalInfraCategoryNorms are stored in the PostGIS DB table
-  // einfo_chatbot_config and are NOT persisted in this JSON file anymore.
-  availability: { ...DEFAULT_AVAILABILITY },
-};
-
-let configFilePath = "";
-let databaseOperation = false;
-let configWrites = 0;
-export function lockDatabaseConfig() {
-  if (databaseOperation || configWrites) throw Object.assign(new Error("PostgreSQL-Konfiguration wird gerade verwendet/geändert"),{status:409});
-  databaseOperation = true;
-  let released = false;
-  return () => { if(!released) { released = true; databaseOperation = false; } };
+// Only Geo console options are mutable here. DB connection bootstrap is
+// installer-owned and never read from this former legacy configuration.
+import fs from "node:fs/promises";
+import path from "node:path";
+import {readDatabaseBootstrap,publicDatabaseTarget} from "../db/registry.mjs";
+import {writeFileAtomic} from "../utils/atomicFile.mjs";
+import {cleanPostgisOptions as clean,DEFAULT_CONFIG,DEFAULT_AVAILABILITY} from "../utils/postgisOptions.mjs";
+let configFilePath="";
+export function initConfigStore(dataDir){configFilePath=path.join(dataDir,"conf","postgis-options.json");}
+export async function loadConfig(){
+  try{return clean(JSON.parse(await fs.readFile(configFilePath,"utf8")));}
+  catch(error){if(error.code==="ENOENT")return clean();throw Error("Geo-Konsolenkonfiguration nicht lesbar");}
 }
-
-export function initConfigStore(dataDir) {
-  configFilePath = path.join(dataDir, "conf", "postgis.json");
-}
-
-async function ensureDir() {
-  const dir = path.dirname(configFilePath);
-  await fs.mkdir(dir, { recursive: true });
-}
-
-export async function loadConfig() {
-  try {
-    const raw = await fs.readFile(configFilePath, "utf8");
-    const parsed = JSON.parse(raw);
-    // Strip keywords that have been migrated to the PostGIS DB table
-    delete parsed.geoKeywords;
-    delete parsed.criticalInfraCategoryNorms;
-    return { ...DEFAULT_CONFIG, ...parsed };
-  } catch {
-    return { ...DEFAULT_CONFIG };
-  }
-}
-
-export async function saveConfig(partial) {
-  if (databaseOperation) throw Object.assign(new Error("PostgreSQL-Sicherung oder Rücksicherung läuft"),{status:409});
-  configWrites++;
-  try { return await saveConfigInner(partial); }
-  finally { configWrites--; }
-}
-async function saveConfigInner(partial) {
-  await ensureDir();
-  const existing = await loadConfig();
-  // If password not provided in update, keep existing
-  if (partial.password === undefined || partial.password === "") {
-    partial.password = existing.password;
-  }
-  const merged = { ...existing, ...partial };
-  // Validate types
-  merged.port = Number(merged.port) || 5432;
-  merged.statementTimeoutMs = Number(merged.statementTimeoutMs) || 5000;
-  merged.maxRows = Number(merged.maxRows) || 200;
-  merged.logSql = !!merged.logSql;
-  merged.logResponse = !!merged.logResponse;
-  merged.logErrors = !!merged.logErrors;
-  merged.persistLogs = !!merged.persistLogs;
-  merged.maskSensitive = !!merged.maskSensitive;
-  if (!["disabled", "require", "verify-full"].includes(merged.sslMode)) {
-    merged.sslMode = "disabled";
-  }
-  // geoKeywords and criticalInfraCategoryNorms are no longer stored in this JSON file.
-  // Strip them from the merged object to avoid accidental persistence.
-  delete merged.geoKeywords;
-  delete merged.criticalInfraCategoryNorms;
-  // availability: validate numeric values with sensible bounds
-  if (!merged.availability || typeof merged.availability !== "object") {
-    merged.availability = { ...DEFAULT_AVAILABILITY };
-  } else {
-    merged.availability = {
-      okTtlMs: Math.max(1000, Number(merged.availability.okTtlMs) || DEFAULT_AVAILABILITY.okTtlMs),
-      failTtlMs: Math.max(1000, Number(merged.availability.failTtlMs) || DEFAULT_AVAILABILITY.failTtlMs),
-      queryTimeoutMs: Math.max(500, Number(merged.availability.queryTimeoutMs) || DEFAULT_AVAILABILITY.queryTimeoutMs),
-    };
-  }
-  await fs.writeFile(configFilePath, JSON.stringify(merged, null, 2), "utf8");
+export async function saveConfig(partial){
+  const existing=await loadConfig();
+  const merged=clean({...existing,...partial,availability:{...existing.availability,...partial.availability}});
+  await fs.mkdir(path.dirname(configFilePath),{recursive:true});
+  await writeFileAtomic(configFilePath,JSON.stringify(merged,null,2),"utf8",{mode:0o600});
   return merged;
 }
-
-/** Return config safe for frontend (password replaced with passwordSet flag) */
-export function sanitizeForFrontend(config) {
-  const { password, ...rest } = config;
-  return { ...rest, passwordSet: !!password };
+export function sanitizeForFrontend(config){
+  let target;
+  try{target=publicDatabaseTarget(readDatabaseBootstrap(process.env,["geo"]).geo);}catch{target={role:"geo",database:"einfo_geo",host:null,port:null};}
+  return {...clean(config),...target,connectionManaged:true};
 }
-
-export { DEFAULT_CONFIG, DEFAULT_AVAILABILITY };
+export {DEFAULT_CONFIG,DEFAULT_AVAILABILITY};

@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync,execFile,spawn } from "node:child_process";
+import {promisify} from "node:util";
+const shell=promisify(execFile);
 import { Readable } from "node:stream";
 import { createBackupService, sanitizeConfig, validateConfig, isBackupName, isAppJson } from "../services/backupService.js";
 
 import { readStabStatus, setStabStatus } from "../utils/stabStatus.mjs";
 
 const quiet = { log() {}, warn() {}, error() {} };
-async function setup() {
+async function setup(audit) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "esas-bk-"));
   await fs.mkdir(path.join(dir, "conf"), { recursive: true });
   await fs.mkdir(path.join(dir, "uploads"), { recursive: true });
@@ -18,17 +20,17 @@ async function setup() {
   await fs.writeFile(path.join(dir, "board.json"), JSON.stringify({ columns: {} }));
   await fs.writeFile(path.join(dir, "uploads", "a.txt"), "hallo");
   let restored = 0;
-  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async () => { restored++; } });
+  const svc = createBackupService({ dataDir: dir, logger: quiet, audit, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async () => { restored++; } });
   return { dir, svc, restored: () => restored };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("Config: Defaults, Grenzen und Validierung", () => {
   const d = sanitizeConfig({});
-  assert.equal(d.keep, 5); assert.equal(d.intervalMinutes, 60); assert.equal(d.external.enabled, false);
+  assert.equal(d.keep, 5); assert.equal(d.intervalMinutes, 1440); assert.equal(d.external.enabled, false);
   assert.equal(sanitizeConfig({ intervalMinutes: 1 }).intervalMinutes, 5);
   assert.equal(sanitizeConfig({ keep: 999 }).keep, 30);
-  assert.equal(sanitizeConfig({ intervalMinutes: "abc" }).intervalMinutes, 60);
+  assert.equal(sanitizeConfig({ intervalMinutes: "abc" }).intervalMinutes, 1440);
   const ok = sanitizeConfig({ external: { enabled: true, host: "nas.local", user: "bk", keyFile: "/home/x/key", remoteDir: "/srv/esas" } });
   assert.equal(validateConfig(ok), null);
   for (const bad of [
@@ -60,20 +62,43 @@ test("Sicherung enthält Daten, aber keine Locks/Temp/Backups/Backup-Konfigurati
   assert.deepEqual((await fs.readdir(path.join(dir, "backups"))).filter((n) => n.startsWith(".stage") || n.endsWith(".part")), []);
 });
 
-test("Rotation: nur die letzten N bleiben, Sicherheitssicherungen getrennt (max 3)", async () => {
-  const { dir, svc } = await setup();
-  await svc.saveConfig({ keep: 3 });
-  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "auto" }); await sleep(1100); }
-  const list = await svc.listBackups();
-  assert.equal(list.length, 3);
-  assert.ok(list[0].createdAt > list[1].createdAt, "neueste zuerst");
-  for (let i = 0; i < 5; i++) { await svc.createBackup({ kind: "pre-restore", external: false }); await sleep(1100); }
-  const l2 = await svc.listBackups();
-  assert.equal(l2.filter((b) => b.kind === "pre-restore").length, 3);
-  assert.equal(l2.filter((b) => b.kind === "auto").length, 3);
+test("Rotation: nur automatische Stände, manuelle Sicherungen bleiben",async()=>{
+  const {dir,svc}=await setup();
+  await svc.saveConfig({keep:2});
+  const manual=await svc.createBackup({kind:"manual"});
+  for(let i=0;i<4;i++)await svc.createBackup({kind:"auto"});
+  const all=await svc.listBackups();
+  assert.equal(all.filter(x=>x.kind==="auto").length,2);
+  assert.ok(all.some(x=>x.name===manual.name));
 });
-
-test("Rücksicherung: stellt Stand wieder her, legt Sicherheitssicherung an, räumt .bak, ruft Hook", async () => {
+test("Rotation trennt lokale Automatik und externe Zwischenarchive",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await svc.saveConfig({keep:1,external:{keepLocal:1}});
+  const manual=await svc.createBackup({kind:"manual"});
+  await svc.createBackup({kind:"auto"});
+  await svc.createBackup({kind:"external"});
+  const auto=await svc.createBackup({kind:"auto"});
+  const external=await svc.createBackup({kind:"external"});
+  assert.deepEqual(new Set((await svc.listBackups()).map(x=>x.name)),new Set([manual.name,auto.name,external.name]));
+});
+test("Manuelle Dateirücksicherung auditiert korrekten Akteur; Löschen bei Stabsbetrieb gesperrt",async(t)=>{
+  const events=[];
+  const {dir,svc}=await setup({event:async event=>{events.push(event);}});
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const manual=await svc.createBackup({kind:"manual"});
+  await svc.restoreBackup(manual.name,"admin-42");
+  const restore=events.filter(e=>e.action==="restore");
+  assert.deepEqual(restore.map(e=>[e.actor,e.result]),[["admin-42","start"],["admin-42","completed"]]);
+  assert.equal(restore[0].id,restore[1].id);
+  await setStabStatus(dir,true);
+  await assert.rejects(svc.deleteBackup(manual.name),{status:409});
+  assert.ok((await svc.listBackups()).some(x=>x.name===manual.name));
+  await setStabStatus(dir,false);
+  await svc.deleteBackup(manual.name);
+  assert.equal((await svc.listBackups()).length,0);
+});
+test("Rücksicherung: stellt Stand ohne automatisches Vor-Backup wieder her, räumt .bak, ruft Hook", async () => {
   const { dir, svc, restored } = await setup();
   const b = await svc.createBackup({ kind: "manual" });
   await sleep(1100);
@@ -86,12 +111,8 @@ test("Rücksicherung: stellt Stand wieder her, legt Sicherheitssicherung an, rä
   await assert.rejects(fs.access(path.join(dir, "protocol.json.bak")));
   assert.equal(await fs.readFile(path.join(dir, "neu.json"), "utf8"), "[1]", "nicht im Archiv enthaltene Dateien bleiben");
   assert.equal(restored(), 1);
-  const pre = (await svc.listBackups()).find((x) => x.name === r.safetyBackup);
-  assert.equal(pre.kind, "pre-restore");
-  // Sicherheitssicherung enthält den Zustand VOR der Rücksicherung
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-x-"));
-  execFileSync("tar", ["-xzf", path.join(dir, "backups", pre.name), "-C", tmp]);
-  assert.equal(JSON.parse(await fs.readFile(path.join(tmp, "protocol.json"), "utf8")).length, 3);
+  assert.equal(r.safetyBackup,undefined);
+  assert.equal((await svc.listBackups()).length,1);
   assert.deepEqual((await fs.readdir(dir)).filter((n) => n.endsWith(".restore-tmp")), []);
 });
 
@@ -136,7 +157,7 @@ test("Nur eine Sicherung gleichzeitig (409); Fehler hinterlässt keine Reste", a
 test("Kaputte JSON im Datenverzeichnis: keine inkonsistente Sicherung", async () => {
   const { dir, svc } = await setup();
   await fs.writeFile(path.join(dir, "kaputt.json"), "{nicht json");
-  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent|Dateisicherungsprozess fehlgeschlagen/);
   assert.equal((await svc.listBackups()).length, 0);
   assert.equal((await svc.getState()).lastRun.ok, false);
 });
@@ -159,27 +180,22 @@ test("Datei, die sich während des Kopierens ändert, wird erneut kopiert (kein 
   const writer = (async () => { for (let i = 0; i < 20; i++) { await fs.writeFile(big, Buffer.alloc(4 * 1024 * 1024, 2 + (i % 2))); await sleep(5); } })();
   const r = await svc.createBackup({ kind: "manual", external: false }).catch((e) => e);
   await writer;
-  if (r instanceof Error) { assert.match(r.message, /nicht konsistent/); return; } // ehrliche Ablehnung ist zulässig
+  if (r instanceof Error) { assert.match(r.message, /nicht konsistent|Dateisicherungsprozess fehlgeschlagen/); return; } // ehrliche Ablehnung ist zulässig
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "esas-t-"));
   execFileSync("tar", ["-xzf", path.join(dir, "backups", r.name), "-C", tmp]);
   const got = await fs.readFile(path.join(tmp, "uploads", "gross.bin"));
   assert.ok(got.every((x) => x === got[0]), "Archiv darf keinen gemischten Dateiinhalt enthalten");
 });
 
-test("Rücksicherung der ältesten Sicherheitssicherung: gewähltes Archiv wird nicht wegrotiert", async () => {
-  const { dir, svc } = await setup();
-  const pres = [];
-  for (let i = 0; i < 3; i++) { pres.push((await svc.createBackup({ kind: "pre-restore", external: false })).name); await sleep(1100); }
-  const oldest = pres[0];
-  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
-  const r = await svc.restoreBackup(oldest);
-  assert.equal(r.ok, true);
-  await fs.access(path.join(dir, "backups", oldest));
-  // die nächste normale Rotation räumt wieder auf (max. 3)
-  await svc.createBackup({ kind: "pre-restore", external: false });
-  assert.equal((await svc.listBackups()).filter((b) => b.kind === "pre-restore").length, 3);
+test("Manuelle Stände bleiben nach Restore und automatischer Rotation erhalten",async()=>{
+  const {dir,svc}=await setup();
+  await svc.saveConfig({keep:1});
+  const manual=await svc.createBackup({kind:"manual"});
+  await svc.createBackup({kind:"auto"});
+  assert.equal((await svc.restoreBackup(manual.name)).ok,true);
+  await svc.createBackup({kind:"auto"});
+  assert.ok((await svc.listBackups()).some(b=>b.name===manual.name));
 });
-
 test("Große Archive (viele Dateien) werden vollständig geprüft und lassen sich zurücksichern", async () => {
   const { dir, svc } = await setup();
   await fs.mkdir(path.join(dir, "viele"), { recursive: true });
@@ -301,7 +317,7 @@ test("Hochgeladene Dateien mit Endung .json müssen kein gültiges JSON sein", a
   await svc.restoreBackup(b.name);
   assert.equal(await fs.readFile(path.join(dir, "uploads", "export.json"), "utf8"), "kein json {");
   await fs.writeFile(path.join(dir, "conf", "kaputt.json"), "{x");
-  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent/);
+  await assert.rejects(svc.createBackup({ kind: "manual", external: false }), /nicht konsistent|Dateisicherungsprozess fehlgeschlagen/);
 });
 
 test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht gelöscht", async (t) => {
@@ -318,7 +334,7 @@ test("Archiv, das gerade extern hochgeladen wird, wird von der Rotation nicht ge
   await sleep(2500);                                          // erste Sicherung existiert, Upload läuft
   const first = (await svc.listBackups())[0].name;
   await sleep(1100);
-  await svc.createBackup({ kind: "manual", external: false }); // würde bei keep=1 die erste wegrotieren
+  await assert.rejects(svc.createBackup({kind:"manual",external:false}),/Externe Sicherung läuft bereits/);
   await fs.access(path.join(dir, "backups", first));
   await p1;
   assert.equal((await svc.getState()).lastExternal.ok, true);
@@ -379,8 +395,8 @@ test("Upload-Paar report.json + report.json.bak bleibt bei der Rücksicherung vo
 test("Drei Intervalle, Migration und Begrenzung des aktiven Intervalls", () => {
   const d = sanitizeConfig({ intervalMinutes: 45, keep: 7, external: { enabled: true } });
   assert.equal(d.intervalMinutes, 45);
-  assert.equal(d.activeStabIntervalMinutes, 5);
-  assert.equal(d.external.intervalMinutes, 60);
+  assert.equal(d.activeStabIntervalMinutes, 15);
+  assert.equal(d.external.intervalMinutes, 1440);
   assert.equal(d.keep, 7);
   const c = sanitizeConfig({ intervalMinutes: 30, activeStabIntervalMinutes: 100, external: { intervalMinutes: 120 } });
   assert.equal(c.activeStabIntervalMinutes, 29);
@@ -403,11 +419,13 @@ test("Stab-Status über Neustart und Rücksicherung: echtes Start/Ende statt Sim
   assert.ok(Date.parse(state.nextRunAt) <= Date.now() + 1000, "Start löst zeitnahe Sicherung aus");
   const restarted = createBackupService({ dataDir: dir, logger: quiet });
   assert.equal((await restarted.getState()).effectiveIntervalMinutes, 2);
-  const b = await restarted.createBackup({ kind: "auto" });
-  assert.doesNotMatch(execFileSync("tar", ["-tzf", path.join(dir, "backups", b.name)]).toString(), /stab_status\.json/);
+  await assert.rejects(restarted.createBackup({kind:"auto"}),/Stabsbetrieb/);
+  await assert.rejects(restarted.restoreBackup(old.name),/Stabsbetrieb/);
+  assert.equal((await restarted.getState()).stabStatus.active,true);
+  await setStabStatus(dir,false);
+  const b=await restarted.createBackup({kind:"auto"});
+  assert.doesNotMatch(execFileSync("tar",["-tzf",path.join(dir,"backups",b.name)]).toString(),/stab_status\.json/);
   await restarted.restoreBackup(old.name);
-  assert.equal((await restarted.getState()).stabStatus.active, true);
-  await setStabStatus(dir, false);
   state = await restarted.getState();
   assert.equal(state.stabStatus.active, false);
   assert.equal(state.effectiveIntervalMinutes, 60);
@@ -442,38 +460,16 @@ test("Externer Ausfall pausiert nur extern; neuer Versuch gelingt ohne Nachholwa
   assert.ok(Date.parse(state.nextExternalAt)-Date.now()>119*60_000);
 });
 
-test("Langsamer Upload blockiert weder lokale Sicherungen noch schützt er den falschen Stand", async (t) => {
-  const { dir, svc } = await setup();
-  const bin=await fs.mkdtemp(path.join(os.tmpdir(),"esas-slow-"));
-  const oldPath=process.env.PATH;
-  process.env.PATH=bin+":"+oldPath;
-  t.after(async()=>{svc.stop();process.env.PATH=oldPath;await fs.rm(bin,{recursive:true,force:true});await fs.rm(dir,{recursive:true,force:true});});
-  const key=path.join(bin,"key");
-  await fs.writeFile(key,"x");
-  await fs.writeFile(path.join(bin,"ssh"),"#!/bin/sh\nexit 0\n",{mode:0o755});
-  await fs.writeFile(path.join(bin,"scp"),"#!/bin/sh\nsleep 3\nexit 0\n",{mode:0o755});
-  await svc.saveConfig({keep:1,external:{enabled:true,host:"nas.local",user:"backup",keyFile:key,remoteDir:"/srv/backup"}});
-  const first=await svc.createBackup({kind:"manual"});
-  const pending=svc.runExternalNow();
-  await sleep(300);
-  try {
-    assert.equal((await svc.getState()).externalBusy,true);
-    await assert.rejects(svc.runExternalNow(),/läuft bereits/);
-    await assert.rejects(svc.deleteBackup(first.name),/extern übertragen/);
-    await setStabStatus(dir,true);
-    svc.start(); // tatsächlicher lokaler Scheduler, während SCP noch läuft
-    let second;
-    for (let i=0;i<50 && !second;i++) {
-      second=(await svc.listBackups()).find(b=>b.kind==="auto");
-      if (!second) await sleep(30);
-    }
-    assert.ok(second, "lokale Automatik muss während Upload laufen");
-    assert.notEqual(second.name,first.name);
-    await fs.access(path.join(dir,"backups",first.name));
-  } finally { await pending; }
-  assert.equal((await svc.getState()).lastExternalSuccess.name,first.name);
+test("Aktiver Stab verschiebt Datei-Backups und externe Übertragung ohne Schreibsperren",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const b=await svc.createBackup({kind:"manual"});
+  await setStabStatus(dir,true);
+  await assert.rejects(svc.createBackup({kind:"auto"}),/Stabsbetrieb/);
+  await assert.rejects(svc.sendExternal(b.name),/Stabsbetrieb/);
+  await fs.writeFile(path.join(dir,"protocol.json"),'[{"nr":2}]');
+  assert.equal(JSON.parse(await fs.readFile(path.join(dir,"protocol.json"),"utf8"))[0].nr,2);
 });
-
 test("Externer Termin ohne frisches Archiv erzeugt eigenen Stand, ohne lokale Automatik vorauszusetzen", async (t) => {
   const { dir, svc } = await setup();
   const bin=await fs.mkdtemp(path.join(os.tmpdir(),"esas-exonly-"));
@@ -491,7 +487,7 @@ test("Externer Termin ohne frisches Archiv erzeugt eigenen Stand, ohne lokale Au
   assert.equal(state.lastExternalSuccess.name,result.name);
 });
 
-test("PC-Upload: Sicherung eines anderen Systems wiederherstellen, Sicherheitssicherung und Temp-Cleanup", async () => {
+test("PC-Upload: Sicherung eines anderen Systems wiederherstellen, ohne Vor-Backup und Temp-Reste", async () => {
   const source = await setup();
   const target = await setup();
   try {
@@ -501,7 +497,7 @@ test("PC-Upload: Sicherung eines anderen Systems wiederherstellen, Sicherheitssi
     const r = await target.svc.restoreUpload(Readable.from([data]), { contentLength: data.length });
     assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(target.dir, "protocol.json"), "utf8")), [{ nr: 1 }]);
-    assert.ok((await target.svc.listBackups()).some(x => x.name === r.safetyBackup));
+    assert.equal((await target.svc.listBackups()).length,0);
     assert.equal(target.restored(), 1);
     assert.ok(!(await fs.readdir(path.join(target.dir, "backups"))).some(n => n.startsWith(".restore-upload-")));
   } finally {
@@ -565,7 +561,7 @@ test("Rücksicherung: erzwungener Rename-Fehler rollt bereits ersetzte Dateien z
 test("Rücksicherung meldet erforderliche Neuanmeldung und übergibt Benutzerpfade an Hook", async () => {
   const { dir } = await setup();
   const calls = [];
-  const svc = createBackupService({ dataDir: dir, logger: quiet, onRestored: async (info) => { calls.push(info); } });
+  const svc = createBackupService({ dataDir: dir, logger: quiet, transferArtifact:async()=>{try{await shell("ssh",[]);await shell("scp",[]);}catch{throw new Error("ssh fehlgeschlagen");}}, onRestored: async (info) => { calls.push(info); } });
   try {
     await fs.mkdir(path.join(dir, "user"));
     await fs.writeFile(path.join(dir, "user", "User_roles.json"), '{"roles":[]}');
@@ -646,6 +642,165 @@ test("Sicherung darf Stat-Zugriffsfehler nicht als gelöschte Datei behandeln",a
       if(String(p)===file)throw Object.assign(new Error("simulierter Zugriff verweigert"),{code:"EACCES"});
       return original(p,...args);
     });
-    await assert.rejects(svc.createBackup({kind:"manual",external:false}),/Zugriff verweigert/);
+    const stage=path.join(dir,"backups",".stage-test");
+    await fs.mkdir(stage,{recursive:true});
+    await assert.rejects(svc.stageFileArchive({stage,part:path.join(dir,"backups","test.part"),kind:"manual"}),/Zugriff verweigert/);
   }finally{t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Dateisicherung: täglicher lokaler und externer Termin wird nicht übersprungen",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await setStabStatus(dir,false);
+  await svc.saveConfig({intervalMinutes:1440,startAt:"02:00",onStart:false,onEnd:false,
+    external:{enabled:true,intervalMinutes:1440,startAt:"02:00",onStart:false,onEnd:false,
+      host:"nas.example",user:"backup",keyFile:"/srv/key",remoteDir:"/srv/backup"}});
+  const last=new Date(2026,11,4,2,0,15).getTime();
+  await fs.writeFile(path.join(dir,"conf","backup-runtime-state.json"),JSON.stringify({
+    lastAutoAt:last,status:{lastExternal:{at:new Date(last).toISOString()}}}));
+  const state=await createBackupService({dataDir:dir,logger:quiet}).getState();
+  const expected=new Date(2026,11,5,2).toISOString();
+  assert.equal(state.nextRunAt,expected);
+  assert.equal(state.nextExternalAt,expected);
+});
+
+test("Verschobene externe Sicherung bleibt nach Stabsende und Neustart fällig",async(t)=>{
+  const {dir,svc}=await setup();
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const deferredAt=new Date(2026,11,4,2,0,15);
+  t.mock.timers.enable({apis:["Date"],now:deferredAt});
+  await svc.saveConfig({enabled:false,external:{enabled:true,intervalMinutes:1440,startAt:"02:00",
+    onStart:false,onEnd:false,host:"nas.example",user:"backup",keyFile:"/srv/key",remoteDir:"/srv/backup"}});
+  const stateFile=path.join(dir,"conf","backup-runtime-state.json");
+  const previous={at:new Date(2026,11,3,2,0,15).toISOString(),name:"old",ok:true};
+  await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:previous,lastExternalSuccess:previous}}));
+  const before=createBackupService({dataDir:dir,logger:quiet});
+  await setStabStatus(dir,true);
+  await assert.rejects(before.runExternalNow(undefined,undefined,"scheduled-external"),/Stabsbetrieb/);
+  const active=await before.getState();
+  assert.equal(active.lastExternalSuccess.at,previous.at);
+  assert.equal(active.lastExternal.deferred,true);
+  assert.ok(Date.parse(active.nextExternalAt)>=deferredAt.getTime()+60000);
+  // A subsequent manual deferral cannot erase the scheduled pending job.
+  await assert.rejects(before.runExternalNow(undefined,undefined,"manual"),/Stabsbetrieb/);
+  assert.equal((await before.getState()).lastExternal.scheduled,false);
+  t.mock.timers.setTime(new Date(2026,11,4,2,30).getTime());
+  await setStabStatus(dir,false);
+  const restarted=createBackupService({dataDir:dir,logger:quiet});
+  const after=await restarted.getState();
+  assert.equal(Date.parse(after.nextExternalAt),deferredAt.getTime()+60000);
+  assert.ok(Date.parse(after.nextExternalAt)<=Date.now());
+  // A deferred first scheduled attempt is not lost either.
+  await fs.writeFile(stateFile,JSON.stringify({status:{lastExternal:active.lastExternal}}));
+  const first=await createBackupService({dataDir:dir,logger:quiet}).getState();
+  assert.ok(Date.parse(first.nextExternalAt)<=Date.now());
+});
+
+test("Dateisicherung erfasst Board und Lageprotokoll erst nach vollständiger Transaktion",async(t)=>{
+  const {dir,svc}=await setup();
+  const {withBoardFiles,commitBoardPair,BOARD_LOG_HEADERS}=await import("../utils/boardTransaction.mjs");
+  const board=path.join(dir,"board.json"),log=path.join(dir,"Lage_log.csv");
+  const journal=path.join(dir,"board-transaction.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  await fs.mkdir(stage,{recursive:true});
+  await fs.writeFile(log,BOARD_LOG_HEADERS.join(";")+"\n");
+  const next={columns:{new:{items:[]}}},row="2026-12-04;Test;1;Einsatz;neu;;;;;id-1\n";
+  let enter,release,otherCopied;
+  const halfway=new Promise(r=>{enter=r;});
+  const resume=new Promise(r=>{release=r;});
+  const other=new Promise(r=>{otherCopied=r;});
+  const originalRename=fs.rename.bind(fs),originalReaddir=fs.readdir.bind(fs),originalCopy=fs.copyFile.bind(fs);
+  let writer,halfPublished=false,copiedWhileHalfPublished=false,backup;
+  try{
+    t.mock.method(fs,"rename",async(src,dst)=>{
+      if(dst===log){halfPublished=true;enter();await resume;}
+      return originalRename(src,dst);
+    });
+    t.mock.method(fs,"readdir",async(p,...args)=>{
+      if(String(p)===dir&&!writer){
+        writer=withBoardFiles(board,()=>commitBoardPair(board,next,{rows:[row]}));
+        await halfway;
+      }
+      return originalReaddir(p,...args);
+    });
+    t.mock.method(fs,"copyFile",async(src,...args)=>{
+      if(halfPublished&&(src===board||src===log))copiedWhileHalfPublished=true;
+      const result=await originalCopy(src,...args);
+      if(src===path.join(dir,"protocol.json"))otherCopied();
+      return result;
+    });
+    backup=svc.stageFileArchive({stage,part,kind:"manual"});
+    // Attach a handler immediately so a regression cannot become an unhandled rejection.
+    backup.catch(()=>{});
+    await Promise.race([other,backup.then(()=>{throw Error("Sicherung vor Transaktionsfreigabe abgeschlossen");})]);
+    assert.deepEqual(JSON.parse(await fs.readFile(board,"utf8")),next);
+    assert.doesNotMatch(await fs.readFile(log,"utf8"),/id-1/);
+    await fs.access(journal);
+    await sleep(100);
+    assert.equal(copiedWhileHalfPublished,false,"Dateisicherung darf die Board-Dateien nicht während der halben Transaktion kopieren");
+    release();
+    await writer;
+    halfPublished=false;
+    await backup;
+    assert.deepEqual(JSON.parse(execFileSync("tar",["-xOf",part,"./board.json"],{encoding:"utf8"})),next);
+    assert.match(execFileSync("tar",["-xOf",part,"./Lage_log.csv"],{encoding:"utf8"}),/id-1/);
+    assert.doesNotMatch(execFileSync("tar",["-tzf",part],{encoding:"utf8"}),/board-transaction|board\.json\.lock/);
+  }finally{
+    release();await writer?.catch(()=>{});await backup?.catch(()=>{});
+    t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test("Dateisicherung spielt ein liegengebliebenes Board-Journal nicht ein",async(t)=>{
+  const {dir,svc}=await setup();
+  const board=path.join(dir,"board.json"),log=path.join(dir,"Lage_log.csv"),journal=path.join(dir,"board-transaction.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await fs.mkdir(stage,{recursive:true});
+  const old=await fs.readFile(board,"utf8");
+  const pending=JSON.stringify({format:1,board:{columns:{new:{items:[]}}},csv:"pending"});
+  await fs.writeFile(journal,pending);
+  await assert.rejects(svc.stageFileArchive({stage,part,kind:"manual"}),/Board-Transaktion ausstehend/);
+  assert.equal(await fs.readFile(board,"utf8"),old);
+  assert.equal(await fs.readFile(journal,"utf8"),pending);
+  await assert.rejects(fs.access(log),{code:"ENOENT"});
+  await assert.rejects(fs.access(part),{code:"ENOENT"});
+  await assert.rejects(fs.access(board+".lock"),{code:"ENOENT"});
+});
+
+test("Erzwungener Abbruch des Sicherungsworkers gibt Board-Sperre sofort frei",async(t)=>{
+  const {dir}=await setup();
+  const {stageFileBackup}=await import("../services/fileBackupProcess.mjs");
+  const {withBoardFiles}=await import("../utils/boardTransaction.mjs");
+  const board=path.join(dir,"board.json");
+  const stage=path.join(dir,"backups",".stage-test"),part=path.join(dir,"backups","test.part");
+  await fs.mkdir(stage,{recursive:true});
+  let notified;
+  const granted=new Promise(r=>{notified=r;});
+  let backup;
+  try{
+    // Simulate a worker that stalls just after the supervisor acquires the lock.
+    backup=stageFileBackup({dataDir:dir,stage,part,kind:"manual"},(...args)=>{
+      const child=spawn(...args),send=child.send.bind(child);
+      child.send=(message,...sendArgs)=>{
+        if(message?.boardLock==="granted"){notified();return true;}
+        return send(message,...sendArgs);
+      };
+      return child;
+    });
+    backup.catch(()=>{});
+    await Promise.race([granted,backup.then(()=>{throw Error("Sicherung ohne Sperre abgeschlossen");})]);
+    await fs.access(board+".lock");
+    await setStabStatus(dir,true);
+    await assert.rejects(backup,{code:"EINFO_BACKUP_DEFERRED"});
+    await fs.access(board);
+    await assert.rejects(fs.access(board+".lock"),{code:"ENOENT"});
+    assert.equal(await withBoardFiles(board,()=>42),42);
+    await assert.rejects(fs.access(part),{code:"ENOENT"});
+  }finally{
+    // If a test assertion fails before cancellation, still stop the worker.
+    await setStabStatus(dir,true).catch(()=>{});
+    await backup?.catch(()=>{});
+    t.mock.restoreAll();await fs.rm(dir,{recursive:true,force:true});
+  }
 });

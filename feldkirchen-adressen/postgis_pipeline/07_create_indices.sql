@@ -1,3 +1,4 @@
+\ir geo_target.sql
 -- 07_create_indices.sql
 -- Performance-Indices für osm2pgsql-Tabellen und einfo.municipalities
 -- Ausführung: psql -d $EINFO_DB_NAME -U $EINFO_DB_USER -f 07_create_indices.sql

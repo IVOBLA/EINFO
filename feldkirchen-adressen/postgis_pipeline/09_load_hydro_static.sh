@@ -8,11 +8,9 @@
 # Danach: psql -f 10_build_hydro_catchments.sql, Prüfung: psql -f 11_check_hydro.sql
 set -euo pipefail
 
-EINFO_DB_NAME="${EINFO_DB_NAME:-einfo_osm}"
-EINFO_DB_USER="${EINFO_DB_USER:-einfo}"
-EINFO_DB_HOST="${EINFO_DB_HOST:-127.0.0.1}"
-EINFO_DB_PORT="${EINFO_DB_PORT:-5432}"
-: "${EINFO_DB_PASS:?EINFO_DB_PASS muss gesetzt sein}"
+source "$(dirname "${BASH_SOURCE[0]}")/geo_target.sh"
+geo_target
+
 
 BASINS_URL="${HYDRO_DRAINAGEBASIN_GDB_URL:-https://inspire.lfrz.gv.at/000801/ds/AT_DRAINAGEBASIN_GDB.zip}"
 FLOW_URL="${HYDRO_FLOWLINES_GDB_URL:-https://inspire.lfrz.gv.at/000801/ds/AT_WATERCOURSELINK_GDB.zip}"
@@ -32,7 +30,7 @@ done
 # Passwort nur über die Umgebung (nicht in der Kommandozeile -> nicht in 'ps' sichtbar)
 export PGPASSWORD="$EINFO_DB_PASS"
 PG_CONN="PG:dbname=${EINFO_DB_NAME} user=${EINFO_DB_USER} host=${EINFO_DB_HOST} port=${EINFO_DB_PORT}"
-PSQL=(psql -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -v ON_ERROR_STOP=1)
+PSQL=(psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME")
 
 # Gibt NUR den Datensatz-Pfad auf stdout aus, alle Meldungen auf stderr
 # (sonst landet "Download ..." in der Variable des Aufrufers).

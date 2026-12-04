@@ -27,7 +27,7 @@ import { AudioFileButton, AudioFilePanel, dragHasFiles, isAudioFile } from "./Au
 const SOUND_LEVEL = 0.43;
 
 const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
-  { value, onChange, onKeyDown, onBlur, readOnly, speech = false, ...rest },
+  { value, onChange, onKeyDown, onBlur, readOnly, speech = false, suggestionsInFlow = false, ...rest },
   forwardedRef
 ) {
   const innerRef = useRef(null);
@@ -329,7 +329,8 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
       {state.items.length > 0 && (
         <ul
           role="listbox"
-          className="absolute left-2 right-2 -bottom-1 translate-y-full z-30 bg-white border border-gray-300 rounded shadow-lg text-sm max-h-56 overflow-auto"
+          className={(suggestionsInFlow ? "relative mx-2 mt-1" : "absolute left-2 right-2 -bottom-1 translate-y-full z-30") +
+            " bg-white border border-gray-300 rounded shadow-lg text-sm max-h-56 overflow-auto"}
         >
           {state.items.map((it, i) => (
             <li

@@ -65,6 +65,9 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     }
     // UI-only fixture for layout, permission modes and save interaction. Real ETB persistence is covered by 10.
     let canEdit=false;
+    // The UI-only ETB fixture must supply a consistent permission response.
+    // The real active/inactive lifecycle and role gate are tested in 10.
+    await ms.page.route("**/api/protokolle/etb/access",route=>route.fulfill({json:{canEdit}}));
     let submittedEventTime;
     const proposals=["reject","accept"].map((name,i)=>({source_key:"proposal-"+name,payload:{
       eventTime:"2026-12-03T08:00:00Z",rule:"incident.created",direction:"intern",sender:"S2",
@@ -181,6 +184,9 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     const editForm=list.getByRole("form",{name:"ETB-Eintrag 1 bearbeiten"});
     await expect(editForm.getByRole("button",{name:"Sprechen",exact:true})).toBeVisible();
     await editForm.getByLabel("Information",{exact:true}).fill("Bearbeiteter Eintrag");
+    // The real dictionary offers "Eintragung". Saving must work while the
+    // suggestion popup is still open, not only after an Escape/forced click.
+    await expect(editForm.getByRole("listbox").getByRole("option",{name:"Wort Eintragung",exact:true})).toBeVisible();
     await editForm.getByRole("button",{name:"Änderungen speichern"}).click();
     await expect(editForm).toHaveCount(0);
     await expect(list.getByRole("row").nth(1)).toContainText("Bearbeiteter Eintrag");

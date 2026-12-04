@@ -8,7 +8,6 @@ import {
   exportContacts,
   getContactById,
   importContacts,
-  initContactsDb,
   listContactFieldOptions,
   listContacts,
   setContactActive,
@@ -83,7 +82,6 @@ function parseId(raw) {
 }
 
 export default function createContactsRouter({ dataDir }) {
-  initContactsDb(dataDir);
   const router = express.Router();
 
   router.get("/", async (req, res) => {
