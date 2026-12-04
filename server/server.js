@@ -1,3 +1,4 @@
+import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
@@ -179,6 +180,7 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
+publishDeployRuntimeIdentity(__dirname, DATA_DIR);
 const DIST_DIR  = path.join(ROOT, "dist");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const VEH_OVERRIDES = path.join(DATA_DIR, "vehicles-overrides.json");
