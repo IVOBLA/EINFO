@@ -7,12 +7,12 @@
  *                 (Warnungen nur für diese Gemeinden) gesetzt.
  *  - "bbox":      Rechteck [West, Süd, Ost, Nord] direkt eingeben (ohne PostGIS möglich);
  *                 der Gemeindefilter wird geleert.
- * Gespeichert wird nur der Abschnitt "area" in server/data/conf/weather.json; alle anderen
+ * Gespeichert wird nur der Abschnitt "area" in Config-Datenbank (Modul weather); alle anderen
  * eigenen Werte bleiben erhalten. Der Wetterdienst übernimmt die Datei beim nächsten Abruf
  * (Änderung der Datei wird erkannt), ein Neustart ist nicht nötig.
  */
 import {
-  getWeatherConfig, readUserWeatherConfig, writeUserWeatherConfig, weatherDefaults, weatherConfigFile,
+  readWeatherSettings, updateWeatherSettings, normalizeWeatherConfig, weatherDefaults, weatherConfigFile,
 } from "./weatherConfig.js";
 import { listMunicipalityNames, municipalitiesExtent } from "./weatherAreas.js";
 import { makeGrid } from "./weatherGrid.js";
@@ -40,11 +40,9 @@ function areaView(area) {
 
 /** Aktueller Stand für das Panel (inkl. Gemeindeliste, falls PostGIS verfügbar). */
 export async function getAreaAdmin({ listNames = listMunicipalityNames } = {}) {
-  const cfg = getWeatherConfig();
-  const d = weatherDefaults();
-  let user = {};
-  let userError = null;
-  try { user = readUserWeatherConfig(); } catch (err) { userError = `weather.json fehlerhaft: ${err.message}`; }
+  const {custom:user,defaults}=await readWeatherSettings();
+  const cfg=normalizeWeatherConfig(user,defaults);
+  const d=weatherDefaults(defaults);
   return {
     area: areaView(cfg.area),
     defaults: { name: d.area.name, bbox: d.area.bbox, gridSpacingKm: d.area.gridSpacingKm, marginKm: d.area.marginKm },
@@ -52,7 +50,7 @@ export async function getAreaAdmin({ listNames = listMunicipalityNames } = {}) {
     municipalities: await listNames(), // null = PostGIS/Gemeindegrenzen nicht verfügbar
     limits: { coverage: COVERAGE, maxGridPoints: MAX_GRID_POINTS, gridSpacingKm: [1, 20], marginKm: [0, 30] },
     configFile: weatherConfigFile(),
-    configError: userError,
+    configError: null,
   };
 }
 
@@ -79,11 +77,8 @@ function numIn(v, [min, max], label) {
  *   { mode: "gemeinden", name, gemeinden: [Name], marginKm, gridSpacingKm }
  *   { mode: "bbox",      name, bbox: [W,S,O,N], gridSpacingKm }
  */
-export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent } = {}) {
-  let user;
-  try { user = readUserWeatherConfig(); }
-  catch (err) { fail(`weather.json ist fehlerhaft und wird nicht überschrieben: ${err.message}`); }
-  if (!isObj(user)) user = {};
+export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent, actor } = {}) {
+  const result=await updateWeatherSettings(async user=>{
   const area = isObj(user.area) ? { ...user.area } : {};
 
   if (body.reset === true) {
@@ -127,8 +122,9 @@ export async function saveAreaAdmin(body = {}, { extent = municipalitiesExtent }
 
   const next = { ...user };
   if (Object.keys(area).length) next.area = area; else delete next.area;
-  writeUserWeatherConfig(next);
-  return areaView(getWeatherConfig().area);
+  return next;
+  },actor);
+  return areaView(normalizeWeatherConfig(result.custom,result.defaults).area);
 }
 
 // ---------------------------------------------------------------------------
@@ -173,12 +169,9 @@ function allowedPath(cfg, p) {
   return cur !== undefined && !isObj(cur);
 }
 
-/** Gültige Werte, eigene Werte (weather.json) und Standard – das Panel zeigt, was abweicht. */
-export function getSettingsAdmin() {
-  const cfg = getWeatherConfig();
-  let user = {};
-  let userError = null;
-  try { user = readUserWeatherConfig(); } catch (err) { userError = `weather.json fehlerhaft: ${err.message}`; }
+/** Gültige Werte, eigene Werte (Config-Modul weather) und Standard – das Panel zeigt, was abweicht. */
+function settingsView({custom:user,defaults}) {
+  const cfg=normalizeWeatherConfig(user,defaults);
   const effective = {};
   for (const s of SETTINGS_SECTIONS) if (cfg[s] !== undefined) effective[s] = cfg[s];
   const custom = {};
@@ -187,7 +180,11 @@ export function getSettingsAdmin() {
   const options = providerOptions(cfg);
   const labels = { geosphere: cfg.geosphere?.label || "GeoSphere Austria", openmeteo: cfg.openmeteo?.label || "Open-Meteo", none: "aus" };
   for (const [n, x] of Object.entries(cfg.stationSources || {})) labels[n] = x.label || n;
-  return { effective, custom, defaults: weatherDefaults(), configFile: weatherConfigFile(), configError: userError || (cfg.providerErrors?.join("; ") || null), providerOptions: options, providerLabels: labels };
+  // The key is write-only for administrators, including GET and PUT results.
+  const apiKeySet=!!effective.openmeteo.apiKey;
+  effective.openmeteo={...effective.openmeteo,apiKey:""};
+  if(custom.openmeteo?.apiKey!==undefined)custom.openmeteo={...custom.openmeteo,apiKey:""};
+  return { effective, custom, defaults: weatherDefaults(defaults), apiKeySet, configFile: weatherConfigFile(), configError: cfg.providerErrors?.join("; ") || null, providerOptions: options, providerLabels: labels };
 }
 
 /**
@@ -195,13 +192,12 @@ export function getSettingsAdmin() {
  * null = eigenen Wert entfernen (wieder Standard). Typ muss zum bisherigen Wert passen; Grenzen setzt
  * normalizeWeatherConfig (das Ergebnis enthält die tatsächlich gültigen Werte).
  */
-export function saveSettingsAdmin(changes = {}) {
+export async function getSettingsAdmin(){return settingsView(await readWeatherSettings());}
+
+export async function saveSettingsAdmin(changes = {},actor) {
   if (!isObj(changes) || !Object.keys(changes).length) fail("Keine Änderungen übergeben");
-  let user;
-  try { user = readUserWeatherConfig(); }
-  catch (err) { fail(`weather.json ist fehlerhaft und wird nicht überschrieben: ${err.message}`); }
-  if (!isObj(user)) user = {};
-  const cfg = getWeatherConfig();
+  const result=await updateWeatherSettings((user,defaults)=>{
+  const cfg=normalizeWeatherConfig(user,defaults);
   const next = structuredClone(user);
   for (const [p, val] of Object.entries(changes)) {
     if (!allowedPath(cfg, p)) fail(`Einstellung „${p}“ kann hier nicht geändert werden`);
@@ -220,6 +216,7 @@ export function saveSettingsAdmin(changes = {}) {
     }
     setPath(next, p, typeof val === "string" ? val.trim() : val);
   }
-  writeUserWeatherConfig(next);
-  return getSettingsAdmin();
+  return next;
+  },actor);
+  return settingsView(result);
 }

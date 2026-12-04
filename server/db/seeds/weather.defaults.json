@@ -1,5 +1,5 @@
 {
-  "_info": "Standardwerte Wetter. NICHT hier ändern: eigene Werte in server/data/conf/weather.json eintragen (nur die abweichenden Schlüssel). Anbieter je Aufgabe unter \"providers\" (Admin-Panel → Wetter-Einstellungen → Anbieter). Siehe docs/WETTER.md.",
+  "_info": "Standardwerte Wetter. NICHT hier ändern: eigene Werte im Admin-Panel speichern (nur die abweichenden Schlüssel). Anbieter je Aufgabe unter \"providers\" (Admin-Panel → Wetter-Einstellungen → Anbieter). Siehe docs/WETTER.md.",
   "enabled": true,
   "attribution": "Datenquelle: GeoSphere Austria (CC BY 4.0)",
   "_attributionInfo": "Wird aus den aktiven Anbietern zusammengesetzt; ein eigener Wert hier ersetzt das.",

@@ -80,7 +80,7 @@ Alte Laufzeitdateien werden nicht migriert oder gelesen.
 
 | Teil | Beschreibung |
 |---|---|
-| Gebiet | Pegel im Wetter-Gebiet (`area.bbox` aus `weather.json`) + `area.marginKm` (15 km), oder eigenes `area.bbox` |
+| Gebiet | Pegel im Wetter-Gebiet (`area.bbox` aus `Config-Modul weather`) + `area.marginKm` (15 km), oder eigenes `area.bbox` |
 | Wasserführung | mit Kennwerten der Station **aus dem Messwert gerechnet** (Abfluss gegen HQ1/5/10/30/100, bei Seen Wasserstand gegen HW1–HW100), z. B. „HQ5–HQ10“, dazu der nächste Kennwert („HQ1 bei 6,2 m³/s“); ohne Kennwerte aus einem Text-Attribut (`classes.rules`, sonst erste HQ-Zahl). Stufe 0–4 → Farbe `classes.colors` |
 | Trend Abfluss | wie unten, aber für den Abfluss: Änderung in m³/s und %; unter `trend.steadyFlowPct` (5 %) = gleichbleibend; Anstieg ab `trend.risingFlowPct` (30 %) im Fenster = Hinweis an Stab und KI |
 | Trend | aus dem Verlauf: von der Quelle mitgeliefert (Kärnten: sofort nach dem Start) plus eigene Abrufe, bis `trend.historyHours`. Vergleich mit dem Wert vor `trend.windowMinutes`; der Verlauf wird als Treppe gelesen, weil Kärnten nur Änderungen speichert (Anfang/Ende gleichbleibender Strecken) |

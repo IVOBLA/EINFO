@@ -30,7 +30,9 @@ async function writeSummary(s) {
 beforeAll(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "wx-ai-"));
   process.env.WEATHER_AI_FILE = path.join(dir, "weather_ai.json");
-  mod = await import("../server/weather/weather_context.js");
+  const actual=await import("../server/weather/weather_context.js");
+  const readPolicy=async()=>({enabled:true,situation:true,simulation:true});
+  mod={...actual,getWeatherContext:opts=>actual.getWeatherContext({readPolicy,...opts}),getWeatherBrief:opts=>actual.getWeatherBrief({readPolicy,...opts})};
 });
 afterAll(async () => {
   delete process.env.WEATHER_AI_FILE;
@@ -38,6 +40,13 @@ afterAll(async () => {
 });
 
 describe("Wetter-Kontext für die KI", () => {
+  it("verweigert alte Telemetrie bei deaktivierter oder unerreichbarer Config", async()=>{
+    await writeSummary(summary());
+    expect(await mod.getWeatherContext({query:"Wetter?",readPolicy:async()=>({enabled:false})})).toBe("");
+    expect(await mod.getWeatherBrief({readPolicy:async()=>{throw new Error("offline");}})).toBe("");
+    await fs.unlink(path.join(dir,"weather_ai.json"));
+  });
+
   it("erkennt Wetterfragen", () => {
     expect(mod.isWeatherQuestion("Wie viel Regen ist im Einzugsgebiet der Tiebel gefallen?")).toBe(true);
     expect(mod.isWeatherQuestion("Gibt es eine Unwetterwarnung für Himmelberg?")).toBe(true);

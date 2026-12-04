@@ -231,7 +231,7 @@ async function save(cfg) {
   try {
     await fs.mkdir(dir, { recursive: true });
     await writeFileAtomic(path.join(dir, "pegel_cache.json"), JSON.stringify(state));
-    const summary = buildPegelSummary(state, cfg, safeGrid());
+    const summary = buildPegelSummary(state, cfg, await safeGrid());
     const ai = { ...cfg.ai, enabled: cfg.enabled && cfg.ai.enabled };
     await writeFileAtomic(path.join(dir, "pegel_ai.json"), JSON.stringify({ ...summary, disabled: !cfg.enabled, ai }, null, 1));
   } catch (err) {
@@ -239,14 +239,14 @@ async function save(cfg) {
   }
 }
 
-function safeGrid() { try { return getWeatherGrid(); } catch { return null; } }
+async function safeGrid() { try { return await getWeatherGrid(); } catch { return null; } }
 
 // ---------------------------------------------------------------------------
 // Abruf
 // ---------------------------------------------------------------------------
 async function refresh(cfg) {
   state.attemptAt = nowIso();
-  const bbox = pegelBbox(cfg, getWeatherConfig().area.bbox);
+  const bbox = pegelBbox(cfg, !cfg.area.bbox && cfg.area.useWeatherArea ? (await getWeatherConfig()).area.bbox : null);
   const ctx = { http: cfg.http, classes: cfg.classes };
   const errors = [...cfg.sourceErrors];
   let gauges = [];
@@ -281,7 +281,7 @@ async function refresh(cfg) {
 
   // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
   try {
-    const grid = safeGrid();
+    const grid = await safeGrid();
     const pts0 = grid?.points || [];
     const key = JSON.stringify([state.gauges.map((g) => [g.id, g.lon, g.lat]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       pts0.length, grid?.spacingKm || 0, pts0[0] || null, pts0.at(-1) || null, cfg.catchment.enabled]);
@@ -365,13 +365,13 @@ export async function getPegelStatus() {
     updatedAt: state.updatedAt, attemptAt: state.attemptAt, error: state.error,
     gauges: state.gauges.length,
     withCatchment: Object.keys(state.catchments || {}).length,
-    bbox: pegelBbox(cfg, getWeatherConfig().area.bbox), busy: !!busy,
+    bbox: pegelBbox(cfg, !cfg.area.bbox && cfg.area.useWeatherArea ? (await getWeatherConfig()).area.bbox : null), busy: !!busy,
   };
 }
 
 export async function getPegelGeoJSON() {
   const cfg = await getPegelConfig();
-  const s = buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(), cfg, safeGrid());
+  const s = buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(), cfg, await safeGrid());
   return {
     type: "FeatureCollection", enabled: cfg.enabled, updatedAt: s.updatedAt, error: s.error,
     attribution: s.attribution, attributionUrl: s.attributionUrl,
@@ -400,7 +400,7 @@ export async function getPegelRaw(name) {
   return rawSource(n, src, { http: cfg.http, classes: cfg.classes });
 }
 
-export async function getPegelSummary() { const cfg=await getPegelConfig(); return buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(),cfg,safeGrid()); }
+export async function getPegelSummary() { const cfg=await getPegelConfig(); return buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(),cfg,await safeGrid()); }
 
 // ---------------------------------------------------------------------------
 // Admin: aktive Quelle(n) umschalten

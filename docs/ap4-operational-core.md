@@ -267,3 +267,18 @@ Filterregeln werden nicht durch eine leere/unfilternde Vorgabe bei DB-Ausfall
 ersetzt. Automatische Analysen starten nach Wiederkehr von Config erneut.
 Operative KI-Ergebnisse, gelernte Vorschläge und Analysehistorie sind
 weiterhin getrennt abzubilden.
+
+
+### AP5 – Wetterkonfiguration (Config v16)
+
+Gebiet, Anbieter, Abrufparameter, Stationsquellen, Schwellenwerte und KI-Regeln
+liegen in Config. Der Installer installiert den Standard ausschließlich aus
+`server/db/seeds/weather.defaults.json`; sparsame Overrides werden
+transaktional mit Revision und Audit gespeichert. Der Open-Meteo-Schlüssel
+wird separat authentifiziert verschlüsselt, ist im Admin-Panel nur schreibbar
+und wird beim Zurücksetzen entfernt (verschlüsselter Leerwert). Bei fehlender
+Config wird kein neuer Wetterabruf begonnen. Der Chatbot prüft nur eine
+lesbare Projektion der aktuellen KI-Freigabe, auch bei altem Telemetriecache.
+Wettercache und KI-Zusammenfassung bleiben vorläufig Telemetrie-Payloads;
+die Einsatzstellenprojektion wartet weiterhin auf den operativen Core-Cutover.
+Keine Übernahme einer vorhandenen Wetter-Konfigurationsdatei.

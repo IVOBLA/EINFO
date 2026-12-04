@@ -1,3 +1,4 @@
+import {chatbotDatabaseRegistry} from "../database_registry.js";
 /**
  * Wetterdaten für die KI (Chat, Lagefragen, Lageanalyse, optional Simulation).
  *
@@ -134,12 +135,19 @@ function dropSection(text, header) {
  * Wetter-Kontext als Text für das Sprachmodell.
  * @param {object} opts
  *   query    – Frage (für Hervorhebung von Gewässern/Gemeinden)
- *   purpose  – "chat" | "situation" | "simulation" (Konfiguration ai.* in weather.json)
+ *   purpose  – "chat" | "situation" | "simulation" (Konfiguration ai.* in Config-Modul weather)
  *   maxChars – Obergrenze
  *   force    – auch liefern, wenn die Frage nicht nach dem Wetter fragt
  */
-export async function getWeatherContext({ query = "", purpose = "chat", maxChars = 2500, force = false } = {}) {
+export async function readWeatherPolicy(){
+  return (await chatbotDatabaseRegistry.configPool.query("SELECT enabled,situation,simulation FROM public.chatbot_weather_policy")).rows[0];
+}
+async function policyAllows(purpose,readPolicy){
+  try{const p=await readPolicy();return p?.enabled===true&&(purpose!=="situation"||p.situation===true)&&(purpose!=="simulation"||p.simulation===true);}catch{return false;}
+}
+export async function getWeatherContext({ query = "", purpose = "chat", maxChars = 2500, force = false, readPolicy=readWeatherPolicy } = {}) {
   if (!force && purpose === "chat" && !isWeatherQuestion(query)) return "";
+  if(!await policyAllows(purpose,readPolicy))return "";
   const s = await loadWeatherSummary();
   if (!s) {
     return purpose === "chat"
@@ -172,7 +180,8 @@ export async function getWeatherContext({ query = "", purpose = "chat", maxChars
 }
 
 /** Kurzfassung für die Lageanalyse: nur Warnungen und Hinweise (Schwellwerte überschritten). */
-export async function getWeatherBrief({ purpose = "situation", maxChars = 900 } = {}) {
+export async function getWeatherBrief({ purpose = "situation", maxChars = 900, readPolicy=readWeatherPolicy } = {}) {
+  if(!await policyAllows(purpose,readPolicy))return "";
   const s = await loadWeatherSummary();
   if (!s) return "";
   const ai = s.ai || {};

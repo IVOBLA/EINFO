@@ -12,7 +12,7 @@ import {
 import { buildSummary, collectWarnings } from "../services/weather/weatherSummary.js";
 import { isDue } from "../services/weather/weatherService.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json", import.meta.url), "utf8"));
 const cfg = normalizeWeatherConfig({}, defaults);
 
 test("Konfiguration: eigene Werte überschreiben nur ihre Schlüssel", () => {
@@ -241,11 +241,11 @@ test("Zusammenfassung: Warnungen gruppiert, Hinweise und Text für die KI", () =
 test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "weather-"));
   await fs.mkdir(path.join(dir, "conf"), { recursive: true });
-  await fs.writeFile(path.join(dir, "conf", "weather.json"), JSON.stringify({
+  let custom = {
     area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5, warningSampleKm: 5 },
     warnings: { baseUrl: "https://warn.test/api" },
     datasets: { baseUrl: "https://data.test/v1" },
-  }));
+  };
   const calls = [];
   const realFetch = globalThis.fetch;
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -283,7 +283,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   t.after(async () => { globalThis.fetch = realFetch; await fs.rm(dir, { recursive: true, force: true }); });
 
   const svc = await import("../services/weather/weatherService.js");
-  await svc.startWeather({ dataDir: dir });
+  await svc.startWeather({ dataDir: dir, configStore:{async get(){return {defaults,custom};}} });
   const status = await svc.refreshWeatherNow();
 
   assert.equal(status.sources.measured.error, null);
@@ -292,14 +292,14 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.ok(calls.some((c) => c.startsWith("GET data.test/v1/timeseries/historical/inca-v1-1h-1km")));
   assert.ok(calls.every((c) => !c.includes("geosphere.at") && !c.includes("zamg")), "nur konfigurierte URLs");
 
-  const grid = svc.getWeatherGrid();
+  const grid = (await svc.getWeatherGrid());
   assert.equal(grid.values.precip24h[0], 6);
-  const fc = svc.getWarningsGeoJSON();
+  const fc = (await svc.getWarningsGeoJSON());
   assert.equal(fc.features.length, 2);
   assert.equal(fc.features[0].properties.maxLevel, 1);
 
   // Wetter-Hinweis im Stab: gleiche Warnung über 2 Gemeinden = 1 Eintrag; minLevel filtert
-  const al = svc.getWeatherAlerts();
+  const al = (await svc.getWeatherAlerts());
   assert.equal(al.enabled, true);
   assert.equal(al.warnings.length, 1);
   assert.equal(al.warnings[0].key, "5");
@@ -313,7 +313,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   // Teilausfall der Warn-API: Gemeinde ohne Antwort behält ihre Warnung
   fail.ost = true;
   const st2 = await svc.refreshWeatherNow();
-  const fc2 = svc.getWarningsGeoJSON();
+  const fc2 = (await svc.getWarningsGeoJSON());
   assert.equal(fc2.features.length, 2);
   assert.ok(fc2.features.every((f) => f.properties.maxLevel === 1));
   assert.match(st2.sources.warnings.error, /fehlgeschlagen/);
@@ -325,7 +325,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const ai2 = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
   assert.match(ai2.text, /letzter Abruf fehlgeschlagen/);
   assert.match(ai2.sources.measured.error, /HTTP 500/);
-  assert.equal(svc.getWeatherGrid().values.precip24h[0], 6);
+  assert.equal((await svc.getWeatherGrid()).values.precip24h[0], 6);
   fail.data = false;
 
   // Metadaten nicht erreichbar (z. B. Nowcast langsam): Daten werden trotzdem abgerufen
@@ -350,7 +350,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   const stO = await svc.refreshWeatherNow();
   assert.match(stO.sources.nowcast.error, /keinen neuen Modelllauf \(Ausfall beim Anbieter\) – nächste 3 h aus der Prognose/);
   assert.ok(!calls.slice(beforeRun).some((c) => c.includes("nowcast") && !c.endsWith("/metadata")), "keine Nowcast-Datenabfrage");
-  const gO = svc.getWeatherGrid();
+  const gO = (await svc.getWeatherGrid());
   assert.match(gO.meta.precip3h.label, /Ersatz: Prognose/);
   assert.match(gO.meta.precip3h.fallback, /Nowcast ausgefallen/);
   assert.equal(gO.values.precip3h[0], 6);           // Prognose-Schritte in den nächsten 3 h: 1 + 2 + 3
@@ -360,7 +360,7 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   fail.oldRun = false;
   const stBack = await svc.refreshWeatherNow();     // Nowcast wieder da (ohne Cache-Leeren erkannt) -> kein Ersatz mehr
   assert.equal(stBack.sources.nowcast.error, null);
-  assert.equal(svc.getWeatherGrid().meta.precip3h.fallback, undefined);
+  assert.equal((await svc.getWeatherGrid()).meta.precip3h.fallback, undefined);
 
   // gemessen: bei fehlenden Metadaten endet das Fenster „jetzt“ (kein abgelaufenes end_time weiterverwenden)
   fail.data = false;
@@ -372,12 +372,12 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   fail.meta = false; fail.data = false;
 
   // Abschalten: Karte und KI bekommen nichts Altes mehr
-  await fs.writeFile(path.join(dir, "conf", "weather.json"), JSON.stringify({ enabled: false, area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5 } }));
+  custom={ enabled: false, area: { bbox: [14.0, 46.7, 14.1, 46.75], gridSpacingKm: 5 } };
   const st3 = await svc.refreshWeatherNow();
   svc.stopWeather();
   assert.equal(st3.enabled, false);
-  assert.equal(svc.getWarningsGeoJSON().features.length, 0);
-  assert.equal(svc.getWeatherGrid().values.precip24h[0], null);
+  assert.equal((await svc.getWarningsGeoJSON()).features.length, 0);
+  assert.equal((await svc.getWeatherGrid()).values.precip24h[0], null);
   const ai3 = JSON.parse(await fs.readFile(path.join(dir, "weather", "weather_ai.json"), "utf8"));
   assert.equal(ai3.ai.enabled, false);
   assert.equal(ai3.disabled, true);

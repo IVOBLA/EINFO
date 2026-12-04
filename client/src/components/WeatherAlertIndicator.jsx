@@ -2,7 +2,7 @@
 // Wetterwarnungen (GeoSphere Austria) als Hinweis im Stab: Symbol mit Anzahl in der Kopfzeile,
 // Farbe nach höchster Stufe; bei neuer oder höherer Warnung blinkt es und es kommt einmal ein Ton.
 // Gesehen = Liste geöffnet; gemerkt je Browser in localStorage (Warnungs-ID -> gesehene Stufe).
-// Einstellungen (an/aus, Ton, ab welcher Stufe, auch kommende) kommen vom Server (weather.json → notify).
+// Einstellungen (an/aus, Ton, ab welcher Stufe, auch kommende) kommen vom Server (Config-Modul weather → notify).
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { initSound, getSoundContext } from "../sound";

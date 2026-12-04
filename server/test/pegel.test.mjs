@@ -234,6 +234,9 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
       { type: "Feature", geometry: { type: "Point", coordinates: [14.03, 46.75] }, properties: props },
     ] }), { status: 200, headers: { "content-type": "application/json" } });
   };
+  const {initWeatherConfig}=await import("../services/weather/weatherConfig.js");
+  const weatherDefaults=JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json",import.meta.url),"utf8"));
+  initWeatherConfig({configStore:{async get(){return {defaults:weatherDefaults,custom:{}};}}});
   const svc = await import("../services/pegel/pegelService.js");
   t.after(async () => { svc.stopPegel(); globalThis.fetch = real; await fs.rm(dir, { recursive: true, force: true }); });
   await svc.startPegel({ dataDir: dir, configStore });

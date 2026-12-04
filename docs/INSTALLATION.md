@@ -537,7 +537,7 @@ links die Auswahl „Meine“ (Standard) / „Alle Ordner & Dateien“ / „Ange
 
 Wetterwarnungen, gemessener Niederschlag, Nowcast und Prognose als einblendbare Layer in der Lagekarte und als
 Wissen für die KI. Läuft ohne Zusatzinstallation; braucht ausgehenden Internetzugang. Alle Adressen und Datensätze
-sind in `server/data/conf/weather.json` konfigurierbar. Details: [WETTER.md](WETTER.md).
+sind in `Config-Datenbank (Modul weather)` konfigurierbar. Details: [WETTER.md](WETTER.md).
 
 ---
 
@@ -633,7 +633,7 @@ Hinweis: Das Archiv enthält die verschlüsselten Benutzerdateien (`User_*.enc.j
 | Kontakte: Fehler beim Laden | `server/data/conf/postgis.json` und `systemctl status postgresql` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |
-| Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `server/data/conf/weather.json` prüfen ([WETTER.md](WETTER.md)) |
+| Wetter-Layer leer / Fehler im Panel | `/api/weather/status` im Browser öffnen; Internetzugang und `Config-Datenbank (Modul weather)` prüfen ([WETTER.md](WETTER.md)) |
 | `deploy.sh` bricht bei sudo ab | `bfkdo` braucht ein Passwort (`sudo passwd bfkdo`) und die Gruppe `sudo` |
 
 ### Logs

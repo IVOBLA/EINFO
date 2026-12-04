@@ -11,7 +11,7 @@ import { stepSeries, sumWindow, normalizeStations } from "../services/weather/pr
 import { providerOptions, rawStationSource } from "../services/weather/providers/index.js";
 import { evalForecast } from "../services/weather/weatherGrid.js";
 
-const defaults = JSON.parse(await fs.readFile(new URL("../services/weather/weather.defaults.json", import.meta.url), "utf8"));
+const defaults = JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json", import.meta.url), "utf8"));
 const cfg = normalizeWeatherConfig({}, defaults);
 
 test("Konfiguration: Standard-Anbieter, ungültige Namen, Stationsquellen, Quellenangabe", () => {
@@ -112,7 +112,7 @@ test("Dienst: Prognose auf Open-Meteo umschalten, Warnungen abwählen, Stationen
     providers: { measured: "none", nowcast: "none", stations: ["ktn-niederschlag"] },
     waters: { enabled: false }, incidents: { enabled: false },
   };
-  await fs.writeFile(confFile, JSON.stringify(base));
+  let custom=base;
   const calls = [];
   const real = globalThis.fetch;
   const json = (b) => new Response(JSON.stringify(b), { status: 200 });
@@ -137,29 +137,29 @@ test("Dienst: Prognose auf Open-Meteo umschalten, Warnungen abwählen, Stationen
   };
   const svc = await import("../services/weather/weatherService.js");
   t.after(async () => { svc.stopWeather(); globalThis.fetch = real; await fs.rm(dir, { recursive: true, force: true }); });
-  await svc.startWeather({ dataDir: dir });
+  await svc.startWeather({ dataDir: dir,configStore:{async get(){return {defaults,custom};}} });
 
   let st = await svc.refreshWeatherNow();
   assert.equal(st.sources.forecast.provider, "geosphere");
-  assert.equal(svc.getWeatherGrid().values.precip48h[0], 4);
+  assert.equal((await svc.getWeatherGrid()).values.precip48h[0], 4);
   assert.equal(st.sources.stations.count, 1);
   assert.equal(st.sources.stations.bySource["ktn-niederschlag"].count, 1);
   assert.ok(!calls.includes("api.open-meteo.com"));
 
   // umschalten: Prognose von Open-Meteo, keine Warnungen
-  await fs.writeFile(confFile, JSON.stringify({ ...base, providers: { ...base.providers, forecast: "openmeteo", warnings: "none" } }));
+  custom={ ...base, providers: { ...base.providers, forecast: "openmeteo", warnings: "none" } };
   await new Promise((r) => setTimeout(r, 20));
   st = await svc.refreshWeatherNow();
   assert.equal(st.sources.forecast.provider, "openmeteo");
   assert.equal(st.sources.forecast.error, null);
-  assert.equal(svc.getWeatherGrid().values.precip48h[0], 3, "Werte von Open-Meteo");
+  assert.equal((await svc.getWeatherGrid()).values.precip48h[0], 3, "Werte von Open-Meteo");
   assert.equal(st.area.gemeinden, 0, "Warnungen abgewählt -> keine Gemeinden mit Warnungen");
-  const sum = svc.getWeatherSummary();
+  const sum = (await svc.getWeatherSummary());
   assert.match(sum.text, /Anbieter: gemessen aus|Anbieter: .*Prognose Open-Meteo/);
   assert.match(sum.text, /Stationen Land Kärnten/);
   assert.match(sum.attribution, /Open-Meteo/);
   // Rohdaten zur Kontrolle der Feldzuordnung (Admin)
-  const raw = await rawStationSource((await import("../services/weather/weatherConfig.js")).getWeatherConfig(), "ktn-niederschlag");
+  const raw = await rawStationSource(await (await import("../services/weather/weatherConfig.js")).getWeatherConfig(), "ktn-niederschlag");
   assert.equal(raw.count, 1);
   assert.equal(raw.sample[0].properties.name, "Station K");
   await assert.rejects(rawStationSource(cfg, "gibtsnicht"), /nicht definiert/);

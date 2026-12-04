@@ -351,6 +351,32 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='pegel.update'")).rows[0];
         assert.equal(a.actor_id,"42");assert.equal(a.metadata.revision,1);
       });
+      const {getWeatherConfig}=await import("../services/weather/weatherConfig.js");
+      const {saveSettingsAdmin,getSettingsAdmin,saveAreaAdmin}=await import("../services/weather/weatherAdmin.js");
+      assert.equal((await getWeatherConfig()).area.name,"Bezirk Feldkirchen");
+      await assert.rejects(saveSettingsAdmin({"openmeteo.apiKey":"test-secret"}),{status:401});
+      await Promise.all([
+        saveSettingsAdmin({"openmeteo.apiKey":"test-secret","ai.includeInSimulation":true},42),
+        saveAreaAdmin({mode:"bbox",name:"Testgebiet",bbox:[14,46.7,14.1,46.8],gridSpacingKm:2},{actor:42}),
+      ]);
+      assert.equal((await getWeatherConfig()).openmeteo.apiKey,"test-secret");
+      assert.equal((await getWeatherConfig()).area.name,"Testgebiet");
+      const weatherAdmin=await getSettingsAdmin();
+      assert.equal(weatherAdmin.apiKeySet,true);
+      assert.ok(!JSON.stringify(weatherAdmin).includes("test-secret"));
+      await contactRegistry.withConfigDbClient(async c=>{
+        const row=(await c.query("SELECT settings,revision FROM public.module_settings WHERE module='weather'")).rows[0];
+        assert.ok(!JSON.stringify(row.settings).includes("test-secret"));
+        assert.equal(Number(row.revision),2);
+        const secret=(await c.query("SELECT ciphertext FROM public.encrypted_module_secrets WHERE module='weather' AND name='openmeteo.apiKey'")).rows[0];
+        assert.ok(Buffer.isBuffer(secret.ciphertext));
+        assert.ok(!secret.ciphertext.includes(Buffer.from("test-secret")));
+        const audit=(await c.query("SELECT metadata FROM public.system_audit WHERE action='weather.update'")).rows;
+        assert.equal(audit.length,2);
+        assert.ok(!JSON.stringify(audit).includes("test-secret"));
+      });
+      await saveSettingsAdmin({"openmeteo.apiKey":null},42);
+      assert.equal((await getWeatherConfig()).openmeteo.apiKey,"");
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -420,6 +446,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_pegel_policy','UPDATE') AS allowed")).rows[0].allowed,false);
+      assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_weather_policy")).rows[0],
+        {enabled:true,situation:true,simulation:true});
+      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_weather_policy','UPDATE') AS allowed")).rows[0].allowed,false);
       const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
       assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);

@@ -177,7 +177,7 @@ export async function callLLMForOps({
       appliedRules,
       tokensUsed: disasterTokens
     } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
-    // Wetter (GeoSphere) in der Simulation nur, wenn in weather.json ai.includeInSimulation = true
+    // Wetter (GeoSphere) in der Simulation nur, wenn in Config-Modul weather ai.includeInSimulation = true
     // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
     const weatherSim = await getWeatherBrief({ purpose: "simulation" }).catch(() => "");
     // Pegel in der Simulation nur, wenn in pegel.json ai.includeInSimulation = true

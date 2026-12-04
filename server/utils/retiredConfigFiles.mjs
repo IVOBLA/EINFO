@@ -6,7 +6,7 @@ const names=new Set([
   "user_roles.json","ui_theme.json","weather-categories.json","mail-schedule.json",
   "api-schedule.json","assetproxy.json","postgis-options.json","worker_config.json",
   "ai-analysis.json","filtering_rules.json","lagekarte.json","print_copies.json",
-  "mail.json","web_sources.json","textinput.json","speech.json","pegel.json",
+  "mail.json","web_sources.json","textinput.json","speech.json","pegel.json","weather.json",
 ]);
 export function isRetiredConfigPath(relativePath){
   const parts=relativePath.toLowerCase().split("/");

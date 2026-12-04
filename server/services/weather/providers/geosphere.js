@@ -4,7 +4,7 @@
  * ../weatherStations.js; hier nur die einheitliche Anbieter-Schnittstelle, Metadaten-Cache und
  * Ausfallerkennung (Modelllauf zu alt).
  *
- * Einstellungen: warnings.*, datasets.* (resource, params …) und stations.* in weather.json.
+ * Einstellungen: warnings.*, datasets.* (resource, params …) und stations.* in Config-Modul weather.
  */
 import * as gs from "../geosphereClient.js";
 import { stationsInArea, stationValues } from "../weatherStations.js";
@@ -76,7 +76,7 @@ export async function fetchDataset(cfg, key, ds, points, { now = new Date(), out
     const available = metaParamNames(meta);
     if (available) {
       const missing = Object.values(ds.params).filter((n) => n && !available.includes(n));
-      if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${ds.resource} nicht (weather.json prüfen; vorhanden: ${available.join(", ")})`);
+      if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${ds.resource} nicht (Config-Modul weather prüfen; vorhanden: ${available.join(", ")})`);
     }
     // liefert GeoSphere keinen neuen Modelllauf (Ausfall beim Anbieter), hängen die Datenabfragen –
     // dann nicht alle Pakete in die Zeitüberschreitung laufen lassen, sondern klar melden

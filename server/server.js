@@ -5088,7 +5088,7 @@ app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service
 app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR }));
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
-// Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: server/data/conf/weather.json
+// Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: Config-Datenbank (Modul weather)
 app.use("/api/weather", User_requireAuth, createWeatherRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"weather") }));
 app.use("/api/pegel", User_requireAuth, createPegelRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin, runBackground: fn=>restoreGate.run(fn,"pegel") })); // Pegel
 app.use("/api/lagekarte/start", User_requireAuth, createLagekarteStartRoutes({ dataDir: DATA_DIR, requireAdmin: User_requireAdmin })); // Lagekarte: Startansicht

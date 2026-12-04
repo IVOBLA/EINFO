@@ -9,15 +9,18 @@ import { initWeatherConfig, getWeatherConfig } from "../services/weather/weather
 import { getAreaAdmin, saveAreaAdmin, MAX_GRID_POINTS, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wx-admin-"));
-const file = path.join(dir, "conf", "weather.json");
-initWeatherConfig(dir);
-const readUser = async () => JSON.parse(await fs.readFile(file, "utf8"));
+const defaults=JSON.parse(await fs.readFile(new URL("../db/seeds/weather.defaults.json",import.meta.url),"utf8"));
+let custom={},unavailable=false;
+const readUser=async()=>structuredClone(custom);
+initWeatherConfig({configStore:{
+  async get(){if(unavailable)throw Object.assign(Error("Config unavailable"),{status:503});return {defaults,custom:structuredClone(custom)};},
+  async update(transform){if(unavailable)throw Object.assign(Error("Config unavailable"),{status:503});custom=await transform(structuredClone(custom),defaults);return {defaults,custom:structuredClone(custom)};}
+}});
 
 test.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
 
 test("Rechteck speichern: andere eigene Werte bleiben erhalten", async () => {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, JSON.stringify({ http: { timeoutMs: 60000 }, area: { warningSampleKm: 4, warningPoints: [{ name: "Alt", lat: 46.5, lon: 13.5 }] } }));
+  custom = { http: { timeoutMs: 60000 }, area: { warningSampleKm: 4, warningPoints: [{ name: "Alt", lat: 46.5, lon: 13.5 }] } };
   const a = await saveAreaAdmin({ mode: "bbox", name: "Bezirk Test", bbox: [14.0, 46.7, 14.2, 46.8], gridSpacingKm: 2 });
   assert.equal(a.name, "Bezirk Test");
   assert.equal(a.mode, "bbox");
@@ -28,8 +31,8 @@ test("Rechteck speichern: andere eigene Werte bleiben erhalten", async () => {
   assert.deepEqual(u.area.bbox, [14, 46.7, 14.2, 46.8]);
   assert.deepEqual(u.area.gemeindenFilter, []);
   assert.equal(u.area.warningPoints, undefined, "alte Warn-Abfragepunkte entfernt");
-  assert.equal(getWeatherConfig().area.warningPoints, "auto");
-  assert.equal(getWeatherConfig().area.name, "Bezirk Test");
+  assert.equal((await getWeatherConfig()).area.warningPoints, "auto");
+  assert.equal((await getWeatherConfig()).area.name, "Bezirk Test");
 });
 
 test("Gemeinden speichern: Rechteck aus Extent, Filter mit gefundenen Namen", async () => {
@@ -44,7 +47,7 @@ test("Gemeinden speichern: Rechteck aus Extent, Filter mit gefundenen Namen", as
 });
 
 test("Ungültige Eingaben werden abgelehnt (400), Datei bleibt unverändert", async () => {
-  const before = await fs.readFile(file, "utf8");
+  const before = JSON.stringify(custom);
   const bad = [
     { mode: "bbox", name: "x", bbox: [14.2, 46.7, 14.0, 46.8], gridSpacingKm: 2 },        // West > Ost
     { mode: "bbox", name: "x", bbox: [5, 46.7, 6, 46.8], gridSpacingKm: 2 },               // außerhalb GeoSphere
@@ -62,7 +65,7 @@ test("Ungültige Eingaben werden abgelehnt (400), Datei bleibt unverändert", as
   await assert.rejects(
     saveAreaAdmin({ mode: "gemeinden", name: "x", gemeinden: ["A"], marginKm: 1, gridSpacingKm: 2 }, { extent: async () => null }),
     /Rechteck verwenden/);
-  assert.equal(await fs.readFile(file, "utf8"), before);
+  assert.equal(JSON.stringify(custom), before);
   assert.ok(MAX_GRID_POINTS >= 1000);
 });
 
@@ -78,15 +81,17 @@ test("Zurücksetzen entfernt nur die Gebietsschlüssel", async () => {
   assert.equal(info.municipalities, null);
 });
 
-test("Fehlerhafte weather.json wird nicht überschrieben", async () => {
-  await fs.writeFile(file, "{ kaputt");
-  await assert.rejects(saveAreaAdmin({ mode: "bbox", name: "x", bbox: [14.0, 46.7, 14.2, 46.8], gridSpacingKm: 2 }), /fehlerhaft/);
-  assert.equal(await fs.readFile(file, "utf8"), "{ kaputt");
+test("Config-Ausfall wird nicht durch Dateidaten ersetzt", async () => {
+  unavailable=true;
+  try {
+    await assert.rejects(saveAreaAdmin({ reset:true }),{status:503});
+    await assert.rejects(getSettingsAdmin(),{status:503});
+  } finally { unavailable=false; }
 });
 
 test("Einstellungen: Änderungen speichern, null = Standard, Gebiet/geschützte Werte abgelehnt", async () => {
-  await fs.writeFile(file, JSON.stringify({ area: { name: "Bleibt" }, thresholds: { gustKmh: 70 } }));
-  const r = saveSettingsAdmin({ "thresholds.precip3hMm": 25, "ai.includeInSimulation": true, "thresholds.gustKmh": null,
+  custom = { area: { name: "Bleibt" }, thresholds: { gustKmh: 70 } };
+  const r = await saveSettingsAdmin({ "thresholds.precip3hMm": 25, "ai.includeInSimulation": true, "thresholds.gustKmh": null,
     "datasets.forecast.params.precip": "tp2", "datasets.nowcast.timeoutMs": 60000, "stations.historyHours": 12 });
   assert.equal(r.effective.stations.historyHours, 12);       // Messstationen ebenfalls einstellbar
   assert.equal(r.effective.thresholds.precip3hMm, 25);
@@ -97,7 +102,7 @@ test("Einstellungen: Änderungen speichern, null = Standard, Gebiet/geschützte 
   assert.equal(u.area.name, "Bleibt");                         // anderes bleibt erhalten
   assert.equal(u.thresholds.gustKmh, undefined);
   assert.equal(u.datasets.nowcast.timeoutMs, 60000);
-  assert.ok(getSettingsAdmin().custom.thresholds);
+  assert.ok((await getSettingsAdmin()).custom.thresholds);
 
   const bad = [
     { "area.bbox": [1, 2, 3, 4] },                             // eigenes Panel
@@ -107,6 +112,14 @@ test("Einstellungen: Änderungen speichern, null = Standard, Gebiet/geschützte 
     { "thresholds.__proto__": 1 },
     { "gibtEsNicht": 1 },
   ];
-  for (const b of bad) assert.throws(() => saveSettingsAdmin(b), (e) => e.status === 400, JSON.stringify(b));
-  assert.throws(() => saveSettingsAdmin({}), /Keine Änderungen/);
+  for (const b of bad) await assert.rejects(saveSettingsAdmin(b), (e) => e.status === 400, JSON.stringify(b));
+  await assert.rejects(saveSettingsAdmin({}), /Keine Änderungen/);
+});
+
+test("API-Schlüssel bleibt in Admin-Antworten verborgen und kann zurückgesetzt werden", async ()=>{
+  const result=await saveSettingsAdmin({"openmeteo.apiKey":"private-test-key"});
+  assert.equal(result.apiKeySet,true);
+  assert.ok(!JSON.stringify(result).includes("private-test-key"));
+  assert.equal((await getWeatherConfig()).openmeteo.apiKey,"private-test-key");
+  assert.equal((await saveSettingsAdmin({"openmeteo.apiKey":null})).apiKeySet,false);
 });

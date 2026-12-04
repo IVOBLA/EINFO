@@ -1,6 +1,6 @@
 /**
  * Wetter – Messstationen (TAWES, GeoSphere Austria): aktuelle 10-Minuten-Werte der Stationen im Gebiet.
- * Alle Adressen, Datensätze und Parameternamen aus der Konfiguration (stations.* in weather.json).
+ * Alle Adressen, Datensätze und Parameternamen aus der Konfiguration (stations.* in Config-Modul weather).
  *
  *  - Stationsliste:  {datasets.baseUrl}/station/{mode}/{resource}/metadata  -> stations[] (id, name, lat, lon, altitude, is_active)
  *  - aktuell:        {datasets.baseUrl}/station/{mode}/{resource}?parameters=…&station_ids=…&output_format=geojson
@@ -44,7 +44,7 @@ export async function stationsInArea(cfg, bbox) {
   const names = new Set();
   if (Array.isArray(meta?.parameters)) for (const p of meta.parameters) if (p?.name) names.add(String(p.name));
   const missing = Object.values(cfg.stations.params).filter((p) => p && names.size && !names.has(p));
-  if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${cfg.stations.resource} nicht (weather.json prüfen)`);
+  if (missing.length) throw new Error(`Parameter ${missing.join(", ")} gibt es im Datensatz ${cfg.stations.resource} nicht (Config-Modul weather prüfen)`);
   return list
     .filter((st) => st && st.is_active !== false)
     .filter((st) => (ids.length ? ids.includes(String(st.id))

@@ -1,5 +1,5 @@
 // client/src/components/WeatherSettingsAdminPanel.jsx
-// Adminpanel (Karte & Geodaten): übrige Wetter-Einstellungen aus server/data/conf/weather.json
+// Adminpanel (Karte & Geodaten): übrige Wetter-Einstellungen aus Config-Datenbank (Modul weather)
 // (Anbieter je Aufgabe, Abrufe, Adressen/Datensätze, Gewässer, Schwellwerte, KI, Einsatzstellen, Hinweis im Stab) + Status.
 // Das Gebiet hat ein eigenes Panel (WeatherAdminPanel.jsx). Felder, die es in der gültigen
 // Konfiguration nicht gibt, werden nicht angezeigt (Panel passt damit auch zu älteren/neueren Ständen).
@@ -255,7 +255,8 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
           <input type="checkbox" checked={!!val} disabled={locked || reset} onChange={(e) => set(p, e.target.checked)} />
         ) : (
           <input
-            type={type === "number" ? "number" : "text"}
+            type={p === "openmeteo.apiKey" ? "password" : type === "number" ? "number" : "text"}
+            placeholder={p === "openmeteo.apiKey" && info.apiKeySet ? "Schlüssel gesetzt (neuer Wert ersetzt ihn)" : undefined}
             className={`rounded border px-2 py-0.5 ${type === "number" ? "w-28" : "w-80 max-w-full"}`}
             value={val ?? ""} disabled={locked || reset}
             onChange={(e) => set(p, e.target.value)}

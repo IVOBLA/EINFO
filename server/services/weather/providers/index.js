@@ -1,6 +1,6 @@
 /**
  * Wetter-Anbieter: Verzeichnis und Auswahl. Welcher Anbieter welche Aufgabe übernimmt, steht in
- * weather.json unter "providers" (im Admin-Panel unter Wetter-Einstellungen → Anbieter umschaltbar):
+ * Config-Modul weather unter "providers" (im Admin-Panel unter Wetter-Einstellungen → Anbieter umschaltbar):
  *
  *   providers.warnings  – Wetterwarnungen je Gemeinde         (geosphere | none)
  *   providers.measured  – Werte der letzten Stunden im Raster (geosphere | openmeteo | none)
