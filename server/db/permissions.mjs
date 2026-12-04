@@ -17,6 +17,8 @@ const grants = {
     ["SELECT, INSERT, UPDATE, DELETE", "public.contacts, public.contact_channels, public.contact_field_options"],
     ["SELECT, INSERT, UPDATE", "public.einfo_chatbot_config, public.einfo_etb_rules"],
     ["SELECT, INSERT", "public.system_audit"],
+    ["SELECT", "public.module_defaults"],
+    ["SELECT, INSERT, UPDATE", "public.module_settings"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations"],
   ],
   geo: [
@@ -24,7 +26,7 @@ const grants = {
   ],
 };
 
-/** Grant only v1 runtime privileges. Must be called by the schema owner
+/** Grant only explicitly cut-over runtime privileges. Must be called by the schema owner
  * after installation and on future upgrades. No ownership, role membership,
  * CREATE, TRUNCATE, schema DDL or marker write permission is granted.
  * Geo reference-table grants/import role are handled by their import pipeline.

@@ -73,6 +73,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     Object.assign(process.env,env);
     const { databaseRegistry: contactRegistry }=await import("../db/runtime.mjs");
     const { listContacts, listContactFieldOptions, createContact, deleteContact }=await import("../services/contactsDb.js");
+    const {createUiThemeStore}=await import("../services/uiThemeDb.mjs");
     try {
       assert.deepEqual(await listContacts({roleIds:["ADMIN"],limit:51,offset:0}),[]);
       assert.deepEqual(await listContactFieldOptions(),{role_function:[],organization:[]});
@@ -85,6 +86,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await listContacts({roleIds:["S3"],limit:51,offset:0})).length,1);
       assert.deepEqual(await listContactFieldOptions(),{role_function:["Test"],organization:["Test"]});
       assert.equal(await deleteContact(contactId),true);
+      const themeStore=createUiThemeStore();
+      const theme=await themeStore.get();
+      assert.equal(theme.colors.col_new,"#e11d00");
+      const newTheme={...theme,colors:{...theme.colors,col_new:"#123456"}};
+      assert.equal((await themeStore.save(newTheme,"ci-admin")).colors.col_new,"#123456");
+      assert.equal((await themeStore.get()).colors.col_new,"#123456");
+      await themeStore.save({...newTheme,watermark:{...theme.watermark,opacity:2}},"ci-admin");
+      assert.equal((await themeStore.get()).watermark.opacity,1);
+      await assert.rejects(themeStore.save(newTheme,""),{status:401});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision,changed_by FROM public.module_settings WHERE module='uiTheme'")).rows[0].revision,"2");
+        await assert.rejects(c.query("UPDATE public.module_defaults SET settings='{}' WHERE module='uiTheme'"),{code:"42501"});
+        await assert.rejects(c.query("DELETE FROM public.module_settings WHERE module='uiTheme'"),{code:"42501"});
+        const audit=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='ui-theme.update' ORDER BY (metadata->>'revision')::int")).rows;
+        assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["ci-admin",1],["ci-admin",2]]);
+      });
     }finally{
       await contactRegistry.pauseAndDrain();
       for(const [key,value] of Object.entries(savedEnv)){
@@ -129,6 +146,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await count(c,"public.einfo_chatbot_config"),2);
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
     });
     await chatbot.withGeoDbClient(async c=>{
       assert.equal(await count(c,"einfo_local.web_places"),0);
@@ -383,6 +401,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     assert.deepEqual(await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:env}),env);
     await registry.withConfigDbClient(async c=>{
       assert.equal((await c.query("SELECT crew FROM public.unit_templates WHERE id='KLFA-1'")).rows[0].crew,0);
+      assert.equal((await c.query("SELECT settings->'colors'->>'col_new' AS color FROM public.module_settings WHERE module='uiTheme'")).rows[0].color,"#123456");
     });
   } finally {
     await registry?.pauseAndDrain();

@@ -63,6 +63,16 @@ Fachmodule (alle Leser, Schreiber, Exporte, Backups, Simulation) erfolgen.
   paralleler Sequenzvergabe, Rollback, Ende-Warteschranke, konkurrierender
   Uploadrevisionen und Cross-Szenario-Fremdschlüssel.
 
+## AP5 – erster vollständiger Modul-Cutover (UI-Theme)
+
+Die Theme-API liest den installierten Config-Default und ggf. die
+gespeicherte Revision aus `module_settings`. Admin-PUT protokolliert die
+Revision und den Akteur in derselben Transaktion und aktualisiert nur
+Config, ohne JSON-Fallback und ohne Dateiimporte. DB-Ausfall führt zu
+HTTP 503; Installer-Defaults bleiben unverändert. Kein Zugriff des
+Chatbot-Kontos auf die Modul-Einstellungen. Die bestehende Admin- und
+Login-Berechtigung bleibt unverändert.
+
 ## Noch offene produktive Umschaltung
 
 1. Szenario-Kontrakt vollständig abbilden, sämtliche Stabsstatus-Leser
