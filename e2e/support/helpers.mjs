@@ -196,12 +196,14 @@ export async function fuelleUndSpeichereProtokoll(page, p = {}) {
   for (let versuch = 1; versuch <= 3 && !res; versuch += 1) {
     if (!(await steht())) await fuelle();
     const post = page.waitForResponse((r) => r.url().endsWith("/api/protocol") && r.request().method() === "POST", { timeout: 45_000 });
-    await page.getByRole("button", { name: "Speichern", exact: true }).click({ timeout: 45_000 });
+    await page.getByRole("button", { name: p.saveNew ? "Speichern/Neu" : "Speichern", exact: true }).click({ timeout: 45_000 });
     res = await post.catch((e) => { if (versuch === 3) throw e; return null; });
   }
   const j = await res.json().catch(() => ({}));
   // Bearbeitungsansicht verlassen → gibt die Sperre frei (sonst kann z. B. der LtStb die Meldung nicht bestätigen)
-  await page.goto("/#/protokoll");
+  if (p.saveNew) {
+    await expect(ta).toHaveValue("");
+  } else await page.goto("/#/protokoll");
   return { status: res.status(), ...j, information: info };
 }
 

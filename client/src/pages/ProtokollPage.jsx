@@ -1669,7 +1669,9 @@ const startPdfPrint = (fileUrl) => {
         } else {
           // Immer Formular leeren — closeAfterSave gilt nur für handleSaveClose
           showToast("success", `Gespeichert (NR ${nrSaved}) – neuer Eintrag`);
-          formScopeRef.current=null;editRevisionRef.current=null;
+          // Keep the captured workspace for the next blank form; nr may stay null.
+          // A later workspace change is still rejected by the scoped server write.
+          editRevisionRef.current=null;
           setForm(initialForm()); setErrors({}); setNr(null); setId(null); setZu("");
           setTimeout(() => infoTypInfoRef.current?.focus(), 0); // Erstfokus nach Neu
         }
