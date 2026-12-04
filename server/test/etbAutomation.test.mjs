@@ -251,3 +251,45 @@ test("Aufgabenabschluss per Drag-and-drop und Statusbutton, jedoch keine reine U
   assert.equal(new Set(events.map(e=>e.key)).size,3);
   assert.deepEqual(auditEvents(csv,"Aufg_log_S3.csv",start),events);
 });
+
+test("ETB verarbeitet und bestätigt Journalereignisse aus der ersten aktiven Sekunde",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"etb-first-second-"));
+  const boundary=Math.floor(start/1000)*1000+750;
+  const scenarioId="exercise",candidates=new Map(),entries=[];
+  let lifecycle;
+  const db={query:async(sql,args=[])=>{
+    if(isLifecycleQuery(sql))return {rows:[lifecycle]};
+    if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
+    if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
+      const candidate={source_key:args[1],payload:JSON.parse(args[2]),status:args[3]};
+      candidates.set(args[1],candidate);return {rowCount:1,rows:[candidate]};
+    }
+    if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
+      const entry={nr:args[2],incident_id:args[17],source_mode:args[20],event_time:args[3]};
+      entries.push(entry);return {rows:[entry]};
+    }
+    if(sql.startsWith("SELECT * FROM public.einfo_etb_candidates"))return {rows:[candidates.get(args[1])].filter(Boolean)};
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates SET status"))candidates.get(args[1]).status=args[2];
+    return {rows:[]};
+  }};
+  const stamp=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,"0");
+    return p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear()+"  "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());};
+  const audit=(id,action,ms)=>formatAuditRow(BOARD_LOG_HEADERS,{Zeitpunkt:stamp(ms),Benutzer:"S2",Aktion:action,Einsatz:"Test",InternID:id,Von:"neu",Nach:"in Arbeit"},null);
+  try{
+    lifecycle=await activeFixture(dir,scenarioId,boundary);
+    const oldMessage=message(scenarioId);oldMessage.history=[{...oldMessage.history[0],ts:boundary-100}];
+    await fs.writeFile(path.join(dir,"protocol.json"),JSON.stringify([oldMessage]));
+    await fs.writeFile(path.join(dir,"Lage_log.csv"),BOARD_LOG_HEADERS.join(";")+"\n"+
+      audit("old","Einsatz erstellt",boundary-1000)+audit("new","Einsatz erstellt",boundary+10)+audit("new","Status gewechselt",boundary+20));
+    const rules={...DEFAULT_ETB_RULES,"incident.created":"auto"};
+    const service=createEtbService({dataDir:dir,withClient:fn=>fn(db),withConfigClient:fn=>fn({query:async()=>({rows:[{rules,version:1}]})})});
+    assert.equal((await service.sync()).processed,2,"Nur die zwei sekundengenauen Audit-Ereignisse, keine ältere Meldung");
+    assert.deepEqual(entries.map(e=>[e.incident_id,e.source_mode,e.event_time]),[["new","auto",new Date(Math.floor(boundary/1000)*1000).toISOString()]]);
+    const proposal=[...candidates.values()].find(c=>c.status==="pending");
+    await service.decide({scenarioId,sourceKey:proposal.source_key,decision:"accept",information:"Status bestätigt"},{id:"s3",displayName:"S3",roles:["S3"]});
+    assert.equal(entries.length,2);
+    assert.equal(entries[1].source_mode,"proposal");
+    assert.equal((await service.sync()).processed,0);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

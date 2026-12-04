@@ -68,6 +68,14 @@ function auditTime(value) {
   if(!m)return null;
   return iso(new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5],+m[6]));
 }
+// Legacy board/task audit rows store whole seconds, unlike message history.
+// Keep their actual timestamp and use the same precision at every lifecycle
+// check, otherwise events created in the first active second are lost.
+export function eventInActiveWindow(event,start,now=Date.now()) {
+  const at=Date.parse(event?.eventTime);
+  const lower=typeof event?.key==="string"&&event.key.startsWith("audit:")?Math.floor(start/1000)*1000:start;
+  return Number.isFinite(at)&&at>=lower&&at<=now;
+}
 export function messageEvents(records,scenarioId,start) {
   const out=[];
   for(const record of records) {

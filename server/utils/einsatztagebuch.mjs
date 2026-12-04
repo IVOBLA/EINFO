@@ -1,6 +1,6 @@
 import { readStabStatus } from "./stabStatus.mjs";
 import { readPendingStabStart } from "./stabStartTransition.mjs";
-import { ETB_RULES, validateRules, collectEtbEvents, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
+import { ETB_RULES, validateRules, collectEtbEvents, eventInActiveWindow, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -330,10 +330,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     if(window.status!=="active")return result;
     const events=await collectEtbEvents(dataDir,context,window.start,withBoardLock);
     const now=Date.now();
-    const valid=events.filter(event=>{
-      const at=Date.parse(event.eventTime);
-      return Number.isFinite(at)&&at>=window.start&&at<=now;
-    });
+    const valid=events.filter(event=>eventInActiveWindow(event,window.start,now));
     if(!valid.length)return result;
     const {rules:policy,version}=await readRuleSet();
     return transaction(async db=>{
@@ -380,8 +377,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
         const candidate=(await db.query("SELECT * FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
         if(!candidate)throw fail("Vorschlag nicht gefunden",404);
         if(candidate.status!=="pending")throw fail("Vorschlag bereits bearbeitet",409);
-        const at=Date.parse(candidate.payload?.eventTime);
-        if(candidate.payload?.generation!==window.generation||!Number.isFinite(at)||at<window.start||at>Date.now())throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
+        if(candidate.payload?.generation!==window.generation||!eventInActiveWindow(candidate.payload,window.start))throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
         let entry=null;
         if(body.decision==="accept"){
           const event=candidate.payload;

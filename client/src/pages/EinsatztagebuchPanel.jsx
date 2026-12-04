@@ -58,7 +58,7 @@ function Proposal({candidate,onDecision,busy,canEdit}){
             {event.notes&&<div className="mt-1 text-slate-600 whitespace-pre-wrap">{event.notes}</div>}
           </div>
           {canEdit?<div className="min-w-0"><label htmlFor={informationId} className={detailLabel+" block h-7"}>Information</label>
-            <ThesaurusTextarea id={informationId} speech aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3}/>
+            <ThesaurusTextarea id={informationId} speech suggestionsInFlow aria-label="Vorschlag Information" value={information} onChange={e=>setInformation(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3}/>
           </div>:<div className="min-w-0"><div className={detailLabel}>Information</div><div className="whitespace-pre-wrap break-words">{information}</div></div>}
           {canEdit&&<label className={detailLabel}>Ergänzung / Begründung (optional)
             <textarea aria-label="Ergänzung / Begründung" value={notes} onChange={e=>setNotes(e.target.value)} className={fieldClass+" resize-y font-normal"} rows={3} placeholder="Optionaler Grund"/>
@@ -129,7 +129,7 @@ function ExistingEntry({row,scenarioId,canEdit,busy,onEdit,onUpload}){
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
-            <div className="min-w-0"><label htmlFor={informationId} className={detailLabel+" block h-7"}>Information</label><ThesaurusTextarea id={informationId} speech className={fieldClass+" resize-y"} rows={3} required value={draft.information} onChange={e=>set("information",e.target.value)}/></div>
+            <div className="min-w-0"><label htmlFor={informationId} className={detailLabel+" block h-7"}>Information</label><ThesaurusTextarea id={informationId} speech suggestionsInFlow className={fieldClass+" resize-y"} rows={3} required value={draft.information} onChange={e=>set("information",e.target.value)}/></div>
             <label className={detailLabel}>Anmerkungen<textarea className={fieldClass+" resize-y"} rows={3} value={draft.notes} onChange={e=>set("notes",e.target.value)}/></label>
           </div>
           <div className="flex gap-2">
@@ -385,7 +385,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
           </div>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr]">
             <div className="min-w-0"><label htmlFor="etb-new-information" className="block h-7 text-xs font-medium">Information</label>
-              <ThesaurusTextarea id="etb-new-information" speech className={fieldClass+" resize-y"} rows={3} required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme"/>
+              <ThesaurusTextarea id="etb-new-information" speech suggestionsInFlow className={fieldClass+" resize-y"} rows={3} required value={form.information} onChange={e=>set("information",e.target.value)} placeholder="Einsatzrelevantes Ereignis, Entscheidung oder Maßnahme"/>
             </div>
             <label className="min-w-0 text-xs font-medium">Anmerkungen / Gründe
               <textarea className={fieldClass+" resize-y"} rows={3} value={form.notes} onChange={e=>set("notes",e.target.value)}/>
