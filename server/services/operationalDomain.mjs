@@ -29,7 +29,7 @@ function scopedRead(services,scenarioId){
     units:methods(services.units,["list"],adapt),
     resources:methods(services.resources,["list","groups","positionHistory"],adapt),
     tasks:methods(services.tasks,["list","history"],adapt),
-    protocol:methods(services.protocol,["list","history","journal"],adapt),
+    protocol:methods(services.protocol,["list","history","journal","printHistory"],adapt),
     payloads:methods(services.payloads,["openVerified"],adapt)
   });
 }

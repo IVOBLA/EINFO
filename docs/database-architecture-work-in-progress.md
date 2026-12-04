@@ -505,3 +505,12 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Ein reiner Alarmierungsbefehl verändert keine Einzelverfügbarkeit.
 - Gruppenprojektion einschließlich Ablaufzeit und Alarmstatus im gemeinsamen
   Core-Snapshot verfügbar. Der gemeinsame produktive HTTP-Cutover bleibt offen.
+
+### Core v10 – Drucknachweis
+- SQL-Drucknachweis speichert Seitenanzahl, Druckmodus, Empfänger und
+  Akteursbezeichnung zusätzlich zur unveränderlichen Meldungsrevision.
+- Nur erfolgreiche Sammeldrucke erhöhen wie zuvor den Druckzähler.
+  Einzeldrucke und fehlgeschlagene Versuche bleiben nachvollziehbar.
+- Wiederholung desselben Auftrags darf keine doppelte Zählung oder einen
+  geänderten Nachweis erzeugen. Der Druckrouter bleibt bis zum AP4-Cutover
+  dateibasiert; der aktuelle SQL-Druckstand und die Historie sind lesbar.

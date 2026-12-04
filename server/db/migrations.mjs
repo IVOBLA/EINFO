@@ -70,6 +70,10 @@ export function migrationsForRole(role) {
     version:9, description:"Persistent role task board ordering",
     async up(client){await client.query(await readFile(new URL("./migrations/core-009.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:10, description:"Protocol print pages and recipient audit",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-010.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

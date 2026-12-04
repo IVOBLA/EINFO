@@ -64,12 +64,18 @@ async function snapshots(client,scenarioId,id=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
+      COALESCE((SELECT sum(p.page_count) FROM public.protocol_print_history p WHERE p.entry_id=e.id
+        AND p.success AND p.print_mode='bundle'),0) AS print_count,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('action',a.action,'responsibility',a.responsibility,'status',a.status) ORDER BY a.position,a.id)
         FROM public.protocol_actions a WHERE a.entry_id=e.id),'[]') AS actions,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.recipient_id,'label',r.recipient_label,'acknowledgedAt',r.acknowledged_at) ORDER BY r.position,r.recipient_id)
         FROM public.protocol_recipients r WHERE r.entry_id=e.id),'[]') AS recipients
     FROM public.protocol_entries e WHERE scenario_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY e.gz`,[scenarioId,id]);
-  return r.rows.map(row=>({...row,gz:Number(row.gz),revision:Number(row.revision)}));
+  return r.rows.map(row=>{
+    const printCount=Number(row.print_count);
+    if(!Number.isSafeInteger(printCount))throw fail("Druckanzahl zu groß",503);
+    return {...row,gz:Number(row.gz),revision:Number(row.revision),print_count:printCount};
+  });
 }
 async function snapshot(client,scenarioId,id){
   const [row]=await snapshots(client,scenarioId,id);
@@ -78,7 +84,7 @@ async function snapshot(client,scenarioId,id){
 }
 async function auditHistory(client,row,actor,action){
   await client.query(`INSERT INTO public.protocol_history(entry_id,revision,action,actor_id,actor_label,snapshot)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(row)]);
+    VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[row.id,row.revision,action,...actor,JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key])=>key!=="print_count")))]);
 }
 // Task completion must update its linked message measures and the protocol
 // history in the same Core transaction. Caller holds the scenario state
@@ -163,22 +169,39 @@ export function createOperationalProtocol({scenarios,transaction}){
       return result.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success}){
-    if(!uuid.test(id)||!uuid.test(attemptId)||!Number.isSafeInteger(revision)||revision<0||typeof success!=="boolean")
+  async function printHistory({scenarioId,id}){
+    str(scenarioId,"Ereignis-ID",{max:200});
+    if(!uuid.test(id))throw fail("Meldungs-ID ungültig");
+    return transaction(async client=>{
+      if(!(await client.query("SELECT 1 FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rowCount)
+        throw fail("Meldung nicht gefunden",404);
+      const result=await client.query(`SELECT p.* FROM public.protocol_print_history p JOIN public.protocol_entries e ON e.id=p.entry_id
+        WHERE e.scenario_id=$1 AND p.entry_id=$2 ORDER BY p.printed_at,p.id`,[scenarioId,id]);
+      return result.rows.map(row=>({...row,printed_revision:Number(row.printed_revision)}));
+    });
+  }
+  async function recordPrint({scope,id,revision,attemptId,actor,printer=null,success,pageCount,mode="bundle",recipients=[]}){
+    if(!uuid.test(id)||!uuid.test(attemptId)||!Number.isSafeInteger(revision)||revision<0||typeof success!=="boolean"||
+       !Number.isInteger(pageCount)||pageCount>2147483647||(success?pageCount<1:pageCount!==0)||
+       !["bundle","single"].includes(mode)||!Array.isArray(recipients)||recipients.length>200)
       throw fail("Drucknachweis ungültig");
     const identity=actorValues(actor);
+    const targets=recipients.map(r=>str(r,"Druckempfänger",{optional:true,max:500})??"");
     str(printer,"Drucker",{optional:true,max:500});
     return scenarios.withOperational(scope,async({client})=>{
       const exists=await client.query(`SELECT 1 FROM public.protocol_history h JOIN public.protocol_entries e ON e.id=h.entry_id
         WHERE e.scenario_id=$1 AND h.entry_id=$2 AND h.revision=$3`,[scope.id,id,revision]);
       if(!exists.rowCount)throw fail("Meldungsrevision nicht gefunden",404);
-      const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success)
-        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING *`,[attemptId,id,revision,identity[0],printer,success]);
+      const r=await client.query(`INSERT INTO public.protocol_print_history(id,entry_id,printed_revision,actor_id,printer,success,page_count,print_mode,recipients,actor_label)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [attemptId,id,revision,identity[0],printer,success,pageCount,mode,targets,identity[1]]);
       const row=r.rows[0]??(await client.query("SELECT * FROM public.protocol_print_history WHERE id=$1",[attemptId])).rows[0];
-      if(row.entry_id!==id||Number(row.printed_revision)!==revision||row.actor_id!==identity[0]||row.printer!==printer||row.success!==success)
+      if(row.entry_id!==id||Number(row.printed_revision)!==revision||row.actor_id!==identity[0]||
+         row.printer!==printer||row.success!==success||row.page_count!==pageCount||row.print_mode!==mode||
+         JSON.stringify(row.recipients)!==JSON.stringify(targets))
         throw fail("Abweichender Drucknachweis",409);
       return {...row,printed_revision:Number(row.printed_revision)};
     });
   }
-  return Object.freeze({create,revise,history,list,journal,recordPrint});
+  return Object.freeze({create,revise,history,list,journal,printHistory,recordPrint});
 }
