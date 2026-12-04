@@ -1290,6 +1290,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false});
       assert.equal((await units.registerTemplates({scope:active,actor,templates:[{...templates[0],mannschaft:4}]})).length,1);
       const resourceView=await domain.snapshot((_state,read)=>read.resourceView());
+      const journalRows=await domain.snapshot((_state,read)=>read.operationalJournalRows());
+      assert.ok(journalRows.some(row=>row.family==="incident"));
+      assert.ok(journalRows.some(row=>row.family==="task"));
+      assert.ok(journalRows.some(row=>row.family==="unit"));
       assert.equal(resourceView.vehicles.find(row=>row.id==="template-ci").mannschaft,4);
       assert.equal(resourceView.vehicles.find(row=>row.id==="template-ci").available,false);
       const extraCommand={scope:active,actor,unitId:"extra-ci",input:{label:"Extra CI",organization:"CI",crew:2,status:"available",origin:"extra"}};

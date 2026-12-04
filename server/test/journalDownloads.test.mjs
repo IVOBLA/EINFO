@@ -156,3 +156,30 @@ test("Codex P1/P2: Altbestand ohne ID und Mail-Betreff mit Ereigniskontext",asyn
     assert.equal(row[6],"Wichtiger E-Mail-Betreff");assert.deepEqual(row.slice(8),["Stab","Hochwasser"]);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("SQL journal mode uses one scoped snapshot and does not inspect legacy operative contents",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-core-journal-"));
+  try{
+    for(const file of ["protocol.json","protocol.csv","Lage_log.csv","Aufg_log_S4.csv","Einsatz_upload_log.csv"])
+      await fs.writeFile(path.join(dir,file),"LEGACY_NOT_READ");
+    let count=0;
+    const at="2026-12-04T10:00:00Z";
+    const domain={snapshot:async fn=>{count++;return fn({scenario_id:"workspace"},{protocolEntries:async()=>[first],
+      lifecycleJournal:async()=>[],operationalJournalRows:async()=>[
+        {family:"incident",entity_id:"incident",action:"create",recorded_at:at,actor_label:"CI",snapshot:{human_id:1,card_kind:"incident",origin:"manual",title:"Test",column_id:"neu"}},
+        {family:"task",entity_id:"task",action:"status",recorded_at:at,actor_label:"CI",snapshot:{role_id:"S3",title:"Aufgabe",status:"Erledigt"},previous:{status:"Neu"}}
+      ]});}};
+    const etb={list:async()=>({entries:[]})}, boardLock=()=>{throw Error("legacy lock used")};
+    const items=await listJournalsWithPeriod(dir,boardLock,etb,domain);
+    assert.equal(count,1);
+    assert.ok(items.some(j=>j.id==="Aufg_log_S3.csv"&&j.available));
+    assert.ok(!items.some(j=>j.id==="Aufg_log_S4.csv"));
+    assert.equal(items.find(j=>j.id==="einsatzimport").available,false);
+    const result=await downloadJournal(dir,"lage",boardLock,etb,domain);
+    assert.match(result.body.toString(),/M-1;Test;Einsatz erstellt/);
+    assert.doesNotMatch(result.body.toString(),/LEGACY_NOT_READ/);
+    assert.equal(await downloadJournal(dir,"einsatzimport",boardLock,etb,domain),null);
+    const task=await downloadJournal(dir,"Aufg_log_S3.csv",boardLock,etb,domain);
+    assert.match(task.body.toString(),/Neu;Erledigt/);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

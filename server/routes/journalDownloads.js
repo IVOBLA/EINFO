@@ -22,7 +22,7 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, etb = createEtbService({dataDir,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock}) }) {
+export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, domain=null, etb = createEtbService({dataDir,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock}) }) {
   const router = Router();
   const writeScope=req=>etb.operational?expectedScope(req):undefined;
   router.use(User_requireAuth);
@@ -30,7 +30,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   router.get("/access", (_req, res) => res.sendStatus(204));
   router.get("/", async (_req, res) => {
     try {
-      const journals = (await listJournalsWithPeriod(dataDir, withBoardLock, etb)).map(({ source, ...j }) => j);
+      const journals = (await listJournalsWithPeriod(dataDir, withBoardLock, etb,domain)).map(({ source, ...j }) => j);
       res.json({ journals });
     } catch (error) {
       console.error("[protokolle] Liste fehlgeschlagen", error);
@@ -120,7 +120,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   });
   router.get("/:id/download", async (req, res) => {
     try {
-      const result = await downloadJournal(dataDir, req.params.id, withBoardLock, etb);
+      const result = await downloadJournal(dataDir, req.params.id, withBoardLock, etb,domain);
       if (!result) return res.status(404).json({ error: "Protokoll nicht verfügbar" });
       if(req.query.format==="xlsx"){
         const workbook=await journalXlsx(result.body,{etb:req.params.id==="etb",context:result.context});

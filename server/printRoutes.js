@@ -1,5 +1,8 @@
 // server/printRoutes.js  (ESM)
 import express from "express";
+import {randomUUID} from "node:crypto";
+import {createOperationalProtocolDocuments} from "./services/operationalProtocolDocuments.mjs";
+import {actorOf,expectedRevision,expectedScope} from "./routes/operationalHttp.mjs";
 import fs from "fs/promises";
 import fss from "fs";
 import path from "path";
@@ -480,7 +483,7 @@ function sheetHtml(item, recipient, nr) {
 }
 
 // ---------- Render ----------
-async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR, singleCopy = false } = {}) {
+export async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR, singleCopy = false } = {}) {
   let list;
   if (nr === "blank" || singleCopy) {
     // Leerformular bzw. singleCopy (Einzeldruck Nicht-MS): genau die übergebenen Blätter, keine Archivkopie
@@ -492,7 +495,7 @@ async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_D
   }
 
   const pagesHtml = list.map(r => sheetHtml(item, r, nr)).join('<div class="pb"></div>');
-  const outName = `protokoll_${nr ?? "neu"}_${Date.now()}.pdf`;
+  const outName = `protokoll_${nr ?? "neu"}_${Date.now()}_${randomUUID()}.pdf`;
   const outPath = path.join(outputDir, outName);
 
   await fs.mkdir(outputDir, { recursive: true });
@@ -550,6 +553,12 @@ router.get("/blank/print/file/:file", User_requireAdmin, async (req, res) => {
 router.post("/:nr/print", express.json(), async (req, res) => {
   try {
     const nr = req.params.nr;
+    if(req.operationalPrint){
+      const scope=expectedScope(req),actor=actorOf(req),revision=expectedRevision(req,true);
+      const scopeRaw=typeof req.body?.scope==="string"?req.body.scope.trim().toLowerCase():"";
+      const outputDir=truthyFlag(req.body?.serverPrint)||["server","protocol","meldung"].includes(scopeRaw)?SERVER_PRINT_PDF_DIR:MELDUNG_PDF_DIR;
+      return res.json(await req.operationalPrint.print({scope,nr:Number(nr),actor,expectedRevision:revision,recipients:req.body?.recipients,outputDir}));
+    }
     const recipients = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
     if (!recipients.length) return res.status(400).json({ ok:false, error:"Keine Empfänger" });
 
@@ -605,6 +614,7 @@ router.post("/:nr/print", express.json(), async (req, res) => {
       pages: pageCount
     });
   } catch (e) {
+    if(req.operationalPrint&&e.status)return res.status(e.status).json({ok:false,error:e.message});
     console.error("[print] error:", e);
     if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"Druckanzahl-Konfiguration nicht verfügbar"});
     res.status(500).json({ ok:false, error: e?.message || String(e) });
@@ -615,6 +625,8 @@ router.post("/:nr/print", express.json(), async (req, res) => {
 router.post("/:nr/print-single", express.json(), async (req, res) => {
   try {
     const nr = req.params.nr;
+    if(req.operationalPrint)return res.json(await req.operationalPrint.print({scope:expectedScope(req),nr:Number(nr),actor:actorOf(req),
+      expectedRevision:expectedRevision(req,true),mode:"single",outputDir:MELDUNG_PDF_DIR}));
 
     const item = req.body?.data;
     if (!item || typeof item !== "object") {
@@ -647,6 +659,7 @@ router.post("/:nr/print-single", express.json(), async (req, res) => {
       pages: pageCount,
     });
   } catch (e) {
+    if(req.operationalPrint&&e.status)return res.status(e.status).json({ok:false,error:e.message});
     console.error("[print-single] error:", e);
     res.status(500).json({ ok: false, error: e?.message || String(e) });
   }
@@ -684,8 +697,18 @@ function sendPdf(res, name) {
 
 router.get("/:nr/print/file/:file", async (req, res) => {
   try {
+    if(req.operationalPrint){
+      actorOf(req);
+      const raw=req.query.coreScope;
+      if(typeof raw!=="string")return res.status(428).end();
+      // Validate the query scope exactly like a mutation header, with no fallback
+      // to the current GZ when an old print URL is reused after a start/reset.
+      const scope=expectedScope({get:()=>raw});
+      await req.operationalPrint.verifyFile({scope,nr:Number(req.params.nr),fileName:req.params.file});
+    }
     sendPdf(res, req.params.file);
   } catch (e) {
+    if(req.operationalPrint&&e.status)return res.status(e.status).end();
     console.error("[print-file] unexpected error", e);
     res.status(500).end();
   }
@@ -693,8 +716,11 @@ router.get("/:nr/print/file/:file", async (req, res) => {
 
 
 // Einhängen
-export function attachPrintRoutes(app, base = "/api/protocol") {
-  app.use(base, router);
+export function attachPrintRoutes(app, base = "/api/protocol", {domain}={}) {
+  if(domain){
+    const documents=createOperationalProtocolDocuments({domain,renderBundlePdf});
+    app.use(base,(req,_res,next)=>{req.operationalPrint=documents;next();},router);
+  }else app.use(base, router);
 }
 export default attachPrintRoutes;
 

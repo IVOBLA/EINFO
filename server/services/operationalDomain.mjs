@@ -60,6 +60,22 @@ function scopedRead(services,state,ensureOpen,client){
       ensureOpen();
       return (await client.query("SELECT id,scenario_id,recorded_at,actor_label,action,snapshot FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='scenario' AND action IN ('start','end') ORDER BY recorded_at,id",[scenarioId])).rows;
     },
+    operationalJournalRows:async()=>{
+      ensureOpen();
+      // One statement for board, task and resource history. Keep even deleted/archived rows.
+      return (await client.query(`WITH histories AS (
+        SELECT 'incident'::text AS family,h.incident_id::text AS entity_id,h.revision,h.recorded_at,h.action,h.actor_label,h.snapshot,
+          lag(h.snapshot) OVER(PARTITION BY h.incident_id ORDER BY h.revision) AS previous
+        FROM public.incident_history h JOIN public.incidents i ON i.id=h.incident_id WHERE i.scenario_id=$1
+        UNION ALL
+        SELECT 'task',h.task_id::text,h.revision,h.recorded_at,h.action,h.actor_label,h.snapshot,
+          lag(h.snapshot) OVER(PARTITION BY h.task_id ORDER BY h.revision)
+        FROM public.task_history h JOIN public.tasks t ON t.id=h.task_id WHERE t.scenario_id=$1
+        UNION ALL
+        SELECT entity_type,entity_id,0::bigint,recorded_at,action,actor_label,snapshot,NULL::jsonb
+        FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group')
+      ) SELECT * FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
+    },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{
       const [row]=await protocol.listByGz({numbers:[nr]});

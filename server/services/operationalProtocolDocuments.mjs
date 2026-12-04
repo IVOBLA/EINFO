@@ -11,7 +11,7 @@ function verify(state,scope){
   if(!state||state.scenario_id!==scope.id||state.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
 }
 export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
-  async function print({scope,nr,actor,recipients=[],mode="bundle",internalAutoPrint=false,outputDir,printer=null}){
+  async function print({scope,nr,actor,expectedRevision,recipients=[],mode="bundle",internalAutoPrint=false,outputDir,printer=null}){
     if(!["bundle","single"].includes(mode)||typeof internalAutoPrint!=="boolean")throw fail("Druckmodus ungültig");
     const targets=mode==="single"?[""]:recipients;
     if(!Array.isArray(targets)||targets.length<1||targets.length>200||targets.some(r=>typeof r!=="string"||r.length>500))
@@ -20,6 +20,7 @@ export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
       verify(state,scope);
       return read.protocolEntry({nr});
     });
+    if(expectedRevision!==undefined&&item.revision!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
     if(mode==="bundle"&&!internalAutoPrint){
       if(!item.DuMeBest)throw fail("NOT_FINALIZED",409);
       if(needsProtocolConfirmation(item)&&!item.otherRecipientConfirmation?.confirmed&&!item.msManualLtStbConfirmation?.confirmed)
@@ -37,7 +38,7 @@ export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
       throw error;
     }
     await domain.atomic({scope},tx=>tx.protocol.recordPrint({...command,success:true,pageCount:rendered.pageCount,fileName:rendered.fileName}));
-    return {ok:true,file:rendered.fileName,fileUrl:`/api/protocol/${nr}/print/file/${encodeURIComponent(rendered.fileName)}`,pages:rendered.pageCount};
+    return {ok:true,file:rendered.fileName,fileUrl:`/api/protocol/${nr}/print/file/${encodeURIComponent(rendered.fileName)}?coreScope=${encodeURIComponent(JSON.stringify(scope))}`,pages:rendered.pageCount};
   }
   async function journals({scope}){
     return domain.snapshot(async(state,read)=>{
@@ -46,5 +47,16 @@ export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
       return {geschaeftsbuch:businessCsv(items),meldungsverlauf:protocolHistoryCsv([...items,...projectLifecycleJournal(await read.lifecycleJournal())])};
     });
   }
-  return Object.freeze({print,journals});
+  async function verifyFile({scope,nr,fileName}){
+    if(typeof fileName!=="string"||!fileName.endsWith(".pdf")||fileName.includes("/")||fileName.includes(String.fromCharCode(92))||fileName.includes("\0"))
+      throw fail("Druckdatei ungültig");
+    return domain.snapshot(async(state,read)=>{
+      verify(state,scope);
+      const item=await read.protocolEntry({nr});
+      const rows=await read.protocol.printHistory({id:item.id});
+      if(!rows.some(row=>row.success===true&&row.file_name===fileName))throw fail("Druckdatei nicht gefunden",404);
+      return fileName;
+    });
+  }
+  return Object.freeze({print,journals,verifyFile});
 }
