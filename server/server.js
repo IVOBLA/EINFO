@@ -5213,11 +5213,12 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() {
+  async leave(beforeRelease) {
     await resumePostgresPools();
     maintenanceCoreStatus=null;
     invalidateVehiclesCache();invalidateBoardCache();markCoreTemplatesDirty();
-    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();restoreGate.leave();
+    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();
+    await beforeRelease?.();restoreGate.leave();
   },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";

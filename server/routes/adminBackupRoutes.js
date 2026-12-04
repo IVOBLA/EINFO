@@ -10,7 +10,7 @@ import {createDatabaseExternal} from "../services/databaseExternal.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 import {databaseStatus} from "../db/status.mjs";
 import {typedRestoreTargets} from "../db/restoreTargets.mjs";
-import {restoreDatabaseUpload} from "../services/manualDatabaseBackup.js";
+import {restoreDatabaseUpload,restoreSystemPackageUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
 export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir }) {
@@ -90,22 +90,27 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       res.download(dump.file,dump.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();if(!res.destroyed)fail(res,e);}
   });
-  router.get("/database/restore-target", (_req,res)=>res.json({targets:typedRestoreTargets(),maintenance:!!databaseQuiesce?.active}));
+  router.get("/database/restore-target", (_req,res)=>{
+    const targets=typedRestoreTargets();
+    res.json({targets,system:{role:"system",target:"einfo_system",enabled:targets.filter(t=>["core","config"].includes(t.role)).every(t=>t.enabled)},maintenance:!!databaseQuiesce?.active});
+  });
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
   router.post("/database/restore",async(req,res)=>{
     let release,auditId;
     try{
       if(req.query.confirm!=="true"||req.query.trusted!=="true")throw Object.assign(new Error("Verlust- und Vertrauensbestätigung erforderlich"),{status:400});
       const {role,target}=req.query;
-      if(!["core","config","geo"].includes(role)||target!=="einfo_"+role)
+      if(!["core","config","geo","system"].includes(role)||target!=="einfo_"+role)
         throw Object.assign(new Error("Logische Rolle und exakten Zielnamen bestätigen"),{status:400});
       if(!req.is("application/octet-stream"))throw Object.assign(new Error("PostgreSQL-Custom-Dump erforderlich"),{status:415});
       release=service.reserveDatabaseOperation();
       auditId=audit?.newId();
       if(auditId)await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"start"});
       const length=req.get("content-length");
-      const result=await restoreDatabaseUpload(req,{role,target,trusted:true,contentLength:length==null?null:Number(length),
-        quiesce:databaseQuiesce,journal:databaseJournal,dataDir});
+      const options={role,target,trusted:true,contentLength:length==null?null:Number(length),
+        quiesce:databaseQuiesce,journal:databaseJournal,dataDir};
+      const result=role==="system"?await restoreSystemPackageUpload(req,{...options,sha256:req.query.sha256}):
+        await restoreDatabaseUpload(req,options);
       if(auditId){await audit.event({id:auditId,action:"restore",target:role,actor:req.user?.id,result:"completed"}).catch(()=>technicalLog("backup","failed",{phase:"restore-audit-final",target:role}));await audit.replay().catch(()=>{});}
       res.json(result);
     }catch(e){if(auditId)await audit.event({id:auditId,action:"restore",target:req.query.role,actor:req.user?.id,result:"failed"}).catch(()=>{});if(!res.destroyed)fail(res,e);}

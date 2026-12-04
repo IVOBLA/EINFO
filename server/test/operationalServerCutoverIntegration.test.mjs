@@ -17,7 +17,7 @@ import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
 import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:180000
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -46,8 +46,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const listener=net.createServer();
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
     const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
+    const restoreOperators=Object.fromEntries(["core","config"].flatMap(role=>{
+      const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
+      return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
+    }));
     child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
-      ...process.env,...env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"0",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
+      ...process.env,...env,...restoreOperators,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"0",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
     },stdio:["ignore","pipe","pipe"]});
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
@@ -308,6 +312,40 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     }finally{await verified.cleanup();}
 
     await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
+    if(packageType==="system"){
+      const config=await connect("einfo_config");
+      let payloadId;
+      try{payloadId=(await config.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0].payload_id;}
+      finally{await config.end();}
+      const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
+      const payloadPath=path.join(data,"files",".objects",payloadId);
+      const packageBytes=await fs.readFile(packageFile);
+      const sendRestore=sha256=>fetch(base+"/api/admin/backup/database/restore?"+new URLSearchParams({
+        confirm:"true",trusted:"true",role:"system",target:"einfo_system",sha256
+      }),{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/octet-stream"},body:packageBytes,signal:AbortSignal.timeout(120000)});
+      const bad=await sendRestore("0".repeat(64));
+      assert.equal(bad.status,400,await bad.text());
+      assert.deepEqual(await oids(),beforeRestore);
+      await fs.rm(archivePath);await fs.rm(payloadPath);
+      const result=await sendRestore(completed.sha256);
+      const resultText=await result.text();
+      assert.equal(result.status,200,resultText+"\n"+logs);
+      assert.equal(JSON.parse(resultText).reauthRequired,true);
+      const after=await oids();
+      for(const old of beforeRestore){
+        const current=after.find(r=>r.datname===old.datname);
+        if(old.datname==="einfo_geo")assert.equal(current.oid,old.oid);
+        else assert.notEqual(current.oid,old.oid);
+      }
+      assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")).rows[0].n,0);
+      assert.deepEqual(await fs.readFile(archivePath),bytes);
+      assert.equal((await fs.readFile(payloadPath)).toString(),fixtureContent);
+      assert.equal(await fs.stat(path.join(data,"conf","postgres-restore-recovery.json")).catch(e=>e.code),"ENOENT");
+      cookie=null;
+      login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+      cookie=login.headers.get("set-cookie").split(";")[0];
+      assert.equal((await request("/api/operational/status")).result.active,false);
+    }
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
     const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});

@@ -9,11 +9,14 @@ import { createWriteStream, createReadStream } from "node:fs";
 import { Transform, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import pg from "pg";
-import { replaceDatabase, assertSupportedArchive } from "./postgresRestoreSwap.js";
+import { replaceDatabase, assertSupportedArchive, finishRetainedReplacement } from "./postgresRestoreSwap.js";
 import { resolveTypedRestore } from "../db/restoreTargets.mjs";
 import { verifyDatabaseIdentity,readDatabaseBootstrap,DATABASE_ROLES } from "../db/registry.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
-import {payloadValidationCommand,verifyPayloadManifest} from "./restorePayloadValidation.mjs";
+import {payloadValidationCommand,verifyPayloadManifest,payloadValidationQueries,verifyPayloadRows} from "./restorePayloadValidation.mjs";
+
+import {stageVerifiedSystemPackage} from "./systemPackagePreflight.mjs";
+import {prepareSystemPackageFiles} from "./systemPackageFiles.mjs";
 
 let busy = false;
 const execFileAsync = promisify(execFile);
@@ -222,5 +225,119 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
       finally{try{if(entered&&!maintenance)await quiesce.leave();}finally{busy=maintenance;}}
     }catch(e){technicalLog("restore","failed",{phase:"cleanup",...technicalErrorFields(e)});throw e;}
     if(completed&&!failed)technicalLog("restore","completed",{role,target,durationMs:Date.now()-started});
+  }
+}
+
+
+// A coordinated system restore is a single maintenance operation. Unlike
+// the independent typed restore, it retains both original DBs (closed) and
+// previous mutable file bytes until the joint verification has succeeded.
+export async function restoreSystemPackageUpload(stream,{contentLength,sha256,trusted=false,quiesce,journal,dataDir,env=process.env}={}){
+  const fail=(message,status=409)=>Object.assign(Error(message),{status});
+  if(busy||quiesce?.active)throw fail("Eine Datenbankoperation läuft bereits");
+  if(trusted!==true||typeof sha256!=="string"||!/^[a-f0-9]{64}$/.test(sha256))throw fail("Vertrauensbestätigung und unabhängige SHA-256 erforderlich",400);
+  if(!dataDir||!quiesce||typeof journal!=="function")throw fail("Koordinierte Restore-Wartung nicht eingerichtet",503);
+  const limit=Number(env.EINFO_DB_RESTORE_MAX_BYTES||20*1024**3);
+  if(!Number.isSafeInteger(limit)||limit<1||contentLength!=null&&(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>limit))throw fail("Ungültige oder zu große Paketdatei",413);
+  const idle=async()=>{if((await readStabStatus(dataDir)).active!==false)throw fail("Rücksicherung nur außerhalb aktiver Stabsarbeit");};
+  const base=path.resolve(dataDir),root=path.join(base,"backups","restore-staging");
+  busy=true;
+  let dir,staged,entered=false,marker=false,unsafe=false;
+  let record;
+  const save=async phase=>{record.phase=phase;await journal(structuredClone(record));};
+  const connect=(config,database)=>databaseClient(config,database,3600000);
+  try{
+    await idle();
+    const targets=readDatabaseBootstrap(env);
+    await fs.mkdir(root,{recursive:true,mode:0o700});
+    const rootStat=await fs.lstat(root);
+    if(!rootStat.isDirectory()||rootStat.isSymbolicLink()||(rootStat.mode&0o077))throw fail("Geschützter Restore-Speicher fehlt",507);
+    const space=async(required=512*1024**2)=>{
+      const disk=await fs.statfs(root);
+      if([0x01021994,0x858458f6].includes(Number(disk.type)>>>0)||Number(disk.bavail)*Number(disk.bsize)<required)throw fail("Geschützter persistenter Restore-Speicher fehlt",507);
+    };
+    await space((contentLength||0)+512*1024**2);
+    dir=await fs.mkdtemp(path.join(root,"system-"));
+    const file=path.join(dir,"upload.tar");
+    let bytes=0,checked=0;
+    await pipeline(stream,new Transform({transform(chunk,_enc,cb){
+      bytes+=chunk.length;
+      if(bytes>limit)return cb(fail("Systempaket zu groß",413));
+      if(bytes-checked>=16*1024**2){checked=bytes;space().then(()=>cb(null,chunk),cb);}
+      else cb(null,chunk);
+    }}),createWriteStream(file,{flags:"wx",mode:0o600}));
+    if(!bytes||(contentLength!=null&&bytes!==contentLength))throw fail("Systempaket leer oder unvollständig",400);
+    staged=await stageVerifiedSystemPackage({file,sha256,stagingRoot:dir,installationId:targets.core.installationId});
+    if(staged.manifest.type!=="system")throw fail("Core-/Config-Systempaket erforderlich; Geo separat manuell wiederherstellen",400);
+    const roles=["core","config"];
+    const authorized=Object.fromEntries(roles.map(role=>[role,resolveTypedRestore(role,targets[role].database,env)]));
+    // Validate both dump archives and tools before entering maintenance.
+    for(const role of roles){
+      const {cfg}=authorized[role],client=databaseClient(cfg,cfg.database);
+      try{await client.connect();await verifyDatabaseIdentity(client,cfg);await verifyTools(client,databaseEnv(cfg),true);}
+      finally{await client.end().catch(()=>{});}
+      const toc=(await execFileAsync(executable("pg_restore"),["--list",staged.databases[role]],{env:databaseEnv(cfg),timeout:60000,maxBuffer:64*1024**2})).stdout;
+      assertSupportedArchive(toc);
+      if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))throw fail("Kein vollständiger EINFO-Datenbankdump",400);
+    }
+    await idle();
+    await quiesce.enter();entered=true;
+    await idle();
+    const workDir=path.join(dir,"file-work");
+    const files=await prepareSystemPackageFiles({dataDir:base,filesRoot:staged.filesRoot,workDir});
+    record={format:1,kind:"system-package",installationId:targets.core.installationId,sha256,workDir,roles:{},opened:[],discarded:[]};
+    await save("prepared");marker=true;
+    // From here on every failure is fail-closed, including a crash between
+    // filesystem and SQL operations. The last recorded OIDs and original
+    // file copies are preserved for an operator. Never clear/restart blindly.
+    const replacements={};
+    for(const role of roles){
+      const {cfg,operator}=authorized[role],roleDir=path.join(dir,role);
+      await fs.mkdir(roleDir,{mode:0o700});
+      replacements[role]=await replaceDatabase({cfg:operator,expected:cfg,file:staged.databases[role],dir:roleDir,env:databaseEnv(operator),
+        run,connect,retainPrevious:true,
+        restoreSql:(config,database,sql,pgEnv,freeze,validation)=>restoreSql(config,database,sql,pgEnv,freeze,
+          validation+(role==="core"?"\nDO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $$;\n":""),{role,dataDir:staged.filesRoot}),
+        journal:async value=>{record.roles[role]=value;await save("swap-"+role);}});
+    }
+    await save("file-publication");
+    await files.publish();
+    for(const role of roles){
+      await save("open-"+role);
+      await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"open"});
+      record.opened.push(role);await save("opened-"+role);
+    }
+    for(const role of DATABASE_ROLES){
+      const cfg=targets[role],client=databaseClient(cfg,cfg.database);
+      try{
+        await client.connect();await verifyDatabaseIdentity(client,cfg);
+        if(roles.includes(role))for(const query of payloadValidationQueries(role)){
+          const result=await client.query(query+" LIMIT 1000001");
+          if(result.rowCount>1000000)throw fail("Dateireferenz-Manifest zu groß",503);
+          await verifyPayloadRows({dataDir:base,role,rows:result.rows});
+        }
+      }finally{await client.end().catch(()=>{});}
+    }
+    await save("verified");
+    await quiesce.verify?.("config");
+    for(const role of roles){
+      await save("discard-"+role);
+      await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"discard"});
+      record.discarded.push(role);await save("discarded-"+role);
+    }
+    await quiesce.leave(async()=>{await journal(null);marker=false;});entered=false;
+    return {ok:true,target:"einfo_system",role:"system",restoredFiles:files.count,activationRequired:false,reauthRequired:true};
+  }catch(error){
+    unsafe=marker||!!error.maintenanceRequired;
+    if(unsafe)throw Object.assign(Error("Systempaket-Rücksicherung unterbrochen. Wartung bleibt aktiv; bisherige Daten und Wiederaufnahmeprotokoll prüfen."),{status:503,maintenanceRequired:true});
+    if(error.status)throw error;
+    throw fail("Systempaket-Rücksicherung fehlgeschlagen; Paket, Speicherplatz und Restore-Operator prüfen",400);
+  }finally{
+    try{
+      if(!unsafe){
+        if(dir)await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});
+        if(entered)await quiesce.leave();
+      }
+    }finally{busy=unsafe;}
   }
 }
