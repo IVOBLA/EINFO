@@ -442,7 +442,7 @@ export async function setPegelSource(body = {}, actor) {
 // Other operator options (including custom providers) remain available through
 // the authenticated Admin API rather than an untracked runtime file.
 export async function getPegelSettingsAdmin(){return {settings:await readUserPegelConfig(),defaults:pegelDefaults()};}
-export async function setPegelSettingsAdmin(settings,actor){
+export async function setPegelSettingsAdmin(settings,actor,replaceSections=[]){
   const fail=m=>{throw Object.assign(new Error(m),{status:400});};
   if(!settings||typeof settings!=="object"||Array.isArray(settings))fail("Ungültige Pegel-Einstellungen");
   const check=value=>{
@@ -455,11 +455,13 @@ export async function setPegelSettingsAdmin(settings,actor){
   check(settings);
   const d=pegelDefaults();
   for(const key of Object.keys(settings))if(!Object.hasOwn(d,key))fail("Unbekannte Pegel-Einstellung: "+key);
+  if(!Array.isArray(replaceSections)||replaceSections.some(k=>typeof k!=="string"||!Object.hasOwn(settings,k)||!Object.hasOwn(d,k)))fail("Ungültige zu ersetzende Pegel-Einstellung");
   // Merge with latest persisted state inside the audited transaction.
   await updatePegelConfig(current=>{
     const next=deepMerge(current,settings);
+    for(const k of replaceSections)next[k]=structuredClone(settings[k]);
     const effective=effectivePegelConfig(next);
-    if(effective.sourceErrors.length||effective.source.some(n=>effective.sources[n].error))fail("Ungültige aktive Pegelquelle");
+    if(effective.sourceErrors.length||effective.source.some(n=>effective.sources[n].error)||Object.values(effective.sources).some(s=>s.error)&&replaceSections.includes("sources"))fail("Ungültige aktive Pegelquelle");
     // The chatbot view expects explicit booleans, exactly as used by the server.
     next.enabled=effective.enabled;next.ai=effective.ai;
     return next;

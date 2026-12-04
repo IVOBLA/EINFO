@@ -19,7 +19,7 @@ const grants = {
     ["SELECT, INSERT", "public.system_audit"],
     ["SELECT", "public.module_defaults"],
     ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
-    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
   ],
   geo: [
     ["SELECT, INSERT, UPDATE", "einfo_local.web_places"],
@@ -59,7 +59,7 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       public.contact_channels_id_seq, public.contact_field_options_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
-    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_weather_policy , public.chatbot_pegel_policy TO ${target}`);
+    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy TO ${target}`);
     return;
   }
   for (const [privileges, tables] of grants[role]) {

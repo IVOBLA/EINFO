@@ -32,7 +32,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
 
   const apply = (d) => { setInfo(d); setDraft([...(d.source || [])].sort()); setVersion((v) => v + 1); };
   const load = () => call(API).then(apply).catch((e) => setErr(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); window.addEventListener("einfo-pegel-settings-changed",load); return ()=>window.removeEventListener("einfo-pegel-settings-changed",load); }, []);
 
   useAdminSave("pegelsource", {
     label: "Pegel-Quelle", value: draft ?? undefined, setValue: setDraft, baseKey: `v${version}`,
@@ -59,7 +59,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
   return (
     <AdminSection
       title="Pegel – Datenquelle"
-      description="Woher die Pegelstände kommen. Mehrere Quellen können gleichzeitig aktiv sein (z. B. Flüsse und Seen). Weitere Quellen (anderes Bundesland) werden in Config-Modul pegel unter „sources“ ergänzt und erscheinen dann hier."
+      description="Woher die Pegelstände kommen. Mehrere Quellen können gleichzeitig aktiv sein (z. B. Flüsse und Seen). Weitere Quellen lassen sich im Abschnitt „Pegel – Einstellungen“ ergänzen und erscheinen dann hier."
     >
       <div className="grid gap-2 text-sm">
         {info.available.map((s) => {

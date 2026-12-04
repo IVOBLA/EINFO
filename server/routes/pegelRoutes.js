@@ -38,6 +38,6 @@ export default function createPegelRoutes({ dataDir, requireAdmin, runBackground
     catch (err) { res.status(err.status || 500).json({ ok: false, error: err.message }); }
   });
   router.get("/admin/settings", admin, async (_req,res)=>res.json({ok:true,...await getPegelSettingsAdmin()}));
-  router.put("/admin/settings", admin, express.json({limit:"64kb"}), async (req,res)=>res.json({ok:true,...await setPegelSettingsAdmin(req.body?.settings,req.user?.id)}));
+  router.put("/admin/settings", admin, express.json({limit:"64kb"}), async (req,res)=>res.json({ok:true,...await setPegelSettingsAdmin(req.body?.settings,req.user?.id,req.body?.replaceSections)}));
   return router;
 }

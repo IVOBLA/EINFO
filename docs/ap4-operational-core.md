@@ -282,3 +282,22 @@ lesbare Projektion der aktuellen KI-Freigabe, auch bei altem Telemetriecache.
 Wettercache und KI-Zusammenfassung bleiben vorläufig Telemetrie-Payloads;
 die Einsatzstellenprojektion wartet weiterhin auf den operativen Core-Cutover.
 Keine Übernahme einer vorhandenen Wetter-Konfigurationsdatei.
+
+
+### AP5 – Admin-Bedienbarkeit und Szenariovorlagen (Config v17)
+
+Jede fachlich änderbare Konfiguration muss im Adminpanel bearbeitet werden
+können, einschließlich Prüfung, Rollenschutz, zuverlässigem Speichern und
+Fehleranzeige. Installer-/Owner-Zugangsdaten bleiben geschützt.
+
+Szenariovorlagen werden aus den fünf ausgelieferten Installationsseeds
+erzeugt. Der Chatbot liest eine begrenzte SQL-View und hat keine Schreibrechte;
+die vorhandenen Übungs- und Simulationslesepfade verwenden diese View.
+Das EINFO-Adminpanel (KI & Chatbot → Szenariovorlagen) erlaubt Anlage,
+Änderung und Löschung mit Revision und technischem Audit.
+Die alte Laufzeit-Dateiverwaltung entfällt.
+
+Pegel: vollständiger Admin-Editor für sämtliche Einstellungen zusätzlich
+zur Quellenauswahl. Wetter: Definition zusätzlicher GeoJSON-Stationsquellen
+einschließlich Feldzuordnung sowie deren Löschung im Adminpanel; neue
+Quellen werden sofort für die Anbieterauswahl verfügbar.

@@ -109,7 +109,7 @@ import fs from "fs/promises";
 // ============================================================
 // Szenarien-Verwaltung
 // ============================================================
-const SCENARIOS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "scenarios");
+
 const SERVER_DATA_DIR = "/home/bfkdo/kanban/server/data";
 
 // ============================================================
@@ -207,53 +207,8 @@ function logLlmRequest({ source, model, durationMs, hasResponse, error, exchange
   });
 }
 
-async function listScenarios() {
-  try {
-    const files = await fs.readdir(SCENARIOS_DIR);
-    const scenarios = [];
-
-    for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      try {
-        const content = await fs.readFile(path.join(SCENARIOS_DIR, file), "utf-8");
-        const scenario = JSON.parse(content);
-        scenarios.push({
-          id: scenario.id || file.replace(".json", ""),
-          title: scenario.title || "Unbenannt",
-          description: scenario.description || "",
-          difficulty: scenario.difficulty || "unknown",
-          duration_minutes: scenario.duration_minutes || 60,
-          mode: scenario.mode || "free",
-          event_type: scenario.scenario_context?.event_type || "Unbekannt",
-          file: file
-        });
-      } catch (err) {
-        // Datei überspringen wenn nicht parsbar
-      }
-    }
-
-    return scenarios;
-  } catch (err) {
-    return [];
-  }
-}
-
-async function loadScenario(scenarioId) {
-  try {
-    const files = await fs.readdir(SCENARIOS_DIR);
-    for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      const content = await fs.readFile(path.join(SCENARIOS_DIR, file), "utf-8");
-      const scenario = JSON.parse(content);
-      if (scenario.id === scenarioId || file === `${scenarioId}.json`) {
-        return scenario;
-      }
-    }
-    return null;
-  } catch (err) {
-    return null;
-  }
-}
+async function listScenarios(){return loadAllTemplates();}
+async function loadScenario(id){return loadTemplate(id);}
 
 // ============================================================
 // Imports für Disaster Context und LLM Feedback
@@ -438,7 +393,7 @@ app.get("/api/scenarios", async (_req, res) => {
     res.json({ ok: true, scenarios });
   } catch (err) {
     logError("Fehler beim Laden der Szenarien", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -452,7 +407,7 @@ app.get("/api/scenarios/:scenarioId", async (req, res) => {
     res.json({ ok: true, scenario });
   } catch (err) {
     logError("Fehler beim Laden des Szenarios", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2165,7 +2120,7 @@ app.get("/api/templates", async (req, res) => {
     res.json({ ok: true, templates });
   } catch (err) {
     logError("Templates laden Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2180,7 +2135,7 @@ app.get("/api/templates/:templateId", async (req, res) => {
     res.json({ ok: true, template });
   } catch (err) {
     logError("Template laden Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2196,7 +2151,7 @@ app.post("/api/templates", async (req, res) => {
     res.json({ ok: true, template: saved });
   } catch (err) {
     logError("Template speichern Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 
@@ -2211,7 +2166,7 @@ app.delete("/api/templates/:templateId", async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     logError("Template löschen Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status||500).json({ ok: false, error: String(err) });
   }
 });
 

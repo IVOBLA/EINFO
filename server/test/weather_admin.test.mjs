@@ -123,3 +123,18 @@ test("API-Schlüssel bleibt in Admin-Antworten verborgen und kann zurückgesetzt
   assert.equal((await getWeatherConfig()).openmeteo.apiKey,"private-test-key");
   assert.equal((await saveSettingsAdmin({"openmeteo.apiKey":null})).apiKeySet,false);
 });
+
+test("Neue Wetter-Stationsquelle anlegen, auswählen, bearbeiten und entfernen",async()=>{
+  const definition={type:"geojson",label:"Teststation",url:"https://test.invalid/stations",fields:{id:"id",name:"name",precipStep:"rr"}};
+  const r=await saveSettingsAdmin({"stationSources.test-station":definition,"providers.stations":["geosphere","test-station"]});
+  assert.equal(r.effective.stationSources["test-station"].label,"Teststation");
+  assert.ok(r.providerOptions.stations.includes("test-station"));
+  assert.ok(r.effective.providers.stations.includes("test-station"));
+  await saveSettingsAdmin({"stationSources.test-station":{...definition,fields:{...definition.fields,temp:"t"}}});
+  assert.equal((await getWeatherConfig()).stationSources["test-station"].fields.temp,"t");
+  await assert.rejects(saveSettingsAdmin({"stationSources.bad":{...definition,url:"file:///etc/passwd"}}),{status:400});
+  await assert.rejects(saveSettingsAdmin({"stationSources.__proto__":definition}),{status:400});
+  const deleted=await saveSettingsAdmin({"stationSources.test-station":null});
+  assert.equal(deleted.effective.stationSources["test-station"],undefined);
+  assert.ok(!deleted.effective.providers.stations.includes("test-station"));
+});

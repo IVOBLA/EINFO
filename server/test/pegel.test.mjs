@@ -246,6 +246,16 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.ok(!Object.hasOwn(fresh.settings,"_info"));
   await svc.setPegelSettingsAdmin(fresh.settings,42);
   assert.ok(!Object.hasOwn(stored,"_info"));
+  // Advanced admin editor updates individual sections and can remove custom sources.
+  await svc.setPegelSettingsAdmin({ai:{enabled:true,includeInSituation:false,includeInSimulation:true}},42,["ai"]);
+  assert.equal((await svc.getPegelSettingsAdmin()).settings.ai.includeInSituation,false);
+  const currentSources=(await svc.getPegelSettingsAdmin()).settings.sources;
+  await svc.setPegelSettingsAdmin({sources:{...currentSources,custom:{...currentSources["ktn-abfluss"],label:"Eigene Quelle"}}},42,["sources"]);
+  assert.ok((await svc.getPegelSettingsAdmin()).settings.sources.custom);
+  await svc.setPegelSettingsAdmin({sources:currentSources},42,["sources"]);
+  assert.equal((await svc.getPegelSettingsAdmin()).settings.sources.custom,undefined);
+  await svc.setPegelSettingsAdmin({ai:fresh.settings.ai},42,["ai"]);
+
 
   const st = await svc.refreshPegelNow();
   assert.equal(st.error, null);

@@ -377,6 +377,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       });
       await saveSettingsAdmin({"openmeteo.apiKey":null},42);
       assert.equal((await getWeatherConfig()).openmeteo.apiKey,"");
+      const {createScenarioTemplateStore}=await import("../services/scenarioTemplateStore.mjs");
+      const templates=createScenarioTemplateStore();
+      assert.equal((await templates.list()).length,5);
+      const template={id:"ci_exercise",title:"CI Übung",mode:"free"};
+      await assert.rejects(templates.save(template,0,null),{status:401});
+      const created=await templates.save(template,0,42);
+      assert.equal(created.revision,1);
+      await assert.rejects(templates.save(template,0,42),{status:409});
+      assert.equal((await templates.save({...template,title:"CI Bearbeitet"},1,42)).revision,2);
+      await assert.rejects(templates.remove(template.id,1,42),{status:409});
+      assert.equal((await templates.get(template.id)).template.title,"CI Bearbeitet");
+      await templates.remove(template.id,2,42);
+      assert.equal(await templates.get(template.id),null);
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal(Number((await c.query("SELECT count(*) FROM public.system_audit WHERE action LIKE 'scenario-template.%'")).rows[0].count),3);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");
@@ -449,6 +465,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_weather_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_weather_policy','UPDATE') AS allowed")).rows[0].allowed,false);
+      assert.equal(await count(c,"public.chatbot_scenario_templates"),5);
+      await assert.rejects(c.query("SELECT * FROM public.scenario_templates"),{code:"42501"});
+      await assert.rejects(c.query("DELETE FROM public.chatbot_scenario_templates"),{code:"42501"});
       const web=(await c.query("SELECT settings FROM public.chatbot_web_config")).rows[0].settings;
       assert.equal(web.maxResults,3);assert.equal(web.ollamaApiKey,undefined);
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_web_config','UPDATE') AS allowed")).rows[0].allowed,false);

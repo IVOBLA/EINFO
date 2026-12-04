@@ -166,6 +166,19 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-016.sql",import.meta.url),"utf8"));
     },
   });
+  if(role==="config") migrations.push({
+    version:17, description:"Exercise scenario templates and chatbot read projection",
+    async up(client){
+      await client.query(await readFile(new URL("./migrations/config-017.sql",import.meta.url),"utf8"));
+      for(const name of ["hochwasser_basic","hochwasser_feldkirchen","sturm_bezirk","winter_experimental","winter_extremschneefall"]){
+        const seed=JSON.parse(await readFile(new URL("./seeds/scenarios/"+name+".json",import.meta.url),"utf8"));
+        if(seed.id!==name||typeof seed.title!=="string"||!seed.title)throw Error("Invalid scenario seed");
+        await client.query("INSERT INTO public.scenario_templates(title,exercise,template) VALUES($1,true,$2::jsonb)",[seed.title,JSON.stringify(seed)]);
+        await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'scenario_templates',1,1,$2)",
+          ["server/db/seeds/scenarios/"+name+".json",createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
+      }
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

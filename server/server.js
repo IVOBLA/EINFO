@@ -1859,6 +1859,8 @@ app.use((req, res, next) => {
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
+import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
+app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 app.use("/api/llm", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.use("/api/sim", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.get("/api/situation/status", User_requireAuth, proxyChatbotRequest);

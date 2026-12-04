@@ -1846,21 +1846,17 @@ Lädt ein Template.
 }
 ```
 
-#### POST `/api/templates`
-Erstellt ein neues Template.
+#### GET `/api/admin/scenario-templates`
+Admin-only. Liefert die Vorlagen samt jeweiliger Revision aus Config.
 
-**Request Body:**
-```json
-{
-  "name": "string",
-  "description": "string",
-  "category": "string",
-  "content": {}
-}
-```
+#### PUT `/api/admin/scenario-templates/:id`
+Admin-only. Body: `{"template":{"id":"...","title":"..."},"revision":0}`.
+Revision 0 legt neu an; bestehende Vorlagen benötigen die aktuelle Revision.
+Ein Konflikt liefert HTTP 409. Die Vorlagen-ID ist unveränderlich.
 
-#### DELETE `/api/templates/:templateId`
-Löscht ein Template.
+#### DELETE `/api/admin/scenario-templates/:id`
+Admin-only. Body: `{"revision":1}`; löscht ausschließlich die aktuelle Revision.
+Direkte Schreibzugriffe an den Chatbot-Template-Endpunkten sind gesperrt.
 
 #### POST `/api/templates/:templateId/create-exercise`
 Generiert eine Übung aus einem Template.
@@ -2532,7 +2528,7 @@ Speicherort: `/home/user/EINFO/server/data/conf/`
 
 ### Szenariendateien
 
-Speicherort: `/home/user/EINFO/chatbot/server/scenarios/`
+Speicherort: PostgreSQL Config; Installationsseeds: `server/db/seeds/scenarios/`
 
 - **hochwasser_feldkirchen.json**: Hochwasser-Szenario
 - **sturm_bezirk.json**: Sturm-Szenario

@@ -187,6 +187,22 @@ function settingsView({custom:user,defaults}) {
   return { effective, custom, defaults: weatherDefaults(defaults), apiKeySet, configFile: weatherConfigFile(), configError: cfg.providerErrors?.join("; ") || null, providerOptions: options, providerLabels: labels };
 }
 
+// Complete custom station definition (the ordinary field editor handles later edits).
+function validateStationDefinition(value){
+  const assert=(condition,message)=>{if(!condition)fail(message);};
+  const safeKeys=obj=>Object.keys(obj).every(k=>!k.startsWith("_")&&!["constructor","prototype","__proto__"].includes(k));
+  const allowed=["type","label","attribution","url","sourceCrs","fields","stepMinutes","series","extra","timeoutMs"];
+  assert(isObj(value)&&safeKeys(value)&&Object.keys(value).every(k=>allowed.includes(k)),"Ungültige Stationsdefinition");
+  assert(value.type==="geojson"&&typeof value.url==="string"&&/^https?:\/\/\S+$/i.test(value.url)&&value.url.length<=300,"Stationsquelle benötigt Typ geojson und gültige HTTP-Adresse");
+  for(const k of ["label","attribution"])if(value[k]!==undefined)assert(typeof value[k]==="string"&&value[k].length<=300,"Ungültiger Stationsname oder Quellenangabe");
+  if(value.sourceCrs!==undefined)assert(typeof value.sourceCrs==="string"&&/^(auto|EPSG:\d{4,5})$/i.test(value.sourceCrs),"Ungültiges Koordinatensystem");
+  assert(isObj(value.fields)&&safeKeys(value.fields)&&Object.values(value.fields).every(v=>typeof v==="string"&&v.length<=300),"Stationsfelder müssen Textpfade sein");
+  for(const [k,min,max] of [["stepMinutes",1,1440],["timeoutMs",0,120000]])if(value[k]!==undefined)assert(typeof value[k]==="number"&&Number.isFinite(value[k])&&value[k]>=min&&value[k]<=max,"Ungültiger Stations-Zahlenwert");
+  if(value.series!=null)assert(isObj(value.series)&&safeKeys(value.series)&&Object.entries(value.series).every(([k,v])=>["precip","time","value"].includes(k)?typeof v==="string"&&v.length<=300:k==="compressed"&&typeof v==="boolean"),"Ungültige Verlaufsdefinition");
+  if(value.extra!==undefined)assert(Array.isArray(value.extra)&&value.extra.length<=50&&value.extra.every(e=>isObj(e)&&safeKeys(e)&&Object.keys(e).every(k=>["label","path","unit"].includes(k))&&typeof e.path==="string"&&!!e.path&&Object.values(e).every(v=>typeof v==="string"&&v.length<=300)),"Ungültige Zusatzwerte");
+  return structuredClone(value);
+}
+
 /**
  * Änderungen speichern: changes = { "thresholds.gustKmh": 90, "ai.includeInSimulation": true, "notify.sound": null, … }
  * null = eigenen Wert entfernen (wieder Standard). Typ muss zum bisherigen Wert passen; Grenzen setzt
@@ -197,9 +213,24 @@ export async function getSettingsAdmin(){return settingsView(await readWeatherSe
 export async function saveSettingsAdmin(changes = {},actor) {
   if (!isObj(changes) || !Object.keys(changes).length) fail("Keine Änderungen übergeben");
   const result=await updateWeatherSettings((user,defaults)=>{
-  const cfg=normalizeWeatherConfig(user,defaults);
   const next = structuredClone(user);
+  const sourceKey=p=>/^stationSources\.([A-Za-z0-9_-]{1,40})$/.exec(p)?.[1];
+  for(const [p,val] of Object.entries(changes)){
+    const name=sourceKey(p);
+    if(!name)continue;
+    if(["geosphere","constructor","prototype","__proto__"].includes(name)||name.startsWith("_"))fail("Ungültige Stations-ID");
+    if(val===null){
+      // Reset an installer source, or delete a custom source and its active selection.
+      deletePath(next,p);
+      if(!Object.hasOwn(defaults.stationSources,name)){
+        const current=normalizeWeatherConfig(user,defaults).providers.stations;
+        setPath(next,"providers.stations",current.filter(x=>x!==name));
+      }
+    }else setPath(next,p,validateStationDefinition(val));
+  }
+  const cfg=normalizeWeatherConfig(next,defaults);
   for (const [p, val] of Object.entries(changes)) {
+    if(sourceKey(p))continue;
     if (!allowedPath(cfg, p)) fail(`Einstellung „${p}“ kann hier nicht geändert werden`);
     if (val === null) { deletePath(next, p); continue; }
     const want = typeOf(getPath(cfg, p));

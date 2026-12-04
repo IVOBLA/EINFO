@@ -70,5 +70,6 @@ test("protected installer staging contains all late migration seeds",async()=>{
     const pegel=calls.find(([sql])=>sql.includes("VALUES('pegel'"));
     assert.deepEqual(JSON.parse(pegel[1][0]).source,["ktn-abfluss","ktn-see"]);
     assert.ok(calls.some(([,parameters])=>parameters?.[0]==="server/db/seeds/pegel.defaults.json"));
+    assert.equal(calls.filter(([sql])=>sql.includes("INSERT INTO public.scenario_templates")).length,5);
   }finally{await fs.rm(stage,{recursive:true,force:true});}
 });

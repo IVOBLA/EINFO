@@ -5,6 +5,7 @@ import { getAdminNavButtons } from "../utils/navTargets.js";
 import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import { resetBoard } from "../api.js";
+import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
@@ -16,6 +17,7 @@ import PrintCopiesAdminPanel from "../components/PrintCopiesAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
 import WeatherSettingsAdminPanel from "../components/WeatherSettingsAdminPanel.jsx"; // Wetter: Einstellungen
+import PegelSettingsAdminPanel from "../components/PegelSettingsAdminPanel.jsx";
 import PegelSourceAdminPanel from "../components/PegelSourceAdminPanel.jsx"; // Pegel: Datenquelle
 import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx"; // Lagekarte: Startansicht
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
@@ -33,9 +35,9 @@ const ADMIN_AREAS = [
     ["mailboxes", "Postfächer je Stabsstelle"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
-    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"],
+    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
-  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"] /* Pegel */, ["dji", "DJI Live"]] },
+  { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
@@ -2925,6 +2927,9 @@ export default function User_AdminPanel() {
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                 </div>
               </AdminSection>
+              <AdminSection id={sectionDomId("scenario-templates")} title="Szenariovorlagen">
+                <ScenarioTemplateAdminPanel locked={locked} />
+              </AdminSection>
               <AdminSection id={sectionDomId("knowledge")} title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">
                   {/* Datei-Upload */}
@@ -3662,7 +3667,8 @@ export default function User_AdminPanel() {
               <div id={sectionDomId("lagekartestart")} className="scroll-mt-20"><LagekarteStartAdminPanel locked={locked} /></div>{/* Lagekarte: Startansicht */}
               <div id={sectionDomId("weatherarea")} className="scroll-mt-20"><WeatherAdminPanel locked={locked} /></div>
               <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
-              <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>{/* Pegel */}
+              <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("pegelsettings")} className="scroll-mt-20"><PegelSettingsAdminPanel locked={locked} /></div>{/* Pegel */}
               <AdminSection id={sectionDomId("dji")} title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">
