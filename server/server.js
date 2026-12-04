@@ -62,7 +62,6 @@ import {
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
 import { initMailConfigStore } from "./services/mailConfigStore.js";
-import { initAssetProxyConfigStore } from "./services/assetProxyConfigStore.js";
 import {
   generateWeatherFileIfWarning,
   collectWarningDates,
@@ -200,7 +199,6 @@ const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
 const MAIL_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "mail-schedule.json");
 const API_SCHEDULE_FILE = path.join(DATA_DIR, "conf", "api-schedule.json");
 initMailConfigStore(DATA_DIR);
-initAssetProxyConfigStore(DATA_DIR);
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
   path.join(DATA_DIR, "logs"),

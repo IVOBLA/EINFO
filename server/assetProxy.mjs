@@ -327,7 +327,9 @@ export function createAssetProxyRouter() {
     const cachePath = cacheKeyFromRequest(targetOrigin, req.path);
 
     // Aktuelle Proxy-Konfiguration lesen (kein Neustart nötig)
-    const proxyConfig = await loadAssetProxyConfig().catch(() => ({ mode: "offline-only" }));
+    let proxyConfig;
+    try{proxyConfig=await loadAssetProxyConfig();}
+    catch{return res.status(503).json({ok:false,error:"asset_proxy_config_unavailable"});}
     const upstreamHost = new URL(upstreamUrl).hostname;
     const offlineOnly = getModeForHost(proxyConfig, upstreamHost) === "offline-only";
 

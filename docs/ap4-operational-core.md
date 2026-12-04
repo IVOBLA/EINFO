@@ -184,3 +184,11 @@ mit der Admin-/Stabsstart-Route verbinden, solange deren übrige
 Schreiber dateiautoritativ sind. Die spätere API-Anbindung muss auch
 Archiv-Download, Schutz vor unzulässigen Pfaden, bestehende Dateidienste
 und vollständige Schreibkoordination umstellen.
+
+### AP5 – Asset-Proxy
+
+Config-Schema 4 enthält den inaktiven Netzwerk-Default `assetProxy`.
+Admin-Änderungen erhalten dieselbe atomare Revision und Auditspur wie
+Druck-/Import-Module; der Proxy liest ausschließlich Config und antwortet
+bei Ausfall mit HTTP 503. Der Asset-Cache bleibt als Payload auf dem
+Dateisystem; eine frühere `assetproxy.json` wird nicht eingelesen.

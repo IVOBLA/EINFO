@@ -3,7 +3,7 @@
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 
-const supported = new Set(["printCopies","autoImport","autoPrint"]);
+const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy"]);
 const unavailable=(module,cause)=>Object.assign(new Error("Config-Modul nicht verfügbar: "+module,{cause}),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});
 function actorId(value){
   if(Number.isSafeInteger(value)&&value>0)value=String(value);

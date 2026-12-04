@@ -151,6 +151,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const a=(await c.query("SELECT actor_id,metadata FROM public.system_audit WHERE action='autoPrint.update' ORDER BY (metadata->>'revision')::int")).rows;
         assert.deepEqual(a.map(r=>[r.actor_id,r.metadata.revision]),[["42",1],["system:auto-print",2]]);
       });
+      const {createAssetProxyConfigStore,getModeForHost}=await import("../services/assetProxyConfigStore.js");
+      const assetProxy=createAssetProxyConfigStore();
+      assert.equal((await assetProxy.get()).mode,"offline-only");
+      await Promise.all([
+        assetProxy.save({urlOverrides:{"www.lagekarte.info":"online-first"}},42),
+        assetProxy.save({lagekartUrl:"/local-map"},43),
+      ]);
+      const proxy=await assetProxy.get();
+      assert.equal(proxy.lagekartUrl,"/local-map");
+      assert.equal(getModeForHost(proxy,"www.lagekarte.info"),"online-first");
+      assert.equal(getModeForHost(proxy,"constructor"),"offline-only");
+      await assert.rejects(assetProxy.save({mode:"invalid"},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='assetProxy'")).rows[0].revision,"2");
+        assert.equal((await c.query("SELECT count(*)::int AS count FROM public.system_audit WHERE action='assetProxy.update'")).rows[0].count,2);
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

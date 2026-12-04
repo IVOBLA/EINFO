@@ -59,6 +59,13 @@ export function migrationsForRole(role) {
       await client.query(await readFile(new URL("./migrations/config-003.sql", import.meta.url), "utf8"));
     },
   });
+  if (role === "config") migrations.push({
+    version: 4,
+    description: "Asset proxy defaults",
+    async up(client) {
+      await client.query(await readFile(new URL("./migrations/config-004.sql", import.meta.url), "utf8"));
+    },
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }
