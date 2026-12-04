@@ -401,7 +401,7 @@ function requestedRoleFromReq(req) {
   return normRole(req.query?.role ?? req.body?.role ?? req.body?.userRole);
 }
 
-function userRoleFromReq(req) {
+export function userRoleFromReq(req) {
   const u = req.user || {};
   const userRoles = normalizeRoleList([
     u.role,
@@ -423,7 +423,7 @@ function headerRole(req) {
 }
 
 // --- Rollen-basierte Zugriffsprüfung ---
-async function targetRoleOrSend(req, res) {
+export async function targetRoleOrSend(req, res) {
   const userRole = userRoleFromReq(req);
   const qRole = normRole(req.query.role ?? req.body?.role);
   const target = qRole || userRole;     // <= wenn Query „null/leer“, nimm userRole

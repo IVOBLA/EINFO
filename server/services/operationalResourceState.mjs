@@ -102,7 +102,8 @@ export function createOperationalResourceState({scenarios,transaction}){
       g.unavailable_until AS group_unavailable_until,
       CASE WHEN gps.latitude IS NOT NULL THEN gps.latitude ELSE ov.latitude END AS latitude,
       CASE WHEN gps.longitude IS NOT NULL THEN gps.longitude ELSE ov.longitude END AS longitude,
-      CASE WHEN gps.latitude IS NOT NULL THEN gps.source WHEN ov.latitude IS NOT NULL THEN ov.source END AS position_source
+      CASE WHEN gps.latitude IS NOT NULL THEN gps.source WHEN ov.latitude IS NOT NULL THEN ov.source END AS position_source,
+      CASE WHEN gps.latitude IS NOT NULL THEN 'gps' WHEN ov.latitude IS NOT NULL THEN 'override' END AS position_channel
       FROM public.unit_status u LEFT JOIN public.group_status g ON g.scenario_id=u.scenario_id AND g.organization_label=u.organization_label
       LEFT JOIN LATERAL (SELECT latitude,longitude,source FROM public.vehicle_positions p
         WHERE p.scenario_id=u.scenario_id AND p.unit_id=u.unit_id AND p.channel='gps' AND recorded_at <= $2

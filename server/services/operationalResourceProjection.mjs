@@ -5,7 +5,7 @@ export function projectOperationalVehicle(row){
   return {id:row.unit_id,label:row.unit_label,ort:row.organization_label,mannschaft:row.crew??0,
     available,groupAvailable:row.group_available??true,unavailableUntil:available?null:untils.at(-1)??null,
     ...(row.clone_of?{cloneOf:row.clone_of,isClone:true,clone:"clone"}:{}),
-    ...(row.latitude!=null&&row.longitude!=null?{latitude:row.latitude,longitude:row.longitude,source:row.position_source}:{}),
+    ...(row.latitude!=null&&row.longitude!=null?{latitude:row.latitude,longitude:row.longitude,source:row.position_channel==="gps"?"gps":row.position_source}:{}),
   };
 }
 export function projectOperationalResources(units,groups){

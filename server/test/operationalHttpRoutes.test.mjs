@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import express from "express";
+import {once} from "node:events";
+import {createOperationalCoreRoutes} from "../routes/operationalCoreRoutes.mjs";
+import {scopeHeader} from "../routes/operationalHttp.mjs";
+const scope={id:"normal_fixture",generation:null};
+const active={id:"active_fixture",generation:"fa0a3db9-9226-4900-8fb0-2e45ddc3de5d"};
+const cardId="fa0a3db9-9226-4900-8fb0-2e45ddc3de5e";
+function fixture(){
+  const calls=[],notifications=[];
+  let current=scope;
+  const state=()=>({scenario_id:current.id,generation:current.generation});
+  const read={board:async()=>({columns:{neu:{items:[]}}}),resourceView:async()=>({vehicles:[],availability:{},alerted:{}}),
+    resources:{list:async()=>[{unit_id:"a",unit_label:"TLF",organization_label:"FF",position_channel:"gps",latitude:46.6,longitude:14.2},
+      {unit_id:"b",position_channel:"override",latitude:46.6,longitude:14.2}]},
+    taskBoards:async({roleIds})=>Object.fromEntries(roleIds.map(id=>[id,{items:[]}]))};
+  const domain={
+    snapshot:fn=>fn(state(),read),
+    atomic:async(options,fn)=>{
+      calls.push(options);
+      if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
+      return fn({
+        incidents:{create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
+          title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
+        tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId})}
+      },state());
+    }
+  };
+  const requireAuth=(req,res,next)=>req.user?next():res.sendStatus(401);
+  const requireBoardEdit=(req,res,next)=>req.user.roles.includes("S2")?next():res.sendStatus(403);
+  const requireFreeUnitsEdit=requireBoardEdit;
+  const targetRoleOrSend=async(req,res)=>{
+    const selected=req.query.role??req.user.role;
+    return selected===req.user.role?selected:(res.sendStatus(403),null);
+  };
+  const app=express();app.use(express.json());
+  app.use((req,res,next)=>{
+    if(req.get("x-test-role"))req.user={id:12,displayName:"Tester",role:req.get("x-test-role"),roles:[req.get("x-test-role")]};
+    next();
+  });
+  const onCommitted=event=>notifications.push(event);
+  app.use("/api",createOperationalCoreRoutes({domain,permissions:{requireAuth,requireBoardEdit,requireFreeUnitsEdit,targetRoleOrSend,
+    requireAufgabenEdit:async()=>true,userRoleFromReq:req=>req.user.role,isPrimaryOnline:async()=>false},getDefaultDueMinutes:async()=>30,onCommitted}).router);
+  app.use((error,req,res,next)=>res.status(error.status??500).json({error:error.message}));
+  return {app,calls,notifications,changeScope:next=>{current=next;}};
+}
+async function withServer(fn){
+  const f=fixture(),server=f.app.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  try{
+    await fn({...f,request:async(path,{role="S2",scope:expected,body,method="GET"}={})=>{
+      const headers={"Content-Type":"application/json",...(role?{"x-test-role":role}:{}),
+        ...(expected!==undefined?{[scopeHeader]:typeof expected==="string"?expected:JSON.stringify(expected)}:{})};
+      return fetch(url+"/api"+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
+    }});
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+}
+test("Core board HTTP preserves the body and publishes the exact snapshot scope",()=>withServer(async({request})=>{
+  const res=await request("/board");
+  assert.equal(res.status,200);
+  assert.deepEqual(JSON.parse(res.headers.get(scopeHeader)),scope);
+  assert.deepEqual(await res.json(),{columns:{neu:{items:[]}}});
+  const gps=await request("/gps");assert.deepEqual(await gps.json(),[{realname:"TLF FF",lat:46.6,lng:14.2}]);
+  assert.equal((await request("/board",{role:null})).status,401);
+}));
+test("Core HTTP rejects absent, malformed and stale scope and cannot forge session actor",()=>withServer(async({request,calls,notifications,changeScope})=>{
+  const body={title:"Keller",actor:{id:"forged"},scope:active};
+  assert.equal((await request("/cards",{method:"POST",body})).status,428);
+  assert.equal((await request("/cards",{method:"POST",body,scope:{id:scope.id}})).status,400);
+  assert.equal((await request("/cards",{method:"POST",body,scope,role:"S1"})).status,403);
+  assert.equal(calls.length,0);
+  changeScope(active);
+  assert.equal((await request("/cards",{method:"POST",body,scope})).status,409);
+  assert.equal(notifications.length,0);
+  const res=await request("/cards",{method:"POST",body,scope:active});assert.equal(res.status,200);
+  assert.equal(calls.at(-1).actor.id,"12");assert.equal(calls.at(-1).actor.label,"Tester");
+  assert.equal(notifications.length,1);
+  assert.deepEqual(notifications[0].scope,active);
+}));
+test("Core task HTTP never writes to a different role board and checks entity revision",()=>withServer(async({request,calls,notifications})=>{
+  const body={title:"Lage",role:"S4",actor:{id:"forged"}};
+  const forbidden=await request("/aufgaben?role=S4",{method:"POST",body,scope});
+  assert.equal(forbidden.status,403);assert.equal(calls.length,0);
+  const res=await request("/aufgaben",{method:"POST",scope,body});
+  assert.equal(res.status,200);assert.deepEqual(calls[0].roleIds,["S2"]);assert.equal(calls[1].roleId,"S2");
+  const stale=await request("/cards/"+cardId,{method:"PATCH",scope,body:{title:"Test",revision:1}});
+  assert.equal(stale.status,409);assert.equal(notifications.length,1);
+}));
