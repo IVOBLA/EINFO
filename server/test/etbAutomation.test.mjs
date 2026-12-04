@@ -56,9 +56,16 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
     if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...proposals.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
-      if(proposals.has(args[1]))return {rows:[],rowCount:0};
-      proposals.set(args[1],{source_key:args[1],payload:JSON.parse(args[2]),status:args[3]});
-      return {rows:[{source_key:args[1]}],rowCount:1};
+      const inserted=JSON.parse(args[1]).filter(row=>!proposals.has(row.source_key));
+      for(const row of inserted)proposals.set(row.source_key,row);
+      return {rows:inserted,rowCount:inserted.length};
+    }
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n")&&sql.includes("jsonb_to_recordset")){
+      const inserted=JSON.parse(args[1]).map(({payload,source_key,sender})=>({nr:entries.length+2,information:payload.information,notes:"",gz:payload.gz,gz_id:payload.gzId,actor_id:"ETB-AUTOMATION",source_key,source_mode:"auto",sender}));
+      entries.push(...inserted);return {rows:inserted};
+    }
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates c")){
+      const rows=JSON.parse(args[1]);for(const row of rows)proposals.get(row.source_key).etb_nr=row.nr;return {rowCount:rows.length};
     }
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
     if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
@@ -66,7 +73,7 @@ test("Quellen-Replay nach Ausfall und serverseitige Bestätigung genau einmal",a
       entries.push(entry);return {rows:[entry]};
     }
     if(sql.startsWith("UPDATE public.einfo_etb_candidates SET etb_nr")){proposals.get(args[1]).etb_nr=args[2];return {rows:[]};}
-    if(sql.startsWith("SELECT * FROM public.einfo_etb_candidates"))return {rows:[proposals.get(args[1])].filter(Boolean)};
+    if(sql.startsWith("SELECT status,payload FROM public.einfo_etb_candidates"))return {rows:[proposals.get(args[1])].filter(Boolean)};
     if(sql.startsWith("UPDATE public.einfo_etb_candidates SET status")){Object.assign(proposals.get(args[1]),{status:args[2],decided_by:args[3]});return {rows:[]};}
     return {rows:[]};
   }};
@@ -99,7 +106,8 @@ test("Ohne bestätigten Start keine Nachträge; bei aktiver Generation nur Ereig
     if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...records.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
-      records.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
+      const rows=JSON.parse(args[1]);for(const row of rows)records.set(row.source_key,row.payload);
+      return {rowCount:rows.length,rows};
     }
     if(sql.startsWith("INSERT INTO public.einfo_etb\n"))assert.fail("Kein erfundener Stabsbeginn/automatischer Eintrag im Vorschlagsmodus");
     return {rows:[]};
@@ -198,7 +206,8 @@ test("Stabsbeginn bleibt nach Verschieben und Löschen der sichtbaren Ereignisze
     if(sql.startsWith("SELECT rules"))assert.fail("ETB-Regeln dürfen nicht aus Core gelesen werden");
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
-      candidates.set(args[1],JSON.parse(args[2]));return {rowCount:1,rows:[{source_key:args[1]}]};
+      const rows=JSON.parse(args[1]);for(const row of rows)candidates.set(row.source_key,row.payload);
+      return {rowCount:rows.length,rows};
     }
     return {rows:[]};
   }};
@@ -261,15 +270,22 @@ test("ETB verarbeitet und bestätigt Journalereignisse aus der ersten aktiven Se
     if(isLifecycleQuery(sql))return {rows:[lifecycle]};
     if(sql.startsWith("SELECT source_key FROM"))return {rows:[...candidates.keys()].map(source_key=>({source_key}))};
     if(sql.startsWith("INSERT INTO public.einfo_etb_candidates")){
-      const candidate={source_key:args[1],payload:JSON.parse(args[2]),status:args[3]};
-      candidates.set(args[1],candidate);return {rowCount:1,rows:[candidate]};
+      const rows=JSON.parse(args[1]);for(const row of rows)candidates.set(row.source_key,row);
+      return {rowCount:rows.length,rows};
+    }
+    if(sql.startsWith("INSERT INTO public.einfo_etb\n")&&sql.includes("jsonb_to_recordset")){
+      const inserted=JSON.parse(args[1]).map(({payload,source_key})=>({nr:entries.length+2,incident_id:payload.incidentId,source_mode:"auto",event_time:payload.eventTime,source_key}));
+      entries.push(...inserted);return {rows:inserted};
+    }
+    if(sql.startsWith("UPDATE public.einfo_etb_candidates c")){
+      const rows=JSON.parse(args[1]);for(const row of rows)candidates.get(row.source_key).etb_nr=row.nr;return {rowCount:rows.length};
     }
     if(sql.includes("COALESCE(MAX(nr)"))return {rows:[{nr:entries.length+2}]};
     if(sql.startsWith("INSERT INTO public.einfo_etb\n")){
       const entry={nr:args[2],incident_id:args[17],source_mode:args[20],event_time:args[3]};
       entries.push(entry);return {rows:[entry]};
     }
-    if(sql.startsWith("SELECT * FROM public.einfo_etb_candidates"))return {rows:[candidates.get(args[1])].filter(Boolean)};
+    if(sql.startsWith("SELECT status,payload FROM public.einfo_etb_candidates"))return {rows:[candidates.get(args[1])].filter(Boolean)};
     if(sql.startsWith("UPDATE public.einfo_etb_candidates SET status"))candidates.get(args[1]).status=args[2];
     return {rows:[]};
   }};

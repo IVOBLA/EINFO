@@ -1,3 +1,4 @@
+import {publishEtbSourceBatch,etbFields} from "../services/operationalEtbRepository.mjs";
 import { readStabStatus } from "./stabStatus.mjs";
 import { readPendingStabStart } from "./stabStartTransition.mjs";
 import { ETB_RULES, validateRules, collectEtbEvents, eventInActiveWindow, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
@@ -193,7 +194,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     return withProtocolLock(protocolFile,()=>transaction(async db=>{
       if((await captureBusinessContext(dataDir)).scenarioId!==context.scenarioId)throw fail("Einsatz wurde gewechselt",409);
       await requireActive(db,context);
-      const replay=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND actor_id=$2 AND request_id=$3",
+      const replay=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND actor_id=$2 AND request_id=$3`,
         [context.scenarioId,actorId,input.requestId])).rows[0];
       if(replay){
         // jsonb field comparison is structural in SQL (not dependent on object key order).
@@ -218,7 +219,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
         (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,sender)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21) RETURNING *`,
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21) RETURNING ${etbFields}`,
         [randomUUID(),context.scenarioId,nr,input.eventTime,input.direction,input.direction==="intern"?sender:input.address,information,input.notes,input.gz,source?.id??null,input.correctionOf,
           context.stab??"",context.einsatztitel??"",actorId,String(user.displayName||user.username||actorId),roles,input.requestId,JSON.stringify(input),incident?.id??null,incident?.label??null,sender]);
       return {entry:result.rows[0],replay:false};
@@ -240,7 +241,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       if(context.scenarioId!==input.scenarioId)throw fail("Einsatz wurde gewechselt",409);
       return transaction(async db=>{
         await requireActive(db,context);
-        const row=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2 FOR UPDATE",[input.scenarioId,id])).rows[0];
+        const row=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND id=$2 FOR UPDATE`,[input.scenarioId,id])).rows[0];
         if(!row)throw fail("ETB-Eintrag nicht gefunden",404);
         if(row.revision!==body.revision)throw fail("ETB-Eintrag wurde bereits bearbeitet. Bitte aktualisieren.",409);
         const previous=withSender(row);
@@ -253,7 +254,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
         const updated=(await db.query(`UPDATE public.einfo_etb
           SET direction=$3,sender=$4,address=$5,information=$6,notes=$7,event_time=$8,
               revision=revision+1,revision_history=revision_history || $9::jsonb
-          WHERE scenario_id=$1 AND id=$2 RETURNING *`,
+          WHERE scenario_id=$1 AND id=$2 RETURNING ${etbFields}`,
           [input.scenarioId,id,next.direction,next.sender,next.address,next.information,next.notes,next.event_time,JSON.stringify([revision])])).rows[0];
         return {entry:publicEntry(updated)};
       });
@@ -275,13 +276,13 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     } else if(pending)throw fail("Stabsstart noch nicht abgeschlossen",409);
     const information=kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet";
     return transaction(async db=>{
-      const existing=(await db.query("SELECT * FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key=$2",[context.scenarioId,kind])).rows[0];
+      const existing=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key=$2`,[context.scenarioId,kind])).rows[0];
       if(existing)return {entry:withSender(existing),replay:true};
       if(kind==="end")await requireActive(db,context);
       const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
       const result=await db.query(`INSERT INTO public.einfo_etb
         (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
-        VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14) RETURNING *`,
+        VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14) RETURNING ${etbFields}`,
         [randomUUID(),context.scenarioId,nr,information,context.stab??"",context.einsatztitel??"",String(user.id),String(user.displayName||user.id),user.roles||[],randomUUID(),JSON.stringify(kind==="start"?{kind,lifecycleStartedAt:startedAt}:{kind}),kind,etbActorSender(user),kind==="start"?startedAt:null]);
       return {entry:result.rows[0],replay:false};
     });
@@ -315,7 +316,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     const nr=(await db.query("SELECT COALESCE(MAX(nr),0)+1 AS nr FROM public.einfo_etb WHERE scenario_id=$1",[context.scenarioId])).rows[0].nr;
     const row=(await db.query(`INSERT INTO public.einfo_etb
       (id,scenario_id,nr,event_time,direction,address,information,notes,gz,gz_id,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,source_key,source_mode,sender)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22) RETURNING *`,
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22) RETURNING ${etbFields}`,
       [randomUUID(),context.scenarioId,nr,event.eventTime,event.direction,event.direction==="intern"?sender:event.address,information,notes,event.gz??null,event.gzId??null,
         context.stab??"",context.einsatztitel??"",mode==="auto"?"ETB-AUTOMATION":String(user.id),mode==="auto"?"ETB-Automatik":actorName(user),
         mode==="auto"?[]:actorRoles(user),randomUUID(),JSON.stringify(event),event.incidentId??null,event.incidentLabel??null,event.key,mode,sender])).rows[0];
@@ -336,21 +337,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
     return transaction(async db=>{
       const current=await requireActive(db,context);
       if(current.generation!==window.generation||current.start!==window.start)throw fail("Stabsbeginn wurde gewechselt",409);
-      const seen=new Set((await db.query("SELECT source_key FROM public.einfo_etb_candidates WHERE scenario_id=$1",[context.scenarioId])).rows.map(r=>r.source_key));
-      let processed=0;
-      for(const source of valid){
-        if(seen.has(source.key))continue;
-        const event={...source,ruleVersion:version,generation:window.generation};
-        const mode=policy[event.rule], status=mode==="auto"?"automatic":mode==="proposal"?"pending":"ignored";
-        const inserted=await db.query(`INSERT INTO public.einfo_etb_candidates(scenario_id,source_key,payload,status)
-          VALUES($1,$2,$3::jsonb,$4) ON CONFLICT DO NOTHING RETURNING source_key`,[context.scenarioId,event.key,JSON.stringify(event),status]);
-        if(!inserted.rowCount)continue;
-        if(mode==="auto"){
-          const entry=await insertSourceEntry(db,context,event,"auto",null,event.information,"");
-          await db.query("UPDATE public.einfo_etb_candidates SET etb_nr=$3,decided_at=clock_timestamp(),decided_by='ETB-AUTOMATION' WHERE scenario_id=$1 AND source_key=$2",[context.scenarioId,event.key,entry.nr]);
-        }
-        processed++;
-      }
+      const processed=await publishEtbSourceBatch(db,context,valid,policy,window,version);
       return {...result,processed};
     });
   }
@@ -374,7 +361,7 @@ export function createEtbService({dataDir,withClient,withConfigClient,withTransa
       if(context.scenarioId!==expected)throw fail("Einsatz wurde gewechselt",409);
       return transaction(async db=>{
         const window=await requireActive(db,context);
-        const candidate=(await db.query("SELECT * FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
+        const candidate=(await db.query("SELECT status,payload FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
         if(!candidate)throw fail("Vorschlag nicht gefunden",404);
         if(candidate.status!=="pending")throw fail("Vorschlag bereits bearbeitet",409);
         if(candidate.payload?.generation!==window.generation||!eventInActiveWindow(candidate.payload,window.start))throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);

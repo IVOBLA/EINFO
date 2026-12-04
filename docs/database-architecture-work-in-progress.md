@@ -639,3 +639,16 @@ Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
 - Die produktiven Meldestellen-Endpunkte müssen diese Aufnahmefunktion
   beim gemeinsamen Core-Cutover anbinden; der isolierte Dienst allein
   ist noch keine vollständige Umstellung.
+
+### AP4 – ETB-Quellbatch
+
+- Die produktive ETB-Automatik gruppiert neue Quellereignisse, Vorschläge
+  und automatisch erzeugte Einträge. Vier SQL-Abfragen genügen auch für
+  einen gemischten Batch mit 100 Quellen, einschließlich Zuordnung der
+  ETB-Nummern. Wiederholungen bleiben idempotent, Nummern und Status
+  werden in derselben Transaktion geschrieben.
+- Der SQL-Core-Einstieg `operationalDomain.etb.publish` prüft die
+  Arbeitsbereichs-ID, Startgeneration und vollständige Zeitgrenze unter
+  der aktiven Lifecycle-Sperre vor der ETB-Sperre. Der neue Einstieg
+  ist für den gemeinsamen SQL-Quellen-Cutover vorgesehen. Bestehende
+  Quellen bleiben bis dahin dateibasiert, ohne zusätzliche Spiegelung.

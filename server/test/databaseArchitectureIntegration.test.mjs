@@ -1,3 +1,4 @@
+import {publishEtbSourceBatch} from "../services/operationalEtbRepository.mjs";
 // Run exclusively against the disposable CI PostgreSQL/PostGIS service.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -745,6 +746,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(startEtb[0].id,active.generation);
       assert.equal(startEtb[0].request_payload.lifecycleStartedAt,new Date((await scenarios.read()).started_at).toISOString());
       assert.equal(startEtb[0].sender,"S3 – CI");
+      // Productive ETB batch repository: mixed policies and exact replay,
+      // operated only under the active generation and ETB transaction lock.
+      rollbackNext=true;
+      await assert.rejects(scenarios.withActive(active,async({client})=>{
+        await client.query("SELECT pg_advisory_xact_lock(71356,31)");
+        const at=new Date().toISOString(),window={generation:active.generation};
+        const events=Array.from({length:12},(_,i)=>({key:"ci-batch:"+i,rule:["message.in","task.created","task.completed"][i%3],eventTime:at,
+          direction:"intern",address:"",information:"CI "+i,sender:"S3"}));
+        const context={scenarioId:active.id,stab:"CI",einsatztitel:"CI"};
+        const policy={"message.in":"auto","task.created":"proposal","task.completed":"off"};
+        assert.equal(await publishEtbSourceBatch(client,context,events,policy,window,1),12);
+        assert.equal(await publishEtbSourceBatch(client,context,events,policy,window,1),0);
+        const entries=(await client.query("SELECT nr,information FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[active.id])).rows;
+        assert.deepEqual(entries.slice(1).map(row=>[row.nr,row.information]),[[2,"CI 0"],[3,"CI 3"],[4,"CI 6"],[5,"CI 9"]]);
+        const candidates=(await client.query("SELECT status,count(*)::int AS count FROM public.einfo_etb_candidates WHERE scenario_id=$1 GROUP BY status ORDER BY status",[active.id])).rows;
+        assert.deepEqual(candidates,[{status:"automatic",count:4},{status:"ignored",count:4},{status:"pending",count:4}]);
+      }),/injected before commit/);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb_candidates")),0);
+
       await assert.rejects(scenarios.start({...active,title:"wrong"}),{status:409});
       await assert.rejects(scenarios.withActive({...active,generation:randomUUID()},()=>assert.fail()),{status:409});
       const useNumber=(kind,abort=false)=>scenarios.withActive(active,async({client,next})=>{

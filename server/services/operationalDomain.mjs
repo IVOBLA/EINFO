@@ -1,6 +1,7 @@
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
 // file or a different database. HTTP/worker permission checks stay outside.
+import {createOperationalEtbPublisher} from "./operationalEtbRepository.mjs";
 import {createOperationalScenarios} from "./operationalScenarios.mjs";
 import {createOperationalIncidents} from "./operationalIncidents.mjs";
 import {createOperationalUnits} from "./operationalUnits.mjs";
@@ -52,6 +53,7 @@ function scopedRead(services,scenarioId,ensureOpen){
 export function createOperationalDomain({transaction,dataDir}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
   const lifecycle=createOperationalScenarios({transaction});
+  const etb=createOperationalEtbPublisher({scenarios:lifecycle});
   const initialSetup=createOperationalInitialSetup({dataDir,transaction});
   // One coherent snapshot for all read models; do not open a new transaction
   // for each service. The lifecycle state is locked until the snapshot ends.
@@ -135,5 +137,5 @@ export function createOperationalDomain({transaction,dataDir}){
       });
     });
   }
-  return Object.freeze({lifecycle,initialSetup,snapshot,atomic});
+  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic});
 }
