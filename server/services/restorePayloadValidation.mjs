@@ -8,19 +8,28 @@ import readline from "node:readline";
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const error=()=>Object.assign(new Error("Rücksicherung abgebrochen: Referenzierte Dateien fehlen oder ihre Prüfsumme stimmt nicht. Zuerst die passende Dateisicherung bereitstellen."),{status:409});
+export function payloadValidationQueries(role){
+  if(role==="config")return ["SELECT json_build_object('id',payload_id,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.file_metadata WHERE NOT is_folder ORDER BY payload_id"];
+  if(role==="core")return [
+    "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.attachment_references WHERE state IN ('published','delete_pending') OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id",
+    "SELECT json_build_object('kind','archive','id',substring(archive_name from 6 for 36),'name',archive_name,'bytes',archive_bytes::text,'sha256',archive_sha256)::text AS ref FROM public.initialsetup_history ORDER BY archive_name",
+  ];
+  return [];
+}
 export function payloadValidationCommand(role){
-  if(!["config","core"].includes(role))return null;
+  const queries=payloadValidationQueries(role);
+  if(!queries.length)return null;
   const marker="EINFO_FILES_"+randomBytes(16).toString("hex");
-  // Emit only technical UUIDs, lengths and hashes; never file names, contents
-  // or user data. JSON output is a bounded line-oriented manifest.
-  const query=role==="config"
-    ? "SELECT json_build_object('id',payload_id,'bytes',byte_count::text,'sha256',sha256)::text FROM public.file_metadata WHERE NOT is_folder ORDER BY payload_id"
-    : "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text FROM public.attachment_references WHERE state IN ('published','delete_pending') OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id";
-  return {marker,sql:"\nSELECT '"+marker+"_BEGIN';\n"+query+";\nSELECT '"+marker+"_END';\n"};
+  // Technical UUIDs, lengths and hashes only, never user file names or data.
+  return {marker,sql:"\nSELECT '"+marker+"_BEGIN';\n"+queries.join(";\n")+";\nSELECT '"+marker+"_END';\n"};
 }
 function referencePath(dataDir,role,ref){
   if(!ref||!uuid.test(ref.id)||typeof ref.bytes!=="string"||!/^(0|[1-9][0-9]*)$/.test(ref.bytes)||
     !Number.isSafeInteger(Number(ref.bytes))||!/^[a-f0-9]{64}$/.test(ref.sha256))throw error();
+  if(role==="core"&&ref.kind==="archive"){
+    if(ref.name!=="core-"+ref.id+".zip")throw error();
+    return {dirs:[path.join(dataDir,"archive"),path.join(dataDir,"archive","operational-core")],name:ref.name};
+  }
   if(role==="config")return {dirs:[path.join(dataDir,"files"),path.join(dataDir,"files",".objects")],name:ref.id};
   if(role!=="core"||typeof ref.key!=="string"||!ref.key.startsWith("operational-payloads/")||
     !uuid.test(ref.key.slice("operational-payloads/".length))||
@@ -50,6 +59,12 @@ async function verifyReference(dataDir,role,ref){
     }
     if(size!==st.size||hash.digest("hex")!==ref.sha256)throw error();
   }catch{throw error();}finally{await handle?.close().catch(()=>{});}
+}
+export async function verifyPayloadRows({dataDir,role,rows}){
+  for(const row of rows){
+    if(typeof row.ref!=="string"||row.ref.length>2048)throw error();
+    await verifyReference(dataDir,role,JSON.parse(row.ref));
+  }
 }
 export async function verifyPayloadManifest({dataDir,role,file,marker}){
   let begin=false,end=false;

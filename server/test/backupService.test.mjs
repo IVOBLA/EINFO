@@ -879,3 +879,29 @@ test("Datei-Restore ergänzt unveränderliche Objekte, überschreibt niemals and
     assert.equal(await fs.readFile(file,"utf8"),"modified");
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("Core-Dateisicherung lässt Altpfade unangetastet, sichert und schützt unveränderliche SQL-Nutzdaten und Archivdateien",async()=>{
+  const {dir}=await setup();
+  try{
+    const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",key="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const attachment="operational-payloads/"+key+"/1-"+id,archive="archive/operational-core/core-"+id+".zip";
+    for(const rel of [attachment,archive,"operational-payloads/.staging/partial","task_files/legacy.txt","uploads/board.json"]){
+      await fs.mkdir(path.dirname(path.join(dir,rel)),{recursive:true});await fs.writeFile(path.join(dir,rel),"original");
+    }
+    await fs.writeFile(path.join(dir,"board.json"),"poison");
+    const stage=path.join(dir,"backups",".stage-core"),name="esas-backup-20261204-000000-manual.tar.gz",part=path.join(dir,"backups",name);
+    await fs.mkdir(stage,{recursive:true});
+    const svc=createBackupService({dataDir:dir,coreMode:true,configStore:testConfigStore(dir),logger:quiet});
+    await svc.stageFileArchive({stage,part,kind:"manual",withBoardSnapshotLock:()=>{throw Error("legacy lock");}});
+    const entries=execFileSync("tar",["-tzf",part],{encoding:"utf8"});
+    assert.ok(entries.includes(attachment));assert.ok(entries.includes(archive));assert.ok(entries.includes("uploads/board.json"));
+    assert.doesNotMatch(entries,/^\.\/(?:board\.json|protocol\.json|task_files|operational-payloads\/\.staging)/m);
+    await fs.writeFile(path.join(dir,attachment),"invalid");
+    await assert.rejects(svc.restoreBackup(name),/darf nicht überschrieben werden/);
+    await fs.unlink(path.join(dir,attachment));await fs.unlink(path.join(dir,archive));
+    assert.equal((await svc.restoreBackup(name)).ok,true);
+    for(const rel of [attachment,archive])assert.equal(await fs.readFile(path.join(dir,rel),"utf8"),"original");
+    assert.equal(await fs.readFile(path.join(dir,"board.json"),"utf8"),"poison");
+    assert.equal(await fs.stat(path.join(dir,attachment)).then(s=>s.mode&0o777),0o400);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {spawn} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import net from "node:net";
 import fs from "node:fs/promises";
@@ -85,7 +85,7 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     try{assert.equal((await db.query("SELECT title FROM public.incidents WHERE id=$1",[created.id])).rows[0].title,"SQL-Einsatz");}
     finally{await db.end();}
     await request("/api/import/trigger",{method:"POST",expected:428});
-    await request("/api/admin/backup",{expected:503});
+    await request("/api/admin/backup",{expected:403});
     await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci",type:"T1 Demo",latitude:46.8,longitude:14.1}]));
     await request("/api/import/auto-config",{method:"POST",body:{demoMode:true,enabled:false}});
     const imported=await request("/api/import/trigger",{method:"POST",scope});
@@ -149,6 +149,26 @@ test("real server mounts one SQL Core authority and rejects unconverted routes",
     const fresh=await request("/api/board");
     assert.equal(JSON.parse(fresh.headers.get(scopeHeader)).generation,generation);
     assert.deepEqual(fresh.result.columns.neu.items,[]);
+    const activeScope=JSON.parse(fresh.headers.get(scopeHeader));
+    await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:"operational",confirmMaintenance:true},expected:202})).result.job;
+    const jobDir=path.join(data,"backups","packages",packageJob.id);
+    let completed;
+    for(let n=0;n<250;n++){
+      completed=JSON.parse(await fs.readFile(path.join(jobDir,"job.json"),"utf8"));
+      if(completed.status!=="running")break;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
+    const packageFile=path.join(jobDir,"package.tar");
+    const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
+    execFileSync("tar",["-xf",packageFile,"-C",staged]);
+    const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});
+    assert.match(entries,/archive\/operational-core\/core-[a-f0-9-]+\.zip/);
+    assert.doesNotMatch(entries,/\/(?:board|protocol|vehicles-extra|vehicles-overrides)\.json/);
+    assert.ok((await fs.stat(path.join(staged,"core","database.dump"))).size>0);
     for(const file of ["board.json","protocol.json","vehicles-extra.json","vehicles-overrides.json"])
       assert.equal(await fs.readFile(path.join(data,file),"utf8"),poison);
   }finally{

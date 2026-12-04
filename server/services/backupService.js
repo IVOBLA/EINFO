@@ -80,6 +80,23 @@ const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?
 export function isAppStatePath(rel) {
   return !rel.includes("/") || rel.startsWith("conf/") || rel.startsWith("user/");
 }
+// Only the SQL workspace authority may retire these application paths.
+// User-managed documents with the same names in other directories survive.
+export function isRetiredOperationalPath(relative){
+  const parts=relative.toLowerCase().split("/");
+  if(parts[0]==="initial")parts.shift();
+  if(["task_files","einsatz"].includes(parts[0]))return true;
+  if(parts[0]==="conf"&&parts.length===2)return ["group-alerted.json","line-print-state.json","stab_status.json","stab_start_pending.json"].includes(parts[1]);
+  return parts.length===1&&(["board.json","lage_log.csv","board-transaction.json","protocol.json","protocol.csv","scenario_config.json",
+    "vehicles-overrides.json","vehicles-extra.json","vehicles-availability.json","vehicles_gps.json","group-availability.json","einsatz_upload_log.csv",
+    "geschaeftsbuch.csv","einsatztagebuch.csv"].includes(parts[0])||/^aufg_(board_.+\.json|log_.+\.csv)$/.test(parts[0]));
+}
+const uuidPart="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+const attachmentPath=new RegExp("^operational-payloads/"+uuidPart+"/[1-9][0-9]*-"+uuidPart+"$");
+const archivePath=new RegExp("^archive/operational-core/core-"+uuidPart+"\\.zip$");
+const configObjectPath=new RegExp("^files/\\.objects/"+uuidPart+"$");
+const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("operational-payloads/")||rel.startsWith("archive/operational-core/");
+const validImmutablePath=rel=>attachmentPath.test(rel)||archivePath.test(rel)||configObjectPath.test(rel);
 function isExcludedFile(rel, name) {
   return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
@@ -191,7 +208,7 @@ async function assertRestoreDestination(root, rel) {
   }
 }
 
-async function walkFiles(root, { exclude = true } = {}) {
+async function walkFiles(root, { exclude = true, coreMode=false } = {}) {
   const result = [];
   async function walk(dir, rel) {
     // Nur "Verzeichnis ist zwischenzeitlich verschwunden" ist harmlos; jeder andere Lesefehler
@@ -202,9 +219,11 @@ async function walkFiles(root, { exclude = true } = {}) {
     for (const ent of entries) {
       const relPath = rel ? `${rel}/${ent.name}` : ent.name;
       if (ent.isDirectory()) {
-        if (exclude && !rel && (EXCLUDE_DIRS.has(ent.name.toLowerCase()) || ent.name.startsWith(".restore-"))) continue;
+        if(exclude&&coreMode&&(isRetiredOperationalPath(relPath)||relPath==="operational-payloads/.staging"||rel==="archive"&&ent.name!=="operational-core"))continue;
+        if (exclude && !rel && (EXCLUDE_DIRS.has(ent.name.toLowerCase())&&!(coreMode&&ent.name==="archive") || ent.name.startsWith(".restore-"))) continue;
         await walk(path.join(dir, ent.name), relPath);
       } else if (ent.isFile()) {
+        if(exclude&&coreMode&&(isRetiredOperationalPath(relPath)||relPath.startsWith("archive/")&&!archivePath.test(relPath)||relPath.startsWith("operational-payloads/")&&!attachmentPath.test(relPath)))continue;
         if (exclude && isExcludedFile(relPath, ent.name)) continue;
         result.push(relPath);
       }
@@ -223,7 +242,7 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig,coreMode=process.env.EINFO_BACKUP_CORE_SCOPE==="1" }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
   const BACKUP_DIR = path.join(DATA, "backups");
@@ -339,7 +358,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   async function stageCopy(stage, withBoardSnapshotLock) {
     await requireIdle(DATA);
-    const files = await walkFiles(DATA);
+    const files = await walkFiles(DATA,{coreMode});
     // Platz prüfen, BEVOR kopiert wird: Zwischenkopie (1x) + Archiv (bei Bildern/PDF/ZIP ebenfalls ~1x) + Reserve
     let estimate = 0;
     for (const rel of files) { const st = await fs.stat(path.join(DATA, rel)).catch(() => null); if (st) estimate += st.size; }
@@ -373,7 +392,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     for (let attempt = 1; attempt <= 6; attempt++) {
       await requireIdle(DATA);
       const bad = [];
-      const current = new Set(await walkFiles(DATA));
+      const current = new Set(await walkFiles(DATA,{coreMode}));
       const staged = await walkFiles(stage,{exclude:false});
       for (const rel of new Set([...current,...staged])) if (!BOARD_PAIR.has(rel) && await unstable(rel)) bad.push(rel);
       if (!bad.length) break;
@@ -391,7 +410,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     // Capture and validate both under the same writer lock, without replaying a pending journal.
     // Hashing, packing and unrelated file I/O stay outside the lock.
     await requireIdle(DATA);
-    await withBoardSnapshotLock(async () => {
+    if(!coreMode)await withBoardSnapshotLock(async () => {
       await requireIdle(DATA);
       if (await fs.lstat(path.join(DATA,"board-transaction.json")).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))
         throw Error("Board-Transaktion ausstehend");
@@ -778,11 +797,11 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           })) throw uploadError("Manifest-Prüfsummen stimmen nicht überein");
         }
         // Retired Config files and old .bak files are manifest-validated but never restored.
-        const candidates = archived.filter(f => !isRetiredConfigPath(f) && !(isAppStatePath(f) && f.endsWith(".bak")));
+        const candidates = archived.filter(f => !isRetiredConfigPath(f) && !(coreMode&&isRetiredOperationalPath(f)) && !(isAppStatePath(f) && f.endsWith(".bak")));
         const files=[];
         for(const rel of candidates){
-          if(rel.startsWith("files/.objects/")){
-            if(!/^files\/\.objects\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(rel)||manifest.format!==2)
+          if(isImmutablePath(rel)){
+            if(!validImmutablePath(rel)||manifest.format!==2)
               throw uploadError("Ungültige unveränderliche Dateireferenz im Archiv");
             await assertRestoreDestination(DATA,rel);
             const dest=path.join(DATA,rel);
@@ -799,7 +818,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         }
         if (!candidates.length) throw new Error("Archiv enthält keine Dateien");
         for (const rel of files) {
-          if (rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) ||
+          if (rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || rel.split("/")[0] && EXCLUDE_DIRS.has(rel.split("/")[0].toLowerCase()) && !(coreMode&&archivePath.test(rel)) ||
               rel.split("/")[0].startsWith(".restore-") || rel.split("/")[0].startsWith(".stage-")) {
             throw new Error(`Archiv enthält unzulässigen Eintrag: ${rel}`);
           }
@@ -814,7 +833,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         //    protocol.json-Schreiber sind über den Lock ausgesperrt.
         let restored = 0;
         let touched = false;
-        await withProtocolLock(PROTOCOL_FILE, async () => {
+        await (coreMode?fn=>fn():fn=>withProtocolLock(PROTOCOL_FILE,fn))(async () => {
           // Hilfsdateien liegen in eigenen Arbeitsordnern (gleiches Dateisystem wie die Daten, damit rename atomar ist) –
           // nie als Nachbarn der Zieldateien, damit sie nicht mit Nutzerdateien gleichen Namens kollidieren.
           const workDir = path.join(DATA, `.restore-work-${stamp()}-${process.pid}`);
@@ -828,10 +847,10 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
           try {
             for (const { rel, dst, tmp, remove } of plan) {
               if(remove)continue;
-              await fs.mkdir(path.dirname(dst), { recursive: true, ...(rel.startsWith("files/.objects/")?{mode:0o700}:{}) });
+              await fs.mkdir(path.dirname(dst), { recursive: true, ...(isImmutablePath(rel)?{mode:0o700}:{}) });
               await fs.mkdir(path.dirname(tmp), { recursive: true });
               await fs.copyFile(path.join(staging, rel), tmp);
-              if(rel.startsWith("files/.objects/"))await fs.chmod(tmp,0o400);
+              if(isImmutablePath(rel))await fs.chmod(tmp,0o400);
             }
           } catch (e) { await cleanup(); throw e; }
           const done = []; // { dst, old, hadOld }

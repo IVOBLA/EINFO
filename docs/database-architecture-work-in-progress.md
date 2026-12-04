@@ -867,3 +867,25 @@ Config- und Core-Transaktionen sind getrennt; eine nach dem Config-Commit
 fehlgeschlagene Core-Aktualisierung wird nicht als erfolgreicher
 operativer Abgleich behandelt. Der globale Produktiv-Cutover ist weiterhin
 offen.
+
+### AP6 – Dateien und Paketstand im Core-Modus
+
+Der bestehende Datei-Worker erhält ausschließlich den authentifizierten
+Core-Statuskanal. Er benötigt keine Runtime-DB-Zugangsdaten und keine
+Board-/Protokoll-Dateisperren mehr. Im SQL-Modus werden alte operative
+JSON-/CSV-Dateien und alte Aufgaben-/Einsatzanhänge weder gesichert noch
+zurückgespielt. Nutzerdateien außerhalb dieser fest definierten Pfade
+bleiben unberührt. Unveränderliche SQL-Nutzdaten und die durch
+Initialsetup-Belege referenzierten Core-Archive bleiben dagegen im
+Dateiarchiv enthalten und dürfen bei einem Datei-Restore nicht mit
+abweichenden Bytes überschrieben werden.
+
+Ein bestätigtes Paket-Wartungsfenster hält den zuvor verifizierten
+inaktiven Core-Status bis zum Schließen und Wiederöffnen der Pools.
+Bei einer unsicheren Datenbank-Rücksicherung wird dieser Status verworfen.
+Die Paketprüfung vergleicht sämtliche referenzierten Nutzdaten und
+Initialsetup-Archive mit den tatsächlich gestagten Dateien, bevor das
+Paket veröffentlicht wird. Die getrennte Core-DB-Rücksicherung prüft
+auch die historischen Archivbelege. Unabhängige DB-Dumps bleiben
+Einzelstände; ein Systempaket bleibt ein bestätigtes Wartungsfenster,
+keine DB-übergreifende Transaktion.

@@ -143,6 +143,7 @@ const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
 const maintenanceDiagnostics = createMaintenanceDiagnostics();
+let maintenanceCoreStatus=null;
 // Persist a recovery marker before any database connection/name change. A
 // process crash cannot silently resume writes against an uncertain target.
 const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-recovery.json");
@@ -151,6 +152,7 @@ try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
 if (databaseRecoveryRequired) await restoreGate.enter();
 async function databaseJournal(record) {
+  if(record)maintenanceCoreStatus=null;
   await writeRestoreJournal(databaseRecoveryFile, record);
 }
 
@@ -206,7 +208,7 @@ if(coreCutoverTest&&process.env.NODE_ENV!=="test")throw Error("Core-Umschalttest
 const operationalDomain=coreCutoverTest?createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR}):null;
 if(operationalDomain){
   configureChatbotOperationalCore(true);
-  configureCoreBackupStatus({read:async()=>projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
+  configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
   app.use((req,res,next)=>{
     const p=req.path;
     if(!p.startsWith("/api/"))return next();
@@ -221,7 +223,7 @@ if(operationalDomain){
       ||p==="/api/lagekarte/markers"||p==="/api/activity/status"||p==="/api/print/server"
       ||/^\/api\/(import|ff)(?:\/|$)/.test(p)
       ||/^\/api\/mail\/inbox(?:\/|$)/.test(p)
-      ||/^\/api\/admin\/catalogs(?:\/|$)/.test(p))return next();
+      ||/^\/api\/admin\/(catalogs|backup)(?:\/|$)/.test(p))return next();
     return res.status(503).json({ok:false,error:"Core-Umschalttest: Altpfad gesperrt"});
   });
 }
@@ -1855,6 +1857,7 @@ app.get("/api/chatbot/available", async (_req, res) => {
 
 const backupPressure = monitorBackupPressure(DATA_DIR);
 app.use(backupPressure.middleware);
+app.get("/api/internal/backup-status",handleCoreBackupStatus);
 
 
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
@@ -2249,7 +2252,6 @@ app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
 
 // The simulation subprocess has no database credentials. Expose only its
 // validated settings on the loopback interface with the existing internal token.
-app.get("/api/internal/backup-status",handleCoreBackupStatus);
 app.get("/api/internal/worker-config",async(req,res)=>{
   if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   res.set("Cache-Control","no-store");
@@ -5133,13 +5135,12 @@ process.on("unhandledRejection", async (reason)=>{
 });
 
 // Replay a committed pair before accepting requests or starting periodic jobs.
-if(operationalDomain){
-  if(restoreGate.active)throw Error("Core-Umschalttest während Rücksicherung nicht möglich");
+if(operationalDomain&&!restoreGate.active){
   const state=await operationalDomain.lifecycle.read();
   if(!state.scenario_id)await operationalDomain.lifecycle.prepareNormal({id:"normal_"+crypto.randomUUID(),title:"Normalbetrieb",stab:"BFKDO",
     actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
   await reconcileCoreTemplates();
-}else await withBoardLock(async () => {});
+}else if(!operationalDomain)await withBoardLock(async () => {});
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
@@ -5194,13 +5195,19 @@ const databaseQuiesce = {
     try {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
+      if(operationalDomain){
+        const status=projectStabStatus(await operationalDomain.lifecycle.read());
+        if(status.active!==false)throw Object.assign(Error("Stabsbetrieb hat Vorrang"),{status:409});
+        maintenanceCoreStatus=Object.freeze(status);
+      }
       await maintenanceDiagnostics.capture();
-    } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
+    } catch(e) { maintenanceCoreStatus=null;maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     // Drain is complete. End every in-process pool; no new jobs or HTTP calls
     // can enter until the gate is released.
     try {
       await closePostgresPoolsAndCaches();
     } catch {
+      maintenanceCoreStatus=null;
       await databaseJournal({phase:"pool-close"}).catch(()=>{});
       throw Object.assign(new Error("PostgreSQL-Pools konnten nicht sicher geschlossen werden. Wartungsmodus bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
@@ -5216,11 +5223,17 @@ const databaseQuiesce = {
       io.disconnectSockets(true);
     }
   },
-  async leave() { await resumePostgresPools(); invalidateVehiclesCache(); invalidateBoardCache(); await mailboxService.reload({force:true}); maintenanceDiagnostics.clear(); restoreGate.leave(); },
+  async leave() {
+    await resumePostgresPools();
+    maintenanceCoreStatus=null;
+    invalidateVehiclesCache();invalidateBoardCache();markCoreTemplatesDirty();
+    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();restoreGate.leave();
+  },
 };
 import { invalidateProtocolCache } from "./routes/protocol.js";
 const backupService = createBackupService({
   dataDir: DATA_DIR,
+  coreMode:!!operationalDomain,
   audit:createDatabaseAudit(DATA_DIR),
   maintenance:()=>restoreGate.active,
   quiesce: {
@@ -5259,7 +5272,7 @@ const backupService = createBackupService({
   },
 });
 app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
-if (!operationalDomain && !databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
+if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
 import adminFilteringRouter from "./routes/admin_filtering.js";

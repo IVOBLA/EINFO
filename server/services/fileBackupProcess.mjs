@@ -2,7 +2,7 @@ import {spawn} from "node:child_process";
 import path from "node:path";
 import {withFileLock} from "../utils/atomicFile.mjs";
 import {fileURLToPath} from "node:url";
-import {checkBackupPressure} from "./backupPressure.mjs";
+import {checkBackupPressure,coreBackupStatusEnvironment} from "./backupPressure.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 const worker=fileURLToPath(new URL("../scripts/fileBackupWorker.mjs",import.meta.url));
 export const deferred=()=>Object.assign(new Error("Sicherung verschoben: Stabsbetrieb hat Vorrang"),{status:409,code:"EINFO_BACKUP_DEFERRED"});
@@ -13,7 +13,7 @@ export async function stageFileBackup({dataDir,stage,part,kind,checkPressure=che
   await requireIdle(dataDir);await checkPressure(dataDir);
   const linux=process.platform==="linux",args=[worker,dataDir,stage,part,kind];
   const child=spawnWorker(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15",process.execPath,...args]:args,
-    {env:Object.fromEntries(["PATH","HOME","SystemRoot","WINDIR","EINFO_BACKUP_MIN_RAM_MIB","EINFO_BACKUP_MAX_LOAD_PER_CPU","EINFO_BACKUP_MAX_IO_PSI","EINFO_BACKUP_MAX_LOOP_P99_MS","EINFO_BACKUP_MAX_HTTP_P95_MS","EINFO_BACKUP_MAX_ERROR_RATE"].filter(k=>process.env[k]).map(k=>[k,process.env[k]])),
+    {env:{...coreBackupStatusEnvironment(),...Object.fromEntries(["PATH","HOME","SystemRoot","WINDIR","EINFO_BACKUP_MIN_RAM_MIB","EINFO_BACKUP_MAX_LOAD_PER_CPU","EINFO_BACKUP_MAX_IO_PSI","EINFO_BACKUP_MAX_LOOP_P99_MS","EINFO_BACKUP_MAX_HTTP_P95_MS","EINFO_BACKUP_MAX_ERROR_RATE"].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))},
       stdio:["ignore","ignore","ignore","ipc"],detached:linux,shell:false});
   let stopped=false,checking=false,value,closed=false,boardTask,releaseBoard;
   const abort=()=>{if(closed||stopped)return;stopped=true;try{if(linux)process.kill(-child.pid,"SIGKILL");else child.kill("SIGKILL");}catch{}};
