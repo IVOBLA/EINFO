@@ -1,3 +1,5 @@
+import {fetchWorkerConfig} from "./utils/workerConfig.mjs";
+import {createWorkerConfigLoop} from "./utils/workerConfigLoop.mjs";
 import { withBoardFiles, commitBoardPair, boardAuditLine } from "./utils/boardTransaction.mjs";
 import { readBoardStrict } from "./utils/boardRead.mjs";
 // server/chatbot_worker.js
@@ -41,13 +43,8 @@ const CHATBOT_STEP_URL = "http://127.0.0.1:3100/api/sim/step";
 const CHATBOT_SCENARIO_URL = "http://127.0.0.1:3100/api/sim/scenario";
 const CHATBOT_STATUS_URL = "http://127.0.0.1:3100/api/sim/status";
 const CHATBOT_WAITING_URL = "http://127.0.0.1:3100/api/sim/waiting-for-roles";
-const WORKER_INTERVAL_MS = 30000;
-const WORKER_CONFIG_FILE = path.join(process.cwd(), "data", "conf", "worker_config.json");
 let isRunning = false; // <--- NEU
-let workerIntervalId = null; // Store interval ID for cleanup
-let currentWorkerIntervalMs = WORKER_INTERVAL_MS;
 let cachedScenario = null;
-let configCheckIntervalId = null; // Für Config-Datei-Überwachung
 let wasWaitingForRoles = false; // Tracking ob wir auf Rollen gewartet haben
 // Pfad zu deinen echten Daten:
 // Wir gehen davon aus, dass du den Worker IMMER aus dem server-Ordner startest:
@@ -203,54 +200,6 @@ async function fetchSimulationStatus() {
       stepCount: 0
     };
   }
-}
-
-/**
- * Lädt Worker-Konfiguration aus worker_config.json
- * Falls Datei nicht existiert, wird Default-Config verwendet
- */
-async function loadWorkerConfig() {
-  try {
-    const raw = await fsPromises.readFile(WORKER_CONFIG_FILE, "utf8");
-    const config = JSON.parse(raw);
-    return {
-      intervalMs: config.intervalMs || WORKER_INTERVAL_MS,
-      enabled: config.enabled !== false
-    };
-  } catch (err) {
-    // Datei existiert nicht oder ist ungültig - verwende Defaults
-    return {
-      intervalMs: WORKER_INTERVAL_MS,
-      enabled: true
-    };
-  }
-}
-
-/**
- * Überwacht worker_config.json und passt Intervall an
- */
-async function checkWorkerConfig() {
-  const config = await loadWorkerConfig();
-
-  if (!config.enabled) {
-    // Worker sollte deaktiviert werden (wird nicht implementiert, da stopWorker() nötig)
-    return;
-  }
-
-  if (config.intervalMs !== currentWorkerIntervalMs) {
-    restartWorkerInterval(config.intervalMs);
-  }
-}
-
-function restartWorkerInterval(intervalMs) {
-  if (!intervalMs || intervalMs <= 0) return;
-  if (intervalMs === currentWorkerIntervalMs) return;
-  currentWorkerIntervalMs = intervalMs;
-  if (workerIntervalId !== null) {
-    clearInterval(workerIntervalId);
-  }
-  workerIntervalId = setInterval(runOnce, currentWorkerIntervalMs);
-  log("Worker-Intervall angepasst:", currentWorkerIntervalMs, "ms");
 }
 
 function limitIncidentCreates(ops, scenarioSimulation, boardCount) {
@@ -1167,13 +1116,8 @@ async function runOnce() {
     const scenario = await fetchActiveScenario();
     if (scenario?.id !== cachedScenario?.id) {
       log("Aktives Szenario geändert:", scenario?.id || "kein Szenario");
-      cachedScenario = scenario;
     }
-
-    const intervalMs = getScenarioIntervalMs(scenario, WORKER_INTERVAL_MS);
-    if (intervalMs) {
-      restartWorkerInterval(intervalMs);
-    }
+    cachedScenario = scenario;
 
     log(`Starte Simulationsschritt | aktive Rollen: ${active.length}`);
 
@@ -1582,36 +1526,21 @@ async function processInitialPendingOps() {
   }
 }
 
-async function startWorker() {
-  // Lade initiale Config
-  const config = await loadWorkerConfig();
-  currentWorkerIntervalMs = config.intervalMs;
+const workerLoop=createWorkerConfigLoop({
+  read:()=>fetchWorkerConfig(),
+  run:runOnce,
+  getInterval:config=>getScenarioIntervalMs(cachedScenario,config.intervalMs),
+  onFirstRun:processInitialPendingOps,
+  onError:err=>log("Worker-Konfiguration/Schritt nicht verfügbar:",err?.message||err),
+});
 
-  // Reset waiting status beim Start
-  wasWaitingForRoles = false;
-
-  log("Chatbot-Worker gestartet, Intervall:", currentWorkerIntervalMs, "ms");
-
-  // BUGFIX: Verarbeite zuerst die initialen Operationen vom Chatbot-Server
-  // Diese wurden beim ersten Simulationsschritt generiert, bevor der Worker startete.
-  await processInitialPendingOps();
-
-  runOnce();
-  workerIntervalId = setInterval(runOnce, currentWorkerIntervalMs);
-
-  // Starte Config-Überwachung (alle 10 Sekunden)
-  configCheckIntervalId = setInterval(checkWorkerConfig, 10000);
+async function startWorker(){
+  wasWaitingForRoles=false;
+  log("Chatbot-Worker gestartet, warte auf bestätigte Config");
+  await workerLoop.start();
 }
-
-function stopWorker() {
-  if (workerIntervalId !== null) {
-    clearInterval(workerIntervalId);
-    workerIntervalId = null;
-  }
-  if (configCheckIntervalId !== null) {
-    clearInterval(configCheckIntervalId);
-    configCheckIntervalId = null;
-  }
+function stopWorker(){
+  workerLoop.stop();
   log("Chatbot-Worker gestoppt");
 }
 

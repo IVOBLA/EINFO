@@ -208,6 +208,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await options.save({logSql:true,availability:{okTtlMs:1234},password:"never"},42);
       assert.equal((await options.get()).availability.okTtlMs,1234);
       assert.equal((await options.get()).password,undefined);
+      const {workerConfigStore}=await import("../services/workerConfigStore.mjs");
+      const workerDefault=await workerConfigStore.get();
+      assert.equal(workerDefault.enabled,true);
+      await workerConfigStore.save({enabled:false},42);
+      await workerConfigStore.save({intervalMs:5000},43);
+      assert.deepEqual(await workerConfigStore.get(),{enabled:false,intervalMs:5000});
+      await assert.rejects(workerConfigStore.save({intervalMs:4999},42),{status:400});
+      await contactRegistry.withConfigDbClient(async c=>{
+        assert.equal((await c.query("SELECT revision FROM public.module_settings WHERE module='worker'")).rows[0].revision,"2");
+      });
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

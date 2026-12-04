@@ -246,3 +246,13 @@ berücksichtigt den neuen Fremdschlüssel. Die Core-Services akzeptieren
 authentifizierte numerische Benutzer-IDs und speichern sie als Text.
 Diese Projektionen/Nachweise sind noch nicht an die bisherigen
 Druck-/HTTP-/CSV-Pfade angeschlossen; es erfolgt kein paralleler Schreibpfad.
+
+### AP5 – Simulation-Worker
+
+Das Config-Modul `worker` ist die einzige Autorität für Intervall und
+Aktivierung. Der Prozess ohne DB-Zugang liest ausschließlich die
+Loopback-GET-Schnittstelle mit bereits vorhandenem internem Servicetoken.
+Deaktivierung und Config-Ausfall verhindern neue Verarbeitungsschritte;
+ein separater Polling-Timer ermöglicht die Wiederaufnahme ohne Prozessneustart.
+Das Szenariointervall kann das konfigurierte Basisintervall weiterhin
+überschreiben. Keine zusätzlichen Datenbankzugangsdaten für Worker.

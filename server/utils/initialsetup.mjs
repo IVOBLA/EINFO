@@ -20,7 +20,7 @@ const SKIP_DIRS = toLowerSet(["archive", "initial", "user", "conf", "files", "ma
 const DB_CONFIG_FILES=toLowerSet([
   "auto-import.json","auto-print.json","types.json","group_locations.json","User_roles.json",
   "ui_theme.json","weather-categories.json","mail-schedule.json","api-schedule.json",
-  "assetproxy.json","postgis-options.json",
+  "assetproxy.json","postgis-options.json","worker_config.json",
 ]);
 
 async function ensureDir(dir) {

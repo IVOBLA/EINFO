@@ -1,3 +1,5 @@
+import {workerConfigStore} from "./services/workerConfigStore.mjs";
+import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure} from "./services/backupPressure.mjs";
@@ -2000,6 +2002,15 @@ app.get("/api/activity/status", async (_req,res)=>{
     auto: { enabled: !!autoCfg.enabled },
     import: { file: importLastFile || AUTO_DEFAULT_FILENAME, lastLoadedIso: lastIso }
   });
+});
+
+// The simulation subprocess has no database credentials. Expose only its
+// validated settings on the loopback interface with the existing internal token.
+app.get("/api/internal/worker-config",async(req,res)=>{
+  if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  res.set("Cache-Control","no-store");
+  try{res.json({ok:true,config:await workerConfigStore.get()});}
+  catch(err){res.status(503).json({ok:false,error:"worker_config_unavailable"});}
 });
 
 // 🔒 Ab hier alle /api-Routen (außer /api/user/* & /api/activity/status) nur mit Login
