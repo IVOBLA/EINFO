@@ -260,7 +260,7 @@ async function refresh(cfg) {
   const ctx = { http: cfg.http, classes: cfg.classes };
   const errors = [...cfg.sourceErrors];
   let gauges = [];
-  let anyOk = false;
+  let anyOk = false, areaErrors = 0;
   for (const name of cfg.source) {
     checkRegionalRefresh();
     const src = cfg.sources[name];
@@ -275,7 +275,7 @@ async function refresh(cfg) {
       // another Bundesland) or a wrong area. Report it, keep the fetch time.
       const areaError = pegelAreaError(res.gauges.length, inArea.length);
       Object.assign(st, { updatedAt: nowIso(), error: areaError, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
-      if (areaError) errors.push(`${name}: ${areaError}`);
+      if (areaError) { errors.push(`${name}: ${areaError}`); areaErrors++; }
       gauges.push(...inArea);
       anyOk = true;
     } catch (err) {
@@ -295,6 +295,9 @@ async function refresh(cfg) {
   state.gauges = gauges.map(({ series, ...g }) => g); // Verlauf steckt in history
   if (anyOk) state.updatedAt = nowIso();
   state.error = errors.length ? errors.join(" | ") : null;
+  // Area/configuration findings do not improve with faster polling; only
+  // real fetch/config-source errors use the shortened retry interval.
+  state.retryFast = errors.length > areaErrors;
   if (!cfg.source.length && !errors.length) state.error = "keine Pegel-Quelle aktiv";
 
   // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
@@ -320,7 +323,7 @@ function isDue(cfg, now = Date.now()) {
   const ms = (iso) => (iso ? Date.parse(iso) || 0 : 0);
   const active = JSON.stringify(cfg.source);
   if (state.activeKey !== active) return true; // Quelle umgeschaltet -> sofort laden
-  if (state.error) return now - ms(state.attemptAt) >= Math.min(cfg.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
+  if (state.retryFast ?? state.error) return now - ms(state.attemptAt) >= Math.min(cfg.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
   return now - ms(state.updatedAt) >= cfg.refreshMinutes * 60e3;
 }
 

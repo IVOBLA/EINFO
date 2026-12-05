@@ -282,7 +282,10 @@ async function refreshStations(cfg) {
   const times = items.map((x) => Date.parse(x.time || "")).filter(Number.isFinite);
   const measuredAt = times.length ? new Date(Math.max(...times)).toISOString() : null;
   const anyOk = Object.values(st.bySource).some((b) => b.updatedAt === st.attemptAt);
-  Object.assign(st, { items, measuredAt, error: errors.length ? errors.join(" | ") : null, resource: cfg.providers.stations.join(", ") });
+  // Empty-area findings are configuration issues: report them, but keep the
+  // regular interval instead of the shortened retry after fetch errors.
+  const emptyArea = Object.values(st.bySource).filter((b) => b.updatedAt === st.attemptAt && !(b.items || []).length).length;
+  Object.assign(st, { items, measuredAt, error: errors.length ? errors.join(" | ") : null, retryFast: errors.length > emptyArea, resource: cfg.providers.stations.join(", ") });
   if (anyOk) st.updatedAt = nowIso();
   return true;
 }
@@ -294,7 +297,7 @@ const msOf = (iso) => (iso ? new Date(iso).getTime() || 0 : 0);
 
 /** Fällig: regulär nach refreshMinutes, nach einem Fehler spätestens nach 10 min erneut. */
 export function isDue(src, minutes, now = Date.now()) {
-  if (src.error) return now - msOf(src.attemptAt) >= Math.min(minutes * 60e3, RETRY_AFTER_ERROR_MS);
+  if (src.retryFast ?? src.error) return now - msOf(src.attemptAt) >= Math.min(minutes * 60e3, RETRY_AFTER_ERROR_MS);
   return now - msOf(src.updatedAt) >= minutes * 60e3;
 }
 

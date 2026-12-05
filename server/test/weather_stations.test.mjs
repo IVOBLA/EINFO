@@ -114,3 +114,13 @@ test("station source without any station in the weather area is reported, not gr
   assert.equal(stationSourceError([{ id: "1" }]), null);
   assert.equal(stationSourceError(Object.assign([{ id: "1" }], { historyError: "Verlauf: HTTP 500" })), "Verlauf: HTTP 500");
 });
+
+test("configuration findings keep the regular interval, fetch errors retry early", async () => {
+  const { isDue } = await import("../services/weather/weatherService.js");
+  const now = Date.parse("2026-12-05T12:00:00Z"), at = new Date(now - 11 * 60e3).toISOString();
+  // 30-minute interval, last attempt 11 minutes ago
+  assert.equal(isDue({ error: "x: nicht erreichbar", retryFast: true, attemptAt: at, updatedAt: at }, 30, now), true);
+  assert.equal(isDue({ error: "x: keine Messstationen im Wettergebiet", retryFast: false, attemptAt: at, updatedAt: at }, 30, now), false);
+  // Without the flag (datasets) the previous behavior is unchanged.
+  assert.equal(isDue({ error: "HTTP 500", attemptAt: at, updatedAt: at }, 30, now), true);
+});
