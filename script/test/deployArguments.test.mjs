@@ -180,3 +180,14 @@ test('Bundesland import requires an unambiguous valid administrative boundary', 
     assert.notEqual(run(features).status,0);
   assert.doesNotMatch(source,/area_opt=\(-b/);
 });
+
+test("only generated Hydro working files are ignored by git, not pipeline code", {skip:!canRun||spawnSync('git',['--version']).status!==0},t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-hydro-git-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.copyFileSync(path.join(path.dirname(deploy),'..','.gitignore'),path.join(root,'.gitignore'));
+  assert.equal(spawnSync('git',['init','-q'],{cwd:root}).status,0);
+  const run=(p)=>spawnSync('git',['check-ignore','-q',p],{cwd:root}).status;
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/tmp/hydro/source.gpkg'),0);
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/09_load_hydro_static.sh'),1);
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/unexpected-file.sql'),1);
+});
