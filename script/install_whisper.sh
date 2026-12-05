@@ -105,7 +105,7 @@ done
 [[ -z "$FAILED" ]] || warn "Nicht geladen:$FAILED – später: sudo bash $0 --nur-modell \"${FAILED# }\""
 
 # Nur bei abweichendem Verzeichnis muss der Server den Ort kennen (Standard: ~/whisper.cpp des Dienstbenutzers)
-ENV_FILE="$APP_HOME/kanban/server/.env"
+ENV_FILE="$(cd "$(dirname "$0")/.." && pwd)/server/.env"
 if [[ "$WHISPER_DIR" != "$APP_HOME/whisper.cpp" && -f "$ENV_FILE" ]]; then
   if grep -q '^WHISPER_DIR=' "$ENV_FILE"; then sed -i "s|^WHISPER_DIR=.*|WHISPER_DIR=$WHISPER_DIR|" "$ENV_FILE"
   else echo "WHISPER_DIR=$WHISPER_DIR" >> "$ENV_FILE"; fi

@@ -36,7 +36,7 @@ export PAGER=cat PSQL_PAGER=cat
 # ------------------------------------------------------------------ Defaults --
 APP_USER="bfkdo"
 APP_HOME="/home/${APP_USER}"
-APP_DIR="${APP_HOME}/kanban"
+APP_DIR=""
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
 # Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
 # Übergabe bevorzugt per Datei (--token-file): steht nicht in History/Prozessliste und hängt nicht
@@ -91,6 +91,7 @@ usage() {
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
+  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS)
   --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
   --mit-ddclient | --ohne-ddclient  Dynamisches DNS einrichten oder überspringen
   --ddclient-config DATEI  vorhandene ddclient-Konfiguration (root, Modus 600)
@@ -125,6 +126,7 @@ while [[ $# -gt 0 ]]; do
     --mit-geo)     WITH_GEO=1; shift ;;
     --ohne-geo)    WITH_GEO=0; shift ;;
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
+    --install-dir) APP_DIR="${2:?Installationsverzeichnis fehlt}"; shift 2 ;;
     --bundesland) BUNDESLAND="${2:?Bundesland fehlt}"; shift 2 ;;
     --mit-ddclient) WITH_DDCLIENT=1; shift ;;
     --ohne-ddclient) WITH_DDCLIENT=0; shift ;;
@@ -155,6 +157,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+# Fullsetup installs ESAS. Updates use the actual checkout, not a fixed path.
+APP_DIR="${APP_DIR:-$APP_HOME/ESAS}"
+[[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
+APP_DIR="$(realpath -m -- "$APP_DIR")"
+[[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+
 # --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
 if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi
 if $ONLY_RESTORE_OPERATOR; then

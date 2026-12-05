@@ -4,7 +4,7 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${GITHUB_WORKSPACE:-}" == "$PWD" ]]
 [[ "$(lsb_release -rs)" == 24.04 ]]
-[[ ! -e /home/bfkdo/kanban && ! -e /etc/einfo && ! -e /etc/systemd/system/kanban-server.service ]]
+[[ ! -e /home/bfkdo/kanban && ! -e /home/bfkdo/ESAS && ! -e /etc/einfo && ! -e /etc/systemd/system/kanban-server.service ]]
 [[ ! -e /etc/sudoers.d/einfo-ci-fullsetup ]]
 tmp="$(mktemp -d /var/tmp/einfo-fullsetup.XXXXXXXX)"
 cleanup() {
@@ -30,10 +30,10 @@ case "$optional" in
   *) echo "Unknown optional fullsetup profile: $optional" >&2; exit 1 ;;
 esac
 sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
-(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
+(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/ESAS rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
-  [[ ! -e "/home/bfkdo/kanban/server/data/$file" ]]
+  [[ ! -e "/home/bfkdo/ESAS/server/data/$file" ]]
 done
 for file in bootstrap.json runtime.env import.env wms.env; do
   [[ "$(sudo stat -c '%u:%a' "/etc/einfo/database/$file")" == 0:600 ]]
@@ -69,7 +69,7 @@ fi
 if [[ "$optional" == 1 || "$optional" == geo-hydro ]]; then
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.municipalities')" == t ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.addr_src')" == t ]]
-  [[ "$(sudo bash /home/bfkdo/kanban/script/databaseSetup.sh geo status)" =~ ^[1-9][0-9]*$ ]]
+  [[ "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo status)" =~ ^[1-9][0-9]*$ ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.poi_src')" == t ]]
 fi
 if [[ "$optional" != 0 ]]; then
@@ -106,17 +106,17 @@ test ! -e /etc/sudoers.d/einfo-ci-fullsetup
 printf 'bfkdo ALL=(ALL) NOPASSWD: ALL\n' > "$tmp/sudoers"
 sudo visudo -cf "$tmp/sudoers"
 sudo install -o root -g root -m 0440 "$tmp/sudoers" /etc/sudoers.d/einfo-ci-fullsetup
-payload=/home/bfkdo/kanban/server/data/ci-update-payload.txt
+payload=/home/bfkdo/ESAS/server/data/ci-update-payload.txt
 printf 'CI-only payload\n' | sudo -u bfkdo tee "$payload" >/dev/null
 payload_hash="$(sudo sha256sum "$payload")"
-(cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/kanban/script/deploy.sh --skip-hydro)
+(cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh --skip-hydro)
 [[ "$(sudo sha256sum "$payload")" == "$payload_hash" ]]
-(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/kanban rev-parse HEAD) | grep -Fx "$next"
+(cd /tmp && sudo -u bfkdo git -C /home/bfkdo/ESAS rev-parse HEAD) | grep -Fx "$next"
 [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
-  [[ ! -e "/home/bfkdo/kanban/server/data/$file" ]]
+  [[ ! -e "/home/bfkdo/ESAS/server/data/$file" ]]
 done
 for i in $(seq 1 60); do
   if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null; then break; fi
