@@ -112,13 +112,20 @@ strip_credentials() {
 # eigenen Benutzer lesbar). Credential-Helper sind abgeschaltet (kein ~/.git-credentials).
 git_with_creds() {
     local auth="${GIT_REPO_URL#*://}"
-    if [[ "$GIT_REPO_URL" != *://*@* ]]; then
+    local user pass rc=0 dir
+    local token_file="$(dirname "$CONFIG_FILE")/.einfo-github-token"
+    if [[ "$GIT_REPO_URL" == "https://github.com/IVOBLA/EINFO.git" && -f "$token_file" && ! -L "$token_file" ]]; then
+        [[ "$(stat -c %a "$token_file")" == 600 && -r "$token_file" ]] || { log_error "GitHub-Token-Datei muss lesbar und auf Modus 600 beschränkt sein."; return 1; }
+        user="x-access-token"; pass="$(cat "$token_file")"
+        [[ -n "$pass" ]] || { log_error "GitHub-Token-Datei ist leer."; return 1; }
+    elif [[ "$GIT_REPO_URL" == *://*@* ]]; then
+        # Preserve the historic explicit credential URL option.
+        auth="${auth%%@*}"
+        if [[ "$auth" == *:* ]]; then user="${auth%%:*}"; pass="${auth#*:}"; else user="x-access-token"; pass="$auth"; fi
+    else
         GIT_TERMINAL_PROMPT=0 git -c credential.helper= "$@"
         return
     fi
-    auth="${auth%%@*}"
-    local user pass rc=0 dir
-    if [[ "$auth" == *:* ]]; then user="${auth%%:*}"; pass="${auth#*:}"; else user="x-access-token"; pass="$auth"; fi
     if ! (umask 077; mkdir -p -- "$DEPLOY_TMP_DIR"); then
         log_error "Deployment-Tempverzeichnis nicht beschreibbar: $DEPLOY_TMP_DIR"
         return 1

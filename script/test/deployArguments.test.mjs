@@ -77,3 +77,23 @@ test('historic combinations and deploy.conf defaults work without applying updat
   assert.doesNotMatch(defaults.stdout, /5b\./);
   assert.notEqual(run('--unknown-option').status, 0);
 });
+
+test('saved GitHub token is isolated from repository URLs and other remotes', {skip: !canRun}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-token-test-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const token = path.join(root,'.einfo-github-token');
+  fs.writeFileSync(token,'synthetic-token\n',{mode:0o600});
+  const source = fs.readFileSync(deploy,'utf8');
+  const fn = source.slice(source.indexOf('git_with_creds() {'),source.indexOf('\nlog_info()'));
+  const check = (repo) => spawnSync('bash',['-c',fn+'\nlog_error(){ echo "$*" >&2; }\ngit(){ printf "%s|%s|%s\\n" "${GIT_CRED_USER:-}" "${GIT_CRED_PASS:-}" "$*"; }\ngit_with_creds fetch "$GIT_REPO_URL"'],{
+    encoding:'utf8',env:{...process.env,CONFIG_FILE:path.join(root,'deploy.conf'),DEPLOY_TMP_DIR:root,GIT_REPO_URL:repo}
+  });
+  const exact=check('https://github.com/IVOBLA/EINFO.git');
+  assert.equal(exact.status,0,exact.stderr);
+  assert.match(exact.stdout,/^x-access-token\|synthetic-token\|/);
+  const unrelated=check('https://github.com/other/repo.git');
+  assert.equal(unrelated.status,0);
+  assert.match(unrelated.stdout,/^\|\|/);
+  fs.chmodSync(token,0o644);
+  assert.notEqual(check('https://github.com/IVOBLA/EINFO.git').status,0);
+});

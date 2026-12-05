@@ -157,6 +157,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+[[ "$REPO_URL" != *://*@* ]] || die "Repository-URL ohne Zugangsdaten verwenden; Token per --token-file übergeben."
 # Fullsetup installs ESAS. Updates use the actual checkout, not a fixed path.
 APP_DIR="${APP_DIR:-$APP_HOME/ESAS}"
 [[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
@@ -382,15 +383,6 @@ install_node() {
 }
 
 # ------------------------------------------------- 2. Benutzer + Repository --
-# Liefert die Clone-URL mit Token (nur für github.com-HTTPS-URLs ohne eigene Zugangsdaten)
-auth_repo_url() {
-  if [[ -n "$GH_TOKEN" && "$REPO_URL" =~ ^https://github\.com/ ]]; then
-    echo "https://x-access-token:${GH_TOKEN}@${REPO_URL#https://}"
-  else
-    echo "$REPO_URL"
-  fi
-}
-
 # Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben.
 # Der Token liegt nur in einer Datei im temporären Ordner (700, gehört $1) und wird
 # danach gelöscht. Bewusst KEINE Übergabe per Umgebung über "sudo --preserve-env=…":
@@ -420,6 +412,9 @@ ASKPASS
 }
 
 ensure_repo_access() {
+  if [[ -z "$GH_TOKEN" && "$REPO_URL" == "https://github.com/IVOBLA/EINFO.git" ]]; then
+    GH_TOKEN="$(sudo -u "$APP_USER" -H bash -c 'f="$HOME/.einfo-github-token"; [[ -f "$f" && ! -L "$f" && "$(stat -c %a "$f")" == 600 ]] && cat "$f"' || true)"
+  fi
   # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
   if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
     return
@@ -460,7 +455,7 @@ setup_app() {
   if [[ ! -d "$APP_DIR/.git" ]]; then
     ensure_repo_access
     info "Repository klonen ($BRANCH) ..."
-    # URL ohne Token -> .git/config bleibt frei; Token nur in deploy.conf (chmod 600)
+    # URL ohne Token -> .git/config bleibt frei; Token separat in geschützter Datei
     git_as_with_token "$APP_USER" clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
     # Only this newly cloned checkout is disposable. Keep static map assets and
     # dictionaries, never seed production data from old tracked test fixtures.
@@ -468,9 +463,14 @@ setup_app() {
     rm -f -- "$data"/{board,protocol,vehicles_gps,vehicles-availability,group-availability,stab_messages_in,last_analysis_status,llm_action_history,list_filtered,Aufg_board_LTSTB,Aufg_board_LTSTBSTV,Aufg_board_S1,Aufg_board_S2,Aufg_board_S3,Aufg_board_S4,Aufg_board_S5,Aufg_board_S6}.json
     rm -f -- "$data/conf"/{group-alerted,group-availability,vehicles}.json "$data/initial/"*.json
   else
+    if [[ -n "$GH_TOKEN" ]]; then ensure_repo_access; fi
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
   info "Abhängigkeiten installieren und Client bauen ..."
+  if [[ -n "$GH_TOKEN" && "$REPO_URL" == "https://github.com/IVOBLA/EINFO.git" ]]; then
+    # Write as the application user; an atomic rename avoids following a symlink.
+    printf '%s\n' "$GH_TOKEN" | sudo -u "$APP_USER" -H bash -c 'set -eu; umask 077; f=$(mktemp "$HOME/.einfo-token.XXXXXXXX"); trap "rm -f -- \"$f\"" EXIT; cat > "$f"; mv -fT -- "$f" "$HOME/.einfo-github-token"'
+  fi
   as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && npm run build"
   ok "Server + Client gebaut"
 }
@@ -738,7 +738,7 @@ EOF
       while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"   # Vorlage evtl. mit CRLF eingecheckt -> deploy.conf immer mit LF
         case "$line" in
-          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$(auth_repo_url)" ;;
+          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$REPO_URL" ;;
           GIT_BRANCH=*)   printf 'GIT_BRANCH="%s"\n' "$BRANCH" ;;
           PORT=*)         printf 'PORT="%s"\n' "$APP_PORT" ;;
           *)              printf '%s\n' "$line" ;;
