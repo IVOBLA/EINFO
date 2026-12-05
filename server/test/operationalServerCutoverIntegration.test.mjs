@@ -163,6 +163,32 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(messages[0].information,"CI Meldungstext");
     await request("/api/mail/inbox");
     assert.equal((await request("/api/protocol")).result.items.length,1);
+    // A destroyed session must release its SQL lease before logout returns.
+    // Another independently authenticated editor must no longer receive 423.
+    const adminCookieBeforeLock=cookie;
+    await request("/api/user/users",{method:"POST",body:{username:"ci-ms-a",password:"ci-ms-a-123",displayName:"CI MS A",role:"MS"}});
+    const msB=(await request("/api/user/users",{method:"POST",body:{username:"ci-ms-b",password:"ci-ms-b-123",displayName:"CI MS B",role:"MS"}})).result.user;
+    const loginEditor=async (name)=>{
+      cookie=(await request("/api/user/login",{method:"POST",body:{username:name,password:name+"-123"}})).headers.get("set-cookie").split(";")[0];
+      return cookie;
+    };
+    const lockUrl="/api/protocol/"+messages[0].nr+"/lock";
+    const aCookie=await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    const bCookie=await loginEditor("ci-ms-b");
+    await request(lockUrl,{method:"POST",scope,expected:423});
+    cookie=aCookie;
+    await request("/api/user/logout",{method:"POST"});
+    cookie=bCookie;
+    await request(lockUrl,{method:"POST",scope});
+    // Administrative deletion also revokes the session and frees its lease.
+    cookie=adminCookieBeforeLock;
+    await request("/api/user/users/"+msB.id,{method:"DELETE"});
+    await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    await request(lockUrl,{method:"DELETE",scope});
+    await request("/api/user/logout",{method:"POST"});
+    cookie=adminCookieBeforeLock;
     // Enabling an automatic print records the existing GZ as a baseline,
     // without dispatching a job to any physical printer.
     const printCfg=await request("/api/protocol/auto-print-config",{method:"POST",

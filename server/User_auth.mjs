@@ -11,16 +11,29 @@ function readCookie(req, name){
 }
 
 const sessionDestroyListeners = new Set();
+const sessionBatchDestroyListeners = new Set();
 
-function notifySessionDestroyed(session) {
-  if (!session) return;
-  for (const listener of sessionDestroyListeners) {
-    try {
-      listener(session);
-    } catch (err) {
-      console.warn("[User_auth] session destroy listener error", err);
+async function notifySessionsDestroyed(sessions) {
+  if (!sessions.length) return;
+  for (const session of sessions) {
+    for (const listener of sessionDestroyListeners) {
+      try { listener(session); }
+      catch (err) { console.warn("[User_auth] session destroy listener error", err); }
     }
   }
+  // Wait for SQL-backed session cleanup before acknowledging logout or
+  // administrative revocation. Expiry/pruning dispatches one batch.
+  for (const listener of sessionBatchDestroyListeners) {
+    try { await listener(sessions); }
+    catch (err) { console.warn("[User_auth] session cleanup listener error", err); }
+  }
+}
+const notifySessionDestroyed = session => notifySessionsDestroyed(session ? [session] : []);
+
+export function User_onSessionsDestroyed(listener) {
+  if (typeof listener !== "function") return () => {};
+  sessionBatchDestroyListeners.add(listener);
+  return () => sessionBatchDestroyListeners.delete(listener);
 }
 
 export function User_onSessionDestroyed(listener) {
@@ -56,8 +69,7 @@ async function sweepSessions(generation){
   let delay=60000;
   try{
     delay=(await identityStore.getSessionPolicy()).sweepSeconds*1000;
-    for(const row of await identityStore.pruneExpiredSessions())
-      notifySessionDestroyed({userId:Number(row.user_id),digest:row.token_digest});
+    await notifySessionsDestroyed((await identityStore.pruneExpiredSessions()).map(row=>({userId:Number(row.user_id),digest:row.token_digest})));
   }catch{/* database maintenance or not yet provisioned */}
   if(generation===cleanupGeneration)scheduleSessionSweep(delay,generation);
 }
@@ -250,7 +262,7 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
       try{
         const hit=await identity.readSession(sid);
         await identity.revokeSession(sid);
-        if(hit)notifySessionDestroyed({userId:hit.user.id,digest:digest(sid)});
+        if(hit)await notifySessionDestroyed({userId:hit.user.id,digest:digest(sid)});
       }catch{return res.status(503).json({error:"AUTH_STORE_UNAVAILABLE"});}
     }
     setSessionCookie(res,"",{secure:secureCookies,maxAgeSeconds:0});
@@ -283,7 +295,7 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
   r.put("/session-policy",User_requireAdmin,async(req,res)=>{
     try{
       const result=await identity.saveSessionPolicy(req.body,req.user.id);
-      for(const row of result.expired)notifySessionDestroyed({userId:Number(row.user_id),digest:row.token_digest});
+      await notifySessionsDestroyed(result.expired.map(row=>({userId:Number(row.user_id),digest:row.token_digest})));
       if(identity===identityStore){cleanupGeneration++;scheduleSessionSweep(result.policy.sweepSeconds*1000);}
       res.json({ok:true,config:result.policy});
     }catch(e){res.status(e.status||503).json({ok:false,error:e.status&&e.status<500?e.message:"Sitzungseinstellungen nicht verfügbar"});}
@@ -307,11 +319,11 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
     }catch(e){ res.status(e.status||503).json({error:e.message}); }
   });
   r.patch("/users/:id", requireUnlocked, User_requireAdmin, async (req,res)=>{
-    try{ const user = await identity.update(req.params.id,req.body||{},req.user.id); notifySessionDestroyed({userId:user.id}); res.json({ user }); }
+    try{ const user = await identity.update(req.params.id,req.body||{},req.user.id); await notifySessionDestroyed({userId:user.id}); res.json({ user }); }
     catch(e){ res.status(e.status||503).json({error:e.message}); }
   });
   r.delete("/users/:id", requireUnlocked, User_requireAdmin, async (req,res)=>{
-    try{ await identity.remove(req.params.id,req.user.id); notifySessionDestroyed({userId:Number(req.params.id)}); res.json({ ok:true }); }
+    try{ await identity.remove(req.params.id,req.user.id); await notifySessionDestroyed({userId:Number(req.params.id)}); res.json({ ok:true }); }
     catch(e){ res.status(e.status||503).json({error:e.message}); }
   });
 
@@ -349,6 +361,5 @@ export const User_hasRole = userHasRole;
 
 /** Nach Rücksicherung des Benutzerbestands: keine Sitzung des alten Stands weiterverwenden. */
 export async function User_invalidateAllSessions(){
-  for(const row of await identityStore.revokeAll())
-    notifySessionDestroyed({userId:Number(row.user_id),digest:row.token_digest});
+  await notifySessionsDestroyed((await identityStore.revokeAll()).map(row=>({userId:Number(row.user_id),digest:row.token_digest})));
 }

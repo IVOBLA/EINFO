@@ -93,7 +93,7 @@ import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -173,6 +173,21 @@ const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
 // One authoritative SQL Core, including isolated tests.
 const operationalDomain=createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
+// Queue revocations that race with maintenance. Normal logout awaits the
+// actual Core DELETE before returning; maintenance flushes after pools reopen.
+const pendingProtocolLockOwners=new Set();
+async function flushProtocolSessionLocks(){
+  while(pendingProtocolLockOwners.size){
+    const ids=[...pendingProtocolLockOwners];
+    for(const id of ids)pendingProtocolLockOwners.delete(id);
+    try{await operationalDomain.releaseProtocolLocks(ids);}
+    catch(error){for(const id of ids)pendingProtocolLockOwners.add(id);throw error;}
+  }
+}
+User_onSessionsDestroyed(async sessions=>{
+  for(const {userId} of sessions)if(Number.isSafeInteger(userId)&&userId>0)pendingProtocolLockOwners.add(userId);
+  await restoreGate.run(flushProtocolSessionLocks,"background");
+});
 const readOperationalBoard=()=>operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}});
 {
   configureChatbotOperationalCore(true);
@@ -2931,6 +2946,7 @@ const databaseQuiesce = {
     maintenanceCoreStatus=null;
     invalidateVehiclesCache();markCoreTemplatesDirty();
     await mailboxService.reload({force:true});maintenanceDiagnostics.clear();
+    await flushProtocolSessionLocks();
     await beforeRelease?.();restoreGate.leave();
   },
 };
@@ -2949,7 +2965,10 @@ const backupService = createBackupService({
         await maintenanceDiagnostics.capture();
       } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     },
-    leave: () => { maintenanceDiagnostics.clear(); restoreGate.leave(); },
+    leave: async () => {
+      maintenanceDiagnostics.clear();
+      try{await flushProtocolSessionLocks();}finally{restoreGate.leave();}
+    },
   },
   onRestored: async ({ files = [] } = {}) => {
 

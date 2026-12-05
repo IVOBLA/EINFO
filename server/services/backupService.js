@@ -251,7 +251,7 @@ export function isAppJson(rel) {
   return rel.endsWith(".json") && isAppStatePath(rel);
 }
 
-// quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
+// quiesce: { enter: async () => void, leave: async () => void } hält schreibende Anfragen an, solange zurückgesichert wird
 export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig,coreMode=process.env.EINFO_BACKUP_CORE_SCOPE==="1" }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
@@ -906,7 +906,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien`);
         return { ok: true, restored, reauthRequired: files.some(rel => rel.startsWith("user/")) };
       } finally {
-        if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
+        if (quiesced) { try { await quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
       }
   }
