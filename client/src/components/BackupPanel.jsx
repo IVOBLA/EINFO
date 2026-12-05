@@ -157,7 +157,7 @@ export default function BackupPanel({ locked = false }) {
           {dbTarget?.enabled ? <>
             <div>Rücksicherungsziel: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Systempaket derselben Installation verwenden. Geo bleibt unverändert.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
-            <input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />
+            <input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump,.dmp"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />
             <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft der Sicherung.</label>
             {dbRestoreRole==="system"&&<label>SHA-256 aus der unabhängigen Sicherungsinformation<input className="border rounded px-2 py-1 block w-full" value={dbSha} disabled={disabled} onChange={e=>setDbSha(e.target.value.trim().toLowerCase())}/></label>}
             <label>Zur Bestätigung des vollständigen Verlusts der bisherigen Inhalte den Datenbanknamen eingeben:
@@ -178,7 +178,7 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>{dbRestoreRole==="system"?"Systempaket rücksichern":"Gesamte DB rücksichern"}</button>
-          </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
+          </> : <div role="status" className="text-amber-800 border border-amber-300 rounded p-2"><strong>SQL-Rücksicherung gesperrt</strong><p>{dbTargetState ? "Für dieses Ziel fehlt die serverseitige Freigabe des separaten Restore-Operators." : "Der Status der Restore-Freigabe konnte nicht geladen werden."}</p><p>Die normale Installation erhält keine erhöhten Datenbankrechte. Ein Datenbankadministrator muss die geschützte Restore-Operator-ENV-Datei einrichten und anschließend den Dienst neu starten.</p><code className="block break-all my-1">sudo bash script/fullinstall.sh --nur-restore-operator --restore-operator-file /root/einfo-restore-operator.env</code><p>Siehe Installationshandbuch, Abschnitt PostgreSQL-Rücksicherung. Sicherungen und Downloads bleiben verfügbar.</p></div>}
         </section>
 
         <section className="border rounded p-3 grid gap-2">
