@@ -127,7 +127,7 @@ async function restoreSql(cfg, database, sql, env, freeze, validation="",payload
 // The upload and format checks happen before entering maintenance. A restore
 // is allowed only on explicitly confirmed idle Stab, and checks again after drain.
 export async function restoreDatabaseUpload(stream, { contentLength, role, target, trusted = false, quiesce, journal, dataDir, env=process.env } = {}) {
-  if (busy) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
+  if (busy || quiesce?.active) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
   if (trusted !== true) throw Object.assign(new Error("Vertrauenswürdige Herkunft des Dumps muss bestätigt werden"), {status:400});
   if (!dataDir || !quiesce) throw Object.assign(new Error("Restore-Wartung nicht eingerichtet"),{status:503});
   const {cfg,operator}=resolveTypedRestore(role,target,env);
@@ -135,7 +135,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
     if((await readStabStatus(dataDir)).active!==false)
       throw Object.assign(new Error("Rücksicherung nur außerhalb aktiver Stabsarbeit"),{status:409});
   };
-  await checkIdle();
+  // Reserve the shared restore slot before the first asynchronous check.
   busy = true;
   const started=Date.now();
   let phase="start", completed=false, failed=false;
@@ -143,6 +143,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
   step("start",{bytes:contentLength});
   let entered = false, maintenance = false, dir, client;
   try {
+    await checkIdle();
     const limit = Number(env.EINFO_DB_RESTORE_MAX_BYTES || 20 * 1024 ** 3);
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Ungültiges Restore-Uploadlimit");
     if (contentLength != null && (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > limit))
