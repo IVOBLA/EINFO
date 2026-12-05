@@ -5,6 +5,7 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {databaseLoginNames,restoredSchemaValidation} from "../db/restoreValidation.mjs";
 
 const ident = v => '"' + String(v).replaceAll('"', '""') + '"';
@@ -32,11 +33,21 @@ const infoSql = `SELECT d.oid, d.datallowconn, d.datistemplate, d.datconnlimit,
   NOT EXISTS (SELECT 1 FROM pg_subscription WHERE subdbid=d.oid) AS no_subscription
   FROM pg_database d JOIN pg_tablespace t ON t.oid=d.dattablespace WHERE d.datname=$1`;
 
-async function exclusiveCheck(client, db, exceptPid = 0) {
-  const r = await client.query(`SELECT
+async function exclusiveCheck(client, db, exceptPid = 0, drainClosed = false) {
+  // Only a database already proven closed to new connections may get a
+  // bounded drain grace period. Never wait for prepared transactions or
+  // external sessions during the initial admission check.
+  const deadline = Date.now() + (drainClosed ? 1500 : 0);
+  do {
+    const r = await client.query(`SELECT
     NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid<>$2)
-    AND NOT EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS idle`, [db,exceptPid]);
-  if (!r.rows[0]?.idle) throw conflict("Zieldatenbank wird noch verwendet (Sitzungen oder vorbereitete Transaktionen); externe Dienste stoppen.");
+    AND NOT EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS idle,
+    EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS prepared`, [db,exceptPid]);
+    if (r.rows[0]?.idle) return;
+    if (!drainClosed || r.rows[0]?.prepared || Date.now() >= deadline) break;
+    await delay(50);
+  } while (true);
+  throw conflict("Zieldatenbank wird noch verwendet (Sitzungen oder vorbereitete Transaktionen); externe Dienste stoppen.");
 }
 
 export function assertSupportedArchive(toc) {
@@ -141,8 +152,8 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       throw conflict("Dump reproduziert die Datenbank-Eigenschaften oder DB-spezifischen Einstellungen nicht vollständig.");
     // Both DBs must be disconnected. RENAME itself acquires a database-exclusive
     // lock and refuses concurrent sessions; both renames commit together.
-    await exclusiveCheck(admin, target);
-    await exclusiveCheck(admin, staging);
+    await exclusiveCheck(admin, target, 0, true);
+    await exclusiveCheck(admin, staging, 0, true);
     await record("cutover");
     await admin.query("BEGIN");
     try {
@@ -229,12 +240,15 @@ export async function finishRetainedReplacement({cfg, replacement, connect, acti
     const old=(await admin.query(infoSql,[previous])).rows[0];
     if(String(current?.oid)!==String(stagingOid)||String(old?.oid)!==String(targetOid)||old.datallowconn||
        current.datallowconn!==(action==="discard"))throw uncertain();
-    await exclusiveCheck(admin,previous);
+    await exclusiveCheck(admin,previous,0,true);
     if(action==="open"){
-      await exclusiveCheck(admin,target);
+      await exclusiveCheck(admin,target,0,true);
       await admin.query(`ALTER DATABASE ${ident(target)} ALLOW_CONNECTIONS true`);
     }else await admin.query(`DROP DATABASE ${ident(previous)}`);
-  }catch{throw uncertain();}
+  }catch(error){
+    technicalLog("restore","failed",{phase:action==="open"?"open":"cleanup",...technicalErrorFields(error)});
+    throw uncertain();
+  }
   finally{await admin.end().catch(()=>{});}
 }
 

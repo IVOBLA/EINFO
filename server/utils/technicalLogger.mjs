@@ -6,7 +6,7 @@ import { getLogDirCandidates } from "./logDirectories.mjs";
 
 const names = { server:"server.log", wms:"wms.log", backup:"BACKUP.log", restore:"POSTGRES_RESTORE.log" };
 const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite","http","background","mail-schedule","api-schedule","auto-print","line-print"]);
-const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download","drain-timeout"]);
+const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download","drain-timeout","prepared","file-publication","open","opened","verified","discard","discarded","retained","verification","swap"]);
 const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNREFUSED","ECONNRESET","ETIMEDOUT","EPIPE","ERR_STREAM_PREMATURE_CLOSE","ERR_STREAM_DESTROYED","ERR_STREAM_WRITE_AFTER_END"]);
 export function technicalErrorFields(error) {
   const code = error?.code;
@@ -36,6 +36,7 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     if (["log","info","warn","error"].includes(fields.level)) row.level=fields.level;
     if (tags.has(fields.tag)) row.tag=fields.tag;
     if (phases.has(fields.phase)) row.phase=fields.phase;
+    if (["core","config","geo","system"].includes(fields.role)) row.role=fields.role;
     if (codes.has(fields.code) || (typeof fields.code === "string" && /^\d[0-9A-Z]{4}$/.test(fields.code))) row.code=fields.code;
     if (fields.maintenanceRequired === true) row.maintenanceRequired=true;
     if (["pg_dump","pg_restore","psql"].includes(fields.tool)) row.tool=fields.tool;

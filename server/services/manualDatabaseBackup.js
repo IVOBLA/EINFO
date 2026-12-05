@@ -259,8 +259,9 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
   const base=path.resolve(dataDir),root=path.join(base,"backups","restore-staging");
   busy=true;
   let dir,staged,entered=false,marker=false,unsafe=false;
-  let record;
-  const save=async phase=>{record.phase=phase;await journal(structuredClone(record));};
+  let record, failedRole;
+  let failurePhase="upload";
+  const save=async phase=>{record.phase=phase;failurePhase=phase;await journal(structuredClone(record));};
   const connect=(config,database)=>databaseClient(config,database,3600000);
   try{
     await idle();
@@ -285,9 +286,11 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     if(!bytes||(contentLength!=null&&bytes!==contentLength))throw fail("Systempaket leer oder unvollständig",400);
     staged=await stageVerifiedSystemPackage({file,sha256,stagingRoot:dir,installationId:targets.core.installationId});
     const roles=systemRestoreRoles(staged.manifest.type);
+    failurePhase="validation";
     const authorized=Object.fromEntries(roles.map(role=>[role,resolveTypedRestore(role,targets[role].database,env)]));
     // Validate every included dump archive and tool before entering maintenance.
     for(const role of roles){
+      failedRole=role;
       const {cfg}=authorized[role],client=databaseClient(cfg,cfg.database);
       try{await client.connect();await verifyDatabaseIdentity(client,cfg);await verifyTools(client,databaseEnv(cfg),true);}
       finally{await client.end().catch(()=>{});}
@@ -295,6 +298,8 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
       assertSupportedArchive(toc);
       if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))throw fail("Kein vollständiger EINFO-Datenbankdump",400);
     }
+    failedRole=undefined;
+    failurePhase="maintenance";
     await idle();
     await quiesce.enter();entered=true;
     await idle();
@@ -307,6 +312,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     // file copies are preserved for an operator. Never clear/restart blindly.
     const replacements={};
     for(const role of roles){
+      failedRole=role;
       const {cfg,operator}=authorized[role],roleDir=path.join(dir,role);
       await fs.mkdir(roleDir,{mode:0o700});
       replacements[role]=await replaceDatabase({cfg:operator,expected:cfg,file:staged.databases[role],dir:roleDir,env:databaseEnv(operator),
@@ -315,14 +321,18 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
           validation+(role==="core"?"\nDO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $$;\n":""),{role,dataDir:staged.filesRoot}),
         journal:async value=>{record.roles[role]=value;await save("swap-"+role);}});
     }
+    failedRole=undefined;
     await save("file-publication");
     await files.publish();
     for(const role of roles){
+      failedRole=role;
       await save("open-"+role);
       await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"open"});
       record.opened.push(role);await save("opened-"+role);
     }
+    failurePhase="verification";
     for(const role of DATABASE_ROLES){
+      failedRole=role;
       const cfg=targets[role],client=databaseClient(cfg,cfg.database);
       try{
         await client.connect();await verifyDatabaseIdentity(client,cfg);
@@ -333,17 +343,23 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
         }
       }finally{await client.end().catch(()=>{});}
     }
+    failedRole=undefined;
     await save("verified");
     await quiesce.verify?.("config");
     for(const role of roles){
+      failedRole=role;
       await save("discard-"+role);
       await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"discard"});
       record.discarded.push(role);await save("discarded-"+role);
     }
+    failedRole=undefined;
+    failurePhase="resume";
     await quiesce.leave(async()=>{await journal(null);marker=false;});entered=false;
     return {ok:true,target:"einfo_system",role:"system",restoredRoles:roles,restoredFiles:files.count,activationRequired:false,reauthRequired:true};
   }catch(error){
     unsafe=marker||!!error.maintenanceRequired;
+    // Only fixed phase and role identifiers, never journal paths or SQL.
+    technicalLog("restore","failed",{phase:failurePhase.replace(/-(core|config|geo)$/,""),role:failedRole||"system",...technicalErrorFields(error),maintenanceRequired:unsafe});
     if(unsafe)throw Object.assign(Error("Systempaket-Rücksicherung unterbrochen. Wartung bleibt aktiv; bisherige Daten und Wiederaufnahmeprotokoll prüfen."),{status:503,maintenanceRequired:true});
     if(error.status)throw error;
     throw fail("Systempaket-Rücksicherung fehlgeschlagen; Paket, Speicherplatz und Restore-Operator prüfen",400);

@@ -85,3 +85,12 @@ test("HTTP errors identify registered routes without logging request URLs or sec
   assert.equal(rows[1].area,"api-other");
   assert.equal(rows[1].route,undefined);
 });
+
+test("restore diagnostics record only recognized roles and phases",t=>{
+  const {log,file}=fixture(t);
+  log.record("restore","failed",{phase:"verification",role:"geo",status:503});
+  log.record("restore","failed",{phase:"secret-phase",role:"secret-role"});
+  const rows=fs.readFileSync(file("POSTGRES_RESTORE.log"),"utf8").trim().split("\n").map(JSON.parse);
+  assert.equal(rows[0].role,"geo");assert.equal(rows[0].phase,"verification");
+  assert.equal(rows[1].role,undefined);assert.equal(rows[1].phase,undefined);
+});

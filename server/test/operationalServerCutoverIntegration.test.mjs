@@ -56,11 +56,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     }));
     child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
       ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
-      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
+      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0",KANBAN_LOG_DIR:path.join(root,"test-logs")
     },stdio:["ignore","pipe","pipe"]});
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     const base="http://127.0.0.1:"+port;
+    const restoreDiagnostics=async()=>await fs.readFile(path.join(root,"test-logs","technical","POSTGRES_RESTORE.log"),"utf8").catch(()=>"(no structured restore diagnostics)");
     for(let n=0;;n++){
       if(child.exitCode!==null||n>200)assert.fail("Serverstart fehlgeschlagen: "+logs);
       try{if((await fetch(base+"/api/user/master/state",{signal:AbortSignal.timeout(500)})).ok)break;}catch{}
@@ -467,7 +468,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await fs.rm(archivePath);await fs.rm(payloadPath);
       const result=await sendRestore(completed.sha256);
       const resultText=await result.text();
-      assert.equal(result.status,200,resultText+"\n"+logs);
+      assert.equal(result.status,200,resultText+"\n"+logs+(result.status!==200?"\n"+await restoreDiagnostics():""));
       assert.equal(JSON.parse(resultText).reauthRequired,true);
       assert.deepEqual(JSON.parse(resultText).restoredRoles,packageType==="full"?["core","config","geo"]:["core","config"]);
       const after=await oids();
@@ -508,7 +509,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       // Repeating the same complete package is permitted, with identical
       // immutable objects and no additional archive receipt.
       const repeated=await sendRestore(completed.sha256);
-      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs);
+      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs+(repeated.status!==200?"\n"+await restoreDiagnostics():""));
       const repeatOids=await oids();
       for(const old of after){
         const current=repeatOids.find(r=>r.datname===old.datname);
