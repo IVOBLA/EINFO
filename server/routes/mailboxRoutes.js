@@ -63,8 +63,8 @@ export function createMailboxRoutes({ service, files = null }) {
         lastError: st[id]?.lastError || null,
       }));
     res.set("Cache-Control", "no-store");
-    const scope=service.coreMode?await service.operationalScope():null;
-    res.json({ ok: true, mailboxes:service.coreMode?boxes.map(b=>({...b,operationalScope:scope})):boxes });
+    const scope=await service.operationalScope();
+    res.json({ ok: true, mailboxes:boxes.map(b=>({...b,operationalScope:scope})) });
     }catch(e){sendError(res,e);}
   });
 
@@ -192,7 +192,7 @@ export function createMailboxRoutes({ service, files = null }) {
       const r = await service.send(req.params.role, {
         to, cc, subject, text, html, replyTo, attachments,
         protocol: protocol ? { infoTyp: protocol.infoTyp } : null,
-      }, { cookie: req.headers.cookie, user: req.user,scope:service.coreMode&&protocol?expectedScope(req):null });
+      }, { cookie: req.headers.cookie, user: req.user,scope:protocol?expectedScope(req):null });
       res.json({ ok: true, ...r });
     } catch (e) { sendError(res, e, "Senden fehlgeschlagen"); }
     finally { if(temp) await fsp.rm(temp,{recursive:true,force:true}).catch(()=>{}); }
@@ -201,7 +201,7 @@ export function createMailboxRoutes({ service, files = null }) {
   router.post("/:role/messages/:id/protocol", async (req, res) => {
     try {
       const { infoTyp, confirmDuplicate } = req.body || {};
-      res.json(await service.logToProtocol(req.params.role, req.params.id, { infoTyp, confirmDuplicate: confirmDuplicate === true }, { cookie: req.headers.cookie,scope:service.coreMode?expectedScope(req):null }));
+      res.json(await service.logToProtocol(req.params.role, req.params.id, { infoTyp, confirmDuplicate: confirmDuplicate === true }, { cookie: req.headers.cookie,scope:expectedScope(req) }));
     } catch (e) { sendError(res, e, "Protokolleintrag fehlgeschlagen"); }
   });
 

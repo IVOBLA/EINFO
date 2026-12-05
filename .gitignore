@@ -40,3 +40,6 @@ server/data/conf/*.tmp-*
 # Deployment-local data holds and process identity (never versioned).
 server/.deploy-runtime.*/
 server/.deploy-runtime-identity.json*
+
+# Installed technical environment (may contain credentials), never Git code.
+/server/.env

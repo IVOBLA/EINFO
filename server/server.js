@@ -1,16 +1,16 @@
 import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
-import {normalizeGroupNameForAlert,extractAlertedGroupsFromItem,mapIncomingItemToCardFields,applyIncomingFieldsToCard} from "./utils/fetcherInput.mjs";
+
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
 import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure,handleCoreBackupStatus,configureCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
-import { cardKind, isBrigadeVehicle, planAssignment } from "./utils/boardResources.mjs";
+
 import express from "express";
 import http from "http";
-import https from "https";
+
 import { Server as SocketIOServer } from "socket.io";
 import compression from "compression";
 import cors from "cors";
@@ -20,7 +20,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
-import protocolRouter,{userHasProtocolEditPermission,userHasAufgabenboardEditPermission,stabRoleCheck} from "./routes/protocol.js";
+import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stabRoleCheck } from "./routes/operationalPermissions.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
@@ -30,8 +30,8 @@ import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs"
 import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
 import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
 import {downloadJournal} from "./utils/journalDownloads.mjs";
-import { businessFieldsForMail,subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
-import { withScenarioLifecycleLock } from "./utils/scenarioLifecycle.mjs";
+import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
+
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
 import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
@@ -42,9 +42,9 @@ import { configCatalogs } from "./services/configCatalogs.mjs";
 import journalDownloadsRouter, { requireJournalPermission, etbRulesRouter } from "./routes/journalDownloads.js";
 import attachPrintRoutes from "./printRoutes.js";
 import attachIncidentPrintRoutes from "./routes/incidentPrintRoutes.js";
-import aufgabenRoutes,{targetRoleOrSend,requireAufgabenEdit,userRoleFromReq} from "./routes/aufgabenRoutes.js";
-import aufgabenFilesRoutes from "./routes/aufgabenFilesRoutes.js";
-import incidentUploadsRoutes,{createIncidentUploadsRoutes} from "./routes/incidentUploadsRoutes.js";
+import { targetRoleOrSend, requireAufgabenEdit, userRoleFromReq } from "./routes/operationalPermissions.mjs";
+
+import { createIncidentUploadsRoutes } from "./routes/incidentUploadsRoutes.js";
 import userRolesRouter from "./routes/userRoles.js";
 import createMailRouter from "./routes/mail.js";
 import {createAdminWebSearchRoutes} from "./routes/adminWebSearch.js";
@@ -56,40 +56,20 @@ import createHydroRoutes from "./routes/hydroRoutes.js";
 import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSphere) – eigenes Modul server/services/weather/
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
-import { loadWmsBoardFeatures,readLegacyWmsSnapshot } from "./utils/wmsBoardFeatures.mjs";
+import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
 import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
-import { appendCsvRow, formatAuditRow } from "./auditLog.mjs";
-import { withBoardFiles, commitBoardPair, boardFileVersion } from "./utils/boardTransaction.mjs";
+
+
 import createServerPrintRoutes from "./routes/serverPrintRoutes.js";
 import { getProtocolCreatedAt, parseAutoPrintTimestamp } from "./utils/autoPrintHelpers.js";
 import { listSystemPrinters, sanitizePrinterName } from "./utils/printerUtils.mjs";
-import {
-  printNewProtocolLines,
-  resetLinePrintState,
-  sendRawText,
-  formatProtocolLines,
-  sanitizeLineCols,
-  sanitizeLinePollSec,
-  LINE_COLS_DEFAULT,
-  LINE_POLL_SEC_DEFAULT,
-} from "./utils/linePrinter.mjs";
+import { sendRawText, formatProtocolLines, sanitizeLineCols, sanitizeLinePollSec, LINE_COLS_DEFAULT, LINE_POLL_SEC_DEFAULT } from "./utils/linePrinter.mjs";
 import { getLogDirCandidates } from "./utils/logDirectories.mjs";
 import { DATA_ROOT } from "./utils/pdfPaths.mjs";
-import {
-  generateWeatherFileIfWarning,
-  collectWarningDates,
-  collectWarningDatesFromMails,
-  isWeatherWarningToday,
-  handleWeatherIncidentAndSvgForNewCard,
-  getWeatherHookDiagnose,
-} from "./utils/weatherWarning.mjs";
-import {
-  generateFeldkirchenSvg,
-  deleteFeldkirchenSvg,
-  invalidateFeldkirchenMapCache,
-} from "./utils/generateFeldkirchenSvg.mjs";
+import { generateWeatherFileIfWarning, collectWarningDatesFromMails, isWeatherWarningToday, handleWeatherIncidentAndSvgForNewCard, getWeatherHookDiagnose } from "./utils/weatherWarning.mjs";
+import { generateFeldkirchenSvg, deleteFeldkirchenSvg } from "./utils/generateFeldkirchenSvg.mjs";
 import {
   createMailScheduleRunner,
   sanitizeMailScheduleEntry,
@@ -101,23 +81,20 @@ import {
   validateApiScheduleEntry,
 } from "./utils/apiSchedule.mjs";
 
-import { appendHistoryEntriesToCsv,ensureCreateRowInCsv } from "./utils/protocolCsv.mjs";
-import { readJsonArrayWithBackup, writeJsonWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
-import { allocateNextNr } from "./utils/protocolNr.mjs";
-import { ensureTaskForRole } from "./utils/tasksService.mjs";
-import { fileMutex } from "./utils/fileMutex.mjs";
+
 import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
-import { readBoardStrict } from "./utils/boardRead.mjs";
-import { asyncRoute, protectAsyncHandlers } from "./utils/asyncRoute.mjs";
-import { createReentrantLock } from "./utils/reentrantLock.mjs";
+
+import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
+
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
-import {openRequestDataCache,cachedRequestData,invalidateRequestData} from "./utils/requestDataCache.mjs";
+import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
+import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -134,12 +111,6 @@ process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("he
 installTechnicalConsole("server");
 const app  = protectAsyncHandlers(express());
 app.use(technicalHttpErrors("server"));
-const withBoardLock = createReentrantLock(fn => withBoardFiles(BOARD_FILE, async recovered => {
-  const version = await boardFileVersion(BOARD_FILE);
-  if (recovered || version !== boardDiskVersion) invalidateBoardCache();
-  try { return await fn(); }
-  finally { boardDiskVersion = await boardFileVersion(BOARD_FILE).catch(() => null); }
-}));
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
@@ -201,14 +172,17 @@ const SECURE_COOKIES = process.env.KANBAN_COOKIE_SECURE === "1";
 
 const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
-// The normal runtime has one authoritative SQL Core. Only the historical
-// fixture suite can explicitly exercise legacy handlers in NODE_ENV=test;
-// this harness must be removed with the remaining AP7 test-fixture migration.
-const legacyFixture=process.env.EINFO_LEGACY_FIXTURE==="1";
-if(legacyFixture&&process.env.NODE_ENV!=="test")throw Error("JSON-Testfixture außerhalb isolierter Tests unzulässig");
-const operationalDomain=legacyFixture?null:createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
-const readOperationalBoard=()=>operationalDomain?operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}}):readBoardStrict(BOARD_FILE).then(board=>board??{columns:{}});
-if(operationalDomain){
+// One authoritative SQL Core, including isolated tests.
+const operationalDomain=createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
+// Normal logout awaits Core cleanup; transient failures retry independently
+// through the restore gate. Restore flushes after pools reopen.
+const protocolSessionLocks=createProtocolSessionLockCleanup({
+  gate:restoreGate,release:ids=>operationalDomain.releaseProtocolLocks(ids),
+  onRetryError:error=>console.warn("[protocol] session lock cleanup retry:",error?.message),
+});
+User_onSessionsDestroyed(protocolSessionLocks.revoke);
+const readOperationalBoard=()=>operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}});
+{
   configureChatbotOperationalCore(true);
   configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
 }
@@ -216,14 +190,8 @@ if(operationalDomain){
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);
 const DIST_DIR  = path.join(ROOT, "dist");
 const PUBLIC_DIR = path.join(ROOT, "public");
-const VEH_OVERRIDES = path.join(DATA_DIR, "vehicles-overrides.json");
-const VEH_AVAILABILITY_FILE = path.join(DATA_DIR, "vehicles-availability.json");
 
-const BOARD_FILE  = path.join(DATA_DIR, "board.json");
-const VEH_EXTRA   = path.join(DATA_DIR, "vehicles-extra.json");
-const GPS_FILE    = path.join(DATA_DIR, "vehicles_gps.json");
-const LOG_FILE    = path.join(DATA_DIR, "Lage_log.csv");
-const ARCHIVE_DIR = path.join(DATA_DIR, "archive");
+
 const ERROR_LOG_FILE_NAME = "Log.txt";
 const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
 const errorLogDirCandidates = dedupeDirs([
@@ -233,21 +201,14 @@ const errorLogDirCandidates = dedupeDirs([
 ]);
 let activeErrorLogDir = null;
 let lastErrorLogKey = null;
-const GROUP_AVAILABILITY_FILE = path.join(DATA_DIR, "group-availability.json");
-const GROUP_ALERTED_FILE = path.join(DATA_DIR, "conf", "group-alerted.json");
-const PROTOCOL_JSON_FILE = path.join(DATA_DIR, "protocol.json");
-const PROTOCOL_CSV_FILE = path.join(DATA_DIR, "protocol.csv");
+
+
 const autoPrintConfigStore = createConfigModuleStore("autoPrint");
-const LINE_PRINT_STATE_FILE = path.join(DATA_DIR, "conf", "line-print-state.json");
+
 const AUTO_PRINT_OUTPUT_DIR = path.resolve(
   process.env.KANBAN_PROTOKOLL_PRINT_DIR || path.join(DATA_DIR, "prints", "protokoll"),
 );
 
-const DEFAULT_BOARD_COLUMNS = {
-  neu: "Neu",
-  "in-bearbeitung": "In Bearbeitung",
-  erledigt: "Erledigt",
-};
 
 function parseIntervalEnv(name, fallback, { min = 1, allowZero = false } = {}) {
   const raw = process.env[name];
@@ -261,7 +222,7 @@ function parseIntervalEnv(name, fallback, { min = 1, allowZero = false } = {}) {
   return normalized;
 }
 
-const BOARD_CACHE_MAX_AGE_MS = parseIntervalEnv("BOARD_CACHE_MAX_AGE_MS", 5_000, { min: 0, allowZero: true });
+
 const UI_STATUS_POLL_INTERVAL_MS = parseIntervalEnv("UI_STATUS_POLL_INTERVAL_MS", 3_000);
 const UI_ACTIVITY_POLL_INTERVAL_MS = parseIntervalEnv("UI_ACTIVITY_POLL_INTERVAL_MS", 1_000);
 const AUTO_IMPORT_DEFAULT_INTERVAL_SEC = parseIntervalEnv("AUTO_IMPORT_DEFAULT_INTERVAL_SEC", 30);
@@ -276,130 +237,12 @@ const API_SCHEDULE_DEFAULT_INTERVAL_MINUTES = parseIntervalEnv("API_SCHEDULE_DEF
 const API_SCHEDULE_MIN_INTERVAL_MINUTES = parseIntervalEnv("API_SCHEDULE_MIN_INTERVAL_MINUTES", 1, { min: 1 });
 const API_SCHEDULE_SWEEP_INTERVAL_MS = parseIntervalEnv("API_SCHEDULE_SWEEP_INTERVAL_MS", 60_000, { min: 5_000 });
 
-let boardCacheValue = null;
-let boardDiskVersion = null;
-let boardPublicJson = null;
-let boardCacheExpiresAt = 0;
-let boardCachePromise = null;
-
-
-// maybeRegenerateFeldkirchenMapForNewCard ist jetzt in
-// handleWeatherIncidentAndSvgForNewCard (weatherWarning.mjs) integriert.
-
-
-const cloneBoard = (value) => {
-  if (!value) return value;
-  if (typeof globalThis.structuredClone === "function") {
-    return globalThis.structuredClone(value);
-  }
-  return JSON.parse(JSON.stringify(value));
-};
-
-function updateBoardCache(nextBoard) {
-  boardCacheValue = cloneBoard(nextBoard);
-  boardPublicJson = null;
-  boardCacheExpiresAt = Date.now() + BOARD_CACHE_MAX_AGE_MS;
-}
-
-function invalidateBoardCache() {
-  boardCacheValue = null;
-  boardPublicJson = null;
-  boardCacheExpiresAt = 0;
-  boardCachePromise = null;
-}
-
-
-async function saveBoard(board) {
-  await commitBoardPair(BOARD_FILE,board);
-  updateBoardCache(board);
-}
-
-// Stage board and audit rows; publish together only after the operation succeeds.
-async function withBoardMutation(fn) {
-  return withBoardLock(async () => {
-    let nextBoard;
-    const rows = [];
-    const tx = {
-      saveBoard: board => { nextBoard = board; },
-      append: (file,headers,payload,req,opts) => {
-        if(file!==LOG_FILE)throw new Error("Falsches Einsatzlog");
-        rows.push(formatAuditRow(headers,payload,req,opts));
-      },
-    };
-    const result = await fn(tx);
-    if(rows.length && !nextBoard)throw new Error("Einsatzlog ohne Board-Änderung");
-    if(nextBoard) {
-      try { await commitBoardPair(BOARD_FILE,nextBoard,{rows}); }
-      catch(e) { invalidateBoardCache(); throw e; }
-      updateBoardCache(nextBoard);
-    }
-    return result;
-  });
-}
-
-/**
- * Gibt eine Board-Kopie zurück, bei der alle archivierten Karten
- * aus allen Spalten entfernt wurden.
- * Die Original-Daten in board.json bleiben unberührt.
- */
-function stripArchivedFromBoard(board) {
-  if (!board?.columns) return board;
-  const result = { ...board, columns: {} };
-  for (const [colId, col] of Object.entries(board.columns)) {
-    result.columns[colId] = {
-      ...col,
-      items: (col.items || []).filter(card => !card.archived),
-    };
-  }
-  return result;
-}
-
-
-const EINSATZ_HEADERS = [
-"Zeitpunkt",
-  "Benutzer",
-  "EinsatzID",
-  "Einsatz",
-  "Aktion",
-  "Von",
-  "Nach",
-  "Einheit",
-  "Bemerkung",
-  "InternID"
-];
-const AUTO_IMPORT_LOG_OPTIONS = { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" };
-
-function columnDisplayName(board, key) {
-  if (!key) return "";
-  return board?.columns?.[key]?.name || DEFAULT_BOARD_COLUMNS[key] || key || "";
-}
-
-async function appendAutoImportCsvLog({ action, card, columnKey, board, append }) {
-  const logRow = buildEinsatzLog({
-    action,
-    card,
-    from: columnDisplayName(board, columnKey),
-    note: card?.ort || "",
-    board,
-    user: AUTO_IMPORT_USER,
-  });
-
-  if (!logRow.Benutzer) logRow.Benutzer = AUTO_IMPORT_USER;
-
-  await append(
-    LOG_FILE,
-    EINSATZ_HEADERS,
-    logRow,
-    null,
-    AUTO_IMPORT_LOG_OPTIONS,
-  );
-}
 
 // ==== Auto-Import ====
 const autoImportConfigStore = createConfigModuleStore("autoImport");
 const AUTO_DEFAULT_FILENAME = "list_filtered.json";
 const AUTO_DEFAULT          = { enabled:false, intervalSec:AUTO_IMPORT_DEFAULT_INTERVAL_SEC, filename:AUTO_DEFAULT_FILENAME, demoMode:false };
-const AUTO_IMPORT_USER      = "EinsatzInfo";
+
 const AUTO_PRINT_DEFAULT    = {
   enabled:false, intervalMinutes:AUTO_PRINT_DEFAULT_INTERVAL_MINUTES, lastRunAt:null, entryScope:"interval", scope:"interval",
   printer:"",                                   // Variante 1: PDF-Sammeldruck – "" = Systemstandard
@@ -497,7 +340,6 @@ async function archiveRelevantMail(mail) {
 }
 
 
-
 // === Mail-Inbox Polling =====================================================
 let mailInboxPollTimer=null,mailInboxPollRunning=false,lastInboxPollAt=0;
 
@@ -506,7 +348,7 @@ async function pollMailInboxOnce() {
     const cfg=await getMailInboxConfig();
     if(!cfg.enabled||Date.now()-lastInboxPollAt<cfg.pollSeconds*1000)return;
     lastInboxPollAt=Date.now();
-    const scope=operationalDomain?scopeOf(await operationalDomain.lifecycle.read()):null;
+    const scope=scopeOf(await operationalDomain.lifecycle.read());
     await evaluateConfiguredInbox(cfg,{dataDir:DATA_DIR,scope,consume:consumeMailInbox});
   } catch (err) {
     console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
@@ -531,7 +373,7 @@ async function consumeMailInbox({mails,acknowledge,rules}){
       try {
         if(!await archiveRelevantMail(mail))continue;
         const applied=await appendProtocolEntryFromMail(mail, acknowledge);
-        if(!operationalDomain||applied)committed.push(mail);
+        if(applied)committed.push(mail);
       } catch (err) {
         console.error("[mail-poll] Fehler beim Erzeugen des Protokolleintrags", {
           id: mail.id,
@@ -557,52 +399,6 @@ async function consumeMailInbox({mails,acknowledge,rules}){
 
 // === Mail → Protokoll-Eintrag ===============================================
 
-function snapshotForHistory(src) {
-  const seen = new WeakSet();
-  const clone = (v) => {
-    if (v && typeof v === "object") {
-      if (seen.has(v)) return undefined;
-      seen.add(v);
-      if (Array.isArray(v)) return v.map(clone);
-      const o = {};
-      for (const [k, val] of Object.entries(v)) {
-        if (k === "history") continue;
-        o[k] = clone(val);
-      }
-      return o;
-    }
-    return v;
-  };
-  return clone(src);
-}
-
-const infoText = (value) =>
-  String(value?.information ?? value?.beschreibung ?? value?.text ?? "").trim();
-
-const titleFromAnVon = (value) =>
-  String(
-    value?.anvon ?? value?.an_von ?? value?.anVon ?? value?.name_stelle ?? value?.nameStelle ?? value?.name ?? "",
-  ).trim() || "An/Von";
-
-const collectResponsibleRoles = (value) => {
-  const set = new Set();
-
-  if (Array.isArray(value?.verantwortliche)) {
-    value.verantwortliche.forEach((role) => {
-      const normalized = typeof role === "string" ? role.trim() : String(role ?? "").trim();
-      if (normalized) set.add(normalized);
-    });
-  }
-
-  for (const measure of value?.massnahmen || []) {
-    const normalized = typeof measure?.verantwortlich === "string"
-      ? measure.verantwortlich.trim()
-      : String(measure?.verantwortlich ?? "").trim();
-    if (normalized) set.add(normalized);
-  }
-
-  return [...set];
-};
 
 function senderAddress(mail) {
   const from = mail?.from;
@@ -615,32 +411,10 @@ function senderAddress(mail) {
   return "";
 }
 
-async function ensureWeatherMailTasks(entry){
-  const actorLabel="MAIL-AUTO";
-      const roles = collectResponsibleRoles(entry);
-      const desc = infoText(entry);
-      const baseTitle = titleFromAnVon(entry);
 
-      for (const responsible of roles) {
-        await ensureTaskForRole({
-          roleId: responsible,
-          responsibleLabel: responsible,
-          protoNr: entry.nr,
-          actor: actorLabel,
-          actorRole: null,
-          item: {
-            title: baseTitle,
-            type: entry.infoTyp ?? "",
-            desc,
-            meta: { source: "protokoll", protoNr: entry.nr },
-          },
-        });
-      }
-}
-
-// Read-Modify-Write auf protocol.json unter Sperre (Server + Chatbot-Worker)
+// Persist mail and follow-up work in one SQL command.
 async function appendProtocolEntryFromMail(mail, acknowledge) {
-  if(operationalDomain){
+  {
     if(!mail._inboxKey||!mail._inboxId)throw Error("Dauerhafte Mail-ID fehlt");
     const scope=mail._inboxScope,current=scopeOf(await operationalDomain.lifecycle.read());
     if(!scope||scope.id!==current.id||scope.generation!==current.generation){
@@ -677,122 +451,8 @@ async function appendProtocolEntryFromMail(mail, acknowledge) {
     if(!result.replayed)await onCoreCommitted({result:{nr:result.entry.gz},kind:"mail"});
     return true;
   }
-  return withScenarioLifecycleLock(DATA_DIR, async () => {
-    await withProtocolLock(PROTOCOL_JSON_FILE, () => appendProtocolEntryFromMailLocked(mail));
-    await acknowledge(mail._inboxId);
-  });
+
 }
-
-async function appendProtocolEntryFromMailLocked(mail) {
-  // Aktuelle Protokoll-Liste laden – strikt: eine defekte/leere Datei darf nicht als []
-  // gelten, sonst würde protocol.json mit nur diesem einen Eintrag überschrieben.
-  const list = await readJsonArrayWithBackup(PROTOCOL_JSON_FILE, { restore: true });
-  const replay=mail._inboxKey&&list.find(item=>item.mailInboxSourceKey===mail._inboxKey);
-  if(replay){
-    await ensureCreateRowInCsv(replay,PROTOCOL_CSV_FILE);
-    if(replay.meta?.createdVia==="weather-mail")await ensureWeatherMailTasks(replay);
-    return;
-  }
-
-  // Datum/Zeit aus Mail (Fallback: jetzt)
-  const mailDate = mail.date ? new Date(mail.date) : new Date();
-  const iso = mailDate.toISOString();
-  const datum = iso.slice(0, 10);   // YYYY-MM-DD
-  const zeit = iso.slice(11, 16);   // HH:MM
-
-  // Nächste laufende Nummer ermitteln
-  const nextNr = allocateNextNr(list);
-
-  // Text aus Body (Fallback: Betreff) und Absender-Adresse
-  const subject = (mail.subject || "").trim();
-  const body = (mail.text || mail.body || "").trim();
-  const information = (body || subject).slice(0, 2000);
-  const fromAddress = senderAddress(mail);
-  const anvon = fromAddress ? `Von ${fromAddress}` : "Mail-Eingang";
-  const actorLabel = "MAIL-AUTO";
-
-  const isWeatherMail = collectWarningDatesFromMails([mail]).length > 0;
-
-  const entry = {
-    id: crypto.randomUUID(),
-    nr: nextNr,
-    ...(mail._inboxKey?{mailInboxSourceKey:mail._inboxKey}:{}),
-
-    datum,
-    zeit,
-
-    infoTyp: "Lagemeldung",           // oder „Information“ – nach Wunsch anpassbar
-    anvon,
-    uebermittlungsart: {
-      kanalNr: "MAIL",
-      kanal: "Mail",
-      art: "eingehend",
-      ein: true,
-      aus: false,
-    },
-
-    information,
-    ...await businessFieldsForMail(DATA_DIR,subject,information),
-
-    ergehtAn: ["LtStb", "S2"],
-    verantwortliche: isWeatherMail ? ["S2"] : [],
-    bemerkung: "",
-    vermerk: "",
-
-    // Basis-Metadaten – ähnlich wie beim normalen Protokoll
-    erstelltAm: iso,
-    erstelltVon: actorLabel,
-    geaendertAm: iso,
-    geaendertVon: actorLabel,
-    createdBy: actorLabel,
-    lastBy: actorLabel,
-
-    printCount: 0,
-    history: [],
-
-    otherRecipientConfirmation: {
-      confirmed: false,
-      by: null,
-      byRole: null,
-      at: null,
-    },
-
-    meta: {
-      createdVia: isWeatherMail ? "weather-mail" : "mail",
-    },
-  };
-
-  if (isWeatherMail) {
-    entry.massnahmen = Array.from({ length: 5 }, (_, idx) => ({
-      massnahme: "",
-      verantwortlich: idx === 0 ? "S2" : "",
-      done: false,
-    }));
-  }
-
-  const historyEntry = {
-    ts: Date.now(),
-    action: "create",
-    by: actorLabel,
-    after: snapshotForHistory(entry),
-  };
-
-  entry.history.push(historyEntry);
-  list.push(entry);
-  await writeJsonWithBackup(PROTOCOL_JSON_FILE, JSON.stringify(list, null, 2));
-
-  await appendHistoryEntriesToCsv(entry, [historyEntry], PROTOCOL_CSV_FILE);
-
-  if(isWeatherMail)await ensureWeatherMailTasks(entry);
-
-  console.log("[mail-poll] Protokolleintrag aus Mail erzeugt", {
-    id: entry.id,
-    nr: entry.nr,
-    from: fromAddress,
-    subject,
-  });
-}
-
 
 
 function startMailInboxPolling(){
@@ -808,53 +468,7 @@ function startMailInboxPolling(){
 }
 
 startMailInboxPolling();
-if(!operationalDomain){
-  attachPrintRoutes(app, "/api/protocol");
-  attachIncidentPrintRoutes(app, "/api/incidents");
-}
 
-function areaLabel(card = {}, board = null) {
-  if (!card) return "";
-  const format = (c) => {
-    if (!c) return "";
-    const idPart = c.humanId ? String(c.humanId) : "";
-    const titlePart = c.content ? String(c.content) : "";
-    const composed = [idPart, titlePart].filter(Boolean).join(" – ");
-    return composed || idPart || titlePart || "";
-  };
-  if (cardKind(card) === "section") return format(card) || "Abschnitt";
-  const targetId = card.areaCardId;
-  if (!targetId || !board) return "";
-  const area = findCardById(board, targetId);
-  return format(area);
-}
-
-const DEFAULT_AREA_COLOR = "#2563eb";
-function normalizeAreaColor(input, fallback = DEFAULT_AREA_COLOR) {
-  if (typeof input !== "string") return fallback;
-  const trimmed = input.trim();
-  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
-  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
-    const [, r, g, b] = trimmed;
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
-  }
-  return fallback;
-}
-
-function buildEinsatzLog({ action, card = {}, from = "", to = "", einheit = "", note = "", board = null, user = "" }) {
-  const userName = typeof user === "string" ? user.trim() : "";
-  return {
-    Benutzer: userName,
-    EinsatzID: card.humanId || "",
-    InternID: card.id || "",
-    Einsatz:   card.content || "",
-    Aktion:    action || "",
-    Von:       from || "",
-    Nach:      to || "",
-    Einheit:   einheit || "",
-    Bemerkung: note || ""
-  };
-}
 
 // === Aktivität & Auto-Stop (Fetcher) =========================================
 let lastActivityMs = Date.now();
@@ -917,359 +531,19 @@ async function ensureTypeKnown(value, actorId) {
   }
 }
 
-async function readOverrides(){ return await readJson(VEH_OVERRIDES, {}); }
-async function writeOverrides(next){
-  await writeJson(VEH_OVERRIDES, next);
-  invalidateVehiclesCache();
-}
-
-function collectAssignedVehicleIds(board){
-  const assigned = new Set();
-  if (!board || typeof board !== "object") return assigned;
-  const columns = board.columns && typeof board.columns === "object" ? board.columns : {};
-  for (const col of Object.values(columns)) {
-    const items = Array.isArray(col?.items) ? col.items : [];
-    for (const card of items) {
-      const vehicles = Array.isArray(card?.assignedVehicles) ? card.assignedVehicles : [];
-      for (const id of vehicles) {
-        if (id === null || id === undefined) continue;
-        const key = String(id);
-        if (key) assigned.add(key);
-      }
-    }
-  }
-  return assigned;
-}
-
-async function cleanupVehicleOverrides({ board = null, candidateIds = null } = {}){
-  const overrides = await readOverrides();
-  const keys = Object.keys(overrides || {});
-  if (keys.length === 0) return;
-
-  const candidates = candidateIds ? new Set(Array.from(candidateIds, (id) => String(id))) : null;
-  let refBoard = board;
-  if (!refBoard) {
-    try {
-      refBoard = await ensureBoard();
-    } catch {
-      refBoard = null;
-    }
-  }
-  const assigned = collectAssignedVehicleIds(refBoard);
-
-  let changed = false;
-  for (const key of keys) {
-    const idStr = String(key);
-    if (candidates && !candidates.has(idStr)) continue;
-    if (!assigned.has(idStr)) {
-      delete overrides[key];
-      changed = true;
-    }
-  }
-
-  if (changed) {
-    await writeOverrides(overrides);
-  }
-}
-
-function parseAvailabilityTimestamp(raw) {
-  if (raw === null || typeof raw === "undefined") return null;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    if (!trimmed) return null;
-    const asNumber = Number(trimmed);
-    if (Number.isFinite(asNumber)) return asNumber;
-    const parsed = Date.parse(trimmed);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return null;
-}
-
-function sanitizeAvailabilityValue(value) {
-  if (value === false) {
-    return { unavailable: true, untilMs: null };
-  }
-  if (value && typeof value === "object") {
-    const flag = value.available;
-    const unavailable = flag === undefined || flag === null ? true : flag === false;
-    if (!unavailable) {
-      return { unavailable: false, untilMs: null };
-    }
-    const untilMs = parseAvailabilityTimestamp(value.until ?? value.untilMs ?? value.untilTimestamp);
-    return { unavailable: true, untilMs };
-  }
-  return { unavailable: false, untilMs: null };
-}
-
-function normalizeAvailabilityMap(map = {}) {
-  const cleaned = {};
-  const now = Date.now();
-  let changed = false;
-
-  for (const [key, value] of Object.entries(map || {})) {
-    const { unavailable, untilMs } = sanitizeAvailabilityValue(value);
-    if (!unavailable) {
-      if (value !== undefined) changed = true;
-      continue;
-    }
-    if (Number.isFinite(untilMs) && untilMs <= now) {
-      changed = true;
-      continue;
-    }
-    if (Number.isFinite(untilMs)) {
-      const iso = new Date(untilMs).toISOString();
-      const prevUntilMs =
-        value && typeof value === "object"
-          ? parseAvailabilityTimestamp(value.until ?? value.untilMs ?? value.untilTimestamp)
-          : null;
-      const prevIso = Number.isFinite(prevUntilMs) ? new Date(prevUntilMs).toISOString() : null;
-      if (value && typeof value === "object" && value.available === false && prevIso === iso) {
-        cleaned[key] = value;
-      } else {
-        cleaned[key] = { available: false, until: iso };
-        if (!value || typeof value !== "object" || value.available !== false || prevIso !== iso) {
-          changed = true;
-        }
-      }
-    } else {
-      cleaned[key] = false;
-      if (value !== false) changed = true;
-    }
-  }
-
-  return { map: cleaned, changed };
-}
-
-function getAvailabilityInfo(map, key) {
-  const raw = map ? map[key] : undefined;
-  const { unavailable, untilMs } = sanitizeAvailabilityValue(raw);
-  const untilIso = Number.isFinite(untilMs) ? new Date(untilMs).toISOString() : null;
-  return { unavailable, untilIso };
-}
-
-async function readVehicleAvailability(){
-  const raw = await readJson(VEH_AVAILABILITY_FILE, {});
-  const { map, changed } = normalizeAvailabilityMap(raw);
-  if (changed) await writeJson(VEH_AVAILABILITY_FILE, map);
-  return map;
-}
-async function writeVehicleAvailability(next){ await writeJson(VEH_AVAILABILITY_FILE, next); }
-
-async function readGroupAvailability(){
-  const raw = await readJson(GROUP_AVAILABILITY_FILE, {});
-  const { map, changed } = normalizeAvailabilityMap(raw);
-  if (changed) await writeJson(GROUP_AVAILABILITY_FILE, map);
-  return map;
-}
-async function writeGroupAvailability(next){ await writeJson(GROUP_AVAILABILITY_FILE, next); }
-
-async function readGroupAlerted(){ return await readJson(GROUP_ALERTED_FILE, {}); }
-async function writeGroupAlerted(next){ await writeJson(GROUP_ALERTED_FILE, next); }
 
 // GPS > manuell > leer
-async function getAllVehiclesMerged(){
-  const [base, ov] = await Promise.all([getAllVehicles(), readOverrides()]);
-  return base.map(v=>{
-    const hasGps = Number.isFinite(v?.latitude) && Number.isFinite(v?.longitude);
-    if (hasGps) return { ...v, source:"gps" };
-    const o = ov[v.id];
-    if (o && Number.isFinite(o.lat) && Number.isFinite(o.lng)) {
-      return { ...v, latitude:o.lat, longitude:o.lng, source:o.source||"manual" };
-    }
-    return v;
-  });
-}
+
 
 // --- Zeitformatierung ---
 const pad=n=>String(n).padStart(2,"0");
 function tsFile(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`; }
 function tsHuman(){ return new Intl.DateTimeFormat("de-AT",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date()); }
 function fmt24(iso){ return new Intl.DateTimeFormat("de-AT",{year:"2-digit",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date(iso||Date.now())); }
-function uid(){ return Math.random().toString(36).slice(2,10); }
-const stripTypePrefix = raw => String(raw||"").replace(/^T\d+\s*,?\s*/i,"").trim();
 
-const HUMAN_ID_PATTERN=/^([EMB])-(\d+)$/i;
-const HUMAN_ID_PREFIX_MANUAL = "M";
-const HUMAN_ID_PREFIX_AREA = "B";
-const HUMAN_ID_PREFIX_IMPORT = "E";
-
-const CLONE_SUFFIX_RE = /(.*?)-(\d+)$/;
-const normalizeLabel = (value) => String(value || "").trim().toLowerCase();
-
-async function readExtraVehiclesRaw() {
-  return await readJson(VEH_EXTRA, []);
-}
 
 function invalidateVehiclesCache() {
   invalidateRequestData("operational.vehicles","config.catalog.unitTemplates");
-}
-
-function buildVehicleLabelIndex(baseList = [], extraList = []) {
-  const index = new Map();
-  const push = (veh) => {
-    if (!veh) return;
-    const key = normalizeLabel(veh.label);
-    if (!key) return;
-    if (!index.has(key)) index.set(key, []);
-    index.get(key).push(veh);
-  };
-  for (const v of baseList) push(v);
-  for (const v of extraList) push(v);
-  return index;
-}
-
-function isCloneMarker(value) {
-  return value === true || value === "clone";
-}
-
-function detectCloneMeta(entry, labelIndex) {
-  if (!entry) return { isClone: false, baseId: null };
-  const cloneOfRaw = typeof entry.cloneOf === "string" ? entry.cloneOf.trim() : "";
-  if (cloneOfRaw) return { isClone: true, baseId: cloneOfRaw };
-  const explicitClone = entry.isClone === true || isCloneMarker(entry.clone);
-  if (!explicitClone) return { isClone: false, baseId: null };
-
-  const label = String(entry.label || "");
-  const match = label.match(CLONE_SUFFIX_RE);
-  if (match) {
-    const baseLabel = match[1].trim();
-    if (baseLabel) {
-      const candidates = labelIndex.get(normalizeLabel(baseLabel)) || [];
-      const baseCandidate = candidates.find((veh) => veh.id !== entry.id);
-      if (baseCandidate?.id) return { isClone: true, baseId: String(baseCandidate.id) };
-      if (baseCandidate) return { isClone: true, baseId: baseLabel };
-      return { isClone: true, baseId: baseLabel };
-    }
-  }
-  return { isClone: true, baseId: null };
-}
-
-function applyCloneMetadata(extraList, labelIndex) {
-  return extraList.map((entry) => {
-    if (!entry) return entry;
-    const meta = detectCloneMeta(entry, labelIndex);
-    if (!meta.isClone) {
-      if (typeof entry.cloneOf === "string") {
-        return { ...entry, cloneOf: entry.cloneOf };
-      }
-      return entry;
-    }
-    const baseId = meta.baseId || "";
-    const cloneOf = baseId || (typeof entry.cloneOf === "string" ? entry.cloneOf : "");
-    const payload = { ...entry, isClone: true, clone: isCloneMarker(entry.clone) ? entry.clone : "clone" };
-    if (cloneOf) payload.cloneOf = cloneOf;
-    return payload;
-  });
-}
-
-async function getVehiclesData() {
-  return cachedRequestData("operational.vehicles",async()=>{
-    const [base,extraRaw]=await Promise.all([configCatalogs.unitTemplates(),readExtraVehiclesRaw()]);
-    const labelIndex=buildVehicleLabelIndex(base,extraRaw);
-    return {base,extra:applyCloneMetadata(extraRaw,labelIndex),extraRaw,labelIndex};
-  });
-}
-
-function boardHasVehicle(board, vehicleId) {
-  if (!board) return false;
-  const wanted = String(vehicleId);
-  for (const colId of ["neu", "in-bearbeitung", "erledigt"]) {
-    const items = board?.columns?.[colId]?.items || [];
-    for (const card of items) {
-      if ((card?.assignedVehicles || []).some((id) => String(id) === wanted)) return true;
-    }
-  }
-  return false;
-}
-
-async function removeClonesByIds(ids, board = null) {
-  if (!ids || ids.size === 0) return;
-  const normalized = new Set([...ids].map((id) => String(id)));
-  if (normalized.size === 0) return;
-  const { extraRaw, labelIndex } = await getVehiclesData();
-  let changed = false;
-  const next = [];
-  for (const entry of extraRaw) {
-    if (!entry) {
-      next.push(entry);
-      continue;
-    }
-    const vid = String(entry?.id || "");
-    if (!normalized.has(vid)) {
-      next.push(entry);
-      continue;
-    }
-    if (board && boardHasVehicle(board, vid)) {
-      next.push(entry);
-      continue;
-    }
-    const meta = detectCloneMeta(entry, labelIndex);
-    if (!meta.isClone) {
-      next.push(entry);
-      continue;
-    }
-    const cloneOf = meta.baseId || (typeof entry.cloneOf === "string" ? entry.cloneOf : "");
-    const payload = { ...entry, isClone: true, clone: isCloneMarker(entry.clone) ? entry.clone : "clone" };
-    if (cloneOf) payload.cloneOf = cloneOf;
-    if (!isCloneMarker(entry.clone) || !entry.isClone || payload.cloneOf !== entry.cloneOf) {
-      changed = true;
-    }
-    next.push(payload);
-  }
-  if (changed) {
-    await writeJson(VEH_EXTRA, next);
-    invalidateVehiclesCache();
-  }
-}
-
-function ensureHumanIdWithPrefix(value, prefix, allocateNumber) {
-  const parsed = parseHumanIdNumber(value);
-  if (Number.isFinite(parsed)) {
-    return `${prefix}-${parsed}`;
-  }
-  if (typeof allocateNumber === "function") {
-    const next = allocateNumber();
-    if (Number.isFinite(next)) {
-      return `${prefix}-${next}`;
-    }
-  }
-  return `${prefix}-${Date.now()}`;
-}
-
-const ensureAreaHumanIdValue = (value, allocateNumber) =>
-  ensureHumanIdWithPrefix(value, HUMAN_ID_PREFIX_AREA, allocateNumber);
-
-const ensureManualHumanIdValue = (value, allocateNumber) =>
-  ensureHumanIdWithPrefix(value, HUMAN_ID_PREFIX_MANUAL, allocateNumber);
-
-
-function parseHumanIdNumber(value){
-  if(typeof value!=="string") return null;
-  const match=value.trim().match(HUMAN_ID_PATTERN);
-  if(!match) return null;
-  const num=Number.parseInt(match[2],10);
-  return Number.isFinite(num)?num:null;
-}
-
-function collectHumanIdStats(board){
-  let total=0;
-  let max=0;
-  const cols=board?.columns||{};
-  for(const key of Object.keys(cols)){
-    const items=cols[key]?.items||[];
-    total+=items.length;
-    for(const card of items){
-      const n=parseHumanIdNumber(card?.humanId);
-      if(Number.isFinite(n)&&n>max) max=n;
-    }
-  }
-  return { total, max };
-}
-
-function nextHumanNumber(board){
-  const { total, max }=collectHumanIdStats(board);
-  return Math.max(total,max)+1;
 }
 
 
@@ -1309,261 +583,7 @@ async function appendError(where, err, extra){
 }
 
 // Für CSV-Log
-async function ensureLogFile(){
-  await ensureDir(path.dirname(LOG_FILE));
-  try{ await fs.access(LOG_FILE); }
-  catch(err){
-    if (err?.code !== "ENOENT") throw err;
-    try {
-      await fs.writeFile(LOG_FILE, "\uFEFFZeitpunkt;Benutzer;EinsatzID;Einsatz;Aktion;Von;Nach;Einheit;Bemerkung\n", { encoding: "utf8", flag: "wx" });
-    } catch (e) { if(e?.code !== "EEXIST") throw e; }
-  }
-}
 
-
-function createEmptyBoard() {
-  const columns = {};
-  for (const [key, name] of Object.entries(DEFAULT_BOARD_COLUMNS)) {
-    columns[key] = { name, items: [] };
-  }
-  return { columns };
-}
-
-function normalizeBoardStructure(inputBoard) {
-  const board = (inputBoard && typeof inputBoard === "object") ? inputBoard : createEmptyBoard();
-  if (!board.columns || typeof board.columns !== "object") {
-    board.columns = {};
-  }
-
-  for (const [key, name] of Object.entries(DEFAULT_BOARD_COLUMNS)) {
-    const col = board.columns[key];
-    if (!col || typeof col !== "object") {
-      board.columns[key] = { name, items: [] };
-    } else {
-      if (typeof col.name !== "string" || !col.name.trim()) col.name = name;
-      if (!Array.isArray(col.items)) col.items = [];
-    }
-  }
-
-  for (const key of Object.keys(board.columns)) {
-    const col = board.columns[key];
-    if (!Array.isArray(col.items)) col.items = [];
-    if (typeof col.name !== "string" || !col.name.trim()) col.name = key;
-  }
-
-  const isoNow = new Date().toISOString();
-  let highestHumanId = 0;
-  for (const col of Object.values(board.columns)) {
-    for (const card of col.items) {
-      if (!card || typeof card !== "object") continue;
-      const parsed = parseHumanIdNumber(card?.humanId);
-      if (Number.isFinite(parsed) && parsed > highestHumanId) highestHumanId = parsed;
-    }
-  }
-
-  const areaIds = new Set();
-  const areaColorById = new Map();
-
-  for (const col of Object.values(board.columns)) {
-    for (const card of col.items) {
-      if (!card || typeof card !== "object") continue;
-      card.createdAt ||= isoNow;
-      card.statusSince ||= isoNow;
-      card.assignedVehicles ||= [];
-      card.everVehicles ||= [];
-      if (!card.everVehicleLabels || typeof card.everVehicleLabels !== "object" || Array.isArray(card.everVehicleLabels)) {
-        card.everVehicleLabels = {};
-      }
-      if (typeof card.everPersonnel !== "number") card.everPersonnel = 0;
-      if (!("externalId" in card)) card.externalId = "";
-      if (!("alerted" in card)) card.alerted = "";
-      if (!("latitude" in card)) card.latitude = null;
-      if (!("longitude" in card)) card.longitude = null;
-      if (!("location" in card)) card.location = "";
-      if (!("description" in card)) card.description = "";
-      if (!("timestamp" in card)) card.timestamp = null;
-      if (!("updated" in card)) card.updated = null;
-      card.cardKind = cardKind(card);
-      card.isArea = card.cardKind !== "incident";
-      if (!("areaCardId" in card)) card.areaCardId = null;
-      if (!("areaColor" in card)) card.areaColor = null;
-
-      if (card.isArea) {
-        if (card.cardKind === "section") card.areaCardId = null;
-        card.areaColor = normalizeAreaColor(card.areaColor || DEFAULT_AREA_COLOR, DEFAULT_AREA_COLOR);
-        if (card.id && card.cardKind === "section") {
-          const idStr = String(card.id);
-          areaIds.add(idStr);
-          areaColorById.set(idStr, card.areaColor);
-        }
-      } else if (!card.areaCardId) {
-        card.areaColor = null;
-      }
-
-      if (typeof card.humanId !== "string" || !card.humanId.trim()) {
-        const prefix = card.externalId
-          ? HUMAN_ID_PREFIX_IMPORT
-          : (card.isArea ? HUMAN_ID_PREFIX_AREA : HUMAN_ID_PREFIX_MANUAL);
-        highestHumanId += 1;
-        card.humanId = `${prefix}-${highestHumanId}`;
-      } else if (card.isArea) {
-        card.humanId = ensureAreaHumanIdValue(card.humanId, () => {
-          highestHumanId += 1;
-          return highestHumanId;
-        });
-      } else if (!card.externalId && /^B-/i.test(String(card.humanId))) {
-        card.humanId = ensureManualHumanIdValue(card.humanId, () => {
-          highestHumanId += 1;
-          return highestHumanId;
-        });
-      }
-    }
-  }
-
-  if (areaIds.size) {
-    for (const col of Object.values(board.columns)) {
-      for (const card of col.items) {
-        if (!card || typeof card !== "object" || card.cardKind === "section") continue;
-        if (!card.areaCardId) {
-          card.areaCardId = null;
-          if (!card.isArea) card.areaColor = null;
-          continue;
-        }
-        const refId = String(card.areaCardId);
-        if (!areaIds.has(refId)) {
-          card.areaCardId = null;
-          if (!card.isArea) card.areaColor = null;
-        } else {
-          if (!card.isArea) card.areaColor = areaColorById.get(refId) || null;
-        }
-      }
-    }
-  } else {
-    for (const col of Object.values(board.columns)) {
-      for (const card of col.items) {
-        if (!card || typeof card !== "object") continue;
-        card.areaCardId = null;
-        if (!card.isArea) card.areaColor = null;
-      }
-    }
-  }
-
-  return board;
-}
-
-async function normalizeBoardVehicleRefs(board) {
-  if (!board || typeof board !== "object") {
-    return { board, changed: false };
-  }
-
-  const { base, extra } = await getVehiclesData();
-  const vehicles = [...(Array.isArray(base) ? base : []), ...(Array.isArray(extra) ? extra : [])];
-
-  const knownIds = new Set();
-  const labelToIds = new Map();
-
-  for (const veh of vehicles) {
-    if (!veh) continue;
-    const idStr = String(veh.id ?? "").trim();
-    if (!idStr) continue;
-    knownIds.add(idStr);
-    const labelKey = normalizeLabel(veh.label);
-    if (labelKey) {
-      if (!labelToIds.has(labelKey)) labelToIds.set(labelKey, new Set());
-      labelToIds.get(labelKey).add(idStr);
-    }
-  }
-
-  const resolveVehicleId = (value) => {
-    const raw = String(value ?? "").trim();
-    if (!raw) return null;
-    if (knownIds.has(raw)) return raw;
-    const labelKey = normalizeLabel(raw);
-    if (labelKey && labelToIds.has(labelKey)) {
-      const hits = Array.from(labelToIds.get(labelKey)).sort();
-      if (hits.length > 0) return hits[0];
-    }
-    return raw;
-  };
-
-  const normalizeIdList = (list) => {
-    const arr = Array.isArray(list) ? list : [];
-    const next = [];
-    const seen = new Set();
-    let localChanged = false;
-    for (const entry of arr) {
-      const resolved = resolveVehicleId(entry);
-      if (!resolved) {
-        if (entry != null && String(entry).trim() !== "") localChanged = true;
-        continue;
-      }
-      const key = String(resolved);
-      if (seen.has(key)) {
-        if (String(entry) !== key) localChanged = true;
-        continue;
-      }
-      seen.add(key);
-      next.push(key);
-      if (String(entry) !== key) localChanged = true;
-    }
-    if (next.length !== arr.length) localChanged = true;
-    return { list: next, changed: localChanged };
-  };
-
-  const normalizeLabelMap = (map) => {
-    if (!map || typeof map !== "object" || Array.isArray(map)) {
-      return { map, changed: false };
-    }
-    const next = {};
-    let localChanged = false;
-    for (const [rawKey, value] of Object.entries(map)) {
-      const resolved = resolveVehicleId(rawKey);
-      const key = resolved ? String(resolved) : String(rawKey);
-      if (!(key in next)) next[key] = value;
-      if (key !== rawKey) localChanged = true;
-    }
-    return { map: next, changed: localChanged };
-  };
-
-  let changed = false;
-  for (const col of Object.values(board.columns || {})) {
-    const items = Array.isArray(col?.items) ? col.items : [];
-    for (const card of items) {
-      if (!card || typeof card !== "object") continue;
-      const assigned = normalizeIdList(card.assignedVehicles);
-      if (assigned.changed) {
-        card.assignedVehicles = assigned.list;
-        changed = true;
-      }
-      const ever = normalizeIdList(card.everVehicles);
-      if (ever.changed) {
-        card.everVehicles = ever.list;
-        changed = true;
-      }
-      const labelMap = normalizeLabelMap(card.everVehicleLabels);
-      if (labelMap.changed) {
-        card.everVehicleLabels = labelMap.map;
-        changed = true;
-      }
-    }
-  }
-
-  return { board, changed };
-}
-
-async function loadBoardFresh() {
-  await ensureDir(DATA_DIR);
-  const raw = await readBoardStrict(BOARD_FILE);
-  const board = normalizeBoardStructure(raw ?? createEmptyBoard());
-  const { changed: idsChanged } = await normalizeBoardVehicleRefs(board);
-  await cleanupVehicleOverrides({ board });
-  if (!raw || idsChanged) {
-    await saveBoard(board);
-  } else {
-    updateBoardCache(board);
-  }
-  return board;
-}
 
 // --- Distanz (Haversine) ---
 function haversineKm(a, b) {
@@ -1580,7 +600,6 @@ function haversineKm(a, b) {
 }
 
 // ----------------- Middlewares -----------------
-
 
 
 app.use(compression({
@@ -1882,28 +901,15 @@ const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
 import {createConfigCatalogRoutes} from "./routes/configCatalogRoutes.mjs";
 import {createConfigCatalogAdmin} from "./services/configCatalogAdmin.mjs";
-import {assertUnitCatalogChange} from "./services/unitCatalogSafety.mjs";
-const adminCatalogService=createConfigCatalogAdmin({beforeUpdate:async(key,current,next)=>{
-  if(key!=="unitTemplates")return;
-  const board=await readBoardStrict(BOARD_FILE);
-  const readStrict=async(file,fallback)=>{
-    try{
-      const value=JSON.parse(await fs.readFile(file,"utf8"));
-      if(Array.isArray(value)!==Array.isArray(fallback)||!value||typeof value!=="object")throw Error("Ungültige operative Daten");
-      return value;
-    }catch(error){if(error.code==="ENOENT")return fallback;throw error;}
-  };
-  const [extra,overrides,availability]=await Promise.all([readStrict(VEH_EXTRA,[]),readStrict(VEH_OVERRIDES,{}),readStrict(VEH_AVAILABILITY_FILE,{})]);
-  assertUnitCatalogChange(current,next,board,extra,overrides,availability);
-}});
+const adminCatalogService=createConfigCatalogAdmin();
 // Config owns template definitions; Core owns the scoped operational copies.
   // A Config commit followed by a Core commit failure is repaired before
   // accepting another dependent request, without deleting historical units.
 let coreTemplateEpoch=1,coreTemplateSynced=0,coreTemplateSync=null;
 const markCoreTemplatesDirty=()=>{coreTemplateEpoch++;};
-if(operationalDomain)onConfigTableChanged(table=>{if(table==="unit_templates")markCoreTemplatesDirty();});
+onConfigTableChanged(table=>{if(table==="unit_templates")markCoreTemplatesDirty();});
 async function reconcileCoreTemplates(){
-  if(!operationalDomain||coreTemplateSynced===coreTemplateEpoch)return;
+  if(coreTemplateSynced===coreTemplateEpoch)return;
   if(coreTemplateSync)return coreTemplateSync;
   coreTemplateSync=(async()=>{
     while(coreTemplateSynced!==coreTemplateEpoch){
@@ -1952,14 +958,9 @@ app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
   requireAdmin:User_requireAdmin,service:{
     get:async key=>{
       const result=await adminCatalogService.get(key);
-      return operationalDomain&&key==="unitTemplates"?{...result,operationalScope:scopeOf(await operationalDomain.lifecycle.read())}:result;
+      return key==="unitTemplates"?{...result,operationalScope:scopeOf(await operationalDomain.lifecycle.read())}:result;
     },
-    update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):operationalDomain?updateCoreUnitTemplates(input,actor,req):withBoardLock(async()=>{
-      const result=await adminCatalogService.update(key,input,actor);
-      invalidateVehiclesCache();
-      invalidateBoardCache();
-      return result;
-    }),
+    update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):updateCoreUnitTemplates(input,actor,req),
   },
 }));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
@@ -2029,7 +1030,6 @@ import { createMailboxRoutes, createAdminMailboxRoutes, canAccessMailbox } from 
 const mailboxService = createMailboxService({
   domain:operationalDomain,
   runBackground: fn=>restoreGate.run(fn,"mailbox"),
-  dataDir: DATA_DIR,
   sendMail,
   parseMail: (source) => simpleParser(source, { skipImageLinks: true, skipTextToHtml: true }),
   imapFactory: (options) => new ImapFlow(options),
@@ -2051,20 +1051,8 @@ onConfigTableChanged(table=>{
     restoreGate.run(()=>mailboxService.reload(),"mailbox").catch(()=>{});
   });
 });
-import { onInitialSetup } from "./utils/initialSetupHooks.mjs";
-if(!operationalDomain){
-onInitialSetup(() => mailboxService.clearProtocolLinks());
-// Initialsetup / "Stab hochfahren": Einsatzboard wie "Board zurücksetzen" archivieren und leeren.
-// (data/initial enthält keine board.json – ohne diesen Hook blieb das Board des vorigen Einsatzes stehen.)
-onInitialSetup(async ({ dataDir, managedFiles }) => {
-  if (path.resolve(dataDir) !== path.resolve(DATA_DIR)) throw new Error("Initialsetup: falsches Datenverzeichnis");
-  await etbAutomation.syncLocked();
-  await resetBoardWithArchive();
-  for (const file of [BOARD_FILE, LOG_FILE]) {
-    managedFiles.add(path.relative(dataDir, file).split(path.sep).join("/").toLowerCase());
-  }
-}, { critical: true, phase: "before" }); // vor jedem generischen Löschen/Kopieren
-}
+
+
 // Interne Anmeldung MUSS vor der Protokoll-Route stehen: der automatische Protokolleintrag für Antworten
 // ruft POST /api/protocol ohne Sitzung auf (Codex-Review #830). Die Sitzungsprüfung der Protokoll-Route
 // überschreibt einen hier gesetzten Benutzer nicht.
@@ -2110,7 +1098,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
     }catch(e){console.warn("[core weather hook]",e.message);}
   }
 }
-if(operationalDomain){
+{
   app.use(async(req,res,next)=>{
     if(!/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|operational|internal|import|ff)(?:\/|$)/.test(req.path))return next();
     try{await reconcileCoreTemplates();next();}
@@ -2139,9 +1127,9 @@ if(operationalDomain){
       return res.status(404).json({ok:false,error:"Core-Route nicht verfügbar"});
     next();
   });
-}else app.use("/api/protocol", protocolRouter);
-const etbAutomation=createEtbService({dataDir:DATA_DIR,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock,operational:!!operationalDomain});
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, withBoardLock, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
+}
+const etbAutomation=createEtbService({withConfigClient:withConfigDbClient,withTransaction:coreTransaction});
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.
@@ -2197,7 +1185,7 @@ function isInternalAutoPrintRequest(req) {
 // =                         LOG: DOWNLOAD                           =
 // ===================================================================
 app.get("/api/log.csv", User_requireAuth, requireJournalPermission(DATA_DIR), async (_req, res) => {
-  const snapshot = operationalDomain?(await downloadJournal(DATA_DIR,"lage",withBoardLock,etbAutomation,operationalDomain)).body:await withBoardLock(async () => { await ensureLogFile(); return fs.readFile(LOG_FILE); });
+  const snapshot = (await downloadJournal(DATA_DIR,"lage",null,etbAutomation,operationalDomain)).body;
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="log.csv"');
   return res.send(snapshot);
@@ -2233,7 +1221,7 @@ app.get("/api/internal/wms-unit-templates",async(req,res)=>{
 
 // Both WMS processes now consume the same authoritative payload through this
 // process. Switch this single provider together with all Core HTTP/worker paths.
-const readWmsBoardSnapshot=()=>operationalDomain?readOperationalWmsSnapshot(operationalDomain):withBoardLock(()=>readLegacyWmsSnapshot(DATA_DIR));
+const readWmsBoardSnapshot=()=>readOperationalWmsSnapshot(operationalDomain);
 app.get("/api/internal/wms-board-snapshot",async(req,res)=>{
   if(!authorizedWmsRequest(req,wmsToken()))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   res.set("Cache-Control","no-store");
@@ -2387,7 +1375,7 @@ const apiSchedule = createApiScheduleRunner({
 
 const { startApiScheduleTimer, clearApiScheduleTimer, readApiSchedule, updateApiSchedule } = apiSchedule;
 
-app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR,...(operationalDomain?{captureScope:async()=>scopeOf(await operationalDomain.lifecycle.read()),consume:consumeMailInbox}:{})}));
+app.use("/api/mail/inbox", User_requireAuth, User_requireAdmin, createMailInboxRouter({dataDir:DATA_DIR,...({captureScope:async()=>scopeOf(await operationalDomain.lifecycle.read()),consume:consumeMailInbox})}));
 app.use("/api/mail", createMailRouter());
 app.use("/api/admin/mail", createAdminMailConfigRoutes());
 app.use("/api/admin/web-search", createAdminWebSearchRoutes());
@@ -2571,71 +1559,17 @@ app.delete("/api/http/schedule/:id", async (req, res) => {
 
 
 app.use("/api/print/server",(req,res,next)=>{
-  if(operationalDomain&&!isInternalAutoPrintRequest(req))return res.status(403).json({ok:false,error:"FORBIDDEN"});
+  if(!isInternalAutoPrintRequest(req))return res.status(403).json({ok:false,error:"FORBIDDEN"});
   next();
 },createServerPrintRoutes({ baseDir: DATA_DIR }));
 
 // ===================================================================
 // =                         BOARD & VEHICLES                        =
 // ===================================================================
-async function ensureBoard(){
-  return withBoardLock(async () => {
-  const now = Date.now();
-  if (boardCacheValue && boardCacheExpiresAt > now) {
-    return cloneBoard(boardCacheValue);
-  }
 
-  if (!boardCachePromise) {
-    boardCachePromise = loadBoardFresh()
-      .catch((error) => {
-        invalidateBoardCache();
-        throw error;
-      })
-      .finally(() => {
-        boardCachePromise = null;
-      });
-  }
 
-  const board = await boardCachePromise;
-  return cloneBoard(boardCacheValue ?? board);
-  });
-}
-async function getAllVehicles(){
-  const { base, extra } = await getVehiclesData();
-  const [availability, groupAvailability] = await Promise.all([
-    readVehicleAvailability().catch(() => ({})), readGroupAvailability().catch(() => ({})),
-  ]);
-  const list = [...base, ...extra];
-  return list.map((veh) => {
-    if (!veh) return veh;
-    const idStr = String(veh.id ?? "");
-    const ortStr = String(veh.ort ?? "");
-    const vehicleInfo = getAvailabilityInfo(availability || {}, idStr);
-    const groupInfo = getAvailabilityInfo(groupAvailability || {}, ortStr);
-    const vehicleAvailable = !vehicleInfo.unavailable;
-    const groupAvailable = !groupInfo.unavailable;
-    const combinedAvailable = vehicleAvailable && groupAvailable;
-    let unavailableUntil = null;
-    if (!combinedAvailable) {
-      const candidates = [];
-      if (vehicleInfo.untilIso) candidates.push(vehicleInfo.untilIso);
-      if (groupInfo.untilIso) candidates.push(groupInfo.untilIso);
-      if (candidates.length > 0) {
-        unavailableUntil = candidates.reduce((latest, candidate) => {
-          if (!latest) return candidate;
-          const latestMs = Date.parse(latest);
-          const candidateMs = Date.parse(candidate);
-          if (!Number.isFinite(latestMs)) return candidate;
-          if (!Number.isFinite(candidateMs)) return latest;
-          return candidateMs > latestMs ? candidate : latest;
-        }, null);
-      }
-    }
-    return { ...veh, available: combinedAvailable, groupAvailable, unavailableUntil };
-  });
-}
 const vehiclesByIdMap = list => new Map(list.map(v=>[v.id,v]));
-const computedPersonnel = (card,vmap)=>(card.assignedVehicles||[]).reduce((s,vid)=>s+(vmap.get(vid)?.mannschaft??0),0);
+
 
 function extractVehicleLabelParts(entry) {
   if (!entry) return { label: "", ort: "" };
@@ -2677,53 +1611,6 @@ function findCardRef(board,cardId){
   return null;
 }
 
-function findCardById(board,id){
-  if(!id) return null;
-  const wanted=String(id);
-  for(const k of ["neu","in-bearbeitung","erledigt"]){
-    const hit=(board.columns[k].items||[]).find(c=>!c?.archived && String(c?.id||"")===wanted);
-    if(hit) return hit;
-  }
-  return null;
-}
-
-function listAreaCards(board){
-  const out=[];
-  for(const k of ["neu","in-bearbeitung","erledigt"]){
-    for(const c of (board.columns[k].items||[])){
-      if(cardKind(c) === "section" && !c?.archived) out.push(c);
-    }
-  }
-  return out;
-}
-
-function findCardByExternalId(board,extId){
-  if(!extId) return null;
-  for(const k of ["neu","in-bearbeitung","erledigt"]){
-    const hit=(board.columns[k].items||[]).find(c=>!c?.archived && String(c.externalId||"")===String(extId));
-    if(hit) return hit;
-  }
-  return null;
-}
-
-function findCardByCoordinates(board, lat, lng, columnKeys = ["neu", "in-bearbeitung"]) {
-  const latNum = Number(lat);
-  const lngNum = Number(lng);
-  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return null;
-  const epsilon = 1e-6;
-  for (const key of columnKeys) {
-    const items = board?.columns?.[key]?.items || [];
-    const match = items.find((card) => {
-      if (card?.archived) return false;
-      const cLat = Number(card?.latitude);
-      const cLng = Number(card?.longitude);
-      if (!Number.isFinite(cLat) || !Number.isFinite(cLng)) return false;
-      return Math.abs(cLat - latNum) <= epsilon && Math.abs(cLng - lngNum) <= epsilon;
-    });
-    if (match) return match;
-  }
-  return null;
-}
 
 // --- API: Basics ---
 // S1 darf wie in der UI freie Einheiten verwalten, aber keine Karten ändern.
@@ -2740,28 +1627,7 @@ const boardPermission = (allowS1 = false) => async (req, res, next) => {
 };
 const requireBoardEdit = boardPermission();
 const requireFreeUnitsEdit = boardPermission(true);
-app.get("/api/board", async (_req,res) => {
-  const body = await withBoardLock(async () => {
-    if (!boardCacheValue || boardCacheExpiresAt <= Date.now()) await ensureBoard();
-    if (boardPublicJson === null) boardPublicJson = JSON.stringify(stripArchivedFromBoard(boardCacheValue));
-    return boardPublicJson;
-  });
-  res.type("application/json").send(body);
-});
-app.get("/api/vehicles", async (_req,res)=>res.json(await getAllVehiclesMerged()));
-app.get("/api/groups/availability", async (_req,res)=>{
-  const availability = await readGroupAvailability().catch(() => ({}));
-  res.json({ availability });
-});
-app.get("/api/groups/alerted", async (_req,res)=>{
-  const alerted = await readGroupAlerted().catch(() => ({}));
-  res.json({ alerted });
-});
 
-app.get("/api/gps", async (_req,res)=>{
-  try{ const txt = await fs.readFile(GPS_FILE, "utf8"); res.type("json").send(txt); }
-  catch{ res.json([]); }
-});
 
 app.get("/api/types", async (_req,res)=>{
   try { res.json(await configCatalogs.incidentTypes()); }
@@ -2774,904 +1640,21 @@ app.get("/api/types", async (_req,res)=>{
 // Note: /api/llm/action-history is handled by the chatbot server via proxy
 // See server.js:1479-1515 for proxy implementation
 
-app.post("/api/vehicles", requireFreeUnitsEdit, async (req,res)=>{
-  const { ort, label, mannschaft=0, cloneOf="" } = req.body||{};
-  if(!ort||!label) return res.status(400).json({ error:"ort und label sind erforderlich" });
-
-  const cloneTag = typeof cloneOf === "string" ? cloneOf.trim() : "";
-  const isCloneRequest = !!cloneTag;
-
-  const result = await withBoardLock(()=>fileMutex.withLock("vehicles-extra", async () => {
-    const extra = await readExtraVehiclesRaw();
-    if (!isCloneRequest) {
-      const exists = extra.find(v => {
-        if ((v.ort||"")!==ort) return false;
-        if ((v.label||"")!==label) return false;
-        const existingCloneTag = typeof v.cloneOf === "string" ? v.cloneOf.trim() : "";
-        if (existingCloneTag) return false;
-        if (v.isClone === true) return false;
-        if (isCloneMarker(v.clone)) return false;
-        return true;
-      });
-      if(exists) return { conflict: true };
-    }
-
-    const base=await configCatalogs.unitTemplates();
-    const used=new Set([...base,...extra].map(v=>String(v.id).toLowerCase()));
-    if(isCloneRequest&&![...base,...extra].some(v=>v.id===cloneTag||v.label===cloneTag))
-      return {missingSource:true};
-    let id;
-    do{id=`X${Math.random().toString(36).slice(2,8)}`;}while(used.has(id.toLowerCase()));
-    const v  = { id, ort, label, mannschaft: Number(mannschaft)||0 };
-    if (isCloneRequest) {
-      v.cloneOf = cloneTag;
-      v.isClone = true;
-      v.clone = "clone";
-    }
-    extra.push(v);
-    await writeJson(VEH_EXTRA, extra);
-    invalidateVehiclesCache();
-    return { vehicle: v };
-  }));
-  if(result.missingSource)return res.status(409).json({error:"Ursprüngliche Einheit nicht gefunden"});
-  if (result.conflict) return res.status(409).json({ error:"Einheit existiert bereits" });
-
-  const action = isCloneRequest ? "Einheit geteilt" : "Einheit angelegt";
-  await withBoardLock(() => appendCsvRow(
-    LOG_FILE,
-    EINSATZ_HEADERS,
-    buildEinsatzLog({ action, note: `${label} (${ort})` }),
-    req,
-    { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-  ));
-  res.json({ ok:true, vehicle:result.vehicle });
-});
-
-app.patch("/api/vehicles/:id/availability", requireFreeUnitsEdit, async (req,res)=>{
-  const id = String(req.params?.id || "").trim();
-  if(!id) return res.status(400).json({ ok:false, error:"vehicle id erforderlich" });
-  const available = req.body?.available !== false;
-  let untilIso = null;
-  if (!available) {
-    const untilMs = parseAvailabilityTimestamp(
-      req.body?.until ?? req.body?.untilMs ?? req.body?.untilTimestamp
-    );
-    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
-      untilIso = new Date(untilMs).toISOString();
-    }
-  }
-  const changed=await withBoardLock(()=>fileMutex.withLock("vehicle-availability", async () => {
-    if(!(await getAllVehicles()).some(v=>String(v?.id||"")===id))return false;
-    const map = await readVehicleAvailability().catch(() => ({}));
-    if (available) delete map[id];
-    else if (untilIso) map[id] = { available: false, until: untilIso };
-    else map[id] = false;
-    await writeVehicleAvailability(map);
-    return true;
-  }));
-  if(!changed)return res.status(404).json({ok:false,error:"vehicle not found"});
-  res.json({ ok:true, id, available, until: untilIso });
-});
-
-app.patch("/api/groups/:name/availability", requireFreeUnitsEdit, async (req,res)=>{
-  const name = String(req.params?.name || "").trim();
-  if(!name) return res.status(400).json({ ok:false, error:"group name erforderlich" });
-  const available = req.body?.available !== false;
-  let untilIso = null;
-  if (!available) {
-    const untilMs = parseAvailabilityTimestamp(
-      req.body?.until ?? req.body?.untilMs ?? req.body?.untilTimestamp
-    );
-    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
-      untilIso = new Date(untilMs).toISOString();
-    }
-  }
-  // Lock the catalog/board as well as both availability maps.
-  await withBoardLock(()=>fileMutex.withLock("vehicle-availability", async () => {
-    const map = await readGroupAvailability().catch(() => ({}));
-    if (available) delete map[name];
-    else if (untilIso) map[name] = { available: false, until: untilIso };
-    else map[name] = false;
-    await writeGroupAvailability(map);
-
-    const vehicleAvailability = await readVehicleAvailability().catch(() => ({}));
-    const allVehicles = await getAllVehicles();
-    for (const vehicle of allVehicles) {
-      if (!vehicle) continue;
-      const ort = String(vehicle.ort ?? "");
-      if (ort !== name) continue;
-      const idStr = String(vehicle.id ?? "");
-      if (!idStr) continue;
-      if (available) delete vehicleAvailability[idStr];
-      else if (untilIso) vehicleAvailability[idStr] = { available: false, until: untilIso };
-      else vehicleAvailability[idStr] = false;
-    }
-    await writeVehicleAvailability(vehicleAvailability);
-  }));
-
-  res.json({ ok:true, name, available, until: untilIso });
-});
 
 // ---- Karten anlegen (mit Koordinaten) ----
-app.post("/api/cards", requireBoardEdit, asyncRoute(async (req, res) => {
-  let {
-    title,
-    columnId = "neu",
-    toIndex = 0,
-    ort = "",
-    typ = "",
-    externalId = "",
-    alerted = "",
-    latitude = null,
-    longitude = null,
-    location = "",
-    description = "",
-    timestamp = null,
-	isArea = false,
-    cardKind: requestedKind,
-    areaCardId = null,
-	areaColor = null
-  } = req.body || {};
 
-  if (!title || typeof title !== "string") {
-    return res.status(400).json({ error: "title erforderlich" });
-  }
-
-  if (requestedKind !== undefined && !["incident", "section", "area"].includes(requestedKind)) {
-    return res.status(400).json({error: "Ungültige Kachelart"});
-  }
-
-  const { board, card, key } = await withBoardMutation(async tx => {
-    const board = await ensureBoard();
-
-    const now = new Date().toISOString();
-    const cleanTitle = stripTypePrefix(title);
-    const key = ["neu", "in-bearbeitung", "erledigt"].includes(columnId) ? columnId : "neu";
-
-    const nextHumanIdNumber = nextHumanNumber(board);
-    const manualHumanId = `${HUMAN_ID_PREFIX_MANUAL}-${nextHumanIdNumber}`;
-    const areaHumanId = `${HUMAN_ID_PREFIX_AREA}-${nextHumanIdNumber}`;
-
-    const latIn = latitude ?? req.body?.lat;
-    const lngIn = longitude ?? req.body?.lng;
-
-    const kind = cardKind({cardKind: requestedKind, isArea});
-    const isAreaBool = kind !== "incident";
-    const areaIdStr = areaCardId ? String(areaCardId) : null;
-    const requestedAreaColor = areaColor;
-
-    const card = {
-      id: uid(),
-      content: cleanTitle,
-      createdAt: now,
-      statusSince: now,
-      assignedVehicles: [],
-      everVehicles: [],
-      everVehicleLabels: {},
-      everPersonnel: 0,
-      ort,
-      typ: kind === "incident" ? typ : "",
-      externalId,
-      alerted,
-      humanId: isAreaBool ? areaHumanId : manualHumanId,
-      latitude: Number.isFinite(+latIn) ? +latIn : null,
-      longitude: Number.isFinite(+lngIn) ? +lngIn : null,
-      location: String(location || ""),
-      description: String(description || "").trim(),
-      timestamp: timestamp ? new Date(timestamp).toISOString() : null,
-      cardKind: kind,
-      isArea: isAreaBool,
-      areaCardId: null,
-      areaColor: null,
-      // Wer hat den Einsatz angelegt? Client spielt für eigene Einsätze keinen Hinweiston
-      // (auch nicht in einem zweiten Tab/Gerät). Import/Fetcher setzen kein createdBy.
-      // nur der angemeldete Benutzer (keine Header-Fallbacks -> kein Token im Board)
-      createdBy: req.user?.displayName || req.user?.username || null,
-    };
-
-    if (kind !== "section" && areaIdStr) {
-      const area = findCardById(board, areaIdStr);
-      if (area && cardKind(area) === "section") card.areaCardId = String(area.id);
-    }
-
-    if (card.isArea) {
-      card.areaColor = normalizeAreaColor(requestedAreaColor || DEFAULT_AREA_COLOR, DEFAULT_AREA_COLOR);
-    } else if (card.areaCardId) {
-      const area = findCardById(board, card.areaCardId);
-      card.areaColor = area?.areaColor || null;
-    }
-    const arr = board.columns[key].items;
-    arr.splice(Math.max(0, Math.min(Number(toIndex) || 0, arr.length)), 0, card);
-
-    if (kind === "incident") await ensureTypeKnown(card.typ, req.user?.id);
-    await tx.saveBoard(board);
-    await tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({ action:"Einsatz erstellt", card, from:board.columns[key].name, note:[kind === "area" ? "Freier Bereich" : kind === "section" ? "Abschnitt" : "", card.ort].filter(Boolean).join(" – "), board }),
-      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-    );
-    return { board, card, key };
-  });
-
-  if (cardKind(card) === "incident") await handleWeatherIncidentAndSvgForNewCard(card, { source: "ui" },{readOperationalBoard});
-  markActivity("card:create");
-  res.json({ ok: true, card, column: key });
-}));
-
-app.post("/api/cards/:id/move", requireBoardEdit, asyncRoute(async (req,res)=>{
-  const { id }=req.params;
-  const { from, to, toIndex=0 }=req.body||{};
-
-  const result = await withBoardMutation(async tx => {
-    const board=await ensureBoard();
-    const src=board.columns[from]?.items||[];
-    const idx=src.findIndex(c=>c.id===id);
-    if(idx<0) return { notFound: true };
-
-    const [card]=src.splice(idx,1);
-    const dst=board.columns[to]?.items||[];
-    if(from!==to) card.statusSince=new Date().toISOString();
-    const fromName = board.columns[from]?.name || from || "";
-    const toName   = board.columns[to]?.name   || to   || "";
-
-    let clonesToRemove = null;
-    let groupsToResolve = null;
-    let overridesToCleanup = null;
-    if(to==="erledigt"){
-      const allVehicles = await getAllVehicles();
-      const vmap=vehiclesByIdMap(allVehicles);
-      const removedIds = [...(card.assignedVehicles||[])];
-      const snapshotLabels = { ...(card.everVehicleLabels || {}) };
-      const prevEver = Array.isArray(card.everVehicles) ? card.everVehicles : [];
-      const dedupedEver = [];
-      const seenEver = new Set();
-      for (const rawId of [...prevEver, ...removedIds]) {
-        const idKey = String(rawId);
-        if (seenEver.has(idKey)) continue;
-        seenEver.add(idKey);
-        dedupedEver.push(rawId);
-      }
-      for (const vid of removedIds) {
-        const veh = vmap.get(vid);
-        const vidStr = String(vid);
-        const prev = snapshotLabels[vidStr];
-        const prevLabel = typeof prev === "string" ? prev : prev?.label;
-        const prevOrt = typeof prev === "object" && prev ? prev.ort : null;
-        const label = veh?.label || prevLabel || veh?.id || vidStr;
-        const ort = typeof veh?.ort === "string" ? veh.ort : prevOrt;
-        snapshotLabels[vidStr] = { label, ort };
-      }
-      card.everVehicleLabels = snapshotLabels;
-      card.everVehicles = dedupedEver;
-      card.everPersonnel=Number.isFinite(card?.manualPersonnel)?card.manualPersonnel:computedPersonnel(card,vmap);
-      // CSV: aktuell zugeordnete Einheiten als "entfernt" loggen
-      for (const vid of removedIds) {
-        const veh = vmap.get(vid);
-        const vidStr = String(vid);
-        const snapshotEntry = snapshotLabels[vidStr];
-        const einheitsLabel = formatVehicleDisplay(veh, snapshotEntry, vidStr);
-        await tx.append(
-          LOG_FILE, EINSATZ_HEADERS,
-          buildEinsatzLog({ action:"Einheit entfernt", card, einheit: einheitsLabel, board }),
-          req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-        );
-      }
-      card.assignedVehicles=[];
-      clonesToRemove = new Set(removedIds);
-      overridesToCleanup = new Set(removedIds);
-
-      const resolveNames = new Set();
-      for (const token of collectAlertedTokens(card?.alerted)) {
-        resolveNames.add(token);
-      }
-      for (const entry of Object.values(snapshotLabels)) {
-        if (!entry) continue;
-        if (typeof entry === "string") {
-          resolveNames.add(entry);
-          continue;
-        }
-        const ortName = typeof entry?.ort === "string" ? entry.ort : "";
-        if (ortName) resolveNames.add(ortName);
-        else if (typeof entry?.label === "string" && entry.label) resolveNames.add(entry.label);
-      }
-      for (const vid of removedIds) {
-        const veh = vmap.get(vid);
-        if (veh?.ort) resolveNames.add(veh.ort);
-      }
-      if (resolveNames.size > 0) groupsToResolve = resolveNames;
-    }
-    dst.splice(Math.max(0,Math.min(Number(toIndex)||0,dst.length)),0,card);
-    await tx.saveBoard(board);
-    await tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({ action:"Status gewechselt", card, from:fromName, to:toName, board }),
-      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-    );
-    return { board, card, fromName, toName, clonesToRemove, groupsToResolve, overridesToCleanup };
-  });
-  if (result.notFound) return res.status(404).json({ error:"card not found" });
-  const { board, card, fromName, toName, clonesToRemove, groupsToResolve, overridesToCleanup } = result;
-
-  if (overridesToCleanup && overridesToCleanup.size) {
-    try {
-      await cleanupVehicleOverrides({ board, candidateIds: overridesToCleanup });
-    } catch (error) {
-      await appendError("vehicle:cleanup-overrides", error);
-    }
-  }
-
-  if (clonesToRemove) {
-    try {
-      await removeClonesByIds(clonesToRemove, board);
-    } catch (e) {
-      await appendError("vehicle:cleanup-done", e);
-    }
-  }
-
-  if (groupsToResolve) {
-    for (const name of groupsToResolve) {
-      await markGroupAlertedResolved(name);
-    }
-  }
-  markActivity("card:move");
-  res.json({ ok:true, card, from, to });
-}));
 
 // Group and individual transfers use the same atomic board/audit transaction.
-async function assignBoardResources(req, res, group = false) {
-  const { id } = req.params;
-  const { vehicleId, groupName, expectedSources = {} } = req.body || {};
-  if ((group ? typeof groupName !== "string" || !groupName.trim() : !vehicleId) ||
-      !expectedSources || typeof expectedSources !== "object" || Array.isArray(expectedSources)) {
-    return res.status(400).json({error: "Ungültige Zuweisung"});
-  }
-  const result = await withBoardMutation(async tx => {
-    const board = await ensureBoard();
-    const all = await getAllVehicles();
-    const selected = group
-      ? all.filter(v => isBrigadeVehicle(v) && v.ort === groupName)
-      : all.filter(v => String(v?.id) === String(vehicleId));
-    const plan = planAssignment(board, selected, id, expectedSources);
-    if (plan.error) return plan;
-    const { target, changes } = plan;
-    const card = target.card;
-    const log = (action, changedCard, vehicle, note = "") => tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({action, card: changedCard, einheit: formatVehicleDisplay(vehicle, null, String(vehicle.id)), note, board}),
-      req, AUTO_IMPORT_LOG_OPTIONS
-    );
-    for (const {vehicle, source, already} of changes) {
-      if (source) {
-        source.card.assignedVehicles = source.card.assignedVehicles.filter(v => String(v) !== String(vehicle.id));
-        await log("Einheit entfernt", source.card, vehicle, "Verschoben zu " + card.humanId);
-      }
-      if (!already) {
-        card.assignedVehicles.push(vehicle.id);
-        card.everVehicles = [...new Set([...(card.everVehicles || []), vehicle.id])];
-        card.everVehicleLabels = {...card.everVehicleLabels, [String(vehicle.id)]: {
-          label: vehicle.label || String(vehicle.id), ort: vehicle.ort
-        }};
-        await log("Einheit zugewiesen", card, vehicle,
-          group ? "Sammelzuordnung " + groupName : source ? "Verschoben von " + source.card.humanId : "");
-      }
-    }
-    if (changes.length && target.col === "neu") {
-      target.arr.splice(target.i, 1);
-      card.statusSince = new Date().toISOString();
-      board.columns["in-bearbeitung"].items.unshift(card);
-      await tx.append(LOG_FILE, EINSATZ_HEADERS, buildEinsatzLog({
-        action: "Status gewechselt", card, from: board.columns.neu.name,
-        to: board.columns["in-bearbeitung"].name, note: "durch Zuweisung", board
-      }), req, AUTO_IMPORT_LOG_OPTIONS);
-    }
-    if (changes.length) await tx.saveBoard(board);
-    return {card, changes, changedIds: [...new Set([card.id, ...changes.map(c => c.source?.card.id).filter(Boolean)])]};
-  });
-  if (result.error) return res.status(result.status).json({error: result.error});
-  for (const name of new Set(result.changes.map(c => c.vehicle.ort).filter(Boolean))) {
-    await markGroupAlertedResolved(name);
-  }
-  if (result.changes.length) {
-    markActivity("vehicle:assign");
-    try {
-      const ov = await readOverrides();
-      let changed = false;
-      for (const {vehicle} of result.changes) if (Object.hasOwn(ov, vehicle.id)) {
-        delete ov[vehicle.id]; changed = true;
-      }
-      if (changed) await writeOverrides(ov);
-    } catch {}
-  }
-  res.json({ok: true, card: result.card, changedIds: result.changedIds});
-}
-app.post("/api/cards/:id/assign", requireBoardEdit, asyncRoute((req,res) => assignBoardResources(req,res)));
-app.post("/api/cards/:id/assign-fire-brigade", requireBoardEdit, asyncRoute((req,res) => assignBoardResources(req,res,true)));
-
-app.post("/api/cards/:id/unassign", requireBoardEdit, asyncRoute(async (req,res)=>{
-  const { id }=req.params; const { vehicleId }=req.body||{};
-
-  const result = await withBoardMutation(async tx => {
-    const board=await ensureBoard();
-    const ref=findCardRef(board,id);
-    if(!ref) return { notFound: true };
-
-    ref.card.assignedVehicles=(ref.card.assignedVehicles||[]).filter(v=>v!==vehicleId);
-    await tx.saveBoard(board);
-    const vmap=vehiclesByIdMap(await getAllVehicles());
-    const veh = vmap.get(vehicleId);
-    const labelStore = ref.card.everVehicleLabels || {};
-    const einheitsLabel = formatVehicleDisplay(veh, labelStore[String(vehicleId)], vehicleId);
-    await tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({ action:"Einheit entfernt", card: ref.card, einheit: einheitsLabel, board }),
-      req, { autoTimestampField:"Zeitpunkt", autoUserField:"Benutzer" }
-    );
-    return { board, card: ref.card };
-  });
-  if (result.notFound) return res.status(404).json({ error:"card not found" });
-  const { board, card: unassignedCard } = result;
-
-
-  try {
-    await removeClonesByIds(new Set([vehicleId]), board);
-  } catch (e) {
-    await appendError("vehicle:cleanup-unassign", e);
-  }
-  markActivity("vehicle:unassign");
-  res.json({ ok:true, card:unassignedCard });
-
-  // Manuelle Koordinaten löschen, wenn das Fahrzeug vom Einsatz entfernt wird
-  try {
-    const ov = await readOverrides();
-    if (ov[vehicleId]) {
-      delete ov[vehicleId];
-      await writeOverrides(ov);
-    }
-  } catch {}
-}));
-
-app.patch("/api/cards/:id/personnel", requireBoardEdit, asyncRoute(async (req,res)=>{
-  const { id }=req.params; const { manualPersonnel }=req.body||{};
-
-  if(manualPersonnel!==null&&manualPersonnel!==""&&manualPersonnel!==undefined){
-    const n=Number(manualPersonnel);
-    if(!Number.isFinite(n)||n<0) return res.status(400).json({ error:"manualPersonnel ungültig" });
-  }
-
-  const result = await withBoardMutation(async tx => {
-    const board=await ensureBoard(); const ref=findCardRef(board,id);
-    if(!ref) return { notFound: true };
-
-    const vmap = vehiclesByIdMap(await getAllVehicles());
-    const prevAuto = (ref.card.assignedVehicles||[]).reduce((s,vid)=>s+(vmap.get(vid)?.mannschaft??0),0);
-    const prev = Number.isFinite(ref.card?.manualPersonnel) ? ref.card.manualPersonnel : prevAuto;
-
-    if(manualPersonnel===null||manualPersonnel===""||manualPersonnel===undefined){
-      delete ref.card.manualPersonnel;
-    }else{
-      ref.card.manualPersonnel=Number(manualPersonnel);
-    }
-    const next = Number.isFinite(ref.card.manualPersonnel) ? ref.card.manualPersonnel : computedPersonnel(ref.card, vmap);
-    await tx.saveBoard(board);
-    await tx.append(
-      LOG_FILE, EINSATZ_HEADERS,
-      buildEinsatzLog({action:"Personenzahl geändert",card:ref.card,note:`${prev}→${next}`,board}),
-      req, {autoTimestampField:"Zeitpunkt",autoUserField:"Benutzer"}
-    );
-    return {card:ref.card};
-  });
-  if (result.notFound) return res.status(404).json({ error:"card not found" });
-  const { card: updatedCard } = result;
-
-  markActivity("personnel:update");
-  res.json({ ok:true, card:updatedCard });
-}));
-
-app.patch("/api/cards/:id", requireBoardEdit, asyncRoute(async (req, res) => {
-  const { id } = req.params;
-  const updates = req.body || {};
-
-  if (Object.hasOwn(updates, "cardKind") && !["incident", "section", "area"].includes(updates.cardKind)) {
-    return res.status(400).json({error: "Ungültige Kachelart"});
-  }
-  // Pre-validate title outside lock to allow early return
-  if (Object.prototype.hasOwnProperty.call(updates, "title")) {
-    const nextTitle = String(updates.title || "").trim();
-    if (!nextTitle) return res.status(400).json({ error: "Titel darf nicht leer sein" });
-  }
-
-  const result = await withBoardMutation(async tx => {
-    const board = await ensureBoard();
-    const ref = findCardRef(board, id);
-    if (!ref) return { notFound: true };
-
-    const prevSnapshot = {
-      content: ref.card.content,
-      humanId: ref.card.humanId,
-      ort: ref.card.ort,
-      typ: ref.card.typ,
-      cardKind: cardKind(ref.card),
-      isArea: !!ref.card.isArea,
-      areaCardId: ref.card.areaCardId ? String(ref.card.areaCardId) : null,
-      areaColor: ref.card.areaColor || null,
-    };
-    const prevAreaLabel = areaLabel(prevSnapshot, board);
-    const prevLat = Number.isFinite(Number(ref.card.latitude)) ? Number(ref.card.latitude) : null;
-    const prevLng = Number.isFinite(Number(ref.card.longitude)) ? Number(ref.card.longitude) : null;
-
-    let changed = false;
-    const notes = [];
-
-    const formatCoords = (lat, lng) =>
-      Number.isFinite(lat) && Number.isFinite(lng)
-        ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-        : "—";
-
-    if (Object.prototype.hasOwnProperty.call(updates, "title")) {
-      const nextTitle = String(updates.title || "").trim();
-      if (nextTitle !== ref.card.content) {
-        notes.push(`Titel: ${ref.card.content || ""}→${nextTitle}`);
-        ref.card.content = nextTitle;
-        changed = true;
-      }
-    }
-
-    if (Object.prototype.hasOwnProperty.call(updates, "ort")) {
-      const nextOrt = String(updates.ort || "").trim();
-      if (nextOrt !== (ref.card.ort || "")) {
-        notes.push(`Ort: ${ref.card.ort || ""}→${nextOrt}`);
-        ref.card.ort = nextOrt;
-        changed = true;
-      }
-    }
-
-    if (Object.prototype.hasOwnProperty.call(updates, "typ")) {
-      const nextTyp = String(updates.typ || "").trim();
-      if (nextTyp !== (ref.card.typ || "")) {
-        notes.push(`Typ: ${ref.card.typ || ""}→${nextTyp}`);
-        ref.card.typ = nextTyp;
-        changed = true;
-      }
-    }
-
-    if (Object.prototype.hasOwnProperty.call(updates, "description")) {
-      const nextDescription = String(updates.description || "").trim();
-      if (nextDescription !== (ref.card.description || "")) {
-        notes.push("Notiz geändert");
-        ref.card.description = nextDescription;
-        changed = true;
-      }
-    }
-
-    if (Object.prototype.hasOwnProperty.call(updates, "location")) {
-      const nextLocation = String(updates.location || "").trim();
-      if (nextLocation !== (ref.card.location || "")) {
-        notes.push(`Adresse: ${(ref.card.location || "—")}→${nextLocation || "—"}`);
-        ref.card.location = nextLocation;
-        changed = true;
-      }
-    }
-
-    const hasLatUpdate =
-      Object.prototype.hasOwnProperty.call(updates, "latitude") ||
-      Object.prototype.hasOwnProperty.call(updates, "lat");
-    const hasLngUpdate =
-      Object.prototype.hasOwnProperty.call(updates, "longitude") ||
-      Object.prototype.hasOwnProperty.call(updates, "lng");
-
-    let coordsChanged = false;
-    if (hasLatUpdate) {
-      const raw = Number(updates.latitude ?? updates.lat);
-      const nextLat = Number.isFinite(raw) ? raw : null;
-      if (nextLat !== (Number.isFinite(ref.card.latitude) ? Number(ref.card.latitude) : null)) {
-        ref.card.latitude = nextLat;
-        coordsChanged = true;
-        changed = true;
-      }
-    }
-    if (hasLngUpdate) {
-      const raw = Number(updates.longitude ?? updates.lng);
-      const nextLng = Number.isFinite(raw) ? raw : null;
-      if (nextLng !== (Number.isFinite(ref.card.longitude) ? Number(ref.card.longitude) : null)) {
-        ref.card.longitude = nextLng;
-        coordsChanged = true;
-        changed = true;
-      }
-    }
-
-    if (coordsChanged) {
-      notes.push(`Koordinaten: ${formatCoords(prevLat, prevLng)}→${formatCoords(ref.card.latitude, ref.card.longitude)}`);
-    }
-
-    const areaCards = listAreaCards(board).filter((c) => c.id !== ref.card.id);
-    const areaIdSet = new Set(areaCards.map((c) => String(c.id)));
-    const areaColorMap = new Map(areaCards.map((c) => [String(c.id), c.areaColor || null]));
-
-    let areaChanged = false;
-    let becameArea = null;
-    if (Object.hasOwn(updates, "cardKind") || Object.hasOwn(updates, "isArea")) {
-      const nextKind = Object.hasOwn(updates, "cardKind") ? updates.cardKind :
-        (!!updates.isArea === ref.card.isArea ? cardKind(ref.card) : updates.isArea ? "section" : "incident");
-      if (nextKind !== cardKind(ref.card)) {
-        notes.push(`Kachelart: ${cardKind(ref.card)}→${nextKind}`);
-        ref.card.cardKind = nextKind;
-        changed = true;
-        areaChanged = true;
-      }
-      const nextIsArea = nextKind !== "incident";
-      if (nextIsArea !== ref.card.isArea) {
-        ref.card.isArea = nextIsArea;
-        changed = true;
-        areaChanged = true;
-        becameArea = nextIsArea;
-        if (nextIsArea) {
-          ref.card.areaCardId = null;
-        }
-      }
-    }
-
-    if (cardKind(ref.card) !== "section" && Object.prototype.hasOwnProperty.call(updates, "areaCardId")) {
-      const raw = updates.areaCardId;
-      let nextArea = null;
-      if (raw) {
-        const idStr = String(raw);
-        if (!areaIdSet.has(idStr)) {
-          return { badRequest: true, error: "Bereich ungültig" };
-        }
-        nextArea = idStr;
-      }
-      if (nextArea !== (ref.card.areaCardId ? String(ref.card.areaCardId) : null)) {
-        ref.card.areaCardId = nextArea;
-        changed = true;
-        areaChanged = true;
-      }
-      const desiredColor = nextArea ? (areaColorMap.get(nextArea) || null) : null;
-      if (!ref.card.isArea && desiredColor !== (ref.card.areaColor || null)) {
-        ref.card.areaColor = desiredColor;
-        changed = true;
-      }
-    }
-
-    if (cardKind(ref.card) === "section") {
-      ref.card.areaCardId = null;
-    }
-
-    let areaColorChanged = false;
-    if (ref.card.isArea) {
-      const hasColorUpdate = Object.prototype.hasOwnProperty.call(updates, "areaColor");
-      const proposed = hasColorUpdate ? updates.areaColor : (ref.card.areaColor || DEFAULT_AREA_COLOR);
-      const nextColor = normalizeAreaColor(proposed || DEFAULT_AREA_COLOR, DEFAULT_AREA_COLOR);
-      if (nextColor !== ref.card.areaColor) {
-        notes.push(`Farbe: ${(prevSnapshot.areaColor || "—")}→${nextColor}`);
-        ref.card.areaColor = nextColor;
-        changed = true;
-        areaColorChanged = true;
-      }
-    } else {
-      const currentArea = ref.card.areaCardId ? String(ref.card.areaCardId) : null;
-      const nextColor = currentArea ? (areaColorMap.get(currentArea) || null) : null;
-      if (nextColor !== (ref.card.areaColor || null)) {
-        ref.card.areaColor = nextColor;
-        changed = true;
-        areaColorChanged = true;
-      }
-    }
-
-    if (becameArea === true) {
-      const ensured = ensureAreaHumanIdValue(ref.card.humanId, () => nextHumanNumber(board));
-      if (ensured !== ref.card.humanId) {
-        ref.card.humanId = ensured;
-        changed = true;
-      }
-    } else if (becameArea === false && !ref.card.externalId) {
-      const ensured = ensureManualHumanIdValue(ref.card.humanId, () => nextHumanNumber(board));
-      if (ensured !== ref.card.humanId) {
-        ref.card.humanId = ensured;
-        changed = true;
-      }
-    }
-
-    const cleared = [];
-    if (prevSnapshot.cardKind === "section" && cardKind(ref.card) !== "section") {
-      if (!ref.card.isArea && ref.card.areaColor) {
-        ref.card.areaColor = null;
-        changed = true;
-      }
-      for (const colKey of Object.keys(board.columns || {})) {
-        for (const c of board.columns[colKey]?.items || []) {
-          if (c.id === ref.card.id) continue;
-          if (c.areaCardId && String(c.areaCardId) === String(ref.card.id)) {
-            c.areaCardId = null;
-            if (!c.isArea && c.areaColor) {
-              c.areaColor = null;
-            }
-            cleared.push(c);
-          }
-        }
-      }
-      if (cleared.length) changed = true;
-    }
-
-    if (cardKind(ref.card) === "section" && (areaColorChanged || areaChanged)) {
-      for (const colKey of Object.keys(board.columns || {})) {
-        for (const c of board.columns[colKey]?.items || []) {
-          if (!c || c.id === ref.card.id) continue;
-          if (c.areaCardId && String(c.areaCardId) === String(ref.card.id)) {
-            if (!c.isArea && c.areaColor !== ref.card.areaColor) {
-              c.areaColor = ref.card.areaColor;
-              changed = true;
-            }
-          }
-        }
-      }
-    }
-
-    const nextAreaLabel = areaLabel(ref.card, board);
-    if (areaChanged && prevAreaLabel !== nextAreaLabel) {
-      notes.push(`Abschnitt: ${prevAreaLabel || "—"}→${nextAreaLabel || "—"}`);
-    }
-
-    if (!changed) {
-      return { unchanged: true, card: ref.card, board };
-    }
-
-    await tx.saveBoard(board);
-    let actionLabel = "Einsatz aktualisiert";
-    if (!ref.card.isArea && areaChanged && ref.card.areaCardId) {
-      actionLabel = "Zu Abschnitt zugeordnet";
-    }
-
-    await tx.append(
-      LOG_FILE,
-      EINSATZ_HEADERS,
-      buildEinsatzLog({
-        action: actionLabel,
-        card: ref.card,
-        note: notes.join("; ") || "",
-        board,
-      }),
-      req,
-      { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-    );
-
-    if (becameArea === true) {
-      await tx.append(
-        LOG_FILE,
-        EINSATZ_HEADERS,
-        buildEinsatzLog({
-          action: "Bereich aktiviert",
-          card: ref.card,
-          note: "Als Bereich markiert",
-          board,
-        }),
-        req,
-        { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-      );
-    } else if (becameArea === false) {
-      await tx.append(
-        LOG_FILE,
-        EINSATZ_HEADERS,
-        buildEinsatzLog({
-          action: "Bereich deaktiviert",
-          card: ref.card,
-          note: "Bereich-Markierung entfernt",
-          board,
-        }),
-        req,
-        { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-      );
-    }
-
-    if (cleared.length) {
-      for (const c of cleared) {
-        await tx.append(
-          LOG_FILE,
-          EINSATZ_HEADERS,
-          buildEinsatzLog({
-            action: "Bereich entfernt",
-            card: c,
-            note: `Bereich ${ref.card.humanId || ref.card.content || ref.card.id} nicht mehr verfügbar`,
-            board,
-          }),
-          req,
-          { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-        );
-      }
-    }
-    return { board, card: ref.card };
-  });
-  if (result.notFound) return res.status(404).json({ error: "card not found" });
-  if (result.badRequest) return res.status(400).json({ error: result.error });
-  if (result.unchanged) return res.json({ ok: true, card: result.card, board: result.board });
-  const { board, card: updatedCard } = result;
-
-  markActivity("card:update");
-  res.json({ ok: true, card: updatedCard, board });
-}));
 
 
 // ---- Erledigt-Spalte leeren -----------------------------------
 // Löscht alle Karten aus der "erledigt"-Spalte.
 // Archiviert den Board-Stand davor (wie beim normalen Reset).
-app.delete("/api/cards/erledigt", requireBoardEdit, asyncRoute(async (req, res) => {
-  const result = await withBoardMutation(async tx => {
-    const board = await ensureBoard();
-    const erledigtItems = board.columns["erledigt"]?.items || [];
-    if (!erledigtItems.length) return { count: 0, board, deletedCards: [] };
 
-    // Board-Stand archivieren bevor Karten gelöscht werden
-    await ensureDir(ARCHIVE_DIR);
-    await writeFileAtomic(
-      path.join(ARCHIVE_DIR, `board_erledigt_${tsFile()}-${crypto.randomUUID()}.json`),
-      JSON.stringify(board, null, 2),
-      "utf8"
-    );
-
-    // Karten logisch archivieren statt physisch löschen
-    const archivedAt = new Date().toISOString();
-    const deletedCards = [];
-    for (const card of erledigtItems) {
-      if (card.archived) continue; // bereits archiviert – überspringen
-      card.archived = true;
-      card.archivedAt = archivedAt;
-      deletedCards.push(card);
-    }
-    await tx.saveBoard(board);
-    // Pro gelöschter Karte einen eigenen CSV-Logeintrag — konsistent mit
-    // allen anderen Board-Aktionen (Status-Wechsel, Zuweisung etc.)
-    for (const card of deletedCards) {
-      await tx.append(
-        LOG_FILE,
-        EINSATZ_HEADERS,
-        buildEinsatzLog({
-          action: "Erledigt gelöscht",
-          card,
-          from: "Erledigt",
-          to: "",
-          note: "Logisch archiviert (bleibt in board.json erhalten)",
-          board,
-        }),
-        req,
-        { autoTimestampField: "Zeitpunkt", autoUserField: "Benutzer" }
-      );
-    }
-    return { count: deletedCards.length, board, deletedCards };
-  });
-
-  markActivity("cards:purge-done");
-  res.json({ ok: true, count: result.count });
-}));
 
 // Board archivieren (data/archive/board_<ts>.json) und leeren, Einsatz-Log archivieren und neu beginnen.
 // Genutzt von "Board zurücksetzen" UND vom Initialsetup/"Stab hochfahren" (Hook unten).
-async function resetBoardWithArchive() {
-  await withBoardLock(async () => {
-    // Niemals einen leeren Cache-Fallback archivieren, wenn die Datei beschädigt ist.
-    const board = (await readBoardStrict(BOARD_FILE)) ?? createEmptyBoard();
-    await ensureDir(ARCHIVE_DIR);
-    // Beide Archive müssen vor dem Reset vollständig existieren.
-    await fileMutex.withLock(`csv:${path.resolve(LOG_FILE)}`, async () => {
-    await ensureLogFile();
-    const suffix = `${tsFile()}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    await writeFileAtomic(path.join(ARCHIVE_DIR, `board_${suffix}.json`), JSON.stringify(board,null,2), "utf8");
-    await fs.copyFile(LOG_FILE, path.join(ARCHIVE_DIR, `log_${suffix}.csv`), fs.constants.COPYFILE_EXCL);
 
-    const fresh={ columns:{
-      "neu":{name:"Neu",items:[]},
-      "in-bearbeitung":{name:"In Bearbeitung",items:[]},
-      "erledigt":{name:"Erledigt",items:[]}
-    }};
-    try { await commitBoardPair(BOARD_FILE,fresh,{resetLog:true}); }
-    catch(e) { invalidateBoardCache(); throw e; }
-    updateBoardCache(fresh);
-    });
-  });
-}
-
-app.post("/api/reset", User_requireAdmin, async (_req,res,next)=>{
-  try { await withScenarioLifecycleLock(DATA_DIR,async()=>{await etbAutomation.syncLocked();await resetBoardWithArchive();}); res.json({ ok:true }); }
-  catch (e) { next(e); }
-});
 
 // ===================================================================
 // =                           NEARBY                                =
@@ -3682,8 +1665,8 @@ app.get("/api/nearby", async (req, res) => {
   try{radiusKm=resolveNearbyRadius(req.query.radiusKm,await operationalPolicy.get());}
   catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
 
-  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
-  const board = operationalDomain?snapshot.board:await ensureBoard();
+  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles}));
+  const board = snapshot.board;
   const ref   = findCardRef(board, cardId);
   if (!ref) return res.status(404).json({ ok:false, error:"card not found" });
 
@@ -3702,7 +1685,7 @@ app.get("/api/nearby", async (req, res) => {
     }
   }
 
-  const vehicles = operationalDomain?snapshot.vehicles:await getAllVehiclesMerged();
+  const vehicles = snapshot.vehicles;
 
   // Gruppen-Positionen
   let groupsRaw;
@@ -3806,31 +1789,6 @@ app.get("/api/nearby", async (req, res) => {
   res.json({ ok:true, center, radiusKm, nearestGroup, units: hits });
 });
 
-// Speichert manuell gesetzte Fahrzeug-Koordinaten in data/vehicles-overrides.json
-app.patch("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
-  const { id } = req.params;
-  const { lat, lng, incidentId=null, source="manual" } = req.body||{};
-  if (!Number.isFinite(+lat) || !Number.isFinite(+lng)) {
-    return res.status(400).json({ ok:false, error:"lat/lng erforderlich" });
-  }
-  const saved=await withBoardLock(async()=>{
-    if(!(await getAllVehicles()).some(v=>String(v.id)===id))return false;
-    const ov=await readOverrides();
-    ov[id]={lat:+lat,lng:+lng,source,...(incidentId?{incidentId}:{}),ts:Date.now()};
-    await writeOverrides(ov);
-    return true;
-  });
-  if(!saved)return res.status(404).json({ok:false,error:"Fahrzeug nicht gefunden"});
-  markActivity("vehicle:move");
-  res.json({ ok:true });
-});
-
-app.delete("/api/vehicles/:id/position", requireBoardEdit, async (req,res)=>{
-  const { id } = req.params;
-  const ov = await readOverrides();
-  if (ov[id]) { delete ov[id]; await writeOverrides(ov); }
-  res.json({ ok:true });
-});
 
 // ===================================================================
 // =                       JSON-IMPORT (AUTO)                        =
@@ -3964,7 +1922,7 @@ async function writeAutoPrintCfg(next,actor){
       enabled: parseAutoPrintEnabled(merged.enabled),
       intervalMinutes: Math.max(AUTO_PRINT_MIN_INTERVAL_MINUTES, intervalMinutes),
       lastRunAt: (() => {
-        const ts = operationalDomain?null:parseAutoPrintTimestamp(merged.lastRunAt);
+        const ts = null;
         return ts ?? null;
       })(),
       entryScope: parseAutoPrintScope(merged.entryScope ?? merged.scope ?? merged.mode ?? current.entryScope),
@@ -4125,7 +2083,7 @@ async function renderAutoPrintPdf(entries, { since, until, scope }){
   await ensureDir(AUTO_PRINT_OUTPUT_DIR);
   const html = buildAutoPrintTableHtml(entries, { since, until, scope });
   const timestamp = tsFile();
-  const fileName = `auto-protokolle-${timestamp}${operationalDomain?"-"+crypto.randomUUID():""}.pdf`;
+  const fileName = `auto-protokolle-${timestamp}${"-"+crypto.randomUUID()}.pdf`;
   const filePath = path.join(AUTO_PRINT_OUTPUT_DIR, fileName);
   const browser = await puppeteer.launch({
     headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
@@ -4231,49 +2189,8 @@ async function runAutoPrintCycle(){
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.enabled) return;
-    if(operationalDomain)return await runCoreAutoPrintCycle(cfg);
-    const intervalMinutes = Math.max(cfg.intervalMinutes, AUTO_PRINT_MIN_INTERVAL_MINUTES);
-    const intervalMs = intervalMinutes * 60_000;
-    const now = Date.now();
-    let since = Number.isFinite(cfg.lastRunAt) ? cfg.lastRunAt : now - intervalMs;
-    if (!Number.isFinite(since) || since > now) since = now - intervalMs;
-    const scope = cfg.entryScope === "all" ? "all" : "interval";
-    const all = await readJson(PROTOCOL_JSON_FILE, []);
-    const list = Array.isArray(all) ? all.slice() : [];
-    const withMeta = list.map((item) => ({ item, createdAt: getProtocolCreatedAt(item) }));
-    const filtered = scope === "all"
-      ? withMeta
-      : withMeta.filter(({ createdAt }) => Number.isFinite(createdAt) && createdAt > since && createdAt <= now);
-    const sorted = filtered.slice().sort((a, b) => {
-      const aTs = Number.isFinite(a.createdAt) ? a.createdAt : null;
-      const bTs = Number.isFinite(b.createdAt) ? b.createdAt : null;
-      if (aTs !== null && bTs !== null && aTs !== bTs) return aTs - bTs;
-      if (aTs !== null && bTs === null) return -1;
-      if (aTs === null && bTs !== null) return 1;
-      const nrA = Number(a.item?.nr);
-      const nrB = Number(b.item?.nr);
-      if (Number.isFinite(nrA) && Number.isFinite(nrB) && nrA !== nrB) return nrA - nrB;
-      return 0;
-    });
-    const relevant = sorted.map(({ item }) => item);
-    const finiteDates = sorted
-      .map(({ createdAt }) => (Number.isFinite(createdAt) ? createdAt : null))
-      .filter((ts) => ts !== null);
-    const rangeSince = scope === "all"
-      ? (finiteDates.length ? Math.min(...finiteDates) : null)
-      : since;
-    if (!relevant.length){
-      await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
-      return;
-    }
-    const { fileName } = await renderAutoPrintPdf(relevant, { since: rangeSince, until: now, scope });
-    try {
-      await sendAutoPrintToPrinter(fileName, cfg.printer);
-    } catch (err) {
-      await appendError("auto-print/print", err, { file: fileName, printer: cfg.printer || "(Standard)" });
-      throw err;
-    }
-    await writeAutoPrintCfg({ lastRunAt: now },"system:auto-print");
+    return await runCoreAutoPrintCycle(cfg);
+
   } finally {
     autoPrintRunning = false;
   }
@@ -4295,7 +2212,7 @@ const autoPrintInitializer=createRetryInitializer({
   },
   onError:err=>appendError("auto-print/start",err),
 });
-async function startAutoPrintTimer(options){return autoPrintInitializer.start(options);}
+async function startAutoPrintTimer(options,policy){return autoPrintInitializer.start(options,policy);}
 
 // ----------------- Variante 2: Zeilendruck (jede Meldung einzeln) -----------------
 function clearLinePrintTimer(){
@@ -4311,25 +2228,15 @@ async function runLinePrintCycle(){
   try {
     const cfg = await readAutoPrintCfg();
     if (!cfg.lineEnabled || !cfg.linePrinter) return;
-    if(operationalDomain){await runCoreLinePrintCycle(cfg);linePrintLastRunAt=Date.now();return;}
-    const entries = await readJson(PROTOCOL_JSON_FILE, []);
-    await printNewProtocolLines({
-      entries,
-      stateFile: LINE_PRINT_STATE_FILE,
-      printerName: cfg.linePrinter,
-      cols: cfg.lineCols,
-      normalizeChannel: normalizeProtocolChannel,
-      normalizeDirection: normalizeProtocolDirection,
-      normalizeNr: normalizeNrLabel,
-    });
-    linePrintLastRunAt = Date.now();
+    {await runCoreLinePrintCycle(cfg);linePrintLastRunAt=Date.now();return;}
+
   } finally {
     linePrintRunning = false;
   }
 }
 
 const linePrintInitializer=createRetryInitializer({
-  async initialize(_options,isCurrent){
+  async initialize({immediate=true}={},isCurrent){
     clearLinePrintTimer();
     const cfg=await readAutoPrintCfg();
     if(!isCurrent()||!cfg.lineEnabled||!cfg.linePrinter)return;
@@ -4339,116 +2246,15 @@ const linePrintInitializer=createRetryInitializer({
     };
     linePrintTimer=setInterval(runner,cfg.linePollSec*1000);
     linePrintTimer.unref?.();
-    await runner(); // beim ersten Mal wird nur der aktuelle Stand gemerkt
+    if(immediate)await runner(); // During restore, no side effect before gate release.
   },
   onError:err=>appendError("auto-print/line-start",err),
 });
-async function startLinePrintTimer(){return linePrintInitializer.start();}
+async function startLinePrintTimer(options,policy){return linePrintInitializer.start(options,policy);}
 
-function collectAlertedTokens(value) {
-  const tokens = [];
-  const push = (input) => {
-    const normalized = normalizeGroupNameForAlert(input);
-    if (normalized) tokens.push(normalized);
-  };
-
-  if (value === null || value === undefined) return tokens;
-  if (Array.isArray(value)) {
-    for (const entry of value) push(entry);
-    return tokens;
-  }
-  if (value && typeof value === "object") {
-    for (const key of Object.keys(value)) push(key);
-    return tokens;
-  }
-  if (typeof value === "string") {
-    if (!value.trim()) return tokens;
-    const replaced = value
-      .replace(/[\u2022\u2023\u25E6\u2043\u2219•◆●■◦▪◉]/g, ",")
-      .replace(/\s+\/\s+/g, ",")
-      .replace(/\s+\|\s+/g, ",")
-      .replace(/\s+·\s+/g, ",");
-    for (const part of replaced.split(/[,;\n\r]+/)) push(part);
-    return tokens;
-  }
-
-  push(String(value));
-  return tokens;
-}
-
-function mergeAlertedValues(existingValue, incomingValue) {
-  const seen = new Set();
-  const merged = [];
-  const append = (value) => {
-    for (const token of collectAlertedTokens(value)) {
-      if (seen.has(token)) continue;
-      seen.add(token);
-      merged.push(token);
-    }
-  };
-
-  append(existingValue);
-  append(incomingValue);
-
-  return merged.join(", ");
-}
-
-async function updateGroupAlertedStatuses(alertedGroups) {
-  try {
-    await fileMutex.withLock("group-alerted", async () => {
-      const prev = await readGroupAlerted().catch(() => ({}));
-      const groupLocations = await configCatalogs.groupLocations();
-      const normalizedAlerted = new Set(
-        Array.from(alertedGroups || [])
-          .map(normalizeGroupNameForAlert)
-          .filter(Boolean)
-      );
-      const combined = new Set([
-        ...Object.keys(prev || {}).map(normalizeGroupNameForAlert),
-        ...Object.keys(groupLocations || {}).map(normalizeGroupNameForAlert),
-        ...normalizedAlerted,
-      ]);
-
-      const next = {};
-      for (const name of combined) {
-        const normalized = normalizeGroupNameForAlert(name);
-        if (!normalized) continue;
-
-        if (normalizedAlerted.has(normalized)) {
-          // Neue Alarmierung gilt immer – auch für Gruppen, die vorher auf "nicht alarmiert" standen
-          next[normalized] = true;
-        } else {
-          next[normalized] = false;
-        }
-      }
-
-      await writeGroupAlerted(next);
-    });
-  } catch (error) {
-    await appendError("group-alerted/update", error);
-  }
-}
-
-async function markGroupAlertedResolved(groupName) {
-  const normalized = normalizeGroupNameForAlert(groupName);
-  if (!normalized) return;
-
-  try {
-    await fileMutex.withLock("group-alerted", async () => {
-      const prev = await readGroupAlerted().catch(() => ({}));
-      if (Object.prototype.hasOwnProperty.call(prev || {}, normalized) && prev[normalized] === false) {
-        return;
-      }
-      const next = { ...prev, [normalized]: false };
-      await writeGroupAlerted(next);
-    });
-  } catch (error) {
-    await appendError("group-alerted/resolve", error, { group: normalized });
-  }
-}
 
 async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
-  const context=operationalDomain?{scope:scope??scopeOf(await operationalDomain.lifecycle.read()),recordedAt:new Date().toISOString()}:null;
+  const context={scope:scope??scopeOf(await operationalDomain.lifecycle.read()),recordedAt:new Date().toISOString()};
   const full=path.join(DATA_DIR,filename);
   let arr;
   try{
@@ -4460,111 +2266,14 @@ async function importFromFileOnce(filename=AUTO_DEFAULT_FILENAME,scope=null){
     return { ok:false, error:`Kann ${filename} nicht lesen: ${e.message}` };
   }
 
-  if(operationalDomain){
+  {
     const result=await createOperationalFetcher({domain:operationalDomain}).incidents({...context,items:arr});
     if(!result.stale)await onCoreCommitted({result,kind:"incidents",scope:context.scope});
     importLastFile=filename;
     const {weatherCards,...publicResult}=result;
     return {...publicResult,file:filename};
   }
-  const weatherCards = [];
-  const result = await withBoardMutation(async tx => {
-    const board=await ensureBoard();
-    let created=0, updated=0, skipped=0;
-    const createdIds = [];   // IDs der in DIESEM Lauf angelegten Einsätze (Client: kein Ton beim Sofort-Import)
-    const alertedGroups = new Set();
-    let lastCreatedCard = null;
 
-    try{
-      for(const item of arr){
-        const m=mapIncomingItemToCardFields(item);
-        const incomingAlertedGroups = Array.from(extractAlertedGroupsFromItem(item));
-        if (!m.externalId) {
-          for (const groupName of incomingAlertedGroups) {
-            alertedGroups.add(groupName);
-          }
-          skipped++;
-          continue;
-        }
-        const existing=findCardByExternalId(board,m.externalId);
-        const existingRef = existing ? findCardRef(board, existing.id) : null;
-        const existingIsDone = existingRef?.col === "erledigt";
-        if (!existingIsDone) {
-          for (const groupName of incomingAlertedGroups) {
-            alertedGroups.add(groupName);
-          }
-        }
-        if(existing){
-          const existingChanged = applyIncomingFieldsToCard(existing, m);
-          if (existingChanged) {
-            updated++;
-            await appendAutoImportCsvLog({
-              append: tx.append,
-              action: "Einsatz aktualisiert (Auto-Import)",
-              card: existing,
-              columnKey: existingRef?.col,
-              board,
-            });
-          }
-        }else{
-          const duplicateByCoords = findCardByCoordinates(board, m.latitude, m.longitude, ["neu", "in-bearbeitung"]);
-          if (duplicateByCoords) {
-            const duplicateRef = findCardRef(board, duplicateByCoords.id);
-            const duplicateChanged = applyIncomingFieldsToCard(duplicateByCoords, m);
-            if (duplicateChanged) {
-              updated++;
-              await appendAutoImportCsvLog({
-              append: tx.append,
-                action: "Einsatz aktualisiert (Auto-Import)",
-                card: duplicateByCoords,
-                columnKey: duplicateRef?.col,
-                board,
-              });
-            }
-            continue;
-          }
-          const now=new Date().toISOString();
-          const importHumanId = `E-${nextHumanNumber(board)}`;
-          const card={ id:uid(), content:m.content||"(ohne Titel)", createdAt:now, statusSince:now,
-            assignedVehicles:[], everVehicles:[], everPersonnel:0,
-            ort:m.ort, typ:m.typ, externalId:m.externalId, alerted:m.alerted,
-            humanId: importHumanId,
-            latitude:m.latitude, longitude:m.longitude,
-            location: m.location || "",
-            timestamp: m.timestamp || null,
-            updated: m.updated ?? null,
-            description: m.description || ""
-          };
-          board.columns["neu"].items.unshift(card);
-          weatherCards.push(card);
-          created++;
-          createdIds.push(card.id);
-          lastCreatedCard = card;
-          await appendAutoImportCsvLog({
-              append: tx.append,
-            action: "Einsatz erstellt (Auto-Import)",
-            card,
-            columnKey: "neu",
-            board,
-          });
-        }
-      }
-
-      await updateGroupAlertedStatuses(alertedGroups);
-      await tx.saveBoard(board);
-      return { ok:true, created, createdIds, updated, skipped, file:filename };
-    }catch(e){
-      await appendError("importFromFileOnce/loop", e);
-      throw e;
-    }
-  });
-  // Both manual and timer-based imports use this path; notify only after
-  // the board and Lage_log.csv have successfully committed.
-  if(result.created||result.updated)triggerEtbSync();
-  importLastLoadedAt = Date.now();
-  importLastFile = filename;
-  for(const card of weatherCards) await handleWeatherIncidentAndSvgForNewCard(card,{source:"fetcher"},{readOperationalBoard});
-  return result;
 }
 
 let autoTimer=null;
@@ -4572,12 +2281,12 @@ function clearAutoTimer(){ if(autoTimer){ clearInterval(autoTimer); autoTimer=nu
 async function startAutoTimer(config){
   clearAutoTimer();
   const cfg=config??await readAutoCfg();
-  if(!cfg.enabled||operationalDomain&&!cfg.demoMode) return;
+  if(!cfg.enabled||!cfg.demoMode){autoNextAt=null;return;}
   autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
   autoTimer=setInterval(()=>restoreGate.run(async ()=>{
     try{
       const current=await readAutoCfg();
-      if(!current.enabled||operationalDomain&&!current.demoMode)return;
+      if(!current.enabled||!current.demoMode)return;
       const r=await importFromFileOnce(current.filename);
       autoNextAt = Date.now() + resolveAutoIntervalMs(cfg.intervalSec);
       if(!r.ok){
@@ -4617,7 +2326,7 @@ app.post("/api/import/auto-config", async (req,res)=>{
 
           const it = await User_getGlobalFetcher(); // <— GLOBAL
           if (it?.creds?.username && it?.creds?.password) {
-            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs, coreFetcher:!!operationalDomain });
+            await ffStart({ username: it.creds.username, password: it.creds.password, pollIntervalMs: pollMs, coreFetcher:true });
             markActivity("auto-config:enable-or-restart");
             importLastLoadedAt = null; importLastFile = AUTO_DEFAULT_FILENAME; autoNextAt = null;
           } else {
@@ -4737,7 +2446,7 @@ app.get("/api/protocol/auto-print-config", async (req, res) => {
   }
   try{
     const cfg=await readAutoPrintCfg();
-    if(operationalDomain){
+    {
       const cursor=await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null);
       cfg.lastRunAt=cursor?.lastRunAt??null;
     }
@@ -4785,13 +2494,10 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     if (lineWillBeEnabled && !linePrinterAfter) {
       return res.status(400).json({ ok:false, error:"Für den Zeilendruck muss ein Drucker ausgewählt werden." });
     }
-    if (update.lineEnabled === true && !before.lineEnabled) {
-      // Beim Einschalten nicht das ganze bisherige Protokoll nachdrucken
-      if(!operationalDomain)await resetLinePrintState(LINE_PRINT_STATE_FILE);
-    } else if (update.lineEnabled === false) {
+    if (update.lineEnabled === false) {
       linePrintLastRunAt = null;
     }
-    if(operationalDomain&&(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled)){
+    if(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled){
       const state=await operationalDomain.lifecycle.read(),scope=scopeOf(state);
       if(state.status!=="ended")await operationalDomain.atomic({scope},async tx=>{
         const entries=await tx.protocol.list();
@@ -4803,7 +2509,7 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
       });
     }
     const next = await writeAutoPrintCfg(update,req.user?.id);
-    if(operationalDomain)next.lastRunAt=(await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null))?.lastRunAt??null;
+    next.lastRunAt=(await operationalDomain.snapshot((_s,r)=>r?.printCursor({mode:"auto"})??null))?.lastRunAt??null;
     await startAutoPrintTimer();
     await startLinePrintTimer();
     res.json({ ...next, lineLastRunAt: linePrintLastRunAt });
@@ -4816,8 +2522,8 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
 
 async function triggerOnce(req,res){
   try{
-    const scope=operationalDomain?expectedScope(req):null;
-    if(operationalDomain)await operationalDomain.atomic({scope},async()=>{});
+    const scope=expectedScope(req);
+    await operationalDomain.atomic({scope},async()=>{});
     const cfg = await readAutoCfg();
     const status = ffStatus();
     const fetcherBusy = status.running || status.starting || status.stopping || status.onceRunning;
@@ -4834,17 +2540,17 @@ async function triggerOnce(req,res){
         const run=await ffRunOnce({
           username: creds.creds.username,
           password: creds.creds.password,
-          pollIntervalMs: pollMs,coreFetcher:!!operationalDomain,expectedScope:scope,
+          pollIntervalMs: pollMs,coreFetcher:true,expectedScope:scope,
         });
         markActivity("fetcher:run-once");
-        if(operationalDomain)return res.json({...run.result,file:AUTO_DEFAULT_FILENAME});
+        return res.json({...run.result,file:AUTO_DEFAULT_FILENAME});
       } catch (err) {
         await appendError("triggerOnce/fetcher-once", err);
         return res.status(500).json({ ok:false, error: err.message || "Fetcher konnte nicht gestartet werden" });
       }
     }
 
-    if(operationalDomain&&!cfg.demoMode){
+    if(!cfg.demoMode){
       // The active worker already writes its feed to Core; do not replay a
       // staging file or report other users' new cards as this import's cards.
       return res.json({ok:true,created:0,createdIds:[],updated:0,skipped:0,alreadyRunning:true,file:AUTO_DEFAULT_FILENAME});
@@ -4907,7 +2613,7 @@ app.post("/api/ff/start", async (_req,res)=>{
     const st = await ffStart({
       username: it.creds.username,
       password: it.creds.password,
-      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:!!operationalDomain
+      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:true
     });
     markActivity("ff/start");
     importLastLoadedAt = null;
@@ -4931,9 +2637,9 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const snapshot=operationalDomain?await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles})):null;
-  const board=operationalDomain?snapshot.board:await ensureBoard();
-  const vmap=vehiclesByIdMap(operationalDomain?snapshot.vehicles:await getAllVehicles());
+  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles}));
+  const board=snapshot.board;
+  const vmap=vehiclesByIdMap(snapshot.vehicles);
 
   res.setHeader("Content-Type","application/pdf");
   res.setHeader("Content-Disposition",`inline; filename="einsatz_${tsFile()}.pdf"`);
@@ -4995,7 +2701,7 @@ app.get("/Hilfe.pdf", async (_req,res)=>{
 });
 app.get("/status", (_req,res)=>res.sendFile(path.join(DIST_DIR,"index.html")));
 
-app.use(operationalDomain?createIncidentUploadsRoutes({domain:operationalDomain,onCommitted:onCoreCommitted}):incidentUploadsRoutes);
+app.use(createIncidentUploadsRoutes({domain:operationalDomain,onCommitted:onCoreCommitted}));
 
 // Generischer Tile-Caching-Proxy (offline-fähig, für MapModal + Lagekarte)
 app.use("/api/tileproxy", createTileProxyRouter());
@@ -5038,7 +2744,7 @@ app.get("/api/wms", async (req, res) => {
 app.get("/api/lagekarte/markers", User_requireAuth, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    res.json({ markers: await loadWmsBoardFeatures(DATA_DIR,{readSnapshot:readWmsBoardSnapshot}) });
+    res.json({ markers: await loadWmsBoardFeatures({readSnapshot:readWmsBoardSnapshot}) });
   } catch (err) {
     console.error("[Lagekarte] Markerinformationen:", err.message);
     res.status(500).json({ error: "Markerinformationen nicht verfügbar" });
@@ -5125,13 +2831,13 @@ process.on("unhandledRejection", async (reason)=>{
   console.error(reason);
 });
 
-// Replay a committed pair before accepting requests or starting periodic jobs.
-if(operationalDomain&&!restoreGate.active){
+// Prepare the SQL workspace before accepting requests or starting periodic jobs.
+if(!restoreGate.active){
   const state=await operationalDomain.lifecycle.read();
   if(!state.scenario_id)await operationalDomain.lifecycle.prepareNormal({id:"normal_"+crypto.randomUUID(),title:"Normalbetrieb",stab:"BFKDO",
     actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
   await reconcileCoreTemplates();
-}else if(!operationalDomain)await withBoardLock(async () => {});
+}
 httpServer.listen(PORT, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
@@ -5148,10 +2854,7 @@ httpServer.listen(PORT, async ()=>{
 });
 
 // Routen aus Aufgaben-Board
-if(!operationalDomain){
-  app.use("/api/aufgaben", User_requireAuth, aufgabenRoutes);
-  app.use("/api/aufgaben", User_requireAuth, aufgabenFilesRoutes);
-}
+
 
  // Admin-Maintenance: DATA_DIR an Routes durchreichen (synchron zu server.js)
  process.env.DATA_DIR = DATA_DIR;
@@ -5162,12 +2865,6 @@ app.use(
   createAdminMaintenanceRoutes({
     baseDir: DATA_DIR,
     domain:operationalDomain,
-    onSetupComplete: async () => {
-      invalidateBoardCache();
-      if (typeof invalidateVehiclesCache === "function") {
-        invalidateVehiclesCache();
-      }
-    },
   })
 );
 
@@ -5178,6 +2875,25 @@ import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
 import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
+// Restore the actual timer configuration without dispatching work inside
+// maintenance. Strict initialization must not silently schedule a retry and
+// announce a successful restore while services are not yet initialized.
+async function restartConfigTimers({strict=false}={}){
+  const policy={retry:!strict};
+  linePrintLastRunAt=null;
+  for(const [label,fn] of [
+    ["auto-import",()=>startAutoTimer()],
+    ["auto-print",()=>startAutoPrintTimer({immediate:false},policy)],
+    ["line-print",()=>startLinePrintTimer({immediate:false},policy)],
+    ["mail-schedule",()=>startMailScheduleTimer({immediate:false})],
+    ["api-schedule",()=>startApiScheduleTimer({immediate:false})],
+    ["ai-analysis",()=>syncAiAnalysisLoop()],
+  ]){
+    try{await fn();}
+    catch(e){if(strict)throw e;console.warn(`[backup] Neustart ${label}:`,e?.message);}
+  }
+}
+
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
   async enter() {
@@ -5185,7 +2901,7 @@ const databaseQuiesce = {
     try {
       assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
-      if(operationalDomain){
+      {
         const status=projectStabStatus(await operationalDomain.lifecycle.read());
         if(status.active!==false)throw Object.assign(Error("Stabsbetrieb hat Vorrang"),{status:409});
         maintenanceCoreStatus=Object.freeze(status);
@@ -5203,27 +2919,40 @@ const databaseQuiesce = {
     }
   },
   async verify(role) {
+    if(role==="core"||role==="config"){
+      // Core leases are ephemeral. A restored snapshot can contain leases
+      // from already-revoked or absent sessions; Config restore invalidates
+      // every session. Reopen verified pools with the gate still closed.
+      await resumePostgresPools();
+      await operationalDomain.clearRestoredProtocolLocks();
+    }
     if(role==="config"){
       // Restored session tokens must never revive. Reopen verified pools with
       // the application gate still closed before invalidating sessions.
       User_lockMaster();
-      await resumePostgresPools();
+      invalidateRequestData();
       await User_invalidateAllSessions();
+      await mailboxService.reload({force:true});
+      filesService.invalidate();
+      await textInputService.loadConfig();
+      await restartConfigTimers({strict:true});
       maintenanceDiagnostics.clear();
       io.disconnectSockets(true);
     }
   },
-  async leave() {
+  async leave(beforeRelease) {
     await resumePostgresPools();
     maintenanceCoreStatus=null;
-    invalidateVehiclesCache();invalidateBoardCache();markCoreTemplatesDirty();
-    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();restoreGate.leave();
+    invalidateVehiclesCache();markCoreTemplatesDirty();
+    await mailboxService.reload({force:true});maintenanceDiagnostics.clear();
+    await protocolSessionLocks.flush();
+    await beforeRelease?.();restoreGate.leave();
   },
 };
-import { invalidateProtocolCache } from "./routes/protocol.js";
+
 const backupService = createBackupService({
   dataDir: DATA_DIR,
-  coreMode:!!operationalDomain,
+  coreMode:true,
   audit:createDatabaseAudit(DATA_DIR),
   maintenance:()=>restoreGate.active,
   quiesce: {
@@ -5235,12 +2964,15 @@ const backupService = createBackupService({
         await maintenanceDiagnostics.capture();
       } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
     },
-    leave: () => { maintenanceDiagnostics.clear(); restoreGate.leave(); },
+    leave: async () => {
+      maintenanceDiagnostics.clear();
+      try{await protocolSessionLocks.flush();}finally{restoreGate.leave();}
+    },
   },
   onRestored: async ({ files = [] } = {}) => {
-    invalidateBoardCache();
+
     if (typeof invalidateVehiclesCache === "function") invalidateVehiclesCache();
-    invalidateProtocolCache();
+
     // Mail-Konfiguration (SMTP/IMAP) liegt im Speicher-Cache -> neu einlesen
     // Postfächer (Zugangsdaten, Abruf) und Dateiablage (Ersteller-Infos) aus dem wiederhergestellten Stand (Codex-Review #830)
     try { await mailboxService.reload({force:true}); } catch (e) { console.warn("[backup] mailbox reload:", e?.message); }
@@ -5248,17 +2980,7 @@ const backupService = createBackupService({
     // Texteingabe-Schalter (Wortvorschläge/Rechtschreibung) liegen im Speicher -> neu einlesen.
     // textInputService wird weiter unten angelegt; eine Rücksicherung ist erst nach dem Serverstart möglich.
     try { await textInputService.loadConfig(); } catch (e) { console.warn("[backup] textInput loadConfig:", e?.message); }
-    // Timer-gesteuerte Dienste aus der wiederhergestellten Konfiguration neu starten (Starter räumen alte Timer selbst ab)
-    for (const [label, fn] of [
-      ["auto-import", () => startAutoTimer()],
-      ["auto-print", () => startAutoPrintTimer()],
-      ["line-print", () => startLinePrintTimer()],
-      ["mail-schedule", () => startMailScheduleTimer({ immediate: false })],
-      ["api-schedule", () => startApiScheduleTimer({ immediate: false })],
-      ["ai-analysis", () => syncAiAnalysisLoop()],
-    ]) {
-      try { await fn(); } catch (e) { console.warn(`[backup] Neustart ${label}:`, e?.message); }
-    }
+    await restartConfigTimers();
   },
 });
 app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
@@ -5319,7 +3041,7 @@ const audioFileService = createAudioFileService({ whisper: speechService, getCon
 process.once("exit", () => speechService.killSync());
 app.use("/api/speech", User_requireAuth, createSpeechRoutes({ service: speechService, files: audioFileService }));
 app.use("/api/admin/speech", User_requireAuth, createAdminSpeechRoutes({ service: speechService, files: audioFileService }));
-app.use("/api/contacts", User_requireAuth, createContactsRouter({ dataDir: DATA_DIR, legacyFixture }));
+app.use("/api/contacts", User_requireAuth, createContactsRouter());
 // Einzugsgebiete (INSPIRE, PostGIS) – GeoJSON für Lagekarte; unabhängig von der KI
 app.use("/api/hydro", User_requireAuth, createHydroRoutes({ dataDir: DATA_DIR }));
 // Wetter (GeoSphere Austria) – Layer in der Lagekarte + Daten für die KI; Konfiguration: Config-Datenbank (Modul weather)

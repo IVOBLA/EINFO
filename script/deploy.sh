@@ -5,6 +5,29 @@
 
 set -euo pipefail
 
+# Fullsetup is an installer mode, not an update. Dispatch before update-only
+# locks, prerequisites and configuration (including user-owned deploy.conf).
+# The existing installer owns root checks and all installation defaults.
+if [[ "${1:-}" == --fullsetup ]]; then
+    shift
+    installer_dir="$(cd "$(dirname "$0")" && pwd)"
+    installer_args=()
+    while (( $# )); do
+        case "$1" in
+            -r|--repo|-b|--branch|--token|--token-file|--domain|--lan|--pbf|--ki-profil|--chat-model|--sim-model|--whisper-model|--restore-operator-file)
+                if (( $# < 2 )); then
+                    echo "Fehlender Wert für $1" >&2
+                    exit 1
+                fi
+                case "$1" in -r) installer_args+=(--repo);; -b) installer_args+=(--branch);; *) installer_args+=("$1");; esac
+                installer_args+=("$2")
+                shift 2 ;;
+            *) installer_args+=("$1"); shift ;;
+        esac
+    done
+    exec bash "$installer_dir/fullinstall.sh" "${installer_args[@]}"
+fi
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -175,6 +198,8 @@ EINFO Deployment Script - Aktualisiert und startet den Service neu.
 Aktuelles Projektverzeichnis: $PROJECT_DIR
 
 Optionen:
+    --fullsetup [OPTIONEN]  Vollständige Ubuntu-Neuinstallation (als erster Parameter, mit sudo);
+                           Installationsoptionen: deploy.sh --fullsetup --help
     -h, --help          Diese Hilfe anzeigen
     -r, --repo URL      Git Repository URL (für frische Installation)
     -b, --branch NAME   Git-Branch (Standard: main)
@@ -203,6 +228,7 @@ Konfigurationsdatei:
     $CONFIG_FILE
 
 Beispiele:
+    sudo bash $(basename "$0") --fullsetup --ohne-ki  # Neuinstallation
     $(basename "$0")                  # Standard-Deployment
     $(basename "$0") -b develop       # Von develop-Branch
     $(basename "$0") -c               # Mit Chatbot-Restart
@@ -276,11 +302,15 @@ git_pull() {
         git remote set-url origin "$fetch_url"
     fi
 
-    # Runtime changes are neither discarded nor stashed. Only unrelated
-    # source/build changes require the existing confirmation.
-    if [[ -n "$(git status --porcelain -- . ':(exclude)server/data')" ]]; then
+    # Runtime changes are neither discarded nor stashed. A normal Vite
+    # build modifies historically tracked files in server/dist; they are
+    # regenerated after this update and must not require interaction.
+    # Keep the original confirmation when --skip-build is requested.
+    local code_status
+    code_status="$(einfo_deploy_code_status "$PROJECT_DIR" "$SKIP_BUILD" --porcelain)"
+    if [[ -n "$code_status" ]]; then
         log_warn "Lokale Code-Änderungen gefunden:"
-        git status --short -- . ':(exclude)server/data'
+        einfo_deploy_code_status "$PROJECT_DIR" "$SKIP_BUILD" --short
 
         read -p "Fortfahren und Code-Änderungen überschreiben? (y/N) " -n 1 -r
         echo

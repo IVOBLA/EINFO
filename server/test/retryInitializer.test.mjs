@@ -33,3 +33,12 @@ test("explicit restart cancels pending retry and invalidates stale async initial
   await helper.start("new");wait();await old;
   assert.deepEqual(started,["new"]);
 });
+
+test("strict restoration rejects failed initialization without scheduling a retry",async()=>{
+  let scheduled=0,fail=true,started=0;
+  const helper=createRetryInitializer({initialize:async()=>{if(fail)throw Error("Config offline");started++;},
+    schedule:()=>{scheduled++;return 1;}});
+  await assert.rejects(helper.start({}, {retry:false}),/Config offline/);
+  assert.equal(scheduled,0);
+  fail=false;await helper.start({}, {retry:false});assert.equal(started,1);
+});

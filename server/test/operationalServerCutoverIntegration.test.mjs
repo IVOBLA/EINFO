@@ -1,7 +1,7 @@
 // Disposable CI PostgreSQL only. Exercise server.js, not a test Express router.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
 import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import net from "node:net";
@@ -17,7 +17,7 @@ import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
 import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:180000
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -30,6 +30,10 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    // Keep external weather/river network latency out of the coordinated restore test.
+    const weatherDb=await connect("einfo_config");
+    try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture'),('pegel',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
+    finally{await weatherDb.end();}
     const source=fileURLToPath(new URL("../",import.meta.url)),server=path.join(root,"server"),data=path.join(root,"data");
     await fs.mkdir(server);await fs.mkdir(data);
     for(const file of await fs.readdir(source)){
@@ -46,8 +50,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const listener=net.createServer();
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
     const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
+    const restoreOperators=Object.fromEntries(["core","config"].flatMap(role=>{
+      const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
+      return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
+    }));
     child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
-      ...process.env,...env,NODE_ENV:"production",EINFO_LEGACY_FIXTURE:"0",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
+      ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
     },stdio:["ignore","pipe","pipe"]});
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
@@ -155,6 +163,59 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(messages[0].information,"CI Meldungstext");
     await request("/api/mail/inbox");
     assert.equal((await request("/api/protocol")).result.items.length,1);
+    // A destroyed session must release its SQL lease before logout returns.
+    // Another independently authenticated editor must no longer receive 423.
+    const adminCookieBeforeLock=cookie;
+    await request("/api/user/users",{method:"POST",body:{username:"ci-ms-a",password:"ci-ms-a-123",displayName:"CI MS A",role:"MS"}});
+    const msB=(await request("/api/user/users",{method:"POST",body:{username:"ci-ms-b",password:"ci-ms-b-123",displayName:"CI MS B",role:"MS"}})).result.user;
+    const loginEditor=async (name)=>{
+      cookie=(await request("/api/user/login",{method:"POST",body:{username:name,password:name+"-123"}})).headers.get("set-cookie").split(";")[0];
+      return cookie;
+    };
+    const lockUrl="/api/protocol/"+messages[0].nr+"/lock";
+    const aCookie=await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    const bCookie=await loginEditor("ci-ms-b");
+    await request(lockUrl,{method:"POST",scope,expected:423});
+    cookie=aCookie;
+    await request("/api/user/logout",{method:"POST"});
+    cookie=bCookie;
+    await request(lockUrl,{method:"POST",scope});
+    // Administrative deletion also revokes the session and frees its lease.
+    cookie=adminCookieBeforeLock;
+    await request("/api/user/users/"+msB.id,{method:"DELETE"});
+    const retryOwnerCookie=await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    cookie=adminCookieBeforeLock;
+    await request("/api/user/users",{method:"POST",body:{username:"ci-ms-c",password:"ci-ms-c-123",displayName:"CI MS C",role:"MS"}});
+    const retryObserverCookie=await loginEditor("ci-ms-c");
+    await request(lockUrl,{method:"POST",scope,expected:423});
+    // A real PostgreSQL DELETE failure must be retried even when there are
+    // no more session events. The fixture is restricted to this CI database.
+    const retryDb=await connect("einfo_core");
+    try{
+      await retryDb.query("CREATE FUNCTION public.ci_fail_lease_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'temporary CI lease cleanup failure'; END; $$");
+      await retryDb.query("CREATE TRIGGER ci_fail_lease_delete BEFORE DELETE ON public.protocol_edit_locks FOR EACH ROW EXECUTE FUNCTION public.ci_fail_lease_delete()");
+      try{
+        cookie=retryOwnerCookie;
+        await request("/api/user/logout",{method:"POST"});
+        cookie=retryObserverCookie;
+        await request(lockUrl,{method:"POST",scope,expected:423});
+      }finally{
+        await retryDb.query("DROP TRIGGER ci_fail_lease_delete ON public.protocol_edit_locks");
+        await retryDb.query("DROP FUNCTION public.ci_fail_lease_delete()");
+      }
+      for(let n=0;;n++){
+        const remaining=(await retryDb.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks WHERE scenario_id=$1",[scope.id])).rows[0].n;
+        if(!remaining)break;
+        assert.ok(n<100,"automatic Core lease cleanup did not retry");
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      await request(lockUrl,{method:"POST",scope});
+      await request(lockUrl,{method:"DELETE",scope});
+    }finally{await retryDb.end();}
+    await request("/api/user/logout",{method:"POST"});
+    cookie=adminCookieBeforeLock;
     // Enabling an automatic print records the existing GZ as a baseline,
     // without dispatching a job to any physical printer.
     const printCfg=await request("/api/protocol/auto-print-config",{method:"POST",
@@ -168,6 +229,43 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/auto-print-config",{method:"POST",body:{enabled:false,lineEnabled:false}});
     await request("/api/print/server",{method:"POST",body:{file:"old.pdf"},expected:403});
 
+    // Expiry sweep runs independently of other session destruction. Hold a
+    // second real lease to prove that only the expired owner's lease is removed.
+    const createLockMessage=async (content,workspace)=>{
+      const now=new Date();
+      return (await request("/api/protocol",{method:"POST",scope:workspace,body:{
+        datum:now.toISOString().slice(0,10),zeit:"12:00",anvon:"CI",information:content,
+        infoTyp:"Info",uebermittlungsart:{intern:true},clientRequestId:randomUUID()
+      }})).result;
+    };
+    cookie=adminCookieBeforeLock;
+    const policy=(await request("/api/user/session-policy")).result.config;
+    await request("/api/user/session-policy",{method:"PUT",body:{...policy,sweepSeconds:5}});
+    const expiredCookie=await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    const foreignCookie=await loginEditor("ci-ms-c");
+    const foreignMessage=await createLockMessage("CI foreign lease",scope);
+    const foreignLockUrl="/api/protocol/"+foreignMessage.nr+"/lock";
+    await request(foreignLockUrl,{method:"POST",scope});
+    const expiryConfig=await connect("einfo_config"), expiryCore=await connect("einfo_core");
+    try{
+      const digest=createHash("sha256").update(expiredCookie.split("=")[1]).digest("hex");
+      await expiryConfig.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '2 hours',last_seen_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE token_digest=$1",[digest]);
+      for(let n=0;;n++){
+        const remaining=(await expiryCore.query("SELECT entry_id FROM public.protocol_edit_locks WHERE scenario_id=$1 ORDER BY entry_id",[scope.id])).rows;
+        if(remaining.length===1){assert.equal(remaining[0].entry_id,foreignMessage.id);break;}
+        assert.ok(n<150,"expired session lease was not released");
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      cookie=foreignCookie;
+      await request(lockUrl,{method:"POST",scope});
+      await request(lockUrl,{method:"DELETE",scope});
+      await request(foreignLockUrl,{method:"DELETE",scope});
+      await request("/api/user/logout",{method:"POST"});
+    }finally{await expiryCore.end();await expiryConfig.end();}
+    cookie=adminCookieBeforeLock;
+    const currentPolicy=(await request("/api/user/session-policy")).result.config;
+    await request("/api/user/session-policy",{method:"PUT",body:{...currentPolicy,sweepSeconds:policy.sweepSeconds}});
 
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
@@ -180,6 +278,25 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(JSON.parse(fresh.headers.get(scopeHeader)).generation,generation);
     assert.deepEqual(fresh.result.columns.neu.items,[]);
     const activeScope=JSON.parse(fresh.headers.get(scopeHeader));
+    // Real import input, not an artificial audit row: active ETB proposals must
+    // be sourced from the committed incident and deduplicate repeated imports.
+    await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci-active",type:"T1 Active",latitude:46.8,longitude:14.1}]));
+    const activeImport=(await request("/api/import/trigger",{method:"POST",scope:activeScope})).result;
+    assert.equal(activeImport.created,1);
+    const stabCookie=cookie;
+    login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+    cookie=login.headers.get("set-cookie").split(";")[0];
+    const proposed=(await request("/api/protokolle/etb/proposals")).result;
+    assert.equal(proposed.automationStatus,"active");
+    const match=proposed.proposals.filter(p=>p.payload.rule==="incident.created"&&p.payload.incidentId===activeImport.createdIds[0]);
+    assert.equal(match.length,1);
+    assert.equal(match[0].payload.sender,"EinsatzInfo");
+    assert.equal((await request("/api/import/trigger",{method:"POST",scope:activeScope})).result.created,0);
+    const repeated=(await request("/api/protokolle/etb/proposals")).result;
+    assert.equal(repeated.proposals.filter(p=>p.source_key===match[0].source_key).length,1);
+    assert.deepEqual((await request("/api/protokolle/etb/entries")).result.entries.map(e=>e.lifecycle_key),["start"]);
+
+    cookie=stabCookie;
     await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
@@ -236,6 +353,25 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
     const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
+    let restoredLeaseMessage, restoredLeaseCookie;
+    if(packageType==="system"){
+      const packageAdminCookie=cookie;
+      restoredLeaseCookie=await loginEditor("ci-ms-a");
+      restoredLeaseMessage=await createLockMessage("CI restored stale lease",changedScope);
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope});
+      // Model a backup captured after Config revocation while Core cleanup
+      // was unavailable. The dump must not resurrect that lease on restore.
+      const revokedConfig=await connect("einfo_config");
+      try{
+        const digest=createHash("sha256").update(restoredLeaseCookie.split("=")[1]).digest("hex");
+        await revokedConfig.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE token_digest=$1",[digest]);
+      }finally{await revokedConfig.end();}
+      cookie=packageAdminCookie;
+      // Establish the current GZ as baseline; no existing message is sent to
+      // a physical printer. After restore the actual timer must start again.
+      await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:5}});
+    }
+
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
@@ -245,6 +381,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
+    if(packageType==="system")await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:false}});
     const packageFile=path.join(jobDir,"package.tar");
     const verifyRoot=path.join(root,"package-verification");await fs.mkdir(verifyRoot,{mode:0o700});
     const verified=await stageVerifiedSystemPackage({file:packageFile,sha256:completed.sha256,stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID});
@@ -280,6 +417,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
             assert.equal(receipt.archive_sha256,manualArchive.sha256);
             assert.equal(Number(receipt.archive_bytes),manualArchive.size);
             assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+            if(restoredLeaseMessage)assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks WHERE entry_id=$1",[restoredLeaseMessage.id])).rows[0].n,1);
           }else if(role==="config"){
             const ref=(await restored.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0];
             assert.ok(ref);
@@ -305,9 +443,106 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       }
       assert.deepEqual(await oids(),beforeRestore);
       assert.equal((await request("/api/operational/status")).result.active,false);
+
     }finally{await verified.cleanup();}
 
     await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
+    if(packageType==="system"){
+      const config=await connect("einfo_config");
+      let payloadId;
+      try{payloadId=(await config.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0].payload_id;}
+      finally{await config.end();}
+      const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
+      const payloadPath=path.join(data,"files",".objects",payloadId);
+      const packageBytes=await fs.readFile(packageFile);
+      const sendRestore=(sha256,body=packageBytes)=>fetch(base+"/api/admin/backup/database/restore?"+new URLSearchParams({
+        confirm:"true",trusted:"true",role:"system",target:"einfo_system",sha256
+      }),{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/octet-stream"},body,signal:AbortSignal.timeout(120000)});
+      const bad=await sendRestore("0".repeat(64));
+      assert.equal(bad.status,400,await bad.text());
+      assert.deepEqual(await oids(),beforeRestore);
+      await fs.rm(archivePath);await fs.rm(payloadPath);
+      const result=await sendRestore(completed.sha256);
+      const resultText=await result.text();
+      assert.equal(result.status,200,resultText+"\n"+logs);
+      assert.equal(JSON.parse(resultText).reauthRequired,true);
+      const after=await oids();
+      for(const old of beforeRestore){
+        const current=after.find(r=>r.datname===old.datname);
+        if(old.datname==="einfo_geo")assert.equal(current.oid,old.oid);
+        else assert.notEqual(current.oid,old.oid);
+      }
+      assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")).rows[0].n,0);
+      assert.deepEqual(await fs.readFile(archivePath),bytes);
+      assert.equal((await fs.readFile(payloadPath)).toString(),fixtureContent);
+      assert.equal(await fs.stat(path.join(data,"conf","postgres-restore-recovery.json")).catch(e=>e.code),"ENOENT");
+      cookie=null;
+      login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+      cookie=login.headers.get("set-cookie").split(";")[0];
+      assert.equal((await request("/api/operational/status")).result.active,false);
+      const restoredCore=await connect("einfo_core");
+      try{assert.equal((await restoredCore.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks")).rows[0].n,0);}
+      finally{await restoredCore.end();}
+      const restoreAdminCookie=cookie;
+      cookie=restoredLeaseCookie;
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope,expected:401});
+      await loginEditor("ci-ms-c");
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope});
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"DELETE",scope:changedScope});
+      await request("/api/user/logout",{method:"POST"});
+      cookie=restoreAdminCookie;
+      const restoredPrint=(await request("/api/protocol/auto-print-config")).result;
+      assert.equal(restoredPrint.lineEnabled,true);
+      let lineRun=null;
+      for(let n=0;n<100;n++){
+        lineRun=(await request("/api/protocol/auto-print-config")).result.lineLastRunAt;
+        if(Number.isFinite(lineRun))break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      assert.ok(Number.isFinite(lineRun),"restored line-printer timer did not start");
+
+      // Repeating the same complete package is permitted, with identical
+      // immutable objects and no additional archive receipt.
+      const repeated=await sendRestore(completed.sha256);
+      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs);
+      const repeatOids=await oids();
+      assert.notEqual(repeatOids.find(r=>r.datname==="einfo_core").oid,after.find(r=>r.datname==="einfo_core").oid);
+      assert.deepEqual(await fs.readFile(archivePath),bytes);
+      assert.equal((await fs.readFile(payloadPath)).toString(),fixtureContent);
+      const core=await connect("einfo_core");
+      try{assert.equal((await core.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);}
+      finally{await core.end();}
+      cookie=null;
+      login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
+      cookie=login.headers.get("set-cookie").split(";")[0];
+      // Valid TAR and hashes, but a wrong logical SQL identity fails the
+      // second restore after the first role has been swapped and retained.
+      const badDir=path.join(root,"bad-sql-package");await fs.mkdir(badDir);
+      execFileSync("tar",["-xf",packageFile,"-C",badDir]);
+      const badDump=await fs.readFile(path.join(badDir,"core","database.dump"));
+      await fs.writeFile(path.join(badDir,"config","database.dump"),badDump);
+      const manifestPath=path.join(badDir,"package-manifest.json"),configManifest=path.join(badDir,"config","manifest.json");
+      const outer=JSON.parse(await fs.readFile(manifestPath,"utf8")),inner=JSON.parse(await fs.readFile(configManifest,"utf8"));
+      const digest={bytes:badDump.length,sha256:createHash("sha256").update(badDump).digest("hex")};
+      Object.assign(outer.items.find(i=>i.target==="config"),digest);Object.assign(inner,digest);
+      await fs.writeFile(manifestPath,JSON.stringify(outer));await fs.writeFile(configManifest,JSON.stringify(inner));
+      const badTar=path.join(root,"bad-sql-package.tar");
+      execFileSync("tar",["-cf",badTar,"-C",badDir,"."]);
+      const badBytes=await fs.readFile(badTar);
+      const interrupted=await sendRestore(createHash("sha256").update(badBytes).digest("hex"),badBytes);
+      assert.equal(interrupted.status,503,await interrupted.text()+"\n"+logs);
+      const recovery=JSON.parse(await fs.readFile(path.join(data,"conf","postgres-restore-recovery.json"),"utf8"));
+      assert.equal(recovery.kind,"system-package");
+      assert.equal(recovery.roles.core.phase,"retained");
+      const frozen=(await admin.query("SELECT oid,datallowconn FROM pg_database WHERE datname=$1",[recovery.roles.core.previous])).rows[0];
+      assert.equal(frozen.oid,repeatOids.find(r=>r.datname==="einfo_core").oid);
+      assert.equal(frozen.datallowconn,false);
+      assert.equal((await admin.query("SELECT datallowconn FROM pg_database WHERE datname='einfo_core'")).rows[0].datallowconn,false);
+      assert.equal((await fs.stat(path.join(recovery.workDir,"plan.json"))).isFile(),true);
+      assert.equal((await fetch(base+"/api/operational/status",{headers:{Cookie:cookie}})).status,503);
+      assert.equal((await sendRestore(completed.sha256)).status,503);
+      // The fixture is disposable, but only after confirming preservation.
+    }
     const staged=path.join(root,"extracted-package");await fs.mkdir(staged);
     execFileSync("tar",["-xf",packageFile,"-C",staged]);
     const entries=execFileSync("tar",["-tzf",path.join(staged,"files.tar.gz")],{encoding:"utf8"});
@@ -321,6 +556,8 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}
     await fs.rm(root,{recursive:true,force:true});
     if(env){
+      for(const row of (await admin.query("SELECT datname FROM pg_database WHERE datname ~ '^einfo_(old|restore)_[a-f0-9]{24}$'")).rows)
+        await admin.query('DROP DATABASE "'+row.datname+'"');
       for(const role of [...DATABASE_ROLES].reverse())await admin.query(`DROP DATABASE "${databaseName(role)}"`);
       for(const prefix of ["CORE","GEO","CONFIG","CHATBOT_GEO","CHATBOT_CONFIG","IMPORT","BACKUP_CORE","BACKUP_CONFIG","BACKUP_GEO"])
         await admin.query(`DROP ROLE "${env[`EINFO_DB_${prefix}_USER`]}"`);

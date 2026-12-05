@@ -1,12 +1,7 @@
-import fs from "node:fs/promises";
-import { constants } from "node:fs";
-import path from "node:path";
 import { roleApps } from "./roleApps.mjs";
 import {contactJournal} from "../services/contactJournal.mjs";
 import {configRoles} from "../services/configRoles.mjs";
-import { withProtocolLock } from "./atomicFile.mjs";
-import { fileMutex } from "./fileMutex.mjs";
-import { businessCsv, readBusinessCsv } from "./geschaeftsbuch.mjs";
+import { businessCsv } from "./geschaeftsbuch.mjs";
 import { etbCsv } from "./einsatztagebuch.mjs";
 import { protocolHistoryCsv } from "./protocolCsv.mjs";
 import { projectLifecycleJournal } from "../services/operationalScenarioProjection.mjs";
@@ -106,64 +101,42 @@ async function operationalJournals(domain){
   });
   return projected;
 }
-export async function listJournals(dataDir,sql=null) {
-  const entries = await fs.readdir(dataDir, { withFileTypes: true });
-  const names = new Set(entries.filter(e => e.isFile()).map(e => e.name));
-  const tasks = [...(sql?sql.keys():names)].filter(n => /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(n)).sort().map(n => ({
-    id: n, title: "Aufgabenjournal – " + n.slice(9, -4), filename: n, source: n,
-    description: "Änderungen im Aufgabenboard dieser Rolle."
+// Listing is derived solely from persisted SQL export families.
+export function listJournals(sql) {
+  if(!(sql instanceof Map))throw TypeError("SQL journals required");
+  const tasks=[...sql.keys()].filter(n=>/^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(n)).sort().map(n=>({
+    id:n,title:"Aufgabenjournal – "+n.slice(9,-4),filename:n,source:n,
+    description:"Änderungen im Aufgabenboard dieser Rolle."
   }));
-  return [...fixed, ...tasks].map(j => ({ ...j, available: j.id === "etb" || (sql?sql.has(j.id):names.has(j.source)) }));
+  return [...fixed,...tasks].map(j=>({...j,available:j.id==="etb"||sql.has(j.id)}));
 }
-async function readRegularFile(file) {
-  // Nur reguläre Dateien aus der Allowlist; insbesondere keine Symlinks.
-  const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-  try {
-    if (!(await handle.stat()).isFile()) throw new Error("Keine reguläre Journaldatei");
-    return await handle.readFile();
-  } finally { await handle.close(); }
+export async function downloadJournal(_dataDir,id,_withBoardLock,etb,domain,contactStore=contactJournal) {
+  if(!domain||!etb)throw TypeError("SQL journal domain and ETB required");
+  if(!fixed.some(j=>j.id===id)&&!/^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(id))return null;
+  const sql=id==="etb"?new Map():id==="kontakte"?new Map([["kontakte",await contactStore.csv()]]):await operationalJournals(domain);
+  const j=listJournals(sql).find(item=>item.id===id&&item.available);
+  return j?readJournalEntry(j,etb,sql):null;
 }
-export async function downloadJournal(dataDir, id, withBoardLock, etb = null, domain=null,contactStore=contactJournal) {
-  const sql=domain?(id==="kontakte"?new Map([["kontakte",await contactStore.csv()]]):await operationalJournals(domain)):null;
-  const j = (await listJournals(dataDir,sql)).find(item => item.id === id && item.available);
-  if (!j) return null;
-  return readJournalEntry(dataDir, j, withBoardLock, etb,sql);
-}
-async function readJournalEntry(dataDir, j, withBoardLock, etb,sql=null) {
-  if(sql?.has(j.id))return {filename:j.filename,body:Buffer.from(sql.get(j.id),"utf8")};
-  if(sql&&j.id!=="etb")throw Error("Core-Journal nicht verfügbar");
-  if (j.id === "etb") {
-    if (!etb) throw new Error("Einsatztagebuch-Dienst fehlt");
+async function readJournalEntry(j,etb,sql) {
+  if(j.id==="etb"){
     const snapshot=await etb.list();
-    return { filename: j.filename, body: Buffer.from(etbCsv(snapshot.entries),"utf8"), context: snapshot.context };
+    return {filename:j.filename,body:Buffer.from(etbCsv(snapshot.entries),"utf8"),context:snapshot.context};
   }
-  const file = path.join(dataDir, j.source);
-  let body;
-  if (j.id === "geschaeftsbuch") body = Buffer.from(await readBusinessCsv(dataDir), "utf8");
-  else if (j.id === "meldungsverlauf") body = await withProtocolLock(path.join(dataDir, "protocol.json"),
-    () => fileMutex.withLock("protocol-csv:" + path.resolve(file), () => readRegularFile(file)));
-  else if (j.id === "lage") body = await withBoardLock(() => readRegularFile(file));
-  else body = await fileMutex.withLock("csv:" + path.resolve(file), () => readRegularFile(file));
-  return { filename: j.filename, body };
+  if(!sql.has(j.id))throw Error("Core-Journal nicht verfügbar");
+  return {filename:j.filename,body:Buffer.from(sql.get(j.id),"utf8")};
 }
-
-// Same snapshots and locks as the downloads; per-journal failure must not hide other cards.
-export async function listJournalsWithPeriod(dataDir, withBoardLock, etb,domain=null,contactStore=contactJournal) {
-  const sql=domain?await operationalJournals(domain):null;
-  if(sql)sql.set("kontakte",await contactStore.csv());
-  const journals = await listJournals(dataDir,sql);
-  const result = [];
-  for (const j of journals) {
-    let period = { status: "unavailable" };
-    if (j.available) {
-      try {
-        const snapshot = await readJournalEntry(dataDir, j, withBoardLock, etb,sql);
-        period = journalPeriod(snapshot.body.toString("utf8"));
-      } catch (error) {
-        console.error("[protokolle] Zeitraum nicht verfügbar:", j.id, error.message);
-      }
+export async function listJournalsWithPeriod(_dataDir,_withBoardLock,etb,domain,contactStore=contactJournal) {
+  if(!domain||!etb)throw TypeError("SQL journal domain and ETB required");
+  const sql=await operationalJournals(domain);
+  sql.set("kontakte",await contactStore.csv());
+  const result=[];
+  for(const j of listJournals(sql)){
+    let period={status:"unavailable"};
+    if(j.available){
+      try{period=journalPeriod((await readJournalEntry(j,etb,sql)).body.toString("utf8"));}
+      catch(error){console.error("[protokolle] Zeitraum nicht verfügbar:",j.id,error.message);}
     }
-    result.push({ ...j, period });
+    result.push({...j,period});
   }
   return result;
 }

@@ -1,16 +1,15 @@
 import {createOperationalWorkerLink} from "./utils/operationalFetcherLink.mjs";
-import {readEinfoInputs,usesOperationalCore} from "../chatbot/server/einfo_io.js";
+import { readEinfoInputs } from "../chatbot/server/einfo_io.js";
 import {fetchWorkerConfig} from "./utils/workerConfig.mjs";
 import {createWorkerConfigLoop} from "./utils/workerConfigLoop.mjs";
-import { withBoardFiles, commitBoardPair, boardAuditLine } from "./utils/boardTransaction.mjs";
-import { readBoardStrict } from "./utils/boardRead.mjs";
+
 // server/chatbot_worker.js
 
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
-import { writeFileAtomic, writeJsonWithBackup, readJsonArrayWithBackup, withProtocolLock } from "./utils/atomicFile.mjs";
-import { allocateNextNr } from "./utils/protocolNr.mjs";
+import { writeFileAtomic } from "./utils/atomicFile.mjs";
+
 import {
   addMemory,
   initMemoryStore,
@@ -19,23 +18,11 @@ import {
 
 import { getGpuStatus } from "../chatbot/server/gpu_status.js";
 
-import { syncRolesFile } from "../chatbot/server/roles_sync.js";
 import {
-  transformLlmOperationsToJson,
-  isMeldestelle,
-  isStabsstelle,
-  normalizeRole
-} from "../chatbot/server/field_mapper.js";
-import { readAufgBoardFile, writeAufgBoardFile } from "../chatbot/server/aufgaben_board_io.js";
-import {
-  confirmProtocolsByLtStb,
-  updateTaskStatusForSimulatedRoles,
-  ensureOneIncidentInProgress,
-  assignVehiclesByDistance,
-  deriveTasksFromProtocol,
-  isAllowedOperation,
-  explainOperationRejection
-} from "../chatbot/server/simulation_helpers.js";
+  transformLlmOperationsToJson } from
+
+"../chatbot/server/field_mapper.js";
+
 import {
   getScenarioIntervalMs,
   normalizeScenarioSimulation
@@ -53,13 +40,6 @@ let wasWaitingForRoles = false; // Tracking ob wir auf Rollen gewartet haben
 //   cd C:\kanban41\server
 //   node chatbot_worker.js
 const dataDir = path.join(process.cwd(), "data");
-
-// Dateinamen an deine Struktur angepasst
-const FILES = {
-  roles: "roles.json",
-  board: "board.json",
-  protokoll: "protocol.json"
-};
 
 // -------- NEU: Log-Verzeichnis und Worker-Logdatei --------
 const LOG_DIR = path.join(process.cwd(), "logs");
@@ -125,8 +105,6 @@ function buildActionHistoryEntry(type, category, data, relatedId = null) {
   };
 }
 // -----------------------------------------------------------
-
-
 
 function appendWorkerLog(line) {
   fsPromises.appendFile(WORKER_LOG_FILE, line + "\n").catch((err) => {
@@ -278,7 +256,6 @@ async function logGpuStatus() {
 
 // Debug
 log("Worker dataDir:", dataDir);
-log("Worker erwartet roles.json an:", path.join(dataDir, FILES.roles));
 
 async function safeReadJson(filePath, def) {
   try {
@@ -293,51 +270,11 @@ async function safeWriteJson(filePath, data) {
   await writeFileAtomic(filePath, JSON.stringify(data, null, 2), "utf8");
 }
 
-function countBoardItems(boardRaw = {}) {
-  const columns = boardRaw.columns || {};
-  return Object.values(columns).reduce((sum, col) => {
-    const items = Array.isArray(col.items) ? col.items.length : 0;
-    return sum + items;
-  }, 0);
-}
-
 async function readStateCounts() {
-  if(usesOperationalCore()){
-    const snapshot=await readEinfoInputs();
-    return {boardCount:snapshot.board.length,aufgabenCount:snapshot.aufgaben.length,protokollCount:snapshot.protokoll.length};
-  }
-  const boardPath = path.join(dataDir, FILES.board);
-  const protokollPath = path.join(dataDir, FILES.protokoll);
 
-  const [boardRaw, protokollRaw] = await Promise.all([
-    safeReadJson(boardPath, { columns: {} }),
-    safeReadJson(protokollPath, [])
-  ]);
+  const snapshot = await readEinfoInputs();
+  return { boardCount: snapshot.board.length, aufgabenCount: snapshot.aufgaben.length, protokollCount: snapshot.protokoll.length };
 
-  const roles = await loadRoles();
-  const roleIds = [...roles.active, ...roles.missing]
-    .map((role) => normalizeRole(role))
-    .filter((role, index, arr) => role && arr.indexOf(role) === index);
-  const boards = await Promise.all(
-    roleIds.map((roleId) =>
-      readAufgBoardFile(path.join(dataDir, `Aufg_board_${roleId}.json`), {
-        roleId,
-        logError: (message, data) => log(message, data),
-        writeBack: true,
-        backupOnChange: true
-      })
-    )
-  );
-  const aufgabenCount = boards.reduce((sum, board) => {
-    const items = Array.isArray(board?.items) ? board.items.length : 0;
-    return sum + items;
-  }, 0);
-
-  return {
-    boardCount: countBoardItems(boardRaw),
-    aufgabenCount,
-    protokollCount: Array.isArray(protokollRaw) ? protokollRaw.length : 0
-  };
 }
 
 function buildMemoryQueryFromState(state = {}) {
@@ -382,275 +319,6 @@ function buildMemorySummary({
   }
 
   return text;
-}
-
-async function loadRoles() {
-  const rolesPath = path.join(dataDir, FILES.roles);
-  const rolesRaw = await safeReadJson(rolesPath, {
-    roles: { active: [], missing: [] }
-  });
-  const active = rolesRaw?.roles?.active || [];
-  const missing = rolesRaw?.roles?.missing || [];
-  return { active, missing };
-}
-
-// isAllowedOperation und explainOperationRejection werden aus
-// ../chatbot/server/simulation_helpers.js importiert (ohne "via"-Prüfung)
-
-/**
- * Board-Operations auf Kanban-Struktur anwenden:
- * board.json:
- * {
- *   "columns": {
- *     "neu": { name, items: [...] },
- *     "in-bearbeitung": { ... },
- *     "erledigt": { ... }
- *   }
- * }
- */
-function ensureBoardStructure(boardRaw) {
-  if (!boardRaw || typeof boardRaw !== "object") boardRaw = {};
-  if (!boardRaw.columns || typeof boardRaw.columns !== "object") {
-    boardRaw.columns = {};
-  }
-  if (!boardRaw.columns["neu"]) {
-    boardRaw.columns["neu"] = { name: "Neu", items: [] };
-  }
-  if (!boardRaw.columns["in-bearbeitung"]) {
-    boardRaw.columns["in-bearbeitung"] = {
-      name: "In Bearbeitung",
-      items: []
-    };
-  }
-  if (!boardRaw.columns["erledigt"]) {
-    boardRaw.columns["erledigt"] = { name: "Erledigt", items: [] };
-  }
-  return boardRaw;
-}
-
-async function applyBoardOperations(boardOps, activeRoles, staffRoles) {
-  const boardPath = path.join(dataDir, FILES.board);
-  return withBoardFiles(boardPath,async () => {
-  let boardRaw = await readBoardStrict(boardPath) ?? { columns: {} };
-  boardRaw = ensureBoardStructure(boardRaw);
-  const rows = [];
-
-  const appliedCreate = [];
-  const appliedUpdate = [];
-  const staffRoleSet = new Set(
-    Array.isArray(staffRoles)
-      ? staffRoles.map((role) => normalizeRole(role)).filter(Boolean)
-      : []
-  );
-  const allowedOptions = { allowedRoles: Array.from(staffRoleSet) };
-
-  const createOps = boardOps?.createIncidentSites || [];
-  const updateOps = boardOps?.updateIncidentSites || [];
-
-  // CREATE → neue Karte in Spalte "neu"
-  for (const op of createOps) {
-    const createOptions = { ...allowedOptions, operationType: "board.create" };
-    if (!isAllowedOperation(op, activeRoles, createOptions)) {
-      const reason = explainOperationRejection(op, activeRoles, createOptions);
-      log("Board-Create verworfen:", { op, reason, activeRoles });
-
-      appendOpsVerworfenLog({
-        kind: "board.create",
-        op,
-        reason,
-        activeRoles
-      });
-
-      continue;
-    }
-
-    const id = `i-${Math.random().toString(36).slice(2, 8)}`;
-    const nowIso = new Date().toISOString();
-
-    const newItem = {
-      id,
-      content: op.content || "Einsatzstelle (KI)",
-      createdAt: nowIso,
-      statusSince: nowIso,
-      assignedVehicles: [],
-      everVehicles: [],
-      everPersonnel: 0,
-      ort: op.ort || "",
-      typ: op.description || "",
-      externalId: null,
-      alerted: "",
-      latitude: null,
-      longitude: null,
-      location: "",
-      timestamp: nowIso,
-      description: op.description || "",
-      everVehicleLabels: {},
-      updated: nowIso,
-      isArea: false,
-      areaCardId: null,
-      areaColor: null,
-      humanId: null,
-      createdBy: "LAWZ" // Default-Anleger für alle Einsätze
-    };
-
-    boardRaw.columns["neu"].items.push(newItem);
-    appliedCreate.push(op);
-    rows.push(boardAuditLine(newItem,"Einsatz erstellt (KI)", "", "Neu", op.originRole));
-    log("Board-Create angewandt:", id);
-  }
-
-  // UPDATE → passende Karte in allen Spalten suchen
-  const allItems = [];
-  for (const colKey of Object.keys(boardRaw.columns)) {
-    const col = boardRaw.columns[colKey];
-    if (!col || !Array.isArray(col.items)) continue;
-    for (const it of col.items) {
-      allItems.push({ colKey, col, it });
-    }
-  }
-
-  for (const op of updateOps) {
-    const updateOptions = { ...allowedOptions, operationType: "board.update" };
-    if (!isAllowedOperation(op, activeRoles, updateOptions)) {
-      const reason = explainOperationRejection(op, activeRoles, updateOptions);
-      log("Board-Update verworfen:", { op, reason, activeRoles });
-
-      appendOpsVerworfenLog({
-        kind: "board.update",
-        op,
-        reason,
-        activeRoles
-      });
-
-      continue;
-    }
-
-    const target = allItems.find((x) => x.it.id === op.incidentId);
-    if (!target) {
-      log("Board-Update: Incident nicht gefunden:", op.incidentId);
-      continue;
-    }
-
-    const changes = op.changes || {};
-
-    // Erlaubte Felder auf der Karte (Schema nicht zerstören)
-    if ("content" in changes) {
-      target.it.content = changes.content || target.it.content;
-    }
-    if ("description" in changes) {
-      target.it.description = changes.description;
-    }
-    if ("ort" in changes) {
-      target.it.ort = changes.ort;
-    }
-
-    // Status-Änderung → Spaltenwechsel?
-    if ("status" in changes) {
-      const status = changes.status;
-      let targetColKey = null;
-      if (status === "neu") targetColKey = "neu";
-      else if (status === "in-bearbeitung") targetColKey = "in-bearbeitung";
-      else if (status === "erledigt") targetColKey = "erledigt";
-
-      if (targetColKey && targetColKey !== target.colKey) {
-        // aus alter Spalte entfernen
-        target.col.items = target.col.items.filter(
-          (card) => card.id !== target.it.id
-        );
-        // in neue Spalte einfügen
-        ensureBoardStructure(boardRaw);
-        boardRaw.columns[targetColKey].items.push(target.it);
-        target.it.statusSince = new Date().toISOString();
-        log(
-          "Board-Update: Incident verschoben",
-          op.incidentId,
-          "->",
-          targetColKey
-        );
-      }
-    }
-
-    target.it.updated = new Date().toISOString();
-    appliedUpdate.push(op);
-    rows.push(boardAuditLine(target.it,"Einsatz aktualisiert (KI)", target.col?.name || target.colKey, Object.values(boardRaw.columns).find(col=>col.items?.includes(target.it))?.name || "", op.originRole));
-    log("Board-Update angewandt:", op.incidentId);
-  }
-
-  if(rows.length) await commitBoardPair(boardPath,boardRaw,{rows});
-
-  return {
-    appliedCount: appliedCreate.length + appliedUpdate.length,
-    appliedOps: {
-      createIncidentSites: appliedCreate,
-      updateIncidentSites: appliedUpdate
-    }
-  };
-  });
-}
-
-function resolveTaskBoardRoleId(task) {
-  return normalizeRole(
-    task?.responsible ||
-      task?.createdBy ||
-      task?.assignedBy ||
-      task?.originRole ||
-      task?.fromRole
-  );
-}
-
-async function loadAufgabenBoardsForRoles(roles) {
-  const uniqueRoles = roles
-    .map((role) => normalizeRole(role))
-    .filter((role, index, arr) => role && arr.indexOf(role) === index);
-  const entries = await Promise.all(
-    uniqueRoles.map(async (roleId) => {
-      const filePath = path.join(dataDir, `Aufg_board_${roleId}.json`);
-      const board = await readAufgBoardFile(filePath, {
-        roleId,
-        logError: (message, data) => log(message, data),
-        writeBack: true,
-        backupOnChange: true
-      });
-      return { roleId, filePath, board };
-    })
-  );
-  return new Map(entries.map((entry) => [entry.roleId, entry]));
-}
-
-async function applyAufgabenOperations(taskOps, activeRoles, staffRoles = []) {
-  // DEAKTIVIERT: Aufgaben werden NUR von angemeldeten Benutzern verwaltet
-  // Das LLM darf keine Aufgaben erstellen oder bearbeiten
-  const createOps = taskOps?.create || [];
-  const updateOps = taskOps?.update || [];
-
-  if (createOps.length > 0 || updateOps.length > 0) {
-    log("Aufgaben-Operationen ignoriert (nur Benutzer dürfen Aufgaben verwalten):", {
-      createCount: createOps.length,
-      updateCount: updateOps.length
-    });
-  }
-
-  for (const op of createOps) {
-    appendOpsVerworfenLog({
-      kind: "aufgaben.create",
-      op,
-      reason: "disabled_task_ops",
-      activeRoles
-    });
-  }
-  for (const op of updateOps) {
-    appendOpsVerworfenLog({
-      kind: "aufgaben.update",
-      op,
-      reason: "disabled_task_ops",
-      activeRoles
-    });
-  }
-
-  return {
-    appliedCount: 0,
-    appliedOps: { create: [], update: [] }
-  };
 }
 
 function resolveProtokollAnvon(op) {
@@ -765,71 +433,10 @@ function sanitizeOperations(ops) {
   return ops;
 }
 
-function normalizeRecipients(value) {
-  if (Array.isArray(value)) {
-    return value.map((entry) => normalizeRole(entry)).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    return value
-      .split(/[,;]/)
-      .map((entry) => normalizeRole(entry))
-      .filter(Boolean);
-  }
-  return [];
-}
-
-function hasZu(entry) {
-  if (!entry) return false;
-  if (typeof entry.zu === "string") return entry.zu.trim() !== "";
-  return entry.zu !== null && entry.zu !== undefined && String(entry.zu).trim() !== "";
-}
-
-function isBotEntry(entry) {
-  const createdBy = entry?.createdBy || entry?.history?.[0]?.by || "";
-  const kanalNr = entry?.uebermittlungsart?.kanalNr || "";
-  return (
-    createdBy === "CHATBOT" ||
-    createdBy === "LTSTB" ||
-    createdBy === "simulation-worker" ||
-    createdBy === "bot" ||
-    kanalNr === "bot" ||
-    kanalNr === "CHATBOT"
-  );
-}
-
-function isQuestionEntry(entry) {
-  const infoTyp = String(entry?.infoTyp || entry?.typ || "");
-  const information = String(entry?.information || "");
-  return /rueckfrage|rückfrage/i.test(infoTyp) || information.includes("?");
-}
-
-function resolveProtocolNr(entry) {
-  return Number(entry?.nr ?? entry?.Nr ?? entry?.NR);
-}
-
 /**
  * Markiert einen Protokolleintrag anhand der bezugNr als beantwortet.
  * bezugNr hat absolute Priorität gegenüber Rollen-/Sender-Matching.
  */
-function markAnsweredByBezugNr(protokoll, bezugNr) {
-  if (!Array.isArray(protokoll)) return;
-  const refNr = Number(bezugNr);
-  if (!Number.isFinite(refNr)) return;
-
-  const target = protokoll.find((entry) => resolveProtocolNr(entry) === refNr);
-  if (!target) {
-    log(`bezugNr=${refNr} not found in protocol`);
-    return;
-  }
-
-  if (target.rueckmeldung1 === "answered") {
-    log(`bezugNr=${refNr} already answered`);
-    return;
-  }
-
-  target.rueckmeldung1 = "answered";
-  log(`Marked answered via bezugNr=${refNr} -> nr=${target.nr ?? target.Nr ?? target.NR}`);
-}
 
 /**
  * Markiert eine Frage als beantwortet durch Setzen von rueckmeldung1="answered".
@@ -837,207 +444,9 @@ function markAnsweredByBezugNr(protokoll, bezugNr) {
  * Wird aufgerufen wenn das LLM eine Antwort (Rückmeldung) erstellt.
  * Die Original-Frage wird über bezugNr oder Sender/Empfänger-Matching gefunden.
  */
-function markAnsweredQuestion(protokoll, responseEntry) {
-  if (!responseEntry || !Array.isArray(protokoll)) return;
-
-  // Nur bei Rückmeldungen (Antworten) markieren
-  const infoTyp = String(responseEntry.infoTyp || responseEntry.typ || "");
-  if (!/rueckmeldung|rückmeldung/i.test(infoTyp)) return;
-
-  const refNr = responseEntry.bezugNr ?? responseEntry.referenzNr ?? responseEntry.antwortAuf;
-  if (Number.isFinite(Number(refNr))) {
-    markAnsweredByBezugNr(protokoll, refNr);
-    return;
-  }
-
-  const responseSender = normalizeRole(responseEntry.anvon || "");
-  const responseRecipients = normalizeRecipients(
-    responseEntry.ergehtAn || responseEntry.ergehtAnText || []
-  );
-  if (!responseSender || responseRecipients.length === 0) return;
-
-  // Fall 2: Matching über Sender/Empfänger
-  const candidates = protokoll.filter((entry) => {
-    // Bereits beantwortet? (rueckmeldung1 gesetzt)
-    if (entry.rueckmeldung1) return false;
-    // Vom Bot erstellt?
-    if (isBotEntry(entry)) return false;
-    // Ist es eine Frage?
-    if (!isQuestionEntry(entry)) return false;
-
-    const questionSender = normalizeRole(entry.anvon || "");
-    const questionRecipients = normalizeRecipients(
-      entry.ergehtAn || entry.ergehtAnText || []
-    );
-    if (!questionSender || questionRecipients.length === 0) return false;
-
-    // Antwort-Sender war Empfänger der Frage UND
-    // Antwort-Empfänger war Sender der Frage
-    return (
-      questionRecipients.includes(responseSender) &&
-      responseRecipients.includes(questionSender)
-    );
-  });
-
-  if (!candidates.length) return;
-
-  // Neueste passende Frage finden
-  const target = candidates.reduce((latest, entry) => {
-    const latestNr = Number(latest.nr);
-    const entryNr = Number(entry.nr);
-    if (Number.isFinite(latestNr) && Number.isFinite(entryNr)) {
-      return entryNr > latestNr ? entry : latest;
-    }
-    const latestTime = `${latest.datum || ""} ${latest.zeit || ""}`;
-    const entryTime = `${entry.datum || ""} ${entry.zeit || ""}`;
-    return entryTime > latestTime ? entry : latest;
-  });
-
-  // Frage als beantwortet markieren
-  target.rueckmeldung1 = "answered";
-  log("Frage als beantwortet markiert (matching):", { questionNr: target.nr, answerNr: responseEntry.nr });
-}
 
 // Nächste Protokollnummer: höchste vorhandene + 1 (wie der Kanban-Server).
 // "prot.length + 1" erzeugt bei Lücken/Überschreibungen doppelte Nummern.
-function nextProtocolNr(prot) {
-  return allocateNextNr(prot);
-}
-
-// protocol.json wird auch vom Kanban-Server geschrieben (anderer Prozess):
-// Read-Modify-Write daher unter Datei-Sperre, mit striktem Lesen. Ist die Datei
-// nicht lesbar, wird NICHT geschrieben (früher: [] + neuer Eintrag => alle
-// Protokolle weg); die Operationen werden in diesem Zyklus verworfen.
-async function applyProtokollOperations(protoOps, activeRoles, staffRoles) {
-  const protPath = path.join(dataDir, FILES.protokoll);
-  try {
-    return await withProtocolLock(protPath, () =>
-      applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles)
-    );
-  } catch (err) {
-    log("Protokoll-Operationen nicht angewandt (protocol.json nicht lesbar/gesperrt):", err?.message || err);
-    return { appliedCount: 0, appliedOps: { create: [] } };
-  }
-}
-
-async function applyProtokollOperationsLocked(protoOps, activeRoles, staffRoles) {
-  const protPath = path.join(dataDir, FILES.protokoll);
-  let prot = await readJsonArrayWithBackup(protPath, { restore: true });
-
-  const appliedCreate = [];
-  const staffRoleSet = new Set(
-    Array.isArray(staffRoles)
-      ? staffRoles.map((role) => normalizeRole(role)).filter(Boolean)
-      : []
-  );
-  const allowedOptions = {
-    allowedRoles: Array.from(staffRoleSet),
-    allowExternal: true
-  };
-
-  const createOps = protoOps?.create || [];
-
-  for (const op of createOps) {
-    const createOptions = { ...allowedOptions, operationType: "protokoll.create" };
-    if (!isAllowedOperation(op, activeRoles, createOptions)) {
-      const reason = explainOperationRejection(op, activeRoles, createOptions);
-      log("Protokoll-Create verworfen:", { op, reason, activeRoles });
-
-      appendOpsVerworfenLog({
-        kind: "protokoll.create",
-        op,
-        reason,
-        activeRoles
-      });
-
-      continue;
-    }
-
-    const now = new Date();
-    const id = `p-${Math.random().toString(36).slice(2, 8)}`;
-
-    const datum = now.toISOString().slice(0, 10); // YYYY-MM-DD
-    const zeit = now.toISOString().slice(11, 16); // HH:MM
-
-    const entry = {
-      id,
-      nr: nextProtocolNr(prot),
-      datum,
-      zeit,
-      infoTyp: op.infoTyp || "Info",
-      anvon: resolveProtokollAnvon(op),
-      uebermittlungsart: {
-        kanalNr: "CHATBOT",
-        kanal: "Chatbot",
-        art: "intern",
-        ein: true,
-        aus: false
-      },
-      information: op.information || "",
-      rueckmeldung1: "",
-      ergehtAn: Array.isArray(op.ergehtAn) ? op.ergehtAn : (op.ergehtAn ? [op.ergehtAn] : []),
-      ergehtAnText: Array.isArray(op.ergehtAn) ? op.ergehtAn.join(", ") : (op.ergehtAn || ""),
-      lagebericht: "",
-      massnahmen: [
-        {
-          massnahme: "",
-          verantwortlich: Array.isArray(op.ergehtAn) ? (op.ergehtAn[0] || "") : (op.ergehtAn || ""),
-          done: false
-        },
-        {
-          massnahme: "",
-          verantwortlich: "",
-          done: false
-        },
-        {
-          massnahme: "",
-          verantwortlich: "",
-          done: false
-        },
-        {
-          massnahme: "",
-          verantwortlich: "",
-          done: false
-        },
-        {
-          massnahme: "",
-          verantwortlich: "",
-          done: false
-        }
-      ],
-      printCount: 0,
-      history: [
-        {
-          ts: now.getTime(),
-          action: "create",
-          by: op.originRole || "LTSTB",
-          after: null // vollständigen Zustand nach Anlage unten erfassen
-        }
-      ],
-      lastBy: op.originRole || "LTSTB",
-      createdBy: "LTSTB",  // Leiter Technischer Stab (Stabsrolle)
-      zu: ""
-    };
-
-    const { history, ...snapshot } = entry;
-    history[0].after = structuredClone(snapshot);
-    prot.push(entry);
-    if (Number.isFinite(op.bezugNr)) {
-      markAnsweredByBezugNr(prot, op.bezugNr);
-    } else {
-      markAnsweredQuestion(prot, entry);
-    }
-    appliedCreate.push(op);
-    log("Protokoll-Create angewandt:", id);
-  }
-
-  await writeJsonWithBackup(protPath, JSON.stringify(prot, null, 2));
-
-  return {
-    appliedCount: appliedCreate.length,
-    appliedOps: { create: appliedCreate }
-  };
-}
 
 async function runOnce() {
   if (isRunning) {
@@ -1065,7 +474,7 @@ async function runOnce() {
   }
 
   // Zuerst roles.json synchronisieren
-  const { active, missing } = usesOperationalCore()?(await readEinfoInputs()).roles:await syncRolesFile();
+  const { active, missing } = (await readEinfoInputs()).roles;
 
   // Prüfe ob activeRoles leer sind - wenn ja, pausiere Zeit und überspringe Schritt
   const noActiveRoles = !active || active.length === 0;
@@ -1150,10 +559,10 @@ async function runOnce() {
 
       if (!res.ok) {
         let bodyText = "";
-        try { bodyText = await res.text(); } catch {}
+        try {bodyText = await res.text();} catch {}
 
         let errorJson = null;
-        try { errorJson = JSON.parse(bodyText); } catch {}
+        try {errorJson = JSON.parse(bodyText);} catch {}
 
         const reason = errorJson?.reason || errorJson?.error;
 
@@ -1173,7 +582,7 @@ async function runOnce() {
         }
 
         log("HTTP-Fehler:", res.status, bodyText.slice(0, 200));
-        break;  // Fehler: Verlasse Schleife korrekt
+        break; // Fehler: Verlasse Schleife korrekt
       }
 
       const data = await res.json();
@@ -1194,7 +603,7 @@ async function runOnce() {
         }
 
         log("Schritt nicht ok:", data.error || data.reason);
-        break;  // Fehler: Verlasse Schleife korrekt
+        break; // Fehler: Verlasse Schleife korrekt
       }
 
       // Erfolgreich
@@ -1205,9 +614,9 @@ async function runOnce() {
       // BUGFIX: Sanitize operations to fix common LLM errors (anvon=null, wrong field names, etc.)
       ops = sanitizeOperations(ops);
 
-      const scenarioSimulation = scenario?.simulation
-        ? normalizeScenarioSimulation(scenario)
-        : null;
+      const scenarioSimulation = scenario?.simulation ?
+      normalizeScenarioSimulation(scenario) :
+      null;
       ops = limitIncidentCreates(ops, scenarioSimulation, stateCounts.boardCount);
 
       const counts = {
@@ -1227,27 +636,10 @@ async function runOnce() {
       };
 
       try {
-        const staffRoles = [...active, ...missing];
-        if(usesOperationalCore()){
-          if(!data.operationalContext?.scope)throw Error("Core-Simulationskontext fehlt");
-          Object.assign(applyResults,await createOperationalWorkerLink()("chatbot-step",{context:data.operationalContext,operations:ops},data.operationalContext.scope));
-        }else{
-          applyResults.board = await applyBoardOperations(
-            ops.board || {},
-            active,
-            staffRoles
-          );
-          applyResults.aufgaben = await applyAufgabenOperations(
-            ops.aufgaben || {},
-            active,
-            staffRoles
-          );
-          applyResults.protokoll = await applyProtokollOperations(
-            ops.protokoll || {},
-            active,
-            staffRoles
-          );
-        }
+
+        if (!data.operationalContext?.scope) throw Error("Core-Simulationskontext fehlt");
+        Object.assign(applyResults, await createOperationalWorkerLink()("chatbot-step", { context: data.operationalContext, operations: ops }, data.operationalContext.scope));
+
       } catch (err) {
         log("Fehler beim Anwenden:", err?.message || err);
         return;
@@ -1258,9 +650,9 @@ async function runOnce() {
       }
 
       const totalApplied =
-        (applyResults.board?.appliedCount ?? 0) +
-        (applyResults.aufgaben?.appliedCount ?? 0) +
-        (applyResults.protokoll?.appliedCount ?? 0);
+      (applyResults.board?.appliedCount ?? 0) + (
+      applyResults.aufgaben?.appliedCount ?? 0) + (
+      applyResults.protokoll?.appliedCount ?? 0);
 
       if (totalApplied > 0) {
         const stateAfter = await readStateCounts();
@@ -1367,7 +759,7 @@ async function runOnce() {
     if (!success) {
       log(`Max. Retries (${MAX_RETRIES}) erreicht oder Fehler aufgetreten.`);
     }
-    
+
   } catch (err) {
     log("Fehler:", err.message);
   } finally {
@@ -1412,8 +804,7 @@ async function processInitialPendingOps() {
     });
 
     // Synchronisiere Rollen für die apply-Funktionen
-    const { active, missing } = usesOperationalCore()?(await readEinfoInputs()).roles:await syncRolesFile();
-    const staffRoles = [...active, ...missing];
+    const { active, missing } = (await readEinfoInputs()).roles;
 
     // Transform LLM short field names to JSON long names
     let ops = transformLlmOperationsToJson(pendingOps.operations || {});
@@ -1440,37 +831,19 @@ async function processInitialPendingOps() {
 
     try {
       // Für initiale Operationen: alle Rollen erlauben (da noch keine aktiven Rollen)
-      const initialActiveRoles = active.length > 0 ? active : staffRoles;
 
-      if(usesOperationalCore()){
-        if(!pendingOps.operationalContext?.scope)throw Error("Core-Simulationskontext fehlt");
-        Object.assign(applyResults,await createOperationalWorkerLink()("chatbot-step",{context:pendingOps.operationalContext,operations:ops},pendingOps.operationalContext.scope));
-      }else{
-        applyResults.board = await applyBoardOperations(
-          ops.board || {},
-          initialActiveRoles,
-          staffRoles
-        );
-        applyResults.aufgaben = await applyAufgabenOperations(
-          ops.aufgaben || {},
-          initialActiveRoles,
-          staffRoles
-        );
-        applyResults.protokoll = await applyProtokollOperations(
-          ops.protokoll || {},
-          initialActiveRoles,
-          staffRoles
-        );
-      }
+      if (!pendingOps.operationalContext?.scope) throw Error("Core-Simulationskontext fehlt");
+      Object.assign(applyResults, await createOperationalWorkerLink()("chatbot-step", { context: pendingOps.operationalContext, operations: ops }, pendingOps.operationalContext.scope));
+
     } catch (err) {
       log("Fehler beim Anwenden der initialen Operationen:", err?.message || err);
-      if(usesOperationalCore()&&err.status!==409)throw err;
+      if (err.status !== 409) throw err;
     }
 
     const totalApplied =
-      (applyResults.board?.appliedCount ?? 0) +
-      (applyResults.aufgaben?.appliedCount ?? 0) +
-      (applyResults.protokoll?.appliedCount ?? 0);
+    (applyResults.board?.appliedCount ?? 0) + (
+    applyResults.aufgaben?.appliedCount ?? 0) + (
+    applyResults.protokoll?.appliedCount ?? 0);
 
     log(`Initiale Operationen verarbeitet | Angewandt: ${totalApplied}`);
 
@@ -1587,5 +960,3 @@ process.on("SIGTERM", () => {
   stopWorker();
   process.exit(0);
 });
-
-

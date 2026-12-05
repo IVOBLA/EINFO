@@ -36,7 +36,7 @@ export default function BackupPanel({ locked = false }) {
   const uploadInput = useRef(null);
   const [dbTargetState, setDbTarget] = useState(null);
   const [dbRestoreRole,setDbRestoreRole]=useState("core");
-  const dbTarget={...dbTargetState?.targets?.find(t=>t.role===dbRestoreRole),maintenance:dbTargetState?.maintenance};
+  const dbTarget={...(dbRestoreRole==="system"?dbTargetState?.system:dbTargetState?.targets?.find(t=>t.role===dbRestoreRole)),maintenance:dbTargetState?.maintenance};
   const [dbBackupTarget,setDbBackupTarget]=useState("core");
   const [dbJobs,setDbJobs]=useState([]);
   const [dbStatus,setDbStatus]=useState([]);
@@ -52,6 +52,7 @@ export default function BackupPanel({ locked = false }) {
   useEffect(()=>{const refresh=()=>call("GET","/database/status").then(r=>setDbStatus(r.databases||[])).catch(()=>{});refresh();const timer=setInterval(refresh,30000);return()=>clearInterval(timer);},[]);
   const refreshDbJobs=useCallback(async()=>{try{setDbJobs((await call("GET","/database/jobs")).jobs||[]);}catch{}},[]);
   useEffect(()=>{refreshDbJobs();const timer=setInterval(refreshDbJobs,3000);return()=>clearInterval(timer);},[refreshDbJobs]);
+  const [dbSha,setDbSha]=useState("");
   const [dbDump, setDbDump] = useState(null);
   const [dbTrusted, setDbTrusted] = useState(false);
   const [dbConfirm, setDbConfirm] = useState("");
@@ -149,33 +150,34 @@ export default function BackupPanel({ locked = false }) {
               <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
           </div>)}</div>}
           <label>Rücksicherungsziel
-            <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);}}>
-              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option>
+            <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);setDbSha("");if(dbFileInput.current)dbFileInput.current.value="";}}>
+              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option><option value="system">Systempaket (Core, Config, Dateien)</option>
             </select>
           </label>
           {dbTarget?.enabled ? <>
-            <div>Aktive Zieldatenbank: <strong>{dbTarget.target}</strong></div>
-            <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden. Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
-            <input ref={dbFileInput} type="file" accept=".dump" disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm(""); }} />
-            <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft des Dumps.</label>
+            <div>Rücksicherungsziel: <strong>{dbTarget.target}</strong></div>
+            <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Systempaket derselben Installation verwenden. Geo bleibt unverändert.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
+            <input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />
+            <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft der Sicherung.</label>
+            {dbRestoreRole==="system"&&<label>SHA-256 aus der unabhängigen Sicherungsinformation<input className="border rounded px-2 py-1 block w-full" value={dbSha} disabled={disabled} onChange={e=>setDbSha(e.target.value.trim().toLowerCase())}/></label>}
             <label>Zur Bestätigung des vollständigen Verlusts der bisherigen Inhalte den Datenbanknamen eingeben:
               <input className="border rounded px-2 py-1 block" aria-label="Zieldatenbank bestätigen" value={dbConfirm} disabled={disabled} onChange={e => setDbConfirm(e.target.value)} />
             </label>
             {dbTarget.maintenance && !dbRestoring && <div role="status" className="text-amber-700">Wartungsmodus aktiv. Bei dauerhaftem Zustand Datenbankadministrator kontaktieren.</div>}
             {dbRestoring && <div role="status" className="text-amber-700">Upload und Rücksicherung laufen. Bitte warten und Seite nicht schließen.</div>}
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || !dbDump || !dbTrusted || dbConfirm !== dbTarget.target || dbTarget.maintenance || state?.busy || state?.externalBusy}
+            <button type="button" className="border rounded px-3 py-1" disabled={disabled || !dbDump || (dbRestoreRole==="system"&&!/^[a-f0-9]{64}$/.test(dbSha)) || !dbTrusted || dbConfirm !== dbTarget.target || dbTarget.maintenance || state?.busy || state?.externalBusy}
               onClick={() => {
-                if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diesen Dump ersetzen?`)) return;
+                if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diese Sicherung ersetzen?`)) return;
                 setDbRestoring(true);
                 void act(async () => {
-                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted, dbRestoreRole);
+                  const url = databaseRestoreUrl(API, dbTarget.target, dbConfirm === dbTarget.target, dbTrusted, dbRestoreRole,dbSha);
                   const response = await fetch(url, {method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream"},body:dbDump});
                   const data = await databaseRestoreResult(response);
-                  setDbDump(null); setDbTrusted(false); setDbConfirm("");
+                  setDbDump(null); setDbTrusted(false); setDbConfirm("");setDbSha("");
                   if(dbFileInput.current) dbFileInput.current.value = "";
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
-              }}>Gesamte DB rücksichern</button>
+              }}>{dbRestoreRole==="system"?"Systempaket rücksichern":"Gesamte DB rücksichern"}</button>
           </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
         </section>
 

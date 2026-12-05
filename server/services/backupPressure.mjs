@@ -20,13 +20,12 @@ export function configureCoreBackupStatus({read,port}){
     throw TypeError("Core-Statusquelle fehlt");
   coreStatusProvider=read;coreStatusPort=Number(port);coreStatusToken=randomBytes(32).toString("hex");
 }
-const privateLegacyFixture=()=>process.env.NODE_ENV==="test"&&process.env.EINFO_LEGACY_FIXTURE==="1"||
-  Boolean(process.env.NODE_TEST_CONTEXT)&&process.env.NODE_ENV!=="production";
+const privateLegacyFixture=()=>Boolean(process.env.NODE_TEST_CONTEXT)&&process.env.NODE_ENV!=="production";
 export function coreBackupStatusEnvironment(){
   if(coreStatusProvider)return {EINFO_BACKUP_CORE_SCOPE:"1",EINFO_BACKUP_STATUS_PORT:String(coreStatusPort),EINFO_BACKUP_STATUS_TOKEN:coreStatusToken};
   // Test-only subprocess transport. A standalone worker in regular runtime
   // without the authenticated status endpoint must fail closed.
-  return privateLegacyFixture()?{NODE_ENV:"test",EINFO_LEGACY_FIXTURE:"1"}:{EINFO_BACKUP_CORE_SCOPE:"1"};
+  return privateLegacyFixture()?{NODE_ENV:"test",NODE_TEST_CONTEXT:process.env.NODE_TEST_CONTEXT}:{EINFO_BACKUP_CORE_SCOPE:"1"};
 }
 export async function handleCoreBackupStatus(req,res){
   const token=req.get("X-EINFO-Backup-Status"),address=req.socket?.remoteAddress;

@@ -753,6 +753,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(startEtb[0].id,active.generation);
       assert.equal(startEtb[0].request_payload.lifecycleStartedAt,new Date((await scenarios.read()).started_at).toISOString());
       assert.equal(startEtb[0].sender,"S3 – CI");
+      const {createEtbService}=await import("../utils/einsatztagebuch.mjs");
+      const sqlEtb=createEtbService({withTransaction:transaction});
+      const etbUser={id:actor.id,role:"S3",displayName:"CI"};
+      const manualEtbRollback={scenarioId:active.id,requestId:randomUUID(),information:"CI rollback"};
+      rollbackNext=true;
+      await assert.rejects(sqlEtb.add(manualEtbRollback,etbUser,active),/injected before commit/);
+      assert.equal(await transaction(owner=>count(owner,"public.einfo_etb")),1);
+      // Editing visible event_time must not move the immutable start boundary.
+      const editStart={scenarioId:active.id,revision:0,direction:"intern",sender:"S3 – CI",information:startEtb[0].information,notes:"",
+        eventTime:new Date(Date.parse(startEtb[0].request_payload.lifecycleStartedAt)-60000).toISOString()};
+      const editedStart=await sqlEtb.edit(active.generation,editStart,etbUser,active);
+      assert.equal(editedStart.entry.revision,1);
+      assert.equal(await sqlEtb.writable(),true);
+      await sqlEtb.edit(active.generation,{...editStart,revision:1,eventTime:null},etbUser,active);
+      const immutableStart=(await transaction(c=>c.query("SELECT request_payload,event_time,revision FROM public.einfo_etb WHERE id=$1",[active.generation]))).rows[0];
+      assert.equal(immutableStart.event_time,null);
+      assert.equal(immutableStart.revision,2);
+      assert.deepEqual(immutableStart.request_payload,startEtb[0].request_payload);
+      assert.equal(await sqlEtb.writable(),true);
       // Productive ETB batch repository: mixed policies and exact replay,
       // operated only under the active generation and ETB transaction lock.
       rollbackNext=true;

@@ -61,6 +61,7 @@ export async function listProtocols(api) {
   }
   expect(r.ok(), `GET /api/protocol → ${r.status()}`).toBeTruthy();
   const j = await r.json();
+  await r.dispose();
   expect(j.ok).toBe(true);
   return j.items;
 }
@@ -135,6 +136,7 @@ export async function operationalOptions(api, data, readPath="/api/operational/s
     expect(Number.isSafeInteger(entity.revision),readPath+" entity revision missing").toBe(true);
     data={...data,revision:entity.revision};
   }
+  await response.dispose();
   return {data,headers:{"X-EINFO-Operational-Scope":raw,...headers}};
 }
 
@@ -166,7 +168,9 @@ export async function createProtocolApi(api, p = {}) {
     ? {data:body,headers:p.headers} : await operationalOptions(api,body,undefined,null,p.headers);
   const r = await api.post("/api/protocol", options);
   const j = await r.json().catch(() => ({}));
-  return { status: r.status(), ...j, body };
+  const status=r.status();
+  await r.dispose();
+  return { status, ...j, body };
 }
 
 /**

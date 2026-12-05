@@ -1,8 +1,6 @@
 import express from "express";
-import path from "node:path";
-import { appendCsvRow, resolveUserName } from "../auditLog.mjs";
+import { resolveUserName } from "../auditLog.mjs";
 import {contactJournal} from "../services/contactJournal.mjs";
-import { DATA_ROOT } from "../utils/pdfPaths.mjs";
 import {
   createContact,
   deleteContact,
@@ -15,17 +13,6 @@ import {
   updateContact,
 } from "../services/contactsDb.js";
 import { contactsToCsv, contactsToJson, parseContactsImport } from "../services/contactsTransfer.js";
-
-const CONTACTS_AUDIT_HEADERS = [
-  "timestamp",
-  "user",
-  "roles",
-  "action",
-  "contact_id",
-  "result",
-  "detail",
-];
-
 
 function normalizeRoleId(raw) {
   if (!raw) return "";
@@ -58,24 +45,6 @@ async function canManageContact(id, roleIds) {
   return contact?.visibility === "full";
 }
 
-async function writeContactsAudit(auditFile, req, payload) {
-  const roles = getRoleIds(req);
-  await appendCsvRow(
-    auditFile,
-    CONTACTS_AUDIT_HEADERS,
-    {
-      user: resolveUserName(req) || req?.user?.username || "",
-      roles: roles.join(","),
-      action: payload.action,
-      contact_id: payload.contact_id ?? "",
-      result: payload.result ?? "ok",
-      detail: payload.detail ?? "",
-    },
-    req,
-    { autoTimestampField: "timestamp", autoUserField: null }
-  );
-}
-
 function contactActor(req) { return String(req?.user?.id || req?.user?.username || resolveUserName(req) || "system"); }
 
 function parseId(raw) {
@@ -90,10 +59,10 @@ function sendContactFailure(res, error, fallback) {
   return res.status(500).json({ error: fallback });
 }
 
-export default function createContactsRouter({ dataDir = DATA_ROOT, legacyFixture=false } = {}) {
+export default function createContactsRouter() {
   const router = express.Router();
   const appendContactsAudit = (req, payload) =>
-    legacyFixture?writeContactsAudit(path.join(dataDir, "contacts_audit.csv"), req, payload):contactJournal.append({actor:contactActor(req),user:resolveUserName(req)||req.user?.username||"",roles:getRoleIds(req),...payload});
+    contactJournal.append({actor:contactActor(req),user:resolveUserName(req)||req.user?.username||"",roles:getRoleIds(req),...payload});
 
   router.get("/", async (req, res) => {
     const q = String(req.query?.q ?? "");

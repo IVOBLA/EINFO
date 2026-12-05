@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {replaceDatabase,assertSupportedArchive} from "../services/postgresRestoreSwap.js";
 
-async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false}={}) {
+async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false,retainPrevious=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
   const statements=[], journal=[], tools=[];
   const meta={default_acl:true,settings:[],no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
@@ -26,14 +26,14 @@ async function simulate({failRename=false,failRestore=false,external=false,missi
       return {rows:[]};
     }
   };
-  let error;
+  let error,replacement;
   try {
-    await replaceDatabase({cfg:{database:"einfo",user:"admin"},file:"test.dump",dir,connect:()=>client,env:{},
+    replacement=await replaceDatabase({cfg:{database:"einfo",user:"admin"},file:"test.dump",dir,connect:()=>client,env:{},
       run:async command=>tools.push(command),
       restoreSql:async (_cfg,_staging,_sql,_env,freeze)=>{await freeze(123);if(failRestore)throw new Error("bad SQL");},
-      journal:async entry=>journal.push(entry)});
+      retainPrevious,journal:async entry=>journal.push(entry)});
   } catch(e){error=e;} finally{await fs.rm(dir,{recursive:true,force:true});}
-  return {statements,journal,tools,error};
+  return {statements,journal,tools,error,replacement};
 }
 test("complete replacement publishes both renames in one transaction; only temporary old DB dropped",async()=>{
   const r=await simulate();assert.equal(r.error,undefined);
@@ -76,4 +76,15 @@ test("Mehrdeutiger Commit behält vollständiges Cutover-Journal für die Wieder
   const {staging,previous}=r.journal[0];
   assert.deepEqual(r.journal.at(-1),{target:"einfo",staging,previous,targetOid:101,stagingOid:202,phase:"cutover"});
   assert.ok(!r.statements.some(q=>q.startsWith("DROP DATABASE")));
+});
+
+test("coordinator retains and freezes both database versions after atomic swap",async()=>{
+  const r=await simulate({retainPrevious:true});
+  assert.equal(r.error,undefined);
+  assert.equal(r.journal.at(-1).phase,"retained");
+  assert.equal(r.replacement.targetOid,101);
+  assert.equal(r.replacement.stagingOid,202);
+  assert.equal(r.statements.at(-1),"COMMIT");
+  assert.ok(!r.statements.some(q=>q.startsWith("DROP DATABASE")));
+  assert.ok(!r.statements.some(q=>q.includes("ALLOW_CONNECTIONS true")));
 });

@@ -14,7 +14,7 @@
     "test:testlauf:remote": "playwright test -c playwright.testlauf.remote.config.mjs",
     "report": "playwright show-report",
     "test:realistic": "playwright test tests/08-realistic-load.spec.mjs",
-    "test:journals": "playwright test tests/09-journal-downloads.spec.mjs tests/10-journal-integrity.spec.mjs"
+    "test:journals": "playwright test tests/09-journal-downloads.spec.mjs tests/10b-sql-journal-integrity.spec.mjs tests/12-core-cutover.spec.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0"

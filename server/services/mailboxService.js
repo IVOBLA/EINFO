@@ -18,8 +18,6 @@
 import crypto from "crypto";
 import sanitizeHtml from "sanitize-html";
 import { convert as htmlToText } from "html-to-text";
-import fsp from "fs/promises";
-import path from "path";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
@@ -175,10 +173,6 @@ function localDatumZeit(date) {
 }
 const safeFile = (name) => String(name || "anhang").replace(/[\\/\0<>:"|?*\x00-\x1f]+/g, "_").slice(0, 120) || "anhang";
 
-async function readJson(file, dflt) {
-  try { return JSON.parse(await fsp.readFile(file, "utf8")); } catch { return dflt; }
-}
-
 /** Text für den Protokolleintrag */
 export function protocolInformation(msg, text, dir) {
   const head = dir === "aus"
@@ -216,8 +210,7 @@ export function buildProtocolPayload({ msg, text, dir, roleId, infoTyp, zu = "" 
 // ------------------------------------------------------------------ Dienst --
 export function createMailboxService({
   runBackground = fn => fn(),
-  dataDir,
-  domain=null,
+  domain,
   store = createConfigMailboxStore(),
   sendMail,                       // (options) -> { messageId, raw }
   parseMail,                      // (Buffer) -> mailparser-ähnliches Objekt
@@ -227,6 +220,7 @@ export function createMailboxService({
   emit = () => {},
   logger = console,
 }) {
+  if(typeof domain?.snapshot!=="function")throw TypeError("Core snapshot required");
   const internalToken = crypto.randomBytes(32).toString("hex");
   let config = sanitizeMailboxConfig(DEFAULT_MAILBOX_CONFIG);
   let configAvailable=false,configGeneration=0;
@@ -320,26 +314,24 @@ export function createMailboxService({
 
   // Mail metadata contains an immutable Core identity, not a bare GZ.
   const sameScope=(a,b)=>!!a&&!!b&&a.id===b.id&&a.generation===b.generation;
-  const linked=(m,scope)=>!!m?.protocolNr&&(!domain||!!m.protocolId&&Number.isSafeInteger(Number(m.protocolNr))&&Number(m.protocolNr)>0&&sameScope(m.protocolScope,scope));
-  const operationalScope=async()=>domain?domain.snapshot(state=>({id:state.scenario_id,generation:state.generation})):null;
+  const linked=(m,scope)=>!!m?.protocolNr&&!!m.protocolId&&Number.isSafeInteger(Number(m.protocolNr))&&Number(m.protocolNr)>0&&sameScope(m.protocolScope,scope);
+  const operationalScope=async()=>domain.snapshot(state=>({id:state.scenario_id,generation:state.generation}));
   async function requireScope(expected){
-    if(!domain)return;
     if(!expected?.id||!sameScope(expected,await operationalScope()))throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
   }
   function visibleMessage(m,scope){
-    if(!domain)return m;
     if(linked(m,scope))return {...m,operationalScope:scope};
     const copy={...m,operationalScope:scope};
     for(const key of ["protocolNr","protocolId","protocolScope","protocolInfoTyp","protocolAuto","protocolZu"])delete copy[key];
     if(m.protocolNr&&m.status==="pending")copy.protocolError="Bestätigung gehört zu einem früheren Arbeitsbereich";
     return copy;
   }
-  const linkFields=(r,scope)=>domain?{protocolId:r.id,protocolScope:scope}:{};
+  const linkFields=(r,scope)=>({protocolId:r.id,protocolScope:scope});
   // ---- Protokoll ---------------------------------------------------------------
   /** POST /api/protocol über 127.0.0.1 – im Namen des Benutzers (cookie) oder intern (Rolle des Postfachs) */
   async function createProtocol(payload, { cookie = null, internalRole = null, clientRequestId, confirmDuplicate = false, scope=null } = {}) {
     const headers = { "Content-Type": "application/json" };
-    if(domain){
+    {
       if(!scope?.id)throw Object.assign(Error("Arbeitsbereich erforderlich"),{status:428});
       headers["X-EINFO-Operational-Scope"]=JSON.stringify(scope);
     }
@@ -356,7 +348,7 @@ export function createMailboxService({
     if (!res.ok || !data?.ok) {
       throw Object.assign(new Error(data?.error || `Protokoll: Fehler ${res.status}`), { status: res.status, data });
     }
-    if(domain){
+    {
       let actual;
       try{actual=JSON.parse(res.headers.get("X-EINFO-Operational-Scope"));}catch{}
       if(!sameScope(scope,actual)||typeof data.id!=="string")throw Object.assign(Error("Ungültige Core-Verknüpfung"),{status:503});
@@ -389,10 +381,10 @@ export function createMailboxService({
       .filter((m) => m.folder === "sent" && m.protocolNr && refs.has(m.messageId))
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0];
     if (!original) return;
-    const scope=domain?original.protocolScope:null;
-    if(domain&&!linked(original,scope))return;
+    const scope=original.protocolScope;
+    if(!linked(original,scope))return;
     try {
-      if(domain)await requireScope(scope);
+      await requireScope(scope);
       const payload = buildProtocolPayload({ msg: entry, text, dir: "ein", roleId, infoTyp: original.protocolInfoTyp, zu: original.protocolNr });
       const r = await createProtocol(payload, { internalRole: roleId, clientRequestId: `mail-${entry.id}`, confirmDuplicate: true,scope });
       Object.assign(entry, { ...linkFields(r,scope),protocolNr: r.nr, protocolInfoTyp: payload.infoTyp, protocolAuto: true, protocolZu: String(original.protocolNr), protocolError: null });
@@ -544,7 +536,7 @@ export function createMailboxService({
       .slice(0, Math.max(1, Math.min(1000, limit)));
     const unread = idx.messages.filter((m) => m.folder === "inbox" && !m.seen).length;
     const scope=await operationalScope();
-    return {items:domain?items.map(m=>visibleMessage(m,scope)):items,unread,...(domain?{operationalScope:scope}:{})};
+    return {items:items.map(m=>visibleMessage(m,scope)),unread,operationalScope:scope};
   }
   async function get(roleId, id, { markSeen = true } = {}) {
     return withLock(roleId, async () => {
@@ -648,7 +640,7 @@ export function createMailboxService({
       throw Object.assign(new Error("Für dieses Postfach ist „Ins Protokoll“ Pflicht – versendet wird nach Bestätigung durch den LtStb."), { status: 400 });
     }
 
-    if(domain&&protocol)await requireScope(scope);
+    if(protocol)await requireScope(scope);
     let orig = null;
     if (replyTo) orig = (await readIndex(roleId)).messages.find((m) => m.id === replyTo) || null;
     const headers = {};
@@ -670,7 +662,7 @@ export function createMailboxService({
         from: { name: mb.displayName || "", address: fromAddress(mb) }, to: toList, cc: ccList,
         subject: subj, date: new Date().toISOString(), snippet: str(body.replace(/\s+/g, " "), 160),
         sentBy: user?.displayName || user?.username || "",
-        ...(domain&&protocol?{protocolIntentScope:scope}:{}),
+        ...(protocol?{protocolIntentScope:scope}:{}),
       }, { text: body, html: bodyHtml, out }, attachments);
       await prune(roleId,idx);
       await writeIndex(roleId,idx);
@@ -697,8 +689,7 @@ export function createMailboxService({
       } catch (e) {
         protocolResult = { ok: false, error: e.message, status: e.status, data: e.data };
         if (needsConfirm) {
-          // ohne Protokolleintrag keine Bestätigung möglich -> wartende Mail wieder entfernen
-          if(domain){
+          {
             // An HTTP/Config failure can follow a successful Core commit.
             // Preserve the unsent intent and its stable mail request key for
             // an explicit retry from the sent folder, never SMTP-send it.
@@ -706,8 +697,8 @@ export function createMailboxService({
               const idx=await readIndex(roleId),m=idx.messages.find(x=>x.id===entry.id);
               if(m){m.protocolError=e.message;await writeIndex(roleId,idx);}
             }).catch(()=>{});
-          }else await remove(roleId, entry.id).catch(() => {});
-          throw Object.assign(new Error(`Protokolleintrag fehlgeschlagen – Mail NICHT versendet${domain?" (im Ordner Gesendet erneut verknüpfen)":""}: ${e.message}`), { status: e.status || 500, data: e.data });
+          }
+          throw Object.assign(new Error(`Protokolleintrag fehlgeschlagen – Mail NICHT versendet (im Ordner Gesendet erneut verknüpfen): ${e.message}`), { status: e.status || 500, data: e.data });
         }
       }
     }
@@ -715,18 +706,6 @@ export function createMailboxService({
   }
 
   // ---- Versand nach Bestätigung (Meldestelle) -------------------------------------------------
-  const PROTOCOL_FILE = path.join(dataDir, "protocol.json");
-  let protoCache = { mtimeMs: 0, byNr: new Map() };
-  async function protocolEntry(nr) {
-    if(domain)throw Error("Legacy protocol reads forbidden in Core mode");
-    const st = await fsp.stat(PROTOCOL_FILE).catch(() => null);
-    if (!st) return null;
-    if (st.mtimeMs !== protoCache.mtimeMs) {
-      const arr = await readJson(PROTOCOL_FILE, []);
-      protoCache = { mtimeMs: st.mtimeMs, byNr: new Map((Array.isArray(arr) ? arr : []).map((e) => [String(e?.nr), e])) };
-    }
-    return protoCache.byNr.get(String(nr)) || null;
-  }
   const isConfirmed = (e) => !!(e?.otherRecipientConfirmation?.confirmed || e?.msManualLtStbConfirmation?.confirmed);
 
   /** Wartende Mails versenden, sobald ihr Protokolleintrag bestätigt ist (läuft alle 15 s) */
@@ -736,10 +715,10 @@ export function createMailboxService({
         const idx = await readIndex(roleId);
         let changed = false;
         const deliverReady=async(state,read)=>{
-          const scope=state?{id:state.scenario_id,generation:state.generation}:null;
+          const scope={id:state.scenario_id,generation:state.generation};
           const pending=idx.messages.filter(m=>m.folder==="sent"&&m.status==="pending"&&linked(m,scope));
           const byNr=new Map();
-          if(domain&&pending.length&&read){
+          if(pending.length&&read){
             const numbers=[...new Set(pending.map(m=>Number(m.protocolNr)))];
             for(let offset=0;offset<numbers.length;offset+=500){
               const rows=await read.protocol.listByGz({numbers:numbers.slice(offset,offset+500)});
@@ -749,8 +728,8 @@ export function createMailboxService({
           const ready=[];
           for (const m of pending) {
             if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
-            const row=domain?byNr.get(String(m.protocolNr)):null;
-            const pe=domain?(row?.id===m.protocolId?row.details:null):await protocolEntry(m.protocolNr);
+            const row=byNr.get(String(m.protocolNr));
+            const pe=row?.id===m.protocolId?row.details:null;
             if(isConfirmed(pe))ready.push({m,pe});
           }
           const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));
@@ -773,7 +752,7 @@ export function createMailboxService({
         };
         // Keep the lifecycle read lock until SMTP and its durable Config
         // outcome are recorded; an archive/start cannot race the send.
-        if(domain)await domain.snapshot(deliverReady);else await deliverReady(null,null);
+        await domain.snapshot(deliverReady);
       }).catch((e) => logger.warn?.(`[mailbox] ${roleId}: Versand nach Bestätigung: ${e.message}`));
     }
   }
@@ -820,7 +799,7 @@ export function createMailboxService({
       const idx = await readIndex(roleId);
       const m = idx.messages.find((x) => x.id === id);
       if (!m) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
-      if(domain){
+      {
         await requireScope(scope);
         if(m.status==="pending"&&!sameScope(m.protocolIntentScope,scope))throw Object.assign(Error("Mail gehört zu einem früheren Arbeitsbereich"),{status:409});
       }
@@ -886,7 +865,7 @@ export function createMailboxService({
   return {
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
     list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, isAttested, clearProtocolLinks,
-    remove, deliverConfirmed,operationalScope,coreMode:!!domain,
+    remove, deliverConfirmed,operationalScope,
     template: (id) => (config.mailboxes[id]?.template || null),
     mailboxIds, smtpReady: (id) => configAvailable&&smtpReady(config.mailboxes[id]), reload,invalidateConfig,
   };

@@ -471,7 +471,7 @@ fetch_kaernten_pbf() {
   if [[ ! -s "$src" ]]; then
     info "OSM-Daten Österreich herunterladen (ca. 800 MB) ..."
     # .part: ein abgebrochener Download bleibt nicht als "vorhanden" liegen
-    curl -fL --retry 3 -o "$src.part" "$PBF_URL" && mv -f "$src.part" "$src" \
+    curl -fL --retry 5 --retry-connrefused --connect-timeout 20 --retry-max-time 180 -o "$src.part" "$PBF_URL" && mv -f "$src.part" "$src" \
       || { rm -f "$src.part"; warn "Download fehlgeschlagen: $PBF_URL"; return 1; }
   fi
   command -v osmium >/dev/null || apt-get install -y osmium-tool >/dev/null \

@@ -1,7 +1,8 @@
 // Independent assertions for the persisted audit journals of the isolated load test.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import {execFileSync} from "node:child_process";
+import assert from "node:assert/strict";
 
 
 export const PROTOCOL_COLUMNS = "ZEITPUNKT;AKTION;PROTOKOLL-NR;ZU;DRUCK;DATUM;ZEIT;BENUTZER;EING;AUSG;KANAL;AN/VON;PRIORITÄT;INFORMATION;RUECKMELDUNG1;LAGEBERICHT;TYP;ERGEHT_AN;EXT_EMPFAENGER;ERLEDIGT;M1;V1;X1;M2;V2;X2;M3;V3;X3;M4;V4;X4;M5;V5;X5;BESTÄTIGT_DURCH;ID;BETREFF;ANMERKUNGEN".split(";");
@@ -49,7 +50,7 @@ export function parseJournalCsv(raw, label = "CSV") {
 }
 
 // Future user-facing journals must receive an explicit, independently maintained
-// contract and an actual action scenario in 10-journal-integrity.spec.mjs.
+// contract and an actual action scenario in 10b-sql-journal-integrity.spec.mjs or 12-core-cutover.spec.mjs.
 export function journalContract(name) {
   const columns = { "protocol.csv": PROTOCOL_COLUMNS, "Geschaeftsbuch.csv": BUSINESS_COLUMNS,
     "Einsatztagebuch.csv": ETB_COLUMNS, "Lage_log.csv": BOARD_COLUMNS, "contacts_audit.csv": CONTACT_COLUMNS, "Einsatz_upload_log.csv": UPLOAD_COLUMNS };
@@ -63,17 +64,6 @@ export function assertJournalCoverage(downloads, exercised) {
     const family = /^Aufg_log_[A-Za-z0-9_-]+\.csv$/.test(name) ? "Aufg_log_<ROLLE>.csv" : name;
     if (!exercised.has(family)) throw new Error("Journal ohne ausgeführtes Inhaltsszenario: " + name);
   }
-}
-
-export function loadJournalDirectory() {
-  if (process.env.E2E_PERF_FIXTURE !== "1" || !process.env.E2E_JOURNAL_MANIFEST)
-    throw new Error("Journalprüfung benötigt den isolierten Testserver");
-  const data = fs.realpathSync(fs.readFileSync(process.env.E2E_JOURNAL_MANIFEST, "utf8"));
-  const root = path.dirname(data);
-  if (path.basename(data) !== "data" || !path.basename(root).startsWith("esas-e2e-") ||
-      path.dirname(root) !== fs.realpathSync(os.tmpdir()))
-    throw new Error("Journalprüfung verweigert nicht-isolierten Datenordner");
-  return data;
 }
 
 export function readJournal(data, name, columns, optional = false) {
@@ -158,7 +148,7 @@ export function protocolRows(items) {
       const confirmation = event.changes?.some(c => String(c.path).startsWith("otherRecipientConfirmation")) &&
         s.otherRecipientConfirmation?.confirmed ? event.by : "";
       return strings([dateFormat.format(new Date(event.ts)), event.action, item.nr, s.zu,
-        x(Number(s.printCount) > 0), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
+        x(Number(s.printCount) > 0 || event.action==="print"), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
         x(u.ein), x(u.aus), u.kanalNr ?? u.kanal ?? u.art, s.anvon, x(s.prioritaet), s.information,
         s.rueckmeldung1, s.lagebericht, s.infoTyp, s.ergehtAn?.join(", "), s.ergehtAnText, x(s.DuMeBest),
         ...measures, confirmation, item.id, event.after.betreff, event.after.anmerkungen]);
@@ -252,4 +242,26 @@ export function verifyProtocolRunCsv(raw, expected, run) {
     }
   }
   return {errors, rowCount: [...tests.values()].reduce((sum,list)=>sum+list.length,0)};
+}
+
+
+// Decode the actual ZIP workbook using an independent XML parser; compare every
+// exported data cell (including hidden ETB context columns) against the CSV.
+export function assertJournalWorkbook(bytes,csv,name,{etb=false,stab,event}={}){
+  const expected=validateJournalCsv(csv,name);
+  const rows=JSON.parse(execFileSync("python3",["-c",`
+import io,sys,zipfile,json,xml.etree.ElementTree as ET
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+    root=ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+ns={"x":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+assert not root.findall(".//x:f",ns)
+rows=[[c.findtext("x:is/x:t",default="",namespaces=ns) for c in r.findall("x:c",ns)] for r in root.findall(".//x:sheetData/x:row",ns)]
+print(json.dumps({"rows":rows,"merges":[m.get("ref") for m in root.findall(".//x:mergeCell",ns)]}))
+`],{input:bytes,encoding:"utf8",maxBuffer:32*1024*1024}));
+  if(etb){
+    assert.equal(rows.rows[0][0],"S3 - EINSATZTAGEBUCH");
+    assert.deepEqual(rows.rows[1],["Dienststelle: "+stab,"Ereignis: "+event]);
+    assert.ok(rows.merges.includes("A1:H1"));
+    assert.deepEqual(rows.rows.slice(3),expected);
+  }else assert.deepEqual(rows.rows,[journalContract(name),...expected]);
 }

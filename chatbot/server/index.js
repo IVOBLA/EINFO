@@ -12,14 +12,14 @@ import {
   stepSimulation,
   isSimulationRunning,
   getActiveScenario,
-  buildDelta,
+
   compressBoard,
   compressAufgaben,
   compressProtokoll,
   identifyOpenFollowUps,
-  buildMemoryQueryFromState,
-  toComparableProtokoll
-} from "./experimental_szenariopack/api/sim_loop_adapter.js";
+  buildMemoryQueryFromState } from
+
+"./experimental_szenariopack/api/sim_loop_adapter.js";
 import { metrics } from "./simulation_metrics.js";
 import { cache } from "./cache_manager.js";
 import { simulationState } from "./simulation_state.js";
@@ -34,13 +34,13 @@ import {
   getTaskConfig,
   updateTaskConfig,
   setGlobalModelOverride,
-  getAllTaskConfigs,
+  getAllTaskConfigs
   // Legacy-Kompatibilität
-  setActiveModel,
+  ,
   getActiveModelConfig,
-  setTaskModel,
-  getAllModels
-} from "./config.js";
+
+  getAllModels } from
+"./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
 import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
@@ -51,7 +51,7 @@ import { getGeoIndex } from "./rag/geo_search.js";
 import { getKnowledgeContextVector, getKnowledgeContextWithSources } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { createJsonBodyParser } from "./middleware/jsonBodyParser.js";
-import { readEinfoInputs, usesOperationalCore, readCoreInputs } from "./einfo_io.js";
+import { readEinfoInputs, readCoreInputs } from "./einfo_io.js";
 
 // ============================================================
 // Imports für Audit-Trail und Templates
@@ -91,7 +91,7 @@ import { buildScenarioControlSummary } from "./scenario_controls.js";
 // ============================================================
 import {
   initSituationAnalyzer,
-  isAnalysisActive,
+
   getAnalysisStatus,
   analyzeForRole,
   getCachedAnalysisForRole,
@@ -102,16 +102,14 @@ import {
   saveSuggestionFeedback,
   saveQuestionFeedback,
   syncAnalysisLoop,
-  getAnalysisConfig
-} from "./situation_analyzer.js";
+  getAnalysisConfig } from
+"./situation_analyzer.js";
 
 import fs from "fs/promises";
 
 // ============================================================
 // Szenarien-Verwaltung
 // ============================================================
-
-const SERVER_DATA_DIR = "/home/bfkdo/kanban/server/data";
 
 // ============================================================
 // Worker-Steuerung (Worker läuft nur während aktiver Simulation)
@@ -176,25 +174,6 @@ async function stopWorker() {
     }
     return { ok: false, error: errorMsg };
   }
-}
-
-async function cleanupServerData() {
-  const entries = await fs.readdir(SERVER_DATA_DIR, { withFileTypes: true });
-  const deletions = [];
-
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const ext = path.extname(entry.name).toLowerCase();
-    if (ext !== ".log" && ext !== ".json") continue;
-    const targetPath = path.join(SERVER_DATA_DIR, entry.name);
-    deletions.push(fs.unlink(targetPath));
-  }
-
-  await Promise.all(deletions);
-  logInfo("Server-Daten bereinigt", {
-    directory: SERVER_DATA_DIR,
-    removedFiles: deletions.length
-  });
 }
 
 function logLlmRequest({ source, model, durationMs, hasResponse, error, exchangeId }) {
@@ -424,12 +403,11 @@ app.post("/api/sim/start", async (req, res) => {
     let scenario = null;
     const resumeRequested = !scenarioId && (resume === true || simulationState.paused);
 
-    if(usesOperationalCore()){
-      const snapshot=await readCoreInputs();
-      if(resumeRequested&&(!coreSimulationScope||coreSimulationScope.id!==snapshot.scope.id||coreSimulationScope.generation!==snapshot.scope.generation))
-        return res.status(409).json({ok:false,error:"Core-Arbeitsbereich der Simulation wurde gewechselt"});
-      if(!resumeRequested)coreSimulationScope=snapshot.scope;
-    }
+    const snapshot = await readCoreInputs();
+    if (resumeRequested && (!coreSimulationScope || coreSimulationScope.id !== snapshot.scope.id || coreSimulationScope.generation !== snapshot.scope.generation))
+    return res.status(409).json({ ok: false, error: "Core-Arbeitsbereich der Simulation wurde gewechselt" });
+    if (!resumeRequested) coreSimulationScope = snapshot.scope;
+
     // Szenario laden wenn angegeben
     if (scenarioId) {
       scenario = await loadScenario(scenarioId);
@@ -444,9 +422,7 @@ app.post("/api/sim/start", async (req, res) => {
       });
     }
 
-    if (!resumeRequested && !usesOperationalCore()) {
-      await cleanupServerData();
-    } else if(resumeRequested) {
+    if (resumeRequested) {
       logInfo("Cleanup beim Simulationsstart übersprungen (Resume)", {
         paused: simulationState.paused
       });
@@ -461,7 +437,7 @@ app.post("/api/sim/start", async (req, res) => {
     }
 
     // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario,{resume:resumeRequested,operationalScope:coreSimulationScope});
+    await startSimulation(scenario, { resume: resumeRequested, operationalScope: coreSimulationScope });
 
     // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
     // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt
@@ -471,7 +447,7 @@ app.post("/api/sim/start", async (req, res) => {
     if (!resumeRequested) {
       logInfo("Führe ersten Simulationsschritt aus...");
       try {
-        firstStepResult = await stepSimulation({ source: "initial",operationalScope:coreSimulationScope });
+        firstStepResult = await stepSimulation({ source: "initial", operationalScope: coreSimulationScope });
         if (firstStepResult.ok) {
           logInfo("Erster Simulationsschritt erfolgreich", {
             stepCount: simulationState.stepCount
@@ -489,8 +465,8 @@ app.post("/api/sim/start", async (req, res) => {
                 operations: firstStepResult.operations,
                 operationalContext: firstStepResult.operationalContext
               };
-              await import("fs/promises").then(fs =>
-                fs.writeFile(pendingOpsPath, JSON.stringify(pendingOps, null, 2), "utf8")
+              await import("fs/promises").then((fs) =>
+              fs.writeFile(pendingOpsPath, JSON.stringify(pendingOps, null, 2), "utf8")
               );
               logInfo("Initiale Operationen für Worker gespeichert", {
                 boardCreate: firstStepResult.operations?.board?.createIncidentSites?.length || 0,
@@ -524,12 +500,12 @@ app.post("/api/sim/start", async (req, res) => {
       try {
         workerResult = await startWorker();
         if (!workerResult.ok && workerRetries < maxWorkerRetries) {
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          await new Promise((resolve) => setTimeout(resolve, 1000));
         }
       } catch (err) {
         workerResult = { ok: false, error: String(err) };
         if (workerRetries < maxWorkerRetries) {
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          await new Promise((resolve) => setTimeout(resolve, 1000));
         }
       }
     }
@@ -546,9 +522,9 @@ app.post("/api/sim/start", async (req, res) => {
       logError("Worker-Start fehlgeschlagen", {
         error: workerResult.error,
         attempts: workerRetries,
-        hinweis: isConnectionError
-          ? "Haupt-Server (Port 4040) muss laufen bevor Simulation gestartet wird"
-          : null
+        hinweis: isConnectionError ?
+        "Haupt-Server (Port 4040) muss laufen bevor Simulation gestartet wird" :
+        null
       });
     }
 
@@ -2640,7 +2616,7 @@ app.get("/api/admin/rate-limit-stats", rateLimit(RateLimitProfiles.ADMIN), (req,
 
 // Speichert alle verbundenen SSE-Clients
 const sseClients = new Set();
-const sseHeartbeats = new Map();  // Map von res -> heartbeat interval
+const sseHeartbeats = new Map(); // Map von res -> heartbeat interval
 
 // SSE-Endpoint für Echtzeit-Updates
 app.get("/api/events", async (req, res) => {

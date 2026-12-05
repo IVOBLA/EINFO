@@ -18,17 +18,9 @@ const writerFamilies = {
   "server/auditLog.mjs": ["Lage_log.csv","Aufg_log_<ROLLE>.csv","contacts_audit.csv","Einsatz_upload_log.csv"],
   "server/server.js": ["Lage_log.csv","protocol.csv"],
   "server/routes/contacts.js": ["contacts_audit.csv"],
-  "server/routes/aufgabenRoutes.js": ["Aufg_log_<ROLLE>.csv"],
-  "server/routes/aufgabenFilesRoutes.js": ["Aufg_log_<ROLLE>.csv"],
   "server/utils/tasksService.mjs": ["Aufg_log_<ROLLE>.csv"],
-  "server/routes/incidentUploadsRoutes.js": ["Einsatz_upload_log.csv"],
   "server/utils/protocolCsv.mjs": ["protocol.csv"],
-  "server/routes/protocol.js": ["protocol.csv","Einsatztagebuch.csv"],
-  "server/routes/protocolMarkDone.mjs": ["protocol.csv"],
-  "server/printRoutes.js": ["protocol.csv"],
   "server/utils/boardTransaction.mjs": ["Lage_log.csv"],
-  "server/chatbot_worker.js": ["Lage_log.csv"],
-  "chatbot/server/simulation_helpers.js": ["Lage_log.csv"],
 };
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
@@ -91,7 +83,7 @@ test("Jedes verfügbare oder geplante Download-Journal hat einen unabhängigen P
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-journal-contract-"));
   try {
     fs.writeFileSync(path.join(dir,"Aufg_log_S1.csv"),"");
-    const records=await listJournals(dir);
+    const records=listJournals(new Map([["Aufg_log_S1.csv",""]]));
     assertJournalCoverage(records.map(x=>x.filename),families);
     for(const name of ["protocol.csv","Geschaeftsbuch.csv","Einsatztagebuch.csv","Lage_log.csv","Aufg_log_S1.csv","contacts_audit.csv","Einsatz_upload_log.csv"])
       assert.ok(records.some(j=>j.filename===name),name+" fehlt");

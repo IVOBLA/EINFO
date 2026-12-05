@@ -1,7 +1,7 @@
 # Vollständige manuelle PostgreSQL-Rücksicherung
 
 ## Admin-Bedienung
-Unter Sicherung → PostgreSQL die konfigurierte Datenbank manuell als Custom-Dump herunterladen. Keine automatische PostgreSQL-Sicherung, auch nicht unmittelbar vor Restore; die normal geplanten Dateisicherungen sind unverändert. Nur einen selbst erstellten und vertrauenswürdigen EINFO-Dump verwenden: ein Dump kann ausführbaren SQL-Code enthalten. PGDMP-Signatur und Inhaltsverzeichnis sind Formatprüfungen, keine Vertrauensprüfung.
+Unter Sicherung → PostgreSQL die konfigurierte Datenbank manuell als Custom-Dump herunterladen. Die internen und externen SQL-Systempaket-Zeitpläne können separat im Adminpanel konfiguriert werden. Keine automatische Sicherung unmittelbar vor einem Restore; laufende Sicherungen und Transfers werden bei aktiver oder nicht verifizierbarer Stabsarbeit verschoben bzw. abgebrochen. Nur einen selbst erstellten und vertrauenswürdigen EINFO-Dump verwenden: ein Dump kann ausführbaren SQL-Code enthalten. PGDMP-Signatur und Inhaltsverzeichnis sind Formatprüfungen, keine Vertrauensprüfung.
 
 Für die Rücksicherung den Dump auswählen, Herkunft bestätigen und den angezeigten aktiven Datenbanknamen eingeben. Sämtliche bisherigen Daten und Objekte der Zieldatenbank werden ersetzt. EINFO geht in Wartung. Die API nutzt dieselbe konfigurierte DB, nicht einen Client-Zielparameter als Verbindungsquelle. Das bisherige EINFO_DB_RESTORE_TARGET wird ignoriert und kann entfernt werden. In der UI auf bestätigten Erfolg warten; nach Unterbrechung nicht blind wiederholen.
 
@@ -107,6 +107,29 @@ Dateiprüfsummen des inneren Manifests. Links, Pfadtraversierung, Duplikate
 und überholte operative Dateien werden abgewiesen. Die temporäre Kopie
 wird auch bei Fehlern gelöscht. Die Prüfung führt **keine Rücksicherung**
 aus und bestätigt noch nicht, dass PostgreSQL den Dump semantisch
-wiederherstellen kann. Der koordinierte, gemeinsame DB-/Dateitausch ist
-noch nicht freigegeben; getrennte Einzelrestores sind kein Ersatz für
-eine atomare Systemrücksicherung.
+wiederherstellen kann.
+
+### Gemeinsame Systemrücksicherung
+Im Adminpanel unter Datensicherung das Ziel **Systempaket (Core, Config,
+Dateien)** wählen, die TAR-Datei und die unabhängig gespeicherte SHA-256
+angeben und die Vertrauens- und Verlustbestätigung mit `einfo_system`
+abschließen. Getrennte autorisierte Restore-Operatoren für Core und Config
+sind erforderlich. Geo bleibt unverändert. Nur Pakete derselben Installation
+werden akzeptiert. Der bereits vorhandene geschützte Bootstrap wird nicht durch
+die verschlüsselte Hülle aus dem Paket überschrieben.
+
+Die Wartung bleibt vom gemeinsamen DB-/Dateitausch bis zum Abschluss aller
+Identitäts- und Dateireferenzprüfungen aktiv. Beide vorherigen Datenbanken
+bleiben bis zu dieser Prüfung unter temporären, für Verbindungen geschlossenen
+Namen erhalten; ursprüngliche veränderliche Dateiinhalte liegen im privaten
+Restore-Arbeitsverzeichnis. Unveränderliche Objekte werden nur bei identischem
+Hash wiederverwendet oder exklusiv neu angelegt. Sitzungen werden invalidiert.
+
+Bei einer Unterbrechung nach Beginn des Tauschs wird weder automatisch
+fortgesetzt noch die Wartung aufgehoben. Der Recovery-Marker enthält
+`kind: system-package`, die Phasen, bekannten Datenbank-OIDs und den
+Pfad zum Dateiplan. Der Administrator muss beide Datenbankpaare sowie
+`file-work/plan.json`, `previous/` und `incoming/` gemeinsam prüfen.
+Keine alten Datenbanken, vorhandenen Dateikopien oder Marker löschen, solange
+die gemeinsame Konsistenz nicht nachgewiesen ist. Die Einzelrestore-Anleitung
+darf nicht isoliert auf ein unterbrochenes Systempaket angewendet werden.

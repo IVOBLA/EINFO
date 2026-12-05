@@ -95,7 +95,7 @@ const uuidPart="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const attachmentPath=new RegExp("^operational-payloads/"+uuidPart+"/[1-9][0-9]*-"+uuidPart+"$");
 const archivePath=new RegExp("^archive/operational-core/core-"+uuidPart+"\\.zip$");
 const configObjectPath=new RegExp("^files/\\.objects/"+uuidPart+"$");
-const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("operational-payloads/")||rel.startsWith("archive/operational-core/");
+export const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("operational-payloads/")||rel.startsWith("archive/operational-core/");
 const validImmutablePath=rel=>attachmentPath.test(rel)||archivePath.test(rel)||configObjectPath.test(rel);
 function isExcludedFile(rel, name) {
   return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
@@ -205,7 +205,7 @@ function run(cmd, args, { timeoutMs = 600_000, niceLevel = null, maxOut = 200_00
 
 // Vor dem Schreiben alle bestehenden Pfadkomponenten prüfen. Eine hochgeladene
 // Sicherung darf nicht über vorhandene Symlinks außerhalb des Datenverzeichnisses schreiben.
-async function assertRestoreDestination(root, rel) {
+export async function assertRestoreDestination(root, rel) {
   const parts = rel.split("/");
   let current = root;
   for (let i = 0; i < parts.length; i++) {
@@ -251,7 +251,7 @@ export function isAppJson(rel) {
   return rel.endsWith(".json") && isAppStatePath(rel);
 }
 
-// quiesce: { enter: async () => void, leave: () => void } hält schreibende Anfragen an, solange zurückgesichert wird
+// quiesce: { enter: async () => void, leave: async () => void } hält schreibende Anfragen an, solange zurückgesichert wird
 export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig,coreMode=process.env.EINFO_BACKUP_CORE_SCOPE==="1" }) {
   if (!dataDir) throw new Error("dataDir required");
   const DATA = path.resolve(dataDir);
@@ -906,7 +906,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         logger.log?.(`[backup] Rücksicherung aus ${name}: ${restored} Dateien`);
         return { ok: true, restored, reauthRequired: files.some(rel => rel.startsWith("user/")) };
       } finally {
-        if (quiesced) { try { quiesce.leave(); } catch { /* egal */ } }
+        if (quiesced) { try { await quiesce.leave(); } catch { /* egal */ } }
         await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
       }
   }

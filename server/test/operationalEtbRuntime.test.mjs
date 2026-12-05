@@ -19,8 +19,7 @@ function fixture({active=true}={}){
     if(sql.includes("FROM public.einfo_etb_rules"))return {rows:[{rules:DEFAULT_ETB_RULES,version:1}]};
     return {rows:[],rowCount:0};
   }};
-  const service=createEtbService({operational:true,dataDir:"/nonexistent/legacy",withTransaction:fn=>fn(db),
-    withConfigClient:fn=>fn(db),withClient:()=>assert.fail("No legacy pool"),withBoardLock:()=>assert.fail("No file lock")});
+  const service=createEtbService({withTransaction:fn=>fn(db),withConfigClient:fn=>fn(db)});
   return {calls,service};
 }
 const body={scenarioId:id,requestId:randomUUID(),direction:"intern",information:"Lage"};

@@ -12,3 +12,9 @@ test("database UI reports only confirmed success and actionable errors",async()=
   await assert.rejects(databaseRestoreResult({ok:true,json:async()=>{throw new Error("proxy")}}),/nicht ungeprüft wiederholen/);
 });
 
+
+test("system restore uses exact dedicated target and independent SHA-256",()=>{
+  assert.throws(()=>databaseRestoreUrl("/api/admin/backup","einfo_system",true,true,"system"));
+  assert.throws(()=>databaseRestoreUrl("/api/admin/backup","einfo_core",true,true,"system","a".repeat(64)));
+  assert.match(databaseRestoreUrl("/api/admin/backup","einfo_system",true,true,"system","a".repeat(64)),/role=system&target=einfo_system&sha256=a{64}$/);
+});

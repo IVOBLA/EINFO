@@ -1,6 +1,6 @@
 // utils/linePrinter.mjs
 // Zeilendruck für Nadeldrucker (z. B. NEC Pinwriter P2200):
-// Jede neue Meldung aus protocol.json wird als Text (RAW, ohne Seitenvorschub)
+// Jede neue Meldung aus dem Core-Protokoll wird als Text (RAW, ohne Seitenvorschub)
 // an eine CUPS-RAW-Warteschlange geschickt. Kein PDF, keine Grafik → schnell und leise.
 // Drucker, Spaltenzahl und Prüfintervall kommen aus der Auto-Druck-Konfiguration (Admin-Panel).
 

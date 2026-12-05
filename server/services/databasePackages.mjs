@@ -82,6 +82,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       await audit?.event({id,action:"package",target:"system",actor,result:"start"});
       void (async()=>{
         let entered=false,part=path.join(dir(id),"package.part"),staging=path.join(dir(id),"payload");
+        let final;
         try{
           await requireIdle(DATA);
           await quiesce.enter();entered=true;
@@ -117,14 +118,22 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
           await background("tar",["-tf",part]);
           const bytes=(await fs.stat(part)).size,sha256=await checksum(part);
           await fs.rename(part,path.join(dir(id),"package.tar"));
-          await save(id,{...job,status:"completed",completedAt:new Date().toISOString(),bytes,sha256,manifest});
+          final={...job,status:"completed",bytes,sha256,manifest};
         }catch(error){
-          await save(id,{...job,status:error.status===409?"deferred":"failed",completedAt:new Date().toISOString()}).catch(()=>{});
+          final={...job,status:error.status===409?"deferred":"failed"};
         }finally{
           await fs.rm(part,{force:true}).catch(()=>{});await fs.rm(staging,{recursive:true,force:true}).catch(()=>{});
           await fs.rm(path.join(dir(id),"file-stage"),{recursive:true,force:true}).catch(()=>{});
-          try{if(entered)await quiesce.leave();}
-          finally{try{const final=await read(id);await audit?.event({id,action:"package",target:"system",actor,result:final.status==="completed"?"completed":final.status==="deferred"?"deferred":"failed"});}catch{}active.delete(id);release();}
+          // A completed package is observable only after the application's
+          // pools and maintenance gate have been restored, not merely after tar.
+          try{
+            if(entered)await quiesce.leave();
+            if(quiesce.active)throw fail("Wartungsfreigabe fehlgeschlagen",503);
+          }catch{final={...job,status:"failed"};}
+          try{
+            await save(id,{...final,completedAt:new Date().toISOString()});
+            await audit?.event({id,action:"package",target:"system",actor,result:final.status});
+          }finally{active.delete(id);release();}
         }
       })().catch(()=>{});
       return job;

@@ -14,9 +14,11 @@ sudo apt-get install -y \
 
 echo ""
 echo "--- Versionen ---"
-osm2pgsql --version 2>&1 | head -1
-osmium --version 2>&1 | head -1
-ogr2ogr --version 2>&1 | head -1
+# Drain the complete output under pipefail: head may close the pipe early,
+# making osm2pgsql abort even though the package was installed successfully.
+osm2pgsql --version 2>&1 | sed -n '1p'
+osmium --version 2>&1 | sed -n '1p'
+ogr2ogr --version 2>&1 | sed -n '1p'
 
 echo ""
 echo "[01] osm2pgsql + osmium-tool + gdal-bin installiert."

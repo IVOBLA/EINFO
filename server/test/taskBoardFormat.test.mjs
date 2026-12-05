@@ -1,13 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import {projectOperationalTaskBoards} from "../services/operationalTaskProjection.mjs";
 import { normalizeTaskBoard } from "../utils/taskBoardFormat.mjs";
 
-test("Initialboards sämtlicher Stabsrollen bleiben lesbar", async () => {
-  for (const role of ["S1", "S2", "S3", "S4", "S5", "S6", "LTSTB", "LTSTBSTV"]) {
-    const raw = JSON.parse(await readFile(new URL(`../data/initial/Aufg_board_${role}.json`, import.meta.url), "utf8"));
-    assert.ok(Array.isArray(normalizeTaskBoard(raw).items), role);
-  }
+test("SQL-Normalbetrieb stellt leere Aufgabenboards sämtlicher Stabsrollen bereit",()=>{
+  const roles=["S1","S2","S3","S4","S5","S6","LTSTB","LTSTBSTV"];
+  assert.deepEqual(projectOperationalTaskBoards([],roles,"normal-ci"),Object.fromEntries(roles.map(role=>[role,{items:[]}])));
 });
 test("Leere Altformate und vorhandene Metadaten akzeptieren", () => {
   assert.deepEqual(normalizeTaskBoard({}), { items: [] });

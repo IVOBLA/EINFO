@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const deploy = fileURLToPath(new URL('../deploy.sh', import.meta.url));
+const runtime = fileURLToPath(new URL('../deployRuntimeData.sh', import.meta.url));
+const canRun = process.platform === 'linux' && spawnSync('bash', ['--version']).status === 0;
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-deploy-args-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const script = path.join(root, 'script');
+  fs.mkdirSync(script);
+  fs.copyFileSync(deploy, path.join(script, 'deploy.sh'));
+  fs.copyFileSync(runtime, path.join(script, 'deployRuntimeData.sh'));
+  fs.writeFileSync(path.join(script, 'fullinstall.sh'), '#!/bin/bash\nprintf "%s\\n" "$@"\n');
+  const config = path.join(root, 'deploy.conf');
+  fs.writeFileSync(config, 'GIT_BRANCH=from-config\nSERVICE_NAME=custom-service\nPORT=4050\n');
+  const env = { ...process.env, HOME: root, CONFIG_FILE: config, GIT_BRANCH: 'from-env' };
+  delete env.EINFO_DEPLOY_EXEC_SOURCE_DIR;
+  return (...args) => spawnSync('bash', [path.join(script, 'deploy.sh'), ...args], { env, encoding: 'utf8' });
+}
+
+test('fullsetup forwards existing installer options, aliases and literal argument values without reading deploy.conf', {skip: !canRun}, t => {
+  const run = fixture(t);
+  const args = ['--ohne-ki', '--mit-geo', '--ohne-hydro', '--mit-whisper',
+    '-r', '/tmp/repo with spaces.bundle', '-b', 'test-branch', '--token-file', '/tmp/test token',
+    '--domain', 'example.invalid', '--lan', '10.0.0.0/8', '--pbf', '/tmp/data.pbf',
+    '--ki-profil', 'minimal', '--chat-model', '--fullsetup', '--sim-model', 'test-model',
+    '--whisper-model', 'small', '-y'];
+  const result = run('--fullsetup', ...args);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trimEnd().split('\n'), args.map((x,i) => i === 4 ? '--repo' : i === 6 ? '--branch' : x));
+  assert.notEqual(run('--fullsetup', '--repo').status, 0);
+  assert.equal(run('--fullsetup', '--help').stdout, '--help\n');
+});
+
+test('historic help lists all preserved update arguments and the new entry point', {skip: !canRun}, t => {
+  const run = fixture(t);
+  for (const alias of ['-h', '--help']) {
+    const result = run(alias);
+    assert.equal(result.status, 0, result.stderr);
+    for (const param of ['-h, --help','-r, --repo','-b, --branch','-s, --skip-git','-n, --skip-build',
+      '-c, --chatbot','--hydro','--skip-hydro','-x, --setup-nginx','-d, --dry-run','--fullsetup']) {
+      assert.ok(result.stdout.includes(param), param);
+    }
+  }
+});
+
+test('historic combinations and deploy.conf defaults work without applying updates', {skip: !canRun}, t => {
+  const run = fixture(t);
+  for (const args of [
+    ['-d','-s','-n','-c','-x','-b','release','-r','/tmp/local.bundle','--hydro'],
+    ['--dry-run','--skip-git','--skip-build','--chatbot','--setup-nginx','--branch','release','--repo','/tmp/local.bundle','--hydro']
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Branch:\s+release/);
+    assert.match(result.stdout, /Service:\s+custom-service/);
+    assert.match(result.stdout, /Port:\s+4050/);
+    assert.match(result.stdout, /Chatbot Service neu starten/);
+    assert.match(result.stdout, /Nginx prüfen/);
+    assert.match(result.stdout, /Einzugsgebiete neu aufbauen \(--hydro\)/);
+    assert.doesNotMatch(result.stdout, /3\. Git pull|5\. Client bauen/);
+  }
+  const defaults = run('--dry-run', '--skip-hydro');
+  assert.equal(defaults.status, 0, defaults.stderr);
+  assert.match(defaults.stdout, /Branch:\s+from-config/);
+  assert.match(defaults.stdout, /3\. Git pull/);
+  assert.match(defaults.stdout, /5\. Client bauen/);
+  assert.doesNotMatch(defaults.stdout, /5b\./);
+  assert.notEqual(run('--unknown-option').status, 0);
+});

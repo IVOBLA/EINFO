@@ -1,4 +1,7 @@
 # Chat-Protokoll: Hybrid-Filterung Regeln + Lernen
+
+**Historische Referenz vor der SQL-Umstellung:** Beschreibungen früherer JSON-/CSV-Quellen sind keine Anweisungen für den heutigen Betrieb. Maßgeblich sind die aktuelle SQL-Architektur und das Installationshandbuch unter `docs/`.
+
 **Datum:** 2026-01-18
 **Thema:** Entwicklung eines Hybrid-Systems aus JSON-Regeln und adaptivem Lernen für LLM-Kontext-Filterung
 

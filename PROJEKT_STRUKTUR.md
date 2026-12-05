@@ -1,5 +1,8 @@
 # EINFO - Projekt-Struktur & Konfiguration
 
+**Historische Referenz vor der SQL-Umstellung:** Beschreibungen früherer JSON-/CSV-Quellen sind keine Anweisungen für den heutigen Betrieb. Maßgeblich sind die aktuelle SQL-Architektur und das Installationshandbuch unter `docs/`.
+
+
 **Letzte Aktualisierung:** 2025-12-22
 **Status:** ✅ Knowledge-System vollständig indiziert (22/22 Dateien)
 

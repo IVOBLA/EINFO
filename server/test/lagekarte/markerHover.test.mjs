@@ -1,43 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import vm from "node:vm";
 import { loadWmsBoardFeatures } from "../../utils/wmsBoardFeatures.mjs";
 
-test("WMS and tooltip feature data share GPS, override and deterministic orbit positions", async t => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lagekarte-marker-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const write = async (file, value) => {
-    await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
-    await fs.writeFile(path.join(dir, file), JSON.stringify(value));
-  };
+test("WMS and tooltip feature data share GPS, override and deterministic orbit positions", async () => {
   const card = { id: "e", humanId: "E-1", content: "Brand", ort: "Feldkirchen", latitude: 46.72, longitude: 14.1,
     assignedVehicles: ["z", "a", "gps", "manual"] };
-  await write("board.json", { columns: {
+  const board = { columns: {
     neu: { items: [card, { id: "n", content: "Ohne Position", assignedVehicles: ["gps2"] }] },
     "in-bearbeitung": { items: [
       { id: "s", cardKind: "section", latitude: 46.73, longitude: 14.2 },
       { id: "b", cardKind: "area", content: "Bereitstellung", latitude: 46.74, longitude: 14.3 }
     ] },
     erledigt: { items: [{ id: "done", latitude: 46.7, longitude: 14 }] }
-  } });
+  } };
   const vehicles = [
     { id: "z", label: "Z" }, { id: "a", label: "A" },
     { id: "gps", label: "SLFA", ort: "FF Feldkirchen", mannschaft: 6 },
     { id: "manual", label: "LF" }, { id: "none", label: "Keine Position", ort: "FF Feldkirchen" },
     { id: "gps2", label: "KLF" }
   ];
-  await write("vehicles_gps.json", [
+  const gpsList = [
     { realname: "SLFA FF Feldkirchen", lat: "46.8", lng: "14.2" },
     { realname: "KLF", lat: 46.9, lng: 14.5 }
-  ]);
-  await write("vehicles-overrides.json", {
+  ];
+  const overrides = {
     gps: { lat: 1, lng: 2 }, manual: { lat: 46.75, lng: 14.4 }
-  });
-  await write("group_locations.json", { "FF Feldkirchen": { lat: 46.7, lon: 14.1 } });
-  const markers = await loadWmsBoardFeatures(dir,{readUnitTemplates:async()=>vehicles});
+  };
+  const readSnapshot=async()=>({board,vehicles,gpsList,overrides});
+  const markers = await loadWmsBoardFeatures({readSnapshot});
   const byId = Object.fromEntries(markers.map(m => [m.id, m]));
   assert.deepEqual(markers.filter(m => m.kind === "incident").map(m => m.id), ["e", "s", "b"]);
   assert.equal(byId.e.humanId, "E-1");
@@ -55,7 +47,7 @@ test("WMS and tooltip feature data share GPS, override and deterministic orbit p
   assert.notDeepEqual([byId.a.lat, byId.a.lng], [byId.z.lat, byId.z.lng]);
   assert.ok(byId.a.lat > card.latitude && byId.z.lat < card.latitude);
   vehicles.reverse();
-  const reordered = await loadWmsBoardFeatures(dir,{readUnitTemplates:async()=>vehicles});
+  const reordered = await loadWmsBoardFeatures({readSnapshot});
   assert.deepEqual(reordered.find(m => m.id === "a"), byId.a);
   assert.deepEqual(reordered.find(m => m.id === "z"), byId.z);
 });

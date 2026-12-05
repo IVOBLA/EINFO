@@ -1,4 +1,4 @@
-import {readCoreInputs,usesOperationalCore} from "./einfo_io.js";
+import { readCoreInputs } from "./einfo_io.js";
 import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
 import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
 // chatbot/server/situation_analyzer.js
@@ -10,13 +10,12 @@ import fsPromises from "fs/promises";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { CONFIG, normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
+import { normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 // isSimulationRunning nicht mehr benötigt - KI-Analyse ist immer verfügbar
-import { getFilteredDisasterContextSummary, getCurrentDisasterContext, getLLMSummarizedContext, getCachedLLMSummary } from "./disaster_context.js";
+import { getFilteredDisasterContextSummary, getCachedLLMSummary } from "./disaster_context.js";
 import { callLLMForChat } from "./llm_client.js";
-import { saveFeedback, getLearnedResponsesContext } from "./llm_feedback.js";
-import { embedText } from "./rag/embedding.js";
+
 import { loadPromptTemplate, fillTemplate } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
@@ -39,27 +38,19 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 const LEARNED_SUGGESTIONS_FILE = path.resolve(ANALYSIS_DIR, "learned_suggestions.json");
-const SCENARIO_CONFIG_FILE = path.resolve(__dirname, "../../server/data/scenario_config.json");
+
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
 
 /**
- * Liest die BBox aus der Szenario-Konfiguration (scenario_config.json).
+ * Liest die BBox aus der Szenario-Konfiguration (SQL-Snapshot).
  * @returns {Promise<number[]|null>} [minLon, minLat, maxLon, maxLat] oder null
  */
 async function readScenarioBbox() {
-  if(usesOperationalCore()){
-    const {scenario}=await readCoreInputs();
-    return Array.isArray(scenario?.bbox)&&scenario.bbox.length===4&&scenario.bbox.every(Number.isFinite)?scenario.bbox:null;
-  }
-  try {
-    const raw = await fsPromises.readFile(SCENARIO_CONFIG_FILE, "utf8");
-    const config = JSON.parse(raw);
-    if (Array.isArray(config.bbox) && config.bbox.length === 4 && config.bbox.every(Number.isFinite)) {
-      return config.bbox;
-    }
-  } catch { /* file not found or invalid - kein BBOX verfügbar */ }
-  return null;
+
+  const { scenario } = await readCoreInputs();
+  return Array.isArray(scenario?.bbox) && scenario.bbox.length === 4 && scenario.bbox.every(Number.isFinite) ? scenario.bbox : null;
+
 }
 
 // Rollen-Beschreibungen für kontextbezogene Analysen

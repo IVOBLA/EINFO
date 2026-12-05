@@ -26,7 +26,7 @@ async function current(client,scope,id){
   return (await client.query(`SELECT ${fields} FROM public.protocol_edit_locks
     WHERE scenario_id=$1 AND entry_id=$2 AND expires_at>clock_timestamp()`,[scope,id])).rows[0];
 }
-export function createOperationalProtocolLocks({scenarios}){
+export function createOperationalProtocolLocks({scenarios,transaction}){
   async function acquire({scope,nr,actor}){
     const by=identity(actor);
     return scenarios.withOperational(scope,async({client})=>{
@@ -57,5 +57,25 @@ export function createOperationalProtocolLocks({scenarios}){
       return {ok:true,released:result.rowCount};
     });
   }
-  return Object.freeze({acquire,release,releaseForActor});
+  // Session revocation invalidates the user-owned leases, not protocol data.
+  // No client-provided scope: a concurrent lifecycle change must not leave
+  // a revoked actor's leases behind. One parameterized query per batch.
+  async function releaseForActors(actorIds){
+    const ids=[...new Set(actorIds.map(operationalActorId))];
+    if(ids.some(id=>typeof id!=="string"||!id.trim()||id.length>200))throw fail("Benutzeridentität ungültig",401);
+    if(!ids.length)return {ok:true,released:0};
+    return transaction(async client=>{
+      const result=await client.query("DELETE FROM public.protocol_edit_locks WHERE owner_id=ANY($1::text[])",[ids]);
+      return {ok:true,released:result.rowCount};
+    });
+  }
+  // A restored database can contain leases with no corresponding live
+  // session in the restored Config. Never revive these ephemeral locks.
+  async function clearForRestore(){
+    return transaction(async client=>{
+      const result=await client.query("DELETE FROM public.protocol_edit_locks");
+      return {ok:true,released:result.rowCount};
+    });
+  }
+  return Object.freeze({acquire,release,releaseForActor,releaseForActors,clearForRestore});
 }

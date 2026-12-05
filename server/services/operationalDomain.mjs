@@ -101,18 +101,29 @@ export function createOperationalDomain({transaction,dataDir}){
   // One coherent snapshot for all read models; do not open a new transaction
   // for each service. The lifecycle state is locked until the snapshot ends.
   async function snapshot(fn){
-    return transaction(async client=>{
-      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-      let closed=false;
-      const bound=factories(work=>{
-        if(closed)throw fail("Operativer Lesezugriff beendet");
-        return work(client);
-      },dataDir);
+    // REPEATABLE READ + FOR SHARE may see a lifecycle row changed since
+    // acquiring the MVCC snapshot (40001). A fresh transaction is safe
+    // only before the consumer callback starts, never after file/IO effects.
+    for(let attempt=0;;attempt++){
+      let invoked=false;
       try{
-        const state=await bound.scenarios.read();
-        return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
-      }finally{closed=true;}
-    });
+        return await transaction(async client=>{
+          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+          let closed=false;
+          const bound=factories(work=>{
+            if(closed)throw fail("Operativer Lesezugriff beendet");
+            return work(client);
+          },dataDir);
+          try{
+            const state=await bound.scenarios.read();
+            invoked=true;
+            return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
+          }finally{closed=true;}
+        });
+      }catch(error){
+        if(invoked||error?.code!=="40001"||attempt>=2)throw error;
+      }
+    }
   }
   // Cross-domain side effects are committed with the originating command.
   // The caller declares board/role locks in advance to preserve the existing
@@ -210,5 +221,6 @@ export function createOperationalDomain({transaction,dataDir}){
       });
     });
   }
-  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic});
+  const {releaseForActors:releaseProtocolLocks,clearForRestore:clearRestoredProtocolLocks}=createOperationalProtocolLocks({scenarios:lifecycle,transaction});
+  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic,releaseProtocolLocks,clearRestoredProtocolLocks});
 }

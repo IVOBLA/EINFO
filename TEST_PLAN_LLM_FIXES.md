@@ -1,5 +1,8 @@
 # Test-Plan für LLM Operations Format Fixes
 
+**Historische Referenz vor der SQL-Umstellung:** Beschreibungen früherer JSON-/CSV-Quellen sind keine Anweisungen für den heutigen Betrieb. Maßgeblich sind die aktuelle SQL-Architektur und das Installationshandbuch unter `docs/`.
+
+
 **Branch:** `claude/fix-llm-operations-format-28F28`
 **Datum:** 2026-01-23
 **Fixes:** (A) Array→Objekt, (B) assignedBy, (C) anvon=null, (D) from/sender, (E) id→incidentId/taskId, (F) Schema cleanup

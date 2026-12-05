@@ -87,8 +87,8 @@ im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch model
   unverändert: 600 ms Sortieren, 700 ms Suchen, 1.500 ms für moderierte
   parallele Anlage, 500 ms Long Task, 3.500 ms Übersichts-Laden.
 * **Journale als harte Abnahmekriterien:** Nach Ende von Normal-, Groß- und Langzeitlast
-  werden die tatsächlich geschriebenen Dateien im isolierten Testordner gelesen.
-  `protocol.csv` muss vollständig mit jeder JSON-Historienaktion und deren Feldern
+  werden die dauerhaft gespeicherten SQL-Zeilen und der CSV-Download verglichen.
+  `protocol.csv` muss vollständig mit jeder SQL-Historienaktion und deren Feldern
   übereinstimmen (einschließlich Anlage, Abschluss, Bestätigung und Druck);
   zusätzlich werden die erfolgreich ausgeführten Aktionen unabhängig erfasst.
   `Aufg_log_<ROLLE>.csv` und `contacts_audit.csv` werden mit den erwarteten
@@ -127,19 +127,19 @@ npm run test:realistic --prefix e2e
 
 ### Journal-Verträge – verpflichtend bei neuen Journalen
 
-`npm run test:journals --prefix e2e` ist in der PR-CI mit dem isolierten Testserver, Test-PostGIS
-und `E2E_PERF_FIXTURE=1`, `E2E_REALISTIC_MODE=normal` aktiviert. Der Test prüft alle derzeit
-geführten CSV-Journalfamilien, auch die im Protokolle-Schirm ausgeblendeten. Die Testfälle
-führen echte API-Aktionen aus; sie vergleichen das persistierte Original, die tatsächlich
-ausgelieferten CSV-Dateien und unabhängige Sollwerte (nicht dieselbe Exportfunktion).
-Geprüft werden die exakte Spaltenreihenfolge, alle Felder, Anzahl, Duplikate,
-unveränderte Altzeilen, Zuordnung/Benutzer/Zeitstempelformat und vollständige CSV-Datensätze.
-Für das Geschäftsbuch erfolgt der Vergleich nach GZ mit dem aktuellen persistenten
-Meldungsbestand, für `protocol.csv` mit sämtlichen einzelnen Änderungen.
+Die SQL-Journaltests laufen im regulären PR-Funktionsjob ohne Lastprofil.
+`npm run test:journals --prefix e2e` wählt die SQL-Download-, Journal- und
+ETB-Tests (`E2E_CORE_SQL=1`, isolierte CI-PostGIS-Instanz).
+Sie vergleichen tatsächliche API-Aktionen, dauerhaft gespeicherte SQL-Zeilen,
+CSV-Downloads und unabhängige Sollwerte. Der realistische Lasttest verwendet
+dieselbe SQL-Autorität; sein Startbestand wird über die reguläre API angelegt.
+Ein Altdatei-Manifest ist für die SQL-Lastprofile nicht erforderlich.
+Die historische Testspezifikation 10 bleibt bis zum vollständigen
+fachlichen Abgleich als Referenz erhalten, nicht als SQL-Abnahme.
 
 **Neue Journale dürfen nicht ohne Test eingeführt werden:** Prüfvertrag in
 `support/journal-integrity.mjs`, tatsächliches Aktion-/Inhaltsszenario in
-`tests/10-journal-integrity.spec.mjs`, Zuordnung der neuen Schreiber in
+`tests/10b-sql-journal-integrity.spec.mjs` bzw. `tests/12-core-cutover.spec.mjs`, Zuordnung der neuen Schreiber in
 `server/test/journalCoverage.test.mjs`. Unbekannte Download-Journale, neue
 CSV-Journaldateien im isolierten Testdatenordner und neue Aufrufer bekannter
 Schreibprimitive ohne Zuordnung lassen die CI fehlschlagen. Für neue Speicherformate
@@ -149,7 +149,7 @@ Bestands samt Fehler-/Wiederanlauf- und Parallelitätsszenario hinzuzufügen.
 
 ### SQL-Core-Browserprüfung (AP4)
 
-Der CI-Funktionstest startet zusätzlich zum historischen Testfixture eine
+Der CI-Funktionstest startet eine
 eigene, frisch provisionierte PostgreSQL-/PostGIS-Instanz mit
 `E2E_CORE_SQL=1` und `E2E_CI_CONTACTS_DB=1`. Der reguläre SQL-Server
 wird ohne operative JSON-Seeds gestartet; vier Altdateien enthalten
@@ -158,5 +158,4 @@ Meldungsanlage mit *Speichern/Neu*, Folgeaufgaben, Rollen-Aufgabenboard,
 sitzungsübergreifende Board-Aktualisierung, Ressourcen und Revisionen sowie
 den Stabsstart/-abschluss und den Schutz vor alten Schreibaufträgen.
 Die Altdateien müssen beim Herunterfahren unverändert vorliegen.
-Der separate historische Testlauf ist nur eine temporäre AP7-Fixture,
-keine produktive Alternative. Lasttests sind nicht Teil dieses CI-Jobs.
+Es gibt keinen historischen Runtime-Start mehr. Lasttests sind nicht Teil dieses CI-Jobs.

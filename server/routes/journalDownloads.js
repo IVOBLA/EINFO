@@ -4,8 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import multer from "multer";
 import { journalXlsx } from "../utils/journalXlsx.mjs";
-import { createEtbService, etbActorSender } from "../utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction } from "../db/runtime.mjs";
+import { etbActorSender } from "../utils/einsatztagebuch.mjs";
 import { User_requireAuth, User_requireAdmin } from "../User_auth.mjs";
 import { hasJournalPermission, hasJournalEditPermission, listJournalsWithPeriod, downloadJournal } from "../utils/journalDownloads.mjs";
 
@@ -22,15 +21,16 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, withBoardLock, getFiles, domain=null, etb = createEtbService({dataDir,withClient:withCoreDbClient,withConfigClient:withConfigDbClient,withTransaction:coreTransaction,withBoardLock}) }) {
+export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb }) {
+  if(!domain||!etb)throw TypeError("SQL journal domain and ETB required");
   const router = Router();
-  const writeScope=req=>etb.operational?expectedScope(req):undefined;
+  const writeScope=expectedScope;
   router.use(User_requireAuth);
   router.use(requireJournalPermission(dataDir));
   router.get("/access", (_req, res) => res.sendStatus(204));
   router.get("/", async (_req, res) => {
     try {
-      const journals = (await listJournalsWithPeriod(dataDir, withBoardLock, etb,domain)).map(({ source, ...j }) => j);
+      const journals = (await listJournalsWithPeriod(dataDir,null,etb,domain)).map(({ source, ...j }) => j);
       res.json({ journals });
     } catch (error) {
       console.error("[protokolle] Liste fehlgeschlagen", error);
@@ -120,7 +120,7 @@ export default function journalDownloadsRouter({ dataDir, withBoardLock, getFile
   });
   router.get("/:id/download", async (req, res) => {
     try {
-      const result = await downloadJournal(dataDir, req.params.id, withBoardLock, etb,domain);
+      const result = await downloadJournal(dataDir,req.params.id,null,etb,domain);
       if (!result) return res.status(404).json({ error: "Protokoll nicht verfügbar" });
       if(req.query.format==="xlsx"){
         const workbook=await journalXlsx(result.body,{etb:req.params.id==="etb",context:result.context});

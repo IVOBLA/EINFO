@@ -5,7 +5,7 @@ import {mapIncomingItemToCardFields,applyIncomingFieldsToCard,extractAlertedGrou
 import {projectOperationalCard} from "./operationalBoardProjection.mjs";
 import {isDeepStrictEqual} from "node:util";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
-const actor={id:"system:fetcher",label:"Fetcher"};
+const actor={id:"system:fetcher",label:"EinsatzInfo"};
 const norm=value=>String(value??"").trim().toLowerCase();
 function coords(lat,lon){
   return lat!=null&&lon!=null&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180?{latitude:lat,longitude:lon}:{latitude:null,longitude:null};

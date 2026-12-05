@@ -1,23 +1,22 @@
 // chatbot/server/sim_loop.js
 // Refactored: SimulationState, ProtocolIndex, Error Handling, Metriken, Trigger-System
 
-import { CONFIG, SIMULATION_DEFAULTS } from "./config.js";
+import { CONFIG } from "./config.js";
 import fs from "fs/promises";
-import { withScenarioLifecycleLock } from "../../server/utils/scenarioLifecycle.mjs";
-import { writeFileAtomic } from "../../server/utils/atomicFile.mjs";
+
 import path from "path";
 import { fileURLToPath } from "url";
 import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
-import { readEinfoInputs, simulationWriteContext, usesOperationalCore } from "./einfo_io.js";
+import { readEinfoInputs, simulationWriteContext } from "./einfo_io.js";
 import { callLLMForOps } from "./llm_client.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { searchMemory } from "./memory_manager.js";
 import { logEvent } from "./audit_trail.js";
 import {
   indexIncident,
-  indexTask,
-  indexProtocolEntry
-} from "./event_indexer.js";
+
+  indexProtocolEntry } from
+"./event_indexer.js";
 import { setEinfoSnapshot } from "./state_store.js";
 import {
   updateDisasterContextFromEinfo,
@@ -31,21 +30,13 @@ import {
   getScenarioDurationMinutes,
   isSimulationTimeExceeded
 } from "./scenario_controls.js";
-import {
-  isStabsstelle,
-  isMeldestelle,
-  normalizeRole
-} from "./field_mapper.js";
-import { syncRolesFile } from "./roles_sync.js";
 
 // Neue Module (Verbesserungen)
 import { simulationState } from "./simulation_state.js";
 import {
-  handleSimulationError,
-  safeExecute,
-  DisasterContextError,
-  RAGIndexingError
-} from "./simulation_errors.js";
+  handleSimulationError } from
+
+"./simulation_errors.js";
 import { metrics, startTimer } from "./simulation_metrics.js";
 import { TriggerManager } from "./scenario_triggers.js";
 
@@ -314,7 +305,7 @@ export function compressBoard(board) {
 
   return JSON.stringify(compact);
 }
-// Aufg_board_S2.json: S2-Aufgaben
+// S2-Aufgabenboard: S2-Aufgaben
 // Nur relevante Felder für LLM-Kontext (read-only)
 
 export function compressAufgaben(aufgaben, activeRoles = []) {
@@ -348,7 +339,7 @@ export function compressAufgaben(aufgaben, activeRoles = []) {
   return JSON.stringify(compact);
 }
 
-// protocol.json: Protokolleinträge
+// SQL-Protokoll: Protokolleinträge
 
 export function compressProtokoll(protokoll) {
   if (!Array.isArray(protokoll)) return "[]";
@@ -535,63 +526,22 @@ export function isSimulationRunning() {
  * REFACTORED: Verwendet jetzt simulationState.start() Methode
  */
 /**
- * Schreibt scenario_config.json basierend auf dem aktiven Szenario
+ * Aktualisiert den SQL-Arbeitsbereich anhand des aktiven Szenarios
  * Wird beim Simulation-Start aufgerufen um die Szenario-Konfiguration
  * im Admin Panel anzuzeigen.
  */
-async function writeScenarioConfig(scenario,operationalScope) {
-  if(usesOperationalCore()){
-    if(!scenario?.scenario_context)return;
-    if(!operationalScope)throw Error("Core-Simulationskontext fehlt");
-    const ctx=scenario.scenario_context;
-    await createOperationalWorkerLink()("chatbot-scenario",{patch:{
-      einsatztitel:scenario.title||scenario.id||"Simulation",ausgangslage:ctx.initial_situation||"",
-      artDesEreignisses:ctx.event_type||"Unbekannt",geografischerBereich:ctx.region||"Nicht definiert",
-      zeit:new Date().toISOString(),wetter:ctx.weather||null,infrastruktur:ctx.special_conditions?.join(", ")||null
-    }},operationalScope);
-    return;
-  }
-  if (!scenario || !scenario.scenario_context) return;
+async function writeScenarioConfig(scenario, operationalScope) {
 
-  const EINFO_DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/data");
-  const SCENARIO_CONFIG_FILE = path.join(EINFO_DATA_DIR, "scenario_config.json");
-
-  return withScenarioLifecycleLock(EINFO_DATA_DIR,async()=>{
-  // Bestehende Config laden (Merge-Strategie: neue Felder bleiben erhalten)
-  let existingConfig = {};
-  try {
-    existingConfig = JSON.parse(await fs.readFile(SCENARIO_CONFIG_FILE, "utf8"));
-  } catch { /* ENOENT ok */ }
-
+  if (!scenario?.scenario_context) return;
+  if (!operationalScope) throw Error("Core-Simulationskontext fehlt");
   const ctx = scenario.scenario_context;
-  const computed = {
-    scenarioId: scenario.id || null,
-    artDesEreignisses: ctx.event_type || "Unbekannt",
-    geografischerBereich: ctx.region || "Nicht definiert",
-    zeit: new Date().toISOString(),
-    wetter: ctx.weather || null,
-    infrastruktur: ctx.special_conditions?.join(", ") || null,
-    einsatztitel: scenario.title || scenario.id || existingConfig.einsatztitel || "",
-    ausgangslage: ctx.initial_situation || existingConfig.ausgangslage || "",
-  };
+  await createOperationalWorkerLink()("chatbot-scenario", { patch: {
+      einsatztitel: scenario.title || scenario.id || "Simulation", ausgangslage: ctx.initial_situation || "",
+      artDesEreignisses: ctx.event_type || "Unbekannt", geografischerBereich: ctx.region || "Nicht definiert",
+      zeit: new Date().toISOString(), wetter: ctx.weather || null, infrastruktur: ctx.special_conditions?.join(", ") || null
+    } }, operationalScope);
+  return;
 
-  const nextConfig = { ...existingConfig, ...computed };
-
-  try {
-    await writeFileAtomic(SCENARIO_CONFIG_FILE,JSON.stringify(nextConfig,null,2));
-    logInfo("Szenario-Konfiguration geschrieben", {
-      file: SCENARIO_CONFIG_FILE,
-      scenarioId: nextConfig.scenarioId,
-      eventType: nextConfig.artDesEreignisses,
-      region: nextConfig.geografischerBereich
-    });
-  } catch (err) {
-    logError("Fehler beim Schreiben der Szenario-Konfiguration", {
-      error: String(err),
-      file: SCENARIO_CONFIG_FILE
-    });
-  }
-  });
 }
 
 export async function startSimulation(scenario = null,{operationalScope}={}) {
@@ -675,14 +625,12 @@ export function getActiveScenario() {
   return simulationState.activeScenario;
 }
 
-
 /**
  * REFACTORED: Verwendet jetzt simulationState.pause() Methode
  */
 export function pauseSimulation() {
   simulationState.pause();
 }
-
 
 /**
  * REFACTORED: Jetzt mit Metriken, Error Handling und Trigger-System
@@ -695,7 +643,7 @@ export async function stepSimulation(options = {}) {
     return { ok: false, reason: "not_running" };
   }
   if (simulationState.stepInProgress && !options.forceConcurrent)
-    return { ok: false, reason: "step_in_progress" };
+  return { ok: false, reason: "step_in_progress" };
 
   // ============================================================
   // PAUSE: Simulation pausiert wenn auf Rollen gewartet wird
@@ -740,11 +688,11 @@ export async function stepSimulation(options = {}) {
 
   simulationState.stepInProgress = true;
   const source = options.source || "manual";
-  const providedMemorySnippets = Array.isArray(options.memorySnippets)
-    ? options.memorySnippets.filter((snippet) =>
-        typeof snippet === "string" && snippet.trim()
-      )
-    : [];
+  const providedMemorySnippets = Array.isArray(options.memorySnippets) ?
+  options.memorySnippets.filter((snippet) =>
+  typeof snippet === "string" && snippet.trim()
+  ) :
+  [];
 
   // FIX: stepId im Funktions-Scope, damit es auch im catch-Block gilt
   let stepId = null;
@@ -754,12 +702,11 @@ export async function stepSimulation(options = {}) {
     // ROLLEN-SYNCHRONISATION: Aktuelle Online-Rollen vom Server holen
     // Stellt sicher dass neu angemeldete Rollen vor dem Schritt erkannt werden
     // ============================================================
-    if(!usesOperationalCore())await syncRolesFile();
 
     const einfoData = await readEinfoInputs();
     const { roles, board, aufgaben, protokoll } = einfoData;
-    if(usesOperationalCore()&&(options.operationalScope?.id!==einfoData.operationalScope?.id||options.operationalScope?.generation!==einfoData.operationalScope?.generation))
-      throw Error("Core-Arbeitsbereich der Simulation wurde gewechselt");
+    if (options.operationalScope?.id !== einfoData.operationalScope?.id || options.operationalScope?.generation !== einfoData.operationalScope?.generation)
+    throw Error("Core-Arbeitsbereich der Simulation wurde gewechselt");
     setEinfoSnapshot({ aufgaben, protokoll });
 
     // Aktualisiere die Rollen im SimulationState
@@ -780,7 +727,7 @@ export async function stepSimulation(options = {}) {
       simulationState.lastSnapshot?.aufgaben,
       toComparableAufgabe
     );
-const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
+    const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
       protokoll,
       simulationState.lastSnapshot?.protokoll,
       toComparableProtokoll
@@ -791,7 +738,7 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
     // ============================================================
     const stepStartTime = Date.now();
     stepId = `step_${stepStartTime}_${Math.random().toString(36).slice(2, 6)}`;
-    
+
     logEvent("simulation", "step_start", {
       stepId,
       source,
@@ -846,16 +793,16 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
     }
 
     const boardUnchanged =
-      simulationState.lastSnapshot?.board?.length === boardSnapshot.length &&
-      boardDelta.length === 0;
+    simulationState.lastSnapshot?.board?.length === boardSnapshot.length &&
+    boardDelta.length === 0;
 
     const { entries: protokollForPrompt, stats: protokollStats } =
-      selectProtokollDeltaForPrompt({
-        protokollRaw: protokoll,
-        previousSnapshotComparable: simulationState.lastSnapshot?.protokoll,
-        rolesOrConstants: roles,
-        maxItems: CONFIG.prompt?.maxProtokollItems || 30
-      });
+    selectProtokollDeltaForPrompt({
+      protokollRaw: protokoll,
+      previousSnapshotComparable: simulationState.lastSnapshot?.protokoll,
+      rolesOrConstants: roles,
+      maxItems: CONFIG.prompt?.maxProtokollItems || 30
+    });
 
     logDebug("Protokoll Delta für Prompt", protokollStats);
 
@@ -871,19 +818,19 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
       roles: {
         active: roles.active
       },
-      compressedBoard: r5Active
-        ? null
-        : (boardUnchanged
-          ? simulationState.lastCompressedBoard
-          : compressBoard(boardSnapshot)),
+      compressedBoard: r5Active ?
+      null :
+      boardUnchanged ?
+      simulationState.lastCompressedBoard :
+      compressBoard(boardSnapshot),
       compressedAufgaben: compressAufgaben(aufgaben, roles.active),
       compressedProtokoll: compressProtokoll(protokollForPrompt),
       firstStep: isFirstStep,
-      elapsedMinutes: simulationState.elapsedMinutes,  // NEU: Für phasenbasierte Requirements
+      elapsedMinutes: simulationState.elapsedMinutes, // NEU: Für phasenbasierte Requirements
       // NEU: Offene Rückfragen (Single-Source-of-Truth)
-      openQuestions: openFollowUps.length > 0
-        ? openFollowUps
-        : null,
+      openQuestions: openFollowUps.length > 0 ?
+      openFollowUps :
+      null,
       scenarioControl: buildScenarioControlSummary({
         scenario: simulationState.activeScenario,
         elapsedMinutes: simulationState.elapsedMinutes
@@ -892,15 +839,14 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
 
     const estimatedDataTokens = Math.ceil(
       ((opsContext.compressedBoard?.length || 0) +
-        opsContext.compressedAufgaben.length +
-        opsContext.compressedProtokoll.length) / 4
+      opsContext.compressedAufgaben.length +
+      opsContext.compressedProtokoll.length) / 4
     );
-    
+
     if (estimatedDataTokens > 2000) {
       logDebug("Hohe Datenmenge für LLM", { estimatedDataTokens });
     }
 
-    
     let memorySnippets = providedMemorySnippets;
 
     if (!memorySnippets.length) {
@@ -951,7 +897,7 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
         });
 
         if (triggerOperations.board.createIncidentSites.length > 0 ||
-            triggerOperations.protokoll.create.length > 0) {
+        triggerOperations.protokoll.create.length > 0) {
           logInfo("Szenario-Trigger ausgeführt", {
             incidents: triggerOperations.board.createIncidentSites.length,
             protokoll: triggerOperations.protokoll.create.length
@@ -969,14 +915,14 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
     const { parsed: llmResponse, model: llmModel, exchangeId } = await callLLMForOps({
       llmInput: opsContext,
       memorySnippets,
-      scenario: simulationState.activeScenario  // NEU: Szenario an LLM übergeben
+      scenario: simulationState.activeScenario // NEU: Szenario an LLM übergeben
     });
     const llmDuration = llmTimer.stop();
 
     // METRICS: Erfasse LLM-Call Dauer
     metrics.recordHistogram('simulation_llm_call_duration_ms',
-      { model: llmModel, source },
-      llmDuration
+    { model: llmModel, source },
+    llmDuration
     );
 
     // NEU: LLM-Aufruf im Audit loggen
@@ -1044,20 +990,20 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
     const operations = {
       board: {
         createIncidentSites: [
-          ...triggerOperations.board.createIncidentSites,
-          ...(llmOperations.board?.createIncidentSites || [])
-        ],
+        ...triggerOperations.board.createIncidentSites,
+        ...(llmOperations.board?.createIncidentSites || [])],
+
         updateIncidentSites: [
-          ...triggerOperations.board.updateIncidentSites,
-          ...(llmOperations.board?.updateIncidentSites || [])
-        ]
+        ...triggerOperations.board.updateIncidentSites,
+        ...(llmOperations.board?.updateIncidentSites || [])]
+
       },
       aufgaben: { create: [], update: [] }, // Deaktiviert - nur Benutzer verwalten Aufgaben
       protokoll: {
         create: [
-          ...triggerOperations.protokoll.create,
-          ...(llmOperations.protokoll?.create || [])
-        ]
+        ...triggerOperations.protokoll.create,
+        ...(llmOperations.protokoll?.create || [])]
+
       }
     };
 
@@ -1065,24 +1011,24 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
 
     // METRICS: Operations zählen
     metrics.incrementCounter('simulation_operations_total',
-      { type: 'board_create', source },
-      operations.board.createIncidentSites.length
+    { type: 'board_create', source },
+    operations.board.createIncidentSites.length
     );
     metrics.incrementCounter('simulation_operations_total',
-      { type: 'board_update', source },
-      operations.board.updateIncidentSites.length
+    { type: 'board_update', source },
+    operations.board.updateIncidentSites.length
     );
     metrics.incrementCounter('simulation_operations_total',
-      { type: 'protokoll_create', source },
-      operations.protokoll.create.length
+    { type: 'protokoll_create', source },
+    operations.protokoll.create.length
     );
 
     logInfo("Simulationsschritt", {
       source,
       hasBoardOps:
-        (operations.board?.createIncidentSites?.length || 0) +
-          (operations.board?.updateIncidentSites?.length || 0) >
-        0,
+      (operations.board?.createIncidentSites?.length || 0) + (
+      operations.board?.updateIncidentSites?.length || 0) >
+      0,
       hasProtokollOps: operations.protokoll?.create?.length > 0
     });
 
@@ -1092,7 +1038,7 @@ const { delta: protokollDelta, snapshot: protokollSnapshot } = buildDelta(
       protokoll: protokollSnapshot
     };
 
-simulationState.lastCompressedBoard = opsContext.compressedBoard;
+    simulationState.lastCompressedBoard = opsContext.compressedBoard;
 
     // NEU: Audit-Event für Simulationsschritt-Ende
     const stepDuration = Date.now() - stepStartTime;
@@ -1122,8 +1068,8 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
       }
 
       logDebug("RAG-Indizierung abgeschlossen", {
-        incidents: (operations.board?.createIncidentSites?.length || 0) +
-                   (operations.board?.updateIncidentSites?.length || 0),
+        incidents: (operations.board?.createIncidentSites?.length || 0) + (
+        operations.board?.updateIncidentSites?.length || 0),
         protocols: operations.protokoll?.create?.length || 0
       });
     } catch (indexError) {
@@ -1140,16 +1086,16 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
     // METRICS: Erfasse Step-Dauer und aktuelle Simulationszeit
     const totalStepDuration = stepTimer.stop();
     metrics.recordHistogram('simulation_step_duration_ms',
-      { source },
-      totalStepDuration
+    { source },
+    totalStepDuration
     );
     metrics.setGauge('simulation_elapsed_minutes',
-      {},
-      simulationState.elapsedMinutes
+    {},
+    simulationState.elapsedMinutes
     );
     metrics.setGauge('simulation_step_count',
-      {},
-      simulationState.stepCount
+    {},
+    simulationState.stepCount
     );
 
     logDebug("Simulationsschritt abgeschlossen", {
@@ -1158,16 +1104,16 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
       stepCount: simulationState.stepCount
     });
 
-    return { ok: true, operations, analysis, operationalContext:simulationWriteContext(einfoData,stepId) };
+    return { ok: true, operations, analysis, operationalContext: simulationWriteContext(einfoData, stepId) };
   } catch (err) {
     // ERROR HANDLING (REFACTORED)
     // FIX v2: vollständigen Stacktrace ausgeben + ECHTEN obersten Frame extrahieren
     // (vorherige Version filterte fälschlich nach "sim_loop.js" und zeigte nur den Aufrufer, nicht die Fehlerstelle)
     console.error("[sim_loop] Simulationsschritt-Fehler (voller Stack):", err && err.stack ? err.stack : err);
-    const stackLines = (err && err.stack ? err.stack : "")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const stackLines = (err && err.stack ? err.stack : "").
+    split("\n").
+    map((l) => l.trim()).
+    filter(Boolean);
     // Index 0 ist die Fehlermeldung selbst, Index 1 ist der ECHTE oberste Frame
     const stackLine = stackLines.slice(1, 4).join(" | ");
 
@@ -1184,8 +1130,8 @@ simulationState.lastCompressedBoard = opsContext.compressedBoard;
 
     // METRICS: Fehler zählen
     metrics.incrementCounter('simulation_errors_total',
-      { source, errorType: err.name || 'UnknownError' },
-      1
+    { source, errorType: err.name || 'UnknownError' },
+    1
     );
 
     return { ok: false, error: String(err) + (stackLine ? " @ " + stackLine : ""), decision };

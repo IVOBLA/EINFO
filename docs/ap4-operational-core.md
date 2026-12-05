@@ -3,10 +3,7 @@
 **Aktueller Stand (Core v18, Config v30, Geo v1):** Der reguläre
 Serverstart verwendet ausschließlich die SQL-Core-Runtime. Alte operative
 JSON-/CSV-Daten werden nicht importiert und sind keine Fehler-Fallbacks.
-Nur isolierte historische Funktionstest-Fixtures dürfen vorübergehend
-mit `NODE_ENV=test` und `EINFO_LEGACY_FIXTURE=1` starten; außerhalb
-der Testumgebung wird dieser Schalter abgewiesen. Diese Fixture entfällt
-mit deren SQL-Umstellung in AP7. Noch keine Produktionsfreigabe.
+Auch die isolierten funktionalen Browser- und Lasttest-Fixtures verwenden reguläres SQL. Der ETB-Dienst und seine Quellen benötigen ausschließlich den Core-Transaktionskontext, einschließlich unveränderlicher Startgrenze. WMS, WMS-Lite, Chatbot und Fetcher nutzen SQL-Snapshots bzw. autorisierte Domänenoperationen. Noch keine Produktionsfreigabe.
 
 Die folgenden Abschnitte dokumentieren den historischen Entwicklungsverlauf
 (anfangs ausschließlich isolierte SQL-Fachdienste).

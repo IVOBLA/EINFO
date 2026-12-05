@@ -45,7 +45,7 @@ export function assertSupportedArchive(toc) {
     throw conflict("Dump enthält nicht unterstützte Datenbank- oder Replikationsdefinitionen.");
 }
 
-export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql, env, journal, expected }) {
+export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql, env, journal, expected, retainPrevious=false }) {
   const target = cfg.database;
   const nonce = randomBytes(12).toString("hex");
   const staging = "einfo_restore_" + nonce;
@@ -156,6 +156,13 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       if (!unknown) await admin.query("ROLLBACK");
       throw e;
     }
+    // In a system-package restore the coordinator owns final activation.
+    // Both names remain closed; keep the old database until every database
+    // and the referenced file set have passed their joint verification.
+    if(retainPrevious){
+      await record("retained");
+      return {target,previous,staging,targetOid,stagingOid};
+    }
     // Keep the new target closed until the old database has been removed.
     await record("cleanup");
     try {
@@ -200,4 +207,33 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
   } finally {
     await admin.end().catch(() => {});
   }
+}
+
+
+// Only operate on the exact OIDs from a successful retained replacement.
+// Names alone cannot prove that a previous restore or operator did not
+// replace one of the databases while an operation was interrupted.
+export async function finishRetainedReplacement({cfg, replacement, connect, action}){
+  const {target,previous,stagingOid,targetOid}=replacement;
+  if(target!==cfg.database||!/^einfo_old_[a-f0-9]{24}$/.test(previous)||
+     !Number.isSafeInteger(Number(stagingOid))||!Number.isSafeInteger(Number(targetOid))||stagingOid===targetOid||
+     !["open","discard"].includes(action))throw uncertain();
+  const admin=connect(cfg,"postgres");
+  try{
+    await admin.connect();
+    await admin.query("SET search_path = pg_catalog");
+    await admin.query("SET lock_timeout = '5s'");
+    const lock=await admin.query("SELECT pg_try_advisory_lock(hashtext('einfo-full-restore'), hashtext($1)) AS locked",[target]);
+    if(!lock.rows[0]?.locked)throw uncertain();
+    const current=(await admin.query(infoSql,[target])).rows[0];
+    const old=(await admin.query(infoSql,[previous])).rows[0];
+    if(String(current?.oid)!==String(stagingOid)||String(old?.oid)!==String(targetOid)||old.datallowconn||
+       current.datallowconn!==(action==="discard"))throw uncertain();
+    await exclusiveCheck(admin,previous);
+    if(action==="open"){
+      await exclusiveCheck(admin,target);
+      await admin.query(`ALTER DATABASE ${ident(target)} ALLOW_CONNECTIONS true`);
+    }else await admin.query(`DROP DATABASE ${ident(previous)}`);
+  }catch{throw uncertain();}
+  finally{await admin.end().catch(()=>{});}
 }

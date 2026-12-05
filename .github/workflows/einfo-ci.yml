@@ -27,7 +27,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs ../script/test/deployRuntimeData.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs ../script/test/deployRuntimeData.test.mjs ../script/test/deployArguments.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04
@@ -148,6 +148,33 @@ jobs:
           sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
 
+  fullsetup-ubuntu-optional:
+    # Explicit acceptance run; this installs the actual optional dependencies
+    # and downloads real model/geo data rather than substituting a mock.
+    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-optional-fullsetup-ready'
+    runs-on: ubuntu-24.04
+    # Separate real install profiles prevent a Geo error being hidden behind CPU indexing.
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [geo-hydro, ki-whisper]
+    timeout-minutes: ${{ matrix.profile == 'geo-hydro' && 60 || 360 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fresh Ubuntu with ${{ matrix.profile }}
+        env:
+          EINFO_CI_OPTIONAL_FULLSETUP: ${{ matrix.profile }}
+        run: bash script/test/freshUbuntuFullsetup.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
+          sudo find /var/tmp -maxdepth 1 -type f -name 'einfo-hydro.*' -exec tail -n 80 {} \; || true
+          df -h
+
   encrypted-transfer:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -181,6 +208,7 @@ jobs:
     env:
       E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
+      E2E_CORE_SQL: "1"
       E2E_PERF_FIXTURE: "1"
       E2E_PERF_N: "150"
       E2E_PERF_CLIENTS: "10"
@@ -199,6 +227,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Enable isolated PostgreSQL query instrumentation
+        run: bash script/test/enableLoadSqlMetrics.sh "${{ job.services.postgres.id }}"
       - name: Configure installed Chrome for server PDF printing
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
@@ -239,6 +269,7 @@ jobs:
       matrix:
         profile: [normal, large]
         mode: [baseline, internal, external, both]
+        context: [active, idle]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -256,16 +287,18 @@ jobs:
     env:
       E2E_CI_CONTACTS_DB: "1"
       PUPPETEER_SKIP_DOWNLOAD: "true"
+      E2E_CORE_SQL: "1"
       E2E_PERF_FIXTURE: "1"
       E2E_PERF_N: ${{ matrix.profile == 'normal' && '150' || '500' }}
       E2E_PERF_CLIENTS: ${{ matrix.profile == 'normal' && '10' || '20' }}
       E2E_REALISTIC_MODE: ${{ matrix.profile }}
       E2E_BACKUP_LOAD_MODE: ${{ matrix.mode }}
+      E2E_BACKUP_LOAD_CONTEXT: ${{ matrix.context }}
       E2E_REALISTIC_DURATION_SEC: ${{ matrix.profile == 'normal' && '300' || '600' }}
       EINFO_AI_ENABLED: "0"
       E2E_NO_SERVER: "0"
       E2E_REUSE: "0"
-      BACKUP_AUTO: "on"
+      BACKUP_AUTO: ${{ matrix.context == 'active' && 'on' || 'off' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -275,6 +308,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome
+      - name: Enable isolated PostgreSQL query instrumentation
+        run: bash script/test/enableLoadSqlMetrics.sh "${{ job.services.postgres.id }}"
       - name: Configure installed Chrome for server PDF printing
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
@@ -285,12 +320,21 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y postgresql-client-16
           echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
-      - name: Rollenlast mit fälligen Backups und nachgewiesener Verschiebung
-        run: npm run test:realistic --prefix e2e
+      - name: Install localhost SSH/GPG transfer dependencies
+        if: matrix.context == 'idle' && (matrix.mode == 'external' || matrix.mode == 'both')
+        run: sudo apt-get install -y openssh-server gnupg
+      - name: Rollenlast mit echten Sicherungen oder nachgewiesener Einsatzvorrang-Verschiebung
+        shell: bash
+        run: |
+          if [[ "$E2E_BACKUP_LOAD_CONTEXT" == idle && ( "$E2E_BACKUP_LOAD_MODE" == external || "$E2E_BACKUP_LOAD_MODE" == both ) ]]; then
+            bash script/test/isolatedTransferFixture.sh npm run test:realistic --prefix e2e
+          else
+            npm run test:realistic --prefix e2e
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backup-${{ matrix.profile }}-${{ matrix.mode }}
+          name: backup-${{ matrix.context }}-${{ matrix.profile }}-${{ matrix.mode }}
           path: |
             e2e/test-results/
             e2e/ergebnis/
