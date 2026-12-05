@@ -229,8 +229,14 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
 }
 
 
+export function systemRestoreRoles(type){
+  if(type==="system")return ["core","config"];
+  if(type==="full")return ["core","config","geo"];
+  throw Object.assign(Error("System- oder Vollpaket erforderlich"),{status:400});
+}
+
 // A coordinated system restore is a single maintenance operation. Unlike
-// the independent typed restore, it retains both original DBs (closed) and
+// the independent typed restore, it retains all included original DBs (closed) and
 // previous mutable file bytes until the joint verification has succeeded.
 export async function restoreSystemPackageUpload(stream,{contentLength,sha256,trusted=false,quiesce,journal,dataDir,env=process.env}={}){
   const fail=(message,status=409)=>Object.assign(Error(message),{status});
@@ -268,10 +274,9 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     }}),createWriteStream(file,{flags:"wx",mode:0o600}));
     if(!bytes||(contentLength!=null&&bytes!==contentLength))throw fail("Systempaket leer oder unvollständig",400);
     staged=await stageVerifiedSystemPackage({file,sha256,stagingRoot:dir,installationId:targets.core.installationId});
-    if(staged.manifest.type!=="system")throw fail("Core-/Config-Systempaket erforderlich; Geo separat manuell wiederherstellen",400);
-    const roles=["core","config"];
+    const roles=systemRestoreRoles(staged.manifest.type);
     const authorized=Object.fromEntries(roles.map(role=>[role,resolveTypedRestore(role,targets[role].database,env)]));
-    // Validate both dump archives and tools before entering maintenance.
+    // Validate every included dump archive and tool before entering maintenance.
     for(const role of roles){
       const {cfg}=authorized[role],client=databaseClient(cfg,cfg.database);
       try{await client.connect();await verifyDatabaseIdentity(client,cfg);await verifyTools(client,databaseEnv(cfg),true);}
@@ -326,7 +331,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
       record.discarded.push(role);await save("discarded-"+role);
     }
     await quiesce.leave(async()=>{await journal(null);marker=false;});entered=false;
-    return {ok:true,target:"einfo_system",role:"system",restoredFiles:files.count,activationRequired:false,reauthRequired:true};
+    return {ok:true,target:"einfo_system",role:"system",restoredRoles:roles,restoredFiles:files.count,activationRequired:false,reauthRequired:true};
   }catch(error){
     unsafe=marker||!!error.maintenanceRequired;
     if(unsafe)throw Object.assign(Error("Systempaket-Rücksicherung unterbrochen. Wartung bleibt aktiv; bisherige Daten und Wiederaufnahmeprotokoll prüfen."),{status:503,maintenanceRequired:true});

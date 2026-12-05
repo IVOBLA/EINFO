@@ -103,16 +103,15 @@ aus und bestätigt noch nicht, dass PostgreSQL den Dump semantisch
 wiederherstellen kann.
 
 ### Gemeinsame Systemrücksicherung
-Im Adminpanel unter Datensicherung das Ziel **Systempaket (Core, Config,
-Dateien)** wählen, die TAR-Datei und die unabhängig gespeicherte SHA-256
+Im Adminpanel unter Datensicherung das Ziel **System-/Vollpaket (Core, Config, Dateien, optional Geo)** wählen, die TAR-Datei und die unabhängig gespeicherte SHA-256
 angeben und die Vertrauens- und Verlustbestätigung mit `einfo_system`
 abschließen. Getrennte autorisierte Restore-Operatoren für Core und Config
-sind erforderlich. Geo bleibt unverändert. Nur Pakete derselben Installation
+sind erforderlich. Bei einem Vollpaket ist auch der Geo-Operator erforderlich; Geo wird gemeinsam rückgesichert. Beim Systempaket ohne Geo bleibt Geo unverändert. Nur Pakete derselben Installation
 werden akzeptiert. Der bereits vorhandene geschützte Bootstrap wird nicht durch
 die verschlüsselte Hülle aus dem Paket überschrieben.
 
 Die Wartung bleibt vom gemeinsamen DB-/Dateitausch bis zum Abschluss aller
-Identitäts- und Dateireferenzprüfungen aktiv. Beide vorherigen Datenbanken
+Identitäts- und Dateireferenzprüfungen aktiv. Alle im Paket enthaltenen vorherigen Datenbanken
 bleiben bis zu dieser Prüfung unter temporären, für Verbindungen geschlossenen
 Namen erhalten; ursprüngliche veränderliche Dateiinhalte liegen im privaten
 Restore-Arbeitsverzeichnis. Unveränderliche Objekte werden nur bei identischem
@@ -121,7 +120,7 @@ Hash wiederverwendet oder exklusiv neu angelegt. Sitzungen werden invalidiert.
 Bei einer Unterbrechung nach Beginn des Tauschs wird weder automatisch
 fortgesetzt noch die Wartung aufgehoben. Der Recovery-Marker enthält
 `kind: system-package`, die Phasen, bekannten Datenbank-OIDs und den
-Pfad zum Dateiplan. Der Administrator muss beide Datenbankpaare sowie
+Pfad zum Dateiplan. Der Administrator muss alle beteiligten Datenbankpaare sowie
 `file-work/plan.json`, `previous/` und `incoming/` gemeinsam prüfen.
 Keine alten Datenbanken, vorhandenen Dateikopien oder Marker löschen, solange
 die gemeinsame Konsistenz nicht nachgewiesen ist. Die Einzelrestore-Anleitung
