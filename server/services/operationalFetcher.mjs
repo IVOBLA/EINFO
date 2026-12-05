@@ -67,8 +67,11 @@ export function createOperationalFetcher({domain}){
         createdIds.push(id);weatherCards.push(projectOperationalCard(rowNew));created++;
       }
       const groups=await tx.resources.groups();
-      for(const group of groups)if(group.alerted!==alerted.has(normalizeGroupNameForAlert(group.organization_label)))
-        await tx.resources.setGroupStatus({organization:group.organization_label,alerted:alerted.has(normalizeGroupNameForAlert(group.organization_label)),actor});
+      const changes=groups.flatMap(group=>{
+        const next=alerted.has(normalizeGroupNameForAlert(group.organization_label));
+        return group.alerted===next?[]:[{organization:group.organization_label,alerted:next}];
+      });
+      if(changes.length)await tx.resources.setGroupAlerts({changes,actor});
       return {ok:true,created,createdIds,updated,skipped,weatherCards};
     });
   }

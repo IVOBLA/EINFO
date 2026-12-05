@@ -44,3 +44,27 @@ test("alert-only group commands do not overwrite unit availability",async()=>{
   assert.equal(result.alerted,true);
   assert.ok(!calls.some(c=>c.sql.startsWith("UPDATE public.unit_status")));
 });
+
+test("feed alert batches validate memberships and use constant SQL count, without touching unit status",async()=>{
+  for(const n of [1,8]){
+    const changes=Array.from({length:n},(_,i)=>({organization:"FF-"+i,alerted:true}));
+    const calls=[];
+    const client={async query(sql,args){
+      calls.push({sql,args});
+      if(sql.includes("pg_advisory_xact_lock"))return {rows:[]};
+      if(sql.startsWith("SELECT DISTINCT organization_label"))return {rows:changes.map(c=>({organization_label:c.organization}))};
+      if(sql.startsWith("INSERT INTO public.group_status"))return {rows:changes.map(c=>({organization_label:c.organization,available:false,unavailable_until:null,alerted:true}))};
+      if(sql.startsWith("INSERT INTO public.operational_audit"))return {rows:[]};
+      throw Error("unexpected query "+sql);
+    }};
+    const service=createOperationalResourceState({scenarios:{withOperational:async(_scope,fn)=>fn({client})},transaction:fn=>fn(client)});
+    const result=await service.setGroupAlerts({scope,actor,changes});
+    assert.equal(result.length,n);
+    assert.equal(calls.length,4);
+    assert.equal(calls[2].sql.includes("DO UPDATE SET alerted=EXCLUDED.alerted"),true);
+    assert.ok(!calls.some(c=>c.sql.startsWith("UPDATE public.unit_status")));
+    assert.equal(JSON.parse(calls[3].args[4]).length,n);
+    await assert.rejects(service.setGroupAlerts({scope,actor,changes:[changes[0],changes[0]]}),{status:400});
+    assert.equal(calls.length,4);
+  }
+});

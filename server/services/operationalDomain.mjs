@@ -187,7 +187,7 @@ export function createOperationalDomain({transaction,dataDir}){
           }),
           units:Object.freeze({...methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
             list:()=>invoke(()=>{requireBoard({});return bound.units.list({scenarioId:expected.id});})}),
-          resources:Object.freeze({...methods(bound.resources,["setUnitAvailability","setGroupStatus","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
+          resources:Object.freeze({...methods(bound.resources,["setUnitAvailability","setGroupStatus","setGroupAlerts","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
             list:()=>invoke(()=>{requireBoard({});return bound.resources.list({scenarioId:expected.id});}),
             groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
