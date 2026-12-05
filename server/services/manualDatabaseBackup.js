@@ -14,18 +14,41 @@ import {verifyPayloadManifest,payloadValidationQueries,verifyPayloadRows} from "
 import {stageVerifiedSystemPackage} from "./systemPackagePreflight.mjs";
 import {prepareSystemPackageFiles} from "./systemPackageFiles.mjs";
 
+import {requestRestoreWorker} from "./restoreWorkerProtocol.mjs";
 import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync} from "./postgresRestoreTools.mjs";
 export {postgresToolMajor,assertMatchingMajor} from "./postgresRestoreTools.mjs";
 
 const validateFiles=(role,dataDir)=>({role,verifyManifest:options=>verifyPayloadManifest({...options,dataDir})});
 let busy = false;
+async function replaceAuthorized({authorized,file,dir,connect,journal,dataDir,system=false}){
+  const {cfg,operator,managed}=authorized,role=cfg.role;
+  if(managed){
+    const st=await fs.lstat(file);
+    if(!st.isFile()||st.isSymbolicLink())throw Object.assign(Error("Ungültiger lokaler Dump"),{status:400});
+    return requestRestoreWorker({request:{operation:"replace",role,target:cfg.database,installationId:cfg.installationId,bytes:st.size,system},
+      file,journal,verifyRows:rows=>verifyPayloadRows({dataDir,role,rows})});
+  }
+  return replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,connect,retainPrevious:true,journal,
+    restoreSql:(config,database,sql,pgEnv,freeze,validation)=>restoreSql(config,database,sql,pgEnv,freeze,
+      validation+(system&&role==="core"?"\nDO $ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $;\n":""),
+      validateFiles(role,dataDir))});
+}
+async function finishAuthorized(authorized,replacement,connect,action){
+  const {cfg,operator,managed}=authorized;
+  if(managed){
+    const {capability,...identity}=replacement;
+    return requestRestoreWorker({request:{operation:action,role:cfg.role,target:cfg.database,installationId:cfg.installationId,replacement:identity,capability}});
+  }
+  return finishRetainedReplacement({cfg:operator,replacement,connect,action});
+}
 // The upload and format checks happen before entering maintenance. A restore
 // is allowed only on explicitly confirmed idle Stab, and checks again after drain.
 export async function restoreDatabaseUpload(stream, { contentLength, role, target, trusted = false, quiesce, journal, dataDir, env=process.env } = {}) {
   if (busy || quiesce?.active) throw Object.assign(new Error("Eine Datenbankoperation läuft bereits"), {status:409});
   if (trusted !== true) throw Object.assign(new Error("Vertrauenswürdige Herkunft des Dumps muss bestätigt werden"), {status:400});
   if (!dataDir || !quiesce) throw Object.assign(new Error("Restore-Wartung nicht eingerichtet"),{status:503});
-  const {cfg,operator}=resolveTypedRestore(role,target,env);
+  const authorized=resolveTypedRestore(role,target,env);
+  const {cfg,operator}=authorized;
   const checkIdle=async()=>{
     if((await readStabStatus(dataDir)).active!==false)
       throw Object.assign(new Error("Rücksicherung nur außerhalb aktiver Stabsarbeit"),{status:409});
@@ -96,12 +119,12 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
     let lastRecord;
     const save = async record=>{if(record){lastRecord=record;step(record.phase);}await journal(record);};
     const connect=(config,database)=>databaseClient(config,database,3600000);
-    const replacement=await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,restoreSql:(...args)=>restoreSql(...args,validateFiles(role,path.resolve(dataDir))),
-      connect,retainPrevious:true,journal:save});
+    const replacement=await replaceAuthorized({authorized,file,dir,connect,journal:save,dataDir:path.resolve(dataDir)});
     // Keep the original closed database until the new database and the
     // application-specific recovery steps have been verified successfully.
     try{
-      await verifyRetainedReplacement({cfg:operator,replacement,connect,
+      await verifyRetainedReplacement({cfg:operator||cfg,replacement,connect,
+        finish:({action})=>finishAuthorized(authorized,replacement,connect,action),
         record:phase=>save({...lastRecord,phase}),
         verify:async()=>{
           for(const currentRole of DATABASE_ROLES){
@@ -201,19 +224,16 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     const workDir=path.join(dir,"file-work");
     const files=await prepareSystemPackageFiles({dataDir:base,filesRoot:staged.filesRoot,workDir});
     record={format:1,kind:"system-package",installationId:targets.core.installationId,sha256,workDir,roles:{},opened:[],discarded:[]};
-    await save("prepared");marker=true;
+    marker=true;await save("prepared");
     // From here on every failure is fail-closed, including a crash between
     // filesystem and SQL operations. The last recorded OIDs and original
     // file copies are preserved for an operator. Never clear/restart blindly.
     const replacements={};
     for(const role of roles){
       failedRole=role;
-      const {cfg,operator}=authorized[role],roleDir=path.join(dir,role);
+      const roleDir=path.join(dir,role);
       await fs.mkdir(roleDir,{mode:0o700});
-      replacements[role]=await replaceDatabase({cfg:operator,expected:cfg,file:staged.databases[role],dir:roleDir,env:databaseEnv(operator),
-        run,connect,retainPrevious:true,
-        restoreSql:(config,database,sql,pgEnv,freeze,validation)=>restoreSql(config,database,sql,pgEnv,freeze,
-          validation+(role==="core"?"\nDO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $$;\n":""),validateFiles(role,staged.filesRoot)),
+      replacements[role]=await replaceAuthorized({authorized:authorized[role],file:staged.databases[role],dir:roleDir,connect,system:true,dataDir:staged.filesRoot,
         journal:async value=>{record.roles[role]=value;await save("swap-"+role);}});
     }
     failedRole=undefined;
@@ -222,7 +242,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     for(const role of roles){
       failedRole=role;
       await save("open-"+role);
-      await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"open"});
+      await finishAuthorized(authorized[role],replacements[role],connect,"open");
       record.opened.push(role);await save("opened-"+role);
     }
     failurePhase="verification";
@@ -244,7 +264,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
     for(const role of roles){
       failedRole=role;
       await save("discard-"+role);
-      await finishRetainedReplacement({cfg:authorized[role].operator,replacement:replacements[role],connect,action:"discard"});
+      await finishAuthorized(authorized[role],replacements[role],connect,"discard");
       record.discarded.push(role);await save("discarded-"+role);
     }
     failedRole=undefined;

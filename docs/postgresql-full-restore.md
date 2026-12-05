@@ -10,63 +10,19 @@ Für die Rücksicherung den Dump auswählen, Herkunft bestätigen und den angeze
 ## Deployment und Rechte
 * pg_dump, pg_restore und psql müssen dieselbe Major-Version wie der PostgreSQL-Server haben. EINFO_PG_BIN_DIR optional auf das passende Bin-Verzeichnis setzen. EINFO_DB_RESTORE_MAX_BYTES begrenzt das Uploadvolumen (Standard 20 GiB).
 * Ausreichend freier Platz für den Dump, das vorübergehend expandierte SQL und eine zweite DB (einschließlich Indexaufbau). Keine automatische Rechteänderung.
-* Der Restore-Operator benötigt Eigentümerrechte der Ziel-DB, CONNECT auf DB postgres und vorhandenes CREATEDB sowie Rechte, um die im Dump enthaltenen Objekte, Eigentümer, ACLs und Erweiterungen wiederherstellen zu können. Extensions müssen auf dem Server installiert sein. Der normale EINFO-Login wird **nicht** erhöht. Falls er diese Rechte nicht bereits hat (Standardinstallation), einen bereits autorisierten Restore-Operator ausschließlich serverseitig durch die rollenspezifischen EINFO_DB_RESTORE_CORE_*, EINFO_DB_RESTORE_CONFIG_* und EINFO_DB_RESTORE_GEO_* Angaben im geschützten Dienst-Environment bereitstellen. Host, Port und Zielname bleiben aus der EINFO-Konfiguration, die Ziel-DB behält ihren bisherigen Eigentümer. Kein Benutzername/Passwort aus dem Browser; kein automatisches GRANT oder Rollenänderung. Nicht unterstützte Eigenschaften (z.B. explizite DB-ACL, nicht reproduzierbare DB-spezifische Rollen-Einstellungen, DB-Kommentare, Replikationsslots/Subscriptions, abweichende nicht reproduzierbare Locale) werden vor dem Wechsel abgelehnt. DB-OID ändert sich. Datenbanklokale Einstellungen, die eine Erweiterung bei der Installation selbst erzeugt (z.B. PostGIS), werden akzeptiert, wenn sie bei Wiederholung reproduzierbar sind; andere bestehende DB-Einstellungen führen bei Abweichung zum sicheren Abbruch. Clusterweite Rollen, Tablespaces und PostgreSQL-Konfiguration werden nicht aus einem Custom-Dump wiederhergestellt.
+* Der Restore-Operator benötigt Eigentümerrechte der Ziel-DB, CONNECT auf DB postgres und vorhandenes CREATEDB sowie Rechte, um die im Dump enthaltenen Objekte, Eigentümer, ACLs und Erweiterungen wiederherstellen zu können. Extensions müssen auf dem Server installiert sein. Der normale EINFO-Login wird **nicht** erhöht. Die Standardinstallation nutzt den lokalen, socket-aktivierten Worker mit PostgreSQL-Peer-Authentifizierung. Optional konfigurierte bereits autorisierte Restore-Operatoren liegen nur im geschützten Worker-Environment, niemals im Webserver. Host, Port und Zielname bleiben aus der EINFO-Konfiguration, die Ziel-DB behält ihren bisherigen Eigentümer. Kein Benutzername/Passwort aus dem Browser; kein automatisches GRANT oder Rollenänderung. Nicht unterstützte Eigenschaften (z.B. explizite DB-ACL, nicht reproduzierbare DB-spezifische Rollen-Einstellungen, DB-Kommentare, Replikationsslots/Subscriptions, abweichende nicht reproduzierbare Locale) werden vor dem Wechsel abgelehnt. DB-OID ändert sich. Datenbanklokale Einstellungen, die eine Erweiterung bei der Installation selbst erzeugt (z.B. PostGIS), werden akzeptiert, wenn sie bei Wiederholung reproduzierbar sind; andere bestehende DB-Einstellungen führen bei Abweichung zum sicheren Abbruch. Clusterweite Rollen, Tablespaces und PostgreSQL-Konfiguration werden nicht aus einem Custom-Dump wiederhergestellt.
 * Fetcher, Chatbot, externe Dienste und externe Schreiber stoppen. Mehrere EINFO-Instanzen am gleichen Ziel sind nicht für den parallelen Betrieb während Restore vorgesehen. EINFO beendet keine fremde DB-Sitzung. Ein Administrator mit Clusterrechten darf während der Operation keine Datenbank-DDL oder Konfigurationsänderung vornehmen.
 * Reverse Proxy: `script/deploy.sh` richtet auch bei regulären Updates im ausgewählten EINFO-vHost die exakte Location `/api/admin/backup/database/restore` ein (Standard 20 GiB, Streaming ohne nginx-Request-Pufferung, 300 s Client-/Send-Idle-Timeout und 14400 s Read-Idle-Timeout). Das allgemeine Uploadlimit bleibt unverändert. Der Upstream wird aus `location /` übernommen. Bei abweichendem `EINFO_DB_RESTORE_MAX_BYTES` ist `NGINX_DB_RESTORE_MAX_BYTES` in deploy.conf entsprechend anzupassen. Bei nicht eindeutig konfigurierten vHosts oder zusätzlichen API-Locations warnt das Skript und ändert die Konfiguration nicht blind. Für separate Reverse-Proxys/Gateways muss der Betreiber dieselben Limits einstellen. Bei fehlgeschlagenem nginx-Test/Reload wird die vorherige Konfiguration wiederhergestellt. Jeder PostgreSQL-Prozess ist auf eine Stunde begrenzt; `EINFO_HTTP_REQUEST_TIMEOUT_MS` begrenzt zusätzlich den Upload.
 
 ### Ubuntu Fullsetup: separaten Restore-Operator einrichten
 
-Die Standardinstallation betreibt Core, Config und Geo mit getrennten, eingeschränkten Laufzeitkonten. Das Adminpanel erlaubt eine SQL-Rücksicherung erst nach Freigabe separater, bereits autorisierter Operatoren. Das Fullsetup erteilt diesen Rollen keine neuen Rechte und erhöht die Laufzeitkonten nicht.
+Das Fullsetup und reguläre Updates installieren den lokalen Restore-Worker automatisch. Er wird über einen Unix-Socket mit Zugriff nur für root und die Anwendungsgruppe gestartet. Der Worker läuft als PostgreSQL-Systembenutzer mit Peer-Authentifizierung, ohne dauerhaftes Superuser-Kennwort. Seine Codekopie ist root-verwaltet; das Anwendungsverzeichnis wird nicht privilegiert ausgeführt.
 
-Ein Datenbankadministrator muss für das Wartungsfenster separate Login-Rollen bereitstellen, die den oben beschriebenen Restore-Rechten entsprechen. Geo benötigt wegen PostGIS einen entsprechend autorisierten Superuser. Keine normalen Laufzeitkonten und keinen eingebauten postgres-Login verwenden. Betreiber müssen die Auswirkungen clusterweiter Rechte beachten.
-
-1. Als root eine geschützte ENV-Datei vorbereiten:
-
-   ```bash
-   sudo install -m 600 -o root -g root /dev/null /root/einfo-restore-operator.env
-   sudoedit /root/einfo-restore-operator.env
-   ```
-
-   Format (Platzhalter durch bereits autorisierte Konten und ihre tatsächlichen Kennwörter ersetzen; keine Anführungszeichen):
-
-   ```dotenv
-   EINFO_DB_RESTORE_CORE_USER=einfo_restore_core
-   EINFO_DB_RESTORE_CORE_PASSWORD=CORE_KENNWORT
-   EINFO_DB_RESTORE_CORE_HOST=127.0.0.1
-   EINFO_DB_RESTORE_CORE_PORT=5432
-   EINFO_DB_RESTORE_CORE_DATABASE=einfo_core
-   EINFO_DB_RESTORE_CONFIG_USER=einfo_restore_config
-   EINFO_DB_RESTORE_CONFIG_PASSWORD=CONFIG_KENNWORT
-   EINFO_DB_RESTORE_CONFIG_HOST=127.0.0.1
-   EINFO_DB_RESTORE_CONFIG_PORT=5432
-   EINFO_DB_RESTORE_CONFIG_DATABASE=einfo_config
-   EINFO_DB_RESTORE_GEO_USER=einfo_restore_geo
-   EINFO_DB_RESTORE_GEO_PASSWORD=GEO_KENNWORT
-   EINFO_DB_RESTORE_GEO_HOST=127.0.0.1
-   EINFO_DB_RESTORE_GEO_PORT=5432
-   EINFO_DB_RESTORE_GEO_DATABASE=einfo_geo
-   ```
-
-   Host und Port müssen exakt mit der jeweiligen Datenbankkonfiguration übereinstimmen. Alle 15 Angaben sind erforderlich. Kennwörter dürfen nur Buchstaben, Ziffern und die Zeichen `_./:@+=-` enthalten. Keine Zugangsdaten aus dem Browser oder in Git speichern.
-
-2. Außerhalb aktiver Stabsarbeit auf dem ESAS-Server ausführen:
-
-   ```bash
-   cd /home/bfkdo/ESAS
-   sudo bash script/fullinstall.sh --nur-restore-operator --restore-operator-file /root/einfo-restore-operator.env
-   ```
-
-   Bei abweichendem Installationspfad zusätzlich `--install-dir PFAD` angeben. Beim Fullsetup kann dieselbe Datei mit `--restore-operator-file DATEI` mitgegeben werden. Die Prüfung kontrolliert Zielidentität, CREATEDB, Eigentümerrechte und Geo-Superuserrechte; danach wird der Dienst ausdrücklich neu gestartet. Eine erfolgreiche Konfigurationsprüfung ersetzt nicht die Dump-Prüfung.
-
-3. Adminpanel neu laden, **Sicherung → PostgreSQL → Rücksicherungsziel** wählen. Einen vertrauenswürdigen PostgreSQL-Custom-Dump (`.dump` oder `.dmp`, Signatur PGDMP) derselben Installation auswählen; eine Klartext-SQL-Datei ist kein Custom-Dump. Herkunft und exakten Zielnamen bestätigen. EINFO muss währenddessen im Wartungsmodus bleiben.
-
-4. Nach bestätigter Rücksicherung die temporäre Freigabe wieder deaktivieren:
-
-   ```bash
-   sudo bash script/fullinstall.sh --nur-restore-operator --restore-operator-off
-   ```
-
-   Die verwaltete Datei `/etc/einfo/database/restore.env` wird entfernt und der Dienst neu gestartet. Temporäre Logins anschließend durch den Datenbankadministrator deaktivieren und die Quelldatei sicher entfernen. Keine Rollen blind löschen. Ohne Freigabe bleiben Sicherung und Download verfügbar, das Rücksicherungsformular dagegen gesperrt.
+- Im Adminpanel unter **Sicherung → PostgreSQL** direkt Core, Config, Geo oder das System-/Vollpaket wählen. Keine manuelle Freigabe, keine SSH-Anmeldung, keine Rollen- oder ENV-Einrichtung für die Standardinstallation.
+- Der Worker akzeptiert ausschließlich feste logische Rollen, Custom-Dump-Bytes und exakte Wiederaufnahmeinformationen. SQL- und Dateipfadparameter sind nicht Teil der Schnittstelle. Vor jeder Mutation muss das Webverfahren die dauerhafte Journalphase bestätigen. Die referenzierten Dateien werden im Webprozess geprüft; ihre Pfade werden dem Worker nicht übergeben.
+- Die Herkunftsbestätigung bleibt zwingend: PostgreSQL-Dumps können ausführbaren SQL-Code enthalten. Ein Administrator darf ausschließlich eigene vertrauenswürdige Sicherungen zurückspielen. Die Privilegientrennung ist keine Sandbox für absichtlich manipulierten SQL-Code eines autorisierten Administrators.
+- Der historische Parameter `--restore-operator-file DATEI` für bereits autorisierte separate Operatoren bleibt optional erhalten; die root-geschützte Datei wird ausschließlich im Restore-Worker geladen. Die normalen Laufzeitkonten werden nicht erhöht. `--nur-restore-operator --restore-operator-off` deaktiviert den Socket ausdrücklich, auch über spätere Updates hinweg. Bei Bedarf kann eine explizite Operator-Datei ihn wieder aktivieren.
+- Der Installationsdienst prüft den Socket-Status; die Zielanzeige prüft zusätzlich die reale PostgreSQL-Berechtigung. Bei Nichterreichbarkeit ist Restore gesperrt. Kein automatischer Rückfall auf privilegierte Webserver-Zugangsdaten.
 
 ## Ablauf und Fehlerbehandlung
 1. Admin-Prüfung, Ziel-/Vertrauensbestätigung, gemeinsame Backup-Sperre, Uploadbegrenzung, privater Temp-Ordner, Format-/TOC-/Versionsprüfung.
@@ -105,8 +61,7 @@ wiederherstellen kann.
 ### Gemeinsame Systemrücksicherung
 Im Adminpanel unter Datensicherung das Ziel **System-/Vollpaket (Core, Config, Dateien, optional Geo)** wählen, die TAR-Datei und die unabhängig gespeicherte SHA-256
 angeben und die Vertrauens- und Verlustbestätigung mit `einfo_system`
-abschließen. Getrennte autorisierte Restore-Operatoren für Core und Config
-sind erforderlich. Bei einem Vollpaket ist auch der Geo-Operator erforderlich; Geo wird gemeinsam rückgesichert. Beim Systempaket ohne Geo bleibt Geo unverändert. Nur Pakete derselben Installation
+abschließen. Der automatisch eingerichtete lokale Restore-Worker muss erreichbar sein. Ein Vollpaket sichert Geo gemeinsam rück. Beim Systempaket ohne Geo bleibt Geo unverändert. Nur Pakete derselben Installation
 werden akzeptiert. Der bereits vorhandene geschützte Bootstrap wird nicht durch
 die verschlüsselte Hülle aus dem Paket überschrieben.
 

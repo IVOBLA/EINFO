@@ -576,14 +576,17 @@ setup_postgres() {
     die "Alte Datenbankkonfiguration gefunden. Keine automatische Umstellung."
   systemctl enable --now postgresql
   bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
-  if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."; fi
+  if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then
+    bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
+    rm -f /etc/einfo/database/restore.disabled
+  fi
   ok "Core, Config und Geo initialisiert und geprüft"
 }
 
 # Only the explicitly requested fullinstall operation activates the new
 # credentials; the standalone configuration helper never restarts services.
 activate_restore_operator() {
-  systemctl daemon-reload || return $?
+  bash "$APP_DIR/script/installRestoreWorker.sh" "$APP_USER" || return $?
   systemctl restart kanban-server
 }
 
@@ -770,7 +773,7 @@ Group=${APP_USER}
 WorkingDirectory=${APP_DIR}/server
 EnvironmentFile=${APP_DIR}/server/.env
 EnvironmentFile=/etc/einfo/database/runtime.env
-EnvironmentFile=-/etc/einfo/database/restore.env
+Environment=EINFO_DB_RESTORE_SOCKET=/run/einfo-restore.sock
 Environment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node ${APP_DIR}/server/server.js
@@ -1001,9 +1004,11 @@ if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
   if $RESTORE_OPERATOR_OFF; then
     rm -f /etc/einfo/database/restore.env
+    install -o root -g root -m 600 /dev/null /etc/einfo/database/restore.disabled
     ok "Restore-Operator deaktiviert."
   else
     bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
+    rm -f /etc/einfo/database/restore.disabled
   fi
   activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."
   exit 0

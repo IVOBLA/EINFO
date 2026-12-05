@@ -9,7 +9,7 @@ set -euo pipefail
 tmp="$(mktemp -d /var/tmp/einfo-fullsetup.XXXXXXXX)"
 cleanup() {
   sudo rm -f /etc/sudoers.d/einfo-ci-fullsetup
-  rm -rf "$tmp"
+  sudo rm -rf "$tmp"
 }
 trap cleanup EXIT
 chmod 755 "$tmp"
@@ -73,6 +73,69 @@ curl -fsS -b "$tmp/cookies" -H "X-EINFO-Operational-Scope: $scope" -H 'Content-T
 curl -fsS -o "$tmp/map.png" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&CRS=EPSG:3857&BBOX=0,0,100,100&WIDTH=16&HEIGHT=16&FORMAT=image/png'
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
 sudo bash script/checkDeployStab.sh
+# The normal installation must enable PostgreSQL restore directly from the
+# Admin API, without an operator ENV file or manual PostgreSQL role grants.
+check_restore_worker() {
+  sudo systemctl is-active --quiet einfo-restore.socket
+  [[ "$(sudo stat -c '%u:%a' /run/einfo-restore.sock)" == 0:660 ]]
+  sudo test ! -e /etc/einfo/database/restore.env
+  [[ "$(sudo stat -Lc '%u:%a' /usr/local/lib/einfo-restore/current)" == 0:750 ]]
+  sudo -u bfkdo test ! -w /usr/local/lib/einfo-restore/current/server/scripts/restoreWorker.mjs
+  local pid
+  pid="$(sudo systemctl show -p MainPID --value kanban-server)"
+  ! sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep -E '^EINFO_DB_RESTORE_(CORE|CONFIG|GEO)_(PASSWORD|USER)=' >/dev/null
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/restore-target" |
+    jq -e '(.targets | length == 3 and all(.enabled == true)) and .system.enabled == true'
+}
+restore_login() {
+  curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
+}
+db_oid() { sudo -u postgres psql -X -Atd postgres -c "SELECT oid FROM pg_database WHERE datname='einfo_$1'"; }
+check_restore_worker
+if [[ "$optional" == 0 ]]; then
+  for role in core config geo; do
+    id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d "{\"target\":\"$role\"}" "$base/api/admin/backup/database/jobs" | jq -er '.job.id')"
+    for i in $(seq 1 180); do
+      status="$(curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/jobs" | jq -er --arg id "$id" '.jobs[] | select(.id==$id) | .status')"
+      [[ "$status" == running ]] || break
+      sleep 1
+    done
+    [[ "$status" == completed ]]
+    curl -fsS -b "$tmp/cookies" -o "$tmp/$role.dump" "$base/api/admin/backup/database/jobs/$id/download"
+    before_oid="$(db_oid "$role")"
+    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/$role.dump" \
+      "$base/api/admin/backup/database/restore?role=$role&target=einfo_$role&confirm=true&trusted=true" | jq -e '.ok == true'
+    [[ "$(db_oid "$role")" != "$before_oid" ]]
+    restore_login
+    check_restore_worker
+  done
+  # Create the legitimate encrypted envelope needed only for generating a
+  # full backup fixture. NO manual restore role or restore credentials.
+  sudo install -d -m 700 "$tmp/root-gpg"
+  sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'EINFO CI restore fixture' default default 1d
+  fingerprint="$(sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10;exit}')"
+  sudo env GNUPGHOME="$tmp/root-gpg" bash script/backupBootstrap.sh "$fingerprint" bfkdo
+  id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' "$base/api/admin/backup/database/packages" | jq -er '.job.id')"
+  for i in $(seq 1 180); do
+    status="$(sudo jq -er '.status' "/home/bfkdo/ESAS/server/data/backups/packages/$id/job.json")"
+    [[ "$status" == running ]] || break
+    sleep 1
+  done
+  [[ "$status" == completed ]]
+  curl -fsS -b "$tmp/cookies" -D "$tmp/package-headers" -o "$tmp/full.tar" "$base/api/admin/backup/database/packages/$id/download"
+  sha="$(sed -n 's/^[Xx]-[Ee][Ii][Nn][Ff][Oo]-[Bb][Aa][Cc][Kk][Uu][Pp]-[Ss][Hh][Aa]256: *//p' "$tmp/package-headers" | tr -d '\r')"
+  [[ "$sha" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$tmp/full.tar" | awk '{print $1}')" == "$sha" ]]
+  before_core="$(db_oid core)"; before_config="$(db_oid config)"; before_geo="$(db_oid geo)"
+  curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" \
+    "$base/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" |
+    jq -e '.ok == true and .restoredRoles == ["core","config","geo"]'
+  [[ "$(db_oid core)" != "$before_core" && "$(db_oid config)" != "$before_config" && "$(db_oid geo)" != "$before_geo" ]]
+  [[ "$(sudo -u postgres psql -X -Atd postgres -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")" == 0 ]]
+  sudo test ! -e /home/bfkdo/ESAS/server/data/conf/postgres-restore-recovery.json
+  restore_login
+  check_restore_worker
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+fi
 if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   sudo systemctl is-active --quiet ollama
   curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == true'
@@ -172,6 +235,8 @@ for i in $(seq 1 60); do
   sleep 2
 done
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+restore_login
+check_restore_worker
 
 rm -f "$tmp/map.png"
 for i in $(seq 1 60); do
