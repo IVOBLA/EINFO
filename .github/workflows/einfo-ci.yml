@@ -153,21 +153,26 @@ jobs:
     # and downloads real model/geo data rather than substituting a mock.
     if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-optional-fullsetup-ready'
     runs-on: ubuntu-24.04
-    # CPU-only address embeddings and real geo imports can take several hours.
-    timeout-minutes: 360
+    # Separate real install profiles prevent a Geo error being hidden behind CPU indexing.
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [geo-hydro, ki-whisper]
+    timeout-minutes: ${{ matrix.profile == 'geo-hydro' && 60 || 360 }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Fresh Ubuntu with KI, Geo, Hydro and Whisper
+      - name: Fresh Ubuntu with ${{ matrix.profile }}
         env:
-          EINFO_CI_OPTIONAL_FULLSETUP: "1"
+          EINFO_CI_OPTIONAL_FULLSETUP: ${{ matrix.profile }}
         run: bash script/test/freshUbuntuFullsetup.sh
       - name: Diagnostics on failure
         if: failure()
         run: |
           sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
+          sudo find /var/tmp -maxdepth 1 -type f -name 'einfo-hydro.*' -exec tail -n 80 {} \\; || true
           df -h
 
   encrypted-transfer:
