@@ -57,7 +57,9 @@ for m in $MODEL; do [[ "$m" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "Ungültig
 id "$APP_USER" >/dev/null 2>&1 || die "Benutzer $APP_USER existiert nicht (--user)"
 APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
 WHISPER_DIR="${WHISPER_DIR:-$APP_HOME/whisper.cpp}"
-as_app() { sudo -u "$APP_USER" -H bash -c "$*"; }
+# The calling root shell may be in a directory inaccessible to APP_USER.
+# Enter the application home before switching UID, including the git clone.
+as_app() { (cd -- "$APP_HOME" && sudo -u "$APP_USER" -H bash -c "$*"); }
 
 if ! $ONLY_MODEL; then
   info "Build-Werkzeuge installieren ..."

@@ -9,7 +9,7 @@ import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
 import {createDatabaseExternal} from "../services/databaseExternal.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 import {databaseStatus} from "../db/status.mjs";
-import {typedRestoreTargets} from "../db/restoreTargets.mjs";
+import {availableRestoreTargets} from "../db/restoreTargets.mjs";
 import {restoreDatabaseUpload,restoreSystemPackageUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
@@ -90,8 +90,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       res.download(dump.file,dump.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();if(!res.destroyed)fail(res,e);}
   });
-  router.get("/database/restore-target", (_req,res)=>{
-    const targets=typedRestoreTargets();
+  router.get("/database/restore-target", async (_req,res)=>{
+    const targets=await availableRestoreTargets();
     res.json({targets,system:{role:"system",target:"einfo_system",enabled:targets.filter(t=>["core","config"].includes(t.role)).every(t=>t.enabled)},maintenance:!!databaseQuiesce?.active});
   });
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));

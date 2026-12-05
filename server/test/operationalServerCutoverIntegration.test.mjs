@@ -50,17 +50,18 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const listener=net.createServer();
     listener.listen(0,"127.0.0.1");await once(listener,"listening");
     const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
-    const restoreOperators=Object.fromEntries(["core","config"].flatMap(role=>{
+    const restoreOperators=Object.fromEntries(DATABASE_ROLES.flatMap(role=>{
       const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
       return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
     }));
     child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
       ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
-      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0"
+      EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0",KANBAN_LOG_DIR:path.join(root,"test-logs")
     },stdio:["ignore","pipe","pipe"]});
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     const base="http://127.0.0.1:"+port;
+    const restoreDiagnostics=async()=>await fs.readFile(path.join(root,"test-logs","technical","POSTGRES_RESTORE.log"),"utf8").catch(()=>"(no structured restore diagnostics)");
     for(let n=0;;n++){
       if(child.exitCode!==null||n>200)assert.fail("Serverstart fehlgeschlagen: "+logs);
       try{if((await fetch(base+"/api/user/master/state",{signal:AbortSignal.timeout(500)})).ok)break;}catch{}
@@ -352,9 +353,10 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(upload.status,200,await upload.text());
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
-    const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
+    const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?(process.env.EINFO_CI_FULL_PACKAGE==="1"?"full":"system"):"operational";
+    const includesConfig=packageType!=="operational";
     let restoredLeaseMessage, restoredLeaseCookie;
-    if(packageType==="system"){
+    if(includesConfig){
       const packageAdminCookie=cookie;
       restoredLeaseCookie=await loginEditor("ci-ms-a");
       restoredLeaseMessage=await createLockMessage("CI restored stale lease",changedScope);
@@ -381,12 +383,14 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(completed.status,"completed",JSON.stringify(completed)+"\n"+logs);
-    if(packageType==="system")await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:false}});
+    if(includesConfig)await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:false}});
     const packageFile=path.join(jobDir,"package.tar");
     const verifyRoot=path.join(root,"package-verification");await fs.mkdir(verifyRoot,{mode:0o700});
     const verified=await stageVerifiedSystemPackage({file:packageFile,sha256:completed.sha256,stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID});
     assert.equal(verified.manifest.type,packageType);
-    if(packageType==="system"){
+    assert.equal(verified.manifest.geoIncluded,packageType==="full");
+    if(packageType==="full")assert.ok((await fs.stat(verified.databases.geo)).size>0);
+    if(includesConfig){
       assert.ok((await fs.stat(verified.databases.config)).size>0);
       assert.deepEqual(await fs.readFile(verified.bootstrap),await fs.readFile(process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE));
     }
@@ -447,7 +451,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     }finally{await verified.cleanup();}
 
     await assert.rejects(stageVerifiedSystemPackage({file:packageFile,sha256:"0".repeat(64),stagingRoot:verifyRoot,installationId:env.EINFO_DB_INSTALLATION_ID}),{status:400});
-    if(packageType==="system"){
+    if(includesConfig){
       const config=await connect("einfo_config");
       let payloadId;
       try{payloadId=(await config.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0].payload_id;}
@@ -464,12 +468,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await fs.rm(archivePath);await fs.rm(payloadPath);
       const result=await sendRestore(completed.sha256);
       const resultText=await result.text();
-      assert.equal(result.status,200,resultText+"\n"+logs);
+      assert.equal(result.status,200,resultText+"\n"+logs+(result.status!==200?"\n"+await restoreDiagnostics():""));
       assert.equal(JSON.parse(resultText).reauthRequired,true);
+      assert.deepEqual(JSON.parse(resultText).restoredRoles,packageType==="full"?["core","config","geo"]:["core","config"]);
       const after=await oids();
       for(const old of beforeRestore){
         const current=after.find(r=>r.datname===old.datname);
-        if(old.datname==="einfo_geo")assert.equal(current.oid,old.oid);
+        if(old.datname==="einfo_geo"&&packageType!=="full")assert.equal(current.oid,old.oid);
         else assert.notEqual(current.oid,old.oid);
       }
       assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")).rows[0].n,0);
@@ -504,9 +509,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       // Repeating the same complete package is permitted, with identical
       // immutable objects and no additional archive receipt.
       const repeated=await sendRestore(completed.sha256);
-      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs);
+      assert.equal(repeated.status,200,await repeated.text()+"\n"+logs+(repeated.status!==200?"\n"+await restoreDiagnostics():""));
       const repeatOids=await oids();
-      assert.notEqual(repeatOids.find(r=>r.datname==="einfo_core").oid,after.find(r=>r.datname==="einfo_core").oid);
+      for(const old of after){
+        const current=repeatOids.find(r=>r.datname===old.datname);
+        if(old.datname==="einfo_geo"&&packageType!=="full")assert.equal(current.oid,old.oid);
+        else assert.notEqual(current.oid,old.oid);
+      }
       assert.deepEqual(await fs.readFile(archivePath),bytes);
       assert.equal((await fs.readFile(payloadPath)).toString(),fixtureContent);
       const core=await connect("einfo_core");

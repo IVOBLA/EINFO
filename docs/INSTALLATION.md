@@ -138,9 +138,9 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--mit-geo` / `--ohne-geo` | PostGIS und OSM-Adressen/POI. Standard: wie die KI-Auswahl. |
 | `--ohne-hydro` | Einzugsgebiete nicht laden. Standard: **immer laden**, auch ohne KI und ohne Geo (nur PostGIS + INSPIRE-Download ca. 100 MB, 2–5 min). |
 | `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
-| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
+| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird das gewählte Bundesland (Standard Kärnten) per `osmium` anhand der eindeutigen OSM-Landesgrenze ausgeschnitten. Fehlt diese, schlägt der automatische Geo-Import fehl, statt Nachbarregionen per Rechteck zu importieren (Geofabrik hat keine Bundesländer-Extrakte). Ein eigener `--pbf` muss bereits den gewünschten Ausschnitt enthalten |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
-| `--install-dir PFAD` | Standard: `/home/bfkdo/ESAS` |
+| `--install-dir PFAD` | Neuinstallation: `/home/bfkdo/ESAS`. Bei `--nur-*` wird der einzige vorhandene Git-Checkout (`ESAS` oder früher `kanban`) verwendet; bei mehreren oder einem abweichenden Pfad explizit angeben. |
 | `--bundesland NAME` | OSM-/Hydro-Region, z. B. `kaernten`, `steiermark` oder `AT-6` |
 | `--mit-ddns` / `--ohne-ddns` | ddclient einrichten oder überspringen |
 | `--ddclient-config DATEI` | Root-geschützte Konfigurationsdatei (0600), erforderlich bei nichtinteraktivem DDNS |
@@ -568,7 +568,7 @@ Als `bfkdo` (**ohne** `sudo`, sonst stimmen die Git-Rechte nicht mehr):
 
 ```bash
 sudo -iu bfkdo
-cd ~/kanban && bash script/deploy.sh
+cd ~/ESAS && bash script/deploy.sh
 ```
 
 * **Kein `-c`:** Diese Option startet den Chatbot über `start_ubuntu.sh` als eigenen Prozess. Der kollidiert mit dem
@@ -579,7 +579,7 @@ cd ~/kanban && bash script/deploy.sh
   Update nicht ab. Erzwingen: `bash script/deploy.sh --hydro`, abschalten: `--skip-hydro`. Fehlen die Rohdaten
   (noch nie geladen), meldet `deploy.sh` das und verweist auf `sudo bash script/fullinstall.sh --nur-hydro`.
 * `deploy.sh` startet `kanban-server` und `kanban-wms` neu. Mit der polkit-Regel (legt `fullinstall.sh` an; auf
-  bestehenden Systemen einmalig `sudo bash ~/kanban/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
+  bestehenden Systemen einmalig `sudo bash ~/ESAS/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
   startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
 * Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
   Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
@@ -906,7 +906,7 @@ Datei-Payloads werden getrennt und mit Referenzen/Prüfsummen verwaltet. Konsist
 **Master-Setup:** Bei einer Neuinstallation legt das Adminpanel Master-Verifier und erstes Admin-Konto atomar in der Config-Datenbank an. Kein Import alter Identitätsdateien. Ein bereits vorhandener Master oder Benutzerbestand verhindert ein erneutes Setup (HTTP 409). Bei nicht erreichbarer Config-Datenbank wird der Zugriff mit HTTP 503 abgewiesen. Nach Config-Restore müssen sich alle Benutzer neu anmelden und der Master muss erneut entsperrt werden.
 
 ### Vollständige manuelle PostgreSQL-Rücksicherung
-Das Fullsetup erhöht den normalen Datenbankbenutzer nicht. Ein bereits autorisierter separater Restore-Operator kann mit `--restore-operator-file DATEI` eingerichtet werden; bestehende Installationen nutzen `--nur-restore-operator --restore-operator-file DATEI`. Rechte werden vor Übernahme nur gelesen/geprüft. Für das kontrollierte Wartungsfenster und die anschließende Deaktivierung siehe [Operator-Einrichtung](postgresql-full-restore.md#ubuntu-fullsetup-separaten-restore-operator-einrichten).
+Das Fullsetup installiert den lokalen, socket-aktivierten Restore-Worker automatisch. Der Webserver behält seine eingeschränkten SQL-Konten; der Worker nutzt den lokalen PostgreSQL-Peer-Zugang, ohne ein Superuser-Kennwort im Webserver. Im Adminpanel stehen Core, Config, Geo und Systempaket ohne zusätzliche SSH-/ENV-Freigabe zur Verfügung, sofern der Dienst bereit ist und keine Stabsarbeit läuft. Der historische explizite Operator-Datei-Parameter bleibt für Sonderkonfigurationen erhalten, wird aber nur im separaten Worker geladen. Siehe [Operator-Einrichtung](postgresql-full-restore.md#ubuntu-fullsetup-separaten-restore-operator-einrichten).
 Für Berechtigungen, Werkzeugversionen, Upload-/Proxy-Limits, Wartungsmodus und sichere Fehlerbehandlung siehe [PostgreSQL-Rücksicherung](postgresql-full-restore.md). Das separate Restore-Ziel entfällt; die aktive konfigurierte Datenbank wird vollständig ersetzt. Keine automatischen PostgreSQL-Backups oder automatischen GRANTs.
 
 ### Zentrale technische Diagnose

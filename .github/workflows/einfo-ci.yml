@@ -76,7 +76,12 @@ jobs:
           sudo chown root:"$(id -gn)" "$envelope"
           sudo chmod 640 "$envelope"
           echo "EINFO_BACKUP_BOOTSTRAP_ENVELOPE=$envelope" >> "$GITHUB_ENV"
-      - run: node --test server/test/operationalServerCutoverIntegration.test.mjs
+      - name: Core and Config system package restore
+        run: node --test server/test/operationalServerCutoverIntegration.test.mjs
+      - name: Complete Core, Config and Geo package restore
+        env:
+          EINFO_CI_FULL_PACKAGE: "1"
+        run: node --test server/test/operationalServerCutoverIntegration.test.mjs
   installer:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -147,6 +152,7 @@ jobs:
         run: |
           sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
+          sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
 
   fullsetup-ubuntu-optional:
     # Explicit acceptance run; this installs the actual optional dependencies
@@ -157,21 +163,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [no-ki-full]
+        include:
+          - profile: no-ki-full
+            region: default
+          - profile: no-ki-full
+            region: AT-8
+          # Real inference can be accepted independently when external
+          # Geo/Hydro downloads are unavailable. This does not replace either
+          # complete regional profile.
+          - profile: no-ki-whisper
+            region: default
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Fresh Ubuntu with ${{ matrix.profile }}
+      - name: Fresh Ubuntu with ${{ matrix.profile }} (${{ matrix.region }})
         env:
           EINFO_CI_OPTIONAL_FULLSETUP: ${{ matrix.profile }}
+          EINFO_CI_REGION: ${{ matrix.region }}
         run: bash script/test/freshUbuntuFullsetup.sh
       - name: Diagnostics on failure
         if: failure()
         run: |
           sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
+          sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
           sudo find /var/tmp -maxdepth 1 -type f -name 'einfo-hydro.*' -exec tail -n 80 {} \; || true
           df -h
 

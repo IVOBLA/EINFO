@@ -132,12 +132,17 @@ for VIEW in einfo.poi_src einfo.building_src einfo.provider_src einfo.addr_src; 
     -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
     -tAc "SELECT count(*) FROM ${VIEW};" 2>/dev/null || echo "FEHLER")
   printf "  %-30s %s\n" "$VIEW" "$COUNT"
+  [[ "$COUNT" =~ ^[0-9]+$ ]] || { echo "FEHLER: $VIEW nicht lesbar" >&2; exit 1; }
+  if [[ "$VIEW" != einfo.provider_src && "$COUNT" == 0 ]]; then
+    echo "FEHLER: $VIEW ist leer" >&2; exit 1
+  fi
 done
 
 MUNI_COUNT=$(psql -X -v ON_ERROR_STOP=1 -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" \
   -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
   -tAc "SELECT count(*) FROM einfo.municipalities;" 2>/dev/null || echo "FEHLER")
 printf "  %-30s %s\n" "einfo.municipalities" "$MUNI_COUNT"
+[[ "$MUNI_COUNT" =~ ^[1-9][0-9]*$ ]] || { echo "FEHLER: Keine Gemeinden importiert" >&2; exit 1; }
 
 unset PGPASSWORD
 

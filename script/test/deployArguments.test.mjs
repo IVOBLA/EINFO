@@ -98,3 +98,96 @@ test('saved GitHub token is isolated from repository URLs and other remotes', {s
   fs.chmodSync(token,0o644);
   assert.notEqual(check('https://github.com/IVOBLA/EINFO.git').status,0);
 });
+
+test('fullsetup cannot report success when any requested component failed', {skip: !canRun}, () => {
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const start=source.indexOf('verify_requested_components() {');
+  const end=source.indexOf('\nverify_requested_components\n',start);
+  assert.ok(start>=0 && end>start);
+  const fn=source.slice(start,end);
+  const run=(env)=>spawnSync('bash',['-c',fn+'\ndie(){ echo "$*" >&2; exit 1; }\nverify_requested_components'],{
+    encoding:'utf8',env:{...process.env,WITH_GEO:'1',WITH_HYDRO:'1',WITH_WHISPER:'1',GEO_STATUS:'installiert',HYDRO_STATUS:'geladen (12 Gewässer)',WHISPER_STATUS:'installiert (tiny)',...env}
+  });
+  assert.equal(run({}).status,0);
+  for(const status of ['GEO_STATUS','HYDRO_STATUS','WHISPER_STATUS']) assert.notEqual(run({[status]:'FEHLER'}).status,0,status);
+  assert.equal(run({WITH_GEO:'0',WITH_HYDRO:'0',WITH_WHISPER:'0',GEO_STATUS:'nicht installiert',HYDRO_STATUS:'nicht geladen',WHISPER_STATUS:'nicht installiert'}).status,0);
+});
+
+test('fullsetup uses ESAS but existing-installation modes resolve the unique checkout without renaming it', {skip: !canRun}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-install-dir-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const source = fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const fn = source.match(/^resolve_install_dir\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(fn);
+  const run=(mode='',dir='')=>spawnSync('bash',['-c',fn+'\ndie(){ echo "$*" >&2; exit 1; }\nresolve_install_dir\nprintf "%s\\n" "$APP_DIR"'],{
+    encoding:'utf8',env:{...process.env,APP_HOME:root,APP_DIR:dir,ONLY_HYDRO:String(mode==='hydro'),
+      ONLY_MODELS:String(mode==='models'),ONLY_WHISPER:String(mode==='whisper'),ONLY_RESTORE_OPERATOR:String(mode==='restore')}
+  });
+  const esas=path.join(root,'ESAS'),legacy=path.join(root,'kanban');
+  assert.equal(run().stdout.trim(),esas);
+  assert.notEqual(run('whisper').status,0);
+  fs.mkdirSync(path.join(legacy,'.git'),{recursive:true});
+  assert.equal(run().stdout.trim(),esas);
+  for(const mode of ['hydro','models','whisper','restore']){
+    const result=run(mode);assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),legacy);
+  }
+  fs.mkdirSync(path.join(esas,'.git'),{recursive:true});
+  assert.equal(run().stdout.trim(),esas);
+  for(const mode of ['hydro','models','whisper','restore']){
+    assert.notEqual(run(mode).status,0);
+    assert.equal(run(mode,esas).stdout.trim(),esas);
+    assert.equal(run(mode,legacy).stdout.trim(),legacy);
+    assert.notEqual(run(mode,path.join(root,'missing')).status,0);
+    assert.notEqual(run(mode,'/tmp').status,0);
+  }
+  assert.ok(fs.existsSync(esas) && fs.existsSync(legacy));
+});
+
+test('Whisper installer switches to application home before dropping privileges', {skip: !canRun}, t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-whisper-cwd-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const caller=path.join(root,'root-only'),home=path.join(root,'application-home');
+  fs.mkdirSync(caller,{mode:0o700});fs.mkdirSync(home);
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'install_whisper.sh'),'utf8');
+  const fn=source.match(/^as_app\(\) \{[^\n]*\}/m)?.[0];
+  assert.ok(fn);
+  const program=fn+'\nsudo(){ [[ "$PWD" == "$APP_HOME" && "$1" == -u && "$2" == "$APP_USER" && "$3" == -H ]] || return 91; shift 3; "$@"; }\nas_app \'printf "%s\\n" "$PWD"\'\nprintf "%s\\n" "$PWD"';
+  const result=spawnSync('bash',['-c',program],{cwd:caller,encoding:'utf8',env:{...process.env,APP_HOME:home,APP_USER:'bfkdo'}});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n'),[home,caller]);
+});
+
+test('Bundesland import requires an unambiguous valid administrative boundary', {skip: !canRun || spawnSync('jq',['--version']).status !== 0}, t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-region-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const fn=source.match(/^select_region_boundary\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(fn);
+  const input=path.join(root,'boundaries.json');
+  const polygon={type:'Polygon',coordinates:[[[9,46],[10,46],[10,47],[9,46]]]};
+  const entry=(iso,name,geometry=polygon,level='4')=>({type:'Feature',properties:{admin_level:level,'ISO3166-2':iso,name},geometry});
+  function run(features) {
+    fs.writeFileSync(input,JSON.stringify({type:'FeatureCollection',features}));
+    return spawnSync('bash',['-c',fn+'\nselect_region_boundary "$1"','test',input],{
+      encoding:'utf8',env:{...process.env,BUNDESLAND:'AT-8',REGION_NAME:'Vorarlberg'}
+    });
+  }
+  const valid=entry('AT-8','Vorarlberg');
+  const exact=run([entry('AT-7','Vorarlberg'),entry(null,'Vorarlberg'),valid]);
+  assert.equal(exact.status,0,exact.stderr);assert.deepEqual(JSON.parse(exact.stdout).features,[valid]);
+  assert.equal(run([entry(null,'Vorarlberg')]).status,0);
+  for(const features of [[],[entry('AT-7','Vorarlberg')],[valid,valid],[entry(null,'Vorarlberg'),entry(null,'Vorarlberg')],[entry('AT-8','Vorarlberg',{type:'Point',coordinates:[9,46]})],[entry('AT-8','Vorarlberg',polygon,'6')]])
+    assert.notEqual(run(features).status,0);
+  assert.doesNotMatch(source,/area_opt=\(-b/);
+});
+
+test("only generated Hydro working files are ignored by git, not pipeline code", {skip:!canRun||spawnSync('git',['--version']).status!==0},t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-hydro-git-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.copyFileSync(path.join(path.dirname(deploy),'..','.gitignore'),path.join(root,'.gitignore'));
+  assert.equal(spawnSync('git',['init','-q'],{cwd:root}).status,0);
+  const run=(p)=>spawnSync('git',['check-ignore','-q',p],{cwd:root}).status;
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/tmp/hydro/source.gpkg'),0);
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/09_load_hydro_static.sh'),1);
+  assert.equal(run('feldkirchen-adressen/postgis_pipeline/unexpected-file.sql'),1);
+});

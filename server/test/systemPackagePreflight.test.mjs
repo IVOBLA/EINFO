@@ -11,14 +11,14 @@ const hash=b=>createHash("sha256").update(b).digest("hex");
 const write=(file,data)=>fs.writeFile(file,JSON.stringify(data));
 const describe=async file=>{const b=await fs.readFile(file);return {bytes:b.length,sha256:hash(b)};};
 const supported=process.platform==="linux";
-async function fixture(t){
+async function fixture(t,type="system"){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"system-preflight-"));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const stagingRoot=path.join(root,"staging"),files=path.join(root,"files"),payload=path.join(root,"payload"),file=path.join(root,"package.tar");
   for(const dir of [stagingRoot,files,payload])await fs.mkdir(dir,{mode:0o700});
   const installationId=randomUUID(),now=new Date().toISOString();
-  const manifest={format:1,type:"system",installationId,scope:"application-quiesced-maintenance",geoIncluded:false,snapshotWindowStartedAt:now,snapshotWindowEndedAt:now,items:[]};
-  for(const role of ["core","config"]){
+  const manifest={format:1,type,installationId,scope:"application-quiesced-maintenance",geoIncluded:type==="full",snapshotWindowStartedAt:now,snapshotWindowEndedAt:now,items:[]};
+  for(const role of (type==="full"?["core","config","geo"]:["core","config"])){
     const dir=path.join(payload,role);await fs.mkdir(dir);
     const dump=path.join(dir,"database.dump");await fs.writeFile(dump,"PGDMP test fixture");
     const item={format:1,target:role,role,database:"einfo_"+role,installationId,schemaVersion:DATABASE_SCHEMA_VERSIONS[role],architectureVersion:1,kind:"manual",scope:"database-only",startedAt:now,completedAt:now,...await describe(dump)};
@@ -76,4 +76,17 @@ test("preflight refuses links, legacy file authority and an oversized archive", 
   f.fm.fileCount++;f.fm.totalBytes+=item.bytes;await write(path.join(f.files,".esas-backup.json"),f.fm);
   await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
   assert.deepEqual(await fs.readdir(f.stagingRoot),[]);
+});
+
+
+test("full package includes and validates Geo alongside Core and Config", {skip:!supported},async t=>{
+  const {systemRestoreRoles}=await import("../services/manualDatabaseBackup.js");
+  const f=await fixture(t,"full"),options=await f.rebuild();
+  const staged=await stageVerifiedSystemPackage(options);
+  assert.deepEqual(Object.keys(staged.databases),systemRestoreRoles(staged.manifest.type));
+  assert.deepEqual(systemRestoreRoles("system"),["core","config"]);
+  assert.throws(()=>systemRestoreRoles("operational"),{status:400});
+  await staged.cleanup();
+  await fs.rm(path.join(f.payload,"geo","database.dump"));
+  await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
 });
