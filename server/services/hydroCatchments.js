@@ -217,18 +217,22 @@ export async function searchWaters(q, { limit = 20 } = {}) {
  * Gewässer auflösen: exakter water_key, sonst exakter Name (bei mehreren gleichnamigen
  * das größte Einzugsgebiet, optional bevorzugt innerhalb bbox [w,s,e,n]).
  */
+// Explicit projection (AP4): only the attributes consumers use. The raw
+// bbox geometry stays in PostGIS; it is used for ordering, not returned.
+const WATER_COLUMNS = "water_key, water_name, outlet_basin_id, own_basin_count, own_area_km2, catchment_basin_count, catchment_area_km2";
+
 export async function resolveWater({ key, name, bbox } = {}) {
   if (!hydroHasNames()) return null;
   const p = geoPool;
   if (key) {
-    const r = await p.query("SELECT * FROM einfo.hydro_waters WHERE water_key = $1", [String(key)]);
+    const r = await p.query(`SELECT ${WATER_COLUMNS} FROM einfo.hydro_waters WHERE water_key = $1`, [String(key)]);
     return r.rows[0] || null;
   }
   const n = String(name || "").trim();
   if (!n) return null;
   const b = Array.isArray(bbox) && bbox.length === 4 ? bbox : null;
   const r = await p.query(
-    `SELECT * FROM einfo.hydro_waters
+    `SELECT ${WATER_COLUMNS} FROM einfo.hydro_waters
       WHERE lower(water_name) = lower($1)
       ORDER BY ${b ? "(bbox && ST_MakeEnvelope($2,$3,$4,$5,4326)) DESC," : ""} catchment_area_km2 DESC
       LIMIT 1`,
