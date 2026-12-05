@@ -511,7 +511,7 @@ setup_app() {
     # Write as the application user; an atomic rename avoids following a symlink.
     printf '%s\n' "$GH_TOKEN" | sudo -u "$APP_USER" -H bash -c 'set -eu; umask 077; f=$(mktemp "$HOME/.einfo-token.XXXXXXXX"); trap "rm -f -- \"$f\"" EXIT; cat > "$f"; mv -fT -- "$f" "$HOME/.einfo-github-token"'
   fi
-  as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && npm run build"
+  as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && VITE_APP_VERSION=\"\$(git describe --tags --always --match 'ESASV*' --match 'ELIS_*')\" VITE_GIT_SHA=\"\$(git rev-parse --short HEAD)\" VITE_BUILD_TIME=\"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" npm run build"
   ok "Server + Client gebaut"
 }
 
