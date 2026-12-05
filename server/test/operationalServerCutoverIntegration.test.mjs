@@ -184,9 +184,36 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     // Administrative deletion also revokes the session and frees its lease.
     cookie=adminCookieBeforeLock;
     await request("/api/user/users/"+msB.id,{method:"DELETE"});
-    await loginEditor("ci-ms-a");
+    const retryOwnerCookie=await loginEditor("ci-ms-a");
     await request(lockUrl,{method:"POST",scope});
-    await request(lockUrl,{method:"DELETE",scope});
+    cookie=adminCookieBeforeLock;
+    await request("/api/user/users",{method:"POST",body:{username:"ci-ms-c",password:"ci-ms-c-123",displayName:"CI MS C",role:"MS"}});
+    const retryObserverCookie=await loginEditor("ci-ms-c");
+    await request(lockUrl,{method:"POST",scope,expected:423});
+    // A real PostgreSQL DELETE failure must be retried even when there are
+    // no more session events. The fixture is restricted to this CI database.
+    const retryDb=await connect("einfo_core");
+    try{
+      await retryDb.query("CREATE FUNCTION public.ci_fail_lease_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'temporary CI lease cleanup failure'; END; $$");
+      await retryDb.query("CREATE TRIGGER ci_fail_lease_delete BEFORE DELETE ON public.protocol_edit_locks FOR EACH ROW EXECUTE FUNCTION public.ci_fail_lease_delete()");
+      try{
+        cookie=retryOwnerCookie;
+        await request("/api/user/logout",{method:"POST"});
+        cookie=retryObserverCookie;
+        await request(lockUrl,{method:"POST",scope,expected:423});
+      }finally{
+        await retryDb.query("DROP TRIGGER ci_fail_lease_delete ON public.protocol_edit_locks");
+        await retryDb.query("DROP FUNCTION public.ci_fail_lease_delete()");
+      }
+      for(let n=0;;n++){
+        const remaining=(await retryDb.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks WHERE scenario_id=$1",[scope.id])).rows[0].n;
+        if(!remaining)break;
+        assert.ok(n<100,"automatic Core lease cleanup did not retry");
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      await request(lockUrl,{method:"POST",scope});
+      await request(lockUrl,{method:"DELETE",scope});
+    }finally{await retryDb.end();}
     await request("/api/user/logout",{method:"POST"});
     cookie=adminCookieBeforeLock;
     // Enabling an automatic print records the existing GZ as a baseline,

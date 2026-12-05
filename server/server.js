@@ -89,6 +89,7 @@ import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
+import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
@@ -173,21 +174,13 @@ const ROOT      = path.join(__dirname);
 const DATA_DIR  = DATA_ROOT;
 // One authoritative SQL Core, including isolated tests.
 const operationalDomain=createOperationalDomain({transaction:coreTransaction,dataDir:DATA_DIR});
-// Queue revocations that race with maintenance. Normal logout awaits the
-// actual Core DELETE before returning; maintenance flushes after pools reopen.
-const pendingProtocolLockOwners=new Set();
-async function flushProtocolSessionLocks(){
-  while(pendingProtocolLockOwners.size){
-    const ids=[...pendingProtocolLockOwners];
-    for(const id of ids)pendingProtocolLockOwners.delete(id);
-    try{await operationalDomain.releaseProtocolLocks(ids);}
-    catch(error){for(const id of ids)pendingProtocolLockOwners.add(id);throw error;}
-  }
-}
-User_onSessionsDestroyed(async sessions=>{
-  for(const {userId} of sessions)if(Number.isSafeInteger(userId)&&userId>0)pendingProtocolLockOwners.add(userId);
-  await restoreGate.run(flushProtocolSessionLocks,"background");
+// Normal logout awaits Core cleanup; transient failures retry independently
+// through the restore gate. Restore flushes after pools reopen.
+const protocolSessionLocks=createProtocolSessionLockCleanup({
+  gate:restoreGate,release:ids=>operationalDomain.releaseProtocolLocks(ids),
+  onRetryError:error=>console.warn("[protocol] session lock cleanup retry:",error?.message),
 });
+User_onSessionsDestroyed(protocolSessionLocks.revoke);
 const readOperationalBoard=()=>operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}});
 {
   configureChatbotOperationalCore(true);
@@ -2946,7 +2939,7 @@ const databaseQuiesce = {
     maintenanceCoreStatus=null;
     invalidateVehiclesCache();markCoreTemplatesDirty();
     await mailboxService.reload({force:true});maintenanceDiagnostics.clear();
-    await flushProtocolSessionLocks();
+    await protocolSessionLocks.flush();
     await beforeRelease?.();restoreGate.leave();
   },
 };
@@ -2967,7 +2960,7 @@ const backupService = createBackupService({
     },
     leave: async () => {
       maintenanceDiagnostics.clear();
-      try{await flushProtocolSessionLocks();}finally{restoreGate.leave();}
+      try{await protocolSessionLocks.flush();}finally{restoreGate.leave();}
     },
   },
   onRestored: async ({ files = [] } = {}) => {
