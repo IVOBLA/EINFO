@@ -163,14 +163,16 @@ jobs:
       fail-fast: false
       matrix:
         profile: [no-ki-full]
+        region: [default, AT-8]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Fresh Ubuntu with ${{ matrix.profile }}
+      - name: Fresh Ubuntu with ${{ matrix.profile }} (${{ matrix.region }})
         env:
           EINFO_CI_OPTIONAL_FULLSETUP: ${{ matrix.profile }}
+          EINFO_CI_REGION: ${{ matrix.region }}
         run: bash script/test/freshUbuntuFullsetup.sh
       - name: Diagnostics on failure
         if: failure()
