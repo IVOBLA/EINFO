@@ -76,7 +76,12 @@ jobs:
           sudo chown root:"$(id -gn)" "$envelope"
           sudo chmod 640 "$envelope"
           echo "EINFO_BACKUP_BOOTSTRAP_ENVELOPE=$envelope" >> "$GITHUB_ENV"
-      - run: node --test server/test/operationalServerCutoverIntegration.test.mjs
+      - name: Core and Config system package restore
+        run: node --test server/test/operationalServerCutoverIntegration.test.mjs
+      - name: Complete Core, Config and Geo package restore
+        env:
+          EINFO_CI_FULL_PACKAGE: "1"
+        run: node --test server/test/operationalServerCutoverIntegration.test.mjs
   installer:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
