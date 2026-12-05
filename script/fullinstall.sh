@@ -92,6 +92,7 @@ Optionen:
   --nur-hydro              Einzugsgebiete nachrüsten bzw. neu laden (bestehende Installation)
   --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, Kärnten wird ausgeschnitten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
+                           DNS muss vor Zertifikatsausstellung auf diesen Server zeigen.
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
   --repo URL / --branch B  Quelle des Repositorys
