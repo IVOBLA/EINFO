@@ -71,3 +71,36 @@ test("intake duplicate suspicion is checked inside the workspace lock before res
   await assert.rejects(service.createIntake({...command,confirmDuplicate:"yes"}),{status:400});
   assert.equal(calls.length,4);
 });
+
+test("multi-role intake creates and replays tasks using a constant number of SQL statements and one audit batch",async()=>{
+  const origin=randomUUID(),scope={id:"workspace",generation:null},actor={id:1,label:"MS"};
+  for(const size of [1,8]){
+    const tasks=Array.from({length:size},(_,i)=>({taskId:randomUUID(),roleId:"S"+(i+1),
+      input:{title:"Prüfen",roleLabel:"S"+(i+1),responsibleId:"S"+(i+1),status:"Neu",originProtocolId:origin,protocolIds:[]}}));
+    const ids=tasks.map(t=>t.taskId),calls=[],rows=tasks.map(t=>({id:t.taskId,role_id:t.roleId,sort_order:"0",revision:"0",due_at:null,protocol_ids:[]}));
+    let replay=false;
+    const client={async query(sql,args){
+      calls.push({sql,args});
+      if(sql.includes("pg_advisory_xact_lock"))return {rows:[]};
+      if(sql.includes("DISTINCT ON(role_id)"))return {rows:replay?rows:[]};
+      if(sql.startsWith("SELECT id FROM public.tasks"))return {rowCount:0,rows:[]};
+      if(sql.includes("INSERT INTO public.tasks("))return {rowCount:size};
+      if(sql.includes("FROM public.tasks t WHERE"))return {rows};
+      if(sql.includes("INSERT INTO public.task_history"))return {rowCount:size};
+      throw Error("Unexpected SQL: "+sql);
+    }};
+    const svc=createOperationalTasks({scenarios:{withOperational:(_scope,fn)=>fn({client})},transaction:fn=>fn(client)});
+    const result=await svc.ensureFromProtocolBatch({scope,actor,tasks});
+    assert.equal(calls.length,7);
+    assert.deepEqual(result.map(r=>r.task.id),ids);
+    assert.ok(result.every(r=>!r.replayed));
+    assert.equal(JSON.parse(calls.at(-1).args[2]).length,size);
+    assert.match(calls[0].sql,/WITH ORDINALITY/);
+    replay=true;calls.length=0;
+    const replayed=await svc.ensureFromProtocolBatch({scope,actor,tasks:tasks.map(t=>({...t,taskId:randomUUID()}))});
+    assert.equal(calls.length,3);
+    assert.deepEqual(replayed.map(r=>r.task.id),ids);
+    assert.ok(replayed.every(r=>r.replayed));
+    await assert.rejects(svc.ensureFromProtocolBatch({scope,actor,tasks:[tasks[0],tasks[0]]}),{status:400});
+  }
+});

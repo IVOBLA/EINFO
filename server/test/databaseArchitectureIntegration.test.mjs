@@ -1093,6 +1093,18 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await tasks.list({scenarioId:active.id,roleId:"S2"})).length,1);
       assert.equal((await tasks.history({scenarioId:active.id,roleId:"S2",taskId:ensured[0].task.id})).length,1);
       await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID(),input:{...ensureInput,originProtocolId:null}}),{status:400});
+      const batchRoles=["CI-BATCH-A","CI-BATCH-B"];
+      const protocolTaskBatch={scope:active,actor,tasks:batchRoles.map(roleId=>({roleId,taskId:randomUUID(),input:{...ensureInput,roleLabel:roleId,responsibleId:roleId}}))};
+      rollbackNext=true;
+      await assert.rejects(tasks.ensureFromProtocolBatch(protocolTaskBatch),/injected before commit/);
+      assert.deepEqual(await tasks.listByRoles({scenarioId:active.id,roleIds:batchRoles}),[]);
+      const createdBatch=await tasks.ensureFromProtocolBatch(protocolTaskBatch);
+      assert.ok(createdBatch.every(result=>!result.replayed&&result.task.revision===0&&result.task.sort_order===0));
+      const replayedBatch=await tasks.ensureFromProtocolBatch({...protocolTaskBatch,tasks:protocolTaskBatch.tasks.map(task=>({...task,taskId:randomUUID()}))});
+      assert.deepEqual(replayedBatch.map(result=>result.task.id),createdBatch.map(result=>result.task.id));
+      assert.ok(replayedBatch.every(result=>result.replayed));
+      for(const result of createdBatch)assert.equal((await tasks.history({scenarioId:active.id,roleId:result.task.role_id,taskId:result.task.id})).length,1);
+
       const reorderMessage=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[{action:"S4 prüfen",responsibility:"S4",status:"open"}]}})).entry;
       const ordering=[randomUUID(),randomUUID(),randomUUID()];
       for(const [index,taskId] of ordering.entries())await tasks.create({scope:active,actor,roleId:"S4",taskId,input:{...taskInput,title:"Order "+index,roleLabel:"S4",responsibleId:"S4",protocolIds:index===0?[reorderMessage.id]:[],originProtocolId:null,incidentId:null}});

@@ -8,7 +8,7 @@ import {createOperationalUnits} from "./operationalUnits.mjs";
 import {createOperationalResourceState} from "./operationalResourceState.mjs";
 import {createOperationalProtocol} from "./operationalProtocol.mjs";
 import {createOperationalProtocolLocks} from "./operationalProtocolLocks.mjs";
-import {createOperationalTasks,lockOperationalTaskBoard} from "./operationalTasks.mjs";
+import {createOperationalTasks,lockOperationalTaskBoards} from "./operationalTasks.mjs";
 import {createOperationalPayloads} from "./operationalPayloads.mjs";
 import {createOperationalInitialSetup} from "./operationalInitialSetup.mjs";
 import {projectOperationalResources} from "./operationalResourceProjection.mjs";
@@ -137,7 +137,7 @@ export function createOperationalDomain({transaction,dataDir}){
       const lifecycle=createOperationalScenarios({transaction:work=>work(client)});
       return lifecycle.withOperational(expected,async({scenario,next})=>{
         if(board)await lockOperationalBoard(client,expected.id);
-        for(const role of roles)await lockOperationalTaskBoard(client,expected.id,role);
+        await lockOperationalTaskBoards(client,expected.id,roles);
         let tail=Promise.resolve(),failed,closed=false;
         const inFlight=new Set();
         // Nested services reuse this client. Serialize commands even if a
@@ -192,6 +192,10 @@ export function createOperationalDomain({transaction,dataDir}){
             groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            ensureFromProtocolBatch:args=>invoke(()=>{
+              if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");
+              return bound.tasks.ensureFromProtocolBatch(adapt(args));
+            }),
             item:async({roleId,taskId})=>invoke(async()=>{
               requireRole({roleId});
               const rows=await bound.tasks.listByRoles({scenarioId:expected.id,roleIds:[roleId],taskId});

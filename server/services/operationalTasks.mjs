@@ -69,6 +69,14 @@ async function record(client,row,actor,action){
 export async function lockOperationalTaskBoard(client,scope,role){
   await client.query("SELECT pg_advisory_xact_lock(71361,hashtext($1))",[JSON.stringify([scope,role])]);
 }
+export async function lockOperationalTaskBoards(client,scope,roles){
+  if(!roles.length)return;
+  // PostgreSQL evaluates this volatile lock expression in ordinal order.
+  // Keys match the single-role path exactly, preserving the global order.
+  await client.query(`SELECT pg_advisory_xact_lock(71361,hashtext(lock_key))
+    FROM unnest($1::text[]) WITH ORDINALITY AS locks(lock_key,ordinal) ORDER BY ordinal`,
+    [[...new Set(roles)].sort().map(role=>JSON.stringify([scope,role]))]);
+}
 async function edgePosition(client,scope,role,status,front){
   const expression=front?"COALESCE(MIN(sort_order),1)-1":"COALESCE(MAX(sort_order),-1)+1";
   const row=(await client.query(`SELECT ${expression} AS position FROM public.tasks
@@ -127,6 +135,58 @@ export function createOperationalTasks({scenarios,transaction}){
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       if((await client.query("SELECT 1 FROM public.tasks WHERE id=$1",[taskId])).rowCount)throw fail("Aufgaben-ID bereits vergeben",409);
       return insertTask(client,{scope,taskId,roleId,d,by,actor});
+    });
+  }
+  // A single Meldestelle message may create tasks for several roles. This
+  // batch preserves the semantic idempotency key and one history row per
+  // new task, without one SELECT/INSERT/snapshot sequence per board.
+  async function ensureFromProtocolBatch({scope,actor,tasks}){
+    if(!Array.isArray(tasks)||tasks.length>100)throw fail("Aufgabenbatch ungültig");
+    if(!tasks.length)return [];
+    const by=actorInfo(actor),commands=tasks.map(({taskId,roleId,input})=>{
+      id(taskId);text(roleId,"Rollen-ID",{max:200});
+      const d=normalize(input);
+      if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
+      if(!d.protocol_id||d.responsible_id!==roleId||d.status!=="Neu"||d.protocol_ids.length)throw fail("Meldungsaufgabenbatch ungültig");
+      return {id:taskId,role_id:roleId,...d};
+    });
+    const roles=commands.map(c=>c.role_id).sort(),origin=commands[0].protocol_id;
+    if(new Set(roles).size!==roles.length||new Set(commands.map(c=>c.id)).size!==commands.length||
+      commands.some(c=>c.protocol_id!==origin))throw fail("Aufgabenbatch muss eindeutige Rollen und dieselbe Meldung haben");
+    return scenarios.withOperational(scope,async({client})=>{
+      // Same globally sorted role-board lock order as the atomic domain.
+      await lockOperationalTaskBoards(client,scope.id,roles);
+      const existing=(await client.query(`SELECT DISTINCT ON(role_id) role_id,id FROM public.tasks
+        WHERE scenario_id=$1 AND role_id=ANY($2::text[]) AND protocol_id=$3 AND responsible_id=role_id AND deleted_at IS NULL
+        ORDER BY role_id,created_at,id`,[scope.id,roles,origin])).rows;
+      const byRole=new Map(existing.map(row=>[row.role_id,row.id]));
+      const missing=commands.filter(c=>!byRole.has(c.role_id));
+      if(missing.length){
+        const ids=missing.map(c=>c.id).sort();
+        // Advisory lock IDs exactly as the existing single-task path; take
+        // every lock before checking collisions and inserting the set.
+        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended(lock_key,71361))
+          FROM unnest($1::text[]) WITH ORDINALITY AS locks(lock_key,ordinal) ORDER BY ordinal`,[ids]);
+        if((await client.query("SELECT id FROM public.tasks WHERE id=ANY($1::uuid[])",[ids])).rowCount)
+          throw fail("Aufgaben-ID bereits vergeben",409);
+        await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
+          SELECT c.id,$1,c.role_id,c.role_label,c.title,c.description,c.status,c.responsible_id,c.responsible_label,c.priority,c.due_at,c.protocol_id,c.incident_id,c.details,COALESCE(positions.minimum,1)-1
+          FROM jsonb_to_recordset($2::jsonb) AS c(id uuid,role_id text,role_label text,title text,description text,status text,responsible_id text,responsible_label text,priority text,due_at timestamptz,protocol_id uuid,incident_id uuid,details jsonb)
+          LEFT JOIN (SELECT role_id,MIN(sort_order) AS minimum FROM public.tasks
+            WHERE scenario_id=$1 AND role_id=ANY($3::text[]) AND status='Neu' AND deleted_at IS NULL GROUP BY role_id) positions USING(role_id)`,
+          [scope.id,JSON.stringify(missing),missing.map(c=>c.role_id)]);
+        for(const c of missing)byRole.set(c.role_id,c.id);
+      }
+      const result=(await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY(SELECT l.protocol_id FROM public.task_protocol_links l
+        WHERE l.scenario_id=t.scenario_id AND l.task_id=t.id ORDER BY l.protocol_id) AS protocol_ids
+        FROM public.tasks t WHERE scenario_id=$1 AND id=ANY($2::uuid[])`,[scope.id,[...byRole.values()]])).rows.map(rowValue);
+      const byId=new Map(result.map(row=>[row.id,row]));
+      const created=new Set(missing.map(c=>c.id));
+      if(result.length!==commands.length||commands.some(c=>byId.get(byRole.get(c.role_id))?.role_id!==c.role_id))throw fail("Aufgabenbatch unvollständig",503);
+      if(created.size)await client.query(`INSERT INTO public.task_history(task_id,revision,action,actor_id,actor_label,snapshot)
+        SELECT (snapshot->>'id')::uuid,(snapshot->>'revision')::bigint,'create',$1,$2,snapshot FROM jsonb_array_elements($3::jsonb) AS entries(snapshot)`,
+        [...by,JSON.stringify(result.filter(row=>created.has(row.id)))]);
+      return commands.map(c=>({task:byId.get(byRole.get(c.role_id)),replayed:!created.has(byRole.get(c.role_id))}));
     });
   }
   async function exists({scope,taskId,roleId}){
@@ -275,5 +335,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,ensureFromProtocolBatch,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

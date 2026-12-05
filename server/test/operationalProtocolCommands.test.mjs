@@ -13,7 +13,7 @@ function fixture({record=row}={}){
   const tx={protocolLocks:{acquire:async()=>calls.push("acquire"),release:async()=>calls.push("release")},
     protocol:{getLocked:async()=>current,revise:async command=>{calls.push(command);current={...current,revision:current.revision+1,details:command.input.details,completed_at:command.input.completedAt};return current;},
       item:async()=>current},
-    tasks:{ensureFromProtocol:async command=>calls.push(command)}};
+    tasks:{ensureFromProtocolBatch:async command=>calls.push(command)}};
   const domain={snapshot:async fn=>fn(state,{protocol:{listByGz:async()=>[structuredClone(current)]}}),
     atomic:async(options,fn)=>{calls.push(options);return fn(tx,state);}};
   return {calls,service:createOperationalProtocolCommands({domain,getDefaultDueMinutes:async()=>30,isPrimaryOnline:async()=>false,clock:()=>Date.parse("2026-12-04T11:00:00Z")})};
@@ -32,8 +32,8 @@ test("editing creates role tasks inside the declared role-board transaction",asy
   const {service,calls}=fixture();
   await service.edit({scope,nr:3,actor,payload:{massnahmen:[{massnahme:"Prüfen",verantwortlich:"S3"}]}});
   assert.deepEqual(calls[0],{scope,roleIds:["S3"]});
-  assert.equal(calls.at(-1).input.originProtocolId,id);
-  assert.equal(calls.at(-1).roleId,"S3");
+  assert.equal(calls.at(-1).tasks[0].input.originProtocolId,id);
+  assert.equal(calls.at(-1).tasks[0].roleId,"S3");
 });
 test("outgoing external message requires confirmation and manual override is separately audited",async()=>{
   const {service,calls}=fixture();

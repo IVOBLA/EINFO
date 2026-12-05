@@ -85,10 +85,10 @@ export function createOperationalProtocolIntake({domain,getDefaultDueMinutes}){
       // A successful retry has all its related changes already committed.
       if(!result.replayed){
         if(originTask)await tx.tasks.linkFromProtocol({roleId:originTask.roleId,taskId:originTask.taskId,protocolId:result.entry.id,actor});
-        else for(const task of plan)await tx.tasks.ensureFromProtocol({roleId:task.roleId,taskId:randomUUID(),actor,
+        else if(plan.length)await tx.tasks.ensureFromProtocolBatch({actor,tasks:plan.map(task=>({roleId:task.roleId,taskId:randomUUID(),
           input:{title:task.title,roleLabel:task.label,responsibleId:task.roleId,responsibleLabel:task.label,description:task.desc,status:"Neu",
             originProtocolId:result.entry.id,protocolIds:[],dueAt:new Date(Date.now()+dueMinutes*60000).toISOString(),
-            details:{type:text(normalized.infoTyp),meta:{source:"protokoll",protoNr:result.entry.gz}}}});
+            details:{type:text(normalized.infoTyp),meta:{source:"protokoll",protoNr:result.entry.gz}}}}))});
       }
       return {ok:true,nr:result.entry.gz,id:result.entry.id,...(Number.isSafeInteger(result.entry.revision)?{revision:result.entry.revision}:{}),zu:result.entry.details?.zu??"",...(result.replayed?{duplicate:"request"}:{})};
     });

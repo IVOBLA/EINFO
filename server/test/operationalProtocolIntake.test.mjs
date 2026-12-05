@@ -25,11 +25,12 @@ test("Meldestelle intake creates all responsible roles and S2 safety net in one 
       assert.deepEqual(command.input.recipients.map(r=>r.id),["S2","S3"]);
       assert.deepEqual(command.input.actions.map(a=>a.responsibility),["S3","S2"]);
       return {entry:{id,gz:2,details:{zu:""}},replayed:false};
-    }},tasks:{async ensureFromProtocol(command){calls.push(command);}}});
+    }},tasks:{async ensureFromProtocolBatch(command){calls.push(command);}}});
   }};
   const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>30});
   assert.deepEqual(await intake.create({scope,payload,actor,actorRole:"MS",requestKey}),{ok:true,nr:2,id,zu:""});
-  assert.deepEqual(calls.slice(1).map(c=>[c.roleId,c.input.originProtocolId]),[["S3",id],["S2",id]]);
+  assert.deepEqual(calls[1].tasks.map(c=>[c.roleId,c.input.originProtocolId]),[["S3",id],["S2",id]]);
+  assert.equal(calls.length,2);
   assert.equal(payload.massnahmen.length,1);
 });
 test("task-origin intake links only the verified origin task and does not create duplicate role tasks",async()=>{

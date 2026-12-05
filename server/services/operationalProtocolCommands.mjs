@@ -80,15 +80,17 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
         throw fail("CORE_LOCKED",409);
       const result=await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:applyInput(row,previous,next)});
       const meta=row.details?.meta??{};
+      const pending=[];
       for(const task of prepared.plan){
         if(meta.createdVia==="task-board"&&meta.originTaskRole===task.roleId&&meta.originTaskId&&
           await tx.tasks.exists({roleId:task.roleId,taskId:meta.originTaskId}))continue;
-        await tx.tasks.ensureFromProtocol({roleId:task.roleId,taskId:randomUUID(),actor,input:{
+        pending.push({roleId:task.roleId,taskId:randomUUID(),input:{
           title:task.title,roleLabel:task.label,responsibleId:task.roleId,responsibleLabel:task.label,description:task.desc,status:"Neu",
           originProtocolId:row.id,protocolIds:[],dueAt:new Date(clock()+dueMinutes*60000).toISOString(),
           details:{type:next.infoTyp??"",meta:{source:"protokoll",protoNr:nr}},
         }});
       }
+      if(pending.length)await tx.tasks.ensureFromProtocolBatch({actor,tasks:pending});
       return {ok:true,nr,id:result.id,revision:result.revision,zu:result.details?.zu??""};
     });
   }
