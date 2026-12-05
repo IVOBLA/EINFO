@@ -156,3 +156,27 @@ test('Whisper installer switches to application home before dropping privileges'
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trim().split('\n'),[home,caller]);
 });
+
+test('Bundesland import requires an unambiguous valid administrative boundary', {skip: !canRun || spawnSync('jq',['--version']).status !== 0}, t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-region-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const fn=source.match(/^select_region_boundary\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(fn);
+  const input=path.join(root,'boundaries.json');
+  const polygon={type:'Polygon',coordinates:[[[9,46],[10,46],[10,47],[9,46]]]};
+  const entry=(iso,name,geometry=polygon,level='4')=>({type:'Feature',properties:{admin_level:level,'ISO3166-2':iso,name},geometry});
+  function run(features) {
+    fs.writeFileSync(input,JSON.stringify({type:'FeatureCollection',features}));
+    return spawnSync('bash',['-c',fn+'\nselect_region_boundary "$1"','test',input],{
+      encoding:'utf8',env:{...process.env,BUNDESLAND:'AT-8',REGION_NAME:'Vorarlberg'}
+    });
+  }
+  const valid=entry('AT-8','Vorarlberg');
+  const exact=run([entry('AT-7','Vorarlberg'),entry(null,'Vorarlberg'),valid]);
+  assert.equal(exact.status,0,exact.stderr);assert.deepEqual(JSON.parse(exact.stdout).features,[valid]);
+  assert.equal(run([entry(null,'Vorarlberg')]).status,0);
+  for(const features of [[],[entry('AT-7','Vorarlberg')],[valid,valid],[entry(null,'Vorarlberg'),entry(null,'Vorarlberg')],[entry('AT-8','Vorarlberg',{type:'Point',coordinates:[9,46]})],[entry('AT-8','Vorarlberg',polygon,'6')]])
+    assert.notEqual(run(features).status,0);
+  assert.doesNotMatch(source,/area_opt=\(-b/);
+});

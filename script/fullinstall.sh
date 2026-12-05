@@ -59,7 +59,7 @@ PBF_PATH=""
 # Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
 # Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
 PBF_URL="https://download.geofabrik.de/europe/austria-latest.osm.pbf"
-PBF_BBOX="12.6,46.36,15.2,47.18"   # nur Rückfall, falls die Landesgrenze nicht gefunden wird (wie HYDRO_BBOX)
+PBF_BBOX="12.6,46.36,15.2,47.18"   # Regionsinitialwert für Karte, Wetter und Hydro; kein Ersatz für OSM-Landesgrenze
 # KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
 # --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
 KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
@@ -588,6 +588,23 @@ activate_restore_operator() {
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
+# Select an unambiguous administrative polygon. Prefer official ISO codes;
+# an exact name is allowed only when the source has no ISO code for it.
+# Never silently import a rectangle covering neighboring Bundesländer.
+select_region_boundary() {
+  jq -ce --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '
+    def boundary: .properties.admin_level=="4";
+    [.features[] | select(boundary)] as $all
+    | [$all[] | select(.properties["ISO3166-2"] == $region)] as $iso
+    | (if ($iso|length)>0 then $iso
+       else [$all[] | select((.properties["ISO3166-2"] // "") == "" and .properties.name == $name)]
+       end)
+    | select(length == 1)
+    | select(.[0].geometry.type == "Polygon" or .[0].geometry.type == "MultiPolygon")
+    | select((.[0].geometry.coordinates | type) == "array" and (.[0].geometry.coordinates | length)>0)
+    | {type:"FeatureCollection",features:.}' "$1"
+}
+
 # Lädt Österreich (Geofabrik) und schneidet das gewählte Bundesland aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
 # Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
 fetch_region_pbf() {
@@ -604,24 +621,18 @@ fetch_region_pbf() {
   # Exakte Landesgrenze statt Rechteck: Die Bounding-Box enthält auch Lienz, Murau, Tamsweg …,
   # und die Pipeline importiert alles im PBF ohne Kärnten-Filter (Adressen/Gemeinden).
   # Grenze aus denselben Daten holen (admin_level=4, ISO3166-2=AT-2 bzw. Name "Kärnten…").
-  local poly="$tmp/${BUNDESLAND}_grenze.geojson" area_opt
+  local poly="$tmp/${BUNDESLAND}_grenze.geojson"
   info "Landesgrenze $REGION_NAME aus den OSM-Daten bestimmen ..."
-  if osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
-     && osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
-     && jq -c --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '{type:"FeatureCollection",features:([.features[]
-          | select(.properties.admin_level=="4"
-                   and ((.properties["ISO3166-2"] // "") == $region
-                        or (.properties.name == $name)))])[0:1]}' \
-          "$tmp/adm4.geojson" > "$poly" \
-     && [[ "$(jq '.features | length' "$poly")" == 1 ]]; then
-    area_opt=(-p "$poly")
-    info "$REGION_NAME ausschneiden (Landesgrenze) ..."
-  else
-    area_opt=(-b "$PBF_BBOX")
-    warn "Landesgrenze $REGION_NAME nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
+  if ! osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
+     || ! osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
+     || ! select_region_boundary "$tmp/adm4.geojson" > "$poly"; then
+    rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson" "$poly"
+    warn "Eindeutige Landesgrenze $REGION_NAME fehlt. Kein ungenauer Rechteckimport; OSM-Quelle prüfen oder --pbf für einen geprüften Ausschnitt angeben."
+    return 1
   fi
+  info "$REGION_NAME ausschneiden (Landesgrenze) ..."
   rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson"
-  osmium extract "${area_opt[@]}" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
+  osmium extract -p "$poly" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
     && mv -f "$out.part" "$out" \
     || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
   rm -f "$poly"

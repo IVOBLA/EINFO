@@ -138,7 +138,7 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--mit-geo` / `--ohne-geo` | PostGIS und OSM-Adressen/POI. Standard: wie die KI-Auswahl. |
 | `--ohne-hydro` | Einzugsgebiete nicht laden. Standard: **immer laden**, auch ohne KI und ohne Geo (nur PostGIS + INSPIRE-Download ca. 100 MB, 2–5 min). |
 | `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
-| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
+| `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird das gewählte Bundesland (Standard Kärnten) per `osmium` anhand der eindeutigen OSM-Landesgrenze ausgeschnitten. Fehlt diese, schlägt der automatische Geo-Import fehl, statt Nachbarregionen per Rechteck zu importieren (Geofabrik hat keine Bundesländer-Extrakte). Ein eigener `--pbf` muss bereits den gewünschten Ausschnitt enthalten |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
 | `--install-dir PFAD` | Neuinstallation: `/home/bfkdo/ESAS`. Bei `--nur-*` wird der einzige vorhandene Git-Checkout (`ESAS` oder früher `kanban`) verwendet; bei mehreren oder einem abweichenden Pfad explizit angeben. |
 | `--bundesland NAME` | OSM-/Hydro-Region, z. B. `kaernten`, `steiermark` oder `AT-6` |
