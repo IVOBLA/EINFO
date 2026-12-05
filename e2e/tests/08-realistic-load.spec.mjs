@@ -143,7 +143,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     // MS handles the protocol writes; other staff mostly read/poll or
     // occasionally change their tasks and S2 incident status.
     const slot = (index * 37) % 100;
-    const ms = sessions.find((session) => session.role === "MS").api;
+    const msSessions=sessions.filter(session=>session.role==="MS");
+    const ms=msSessions[index%msSessions.length].api;
     const general = sessions[index % sessions.length].api;
     const role = taskRoles[index % taskRoles.length];
     let name; const actionStart=now();
@@ -239,17 +240,32 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     await isOk(await journalAdmin.post("/api/user/login",{data:{username:journalUser.username,password:journalUser.password}}),"Journal-Login");
     coreDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
     await coreDb.connect();
-    const count = clients;
-    for (let i = 0; i < count; i++) {
-      const role = roleOrder[i % roleOrder.length];
-      const account = user(role);
-      const api = await request.newContext({ baseURL: BASE_URL });
-      const login = await api.post("/api/user/login", {
-        data: { username: account.username, password: account.password },
-      });
-      await isOk(login, "Login " + role);
-      sessions.push({ role, api });
+    const browsedRoles=["MS","S1","S2","S3","S4","S5","S6","LTSTB"].slice(0,result.browserClients);
+    const remainingBrowserRoles=new Set(browsedRoles);
+    // A browser's APIRequestContext uses the same cookies/session as its page.
+    // Count it once, rather than adding browser clients to the configured
+    // number of API clients. Administrative observation/backup is reported separately.
+    for(let i=0;i<clients;i++){
+      const role=roleOrder[i%roleOrder.length];
+      if(remainingBrowserRoles.delete(role)){
+        const viewer=await asRole(browser,role);
+        viewers.push(viewer);
+        sessions.push({role,api:viewer.api,kind:"browser"});
+      }else{
+        const account=user(role),api=await request.newContext({baseURL:BASE_URL});
+        sessions.push({role,api,kind:"api"});
+        const login=await isOk(await api.post("/api/user/login",{
+          data:{username:account.username,password:account.password}
+        }),"Login "+role);
+        await login.dispose();
+      }
     }
+    expect(sessions.length,"Konfigurierte Anzahl Stabsarbeitsplätze").toBe(clients);
+    expect(viewers.length,"Browser-Arbeitsplätze innerhalb der Clientanzahl").toBe(result.browserClients);
+    result.actualClients=sessions.length;
+    result.apiOnlyClients=sessions.filter(s=>s.kind==="api").length;
+    result.controlClients=backupMode?2:1;
+    result.clientsByRole=Object.fromEntries([...new Set(roleOrder)].map(role=>[role,sessions.filter(s=>s.role===role).length]));
     const before = await listProtocols(sessions[0].api);
     expect(before.length, "Isolierter Startbestand").toBeGreaterThanOrEqual(records);
     for (const entry of before) {
@@ -267,10 +283,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     }
     expect(originalIncidents.size,"Reale SQL-Einsätze im Ausgangsbestand").toBe(records);
     result.initialIncidents=originalIncidents.size;
-    const browsedRoles = ["MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
-    for (let i = 0; i < Math.min(profile.browsers, clients); i++) {
-      const viewer = await asRole(browser, browsedRoles[i]);
-      viewers.push(viewer);
+    for(const viewer of viewers){
       const stats=result.websocket[viewer.key]={opened:0,closed:0,changes:0,lastChange:null};
       viewer.page.on("websocket",socket=>{
         if(!socket.url().includes("/socket.io/"))return;
@@ -368,7 +381,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     await scheduleSqlSample();
     tick();
     ticker = setInterval(()=>{tick();void scheduleSqlSample();}, 60000);
-    // Neben den sichtbaren Browsern simulieren API-Sitzungen laufendes Lesen.
+    // Alle Arbeitsplätze lesen regelmäßig; Browser nutzen dieselbe Sitzung für
+    // API-Operationen und sichtbare WebSocket-Updates.
     pollingJobs = sessions.map(async (session, i) => {
       await sleep((i % 20) * 600);
       while (polling && Date.now() < end) {
@@ -540,7 +554,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     await sqlSampling;await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});
     tick();
     // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
-    await Promise.allSettled([...viewers.map((viewer) => viewer.close()), ...sessions.map((session) => session.api.dispose())]);
+    await Promise.allSettled([...viewers.map(viewer=>viewer.close()),...sessions.filter(s=>s.kind==="api").map(async({api})=>{
+      try{const response=await api.post("/api/user/logout");await response.dispose();}
+      finally{await api.dispose();}
+    })]);
   }
 });
 
