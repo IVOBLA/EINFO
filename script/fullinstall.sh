@@ -339,6 +339,15 @@ if [[ "$WITH_WHISPER" == 1 ]]; then
     fi
   fi
 fi
+geo_region_config() {
+  systemd-run --quiet --wait --collect --pipe \
+    --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
+    --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
+    /usr/bin/node "$APP_DIR/server/scripts/geoRegionConfig.mjs" "$@"
+}
+if ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ -z "$BUNDESLAND" && -f "$APP_DIR/server/scripts/geoRegionConfig.mjs" && -s /etc/einfo/database/runtime.env ]]; then
+  BUNDESLAND="$(geo_region_config get)" || die "Gespeicherte Importregion konnte nicht gelesen werden."
+fi
 if [[ -z "$BUNDESLAND" ]]; then
   if ! $ASSUME_YES && ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ "$WITH_GEO" == 1 || "$WITH_HYDRO" == 1 ]]; then
     echo "Bundesland: 1 Burgenland, 2 Kärnten, 3 Niederösterreich, 4 Oberösterreich, 5 Salzburg, 6 Steiermark, 7 Tirol, 8 Vorarlberg, 9 Wien"
@@ -992,6 +1001,7 @@ install_node
 setup_app
 setup_postgres
 setup_env
+geo_region_config set "$BUNDESLAND" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
