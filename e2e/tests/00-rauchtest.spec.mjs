@@ -12,3 +12,14 @@ test("Rauchtest: Login, Protokoll per UI anlegen, in Übersicht sichtbar @prio1"
   expect(s.problems).toEqual([]);
   await s.close();
 });
+
+test("Neuinstallation: Login zeigt Ersteinrichtung nur bei eindeutig fehlendem Master @prio1", async ({ page }) => {
+  await page.route("**/api/user/master/state", route => route.fulfill({json:{hasMaster:false}}));
+  await page.goto("/user-login");
+  await expect(page.getByRole("link",{name:"Ersteinrichtung öffnen"})).toHaveAttribute("href", /\/user-firststart$/);
+  await page.unroute("**/api/user/master/state");
+  await page.route("**/api/user/master/state", route => route.fulfill({json:{hasMaster:true}}));
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Anmeldung"})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Ersteinrichtung öffnen"})).toHaveCount(0);
+});

@@ -3261,6 +3261,7 @@ export default function User_AdminPanel() {
                   {/* Connection Settings */}
                   <fieldset className="border rounded p-3 space-y-2">
                     <legend className="text-xs font-semibold text-gray-500 px-1">Verbindung</legend>
+                    <p>Gewählte Importregion: <strong>{({ "AT-1":"Burgenland","AT-2":"Kärnten","AT-3":"Niederösterreich","AT-4":"Oberösterreich","AT-5":"Salzburg","AT-6":"Steiermark","AT-7":"Tirol","AT-8":"Vorarlberg","AT-9":"Wien" })[pgConfig.region] || "Noch nicht festgelegt"}</strong> (Installer)</p>
                     <p>Geo-Ziel: <strong>{pgConfig.database || "einfo_geo"}</strong> · {pgConfig.host || "nicht eingerichtet"}:{pgConfig.port || "–"}</p>
                     <p className="text-xs text-gray-500">Verbindungsdaten werden ausschließlich durch den Installer verwaltet. Zugangsdaten werden hier weder angezeigt noch gespeichert.</p>
                     <label className="block">Geo-Schema der SQL-Konsole

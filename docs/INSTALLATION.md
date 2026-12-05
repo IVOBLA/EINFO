@@ -118,13 +118,13 @@ funktioniert weiterhin, aber nur in derselben Shell und mit klassischem sudo bzw
 sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --mit-ki --domain einsatz.bfkdo-fe.at
 ```
 
-**Ohne KI** (Board, Protokoll, Aufgaben, Kontakte, Lagekarte inkl. Einzugsgebiete):
+**Ohne KI, mit Geo, Hydrologie und ausgewählten Whisper-Modellen:**
 
 ```bash
-sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --ohne-ki --domain einsatz.bfkdo-fe.at
+sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token --ohne-ki --mit-geo --mit-whisper --whisper-models "small,medium" --bundesland kaernten --domain einsatz.bfkdo-fe.at
 ```
 
-Ohne `--domain` wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
+Ohne Domain (interaktive Abfrage leer lassen oder `-y` ohne `--domain`) wird nginx nicht eingerichtet. Das Skript gibt dann Port 4040 in der Firewall frei, aber **nur
 für private Netze** (z. B. `192.168.x.x`, `10.x.x.x`) der Netzwerkschnittstellen. Der Server ist im LAN unter
 `http://<server-ip>:4040` erreichbar, aus dem Internet nicht. Grund: Bis zur Ersteinrichtung ist
 `/user-firststart` ohne Anmeldung erreichbar. Andere Netze gibst du mit `--lan 192.168.10.0/24,10.20.0.0/16` an.
@@ -140,6 +140,10 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
 | `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
+| `--install-dir PFAD` | Standard: `/home/bfkdo/ESAS` |
+| `--bundesland NAME` | OSM-/Hydro-Region, z. B. `kaernten`, `steiermark` oder `AT-6` |
+| `--mit-ddns` / `--ohne-ddns` | ddclient einrichten oder überspringen |
+| `--ddclient-config DATEI` | Root-geschützte Konfigurationsdatei (0600), erforderlich bei nichtinteraktivem DDNS |
 | `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
 | `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
 | `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
@@ -150,12 +154,17 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--repo URL`, `--branch NAME` | andere Quelle bzw. anderer Branch |
 | `--mit-whisper` / `--ohne-whisper` | Lokale Spracheingabe unabhängig von KI installieren oder abwählen. |
 | `--whisper-model NAME` | Nur das gewählte Whisper-Modell laden, statt aller Modelle. |
+| `--whisper-models LISTE` | Mehrere Modelle mit Komma oder Leerzeichen trennen; `all` lädt alle. |
 | `--nur-whisper` | Spracheingabe für eine bestehende Installation nachrüsten. |
 | `--restore-operator-file DATEI` | Bereits autorisierte Restore-Operatoren aus geschützter Datei konfigurieren (Abschnitt 10). |
 | `--nur-restore-operator` | Nur Operator für eine bestehende Installation konfigurieren; Dienstneustart. |
 | `--restore-operator-off` | Zusammen mit `--nur-restore-operator`: verwaltete Operator-Konfiguration entfernen. |
 | `-h`, `--help` | Vollständige Installer-Hilfe anzeigen. |
 | `-y`, `--yes` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
+
+### Optionales dynamisches DNS
+
+Mit `--mit-ddns` wird ddclient vor der HTTPS-Einrichtung installiert. Interaktiv ist ALL-INKL/KAS der Standardanbieter (Dyndns2, TLS, 300 Sekunden). Die Domain wird aus `--domain` übernommen; KAS-DDNS-Benutzername und Passwort werden abgefragt, das Passwort verdeckt. Alternativ kann der ddclient-Assistent für andere Anbieter gewählt oder eine vorhandene root-geschützte Konfigurationsdatei über `--ddclient-config` übergeben werden. Es werden keine Zugangsdaten in der Installer-Ausgabe angezeigt. Nichtinteraktiv mit `-y` muss die Konfiguration explizit als Datei vorliegen.
 
 ### 3.3 Ablauf und Dauer
 
@@ -185,7 +194,7 @@ sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y 
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
-Der CI-Job `fullsetup-ubuntu` führt `deploy.sh --fullsetup` auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer. Der zusätzliche Abnahmejob `fullsetup-ubuntu-optional` installiert KI (Ollama-Modelle), Geo (OSM/PostGIS), Hydro (INSPIRE) und Whisper ohne Mock-Downloads auf einem separaten Runner.
+Der CI-Job `fullsetup-ubuntu` führt `deploy.sh --fullsetup` auf einem isolierten Ubuntu-24.04-Runner aus (ohne optionale externe Geo-/KI-Downloads), prüft die Erstinitialisierung, SQL-Einsatzanlage, Wiederholung, Dienstneustart und ein reguläres Git-Update über `deploy.sh` als Anwendungsbenutzer. Der zusätzliche Abnahmejob `fullsetup-ubuntu-optional` prüft Geo (OSM/PostGIS), Hydro (INSPIRE) und ausgewählte Whisper-Modelle ohne KI und ohne Mock-Downloads auf einem separaten Runner.
 
 ### 3.4 Neustart und Aufräumen
 
@@ -218,14 +227,15 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 
 | Pfad | Inhalt |
 |---|---|
-| `/home/bfkdo/kanban` | Programm (Git-Checkout) |
-| `/home/bfkdo/kanban/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
-| `/home/bfkdo/kanban/server/data/` | Referenzierte Datei-Payloads, Archive, Sicherungen, technische Daten und statische Ressourcen; keine operative JSON-Autorität |
+| `/home/bfkdo/ESAS` | Programm (Git-Checkout) |
+| `/home/bfkdo/ESAS/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
+| `/home/bfkdo/ESAS/server/data/` | Referenzierte Datei-Payloads, Archive, Sicherungen, technische Daten und statische Ressourcen; keine operative JSON-Autorität |
 | `/etc/einfo/database/bootstrap.json` | Geschützte Installationsidentität und Zugangsdaten (root:root, 0600) |
 | `/etc/einfo/database/runtime.env`, `import.env`, `wms.env` | Getrennte geschützte Dienstumgebungen für SQL-Runtime, Geo-Import und WMS-Token |
 | Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
 | Config-Datenbank, Modul `llmTasks` | Modell-Einstellungen aus dem Admin-Panel |
-| `/home/bfkdo/deploy.conf` | Update-Konfiguration inkl. GitHub-Token |
+| `/home/bfkdo/deploy.conf` | Update-Konfiguration ohne GitHub-Token in der URL |
+| `/home/bfkdo/.einfo-github-token` | GitHub-Token für spätere Updates (0600) |
 
 ### Dienste und Ports
 
@@ -243,9 +253,15 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 
 ## 5. Nach der Installation
 
-1. **Ersteinrichtung:** die Adresse `/user-firststart` öffnen und Master-Passwort sowie Admin anlegen:
+1. **Ersteinrichtung und Anmeldung (zwingend bei einer frischen Installation):**
    * mit Domain: `https://<domain>/user-firststart`
    * ohne Domain: `http://<server-ip>:4040/user-firststart`
+   * Einen Master-Key, Administrator-Benutzernamen (z. B. admin) und ein separates Administrator-Passwort festlegen.
+   * „Master setzen & Admin anlegen“ bestätigen. Den Master-Key sicher aufbewahren.
+   * Anschließend `/user-login` öffnen und mit Administrator-Benutzernamen und Administrator-Passwort anmelden, nicht mit dem Master-Key.
+   * Es gibt keinen voreingestellten Administrator und kein Standardpasswort: ein Login ohne Erstinitialisierung kann mit `INVALID_CREDENTIALS` abgewiesen werden.
+   * Die erfolgreiche Installer-Ausgabe zeigt diese Schritte automatisch an, solange kein Master existiert. Die Loginseite bietet ebenfalls einen Link zur Ersteinrichtung.
+   * Ersteinrichtung umgehend abschließen; einen noch nicht initialisierten Server nicht unbeaufsichtigt öffentlich erreichbar lassen.
 2. **Funktion prüfen** (Abschnitt 6).
 3. **Nur mit KI:**
    * Admin-Panel → **Chatbot starten**. Der Chatbot startet nach einem Neustart des Servers **nicht** von selbst.
@@ -273,7 +289,7 @@ done
 Mit Geo bzw. Einzugsgebieten:
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/databaseSetup.sh geo status
+sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo status
 ```
 
 Mit KI:
@@ -291,7 +307,7 @@ Teilgebiet klicken, oder im Feld „Gewässer suchen“ z. B. `Tiebel` eingeben 
 
 **Lagekarte-Sicherung:** „ESAS Auto-Export“ bzw. „Jetzt sichern“ speichert die Lagekarte im Format „Lagekarte“
 (mit allen Symbolen, in der Lagekarte über „Daten importieren“ wieder einlesbar) am Server unter
-`/home/bfkdo/kanban/server/data/lage_export/lagekarte_aktuell.json`; jede Sicherung überschreibt die vorige.
+`/home/bfkdo/ESAS/server/data/lage_export/lagekarte_aktuell.json`; jede Sicherung überschreibt die vorige.
 Der Export-Dialog der Lagekarte bleibt dabei unsichtbar. Der Auto-Export läuft im Browser: nur solange eine Lagekarte geöffnet und in ESAS angemeldet ist.
 Die Datei ist Teil der automatischen Sicherung (Betriebsdaten `server/data`).
 
@@ -326,7 +342,7 @@ KI vorübergehend abschalten: `EINFO_AI_ENABLED=0` setzen und `sudo systemctl re
 ### KI nachrüsten
 
 ```bash
-cd /home/bfkdo/kanban && sudo bash script/fullinstall.sh --mit-ki
+cd /home/bfkdo/ESAS && sudo bash script/fullinstall.sh --mit-ki
 ```
 
 Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Zertifikat.
@@ -334,7 +350,7 @@ Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Ze
 ### Modell an die Hardware anpassen (z. B. neue GPU, mehr RAM, zu langsam)
 
 ```bash
-cd /home/bfkdo/kanban
+cd /home/bfkdo/ESAS
 sudo bash script/fullinstall.sh --nur-modelle                          # Profil neu wählen (mit Empfehlung)
 sudo bash script/fullinstall.sh --nur-modelle -y --ki-profil cpu       # direkt ein Profil
 sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das Chat-Modell tauschen
@@ -378,7 +394,7 @@ JSON-Einstellung oder im Repository.
 ### 8.2 Einzugsgebiete neu laden
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/fullinstall.sh --nur-hydro
+sudo bash /home/bfkdo/ESAS/script/fullinstall.sh --nur-hydro
 ```
 
 * Vor dem ersten Lauf die Spaltennamen prüfen (`\d einfo.hydro_basins_raw`, `\d einfo.hydro_flowlines_raw`).
@@ -404,8 +420,8 @@ pro Rolle im Adminpanel (**Spracheingabe**) einzeln freigegeben:
 **Installation von Whisper (optional, unabhängig von der KI):**
 
 ```bash
-sudo bash /home/bfkdo/kanban/script/install_whisper.sh --alle-modelle     # baut whisper.cpp + lädt alle Modelle (~11 GB)
-sudo bash /home/bfkdo/kanban/script/install_whisper.sh --model small      # nur ein Modell
+sudo bash /home/bfkdo/ESAS/script/install_whisper.sh --alle-modelle     # baut whisper.cpp + lädt alle Modelle (~11 GB)
+sudo bash /home/bfkdo/ESAS/script/install_whisper.sh --model small      # nur ein Modell
 # oder bei der Vollinstallation: fullinstall.sh ... --mit-whisper   (lädt alle Modelle; nur eines: --whisper-model small)
 # oder nachrüsten:               fullinstall.sh --nur-whisper
 ```
@@ -650,7 +666,7 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 | Server | `journalctl -u kanban-server -f` |
 | WMS | `journalctl -u kanban-wms -f` |
 | Ollama | `journalctl -u ollama -f` |
-| Chatbot | `/home/bfkdo/kanban/chatbot/logs/chatbot.log` |
+| Chatbot | `/home/bfkdo/ESAS/chatbot/logs/chatbot.log` |
 | nginx | `/var/log/nginx/error.log`, `/var/log/nginx/access.log` |
 | Datensicherung | `/var/log/esas-backup.log` (bei Cron-Sicherung, Abschnitt 10) |
 | Lage- und Aufgabenprotokoll | Adminpanel → Protokolle: SQL-basierte CSV-Downloads, keine fortgeschriebenen CSV-Dateien |
@@ -670,7 +686,7 @@ Lauf erhalten. Im verwalteten Dienst hat die installierte `.env` Vorrang vor den
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PORT` | `4040` | Port des Servers (nginx leitet dorthin weiter) |
-| `DATA_DIR` | `/home/bfkdo/kanban/server/data` | Laufzeitdaten (Abschnitt 13) |
+| `DATA_DIR` | `/home/bfkdo/ESAS/server/data` | Laufzeitdaten (Abschnitt 13) |
 | `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
 | Adminpanel → Zugang & Benutzer → Sitzungseinstellungen | 15 Minuten | automatische Abmeldung nach Inaktivität; Bereinigungsintervall standardmäßig 60 Sekunden |
 | Adminpanel → Einsatzdaten & Import → Einsatzparameter | 1 km / 10 Min. / aus | Umkreissuchradius (0,1–50 km standardmäßig), Aufgabenfrist und optionaler Fetcher-Auto-Stopp |
@@ -816,13 +832,13 @@ Veraltet und nicht mehr verwenden: `script/install_service.sh` (Dienst `kanban` 
 **Handbuch neu erzeugen** (nach Änderungen an dieser Datei; braucht LibreOffice für das PDF):
 
 ```bash
-cd /home/bfkdo/kanban && node docs/build_handbuch.mjs
+cd /home/bfkdo/ESAS && node docs/build_handbuch.mjs
 ```
 
 **Tests:**
 
 ```bash
-cd /home/bfkdo/kanban && npm test        # Server (node --test) + Chatbot (vitest)
+cd /home/bfkdo/ESAS && npm test        # Server (node --test) + Chatbot (vitest)
 ```
 
 Die lokalen Unit-Tests brauchen kein Ollama und überwiegend kein PostgreSQL. Die SQL-Integrations-, Browser-, Installations-, Restore- und Lasttests verwenden ausdrücklich isolierte Datenbanken; nie Zugangsdaten eines Stabsservers einsetzen. Den optionalen Datenbanktest der Einzugsgebiete aktivierst du mit

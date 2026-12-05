@@ -90,22 +90,22 @@ if [[ $COUNT -gt 3 && -n "$FREE_GB" && $FREE_GB -lt 15 ]]; then
 fi
 LOADED=0; FAILED=""
 for m in $MODEL; do
-  if [[ -f "$WHISPER_DIR/models/ggml-$m.bin" ]]; then
+  if [[ -s "$WHISPER_DIR/models/ggml-$m.bin" ]]; then
     ok "Modell $m bereits vorhanden"; LOADED=$((LOADED + 1)); continue
   fi
   info "Modell $m laden ..."
   if as_app "cd '$WHISPER_DIR' && bash models/download-ggml-model.sh '$m'" \
-     && [[ -f "$WHISPER_DIR/models/ggml-$m.bin" ]]; then
+     && [[ -s "$WHISPER_DIR/models/ggml-$m.bin" ]]; then
     ok "Modell $m: $(du -h "$WHISPER_DIR/models/ggml-$m.bin" | cut -f1)"; LOADED=$((LOADED + 1))
   else
     warn "Modell $m konnte nicht geladen werden (Internet/huggingface.co prüfen)"; FAILED="$FAILED $m"
   fi
 done
 [[ $LOADED -gt 0 ]] || die "Kein Modell geladen."
-[[ -z "$FAILED" ]] || warn "Nicht geladen:$FAILED – später: sudo bash $0 --nur-modell \"${FAILED# }\""
+[[ -z "$FAILED" ]] || die "Nicht geladen:$FAILED – später: sudo bash $0 --nur-modell \"${FAILED# }\""
 
 # Nur bei abweichendem Verzeichnis muss der Server den Ort kennen (Standard: ~/whisper.cpp des Dienstbenutzers)
-ENV_FILE="$APP_HOME/kanban/server/.env"
+ENV_FILE="$(cd "$(dirname "$0")/.." && pwd)/server/.env"
 if [[ "$WHISPER_DIR" != "$APP_HOME/whisper.cpp" && -f "$ENV_FILE" ]]; then
   if grep -q '^WHISPER_DIR=' "$ENV_FILE"; then sed -i "s|^WHISPER_DIR=.*|WHISPER_DIR=$WHISPER_DIR|" "$ENV_FILE"
   else echo "WHISPER_DIR=$WHISPER_DIR" >> "$ENV_FILE"; fi
