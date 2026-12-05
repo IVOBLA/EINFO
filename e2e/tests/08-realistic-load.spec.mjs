@@ -63,7 +63,9 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const measure=(name,t0)=>{if(!byOperation.has(name))byOperation.set(name,[]);byOperation.get(name).push(now()-t0);};
   let backupAdmin,backupProbe;
   const originalIds = new Set(), createdIds = new Set(), finalizedNrs = new Set();
-  let journalAdmin,coreDb;
+  let journalAdmin,coreDb,configDb;
+  const auditRows=async()=>(await configDb.query(`SELECT id,recorded_at,actor_id,action,target_role,result,correlation_id,metadata
+    FROM public.system_audit ORDER BY recorded_at,id`)).rows;
   const originalByNr = new Map();
   const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
   const expectedContacts = [];
@@ -240,6 +242,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     await isOk(await journalAdmin.post("/api/user/login",{data:{username:journalUser.username,password:journalUser.password}}),"Journal-Login");
     coreDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
     await coreDb.connect();
+    configDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_config",user:"einfo_ci",password:"einfo_ci_only"});
+    await configDb.connect();
     const browsedRoles=["MS","S1","S2","S3","S4","S5","S6","LTSTB"].slice(0,result.browserClients);
     const remainingBrowserRoles=new Set(browsedRoles);
     // A browser's APIRequestContext uses the same cookies/session as its page.
@@ -302,6 +306,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const incidentJournalBefore=await download("lage","Lage_log.csv");
     const tasksBefore=new Map(await Promise.all(taskRoles.map(async role=>[role,await download("Aufg_log_"+role+".csv","Aufg_log_"+role+".csv",true)])));
     const contactsBefore=await download("kontakte","contacts_audit.csv",true);
+    const auditBefore=await auditRows();
+    // SQL-/RSS-Ausgangswerte vor dem ersten Backup oder Lastzugriff erfassen.
+    await scheduleSqlSample();
+    tick();
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
     started = Date.now();
     end = started + seconds * 1000;
@@ -378,8 +386,6 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         }
       })();
     }
-    await scheduleSqlSample();
-    tick();
     ticker = setInterval(()=>{tick();void scheduleSqlSample();}, 60000);
     // Alle Arbeitsplätze lesen regelmäßig; Browser nutzen dieselbe Sitzung für
     // API-Operationen und sichtbare WebSocket-Updates.
@@ -413,8 +419,17 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       // Kein Catch-up-Burst bei langsamer Anwendung.
       nextAt = Math.max(nextAt + 60000 / rate, Date.now());
     }
+    // Die letzte geplante Aktion kann vor der Sollzeit fertig sein. Polling
+    // und Backup-Probes müssen bis zum tatsächlichen Ende aktiv bleiben.
+    while(Date.now()<end)await sleep(Math.min(1000,end-Date.now()));
+    result.actualDurationSeconds=Math.floor((Date.now()-started)/1000);
+    expect(result.actualDurationSeconds,"Vollständige Lastdauer ohne Nachprüfungen").toBeGreaterThanOrEqual(seconds);
     polling = false;
+    if(ticker){clearInterval(ticker);ticker=null;}
     await Promise.all(pollingJobs);await backupProbe;
+    // SQL-/RSS-Endwerte vor den umfangreichen Journal- und Integritätsabfragen.
+    await scheduleSqlSample();
+    tick();
     if(backupAdmin){
       const base="/api/admin/backup/database";
       const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Endbestand")).json()).jobs;
@@ -517,15 +532,43 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       result.integrityErrors.push(...checkUnchangedPrefix("contacts_audit.csv", contactsBefore, contactsAfter));
       result.integrityErrors.push(...compareRows("contacts_audit.csv", expectedContacts, withoutTimestamp(contactsAfter.slice(contactsBefore.length))));
       result.journals.contacts = { expected: expectedContacts.length, actual: contactsAfter.length - contactsBefore.length };
+      // Independently read the Config SQL audit, not another HTTP projection.
+      const auditAfter=await auditRows();
+      const oldIds=new Set(auditBefore.map(row=>row.id));
+      result.integrityErrors.push(...compareRows("Unverändertes technisches Audit-Journal",
+        auditBefore.map(row=>[row]),auditAfter.filter(row=>oldIds.has(row.id)).map(row=>[row])));
+      const newAudit=auditAfter.filter(row=>!oldIds.has(row.id));
+      const contactAudit=newAudit.filter(row=>row.action.startsWith("contact-journal."));
+      result.integrityErrors.push(...compareRows("SQL-Audit ↔ erwartete Kontaktvorgänge",expectedContacts,
+        contactAudit.map(row=>[row.metadata.user,row.metadata.roles,row.action.slice("contact-journal.".length),
+          row.metadata.contact_id,row.metadata.result,row.metadata.detail])));
+      if(backupMode&&backupContext==="idle"){
+        for(const probe of result.backupProbes.filter(p=>p.type==="internal"&&p.id&&p.status==="completed")){
+          const rows=newAudit.filter(row=>row.correlation_id===probe.id&&row.action==="backup");
+          result.integrityErrors.push(...compareRows("SQL-Audit Sicherung "+probe.id,
+            [["core","start"],["core","completed"]],rows.map(row=>[row.target_role,row.result])));
+        }
+        // External sends use independent correlation IDs (even when the same
+        // dump is resent). Every completed delivery needs one start and end.
+        const transfers=newAudit.filter(row=>row.action==="transfer"&&row.target_role==="core");
+        const completed=transfers.filter(row=>row.result==="completed");
+        const expected=result.backupProbes.filter(p=>p.type==="external"&&p.status==="completed").length;
+        if(completed.length!==expected)result.integrityErrors.push("SQL-Audit: externe Sicherungen Soll "+expected+", Ist "+completed.length);
+        for(const row of completed){
+          const history=transfers.filter(r=>r.correlation_id===row.correlation_id);
+          result.integrityErrors.push(...compareRows("SQL-Audit Transfer "+row.correlation_id,
+            [["start"],["completed"]],history.map(r=>[r.result])));
+        }
+      }
+      result.journals.technicalAudit={before:auditBefore.length,after:auditAfter.length,newRows:newAudit.length,
+        contactRows:contactAudit.length,backupRows:newAudit.filter(row=>row.action==="backup").length,
+        transferRows:newAudit.filter(row=>row.action==="transfer").length};
     } catch (error) {
       result.integrityErrors.push("Journalprüfung: " + error.message);
     }
     result.finalRecords = after.length;
     result.createdRecords = createdIds.size;
     result.finalizedRecords = finalizedNrs.size;
-    result.actualDurationSeconds = Math.round((Date.now() - started) / 1000);
-    if(ticker){clearInterval(ticker);ticker=null;}
-    await scheduleSqlSample();
     for(const [role,stats] of Object.entries(result.websocket)){
       if(!stats.opened||!stats.changes)result.errors.push("Websocket: keine Protokollaktualisierung für "+role);
     }
@@ -541,7 +584,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         if(previous&&Number(db.deadlocks)>Number(previous.deadlocks))result.errors.push("PostgreSQL deadlock: "+db.datname);
       }
     }
-    tick();
+    save(result);
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
     expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
@@ -551,8 +594,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   } finally {
     polling = false;
     if (ticker) clearInterval(ticker);
-    await sqlSampling;await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});
-    tick();
+    await sqlSampling;await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});await configDb?.end().catch(()=>{});
+    save(result);
     // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
     await Promise.allSettled([...viewers.map(viewer=>viewer.close()),...sessions.filter(s=>s.kind==="api").map(async({api})=>{
       try{const response=await api.post("/api/user/logout");await response.dispose();}
