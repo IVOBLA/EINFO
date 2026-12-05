@@ -107,3 +107,10 @@ test("Hilfsfunktionen und Text für die KI", () => {
     normalizeWeatherConfig({ stations: { enabled: false } }, defaults));
   assert.equal(off.stations.length, 0);
 });
+
+test("station source without any station in the weather area is reported, not green", async () => {
+  const { stationSourceError } = await import("../services/weather/weatherService.js");
+  assert.match(stationSourceError([]), /keine Messstationen im Wettergebiet/);
+  assert.equal(stationSourceError([{ id: "1" }]), null);
+  assert.equal(stationSourceError(Object.assign([{ id: "1" }], { historyError: "Verlauf: HTTP 500" })), "Verlauf: HTTP 500");
+});

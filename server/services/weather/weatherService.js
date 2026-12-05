@@ -248,6 +248,12 @@ async function refreshDataset(cfg, key) {
 // ---------------------------------------------------------------------------
 // Messstationen (TAWES)
 // ---------------------------------------------------------------------------
+/** Fehlertext je Stationsquelle: Verlauf-Fehler oder keine Station im Wettergebiet (z. B. Landesquelle eines anderen Bundeslands). */
+export function stationSourceError(list) {
+  if (!list.length) return "keine Messstationen im Wettergebiet – Stationsquelle/Bundesland bzw. Gebiet prüfen";
+  return list.historyError || null;
+}
+
 async function refreshStations(cfg) {
   const st = state.stations;
   st.attemptAt = nowIso();
@@ -260,7 +266,7 @@ async function refreshStations(cfg) {
     b.attemptAt = st.attemptAt;
     try {
       const list = await loadStationSource(cfg, name, cfg.area.bbox, b);
-      Object.assign(b, { items: [...list], updatedAt: nowIso(), error: list.historyError || null });
+      Object.assign(b, { items: [...list], updatedAt: nowIso(), error: stationSourceError(list) });
       if (b.error) errors.push(`${name}: ${b.error}`);
     } catch (err) {
       checkRegionalRefresh();
