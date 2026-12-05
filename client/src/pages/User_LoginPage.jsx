@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
+import { User_masterState } from "../utils/User_auth.js";
 import { buildAppUrl, resolveAppBaseUrl } from "../utils/http.js";
 
 const buildTargetUrl = (baseUrl, path) => {
@@ -29,6 +30,15 @@ export default function User_LoginPage(){
   const [u,setU]=useState(""), [p,setP]=useState(""), [e,setE]=useState("");
   const [loading, setLoading] = useState(false);
   const baseUrl = useMemo(() => resolveAppBaseUrl(), []);
+  const [needsSetup, setNeedsSetup] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    User_masterState().then(state => {
+      if (active) setNeedsSetup(state?.hasMaster === false);
+    }).catch(() => {}); // A failed lookup must not be treated as an empty installation.
+    return () => { active = false; };
+  }, []);
 
   const onLogin = async () => {
     if (loading) return;
@@ -68,6 +78,11 @@ export default function User_LoginPage(){
           <img src="/ESAS_logo.png" alt="Elektronisches Stabs- und Assistenzsystem" style={{ maxWidth: "180px", width: "100%" }} />
         </div>
         <h1 className="text-xl font-semibold mb-4">Anmeldung</h1>
+        {needsSetup && (
+          <p className="text-sm text-blue-700 mb-4">
+            Noch kein Administrator angelegt. <a className="underline font-medium" href={buildTargetUrl(baseUrl, "/user-firststart")}>Ersteinrichtung öffnen</a>.
+          </p>
+        )}
         <label className="block mb-2 text-sm">Benutzername</label>
         <input
           className="w-full border rounded px-3 py-2 mb-3"
@@ -84,7 +99,7 @@ export default function User_LoginPage(){
           onChange={e=>setP(e.target.value)}
           autoComplete="current-password"
         />
-        {e && <div className="text-red-600 text-sm mb-2">{e}</div>}
+        {e && <div className="text-red-600 text-sm mb-2">{e === "INVALID_CREDENTIALS" ? "Benutzername oder Passwort ungültig." : e}</div>}
         {isLocked && (
           <div className="text-sm text-blue-700 mb-2">
             Master ist gesperrt. <a className="underline" href="/user-firststart">Hier Master setzen/entsperren</a>.

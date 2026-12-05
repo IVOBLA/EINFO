@@ -7,7 +7,7 @@ export function createPostgisOptionsStore(store=createConfigModuleStore("postgis
   return Object.freeze({
     async get(){return clean(await store.get());},
     async save(partial,actor){
-      return store.update(current=>clean({...current,...partial,
+      return store.update(current=>clean({...current,...partial,region:current.region,
         availability:{...current.availability,...partial?.availability}}),actor);
     },
   });

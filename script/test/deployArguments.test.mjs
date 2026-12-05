@@ -30,11 +30,15 @@ test('fullsetup forwards existing installer options, aliases and literal argumen
     '-r', '/tmp/repo with spaces.bundle', '-b', 'test-branch', '--token-file', '/tmp/test token',
     '--domain', 'example.invalid', '--lan', '10.0.0.0/8', '--pbf', '/tmp/data.pbf',
     '--ki-profil', 'minimal', '--chat-model', '--fullsetup', '--sim-model', 'test-model',
-    '--whisper-model', 'small', '-y'];
+    '--whisper-model', 'small', '--whisper-models', 'tiny,base', '--install-dir', '/home/bfkdo/ESAS', '--bundesland', 'AT-6', '--mit-ddns', '--ddclient-config', '/tmp/ddclient config', '-y'];
   const result = run('--fullsetup', ...args);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split('\n'), args.map((x,i) => i === 4 ? '--repo' : i === 6 ? '--branch' : x));
   assert.notEqual(run('--fullsetup', '--repo').status, 0);
+  assert.notEqual(run('--fullsetup', '--bundesland').status, 0);
+  assert.notEqual(run('--fullsetup', '--install-dir').status, 0);
+  assert.notEqual(run('--fullsetup', '--whisper-models').status, 0);
+  assert.notEqual(run('--fullsetup', '--ddclient-config').status, 0);
   assert.equal(run('--fullsetup', '--help').stdout, '--help\n');
 });
 
@@ -73,4 +77,24 @@ test('historic combinations and deploy.conf defaults work without applying updat
   assert.match(defaults.stdout, /5\. Client bauen/);
   assert.doesNotMatch(defaults.stdout, /5b\./);
   assert.notEqual(run('--unknown-option').status, 0);
+});
+
+test('saved GitHub token is isolated from repository URLs and other remotes', {skip: !canRun}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-token-test-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const token = path.join(root,'.einfo-github-token');
+  fs.writeFileSync(token,'synthetic-token\n',{mode:0o600});
+  const source = fs.readFileSync(deploy,'utf8');
+  const fn = source.slice(source.indexOf('git_with_creds() {'),source.indexOf('\nlog_info()'));
+  const check = (repo) => spawnSync('bash',['-c',fn+'\nlog_error(){ echo "$*" >&2; }\ngit(){ printf "%s|%s|%s\\n" "${GIT_CRED_USER:-}" "${GIT_CRED_PASS:-}" "$*"; }\ngit_with_creds fetch "$GIT_REPO_URL"'],{
+    encoding:'utf8',env:{...process.env,CONFIG_FILE:path.join(root,'deploy.conf'),DEPLOY_TMP_DIR:root,GIT_REPO_URL:repo}
+  });
+  const exact=check('https://github.com/IVOBLA/EINFO.git');
+  assert.equal(exact.status,0,exact.stderr);
+  assert.match(exact.stdout,/^x-access-token\|synthetic-token\|/);
+  const unrelated=check('https://github.com/other/repo.git');
+  assert.equal(unrelated.status,0);
+  assert.match(unrelated.stdout,/^\|\|/);
+  fs.chmodSync(token,0o644);
+  assert.notEqual(check('https://github.com/IVOBLA/EINFO.git').status,0);
 });

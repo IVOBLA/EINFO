@@ -36,7 +36,7 @@ export PAGER=cat PSQL_PAGER=cat
 # ------------------------------------------------------------------ Defaults --
 APP_USER="bfkdo"
 APP_HOME="/home/${APP_USER}"
-APP_DIR="${APP_HOME}/kanban"
+APP_DIR=""
 REPO_URL="https://github.com/IVOBLA/EINFO.git"
 # Das Repository ist privat: GitHub-Token (fine-grained, nur "Contents: Read" für IVOBLA/EINFO).
 # Übergabe bevorzugt per Datei (--token-file): steht nicht in History/Prozessliste und hängt nicht
@@ -52,6 +52,9 @@ APP_PORT="4040"
 WITH_AI=""                      # "1" | "0" | "" (fragen)
 WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
+BUNDESLAND=""
+WITH_DDCLIENT=""
+DDCLIENT_CONFIG=""
 PBF_PATH=""
 # Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
 # Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
@@ -88,9 +91,14 @@ usage() {
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
+  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS)
+  --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
+  --mit-ddns | --ohne-ddns  Dynamisches DNS einrichten oder überspringen
+  --mit-ddclient | --ohne-ddclient  Aliase für DDNS
+  --ddclient-config DATEI  vorhandene ddclient-Konfiguration (root, Modus 600)
   --ohne-hydro             Einzugsgebiete nicht laden (Standard: laden, auch ohne KI/Geo)
   --nur-hydro              Einzugsgebiete nachrüsten bzw. neu laden (bestehende Installation)
-  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, Kärnten wird ausgeschnitten)
+  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, gewähltes Bundesland wird ausgeschnitten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
@@ -103,7 +111,8 @@ Optionen:
   --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
   --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
   --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
-  --whisper-model NAME     nur dieses Whisper-Modell laden statt aller (tiny | base | small | medium ...)
+  --whisper-model NAME     ein Whisper-Modell laden (bestehender Parameter)
+  --whisper-models LISTE   Modelle durch Leerzeichen oder Komma getrennt; all = alle Modelle
   --nur-whisper            Whisper nachrüsten (bestehende Installation)
   --restore-operator-file DATEI   autorisierte DB-Restore-Operatoren aus root-geschützter ENV-Datei konfigurieren
   --nur-restore-operator          nur Restore-Operator für bestehende Installation konfigurieren (Dienstneustart)
@@ -119,6 +128,11 @@ while [[ $# -gt 0 ]]; do
     --mit-geo)     WITH_GEO=1; shift ;;
     --ohne-geo)    WITH_GEO=0; shift ;;
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
+    --install-dir) APP_DIR="${2:?Installationsverzeichnis fehlt}"; shift 2 ;;
+    --bundesland) BUNDESLAND="${2:?Bundesland fehlt}"; shift 2 ;;
+    --mit-ddclient|--mit-ddns) WITH_DDCLIENT=1; shift ;;
+    --ohne-ddclient|--ohne-ddns) WITH_DDCLIENT=0; shift ;;
+    --ddclient-config) DDCLIENT_CONFIG="${2:?ddclient-Konfiguration fehlt}"; shift 2 ;;
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
     --lan)         LAN_CIDRS="$2"; shift 2 ;;
@@ -132,7 +146,7 @@ while [[ $# -gt 0 ]]; do
     --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
     --mit-whisper) WITH_WHISPER=1; shift ;;
     --ohne-whisper) WITH_WHISPER=0; shift ;;
-    --whisper-model) WHISPER_MODEL="$2"; WHISPER_ALL_MODELS=false; shift 2 ;;
+    --whisper-model|--whisper-models) WHISPER_MODEL="${2:?Whisper-Modellauswahl fehlt}"; WHISPER_ALL_MODELS=false; shift 2 ;;
     --nur-whisper) ONLY_WHISPER=true; WITH_WHISPER=1; shift ;;
     --nur-hydro)   ONLY_HYDRO=true; WITH_HYDRO=1; shift ;;
     --restore-operator-file) RESTORE_OPERATOR_FILE="${2:?Operator-Datei fehlt}"; shift 2 ;;
@@ -145,6 +159,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+[[ "$REPO_URL" != *://*@* ]] || die "Repository-URL ohne Zugangsdaten verwenden; Token per --token-file übergeben."
+# Fullsetup installs ESAS. Updates use the actual checkout, not a fixed path.
+APP_DIR="${APP_DIR:-$APP_HOME/ESAS}"
+[[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
+APP_DIR="$(realpath -m -- "$APP_DIR")"
+[[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+
 # --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
 if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi
 if $ONLY_RESTORE_OPERATOR; then
@@ -293,10 +314,93 @@ fi
 [[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
 if [[ -z "$WITH_WHISPER" ]]; then
   if $ASSUME_YES; then WITH_WHISPER=0
-  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren? (baut whisper.cpp + alle Modelle, ca. 20 Min., ~12 GB)"; then WITH_WHISPER=1
+  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren?"; then WITH_WHISPER=1
   else WITH_WHISPER=0; fi
 fi
 
+if [[ "$WITH_WHISPER" == 1 ]]; then
+  if $WHISPER_ALL_MODELS && ! $ASSUME_YES; then
+    echo "Whisper-Modelle: tiny, tiny-q5_1, tiny-q8_0, base, base-q5_1, base-q8_0, small, small-q5_1, small-q8_0,"
+    echo "medium, medium-q5_0, medium-q8_0, large-v3-turbo, large-v3-turbo-q5_0, large-v3-turbo-q8_0, large-v3, large-v3-q5_0"
+    read -r -p "Gewünschte Modelle (Komma/Leerzeichen), oder all [all]: " WHISPER_MODEL
+    WHISPER_MODEL="${WHISPER_MODEL:-all}"
+    WHISPER_ALL_MODELS=false
+  fi
+  if ! $WHISPER_ALL_MODELS; then
+    if [[ "$WHISPER_MODEL" == all ]]; then WHISPER_ALL_MODELS=true
+    else
+      WHISPER_MODEL="${WHISPER_MODEL//,/ }"
+      read -r -a selected_models <<< "$WHISPER_MODEL"
+      (( ${#selected_models[@]} > 0 )) || die "Keine Whisper-Modelle angegeben."
+      for model in "${selected_models[@]}"; do
+        [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "Ungültiger Whisper-Modellname: $model"
+      done
+      WHISPER_MODEL="${selected_models[*]}"
+    fi
+  fi
+fi
+geo_region_config() {
+  systemd-run --quiet --wait --collect --pipe \
+    --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
+    --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
+    /usr/bin/node "$APP_DIR/server/scripts/geoRegionConfig.mjs" "$@"
+}
+if ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ -z "$BUNDESLAND" && -f "$APP_DIR/server/scripts/geoRegionConfig.mjs" && -s /etc/einfo/database/runtime.env ]]; then
+  BUNDESLAND="$(geo_region_config get)" || die "Gespeicherte Importregion konnte nicht gelesen werden."
+fi
+if [[ -z "$BUNDESLAND" ]]; then
+  if ! $ASSUME_YES && ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ "$WITH_GEO" == 1 || "$WITH_HYDRO" == 1 ]]; then
+    echo "Bundesland: 1 Burgenland, 2 Kärnten, 3 Niederösterreich, 4 Oberösterreich, 5 Salzburg, 6 Steiermark, 7 Tirol, 8 Vorarlberg, 9 Wien"
+    read -r -p "Bundesland [2]: " BUNDESLAND
+  fi
+  BUNDESLAND="${BUNDESLAND:-2}"
+fi
+case "${BUNDESLAND,,}" in
+  1|at-1|burgenland) BUNDESLAND=AT-1 ;;
+  2|at-2|kaernten|kärnten) BUNDESLAND=AT-2 ;;
+  3|at-3|niederoesterreich|niederösterreich) BUNDESLAND=AT-3 ;;
+  4|at-4|oberoesterreich|oberösterreich) BUNDESLAND=AT-4 ;;
+  5|at-5|salzburg) BUNDESLAND=AT-5 ;;
+  6|at-6|steiermark) BUNDESLAND=AT-6 ;;
+  7|at-7|tirol) BUNDESLAND=AT-7 ;;
+  8|at-8|vorarlberg) BUNDESLAND=AT-8 ;;
+  9|at-9|wien) BUNDESLAND=AT-9 ;;
+esac
+case "$BUNDESLAND" in
+  AT-1) REGION_NAME="Burgenland"; PBF_BBOX="15.9,46.8,17.2,48.2" ;;
+  AT-2) REGION_NAME="Kärnten" ;;
+  AT-3) REGION_NAME="Niederösterreich"; PBF_BBOX="14.4,47.3,17.2,49.1" ;;
+  AT-4) REGION_NAME="Oberösterreich"; PBF_BBOX="12.7,47.4,15.0,48.9" ;;
+  AT-5) REGION_NAME="Salzburg"; PBF_BBOX="12.0,46.8,14.1,48.1" ;;
+  AT-6) REGION_NAME="Steiermark"; PBF_BBOX="13.4,46.5,16.3,48.0" ;;
+  AT-7) REGION_NAME="Tirol"; PBF_BBOX="10.0,46.5,13.0,47.8" ;;
+  AT-8) REGION_NAME="Vorarlberg"; PBF_BBOX="9.4,46.7,10.3,47.7" ;;
+  AT-9) REGION_NAME="Wien"; PBF_BBOX="16.1,48.0,16.7,48.4" ;;
+  *) die "Ungültiges Bundesland: $BUNDESLAND (AT-1 bis AT-9)" ;;
+esac
+export HYDRO_BBOX="${HYDRO_BBOX:-${PBF_BBOX//,/ }}"
+if ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR; then
+  if [[ -z "$DOMAIN" ]] && ! $ASSUME_YES; then
+    read -r -p "Domain für HTTPS (leer = nur LAN): " DOMAIN
+  fi
+  if [[ -n "$DOMAIN" ]]; then
+    DOMAIN="${DOMAIN,,}"
+    [[ ${#DOMAIN} -le 253 && "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "Ungültige Domain (nur Hostname ohne https:// oder Pfad)."
+  fi
+  if [[ -z "$WITH_DDCLIENT" ]]; then
+    if [[ -n "$DDCLIENT_CONFIG" ]]; then WITH_DDCLIENT=1
+    elif ! $ASSUME_YES && ask_yes_no "Wird ein DDNS-Client benötigt?"; then WITH_DDCLIENT=1
+    else WITH_DDCLIENT=0; fi
+  fi
+  if [[ "$WITH_DDCLIENT" == 1 ]]; then
+    if [[ -n "$DDCLIENT_CONFIG" ]]; then
+      [[ -f "$DDCLIENT_CONFIG" && -r "$DDCLIENT_CONFIG" && "$(stat -c '%u:%a' "$DDCLIENT_CONFIG")" == 0:600 ]] || die "ddclient-Konfiguration muss root gehören und Modus 600 haben"
+    elif $ASSUME_YES; then
+      die "--mit-ddclient mit -y erfordert --ddclient-config DATEI"
+    fi
+  fi
+fi
+info "Bundesland: $REGION_NAME ($BUNDESLAND)"
 info "Installation: KI=$WITH_AI  Geo=$WITH_GEO  Hydro=$WITH_HYDRO  Whisper=$WITH_WHISPER  Domain=${DOMAIN:-(keine)}"
 
 # ------------------------------------------------------------- 1. Pakete --
@@ -328,15 +432,6 @@ install_node() {
 }
 
 # ------------------------------------------------- 2. Benutzer + Repository --
-# Liefert die Clone-URL mit Token (nur für github.com-HTTPS-URLs ohne eigene Zugangsdaten)
-auth_repo_url() {
-  if [[ -n "$GH_TOKEN" && "$REPO_URL" =~ ^https://github\.com/ ]]; then
-    echo "https://x-access-token:${GH_TOKEN}@${REPO_URL#https://}"
-  else
-    echo "$REPO_URL"
-  fi
-}
-
 # Git mit Token, ohne ihn in Prozessargumente (ps) oder .git/config zu schreiben.
 # Der Token liegt nur in einer Datei im temporären Ordner (700, gehört $1) und wird
 # danach gelöscht. Bewusst KEINE Übergabe per Umgebung über "sudo --preserve-env=…":
@@ -366,6 +461,9 @@ ASKPASS
 }
 
 ensure_repo_access() {
+  if [[ -z "$GH_TOKEN" && "$REPO_URL" == "https://github.com/IVOBLA/EINFO.git" ]]; then
+    GH_TOKEN="$(sudo -u "$APP_USER" -H bash -c 'f="$HOME/.einfo-github-token"; [[ -f "$f" && ! -L "$f" && "$(stat -c %a "$f")" == 600 ]] && cat "$f"' || true)"
+  fi
   # Ohne Zugangsdaten prüfen; schlägt das fehl (privates Repo), Token verlangen
   if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code --heads "$REPO_URL" "$BRANCH" >/dev/null 2>&1; then
     return
@@ -406,7 +504,7 @@ setup_app() {
   if [[ ! -d "$APP_DIR/.git" ]]; then
     ensure_repo_access
     info "Repository klonen ($BRANCH) ..."
-    # URL ohne Token -> .git/config bleibt frei; Token nur in deploy.conf (chmod 600)
+    # URL ohne Token -> .git/config bleibt frei; Token separat in geschützter Datei
     git_as_with_token "$APP_USER" clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
     # Only this newly cloned checkout is disposable. Keep static map assets and
     # dictionaries, never seed production data from old tracked test fixtures.
@@ -414,10 +512,15 @@ setup_app() {
     rm -f -- "$data"/{board,protocol,vehicles_gps,vehicles-availability,group-availability,stab_messages_in,last_analysis_status,llm_action_history,list_filtered,Aufg_board_LTSTB,Aufg_board_LTSTBSTV,Aufg_board_S1,Aufg_board_S2,Aufg_board_S3,Aufg_board_S4,Aufg_board_S5,Aufg_board_S6}.json
     rm -f -- "$data/conf"/{group-alerted,group-availability,vehicles}.json "$data/initial/"*.json
   else
+    if [[ -n "$GH_TOKEN" ]]; then ensure_repo_access; fi
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
   fi
   info "Abhängigkeiten installieren und Client bauen ..."
-  as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && npm run build"
+  if [[ -n "$GH_TOKEN" && "$REPO_URL" == "https://github.com/IVOBLA/EINFO.git" ]]; then
+    # Write as the application user; an atomic rename avoids following a symlink.
+    printf '%s\n' "$GH_TOKEN" | sudo -u "$APP_USER" -H bash -c 'set -eu; umask 077; f=$(mktemp "$HOME/.einfo-token.XXXXXXXX"); trap "rm -f -- \"$f\"" EXIT; cat > "$f"; mv -fT -- "$f" "$HOME/.einfo-github-token"'
+  fi
+  as_app "cd '$APP_DIR' && npm ci --workspaces --no-audit --no-fund && VITE_APP_VERSION=\"\$(git describe --tags --always --match 'ESASV*' --match 'ELIS_*')\" VITE_GIT_SHA=\"\$(git rev-parse --short HEAD)\" VITE_BUILD_TIME=\"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" npm run build"
   ok "Server + Client gebaut"
 }
 
@@ -463,9 +566,9 @@ activate_restore_operator() {
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
-# Lädt Österreich (Geofabrik) und schneidet Kärnten aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
+# Lädt Österreich (Geofabrik) und schneidet das gewählte Bundesland aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
 # Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
-fetch_kaernten_pbf() {
+fetch_region_pbf() {
   local tmp="$1" out="$2" src="$1/austria-latest.osm.pbf"
   mkdir -p "$tmp"
   if [[ ! -s "$src" ]]; then
@@ -479,21 +582,21 @@ fetch_kaernten_pbf() {
   # Exakte Landesgrenze statt Rechteck: Die Bounding-Box enthält auch Lienz, Murau, Tamsweg …,
   # und die Pipeline importiert alles im PBF ohne Kärnten-Filter (Adressen/Gemeinden).
   # Grenze aus denselben Daten holen (admin_level=4, ISO3166-2=AT-2 bzw. Name "Kärnten…").
-  local poly="$tmp/kaernten_grenze.geojson" area_opt
-  info "Landesgrenze Kärnten aus den OSM-Daten bestimmen ..."
+  local poly="$tmp/${BUNDESLAND}_grenze.geojson" area_opt
+  info "Landesgrenze $REGION_NAME aus den OSM-Daten bestimmen ..."
   if osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
      && osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
-     && jq -c '{type:"FeatureCollection",features:([.features[]
+     && jq -c --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '{type:"FeatureCollection",features:([.features[]
           | select(.properties.admin_level=="4"
-                   and ((.properties["ISO3166-2"] // "") == "AT-2"
-                        or ((.properties.name // "") | startswith("Kärnten"))))])[0:1]}' \
+                   and ((.properties["ISO3166-2"] // "") == $region
+                        or (.properties.name == $name)))])[0:1]}' \
           "$tmp/adm4.geojson" > "$poly" \
      && [[ "$(jq '.features | length' "$poly")" == 1 ]]; then
     area_opt=(-p "$poly")
-    info "Kärnten ausschneiden (Landesgrenze) ..."
+    info "$REGION_NAME ausschneiden (Landesgrenze) ..."
   else
     area_opt=(-b "$PBF_BBOX")
-    warn "Landesgrenze Kärnten nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
+    warn "Landesgrenze $REGION_NAME nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
   fi
   rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson"
   osmium extract "${area_opt[@]}" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
@@ -501,15 +604,15 @@ fetch_kaernten_pbf() {
     || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
   rm -f "$poly"
   rm -f "$src"   # nur der Ausschnitt wird gebraucht (spart ~800 MB)
-  ok "OSM-Ausschnitt Kärnten: $(du -h "$out" | cut -f1)"
+  ok "OSM-Ausschnitt $REGION_NAME: $(du -h "$out" | cut -f1)"
 }
 
 setup_geo() {
   local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
   local pbf="$PBF_PATH"
   if [[ -z "$pbf" ]]; then
-    pbf="$pipe/tmp/kaernten-latest.osm.pbf"
-    if [[ ! -s "$pbf" ]] && ! fetch_kaernten_pbf "$pipe/tmp" "$pbf"; then
+    pbf="$pipe/tmp/${BUNDESLAND}-latest.osm.pbf"
+    if [[ ! -s "$pbf" ]] && ! fetch_region_pbf "$pipe/tmp" "$pbf"; then
       GEO_STATUS="FEHLER – OSM-Daten nicht verfügbar (Download/Ausschnitt, Log oben prüfen; Kernsystem läuft trotzdem)"
       warn "OSM-Daten konnten nicht geladen werden – Geo-Import übersprungen. Später: --pbf PFAD"
       chown -R "$APP_USER:$APP_USER" "$pipe"
@@ -684,7 +787,7 @@ EOF
       while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"   # Vorlage evtl. mit CRLF eingecheckt -> deploy.conf immer mit LF
         case "$line" in
-          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$(auth_repo_url)" ;;
+          GIT_REPO_URL=*) printf 'GIT_REPO_URL="%s"\n' "$REPO_URL" ;;
           GIT_BRANCH=*)   printf 'GIT_BRANCH="%s"\n' "$BRANCH" ;;
           PORT=*)         printf 'PORT="%s"\n' "$APP_PORT" ;;
           *)              printf '%s\n' "$line" ;;
@@ -796,8 +899,15 @@ setup_web() {
     return
   fi
   if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+    # DDNS runs first; wait briefly for DNS propagation before asking Certbot.
+    local attempt
+    for ((attempt=0;attempt<30;attempt++)); do
+      if getent ahosts "$DOMAIN" >/dev/null; then break; fi
+      sleep 5
+    done
+    getent ahosts "$DOMAIN" >/dev/null || die "DNS-Auflösung für $DOMAIN fehlt. DNS/DDNS prüfen; Zertifikat wurde nicht angefordert."
     certbot certonly --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email \
-      || warn "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
+      || die "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
   fi
   # deploy.sh -x schreibt nach /etc/nginx (braucht root). -s = kein git pull, -n = kein Build.
   if (cd "$APP_DIR" && CONFIG_FILE="$APP_HOME/deploy.conf" NGINX_DOMAIN="$DOMAIN" NGINX_CONF_PATH="$nginx_conf" \
@@ -891,6 +1001,7 @@ install_node
 setup_app
 setup_postgres
 setup_env
+geo_region_config set "$BUNDESLAND" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
@@ -898,6 +1009,42 @@ chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
 if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
+if [[ "$WITH_DDCLIENT" == 1 ]]; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y ddclient
+  if [[ -n "$DDCLIENT_CONFIG" ]]; then
+    if [[ ! "$DDCLIENT_CONFIG" -ef /etc/ddclient.conf ]]; then
+      install -o root -g root -m 600 "$DDCLIENT_CONFIG" /etc/ddclient.conf
+    fi
+  else
+    echo "DDNS-Anbieter: 1 ALL-INKL/KAS (Standard), 2 anderer Anbieter (ddclient-Assistent)"
+    read -r -p "Anbieter [1]: " ddns_provider
+    case "${ddns_provider:-1}" in
+      1)
+        [[ -n "$DOMAIN" ]] || die "ALL-INKL-DDNS benötigt eine Domain (--domain)."
+        read -r -p "KAS-DDNS-Benutzername: " ddns_user
+        read -r -s -p "KAS-DDNS-Passwort: " ddns_password; echo
+        # Reject config delimiters; custom provider configuration remains available for other credentials.
+        [[ "$ddns_user" =~ ^[A-Za-z0-9_.@-]+$ && "$ddns_password" =~ ^[A-Za-z0-9_.@%+=:/!?-]+$ ]] ||
+          die "DDNS-Zugangsdaten enthalten nicht unterstützte Zeichen. Geschützte --ddclient-config verwenden."
+        # Write through a root-only temporary file, then replace atomically. No secrets in argv or logs.
+        ddns_tmp="$(mktemp /etc/.ddclient.XXXXXXXX)"
+        chmod 600 "$ddns_tmp"
+        {
+          printf '%s\n' 'daemon=300' 'ssl=yes' 'protocol=dyndns2' 'use=web, web=https://api.ipify.org' 'server=dyndns.kasserver.com'
+          printf "login=%s\npassword='%s'\n%s\n" "$ddns_user" "$ddns_password" "$DOMAIN"
+        } > "$ddns_tmp"
+        mv -fT -- "$ddns_tmp" /etc/ddclient.conf
+        unset ddns_user ddns_password
+        ;;
+      2) dpkg-reconfigure ddclient ;;
+      *) die "Unbekannter DDNS-Anbieter." ;;
+    esac
+  fi
+  chmod 600 /etc/ddclient.conf
+  systemctl enable --now ddclient
+  systemctl restart ddclient
+  systemctl is-active --quiet ddclient || die "ddclient-Dienst nicht aktiv."
+fi
 setup_web
 verify_core_services
 
@@ -915,9 +1062,20 @@ if command -v lpstat >/dev/null; then
   fi
 fi
 if [[ -n "$DOMAIN" ]]; then
-  echo "  Ersteinrichtung: https://${DOMAIN}/user-firststart"
+  access_url="https://${DOMAIN}"
 else
-  echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
+  access_url="http://<server-ip>:${APP_PORT}"
+fi
+echo ""
+echo "  Anmeldung:       ${access_url}/user-login"
+if curl -fsS --max-time 5 "http://127.0.0.1:${APP_PORT}/api/user/master/state" | jq -e '.hasMaster == false' >/dev/null; then
+  echo "  WICHTIG – Ersteinrichtung erforderlich:"
+  echo "    1. Im Browser ${access_url}/user-firststart öffnen."
+  echo "    2. Master-Key, Administrator-Benutzernamen und Administrator-Passwort festlegen."
+  echo "    3. Master setzen & Admin anlegen bestätigen."
+  echo "    4. Unter ${access_url}/user-login mit dem Administrator-Passwort anmelden."
+  echo "    Es gibt keinen voreingestellten Admin und kein Standardpasswort."
+  echo "    Ersteinrichtung umgehend abschließen; Master-Key sicher aufbewahren."
 fi
 echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): Admin-Panel (Config) + OLLAMA_API_KEY in der geschützten Dienstumgebung"
