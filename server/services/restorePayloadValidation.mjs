@@ -67,7 +67,9 @@ export async function verifyPayloadRows({dataDir,role,rows}){
     await verifyReference(dataDir,role,JSON.parse(row.ref));
   }
 }
-export async function verifyPayloadManifest({dataDir,role,file,marker}){
+// Yield only bounded, parsed technical rows after the generated marker.
+// The consumer may be the web process on the other side of a privilege boundary.
+export async function* readPayloadManifest({file,marker}){
   let begin=false,end=false;
   const input=createReadStream(file);
   const lines=readline.createInterface({input,crlfDelay:Infinity});
@@ -77,8 +79,13 @@ export async function verifyPayloadManifest({dataDir,role,file,marker}){
       if(line===marker+"_END"){if(!begin||end)throw error();end=true;continue;}
       if(!begin||end)continue;
       if(line.length>2048)throw error();
-      await verifyReference(dataDir,role,JSON.parse(line));
+      JSON.parse(line); // reject malformed data before sending a batch
+      yield {ref:line};
     }
     if(!begin||!end)throw error();
   }catch{throw error();}finally{lines.close();input.destroy();}
+}
+
+export async function verifyPayloadManifest({dataDir,role,file,marker}){
+  for await(const row of readPayloadManifest({file,marker}))await verifyPayloadRows({dataDir,role,rows:[row]});
 }
