@@ -30,11 +30,13 @@ test('fullsetup forwards existing installer options, aliases and literal argumen
     '-r', '/tmp/repo with spaces.bundle', '-b', 'test-branch', '--token-file', '/tmp/test token',
     '--domain', 'example.invalid', '--lan', '10.0.0.0/8', '--pbf', '/tmp/data.pbf',
     '--ki-profil', 'minimal', '--chat-model', '--fullsetup', '--sim-model', 'test-model',
-    '--whisper-model', 'small', '-y'];
+    '--whisper-model', 'small', '--bundesland', 'AT-6', '--mit-ddclient', '--ddclient-config', '/tmp/ddclient config', '-y'];
   const result = run('--fullsetup', ...args);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split('\n'), args.map((x,i) => i === 4 ? '--repo' : i === 6 ? '--branch' : x));
   assert.notEqual(run('--fullsetup', '--repo').status, 0);
+  assert.notEqual(run('--fullsetup', '--bundesland').status, 0);
+  assert.notEqual(run('--fullsetup', '--ddclient-config').status, 0);
   assert.equal(run('--fullsetup', '--help').stdout, '--help\n');
 });
 

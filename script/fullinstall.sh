@@ -52,6 +52,9 @@ APP_PORT="4040"
 WITH_AI=""                      # "1" | "0" | "" (fragen)
 WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
+BUNDESLAND=""
+WITH_DDCLIENT=""
+DDCLIENT_CONFIG=""
 PBF_PATH=""
 # Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
 # Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
@@ -88,9 +91,12 @@ usage() {
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
+  --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
+  --mit-ddclient | --ohne-ddclient  Dynamisches DNS einrichten oder überspringen
+  --ddclient-config DATEI  vorhandene ddclient-Konfiguration (root, Modus 600)
   --ohne-hydro             Einzugsgebiete nicht laden (Standard: laden, auch ohne KI/Geo)
   --nur-hydro              Einzugsgebiete nachrüsten bzw. neu laden (bestehende Installation)
-  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, Kärnten wird ausgeschnitten)
+  --pbf PFAD               vorhandene OSM-PBF-Datei verwenden (sonst Download Österreich, gewähltes Bundesland wird ausgeschnitten)
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
@@ -119,6 +125,10 @@ while [[ $# -gt 0 ]]; do
     --mit-geo)     WITH_GEO=1; shift ;;
     --ohne-geo)    WITH_GEO=0; shift ;;
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
+    --bundesland) BUNDESLAND="${2:?Bundesland fehlt}"; shift 2 ;;
+    --mit-ddclient) WITH_DDCLIENT=1; shift ;;
+    --ohne-ddclient) WITH_DDCLIENT=0; shift ;;
+    --ddclient-config) DDCLIENT_CONFIG="${2:?ddclient-Konfiguration fehlt}"; shift 2 ;;
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
     --lan)         LAN_CIDRS="$2"; shift 2 ;;
@@ -297,6 +307,42 @@ if [[ -z "$WITH_WHISPER" ]]; then
   else WITH_WHISPER=0; fi
 fi
 
+if [[ -z "$BUNDESLAND" ]]; then
+  if ! $ASSUME_YES && ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ "$WITH_GEO" == 1 || "$WITH_HYDRO" == 1 ]]; then
+    echo "Bundesland: 1 Burgenland, 2 Kärnten, 3 Niederösterreich, 4 Oberösterreich, 5 Salzburg, 6 Steiermark, 7 Tirol, 8 Vorarlberg, 9 Wien"
+    read -r -p "Bundesland [2]: " BUNDESLAND
+  fi
+  BUNDESLAND="${BUNDESLAND:-2}"
+fi
+case "$BUNDESLAND" in [1-9]) BUNDESLAND="AT-$BUNDESLAND" ;; esac
+case "$BUNDESLAND" in
+  AT-1) REGION_NAME="Burgenland"; PBF_BBOX="15.9,46.8,17.2,48.2" ;;
+  AT-2) REGION_NAME="Kärnten" ;;
+  AT-3) REGION_NAME="Niederösterreich"; PBF_BBOX="14.4,47.3,17.2,49.1" ;;
+  AT-4) REGION_NAME="Oberösterreich"; PBF_BBOX="12.7,47.4,15.0,48.9" ;;
+  AT-5) REGION_NAME="Salzburg"; PBF_BBOX="12.0,46.8,14.1,48.1" ;;
+  AT-6) REGION_NAME="Steiermark"; PBF_BBOX="13.4,46.5,16.3,48.0" ;;
+  AT-7) REGION_NAME="Tirol"; PBF_BBOX="10.0,46.5,13.0,47.8" ;;
+  AT-8) REGION_NAME="Vorarlberg"; PBF_BBOX="9.4,46.7,10.3,47.7" ;;
+  AT-9) REGION_NAME="Wien"; PBF_BBOX="16.1,48.0,16.7,48.4" ;;
+  *) die "Ungültiges Bundesland: $BUNDESLAND (AT-1 bis AT-9)" ;;
+esac
+export HYDRO_BBOX="${HYDRO_BBOX:-${PBF_BBOX//,/ }}"
+if ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR; then
+  if [[ -z "$WITH_DDCLIENT" ]]; then
+    if [[ -n "$DDCLIENT_CONFIG" ]]; then WITH_DDCLIENT=1
+    elif ! $ASSUME_YES && ask_yes_no "ddclient für dynamisches DNS einrichten?"; then WITH_DDCLIENT=1
+    else WITH_DDCLIENT=0; fi
+  fi
+  if [[ "$WITH_DDCLIENT" == 1 ]]; then
+    if [[ -n "$DDCLIENT_CONFIG" ]]; then
+      [[ -f "$DDCLIENT_CONFIG" && -r "$DDCLIENT_CONFIG" && "$(stat -c '%u:%a' "$DDCLIENT_CONFIG")" == 0:600 ]] || die "ddclient-Konfiguration muss root gehören und Modus 600 haben"
+    elif $ASSUME_YES; then
+      die "--mit-ddclient mit -y erfordert --ddclient-config DATEI"
+    fi
+  fi
+fi
+info "Bundesland: $REGION_NAME ($BUNDESLAND)"
 info "Installation: KI=$WITH_AI  Geo=$WITH_GEO  Hydro=$WITH_HYDRO  Whisper=$WITH_WHISPER  Domain=${DOMAIN:-(keine)}"
 
 # ------------------------------------------------------------- 1. Pakete --
@@ -463,9 +509,9 @@ activate_restore_operator() {
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
-# Lädt Österreich (Geofabrik) und schneidet Kärnten aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
+# Lädt Österreich (Geofabrik) und schneidet das gewählte Bundesland aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
 # Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
-fetch_kaernten_pbf() {
+fetch_region_pbf() {
   local tmp="$1" out="$2" src="$1/austria-latest.osm.pbf"
   mkdir -p "$tmp"
   if [[ ! -s "$src" ]]; then
@@ -479,21 +525,21 @@ fetch_kaernten_pbf() {
   # Exakte Landesgrenze statt Rechteck: Die Bounding-Box enthält auch Lienz, Murau, Tamsweg …,
   # und die Pipeline importiert alles im PBF ohne Kärnten-Filter (Adressen/Gemeinden).
   # Grenze aus denselben Daten holen (admin_level=4, ISO3166-2=AT-2 bzw. Name "Kärnten…").
-  local poly="$tmp/kaernten_grenze.geojson" area_opt
-  info "Landesgrenze Kärnten aus den OSM-Daten bestimmen ..."
+  local poly="$tmp/${BUNDESLAND}_grenze.geojson" area_opt
+  info "Landesgrenze $REGION_NAME aus den OSM-Daten bestimmen ..."
   if osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
      && osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
-     && jq -c '{type:"FeatureCollection",features:([.features[]
+     && jq -c --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '{type:"FeatureCollection",features:([.features[]
           | select(.properties.admin_level=="4"
-                   and ((.properties["ISO3166-2"] // "") == "AT-2"
-                        or ((.properties.name // "") | startswith("Kärnten"))))])[0:1]}' \
+                   and ((.properties["ISO3166-2"] // "") == $region
+                        or (.properties.name == $name)))])[0:1]}' \
           "$tmp/adm4.geojson" > "$poly" \
      && [[ "$(jq '.features | length' "$poly")" == 1 ]]; then
     area_opt=(-p "$poly")
-    info "Kärnten ausschneiden (Landesgrenze) ..."
+    info "$REGION_NAME ausschneiden (Landesgrenze) ..."
   else
     area_opt=(-b "$PBF_BBOX")
-    warn "Landesgrenze Kärnten nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
+    warn "Landesgrenze $REGION_NAME nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
   fi
   rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson"
   osmium extract "${area_opt[@]}" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
@@ -501,15 +547,15 @@ fetch_kaernten_pbf() {
     || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
   rm -f "$poly"
   rm -f "$src"   # nur der Ausschnitt wird gebraucht (spart ~800 MB)
-  ok "OSM-Ausschnitt Kärnten: $(du -h "$out" | cut -f1)"
+  ok "OSM-Ausschnitt $REGION_NAME: $(du -h "$out" | cut -f1)"
 }
 
 setup_geo() {
   local pipe="$APP_DIR/feldkirchen-adressen/postgis_pipeline"
   local pbf="$PBF_PATH"
   if [[ -z "$pbf" ]]; then
-    pbf="$pipe/tmp/kaernten-latest.osm.pbf"
-    if [[ ! -s "$pbf" ]] && ! fetch_kaernten_pbf "$pipe/tmp" "$pbf"; then
+    pbf="$pipe/tmp/${BUNDESLAND}-latest.osm.pbf"
+    if [[ ! -s "$pbf" ]] && ! fetch_region_pbf "$pipe/tmp" "$pbf"; then
       GEO_STATUS="FEHLER – OSM-Daten nicht verfügbar (Download/Ausschnitt, Log oben prüfen; Kernsystem läuft trotzdem)"
       warn "OSM-Daten konnten nicht geladen werden – Geo-Import übersprungen. Später: --pbf PFAD"
       chown -R "$APP_USER:$APP_USER" "$pipe"
@@ -898,6 +944,19 @@ chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 setup_service
 if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
+if [[ "$WITH_DDCLIENT" == 1 ]]; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y ddclient
+  if [[ -n "$DDCLIENT_CONFIG" ]]; then
+    if [[ ! "$DDCLIENT_CONFIG" -ef /etc/ddclient.conf ]]; then
+      install -o root -g root -m 600 "$DDCLIENT_CONFIG" /etc/ddclient.conf
+    fi
+  else
+    dpkg-reconfigure ddclient
+  fi
+  chmod 600 /etc/ddclient.conf
+  systemctl enable --now ddclient
+  systemctl restart ddclient
+fi
 setup_web
 verify_core_services
 
