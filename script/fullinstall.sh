@@ -1029,9 +1029,20 @@ if command -v lpstat >/dev/null; then
   fi
 fi
 if [[ -n "$DOMAIN" ]]; then
-  echo "  Ersteinrichtung: https://${DOMAIN}/user-firststart"
+  access_url="https://${DOMAIN}"
 else
-  echo "  Ersteinrichtung: http://<server-ip>:${APP_PORT}/user-firststart"
+  access_url="http://<server-ip>:${APP_PORT}"
+fi
+echo ""
+echo "  Anmeldung:       ${access_url}/user-login"
+if curl -fsS --max-time 5 "http://127.0.0.1:${APP_PORT}/api/user/master/state" | jq -e '.hasMaster == false' >/dev/null; then
+  echo "  WICHTIG – Ersteinrichtung erforderlich:"
+  echo "    1. Im Browser ${access_url}/user-firststart öffnen."
+  echo "    2. Master-Key, Administrator-Benutzernamen und Administrator-Passwort festlegen."
+  echo "    3. Master setzen & Admin anlegen bestätigen."
+  echo "    4. Unter ${access_url}/user-login mit dem Administrator-Passwort anmelden."
+  echo "    Es gibt keinen voreingestellten Admin und kein Standardpasswort."
+  echo "    Ersteinrichtung umgehend abschließen; Master-Key sicher aufbewahren."
 fi
 echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
 [[ "$WITH_AI" == 1 ]] && echo "  Websuche (optional): Admin-Panel (Config) + OLLAMA_API_KEY in der geschützten Dienstumgebung"
