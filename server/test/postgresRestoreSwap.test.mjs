@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {replaceDatabase,assertSupportedArchive,verifyRetainedReplacement} from "../services/postgresRestoreSwap.js";
 
-async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false,retainPrevious=false,draining=false,prepared=false}={}) {
+async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false,retainPrevious=false,draining=false,prepared=false,autovacuum=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
   const statements=[], journal=[], tools=[];
   const meta={default_acl:true,settings:[],no_comment:true,no_label:true,no_slots:true,no_subscription:true,owner:"admin",datallowconn:true,datistemplate:false,datconnlimit:-1,encoding:"UTF8",datcollate:"C",datctype:"C",spcname:"pg_default",properties:{encoding:6}};
@@ -20,7 +20,8 @@ async function simulate({failRename=false,failRestore=false,external=false,missi
       if(sql.includes("AS idle")) {
         if(args[0].startsWith("einfo_restore_") && args[1]===0 && ++stagingIdleCount===1 && (draining||prepared))
           return {rows:[{idle:false,prepared}]};
-        return {rows:[{idle:!(external && ++idleCount===1)}]};
+        if(args[0]==="einfo"&&++idleCount===1&&(external||autovacuum))return {rows:[{idle:false,autovacuum,other:external}]};
+        return {rows:[{idle:true}]};
       }
       if(sql.includes("AS present"))return {rows:[{present:true}]};
       if(sql.startsWith("CREATE DATABASE")&&missingRights)throw Object.assign(new Error("internal"),{code:"42501"});
@@ -118,4 +119,11 @@ test("closed staging backend may drain briefly, but a prepared transaction rejec
   assert.equal(prepared.error.status,409);
   assert.equal(prepared.stagingIdleCount,1);
   assert.ok(!prepared.statements.some(q=>q.includes("RENAME TO")));
+});
+
+test("initial autovacuum may finish without weakening foreign-client rejection",async()=>{
+  const vacuum=await simulate({autovacuum:true});assert.equal(vacuum.error,undefined);
+  const foreign=await simulate({external:true});assert.equal(foreign.error.reason,"foreign-session");
+  assert.ok(!foreign.statements.some(q=>q.includes("ALLOW_CONNECTIONS false")));
+  const prepared=await simulate({prepared:true});assert.equal(prepared.error.reason,"prepared-transaction");
 });

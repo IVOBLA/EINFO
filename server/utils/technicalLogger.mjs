@@ -8,12 +8,14 @@ const names = { server:"server.log", wms:"wms.log", backup:"BACKUP.log", restore
 const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite","http","background","mail-schedule","api-schedule","auto-print","line-print"]);
 const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download","drain-timeout","prepared","file-publication","open","opened","verified","discard","discarded","retained","verification","swap"]);
 const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNREFUSED","ECONNRESET","ETIMEDOUT","EPIPE","ERR_STREAM_PREMATURE_CLOSE","ERR_STREAM_DESTROYED","ERR_STREAM_WRITE_AFTER_END"]);
+const restoreReasons=new Set(["foreign-session","prepared-transaction","autovacuum","lock-held","database-unavailable","restore-rights","database-acl","database-properties","unsupported-db-properties","staging-session"]);
 export function technicalErrorFields(error) {
   const code = error?.code;
   return {
     ...(codes.has(code) || (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) && /^\d/.test(code)) ? { code } : {}),
     ...(Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? { status:error.status } : {}),
     ...(error?.maintenanceRequired === true ? { maintenanceRequired:true } : {}),
+    ...(restoreReasons.has(error?.reason)?{reason:error.reason}:{}),
   };
 }
 export function createTechnicalLogger({ directory = getLogDirCandidates()[0], maxBytes = 5*1024**2, generations = 4, onFailure = () => {} } = {}) {
@@ -37,6 +39,7 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     if (tags.has(fields.tag)) row.tag=fields.tag;
     if (phases.has(fields.phase)) row.phase=fields.phase;
     if (["core","config","geo","system"].includes(fields.role)) row.role=fields.role;
+    if (restoreReasons.has(fields.reason)) row.reason=fields.reason;
     if (codes.has(fields.code) || (typeof fields.code === "string" && /^\d[0-9A-Z]{4}$/.test(fields.code))) row.code=fields.code;
     if (fields.maintenanceRequired === true) row.maintenanceRequired=true;
     if (["pg_dump","pg_restore","psql"].includes(fields.tool)) row.tool=fields.tool;

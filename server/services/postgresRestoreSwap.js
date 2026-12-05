@@ -10,7 +10,7 @@ import {databaseLoginNames,restoredSchemaValidation} from "../db/restoreValidati
 
 const ident = v => '"' + String(v).replaceAll('"', '""') + '"';
 const literal = v => "'" + String(v).replaceAll("'", "''") + "'";
-const conflict = message => Object.assign(new Error(message), { status: 409 });
+const conflict = (message,reason) => Object.assign(new Error(message), { status:409, reason });
 const uncertain = () => Object.assign(new Error(
   "PostgreSQL-Wiederaufnahme nicht sicher. Wartungsmodus bleibt aktiv; Datenbankadministrator muss den Zustand prüfen."
 ), { status: 503, maintenanceRequired: true });
@@ -34,20 +34,25 @@ const infoSql = `SELECT d.oid, d.datallowconn, d.datistemplate, d.datconnlimit,
   FROM pg_database d JOIN pg_tablespace t ON t.oid=d.dattablespace WHERE d.datname=$1`;
 
 async function exclusiveCheck(client, db, exceptPid = 0, drainClosed = false) {
-  // Only a database already proven closed to new connections may get a
-  // bounded drain grace period. Never wait for prepared transactions or
-  // external sessions during the initial admission check.
-  const deadline = Date.now() + (drainClosed ? 1500 : 0);
+  // Before closing a database, allow only explicitly identified autovacuum
+  // workers a bounded grace period. Foreign clients/prepared transactions
+  // reject immediately. No sessions are terminated.
+  const deadline = Date.now() + 1500;
+  let reason="foreign-session";
   do {
     const r = await client.query(`SELECT
     NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid<>$2)
     AND NOT EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS idle,
-    EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS prepared`, [db,exceptPid]);
-    if (r.rows[0]?.idle) return;
-    if (!drainClosed || r.rows[0]?.prepared || Date.now() >= deadline) break;
+    EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database=$1) AS prepared,
+    EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid<>$2 AND backend_type='autovacuum worker') AS autovacuum,
+    EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid<>$2 AND backend_type IS DISTINCT FROM 'autovacuum worker') AS other`,[db,exceptPid]);
+    if(r.rows[0]?.idle)return;
+    const vacuumOnly=r.rows[0]?.autovacuum===true&&r.rows[0]?.other===false;
+    reason=r.rows[0]?.prepared?"prepared-transaction":vacuumOnly?"autovacuum":"foreign-session";
+    if((!drainClosed&&!vacuumOnly)||r.rows[0]?.prepared||Date.now()>=deadline)break;
     await delay(50);
-  } while (true);
-  throw conflict("Zieldatenbank wird noch verwendet (Sitzungen oder vorbereitete Transaktionen); externe Dienste stoppen.");
+  }while(true);
+  throw conflict("Zieldatenbank wird noch verwendet (Sitzungen oder vorbereitete Transaktionen); externe Dienste stoppen.",reason);
 }
 
 export function assertSupportedArchive(toc) {
@@ -64,8 +69,8 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
   const q = ident(target), s = ident(staging), o = ident(previous);
   const admin = connect(cfg, "postgres");
   let locked = false, created = false, frozen = false, swapped = false, oldRemoved = false, unknown = false;
-  let targetOid, stagingOid;
-  const record = phase => journal?.({target, staging, previous, targetOid, stagingOid, phase,...(expected?{role:expected.role,installationId:expected.installationId,host:expected.host,port:expected.port,architectureVersion:1}:{} )});
+  let targetOid, stagingOid, phase="operator";
+  const record = next => {phase=next;return journal?.({target, staging, previous, targetOid, stagingOid, phase,...(expected?{role:expected.role,installationId:expected.installationId,host:expected.host,port:expected.port,architectureVersion:1}:{} )});};
   const clear = () => journal?.(null);
   const definite = e => typeof e.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) &&
     !e.code.startsWith("08") && !e.code.startsWith("57");
@@ -80,17 +85,17 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     await admin.query("SET standard_conforming_strings = on");
     await admin.query("SET lock_timeout = '5s'");
     const lock = await admin.query("SELECT pg_try_advisory_lock(hashtext('einfo-full-restore'), hashtext($1)) AS locked", [target]);
-    if (!lock.rows[0]?.locked) throw conflict("Eine PostgreSQL-Rücksicherung läuft bereits.");
+    if (!lock.rows[0]?.locked) throw conflict("Eine PostgreSQL-Rücksicherung läuft bereits.","lock-held");
     locked = true;
     const original = (await admin.query(infoSql, [target])).rows[0];
     targetOid = original?.oid;
     if (!original || !original.datallowconn || original.datistemplate || original.datconnlimit === 0)
-      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank sein.");
+      throw conflict("Ziel muss eine freigegebene EINFO-Datenbank sein.","database-unavailable");
     const rights = (await admin.query(`SELECT (rolsuper OR rolcreatedb) AS can_create,
       (rolsuper OR pg_has_role(current_user,$1,'USAGE')) AS can_own
       FROM pg_roles WHERE rolname=current_user`,[original.owner])).rows[0];
     if (!rights?.can_create || !rights.can_own)
-      throw conflict("Restore-Operator benötigt vorhandenes CREATEDB und Eigentümerrechte der Ziel-DB; keine Rechte werden automatisch vergeben.");
+      throw conflict("Restore-Operator benötigt vorhandenes CREATEDB und Eigentümerrechte der Ziel-DB; keine Rechte werden automatisch vergeben.","restore-rights");
     const checks = ["no_comment","no_label","no_slots","no_subscription"];
     if(!expected)checks.push("default_acl"); // Legacy tests exercise original default-ACL algorithm only.
     if(expected){
@@ -99,10 +104,10 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       if(!acl.length||acl.some(a=>a.grantor!==original.owner||
         (a.grantee!==original.owner&&(!allowed.includes(a.grantee)||a.privilege!=="CONNECT"||a.grantable)))||
         allowed.some(user=>!acl.some(a=>a.grantee===user&&a.privilege==="CONNECT")))
-        throw conflict("Zieldatenbank-Berechtigungen weichen von der vorgesehenen Architektur ab.");
+        throw conflict("Zieldatenbank-Berechtigungen weichen von der vorgesehenen Architektur ab.","database-acl");
     }
     const unsupported = checks.filter(key=>original[key]!==true);
-    if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "));
+    if (unsupported.length) throw conflict("Nicht unterstützte Datenbank-Eigenschaften: "+unsupported.join(", "),"unsupported-db-properties");
     // A separate connection lock is necessary even with all EINFO pools drained.
     // ALLOW_CONNECTIONS blocks reconnects, including privileged clients.
     await exclusiveCheck(admin, target);
@@ -118,7 +123,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     const fresh = (await admin.query(infoSql, [staging])).rows[0];
     stagingOid = fresh?.oid;
     if (!fresh || checks.some(key=>fresh[key]!==true) || fresh.settings.length !== 0 || JSON.stringify(fresh.properties) !== JSON.stringify(original.properties))
-      throw conflict("Zieldatenbank-Eigenschaften sind nicht exakt reproduzierbar (Locale, Provider, Tabellenbereich oder Eigentümer).");
+      throw conflict("Zieldatenbank-Eigenschaften sind nicht exakt reproduzierbar (Locale, Provider, Tabellenbereich oder Eigentümer).","database-properties");
     if(expected){
       await change(`REVOKE ALL ON DATABASE ${s} FROM PUBLIC`);
 
@@ -133,7 +138,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       await change(`ALTER DATABASE ${s} ALLOW_CONNECTIONS false`);
       await exclusiveCheck(admin, staging, pid);
       const active = await admin.query("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND pid=$2) AS present",[staging,pid]);
-      if (!active.rows[0]?.present) throw conflict("Restore-Verbindung nicht nachweisbar.");
+      if (!active.rows[0]?.present) throw conflict("Restore-Verbindung nicht nachweisbar.","staging-session");
     },expected?restoredSchemaValidation(expected):"");
     if(expected){
       for(const user of databaseLoginNames(expected.role))
@@ -149,9 +154,10 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
       JSON.stringify(restored.properties)!==JSON.stringify(original.properties) ||
       (expected && JSON.stringify(restored.acl)!==JSON.stringify(original.acl)) ||
       (original.settings.length && JSON.stringify(restored.settings)!==JSON.stringify(original.settings)))
-      throw conflict("Dump reproduziert die Datenbank-Eigenschaften oder DB-spezifischen Einstellungen nicht vollständig.");
+      throw conflict("Dump reproduziert die Datenbank-Eigenschaften oder DB-spezifischen Einstellungen nicht vollständig.","database-properties");
     // Both DBs must be disconnected. RENAME itself acquires a database-exclusive
     // lock and refuses concurrent sessions; both renames commit together.
+    phase="cutover";
     await exclusiveCheck(admin, target, 0, true);
     await exclusiveCheck(admin, staging, 0, true);
     await record("cutover");
@@ -204,7 +210,7 @@ export async function replaceDatabase({ cfg, file, dir, connect, run, restoreSql
     unknown = false; frozen = false;
     if(expected)await record("verification");else await clear();
   } catch (e) {
-    technicalLog("restore","failed",technicalErrorFields(e));
+    technicalLog("restore","failed",{phase,role:expected?.role,...technicalErrorFields(e)});
     if (unknown || swapped || oldRemoved) throw uncertain();
     try {
       if (created) await admin.query(`DROP DATABASE ${s}`);

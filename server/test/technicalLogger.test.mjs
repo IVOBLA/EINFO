@@ -94,3 +94,11 @@ test("restore diagnostics record only recognized roles and phases",t=>{
   assert.equal(rows[0].role,"geo");assert.equal(rows[0].phase,"verification");
   assert.equal(rows[1].role,undefined);assert.equal(rows[1].phase,undefined);
 });
+
+test("restore blockers record fixed reasons but never raw diagnostic text",t=>{
+  const {log,file}=fixture(t);
+  log.record("restore","failed",{...technicalErrorFields(Object.assign(Error("secret"),{reason:"autovacuum",status:409})),phase:"operator",role:"geo"});
+  log.record("restore","failed",{reason:"foreign secret"});
+  const rows=fs.readFileSync(file("POSTGRES_RESTORE.log"),"utf8").trim().split("\n").map(JSON.parse);
+  assert.equal(rows[0].reason,"autovacuum");assert.equal(rows[1].reason,undefined);
+});
