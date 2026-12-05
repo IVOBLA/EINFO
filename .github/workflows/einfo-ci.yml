@@ -153,7 +153,8 @@ jobs:
     # and downloads real model/geo data rather than substituting a mock.
     if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-optional-fullsetup-ready'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # CPU-only address embeddings and real geo imports can take several hours.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
