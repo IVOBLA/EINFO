@@ -60,3 +60,28 @@ test("drain timeout logs identify allowlisted blocker counts",t=>{
   assert.equal(event.durationMs,15000);
   assert.doesNotMatch(raw,/confidential/);
 });
+
+test("HTTP errors identify registered routes without logging request URLs or secrets",async t=>{
+  const {log,file}=fixture(t);
+  const {technicalHttpErrors}=await import("../utils/technicalLogger.mjs");
+  const {EventEmitter}=await import("node:events");
+  const middleware=technicalHttpErrors("server",log.record);
+  for(const [originalUrl,route,statusCode] of [
+    ["/api/admin/backup/private-id?token=my-secret","/:id",503],
+    ["/api/unrecognized/private-id?token=my-secret",undefined,404],
+    ["/api/speech/transcribe","/transcribe",200],
+  ]){
+    const res=Object.assign(new EventEmitter(),{statusCode});
+    middleware({originalUrl,method:"POST",route:{path:route}},res,()=>{});
+    res.emit("finish");
+  }
+  const raw=fs.readFileSync(file("server.log"),"utf8");
+  assert.doesNotMatch(raw,/private-id|my-secret|unrecognized|token/);
+  const rows=raw.trim().split("\n").map(JSON.parse);
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].area,"admin/backup");
+  assert.equal(rows[0].route,"/:id");
+  assert.equal(rows[0].status,503);
+  assert.equal(rows[1].area,"api-other");
+  assert.equal(rows[1].route,undefined);
+});

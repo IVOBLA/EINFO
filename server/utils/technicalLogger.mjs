@@ -1,5 +1,5 @@
 // Technical diagnostics: only bounded, structured metadata, never arbitrary
-// console arguments, SQL, request bodies, URLs, credentials or stack traces.
+// console arguments, SQL, request bodies, raw URLs, credentials or stack traces.
 import fs from "node:fs";
 import path from "node:path";
 import { getLogDirCandidates } from "./logDirectories.mjs";
@@ -40,6 +40,8 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     if (fields.maintenanceRequired === true) row.maintenanceRequired=true;
     if (["pg_dump","pg_restore","psql"].includes(fields.tool)) row.tool=fields.tool;
     if (["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"].includes(fields.method)) row.method=fields.method;
+    if (httpAreas.includes(fields.area) || ["unknown","api-other","non-api"].includes(fields.area)) row.area=fields.area;
+    if (routeTemplate(fields.route)) row.route=fields.route;
     const line = JSON.stringify(row)+"\n";
     try {
       fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -82,11 +84,22 @@ export function installTechnicalConsole(source) {
   }
   process.once("exit",()=>technicalLog(source,"shutdown"));
 }
-export function technicalHttpErrors(source) {
+// Fixed API namespaces only; never persist request paths, IDs or query strings.
+const httpAreas = ["admin/backup","admin/postgis","admin/speech","admin/mail","admin/mailbox","admin/textinput","admin","user","speech","mail","mailbox","weather","pegel","hydro","files","protokolle","contacts","lagekarte","llm","sim","print","tileproxy","assetproxy","textinput"];
+function httpArea(url) {
+  if (typeof url !== "string") return "unknown";
+  const pathname=url.split("?",1)[0];
+  return httpAreas.find(area=>pathname === "/api/"+area || pathname.startsWith("/api/"+area+"/")) || (pathname.startsWith("/api/") ? "api-other" : "non-api");
+}
+// Express route.path is the registered template, not the incoming path.
+function routeTemplate(route) {
+  return typeof route === "string" && route.length <= 150 && /^\/[a-zA-Z0-9_/:.-]*$/.test(route) ? route : undefined;
+}
+export function technicalHttpErrors(source, record=technicalLog) {
   return (req,res,next)=>{
     const start=Date.now();
     res.once("finish",()=>{
-      if(res.statusCode>=400) technicalLog(source,"http-error",{status:res.statusCode,method:req.method,durationMs:Date.now()-start});
+      if(res.statusCode>=400) record(source,"http-error",{status:res.statusCode,method:req.method,durationMs:Date.now()-start,area:httpArea(req.originalUrl),route:routeTemplate(req.route?.path)});
     });
     next();
   };
