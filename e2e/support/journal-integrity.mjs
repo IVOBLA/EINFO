@@ -118,6 +118,21 @@ export function businessRows(items) {
       addresses.join(" / "), subject, notes, item.businessContext?.stab, item.businessContext?.einsatztitel].map(cell);
   });
 }
+// Independent ETB projection of SQL rows. The same contract is used for
+// functional and load acceptance, not the production CSV generator.
+export function etbRows(stored) {
+  const date=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric"});
+  const time=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  return stored.map(e=>[
+    String(e.nr),date.format(e.registered_at),time.format(e.registered_at),
+    e.direction==="ein"?"x":"",e.direction==="aus"?"x":"",
+    e.direction==="aus"?e.sender+" → "+e.address:e.sender,e.information,
+    [e.gz!=null?"siehe Ablage GZ "+e.gz:"",e.event_time?"Ereigniszeit: "+date.format(e.event_time)+" "+time.format(e.event_time):"",
+      e.source_mode==="auto"?"Automatischer ETB-Eintrag":"",e.incident_id?"Einsatzstelle "+e.incident_label:"",
+      e.correction_of?"Korrektur zu ETB "+e.correction_of:"",e.notes].filter(Boolean).join("; "),e.stab,e.event
+  ]);
+}
+
 export function verifyBusinessCsv(raw, items) {
   const rows = validateJournalCsv(raw, "Geschaeftsbuch.csv");
   const expected = businessRows(items);

@@ -75,6 +75,11 @@ export async function seedPerformanceFixture(baseURL,count){
       if(process.env.E2E_BACKUP_LOAD_CONTEXT!=="idle"){
         await ok(await chief.post("/api/protocol/stab/hochfahren",await operationalOptions(chief,
           {einsatztitel:"Lasttest",dienststelle:"Teststab",exercise:true},undefined,null,{"X-EINFO-Lifecycle-Request":randomUUID()})),"SQL-Stabsstart");
+        // In active-staff profiles, real status changes must reach the ETB
+        // automatically. Set policy through the supported Config Admin API.
+        const rulePath="/api/admin/etb-rules";
+        const {rules}=await(await ok(await admin.get(rulePath),"ETB-Regeln")).json();
+        await ok(await admin.put(rulePath,{data:{rules:{...rules,"incident.status":"auto"}}}),"ETB-Lasttestregel");
         await seed();
         const schedule={};
         for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
