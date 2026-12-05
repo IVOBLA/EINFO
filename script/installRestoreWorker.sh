@@ -103,10 +103,29 @@ IPAddressDeny=any
 IPAddressAllow=localhost
 EOF
 chmod 644 /etc/systemd/system/einfo-restore.socket /etc/systemd/system/einfo-restore@.service
+# A listening socket alone does not prove the worker can execute or access
+# PostgreSQL. Check via the same unprivileged group and status protocol as
+# the web server; this does not upload data or perform a restore.
+verify_restore_worker() {
+  local attempt
+  for attempt in 1 2 3; do
+    if (cd / && runuser -u "$app_user" -- /usr/bin/node --input-type=module -e '
+      import {pathToFileURL} from "node:url";
+      const {managedRestoreStatus}=await import(pathToFileURL(process.argv[1]).href);
+      if(!await managedRestoreStatus())process.exitCode=1;
+    ' "$ROOT/server/services/restoreWorkerProtocol.mjs"); then
+      return 0
+    fi
+    [[ "$attempt" == 3 ]] || sleep 1
+  done
+  echo "Restore-Worker ist nicht bereit; technische Diagnose: journalctl -u 'einfo-restore@*.service'." >&2
+  return 1
+}
 systemctl daemon-reload
 if [[ -f "$PRIVATE/restore.disabled" ]]; then
   systemctl disable --now einfo-restore.socket
 else
   systemctl enable --now einfo-restore.socket
   systemctl is-active --quiet einfo-restore.socket
+  verify_restore_worker
 fi

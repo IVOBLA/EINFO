@@ -143,3 +143,21 @@ test("full and follow-up installation stage the isolated worker before restartin
     assert.equal(result.stdout,code?"install-worker\n":"install-worker\nrestart kanban-server\n");
   }
 });
+
+test("installer requires an actual unprivileged restore status, not merely a listening socket",{skip:process.platform!=="linux"},async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {spawnSync}=await import("node:child_process");
+  const script=await readFile(new URL("../../script/installRestoreWorker.sh",import.meta.url),"utf8");
+  assert.match(script,/systemctl is-active --quiet einfo-restore\.socket\n  verify_restore_worker\nfi/);
+  assert.match(script,/if \[\[ -f "\$PRIVATE\/restore\.disabled" \]\]; then\n  systemctl disable --now einfo-restore\.socket\nelse/);
+  const helper=script.match(/^verify_restore_worker\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(helper);
+  assert.match(helper,/runuser -u "\$app_user"/);
+  assert.match(helper,/managedRestoreStatus\(\)/);
+  for(const status of [0,1]){
+    const cmd=helper+"\napp_user=service; ROOT=/test; runuser(){ echo probe; return "+status+"; }; sleep(){ :; }; verify_restore_worker";
+    const result=spawnSync("bash",["-c",cmd],{encoding:"utf8"});
+    assert.equal(result.status,status);
+    assert.equal(result.stdout.trim().split("\n").length,status===0?1:3);
+  }
+});
