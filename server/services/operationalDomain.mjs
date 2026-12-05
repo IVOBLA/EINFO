@@ -81,7 +81,7 @@ function scopedRead(services,state,ensureOpen,client){
         UNION ALL
         SELECT entity_type,entity_id,0::bigint,recorded_at,action,actor_label,snapshot,NULL::jsonb
         FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
-      ) SELECT * FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
+      ) SELECT family,entity_id,revision,recorded_at,action,actor_label,snapshot,previous FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
     },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{
