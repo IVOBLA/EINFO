@@ -142,3 +142,17 @@ test('fullsetup uses ESAS but existing-installation modes resolve the unique che
   }
   assert.ok(fs.existsSync(esas) && fs.existsSync(legacy));
 });
+
+test('Whisper installer switches to application home before dropping privileges', {skip: !canRun}, t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-whisper-cwd-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const caller=path.join(root,'root-only'),home=path.join(root,'application-home');
+  fs.mkdirSync(caller,{mode:0o700});fs.mkdirSync(home);
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'install_whisper.sh'),'utf8');
+  const fn=source.match(/^as_app\(\) \{[^\n]*\}/m)?.[0];
+  assert.ok(fn);
+  const program=fn+'\nsudo(){ [[ "$PWD" == "$APP_HOME" && "$1" == -u && "$2" == "$APP_USER" && "$3" == -H ]] || return 91; shift 3; "$@"; }\nas_app \'printf "%s\\n" "$PWD"\'\nprintf "%s\\n" "$PWD"';
+  const result=spawnSync('bash',['-c',program],{cwd:caller,encoding:'utf8',env:{...process.env,APP_HOME:home,APP_USER:'bfkdo'}});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n'),[home,caller]);
+});
