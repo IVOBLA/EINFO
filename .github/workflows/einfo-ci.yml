@@ -153,6 +153,7 @@ jobs:
           sudo systemctl status kanban-server kanban-wms postgresql nginx --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -u nginx -n 100 --no-pager || true
           sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
+          sudo find /home/bfkdo/ESAS/server/logs /home/bfkdo/ESAS/server/data/logs -path '*/technical/POSTGRES_RESTORE.log' -type f -exec tail -n 80 {} \; 2>/dev/null || true
 
   fullsetup-ubuntu-optional:
     # Explicit acceptance run; this installs the actual optional dependencies
@@ -189,6 +190,7 @@ jobs:
           sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
           sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
+          sudo find /home/bfkdo/ESAS/server/logs /home/bfkdo/ESAS/server/data/logs -path '*/technical/POSTGRES_RESTORE.log' -type f -exec tail -n 80 {} \; 2>/dev/null || true
           sudo find /var/tmp -maxdepth 1 -type f -name 'einfo-hydro.*' -exec tail -n 80 {} \; || true
           df -h
 

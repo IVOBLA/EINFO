@@ -67,3 +67,66 @@ test("timeout identifies only fixed operation categories, reopens gate and prese
   g.markInterrupted();
   await assert.rejects(g.enter(),{status:409});
 });
+
+test("regional provider fetches are cancelled, gate still waits for their actual cleanup", async()=>{
+  const {regionalFetchSignal,checkRegionalRefresh}=await import("../utils/regionalRefreshCancellation.mjs");
+  const g=createRestoreGate();
+  let finishCleanup, signal;
+  const job=g.run(async()=>{
+    signal=regionalFetchSignal(30000);
+    await new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true}));
+    assert.throws(checkRegionalRefresh,{name:"AbortError"});
+    await new Promise(resolve=>{finishCleanup=resolve;});
+  },"weather");
+  let entered=false;
+  const entering=g.enter(1000).then(()=>{entered=true;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(signal.aborted,true);
+  assert.equal(g.inflight,1);
+  assert.equal(g.active,true);
+  assert.equal(entered,false);
+  assert.equal(g.begin(),null);
+  finishCleanup();
+  await Promise.all([job,entering]);
+  assert.equal(g.inflight,0);
+  g.leave();
+  assert.equal(regionalFetchSignal(1000).aborted,false);
+});
+
+test("non-cooperative regional work and HTTP writes still prevent restore", async()=>{
+  const {regionalFetchSignal}=await import("../utils/regionalRefreshCancellation.mjs");
+  const g=createRestoreGate();
+  let finish,signal;
+  const job=g.run(async()=>{
+    signal=regionalFetchSignal(30000);
+    await new Promise(resolve=>{finish=resolve;});
+  },"pegel");
+  const http=g.begin("http");
+  await assert.rejects(g.enter(20),e=>e.status===409 && e.message.includes("pegel: 1") && e.message.includes("http: 1"));
+  assert.equal(signal.aborted,true);
+  assert.equal(g.inflight,2);
+  assert.equal(g.active,false);
+  finish();http();await job;
+  await g.enter();g.leave();
+});
+
+test("GeoSphere and gauge provider HTTP calls receive the maintenance signal",async(t)=>{
+  const {warnLastModified}=await import("../services/weather/geosphereClient.js");
+  const {httpText}=await import("../services/pegel/pegelClient.js");
+  const signals=[];
+  t.mock.method(globalThis,"fetch",(_url,opts)=>{
+    signals.push(opts.signal);
+    return new Promise((_,reject)=>{
+      opts.signal.addEventListener("abort",()=>reject(opts.signal.reason),{once:true});
+    });
+  });
+  const g=createRestoreGate();
+  const weather=g.run(()=>warnLastModified({warnings:{baseUrl:"https://example.invalid",statusPath:"/status"},http:{timeoutMs:30000}}),"weather");
+  const pegel=g.run(()=>httpText("https://example.invalid",{timeoutMs:30000}),"pegel");
+  const failures=Promise.allSettled([weather,pegel]);
+  assert.equal(signals.length,2);
+  await g.enter(1000);
+  assert.ok(signals.every(s=>s.aborted));
+  assert.ok((await failures).every(r=>r.status==="rejected"));
+  g.leave();
+});

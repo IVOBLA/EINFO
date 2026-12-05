@@ -1,3 +1,4 @@
+import { regionalFetchSignal } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Wetter – Messstationen (TAWES, GeoSphere Austria): aktuelle 10-Minuten-Werte der Stationen im Gebiet.
  * Alle Adressen, Datensätze und Parameternamen aus der Konfiguration (stations.* in Config-Modul weather).
@@ -21,7 +22,7 @@ async function getJson(url, cfg) {
   try {
     res = await fetch(url, {
       headers: { "User-Agent": cfg.http.userAgent || "ESAS", Accept: "application/json" },
-      signal: AbortSignal.timeout(cfg.stations.timeoutMs || cfg.http.timeoutMs),
+      signal: regionalFetchSignal(cfg.stations.timeoutMs || cfg.http.timeoutMs),
     });
   } catch (err) {
     const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || err?.message || String(err));

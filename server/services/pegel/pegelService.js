@@ -1,3 +1,4 @@
+import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Pegel-Dienst: lädt die aktuellen Pegelstände aus der/den aktiven Quelle(n) (sources/: Land Kärnten,
  * allgemeines GeoJSON, WFS eHYD …) für das Gebiet, ordnet sie den Einzugsgebieten zu, berechnet den
@@ -26,6 +27,7 @@ const CATCHMENT_REFRESH_MS = 24 * 3600 * 1000;
 let dir = "";
 let timer = null;
 let busy = null;
+let retryAfterMaintenance = false;
 let started = false;
 let runBackground = fn => fn();
 
@@ -252,6 +254,7 @@ async function refresh(cfg) {
   let gauges = [];
   let anyOk = false;
   for (const name of cfg.source) {
+    checkRegionalRefresh();
     const src = cfg.sources[name];
     const st = state.sources[name] || {};
     st.attemptAt = state.attemptAt;
@@ -263,6 +266,7 @@ async function refresh(cfg) {
       gauges.push(...inArea);
       anyOk = true;
     } catch (err) {
+      checkRegionalRefresh();
       st.error = err.message;
       errors.push(`${name}: ${err.message}`);
       console.warn(`[pegel] ${name}:`, err.message);
@@ -270,6 +274,7 @@ async function refresh(cfg) {
     }
     state.sources[name] = st;
   }
+  checkRegionalRefresh();
   // nicht mehr aktive Quellen entfernen
   for (const n of Object.keys(state.sources)) if (!cfg.source.includes(n)) delete state.sources[n];
 
@@ -315,6 +320,7 @@ async function runCycle({ force = false } = {}) {
   state.disabled = false;
   if (force || isDue(cfg)) {
     await refresh(cfg);
+    checkRegionalRefresh();
     state.activeKey = JSON.stringify(cfg.source);
     await save(cfg);
   }
@@ -322,7 +328,17 @@ async function runCycle({ force = false } = {}) {
 
 function tick(opts) {
   if (busy) return busy;
-  busy = Promise.resolve(runBackground(() => runCycle(opts))).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
+  busy = Promise.resolve(runBackground(async () => {
+    const cycleOpts = retryAfterMaintenance ? { ...opts, force: true } : opts;
+    retryAfterMaintenance = false;
+    try { await runCycle(cycleOpts); }
+    catch (err) {
+      if (!isRegionalRefreshCancelled()) throw err;
+      // The scheduler's next admitted cycle refreshes even if the aborted
+      // attempt already advanced a provider's attempt timestamp.
+      retryAfterMaintenance = true;
+    }
+  })).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
   return busy;
 }
 

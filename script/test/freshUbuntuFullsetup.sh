@@ -144,6 +144,7 @@ if [[ "$optional" == 0 ]]; then
     done
     [[ "$status" == completed ]]
     curl -fsS -b "$tmp/cookies" -o "$tmp/$role.dump" "$base/api/admin/backup/database/jobs/$id/download"
+    echo "Managed single database restore: $role"
     before_oid="$(db_oid "$role")"
     curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/$role.dump" \
       "$base/api/admin/backup/database/restore?role=$role&target=einfo_$role&confirm=true&trusted=true" | jq -e '.ok == true'

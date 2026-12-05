@@ -1,3 +1,4 @@
+import { regionalFetchSignal } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Zugriff auf die offenen Schnittstellen von GeoSphere Austria.
  * Alle URLs, Pfade, Datensätze und Parameternamen kommen aus der Konfiguration
@@ -16,7 +17,7 @@ async function request(url, cfg, { method = "GET", timeoutMs } = {}) {
   const res = await fetch(url, {
     method,
     headers: { "User-Agent": cfg.http.userAgent || "ESAS", Accept: "application/json" },
-    signal: AbortSignal.timeout(timeoutMs || cfg.http.timeoutMs),
+    signal: regionalFetchSignal(timeoutMs || cfg.http.timeoutMs),
   });
   return res;
 }
