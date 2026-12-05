@@ -18,7 +18,7 @@ export async function seedPerformanceFixture(baseURL,count){
     await ok(await api.post("/api/user/login",{data:{username:u.username,password:u.password}}),"Login "+key);return api;
   };
   try{
-    const ms=await login("MS");
+    const ms=await login("MS"),s2=await login("S2");
     const seed=async()=>{
       if((await listProtocols(ms)).length!==0)throw Error("Refusing to overwrite non-empty protocol workspace");
       const at=Date.now();
@@ -30,7 +30,28 @@ export async function seedPerformanceFixture(baseURL,count){
           massnahmen:infoTyp==="Lagemeldung"&&!outgoing?[{massnahme:"",verantwortlich:"S2",done:false}]:[]};
       }});
       if(results.some(r=>!r.ok))throw Error("SQL-Fixture: "+JSON.stringify(results.filter(r=>!r.ok).slice(0,3)));
-      if((await listProtocols(ms)).length!==count)throw Error("Unvollständiger SQL-Testbestand");
+      if((await listProtocols(ms)).length!==count)throw Error("Unvollständiger SQL-Meldungsbestand");
+      // A profile of N incidents requires N actual Board records, not just N
+      // Meldestelle entries. Use bounded batches on the real authenticated API.
+      const before=await s2.get("/api/board");
+      await ok(before,"Einsatzbestand");
+      const board=await before.json();
+      if(Object.values(board.columns).some(col=>col.items?.length))throw Error("Refusing to overwrite non-empty incident workspace");
+      const scopeHeader="X-EINFO-Operational-Scope";
+      const scope=before.headers()[scopeHeader.toLowerCase()];
+      if(!scope)throw Error("SQL-Einsatzbestand ohne Scope");
+      await before.dispose();
+      for(let i=0;i<count;i+=4){
+        await Promise.all(Array.from({length:Math.min(4,count-i)},async(_,j)=>{
+          const n=i+j, response=await s2.post("/api/cards",{headers:{[scopeHeader]:scope},
+            data:{title:"SQL-Lasttest-Einsatz "+(n+1),columnId:n%4===0?"in-bearbeitung":"neu",ort:"Feldkirchen",typ:"Hochwasser"}});
+          await ok(response,"Einsatz "+(n+1));await response.dispose();
+        }));
+      }
+      const after=await ok(await s2.get("/api/board"),"Einsatzbestand nach Anlage");
+      const cards=Object.values((await after.json()).columns).flatMap(col=>col.items||[]);
+      await after.dispose();
+      if(cards.length!==count)throw Error("Unvollständiger SQL-Einsatzbestand: "+cards.length+"/"+count);
     };
     await seed();
     const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
@@ -51,14 +72,16 @@ export async function seedPerformanceFixture(baseURL,count){
         await sleep(500);
       }
       if(!completed)throw Error("Ausgangsdump Zeitlimit");
-      await ok(await chief.post("/api/protocol/stab/hochfahren",await operationalOptions(chief,
-        {einsatztitel:"Lasttest",dienststelle:"Teststab",exercise:true},undefined,null,{"X-EINFO-Lifecycle-Request":randomUUID()})),"SQL-Stabsstart");
-      await seed();
-      const schedule={};
-      for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
-        enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
-      await ok(await admin.put(base+"/schedules",{data:schedule}),"Backup-Zeitplan");
+      if(process.env.E2E_BACKUP_LOAD_CONTEXT!=="idle"){
+        await ok(await chief.post("/api/protocol/stab/hochfahren",await operationalOptions(chief,
+          {einsatztitel:"Lasttest",dienststelle:"Teststab",exercise:true},undefined,null,{"X-EINFO-Lifecycle-Request":randomUUID()})),"SQL-Stabsstart");
+        await seed();
+        const schedule={};
+        for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
+          enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
+        await ok(await admin.put(base+"/schedules",{data:schedule}),"Backup-Zeitplan");
+      }
     }
-    console.log("[e2e] SQL-Testbestand: "+count+" Meldungen");
+    console.log("[e2e] SQL-Testbestand: "+count+" Meldungen und "+count+" Einsätze");
   }finally{await Promise.allSettled(contexts.map(api=>api.dispose()));}
 }

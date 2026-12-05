@@ -45,5 +45,11 @@ sudo /usr/sbin/sshd -E "$root/sshd.log" -f "$root/sshd_config"
 ssh -i "$root/id" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$root/known_hosts" \
   -p 22222 -- "$USER@127.0.0.1" true
-export EINFO_TRANSFER_TEST_DIR="$root" EINFO_RUN_TRANSFER_TEST=1
-node --test server/test/databaseTransferIntegration.test.mjs
+export EINFO_TRANSFER_TEST_DIR="$root"
+if (($#)); then
+  # Same real key-pinned SSH/GPG fixture for isolated load scenarios.
+  "$@"
+else
+  export EINFO_RUN_TRANSFER_TEST=1
+  node --test server/test/databaseTransferIntegration.test.mjs
+fi

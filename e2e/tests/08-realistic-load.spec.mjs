@@ -3,15 +3,18 @@
 import { test, expect, request } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
+import {createHash} from "node:crypto";
 import { execFileSync } from "node:child_process";
 import pg from "pg";
 import { performance } from "node:perf_hooks";
-import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions } from "../support/helpers.mjs";
+import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions,cardOptions } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv } from "../support/journal-integrity.mjs";
 
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const backupMode=process.env.E2E_BACKUP_LOAD_MODE||null;
+const backupContext=process.env.E2E_BACKUP_LOAD_CONTEXT||"active";
 const MODE = process.env.E2E_REALISTIC_MODE || "normal";
 const PROFILES = {
   normal: { seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4 },
@@ -50,7 +53,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   let end = 0;
   const planned = Math.floor(seconds * rate / 60);
   const result = {
-    mode: MODE, backupMode, durationSeconds: seconds, requestedClients: clients,
+    mode: MODE, backupMode, backupContext, durationSeconds: seconds, requestedClients: clients,
     browserClients: Math.min(profile.browsers, clients), records, actionsPlanned: planned,
     actionsCompleted: 0, actionsFailed: 0, integrityErrors: [],
     errors: [], sampledHost: [], sampledSql: [], websocket: {}, operationCounts: {}, testedAt: new Date().toISOString(),
@@ -64,6 +67,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const originalByNr = new Map();
   const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
   const expectedContacts = [];
+  const originalIncidents=new Map(), movedIncidents=new Map(), pendingIncidentMoves=[];
   const taskItems = new Map();
   const pendingFinalize = [], pendingPrint = [], taskQueues = new Map(taskRoles.map((key) => [key, []]));
   let polling = true;
@@ -136,7 +140,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   }
   async function operate(index) {
     // Multiplikation mit 37 streut die 100er-Aktionsverteilung reproduzierbar über die Zeit.
-    // 62 % Protokoll, 20 % Aufgaben, 18 % Kontakte (manueller Übungslauf).
+    // MS handles the protocol writes; other staff mostly read/poll or
+    // occasionally change their tasks and S2 incident status.
     const slot = (index * 37) % 100;
     const ms = sessions.find((session) => session.role === "MS").api;
     const general = sessions[index % sessions.length].api;
@@ -177,16 +182,30 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       expectedProtocolActions.push({ nr, action: "print" });
     } else if (slot < 62) {
       return await operateRead(general, "protocol_read");
-    } else if (slot < 71) {
+    } else if (slot < 67) {
       name = "task_create";
       await createTask(role);
-    } else if (slot < 82) {
+    } else if (slot < 75) {
       name = "task_status";
       if (!taskQueues.get(role).length) await createTask(role);
       const id = taskQueues.get(role).shift();
       const api = sessions.find((session) => session.role === role).api;
       await (await isOk(await api.post("/api/aufgaben/" + encodeURIComponent(id) + "/status?role=" + role, await taskOptions(api,role,id,{status:"In Bearbeitung"})), "Aufgabenstatus " + role)).dispose();
       expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Status geändert", taskItems.get(id), "Neu", "In Bearbeitung"));
+    } else if(slot<79){
+      const id=pendingIncidentMoves.shift();
+      if(!id)return await operateRead(general,"board_read");
+      name="incident_move";
+      const api=sessions.find(session=>session.role==="S2").api;
+      const response=await isOk(await api.post("/api/cards/"+id+"/move",await cardOptions(api,id,
+        {from:"neu",to:"in-bearbeitung",toIndex:0})),"Einsatzstatus "+id);
+      await response.dispose();
+      movedIncidents.set(id,"in-bearbeitung");
+    } else if(slot<87){
+      return await operateRead(general,"board_read");
+    } else if(slot<94){
+      const taskSession=sessions.find(session=>session.role===role);
+      return await operateRead(taskSession.api,"task_read");
     } else {
       return await operateRead(general, "contacts_read");
     }
@@ -194,12 +213,13 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     result.operationCounts[name] = (result.operationCounts[name] || 0) + 1;
   }
   async function operateRead(api, name) {
-    const endpoint = name.startsWith("contacts") ? "/api/contacts?limit=25" : "/api/protocol";
+    const session=sessions.find(s=>s.api===api);
+    const endpoint=name.startsWith("contacts")?"/api/contacts?limit=25":name==="board_read"?"/api/board":
+      name==="task_read"?route(session.role):"/api/protocol";
     const t0 = now();
     const response = await isOk(await api.get(endpoint, { timeout: 30000 }), "GET " + endpoint);
     if (endpoint.startsWith("/api/contacts")) {
       const data = await response.json();
-      const session = sessions.find(session => session.api === api);
       expectedContacts.push([user(session.role).displayName, session.role, "read_list", "", "ok",
         "count=" + (data.hasMore ? 26 : data.items.length) + ";activeOnly=false;q=empty"]);
     }
@@ -237,6 +257,16 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       originalByNr.set(Number(entry.nr), entry);
       if (entry.DuMeBest !== true) pendingFinalize.push(Number(entry.nr));
     }
+    const boardStart=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Ausgangsbestand");
+    const board=(await boardStart.json()).columns;
+    await boardStart.dispose();
+    for(const [columnId,column] of Object.entries(board))for(const card of column.items||[]){
+      if(!card.content?.startsWith("SQL-Lasttest-Einsatz "))continue;
+      originalIncidents.set(card.id,columnId);
+      if(columnId==="neu")pendingIncidentMoves.push(card.id);
+    }
+    expect(originalIncidents.size,"Reale SQL-Einsätze im Ausgangsbestand").toBe(records);
+    result.initialIncidents=originalIncidents.size;
     const browsedRoles = ["MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
     for (let i = 0; i < Math.min(profile.browsers, clients); i++) {
       const viewer = await asRole(browser, browsedRoles[i]);
@@ -256,6 +286,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }
     const protocolBefore=await download("meldungsverlauf","protocol.csv");
+    const incidentJournalBefore=await download("lage","Lage_log.csv");
     const tasksBefore=new Map(await Promise.all(taskRoles.map(async role=>[role,await download("Aufg_log_"+role+".csv","Aufg_log_"+role+".csv",true)])));
     const contactsBefore=await download("kontakte","contacts_audit.csv",true);
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
@@ -265,10 +296,55 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       backupAdmin=await request.newContext({baseURL:BASE_URL});
       const u=user("ADMIN");await isOk(await backupAdmin.post("/api/user/login",{data:{username:u.username,password:u.password}}),"Backup-Admin");
       const base="/api/admin/backup/database";
-      const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Ausgangsdump")).json()).jobs;
+      const listJobs=async()=>{
+        const response=await isOk(await backupAdmin.get(base+"/jobs"),"Backup-Aufträge");
+        const jobs=(await response.json()).jobs;await response.dispose();return jobs;
+      };
+      const jobs=await listJobs();
       expect(jobs).toHaveLength(1);expect(jobs[0].status).toBe("completed");
       result.backupProbes=[];
       backupProbe=(async()=>{
+        if(backupContext==="idle"){
+          // No active staff lifecycle; ordinary HTTP traffic continues while
+          // genuine pg_dump / encrypted localhost SSH runs at production priority.
+          // Keep pressure safeguards; distinguish deferred from completed.
+          let latest=jobs[0];
+          while(polling&&Date.now()<end){
+            try{
+              if(["internal","both"].includes(backupMode)){
+                const at=Date.now(),r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
+                if(r.status()===409){result.backupProbes.push({type:"internal",status:"deferred",at});await r.dispose();}
+                else{
+                  const job=(await (await isOk(r,"SQL-Sicherung")).json()).job;await r.dispose();
+                  let done;
+                  await expect.poll(async()=>{
+                    done=(await listJobs()).find(j=>j.id===job.id);
+                    return !!done&&done.status!=="running";
+                  },{timeout:60000}).toBe(true);
+                  expect(["completed","deferred"]).toContain(done.status);
+                  result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
+                  if(done.status==="completed")latest=done;
+                }
+              }
+              if(["external","both"].includes(backupMode)&&polling&&Date.now()<end){
+                const at=Date.now(),r=await backupAdmin.post(base+"/jobs/"+latest.id+"/external");
+                expect([202,409]).toContain(r.status());const accepted=r.status()===202;await r.dispose();
+                if(!accepted)result.backupProbes.push({type:"external",status:"deferred",at});
+                else{
+                  let done;
+                  await expect.poll(async()=>{
+                    done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;
+                    return !!done&&done!=="running";
+                  },{timeout:60000}).toBe(true);
+                  expect(["completed","deferred"]).toContain(done);
+                  result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
+                }
+              }
+            }catch(e){result.errors.push("Echte Backup-Prüfung: "+e.message);result.actionsFailed++;}
+            for(let i=0;i<30&&polling&&Date.now()<end;i++)await sleep(1000);
+          }
+          return;
+        }
         while(polling&&Date.now()<end){
           try{
             if(["internal","both"].includes(backupMode)){
@@ -328,13 +404,50 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     if(backupAdmin){
       const base="/api/admin/backup/database";
       const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Endbestand")).json()).jobs;
-      expect(jobs).toHaveLength(1);
-      const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
-      result.scheduleState=schedule.state;
-      for(const target of ["core","config"])for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both")expect(schedule.state[target+":"+dest]?.status).toBe("deferred");
+      if(backupContext==="idle"){
+        for(const type of ["internal","external"])if(backupMode===type||backupMode==="both"){
+          const completed=result.backupProbes.filter(x=>x.type===type&&x.status==="completed"&&x.at>=started&&x.completedAt<=end);
+          expect(completed.length,"Echte "+type+" Sicherung innerhalb der Lastphase").toBeGreaterThan(0);
+          if(type==="internal")expect(completed.every(x=>x.bytes>0)).toBe(true);
+          else{
+            const remote=path.join(process.env.EINFO_TRANSFER_TEST_DIR,"remote");
+            for(const {id} of completed){
+              const name="einfo-manual-core-"+id;
+              const encrypted=fs.readFileSync(path.join(remote,name+".dump.gpg"));
+              const manifest=JSON.parse(fs.readFileSync(path.join(remote,name+".json"),"utf8"));
+              expect(createHash("sha256").update(encrypted).digest("hex")).toBe(manifest.sha256);
+            }
+          }
+        }
+        if(backupMode==="baseline")expect(jobs).toHaveLength(1);
+      }else{
+        expect(jobs).toHaveLength(1);
+        const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
+        result.scheduleState=schedule.state;
+        for(const target of ["core","config"])for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both")expect(schedule.state[target+":"+dest]?.status).toBe("deferred");
+      }
     }
 
     const after = await listProtocols(sessions[0].api);
+    const boardEnd=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Endbestand");
+    const finalIncidents=new Map(Object.entries((await boardEnd.json()).columns).flatMap(([columnId,column])=>
+      (column.items||[]).filter(card=>originalIncidents.has(card.id)).map(card=>[card.id,columnId])));
+    await boardEnd.dispose();
+    result.finalIncidents=finalIncidents.size;
+    result.movedIncidents=movedIncidents.size;
+    if(finalIncidents.size!==originalIncidents.size)result.integrityErrors.push("Einsatzbestand verändert");
+    for(const [id,column] of originalIncidents)if(finalIncidents.get(id)!==(movedIncidents.get(id)||column))
+      result.integrityErrors.push("Einsatzstatus verloren: "+id);
+    const incidentRows=(await coreDb.query(`SELECT i.id,i.column_id FROM public.incidents i
+      JOIN public.scenario_state s ON s.scenario_id=i.scenario_id WHERE i.id=ANY($1::uuid[])`,[[...originalIncidents.keys()]])).rows;
+    result.integrityErrors.push(...compareRows("SQL ↔ HTTP-Einsatzbestand",
+      incidentRows.map(i=>[i.id,i.column_id]),[...finalIncidents.entries()]));
+    const incidentJournalAfter=await download("lage","Lage_log.csv");
+    result.integrityErrors.push(...checkUnchangedPrefix("Lage_log.csv",incidentJournalBefore,incidentJournalAfter));
+    const incidentMoves=incidentJournalAfter.slice(incidentJournalBefore.length).filter(row=>movedIncidents.has(row[9])&&row[4]==="Status gewechselt");
+    for(const id of movedIncidents.keys())if(incidentMoves.filter(row=>row[9]===id).length!==1)
+      result.integrityErrors.push("Einsatzstatus fehlt im Journal: "+id);
+    result.incidentJournal={expected:movedIncidents.size,actual:incidentMoves.length};
     const ids = new Set(after.map((entry) => entry.id));
     const numbers = after.map((entry) => Number(entry.nr));
     if (ids.size !== after.length) result.integrityErrors.push("Doppelte Datensatz-IDs");

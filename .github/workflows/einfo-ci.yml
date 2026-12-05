@@ -269,6 +269,7 @@ jobs:
       matrix:
         profile: [normal, large]
         mode: [baseline, internal, external, both]
+        context: [active, idle]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -292,11 +293,12 @@ jobs:
       E2E_PERF_CLIENTS: ${{ matrix.profile == 'normal' && '10' || '20' }}
       E2E_REALISTIC_MODE: ${{ matrix.profile }}
       E2E_BACKUP_LOAD_MODE: ${{ matrix.mode }}
+      E2E_BACKUP_LOAD_CONTEXT: ${{ matrix.context }}
       E2E_REALISTIC_DURATION_SEC: ${{ matrix.profile == 'normal' && '300' || '600' }}
       EINFO_AI_ENABLED: "0"
       E2E_NO_SERVER: "0"
       E2E_REUSE: "0"
-      BACKUP_AUTO: "on"
+      BACKUP_AUTO: ${{ matrix.context == 'active' && 'on' || 'off' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -318,12 +320,21 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y postgresql-client-16
           echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
-      - name: Rollenlast mit fälligen Backups und nachgewiesener Verschiebung
-        run: npm run test:realistic --prefix e2e
+      - name: Install localhost SSH/GPG transfer dependencies
+        if: matrix.context == 'idle' && (matrix.mode == 'external' || matrix.mode == 'both')
+        run: sudo apt-get install -y openssh-server gnupg
+      - name: Rollenlast mit echten Sicherungen oder nachgewiesener Einsatzvorrang-Verschiebung
+        shell: bash
+        run: |
+          if [[ "$E2E_BACKUP_LOAD_CONTEXT" == idle && ( "$E2E_BACKUP_LOAD_MODE" == external || "$E2E_BACKUP_LOAD_MODE" == both ) ]]; then
+            bash script/test/isolatedTransferFixture.sh npm run test:realistic --prefix e2e
+          else
+            npm run test:realistic --prefix e2e
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backup-${{ matrix.profile }}-${{ matrix.mode }}
+          name: backup-${{ matrix.context }}-${{ matrix.profile }}-${{ matrix.mode }}
           path: |
             e2e/test-results/
             e2e/ergebnis/

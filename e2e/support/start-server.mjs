@@ -93,14 +93,25 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
     await policyDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,$1::jsonb,'fixture'),('pegel',1,$1::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",[JSON.stringify({enabled:false})]);
   }
   finally{await policyDb.end();}
-  const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
+  const backupMode=process.env.E2E_BACKUP_LOAD_MODE,backupContext=process.env.E2E_BACKUP_LOAD_CONTEXT||"active";
   if(perf){
+    if(!["active","idle"].includes(backupContext))throw Error("Ungültiger Backup-Lastkontext");
+    let external={enabled:false};
+    if(backupContext==="idle"&&["external","both"].includes(backupMode)){
+      const transferRoot=process.env.EINFO_TRANSFER_TEST_DIR;
+      if(!transferRoot||!path.isAbsolute(transferRoot)||!process.env.EINFO_BACKUP_GPG_RECIPIENT||
+        !process.env.RUNNER_TEMP||!path.resolve(transferRoot).startsWith(path.resolve(process.env.RUNNER_TEMP)+path.sep))
+        throw Error("Isolated localhost SSH/GPG fixture required");
+      fs.copyFileSync(path.join(transferRoot,"known_hosts"),path.join(data,"conf","backup_known_hosts"));
+      external={enabled:true,host:"127.0.0.1",port:22222,user:process.env.USER,
+        keyFile:path.join(transferRoot,"id"),remoteDir:path.join(transferRoot,"remote")};
+    }
     if(backupMode&&!["baseline","internal","external","both"].includes(backupMode))throw Error("Ungültiger Backup-Lasttest");
     const configDb=await connect("einfo_config");
     try{
       const schedule={};
       for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={enabled:false};
-      for(const [module,settings] of [["databaseBackupSchedule",schedule],["fileBackup",{enabled:false,external:{enabled:false}}]]){
+      for(const [module,settings] of [["databaseBackupSchedule",schedule],["fileBackup",{enabled:false,external}]]){
         await configDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES($1,1,$2::jsonb,'fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1",
           [module,JSON.stringify(settings)]);
       }
