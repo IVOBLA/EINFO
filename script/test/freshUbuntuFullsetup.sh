@@ -26,6 +26,7 @@ case "$optional" in
   0) ;;
   1) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --mit-geo --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
   no-ki-full) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --mit-whisper --whisper-models tiny,base) ;;
+  no-ki-whisper) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --ohne-geo --ohne-hydro --mit-whisper --whisper-models tiny,base) ;;
   geo-hydro) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --ohne-whisper) ;;
   ki-whisper) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --ohne-geo --ohne-hydro --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
   *) echo "Unknown optional fullsetup profile: $optional" >&2; exit 1 ;;
@@ -80,16 +81,16 @@ if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-analysis:latest'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/llm-tasks" | jq -e '.tasks.chat.model == "qwen2.5:0.5b"'
 fi
-if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full ]]; then
+if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   sudo test -x /home/bfkdo/whisper.cpp/build/bin/whisper-server
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-tiny.bin
-  if [[ "$optional" == no-ki-full ]]; then
+  if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
     sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
     ! sudo systemctl is-active --quiet ollama
     curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == false'
   fi
   curl -fsS -b "$tmp/cookies" "$base/api/admin/speech" | jq -e '.ok == true and .status.ffmpeg == true'
-  if [[ "$optional" == no-ki-full ]]; then
+  if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
     # Verify the selected models through the real Admin API and the actual
     # whisper.cpp service (rather than merely checking model filenames).
     role="$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT role_id FROM public.user_roles JOIN public.users ON users.id=user_roles.user_id WHERE username='ci-admin' ORDER BY role_id LIMIT 1")"
@@ -152,7 +153,7 @@ sudo install -o root -g root -m 0440 "$tmp/sudoers" /etc/sudoers.d/einfo-ci-full
 payload=/home/bfkdo/ESAS/server/data/ci-update-payload.txt
 printf 'CI-only payload\n' | sudo -u bfkdo tee "$payload" >/dev/null
 payload_hash="$(sudo sha256sum "$payload")"
-if [[ "$optional" == 0 ]]; then
+if [[ "$optional" == 0 || "$optional" == no-ki-whisper ]]; then
   (cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh --skip-hydro)
 else
   (cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh)
@@ -179,11 +180,13 @@ for i in $(seq 1 60); do
 done
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
 
-if [[ "$optional" == no-ki-full ]]; then
+if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   # Login and recheck the imported regional dataset and installed models on the
   # updated application, not only the previous installer process.
   curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
-  curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
+  if [[ "$optional" == no-ki-full ]]; then
+    curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
+  fi
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-tiny.bin
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
   ! sudo systemctl is-active --quiet ollama

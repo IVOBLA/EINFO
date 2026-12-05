@@ -162,8 +162,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [no-ki-full]
-        region: [default, AT-8]
+        include:
+          - profile: no-ki-full
+            region: default
+          - profile: no-ki-full
+            region: AT-8
+          # Real inference can be accepted independently when external
+          # Geo/Hydro downloads are unavailable. This does not replace either
+          # complete regional profile.
+          - profile: no-ki-whisper
+            region: default
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
