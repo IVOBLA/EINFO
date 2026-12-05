@@ -93,7 +93,8 @@ Optionen:
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
   --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS)
   --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
-  --mit-ddclient | --ohne-ddclient  Dynamisches DNS einrichten oder überspringen
+  --mit-ddns | --ohne-ddns  Dynamisches DNS einrichten oder überspringen
+  --mit-ddclient | --ohne-ddclient  Aliase für DDNS
   --ddclient-config DATEI  vorhandene ddclient-Konfiguration (root, Modus 600)
   --ohne-hydro             Einzugsgebiete nicht laden (Standard: laden, auch ohne KI/Geo)
   --nur-hydro              Einzugsgebiete nachrüsten bzw. neu laden (bestehende Installation)
@@ -129,8 +130,8 @@ while [[ $# -gt 0 ]]; do
     --ohne-hydro)  WITH_HYDRO=0; shift ;;
     --install-dir) APP_DIR="${2:?Installationsverzeichnis fehlt}"; shift 2 ;;
     --bundesland) BUNDESLAND="${2:?Bundesland fehlt}"; shift 2 ;;
-    --mit-ddclient) WITH_DDCLIENT=1; shift ;;
-    --ohne-ddclient) WITH_DDCLIENT=0; shift ;;
+    --mit-ddclient|--mit-ddns) WITH_DDCLIENT=1; shift ;;
+    --ohne-ddclient|--ohne-ddns) WITH_DDCLIENT=0; shift ;;
     --ddclient-config) DDCLIENT_CONFIG="${2:?ddclient-Konfiguration fehlt}"; shift 2 ;;
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
@@ -345,7 +346,17 @@ if [[ -z "$BUNDESLAND" ]]; then
   fi
   BUNDESLAND="${BUNDESLAND:-2}"
 fi
-case "$BUNDESLAND" in [1-9]) BUNDESLAND="AT-$BUNDESLAND" ;; esac
+case "${BUNDESLAND,,}" in
+  1|at-1|burgenland) BUNDESLAND=AT-1 ;;
+  2|at-2|kaernten|kärnten) BUNDESLAND=AT-2 ;;
+  3|at-3|niederoesterreich|niederösterreich) BUNDESLAND=AT-3 ;;
+  4|at-4|oberoesterreich|oberösterreich) BUNDESLAND=AT-4 ;;
+  5|at-5|salzburg) BUNDESLAND=AT-5 ;;
+  6|at-6|steiermark) BUNDESLAND=AT-6 ;;
+  7|at-7|tirol) BUNDESLAND=AT-7 ;;
+  8|at-8|vorarlberg) BUNDESLAND=AT-8 ;;
+  9|at-9|wien) BUNDESLAND=AT-9 ;;
+esac
 case "$BUNDESLAND" in
   AT-1) REGION_NAME="Burgenland"; PBF_BBOX="15.9,46.8,17.2,48.2" ;;
   AT-2) REGION_NAME="Kärnten" ;;
@@ -360,9 +371,16 @@ case "$BUNDESLAND" in
 esac
 export HYDRO_BBOX="${HYDRO_BBOX:-${PBF_BBOX//,/ }}"
 if ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR; then
+  if [[ -z "$DOMAIN" ]] && ! $ASSUME_YES; then
+    read -r -p "Domain für HTTPS (leer = nur LAN): " DOMAIN
+  fi
+  if [[ -n "$DOMAIN" ]]; then
+    DOMAIN="${DOMAIN,,}"
+    [[ ${#DOMAIN} -le 253 && "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "Ungültige Domain (nur Hostname ohne https:// oder Pfad)."
+  fi
   if [[ -z "$WITH_DDCLIENT" ]]; then
     if [[ -n "$DDCLIENT_CONFIG" ]]; then WITH_DDCLIENT=1
-    elif ! $ASSUME_YES && ask_yes_no "ddclient für dynamisches DNS einrichten?"; then WITH_DDCLIENT=1
+    elif ! $ASSUME_YES && ask_yes_no "Wird ein DDNS-Client benötigt?"; then WITH_DDCLIENT=1
     else WITH_DDCLIENT=0; fi
   fi
   if [[ "$WITH_DDCLIENT" == 1 ]]; then
@@ -872,8 +890,15 @@ setup_web() {
     return
   fi
   if [[ ! -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+    # DDNS runs first; wait briefly for DNS propagation before asking Certbot.
+    local attempt
+    for ((attempt=0;attempt<30;attempt++)); do
+      if getent ahosts "$DOMAIN" >/dev/null; then break; fi
+      sleep 5
+    done
+    getent ahosts "$DOMAIN" >/dev/null || die "DNS-Auflösung für $DOMAIN fehlt. DNS/DDNS prüfen; Zertifikat wurde nicht angefordert."
     certbot certonly --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email \
-      || warn "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
+      || die "Zertifikat konnte nicht erstellt werden (DNS/Port 80 prüfen)"
   fi
   # deploy.sh -x schreibt nach /etc/nginx (braucht root). -s = kein git pull, -n = kein Build.
   if (cd "$APP_DIR" && CONFIG_FILE="$APP_HOME/deploy.conf" NGINX_DOMAIN="$DOMAIN" NGINX_CONF_PATH="$nginx_conf" \
