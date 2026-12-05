@@ -152,6 +152,7 @@ jobs:
         run: |
           sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
+          sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
 
   fullsetup-ubuntu-optional:
     # Explicit acceptance run; this installs the actual optional dependencies
@@ -187,6 +188,7 @@ jobs:
         run: |
           sudo systemctl status kanban-server kanban-wms ollama postgresql --no-pager || true
           sudo journalctl -u kanban-server -u kanban-wms -u ollama -n 100 --no-pager || true
+          sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
           sudo find /var/tmp -maxdepth 1 -type f -name 'einfo-hydro.*' -exec tail -n 80 {} \; || true
           df -h
 

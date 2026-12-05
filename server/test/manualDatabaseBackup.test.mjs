@@ -29,3 +29,10 @@ test("SQL restore reserves the shared slot before checking Stab status and relea
   await assert.rejects(restoreDatabaseUpload(null,options),/außerhalb aktiver Stabsarbeit/);
   await assert.rejects(restoreDatabaseUpload(null,{...options,quiesce:{active:true}}),/Datenbankoperation läuft bereits/);
 });
+
+test("system restore uses a valid shared PostgreSQL named dollar-quote guard",async()=>{
+  const {INACTIVE_CORE_PACKAGE_SQL}=await import("../services/postgresRestoreTools.mjs");
+  assert.match(INACTIVE_CORE_PACKAGE_SQL,/DO \$einfo_package\$ BEGIN/);
+  assert.match(INACTIVE_CORE_PACKAGE_SQL,/END \$einfo_package\$;/);
+  assert.match(INACTIVE_CORE_PACKAGE_SQL,/singleton AND NOT active/);
+});

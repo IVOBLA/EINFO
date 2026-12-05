@@ -15,7 +15,7 @@ import {stageVerifiedSystemPackage} from "./systemPackagePreflight.mjs";
 import {prepareSystemPackageFiles} from "./systemPackageFiles.mjs";
 
 import {requestRestoreWorker} from "./restoreWorkerProtocol.mjs";
-import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync} from "./postgresRestoreTools.mjs";
+import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync,INACTIVE_CORE_PACKAGE_SQL} from "./postgresRestoreTools.mjs";
 export {postgresToolMajor,assertMatchingMajor} from "./postgresRestoreTools.mjs";
 
 const validateFiles=(role,dataDir)=>({role,verifyManifest:options=>verifyPayloadManifest({...options,dataDir})});
@@ -30,7 +30,7 @@ async function replaceAuthorized({authorized,file,dir,connect,journal,dataDir,sy
   }
   return replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,connect,retainPrevious:true,journal,
     restoreSql:(config,database,sql,pgEnv,freeze,validation)=>restoreSql(config,database,sql,pgEnv,freeze,
-      validation+(system&&role==="core"?"\nDO $ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $;\n":""),
+      validation+(system&&role==="core"?INACTIVE_CORE_PACKAGE_SQL:""),
       validateFiles(role,dataDir))});
 }
 async function finishAuthorized(authorized,replacement,connect,action){

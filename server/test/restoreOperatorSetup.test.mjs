@@ -115,7 +115,7 @@ test("actual DATA_ROOT resolver honors custom, legacy and dotenv paths; managed 
   } finally {await rm(dir,{recursive:true,force:true});}
 });
 
-test("full and follow-up installation reload systemd before restarting the restore operator", {skip:process.platform!=="linux"},async()=>{
+test("full and follow-up installation stage the isolated worker before restarting the web service", {skip:process.platform!=="linux"},async()=>{
   const {readFile}=await import("node:fs/promises");
   const {spawnSync}=await import("node:child_process");
   const script=await readFile(new URL("../../script/fullinstall.sh",import.meta.url),"utf8");
@@ -129,11 +129,17 @@ test("full and follow-up installation reload systemd before restarting the resto
   assert.ok(followUp);
   assert.match(followUp,/configureRestoreOperator\.sh" "\$RESTORE_OPERATOR_FILE" \|\| die/);
   assert.match(followUp,/\n  activate_restore_operator \|\| die[^\n]*\n  exit 0/);
-  assert.match(script,/EnvironmentFile=-\/etc\/einfo\/database\/restore\.env/);
+  assert.doesNotMatch(script,/EnvironmentFile=-\/etc\/einfo\/database\/restore\.env/);
+  assert.match(script,/Environment=EINFO_DB_RESTORE_SOCKET=\/run\/einfo-restore\.sock/);
+  const worker=await readFile(new URL("../../script/installRestoreWorker.sh",import.meta.url),"utf8");
+  assert.match(worker,/User=postgres/);
+  assert.match(worker,/UnsetEnvironment=/);
+  assert.match(worker,/EnvironmentFile=-\/etc\/einfo\/database\/restore\.env/);
+  assert.match(worker,/systemctl daemon-reload/);
   for(const code of [0,1]){
-    const program=helper+"\n"+'systemctl() { printf "%s\\n" "$*"; if [[ "$1" == daemon-reload ]]; then return '+code+'; fi; return 0; }'+"\nactivate_restore_operator";
+    const program=helper+"\n"+'bash() { printf "install-worker\\n"; return '+code+'; }\nsystemctl() { printf "%s\\n" "$*"; return 0; }'+"\nactivate_restore_operator";
     const result=spawnSync("bash",["-c",program],{encoding:"utf8"});
     assert.equal(result.status,code);
-    assert.equal(result.stdout,code?"daemon-reload\n":"daemon-reload\nrestart kanban-server\n");
+    assert.equal(result.stdout,code?"install-worker\n":"install-worker\nrestart kanban-server\n");
   }
 });

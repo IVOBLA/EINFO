@@ -115,3 +115,7 @@ export async function restoreSql(cfg, database, sql, env, freeze, validation="",
   } finally { clearTimeout(timer); }
 }
 
+
+// Static validation shared by the in-process development adapter and the
+// privileged worker; named dollar quotes avoid accidental delimiter changes.
+export const INACTIVE_CORE_PACKAGE_SQL="\nDO $einfo_package$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $einfo_package$;\n";

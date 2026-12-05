@@ -84,8 +84,14 @@ check_restore_worker() {
   local pid
   pid="$(sudo systemctl show -p MainPID --value kanban-server)"
   ! sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep -E '^EINFO_DB_RESTORE_(CORE|CONFIG|GEO)_(PASSWORD|USER)=' >/dev/null
-  curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/restore-target" |
-    jq -e '(.targets | length == 3 and all(.enabled == true)) and .system.enabled == true'
+  if ! curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/restore-target" |
+    jq -e '(.targets | length == 3 and all(.enabled == true)) and .system.enabled == true'; then
+    sudo -u bfkdo -H node --input-type=module -e 'import {requestRestoreWorker} from "/home/bfkdo/ESAS/server/services/restoreWorkerProtocol.mjs"; try { console.log(await requestRestoreWorker({request:{operation:"status"}})); } catch(e) { console.error("worker status",e.status,e.message); }'
+    sudo systemctl status einfo-restore.socket --no-pager || true
+    sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
+    sudo cat /var/lib/einfo-restore/logs/technical/POSTGRES_RESTORE.log 2>/dev/null || true
+    return 1
+  fi
 }
 restore_login() {
   curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null

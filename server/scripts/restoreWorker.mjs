@@ -11,7 +11,7 @@ import {fileURLToPath} from "node:url";
 import {resolveTypedRestore} from "../db/restoreTargets.mjs";
 import {readDatabaseBootstrap,verifyDatabaseIdentity} from "../db/registry.mjs";
 import {replaceDatabase,finishRetainedReplacement,assertSupportedArchive} from "../services/postgresRestoreSwap.js";
-import {databaseClient,databaseEnv,verifyTools,restoreSql,run,executable,execFileAsync} from "../services/postgresRestoreTools.mjs";
+import {databaseClient,databaseEnv,verifyTools,restoreSql,run,executable,execFileAsync,INACTIVE_CORE_PACKAGE_SQL} from "../services/postgresRestoreTools.mjs";
 import {readPayloadManifest} from "../services/restorePayloadValidation.mjs";
 import {createRestoreChannel,validateWorkerRequest} from "../services/restoreWorkerProtocol.mjs";
 import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
@@ -75,9 +75,11 @@ export async function serveRestoreWorker(socket,{env=process.env,root="/var/lib/
     const limit=Number(env.EINFO_DB_RESTORE_MAX_BYTES||20*1024**3);
     if(!Number.isSafeInteger(limit)||limit<5)throw fail("Ungültiges Restore-Limit",503);
     const request=validateWorkerRequest(await channel.read(),limit);
+    phase="worker-bootstrap";
     const targets=readDatabaseBootstrap(env);
     if(!["127.0.0.1","localhost","::1"].includes(targets.core.host)||targets.core.sslMode!=="disabled")throw fail("Nur lokaler PostgreSQL-Cluster",503);
     if(request.operation==="status"){
+      phase="worker-status";
       for(const cfg of Object.values(targets))await withClient(operatorFor(cfg,env),"postgres",async client=>{
         const result=await client.query("SELECT (r.rolsuper OR (r.rolcreatedb AND pg_has_role(current_user,pg_get_userbyid(d.datdba),'USAGE'))) AS allowed, r.rolsuper FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname=current_user AND d.datname=$1",[cfg.database]);
         if(result.rows[0]?.allowed!==true||(cfg.role==="geo"&&result.rows[0]?.rolsuper!==true))throw fail("Lokaler Restore-Worker nicht autorisiert",503);
@@ -131,7 +133,7 @@ export async function serveRestoreWorker(socket,{env=process.env,root="/var/lib/
     const result=await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,connect,retainPrevious:true,
       journal:value=>event("journal",value),
       restoreSql:(config,database,sql,pgEnv,freeze,validation)=>restoreSql(config,database,sql,pgEnv,freeze,
-        validation+(request.system&&role==="core"?"\nDO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.scenario_state WHERE singleton AND NOT active) THEN RAISE EXCEPTION 'Active package'; END IF; END $$;\n":""),
+        validation+(request.system&&role==="core"?INACTIVE_CORE_PACKAGE_SQL:""),
         {role,verifyManifest:async options=>{
           let batch=[];
           for await(const row of readPayloadManifest(options)){
@@ -148,7 +150,11 @@ export async function serveRestoreWorker(socket,{env=process.env,root="/var/lib/
     finally{await capFd.close();}
     await channel.send({event:"result",value:{...result,capability}});
   }catch(error){
-    technicalLog("restore","failed",{phase,role,...technicalErrorFields(error)});
+    const fields=technicalErrorFields(error);
+    technicalLog("restore","failed",{phase,role,...fields});
+    // Journald is available even when a protected StateDirectory cannot be
+    // created. Only fixed phase/role and allowlisted error metadata.
+    console.error("[restore-worker]",JSON.stringify({phase,role,...fields}));
     try{await channel.send({event:"error",status:error.status||503,maintenanceRequired:retained||error.maintenanceRequired===true});}catch{}
   }finally{
     if(dir)await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});
