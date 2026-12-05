@@ -69,5 +69,13 @@ export function createOperationalProtocolLocks({scenarios,transaction}){
       return {ok:true,released:result.rowCount};
     });
   }
-  return Object.freeze({acquire,release,releaseForActor,releaseForActors});
+  // A restored database can contain leases with no corresponding live
+  // session in the restored Config. Never revive these ephemeral locks.
+  async function clearForRestore(){
+    return transaction(async client=>{
+      const result=await client.query("DELETE FROM public.protocol_edit_locks");
+      return {ok:true,released:result.rowCount};
+    });
+  }
+  return Object.freeze({acquire,release,releaseForActor,releaseForActors,clearForRestore});
 }

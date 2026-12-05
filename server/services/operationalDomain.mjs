@@ -221,6 +221,6 @@ export function createOperationalDomain({transaction,dataDir}){
       });
     });
   }
-  const {releaseForActors:releaseProtocolLocks}=createOperationalProtocolLocks({scenarios:lifecycle,transaction});
-  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic,releaseProtocolLocks});
+  const {releaseForActors:releaseProtocolLocks,clearForRestore:clearRestoredProtocolLocks}=createOperationalProtocolLocks({scenarios:lifecycle,transaction});
+  return Object.freeze({lifecycle,etb,initialSetup,snapshot,atomic,releaseProtocolLocks,clearRestoredProtocolLocks});
 }

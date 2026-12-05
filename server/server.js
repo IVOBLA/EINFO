@@ -2919,11 +2919,17 @@ const databaseQuiesce = {
     }
   },
   async verify(role) {
+    if(role==="core"||role==="config"){
+      // Core leases are ephemeral. A restored snapshot can contain leases
+      // from already-revoked or absent sessions; Config restore invalidates
+      // every session. Reopen verified pools with the gate still closed.
+      await resumePostgresPools();
+      await operationalDomain.clearRestoredProtocolLocks();
+    }
     if(role==="config"){
       // Restored session tokens must never revive. Reopen verified pools with
       // the application gate still closed before invalidating sessions.
       User_lockMaster();
-      await resumePostgresPools();
       invalidateRequestData();
       await User_invalidateAllSessions();
       await mailboxService.reload({force:true});

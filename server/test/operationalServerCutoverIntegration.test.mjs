@@ -229,6 +229,43 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/auto-print-config",{method:"POST",body:{enabled:false,lineEnabled:false}});
     await request("/api/print/server",{method:"POST",body:{file:"old.pdf"},expected:403});
 
+    // Expiry sweep runs independently of other session destruction. Hold a
+    // second real lease to prove that only the expired owner's lease is removed.
+    const createLockMessage=async (content,workspace)=>{
+      const now=new Date();
+      return (await request("/api/protocol",{method:"POST",scope:workspace,body:{
+        datum:now.toISOString().slice(0,10),zeit:"12:00",anvon:"CI",information:content,
+        infoTyp:"Info",uebermittlungsart:{intern:true},clientRequestId:randomUUID()
+      }})).result;
+    };
+    cookie=adminCookieBeforeLock;
+    const policy=(await request("/api/user/session-policy")).result.config;
+    await request("/api/user/session-policy",{method:"PUT",body:{...policy,sweepSeconds:5}});
+    const expiredCookie=await loginEditor("ci-ms-a");
+    await request(lockUrl,{method:"POST",scope});
+    const foreignCookie=await loginEditor("ci-ms-c");
+    const foreignMessage=await createLockMessage("CI foreign lease",scope);
+    const foreignLockUrl="/api/protocol/"+foreignMessage.nr+"/lock";
+    await request(foreignLockUrl,{method:"POST",scope});
+    const expiryConfig=await connect("einfo_config"), expiryCore=await connect("einfo_core");
+    try{
+      const digest=createHash("sha256").update(expiredCookie.split("=")[1]).digest("hex");
+      await expiryConfig.query("UPDATE public.user_sessions SET created_at=clock_timestamp()-interval '2 hours',last_seen_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE token_digest=$1",[digest]);
+      for(let n=0;;n++){
+        const remaining=(await expiryCore.query("SELECT entry_id FROM public.protocol_edit_locks WHERE scenario_id=$1 ORDER BY entry_id",[scope.id])).rows;
+        if(remaining.length===1){assert.equal(remaining[0].entry_id,foreignMessage.id);break;}
+        assert.ok(n<150,"expired session lease was not released");
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      cookie=foreignCookie;
+      await request(lockUrl,{method:"POST",scope});
+      await request(lockUrl,{method:"DELETE",scope});
+      await request(foreignLockUrl,{method:"DELETE",scope});
+      await request("/api/user/logout",{method:"POST"});
+    }finally{await expiryCore.end();await expiryConfig.end();}
+    cookie=adminCookieBeforeLock;
+    const currentPolicy=(await request("/api/user/session-policy")).result.config;
+    await request("/api/user/session-policy",{method:"PUT",body:{...currentPolicy,sweepSeconds:policy.sweepSeconds}});
 
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-stab",password:"ci-stab-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
@@ -316,10 +353,24 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
     const packageType=process.env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE?"system":"operational";
-    // Store an enabled line-printer configuration in the package, then
-    // disable it in the running installation. The newly reset, empty workspace cannot
-    // dispatch physical printer jobs. After restore the timer must run again.
-    if(packageType==="system")await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:5}});
+    let restoredLeaseMessage, restoredLeaseCookie;
+    if(packageType==="system"){
+      const packageAdminCookie=cookie;
+      restoredLeaseCookie=await loginEditor("ci-ms-a");
+      restoredLeaseMessage=await createLockMessage("CI restored stale lease",changedScope);
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope});
+      // Model a backup captured after Config revocation while Core cleanup
+      // was unavailable. The dump must not resurrect that lease on restore.
+      const revokedConfig=await connect("einfo_config");
+      try{
+        const digest=createHash("sha256").update(restoredLeaseCookie.split("=")[1]).digest("hex");
+        await revokedConfig.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE token_digest=$1",[digest]);
+      }finally{await revokedConfig.end();}
+      cookie=packageAdminCookie;
+      // Establish the current GZ as baseline; no existing message is sent to
+      // a physical printer. After restore the actual timer must start again.
+      await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:5}});
+    }
 
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
@@ -366,6 +417,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
             assert.equal(receipt.archive_sha256,manualArchive.sha256);
             assert.equal(Number(receipt.archive_bytes),manualArchive.size);
             assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
+            if(restoredLeaseMessage)assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks WHERE entry_id=$1",[restoredLeaseMessage.id])).rows[0].n,1);
           }else if(role==="config"){
             const ref=(await restored.query("SELECT payload_id FROM public.file_metadata WHERE storage_key=$1",["CI Restore/restore.txt"])).rows[0];
             assert.ok(ref);
@@ -428,6 +480,17 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
       cookie=login.headers.get("set-cookie").split(";")[0];
       assert.equal((await request("/api/operational/status")).result.active,false);
+      const restoredCore=await connect("einfo_core");
+      try{assert.equal((await restoredCore.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks")).rows[0].n,0);}
+      finally{await restoredCore.end();}
+      const restoreAdminCookie=cookie;
+      cookie=restoredLeaseCookie;
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope,expected:401});
+      await loginEditor("ci-ms-c");
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"POST",scope:changedScope});
+      await request("/api/protocol/"+restoredLeaseMessage.nr+"/lock",{method:"DELETE",scope:changedScope});
+      await request("/api/user/logout",{method:"POST"});
+      cookie=restoreAdminCookie;
       const restoredPrint=(await request("/api/protocol/auto-print-config")).result;
       assert.equal(restoredPrint.lineEnabled,true);
       let lineRun=null;
