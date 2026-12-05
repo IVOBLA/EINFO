@@ -71,12 +71,30 @@ test("failed file verification returns a negative ACK; connection loss after dis
 });
 test("socket-activated worker reads the connected fd and rejects an invalid request safely",{skip:process.env.GITHUB_ACTIONS!=="true"},async t=>{
   const worker=fileURLToPath(new URL("../scripts/restoreWorker.mjs",import.meta.url));
-  const {socketPath}=await fixture(t,async socket=>{
-    const child=spawn(process.execPath,[worker],{stdio:[socket,"ignore","pipe"],env:process.env});
+  const {socketPath}=await fixture(t,async(socket,dir)=>{
+    // Production invokes the worker via the root-owned current symlink.
+    const current=path.join(dir,"current");
+    await fs.symlink(path.dirname(worker),current,"dir");
+    const child=spawn(process.execPath,[path.join(current,path.basename(worker))],{stdio:[socket,"ignore","pipe"],env:process.env});
     child.stderr.resume();
     // The parent must not also consume the accepted descriptor.
     socket.unref();
     await once(child,"exit");socket.destroy();
   });
   await assert.rejects(requestRestoreWorker({socketPath,request:{operation:"arbitrary"}}),{status:400,maintenanceRequired:false});
+});
+
+// No socket permission is needed to reproduce Node\'s symlink entrypoint semantics.
+test("worker invoked through published symlink actually enters the fd handler",async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-worker-entry-"));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const worker=fileURLToPath(new URL("../scripts/restoreWorker.mjs",import.meta.url));
+  await fs.symlink(path.dirname(worker),path.join(dir,"current"),"dir");
+  const child=spawn(process.execPath,[path.join(dir,"current",path.basename(worker))],{stdio:["ignore","ignore","pipe"]});
+  let err="";child.stderr.on("data",chunk=>{err+=chunk;});
+  const [code]=await once(child,"close");
+  // fd 0 is /dev/null, not an accepted socket. The real entrypoint must try it
+  // and fail (the previous symlink comparison silently exited with code 0).
+  assert.notEqual(code,0);
+  assert.match(err,/ERR_INVALID_FD_TYPE|ERR_INVALID_ARG|ENOTSOCK|Unsupported fd type/);
 });

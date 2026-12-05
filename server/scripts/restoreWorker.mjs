@@ -3,7 +3,7 @@
 // stored in or sent to the web process. Fixed local database names only.
 import net from "node:net";
 import {randomBytes,timingSafeEqual} from "node:crypto";
-import {constants} from "node:fs";
+import {constants,realpathSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -161,7 +161,9 @@ export async function serveRestoreWorker(socket,{env=process.env,root="/var/lib/
     socket.end();
   }
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+// Node resolves import.meta.url through the root-owned current symlink, but
+// preserves the invoked path in argv[1]. Compare canonical entrypoints.
+if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
   // systemd Accept=yes supplies the connected socket on fd 0. No shell,
   // caller-controlled paths, command strings or arbitrary SQL RPC.
   const socket=new net.Socket({fd:0,readable:true,writable:true});
