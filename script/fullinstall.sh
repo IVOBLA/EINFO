@@ -1007,7 +1007,7 @@ install_node
 setup_app
 setup_postgres
 setup_env
-geo_region_config set "$BUNDESLAND" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
+geo_region_config set "$BUNDESLAND" "$REGION_NAME" "$PBF_BBOX" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
@@ -1104,3 +1104,4 @@ echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
   && warn "Ohne HTTPS (--domain) blockiert der Browser das Mikrofon – Spracheingabe nur über eine Domain mit Zertifikat."
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0
+
