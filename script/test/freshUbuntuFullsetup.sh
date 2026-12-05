@@ -37,7 +37,44 @@ case "$region" in
   AT-8) expected_region=AT-8; hydro_bbox="9.4,46.7,10.3,47.7"; install_args+=(--bundesland AT-8) ;;
   *) echo "Unknown CI region: $region" >&2; exit 1 ;;
 esac
-sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
+# The regular disposable-runner acceptance uses a real nginx TLS connection
+# with an isolated CA and hostname. No public DNS, ACME endpoint, production
+# domain or certificate is modified; public ACME issuance remains separate.
+base=http://127.0.0.1:4040
+domain_args=()
+if [[ "$optional" == 0 ]]; then
+  ci_domain=einfo-ci.example.invalid
+  cert_dir="/etc/letsencrypt/live/$ci_domain"
+  sudo install -d -m 700 "$cert_dir"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=EINFO isolated CI CA' \
+    -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+    -keyout "$tmp/ca.key" -out "$tmp/ca.crt" 2>/dev/null
+  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$ci_domain" \
+    -keyout "$tmp/tls.key" -out "$tmp/tls.csr" 2>/dev/null
+  printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n' "$ci_domain" > "$tmp/tls.ext"
+  openssl x509 -req -in "$tmp/tls.csr" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" \
+    -CAcreateserial -days 2 -extfile "$tmp/tls.ext" -out "$tmp/tls.crt"
+  sudo install -m 600 "$tmp/tls.key" "$cert_dir/privkey.pem"
+  sudo install -m 644 "$tmp/tls.crt" "$cert_dir/fullchain.pem"
+  sudo install -m 644 "$tmp/ca.crt" /usr/local/share/ca-certificates/einfo-ci.crt
+  sudo update-ca-certificates
+  printf 'ssl_protocols TLSv1.2 TLSv1.3;\n' | sudo tee /etc/letsencrypt/options-ssl-nginx.conf >/dev/null
+  openssl genpkey -genparam -algorithm DH -pkeyopt group:ffdhe2048 -out "$tmp/dh.pem"
+  sudo install -m 644 "$tmp/dh.pem" /etc/letsencrypt/ssl-dhparams.pem
+  printf '127.0.0.1 %s\n' "$ci_domain" | sudo tee -a /etc/hosts >/dev/null
+  domain_args=(--domain "$ci_domain")
+  base="https://$ci_domain"
+fi
+sudo bash script/deploy.sh --fullsetup "${install_args[@]}" "${domain_args[@]}"
+if [[ "$optional" == 0 ]]; then
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
+  [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$ci_domain/api/user/master/state")" == 301 ]]
+  if curl -fsS --resolve 'wrong.example.invalid:443:127.0.0.1' 'https://wrong.example.invalid/api/user/master/state'; then
+    echo "TLS unexpectedly accepted wrong hostname" >&2; exit 1
+  else
+    [[ $? == 60 ]]
+  fi
+fi
 (cd /tmp && sudo -u bfkdo git -C /home/bfkdo/ESAS rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
@@ -60,7 +97,6 @@ check_region() {
   fi
 }
 check_region
-base=http://127.0.0.1:4040
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
 curl -fsS -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123","adminUser":"ci-admin","adminPass":"CI-fullsetup-admin-123"}' "$base/api/user/master/setup" | jq -e '.ok == true'
 curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
@@ -131,16 +167,21 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS -b "$tmp/cookies" -D "$tmp/package-headers" -o "$tmp/full.tar" "$base/api/admin/backup/database/packages/$id/download"
   sha="$(sed -n 's/^[Xx]-[Ee][Ii][Nn][Ff][Oo]-[Bb][Aa][Cc][Kk][Uu][Pp]-[Ss][Hh][Aa]256: *//p' "$tmp/package-headers" | tr -d '\r')"
   [[ "$sha" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$tmp/full.tar" | awk '{print $1}')" == "$sha" ]]
-  before_core="$(db_oid core)"; before_config="$(db_oid config)"; before_geo="$(db_oid geo)"
-  curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" \
-    "$base/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" |
-    jq -e '.ok == true and .restoredRoles == ["core","config","geo"]'
-  [[ "$(db_oid core)" != "$before_core" && "$(db_oid config)" != "$before_config" && "$(db_oid geo)" != "$before_geo" ]]
-  [[ "$(sudo -u postgres psql -X -Atd postgres -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")" == 0 ]]
-  sudo test ! -e /home/bfkdo/ESAS/server/data/conf/postgres-restore-recovery.json
-  restore_login
-  check_restore_worker
-  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+  # Both iterations must use the installed, socket-activated worker rather
+  # than the in-process test operator. Reuse the very same downloaded package.
+  for iteration in 1 2; do
+    echo "Managed system restore round $iteration"
+    before_core="$(db_oid core)"; before_config="$(db_oid config)"; before_geo="$(db_oid geo)"
+    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" \
+      "$base/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" |
+      jq -e '.ok == true and .restoredRoles == ["core","config","geo"]'
+    [[ "$(db_oid core)" != "$before_core" && "$(db_oid config)" != "$before_config" && "$(db_oid geo)" != "$before_geo" ]]
+    [[ "$(sudo -u postgres psql -X -Atd postgres -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")" == 0 ]]
+    sudo test ! -e /home/bfkdo/ESAS/server/data/conf/postgres-restore-recovery.json
+    restore_login
+    check_restore_worker
+    [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+  done
 fi
 if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   sudo systemctl is-active --quiet ollama
@@ -190,6 +231,7 @@ before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
 if [[ "$optional" == 0 ]]; then
   # Repeat the basic fullsetup. Optional profiles also exercise a real update
   # below but do not redundantly download/import all external data.
+  # Omit --domain deliberately to test verified preservation of HTTPS.
   sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
   [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'

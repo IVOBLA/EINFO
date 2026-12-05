@@ -860,22 +860,28 @@ reconcile_upstream() {
   fi
 }
 
-# HTTPS gilt nur als eingerichtet, wenn die Konfiguration existiert, nginx sie akzeptiert
-# und alle darin genannten Zertifikatsdateien vorhanden sind (ein früher gescheiterter
-# Domain-Lauf kann eine Konfiguration ohne gültiges Zertifikat hinterlassen).
-https_proxy_ok() {
-  local conf="$1" cert
+# Verify the actual local HTTPS endpoint, including hostname and trust chain.
+# Never infer HTTPS readiness from a certificate file or a plain HTTP response.
+verify_https_domain() {
+  local domain="$1"
+  [[ ${#domain} -le 253 && "$domain" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
+  curl -fsS --noproxy '*' --max-time 15 --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
+    jq -e '.hasMaster | type == "boolean"' >/dev/null
+}
+
+# Return an actually verified configured hostname (also for historical
+# installations which did not persist NGINX_DOMAIN in deploy.conf).
+existing_https_domain() {
+  local conf="$1" domain
   [[ -f "$conf" ]] || return 1
-  nginx -t >/dev/null 2>&1 || return 1
-  local found=0
-  while read -r cert; do
-    [[ -n "$cert" ]] || continue
-    found=1
-    [[ -f "$cert" ]] || return 1
-  done < <(sed -nE 's/^\s*ssl_certificate(_key)?\s+([^;]+);.*/\2/p' "$conf")
-  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx || return 1
-  # Upstream muss tatsächlich antworten (sonst 502 trotz gültiger Konfiguration)
-  curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${APP_PORT}/api/chatbot/available"
+  nginx -t >/dev/null 2>&1 && systemctl is-active --quiet nginx || return 1
+  while IFS= read -r domain; do
+    if verify_https_domain "$domain"; then
+      printf '%s\n' "$domain"
+      return 0
+    fi
+  done < <(awk '/^[[:space:]]*server_name[[:space:]]/ {sub(/^[[:space:]]*server_name[[:space:]]+/, ""); sub(/;.*/, ""); for (i=1;i<=NF;i++) print $i}' "$conf" | sort -u)
+  return 1
 }
 
 # Private IPv4-Netze, aus denen Port $APP_PORT erreichbar sein soll (eine CIDR pro Zeile).
@@ -904,9 +910,11 @@ setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
   reconcile_upstream "$nginx_conf"
-  if [[ -z "$DOMAIN" ]] && https_proxy_ok "$nginx_conf"; then
-    # Erneuter Lauf (z. B. KI nachrüsten) auf einer funktionierenden HTTPS-Installation:
-    # Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
+  if [[ -z "$DOMAIN" && -f "$nginx_conf" ]] && grep -Eq '^[[:space:]]*ssl_certificate[[:space:]]' "$nginx_conf"; then
+    # Keep existing HTTPS installations on HTTPS. A failed certificate or
+    # proxy check must never silently enable direct LAN access.
+    DOMAIN="$(existing_https_domain "$nginx_conf")" ||
+      die "Vorhandener HTTPS-Proxy oder Zertifikat nicht funktionsfähig; kein HTTP-Fallback."
     ok "HTTPS-Proxy aktiv ($nginx_conf) – keine Änderung an Firewall/SSL"
     return
   fi
@@ -961,7 +969,7 @@ setup_web() {
   fi
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
   # Verify the local proxy with TLS/hostname validation even if public NAT loopback is absent.
-  curl -fsS --max-time 15 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/user/master/state" | jq -e '.hasMaster | type == "boolean"' >/dev/null || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
+  verify_https_domain "$DOMAIN" || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
 }
 
 # systemd Type=simple reports "active" before database connection / HTTP
@@ -1138,7 +1146,7 @@ echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 # Mikrofon (Spracheingabe) gibt der Browser nur über HTTPS frei
-[[ -z "$DOMAIN" ]] && ! https_proxy_ok "/etc/nginx/sites-enabled/einsatz.conf" \
+[[ -z "$DOMAIN" ]] \
   && warn "Ohne HTTPS (--domain) blockiert der Browser das Mikrofon – Spracheingabe nur über eine Domain mit Zertifikat."
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0

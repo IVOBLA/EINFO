@@ -191,3 +191,35 @@ test("only generated Hydro working files are ignored by git, not pipeline code",
   assert.equal(run('feldkirchen-adressen/postgis_pipeline/09_load_hydro_static.sh'),1);
   assert.equal(run('feldkirchen-adressen/postgis_pipeline/unexpected-file.sql'),1);
 });
+
+test('existing HTTPS is verified through TLS and never silently downgraded to LAN', {skip: !canRun || spawnSync('jq',['--version']).status !== 0}, t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-https-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const conf=path.join(root,'einsatz.conf');
+  fs.writeFileSync(conf,'server_name _ einsatztest.example.invalid;\nssl_certificate /fixture/fullchain.pem;\n');
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const functions=['verify_https_domain','existing_https_domain','setup_web'].map(name=>{
+    const fn=source.match(new RegExp('^'+name+'\\(\\) \\{\\n[\\s\\S]*?^\\}','m'))?.[0];
+    assert.ok(fn,name); return fn;
+  }).join('\n').replace('/etc/nginx/sites-enabled/einsatz.conf',conf);
+  const run=valid=>spawnSync('bash',['-c',`set -euo pipefail
+${functions}
+nginx(){ return 0; }
+systemctl(){ return 0; }
+reconcile_upstream(){ return 0; }
+ufw(){ [[ "$*" != *4040* ]] || { echo "Unexpected LAN access" >&2; exit 24; }; return 0; }
+ok(){ :; }
+die(){ echo "$*" >&2; exit 1; }
+curl(){
+  [[ "$*" == *'--resolve einsatztest.example.invalid:443:127.0.0.1 https://einsatztest.example.invalid/api/user/master/state' ]] || return 29
+  [[ "$*" == *'--noproxy '* && "$*" != *' -k '* && "$*" != *'--insecure'* ]] || return 30
+  [[ "$VALID" == 1 ]] || return 60
+  echo '{"hasMaster":true}'
+}
+setup_web
+printf '%s' "$DOMAIN"
+`],{encoding:'utf8',env:{...process.env,VALID:String(valid),DOMAIN:'',APP_PORT:'4040'}});
+  const valid=run(1);assert.equal(valid.status,0,valid.stderr);assert.equal(valid.stdout,'einsatztest.example.invalid');
+  const invalid=run(0);assert.notEqual(invalid.status,0);assert.match(invalid.stderr,/kein HTTP-Fallback/);
+  assert.doesNotMatch(invalid.stderr,/Unexpected LAN access/);
+});
