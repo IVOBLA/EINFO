@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { expectedScope,expectedRevision } from "./operationalHttp.mjs";
 import { isMailConfigured, sendMail } from "../utils/mailClient.mjs";
 import { EINSATZ_PDF_DIR, ensurePdfDirectories } from "../utils/pdfPaths.mjs";
+import { publicErrorStatus, publicErrorMessage, errorCode } from "../utils/publicError.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,8 +99,8 @@ router.post(
       });
       res.json(saved);
     } catch (err) {
-      console.error("[incident-print] Fehler beim Speichern", err);
-      res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
+      console.error("[incident-print] Fehler beim Speichern:", errorCode(err));
+      res.status(publicErrorStatus(err)).json({ ok: false, error: publicErrorMessage(err) });
     }
   },
 );
