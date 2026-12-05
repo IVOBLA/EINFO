@@ -25,6 +25,7 @@ optional="${EINFO_CI_OPTIONAL_FULLSETUP:-0}"
 case "$optional" in
   0) ;;
   1) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --mit-geo --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
+  no-ki-full) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --mit-whisper --whisper-models tiny,base) ;;
   geo-hydro) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --ohne-whisper) ;;
   ki-whisper) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --ohne-geo --ohne-hydro --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
   *) echo "Unknown optional fullsetup profile: $optional" >&2; exit 1 ;;
@@ -62,11 +63,18 @@ if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-balanced:latest'
   ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-analysis:latest'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/llm-tasks" | jq -e '.tasks.chat.model == "qwen2.5:0.5b"'
+fi
+if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full ]]; then
   sudo test -x /home/bfkdo/whisper.cpp/build/bin/whisper-server
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-tiny.bin
+  if [[ "$optional" == no-ki-full ]]; then
+    sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
+    ! sudo systemctl is-active --quiet ollama
+    curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == false'
+  fi
   curl -fsS -b "$tmp/cookies" "$base/api/admin/speech" | jq -e '.ok == true and .status.ffmpeg == true'
 fi
-if [[ "$optional" == 1 || "$optional" == geo-hydro ]]; then
+if [[ "$optional" == 1 || "$optional" == geo-hydro || "$optional" == no-ki-full ]]; then
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.municipalities')" == t ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.addr_src')" == t ]]
   [[ "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo status)" =~ ^[1-9][0-9]*$ ]]

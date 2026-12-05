@@ -153,12 +153,12 @@ jobs:
     # and downloads real model/geo data rather than substituting a mock.
     if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ap-optional-fullsetup-ready'
     runs-on: ubuntu-24.04
-    # Separate real install profiles prevent a Geo error being hidden behind CPU indexing.
+    # Acceptance target: real Geo/Hydro and selected Whisper models, without KI.
     strategy:
       fail-fast: false
       matrix:
-        profile: [geo-hydro, ki-whisper]
-    timeout-minutes: ${{ matrix.profile == 'geo-hydro' && 60 || 360 }}
+        profile: [no-ki-full]
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:

@@ -110,7 +110,8 @@ Optionen:
   --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
   --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
   --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
-  --whisper-model NAME     nur dieses Whisper-Modell laden statt aller (tiny | base | small | medium ...)
+  --whisper-model NAME     ein Whisper-Modell laden (bestehender Parameter)
+  --whisper-models LISTE   Modelle durch Leerzeichen oder Komma getrennt; all = alle Modelle
   --nur-whisper            Whisper nachrüsten (bestehende Installation)
   --restore-operator-file DATEI   autorisierte DB-Restore-Operatoren aus root-geschützter ENV-Datei konfigurieren
   --nur-restore-operator          nur Restore-Operator für bestehende Installation konfigurieren (Dienstneustart)
@@ -144,7 +145,7 @@ while [[ $# -gt 0 ]]; do
     --nur-modelle) ONLY_MODELS=true; WITH_AI=1; shift ;;
     --mit-whisper) WITH_WHISPER=1; shift ;;
     --ohne-whisper) WITH_WHISPER=0; shift ;;
-    --whisper-model) WHISPER_MODEL="$2"; WHISPER_ALL_MODELS=false; shift 2 ;;
+    --whisper-model|--whisper-models) WHISPER_MODEL="${2:?Whisper-Modellauswahl fehlt}"; WHISPER_ALL_MODELS=false; shift 2 ;;
     --nur-whisper) ONLY_WHISPER=true; WITH_WHISPER=1; shift ;;
     --nur-hydro)   ONLY_HYDRO=true; WITH_HYDRO=1; shift ;;
     --restore-operator-file) RESTORE_OPERATOR_FILE="${2:?Operator-Datei fehlt}"; shift 2 ;;
@@ -312,10 +313,31 @@ fi
 [[ "$WITH_AI" == 1 && "$WITH_GEO" == 0 ]] && warn "KI ohne Geo-DB: Geo-Fragen im Chat sind dann nicht möglich."
 if [[ -z "$WITH_WHISPER" ]]; then
   if $ASSUME_YES; then WITH_WHISPER=0
-  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren? (baut whisper.cpp + alle Modelle, ca. 20 Min., ~12 GB)"; then WITH_WHISPER=1
+  elif ask_yes_no "Spracheingabe (Whisper, Diktat im Protokoll) installieren?"; then WITH_WHISPER=1
   else WITH_WHISPER=0; fi
 fi
 
+if [[ "$WITH_WHISPER" == 1 ]]; then
+  if $WHISPER_ALL_MODELS && ! $ASSUME_YES; then
+    echo "Whisper-Modelle: tiny, tiny-q5_1, tiny-q8_0, base, base-q5_1, base-q8_0, small, small-q5_1, small-q8_0,"
+    echo "medium, medium-q5_0, medium-q8_0, large-v3-turbo, large-v3-turbo-q5_0, large-v3-turbo-q8_0, large-v3, large-v3-q5_0"
+    read -r -p "Gewünschte Modelle (Komma/Leerzeichen), oder all [all]: " WHISPER_MODEL
+    WHISPER_MODEL="${WHISPER_MODEL:-all}"
+    WHISPER_ALL_MODELS=false
+  fi
+  if ! $WHISPER_ALL_MODELS; then
+    if [[ "$WHISPER_MODEL" == all ]]; then WHISPER_ALL_MODELS=true
+    else
+      WHISPER_MODEL="${WHISPER_MODEL//,/ }"
+      read -r -a selected_models <<< "$WHISPER_MODEL"
+      (( ${#selected_models[@]} > 0 )) || die "Keine Whisper-Modelle angegeben."
+      for model in "${selected_models[@]}"; do
+        [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "Ungültiger Whisper-Modellname: $model"
+      done
+      WHISPER_MODEL="${selected_models[*]}"
+    fi
+  fi
+fi
 if [[ -z "$BUNDESLAND" ]]; then
   if ! $ASSUME_YES && ! $ONLY_HYDRO && ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ "$WITH_GEO" == 1 || "$WITH_HYDRO" == 1 ]]; then
     echo "Bundesland: 1 Burgenland, 2 Kärnten, 3 Niederösterreich, 4 Oberösterreich, 5 Salzburg, 6 Steiermark, 7 Tirol, 8 Vorarlberg, 9 Wien"
