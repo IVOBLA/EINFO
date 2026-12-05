@@ -91,7 +91,7 @@ usage() {
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
-  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS)
+  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS; Nachrüstung: vorhandener Checkout)
   --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
   --mit-ddns | --ohne-ddns  Dynamisches DNS einrichten oder überspringen
   --mit-ddclient | --ohne-ddclient  Aliase für DDNS
@@ -160,11 +160,33 @@ done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
 [[ "$REPO_URL" != *://*@* ]] || die "Repository-URL ohne Zugangsdaten verwenden; Token per --token-file übergeben."
-# Fullsetup installs ESAS. Updates use the actual checkout, not a fixed path.
-APP_DIR="${APP_DIR:-$APP_HOME/ESAS}"
-[[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
-APP_DIR="$(realpath -m -- "$APP_DIR")"
-[[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+# Fullsetup always uses ESAS. Existing-installation operations must not guess
+# between two checkouts or require a directory rename.
+resolve_install_dir() {
+  if [[ -z "$APP_DIR" ]]; then
+    if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+      local dir
+      local -a candidates=()
+      for dir in "$APP_HOME/ESAS" "$APP_HOME/kanban"; do
+        [[ ! -d "$dir/.git" ]] || candidates+=("$dir")
+      done
+      case ${#candidates[@]} in
+        0) die "Keine bestehende Installation gefunden; --install-dir PFAD angeben." ;;
+        1) APP_DIR="${candidates[0]}" ;;
+        *) die "Mehrere Installationen gefunden; --install-dir PFAD eindeutig angeben." ;;
+      esac
+    else
+      APP_DIR="$APP_HOME/ESAS"
+    fi
+  fi
+  [[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
+  APP_DIR="$(realpath -m -- "$APP_DIR")"
+  [[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+  if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+    [[ -d "$APP_DIR/.git" ]] || die "Keine bestehende Installation in $APP_DIR."
+  fi
+}
+resolve_install_dir
 
 # --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
 if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi

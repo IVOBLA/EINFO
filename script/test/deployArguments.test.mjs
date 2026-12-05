@@ -112,3 +112,33 @@ test('fullsetup cannot report success when any requested component failed', {ski
   for(const status of ['GEO_STATUS','HYDRO_STATUS','WHISPER_STATUS']) assert.notEqual(run({[status]:'FEHLER'}).status,0,status);
   assert.equal(run({WITH_GEO:'0',WITH_HYDRO:'0',WITH_WHISPER:'0',GEO_STATUS:'nicht installiert',HYDRO_STATUS:'nicht geladen',WHISPER_STATUS:'nicht installiert'}).status,0);
 });
+
+test('fullsetup uses ESAS but existing-installation modes resolve the unique checkout without renaming it', {skip: !canRun}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-install-dir-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const source = fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const fn = source.match(/^resolve_install_dir\(\) \{\n[\s\S]*?^\}/m)?.[0];
+  assert.ok(fn);
+  const run=(mode='',dir='')=>spawnSync('bash',['-c',fn+'\ndie(){ echo "$*" >&2; exit 1; }\nresolve_install_dir\nprintf "%s\\n" "$APP_DIR"'],{
+    encoding:'utf8',env:{...process.env,APP_HOME:root,APP_DIR:dir,ONLY_HYDRO:String(mode==='hydro'),
+      ONLY_MODELS:String(mode==='models'),ONLY_WHISPER:String(mode==='whisper'),ONLY_RESTORE_OPERATOR:String(mode==='restore')}
+  });
+  const esas=path.join(root,'ESAS'),legacy=path.join(root,'kanban');
+  assert.equal(run().stdout.trim(),esas);
+  assert.notEqual(run('whisper').status,0);
+  fs.mkdirSync(path.join(legacy,'.git'),{recursive:true});
+  assert.equal(run().stdout.trim(),esas);
+  for(const mode of ['hydro','models','whisper','restore']){
+    const result=run(mode);assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),legacy);
+  }
+  fs.mkdirSync(path.join(esas,'.git'),{recursive:true});
+  assert.equal(run().stdout.trim(),esas);
+  for(const mode of ['hydro','models','whisper','restore']){
+    assert.notEqual(run(mode).status,0);
+    assert.equal(run(mode,esas).stdout.trim(),esas);
+    assert.equal(run(mode,legacy).stdout.trim(),legacy);
+    assert.notEqual(run(mode,path.join(root,'missing')).status,0);
+    assert.notEqual(run(mode,'/tmp').status,0);
+  }
+  assert.ok(fs.existsSync(esas) && fs.existsSync(legacy));
+});

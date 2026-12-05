@@ -140,7 +140,7 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
 | `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird Kärnten per `osmium` entlang der Landesgrenze ausgeschnitten (Geofabrik hat keine Bundesländer-Extrakte) |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
-| `--install-dir PFAD` | Standard: `/home/bfkdo/ESAS` |
+| `--install-dir PFAD` | Neuinstallation: `/home/bfkdo/ESAS`. Bei `--nur-*` wird der einzige vorhandene Git-Checkout (`ESAS` oder früher `kanban`) verwendet; bei mehreren oder einem abweichenden Pfad explizit angeben. |
 | `--bundesland NAME` | OSM-/Hydro-Region, z. B. `kaernten`, `steiermark` oder `AT-6` |
 | `--mit-ddns` / `--ohne-ddns` | ddclient einrichten oder überspringen |
 | `--ddclient-config DATEI` | Root-geschützte Konfigurationsdatei (0600), erforderlich bei nichtinteraktivem DDNS |
@@ -568,7 +568,7 @@ Als `bfkdo` (**ohne** `sudo`, sonst stimmen die Git-Rechte nicht mehr):
 
 ```bash
 sudo -iu bfkdo
-cd ~/kanban && bash script/deploy.sh
+cd ~/ESAS && bash script/deploy.sh
 ```
 
 * **Kein `-c`:** Diese Option startet den Chatbot über `start_ubuntu.sh` als eigenen Prozess. Der kollidiert mit dem
@@ -579,7 +579,7 @@ cd ~/kanban && bash script/deploy.sh
   Update nicht ab. Erzwingen: `bash script/deploy.sh --hydro`, abschalten: `--skip-hydro`. Fehlen die Rohdaten
   (noch nie geladen), meldet `deploy.sh` das und verweist auf `sudo bash script/fullinstall.sh --nur-hydro`.
 * `deploy.sh` startet `kanban-server` und `kanban-wms` neu. Mit der polkit-Regel (legt `fullinstall.sh` an; auf
-  bestehenden Systemen einmalig `sudo bash ~/kanban/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
+  bestehenden Systemen einmalig `sudo bash ~/ESAS/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
   startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
 * Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
   Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
