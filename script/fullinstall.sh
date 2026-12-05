@@ -1006,11 +1006,34 @@ if [[ "$WITH_DDCLIENT" == 1 ]]; then
       install -o root -g root -m 600 "$DDCLIENT_CONFIG" /etc/ddclient.conf
     fi
   else
-    dpkg-reconfigure ddclient
+    echo "DDNS-Anbieter: 1 ALL-INKL/KAS (Standard), 2 anderer Anbieter (ddclient-Assistent)"
+    read -r -p "Anbieter [1]: " ddns_provider
+    case "${ddns_provider:-1}" in
+      1)
+        [[ -n "$DOMAIN" ]] || die "ALL-INKL-DDNS benötigt eine Domain (--domain)."
+        read -r -p "KAS-DDNS-Benutzername: " ddns_user
+        read -r -s -p "KAS-DDNS-Passwort: " ddns_password; echo
+        # Reject config delimiters; custom provider configuration remains available for other credentials.
+        [[ "$ddns_user" =~ ^[A-Za-z0-9_.@-]+$ && "$ddns_password" =~ ^[A-Za-z0-9_.@%+=:/!?-]+$ ]] ||
+          die "DDNS-Zugangsdaten enthalten nicht unterstützte Zeichen. Geschützte --ddclient-config verwenden."
+        # Write through a root-only temporary file, then replace atomically. No secrets in argv or logs.
+        ddns_tmp="$(mktemp /etc/.ddclient.XXXXXXXX)"
+        chmod 600 "$ddns_tmp"
+        {
+          printf '%s\n' 'daemon=300' 'ssl=yes' 'protocol=dyndns2' 'use=web, web=https://api.ipify.org' 'server=dyndns.kasserver.com'
+          printf "login=%s\npassword='%s'\n%s\n" "$ddns_user" "$ddns_password" "$DOMAIN"
+        } > "$ddns_tmp"
+        mv -fT -- "$ddns_tmp" /etc/ddclient.conf
+        unset ddns_user ddns_password
+        ;;
+      2) dpkg-reconfigure ddclient ;;
+      *) die "Unbekannter DDNS-Anbieter." ;;
+    esac
   fi
   chmod 600 /etc/ddclient.conf
   systemctl enable --now ddclient
   systemctl restart ddclient
+  systemctl is-active --quiet ddclient || die "ddclient-Dienst nicht aktiv."
 fi
 setup_web
 verify_core_services

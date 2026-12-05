@@ -162,6 +162,10 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `-h`, `--help` | Vollständige Installer-Hilfe anzeigen. |
 | `-y`, `--yes` | keine Rückfragen: ohne `--mit-ki` wird **ohne KI** installiert, mit `--mit-ki` das empfohlene Profil |
 
+### Optionales dynamisches DNS
+
+Mit `--mit-ddns` wird ddclient vor der HTTPS-Einrichtung installiert. Interaktiv ist ALL-INKL/KAS der Standardanbieter (Dyndns2, TLS, 300 Sekunden). Die Domain wird aus `--domain` übernommen; KAS-DDNS-Benutzername und Passwort werden abgefragt, das Passwort verdeckt. Alternativ kann der ddclient-Assistent für andere Anbieter gewählt oder eine vorhandene root-geschützte Konfigurationsdatei über `--ddclient-config` übergeben werden. Es werden keine Zugangsdaten in der Installer-Ausgabe angezeigt. Nichtinteraktiv mit `-y` muss die Konfiguration explizit als Datei vorliegen.
+
 ### 3.3 Ablauf und Dauer
 
 Das Skript fragt nach:
