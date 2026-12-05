@@ -205,8 +205,8 @@ test('existing HTTPS is verified through TLS and never silently downgraded to LA
   const run=valid=>spawnSync('bash',['-c',`set -euo pipefail
 ${functions}
 nginx(){ return 0; }
-systemctl(){ return 0; }
-reconcile_upstream(){ return 0; }
+systemctl(){ if [[ "$*" == 'enable --now nginx' ]]; then NGINX_RUNNING=1; fi; [[ "$NGINX_RUNNING" == 1 ]]; }
+reconcile_upstream(){ [[ "$NGINX_RUNNING" == 1 ]]; }
 ufw(){ [[ "$*" != *4040* ]] || { echo "Unexpected LAN access" >&2; exit 24; }; return 0; }
 ok(){ :; }
 die(){ echo "$*" >&2; exit 1; }
@@ -218,7 +218,7 @@ curl(){
 }
 setup_web
 printf '%s' "$DOMAIN"
-`],{encoding:'utf8',env:{...process.env,VALID:String(valid),DOMAIN:'',APP_PORT:'4040'}});
+`],{encoding:'utf8',env:{...process.env,VALID:String(valid),DOMAIN:'',APP_PORT:'4040',NGINX_RUNNING:'0'}});
   const valid=run(1);assert.equal(valid.status,0,valid.stderr);assert.equal(valid.stdout,'einsatztest.example.invalid');
   const invalid=run(0);assert.notEqual(invalid.status,0);assert.match(invalid.stderr,/kein HTTP-Fallback/);
   assert.doesNotMatch(invalid.stderr,/Unexpected LAN access/);

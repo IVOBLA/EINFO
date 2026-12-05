@@ -909,6 +909,12 @@ PYEOF
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
+  # Package installation may leave nginx stopped (policy-rc.d on clean
+  # Ubuntu runners/servers). Certbot and deploy.sh reload a running master.
+  if [[ -n "$DOMAIN" || -f "$nginx_conf" ]]; then
+    nginx -t && systemctl enable --now nginx && systemctl is-active --quiet nginx ||
+      die "nginx konnte nicht gestartet werden."
+  fi
   reconcile_upstream "$nginx_conf"
   if [[ -z "$DOMAIN" && -f "$nginx_conf" ]] && grep -Eq '^[[:space:]]*ssl_certificate[[:space:]]' "$nginx_conf"; then
     # Keep existing HTTPS installations on HTTPS. A failed certificate or
@@ -968,6 +974,9 @@ setup_web() {
     die "nginx-Setup fehlgeschlagen: sudo nginx -t"
   fi
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
+  # deploy.sh restarts the upstream. Type=simple may report active before
+  # HTTP is ready; don't race that restart with the first HTTPS request.
+  verify_core_services
   # Verify the local proxy with TLS/hostname validation even if public NAT loopback is absent.
   verify_https_domain "$DOMAIN" || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
 }

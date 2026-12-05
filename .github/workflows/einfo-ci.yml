@@ -150,8 +150,8 @@ jobs:
       - name: Diagnostics on failure
         if: failure()
         run: |
-          sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
-          sudo journalctl -u kanban-server -u kanban-wms -n 100 --no-pager || true
+          sudo systemctl status kanban-server kanban-wms postgresql nginx --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -u nginx -n 100 --no-pager || true
           sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
 
   fullsetup-ubuntu-optional:
