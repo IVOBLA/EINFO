@@ -376,3 +376,10 @@ test("WFS: Varianten, Ausweichen auf GML, gemerkte Variante, Netzfehler", async 
   await assert.rejects(fetchWfs(wfs, cfg.http), /gis\.lfrz\.gv\.at nicht erreichbar \(ENOTFOUND\)/);
   assert.equal(netCalls, 1, "Netzfehler: keine weiteren Varianten");
 });
+
+test("reachable Pegel source without gauges in the area is reported, not green",async()=>{
+  const {pegelAreaError}=await import("../services/pegel/pegelService.js");
+  assert.equal(pegelAreaError(12,3),null);
+  assert.match(pegelAreaError(40,0),/keine der 40 Messstellen.*Gebiet/);
+  assert.match(pegelAreaError(0,0),/keine Messstellen/);
+});

@@ -152,6 +152,14 @@ const fmtTime = (iso) => {
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 const where = (g) => [g.water, g.kind === "See" ? "See" : null].filter(Boolean).join(", ");
 
+/** Fehlertext, wenn eine erreichbare Quelle keinen Pegel im Gebiet liefert (sonst null). */
+export function pegelAreaError(loaded, inArea) {
+  if (inArea > 0) return null;
+  return loaded > 0
+    ? `keine der ${loaded} Messstellen liegt im eingestellten Gebiet – Pegelquelle/Bundesland bzw. Gebiet prüfen`
+    : "Quelle lieferte keine Messstellen";
+}
+
 /** Zusammenfassung (für Karte, Status und KI). */
 export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
   const gauges = st.gauges.map((g) => {
@@ -262,7 +270,12 @@ async function refresh(cfg) {
       if (src.error) throw new Error(src.error);
       const res = await loadSource(name, src, ctx);
       const inArea = bbox ? inBbox(res.gauges, bbox) : res.gauges;
-      Object.assign(st, { updatedAt: nowIso(), error: null, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
+      // A reachable source without any gauge in the configured area is not
+      // "green": typically the wrong regional source (e.g. Kärnten source for
+      // another Bundesland) or a wrong area. Report it, keep the fetch time.
+      const areaError = pegelAreaError(res.gauges.length, inArea.length);
+      Object.assign(st, { updatedAt: nowIso(), error: areaError, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
+      if (areaError) errors.push(`${name}: ${areaError}`);
       gauges.push(...inArea);
       anyOk = true;
     } catch (err) {
