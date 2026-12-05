@@ -915,7 +915,8 @@ Prüft die SMTP-Konfiguration.
 ```
 
 #### POST `/api/mail/send`
-Sendet eine E-Mail.
+Sendet eine E-Mail über das technische System-SMTP-Konto. **Nur Admin** (sonst 403). Stabsstellen versenden über ihr Postfach (`/api/mailbox`).
+Absender ist immer die konfigurierte Systemadresse; `from` und `headers` im Request werden ignoriert. Bei Fehlern wird nur `{"ok":false,"error":"mail_send_failed"}` ohne SMTP-Details geliefert.
 
 **Request Body:**
 ```json
@@ -926,11 +927,7 @@ Sendet eine E-Mail.
   "subject": "string",
   "text": "Plaintext content",
   "html": "<p>HTML content</p>",
-  "from": "sender@example.com",
-  "replyTo": "reply@example.com",
-  "headers": {
-    "X-Custom-Header": "value"
-  }
+  "replyTo": "reply@example.com"
 }
 ```
 
