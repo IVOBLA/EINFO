@@ -9,7 +9,7 @@ import { createWriteStream, createReadStream } from "node:fs";
 import { Transform, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import pg from "pg";
-import { replaceDatabase, assertSupportedArchive, finishRetainedReplacement } from "./postgresRestoreSwap.js";
+import { replaceDatabase, assertSupportedArchive, finishRetainedReplacement, verifyRetainedReplacement } from "./postgresRestoreSwap.js";
 import { resolveTypedRestore } from "../db/restoreTargets.mjs";
 import { verifyDatabaseIdentity,readDatabaseBootstrap,DATABASE_ROLES } from "../db/registry.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
@@ -191,27 +191,36 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
     assertSupportedArchive(toc);
     if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))
       throw Object.assign(new Error("Kein vollständiger EINFO-Datenbankdump"),{status:400});
+    if(typeof journal!=="function")throw Object.assign(new Error("Dauerhaftes Restore-Journal nicht eingerichtet"),{status:503});
     step("maintenance");
     await checkIdle();
     await quiesce.enter();entered=true;
     await checkIdle();
     await space();
     step("operator");
-    await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,restoreSql:(...args)=>restoreSql(...args,{role,dataDir:path.resolve(dataDir)}),
-      connect:(config,database)=>databaseClient(config,database,3600000),
-      journal:async record=>{if(record)step(record.phase);await journal?.(record);}});
-    // Reconnect using the normal login before releasing the maintenance gate.
+    let lastRecord;
+    const save = async record=>{if(record){lastRecord=record;step(record.phase);}await journal(record);};
+    const connect=(config,database)=>databaseClient(config,database,3600000);
+    const replacement=await replaceDatabase({cfg:operator,expected:cfg,file,dir,env:databaseEnv(operator),run,restoreSql:(...args)=>restoreSql(...args,{role,dataDir:path.resolve(dataDir)}),
+      connect,retainPrevious:true,journal:save});
+    // Keep the original closed database until the new database and the
+    // application-specific recovery steps have been verified successfully.
     try{
-      for(const currentRole of DATABASE_ROLES){
-        const check=readDatabaseBootstrap(env,[currentRole])[currentRole];
-        client=databaseClient(check,check.database);await client.connect();await verifyDatabaseIdentity(client,check);
-        await client.end();client=null;
-      }
-      await quiesce.verify?.(role);
-      await journal?.(null);
+      await verifyRetainedReplacement({cfg:operator,replacement,connect,
+        record:phase=>save({...lastRecord,phase}),
+        verify:async()=>{
+          for(const currentRole of DATABASE_ROLES){
+            const check=readDatabaseBootstrap(env,[currentRole])[currentRole];
+            client=databaseClient(check,check.database);await client.connect();await verifyDatabaseIdentity(client,check);
+            await client.end();client=null;
+          }
+          await quiesce.verify?.(role);
+        }});
+      // A restart must remain fail-closed until pool/cache/timer recovery
+      // succeeds, not merely until the SQL swap has succeeded.
+      await quiesce.leave(()=>journal(null));entered=false;
     }catch{
-      // The durable swap journal still contains both OIDs and the verification phase.
-      throw Object.assign(new Error("Rücksicherung durchgeführt; Wiederanlaufprüfung fehlgeschlagen. Wartung bleibt aktiv."),{status:503,maintenanceRequired:true});
+      throw Object.assign(new Error("Rücksicherung durchgeführt; Wiederanlaufprüfung oder Abschluss fehlgeschlagen. Wartung bleibt aktiv."),{status:503,maintenanceRequired:true});
     }
     completed=true;
     return {ok:true,target,role,activationRequired:false};
@@ -222,7 +231,7 @@ export async function restoreDatabaseUpload(stream, { contentLength, role, targe
     throw Object.assign(new Error("PostgreSQL-Rücksicherung fehlgeschlagen. Dump, Werkzeuge und Verbindung prüfen."),{status:500});
   }finally{
     try{
-      try{if(client)await client.end().catch(()=>{});if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
+      try{if(client)await client.end().catch(()=>{});if(dir&&!maintenance)await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
       finally{try{if(entered&&!maintenance)await quiesce.leave();}finally{busy=maintenance;}}
     }catch(e){technicalLog("restore","failed",{phase:"cleanup",...technicalErrorFields(e)});throw e;}
     if(completed&&!failed)technicalLog("restore","completed",{role,target,durationMs:Date.now()-started});

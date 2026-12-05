@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {replaceDatabase,assertSupportedArchive} from "../services/postgresRestoreSwap.js";
+import {replaceDatabase,assertSupportedArchive,verifyRetainedReplacement} from "../services/postgresRestoreSwap.js";
 
 async function simulate({failRename=false,failRestore=false,external=false,missingRights=false,failDrop=false,ambiguousCommit=false,retainPrevious=false}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-swap-test-"));
@@ -87,4 +87,21 @@ test("coordinator retains and freezes both database versions after atomic swap",
   assert.equal(r.statements.at(-1),"COMMIT");
   assert.ok(!r.statements.some(q=>q.startsWith("DROP DATABASE")));
   assert.ok(!r.statements.some(q=>q.includes("ALLOW_CONNECTIONS true")));
+});
+
+test("single restore retains old database through runtime verification and journals all transitions",async()=>{
+  for(const failed of [false,true]){
+    const events=[];
+    const operation=verifyRetainedReplacement({cfg:{database:"einfo"},replacement:{target:"einfo"},
+      record:async phase=>events.push(phase),
+      finish:async ({action})=>events.push(action==="open"?"open-db":"discard-db"),
+      verify:async()=>{events.push("verify-app");if(failed)throw Error("failed verification");}});
+    if(failed){
+      await assert.rejects(operation,{status:503,maintenanceRequired:true});
+      assert.deepEqual(events,["open","open-db","verification","verify-app"]);
+    }else{
+      await operation;
+      assert.deepEqual(events,["open","open-db","verification","verify-app","cleanup","discard-db","resume"]);
+    }
+  }
 });

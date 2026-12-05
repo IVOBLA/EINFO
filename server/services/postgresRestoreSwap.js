@@ -237,3 +237,18 @@ export async function finishRetainedReplacement({cfg, replacement, connect, acti
   }catch{throw uncertain();}
   finally{await admin.end().catch(()=>{});}
 }
+
+// A single-target restore needs the same retention guarantee as a coordinated
+// package: no deletion of the original until application verification passes.
+// Every transition is recorded before the potentially ambiguous SQL operation.
+export async function verifyRetainedReplacement({cfg,replacement,connect,verify,record,finish=finishRetainedReplacement}){
+  try{
+    await record("open");
+    await finish({cfg,replacement,connect,action:"open"});
+    await record("verification");
+    await verify();
+    await record("cleanup");
+    await finish({cfg,replacement,connect,action:"discard"});
+    await record("resume");
+  }catch{throw uncertain();}
+}

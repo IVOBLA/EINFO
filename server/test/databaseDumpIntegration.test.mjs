@@ -79,9 +79,9 @@ test("real custom dumps from separately provisioned read-only accounts",{
       await admin.connect();
       const oids=async()=>Object.fromEntries((await admin.query("SELECT datname,oid FROM pg_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo')")).rows.map(r=>[r.datname,r.oid]));
       let maintenance=false;
-      const restore=(source,role)=>restoreDatabaseUpload(createReadStream(dumps[source].file),{
+      const restore=(source,role,verify)=>restoreDatabaseUpload(createReadStream(dumps[source].file),{
         contentLength:dumps[source].bytes,role,target:"einfo_"+role,trusted:true,dataDir:dir,env,
-        quiesce:{enter:async()=>{assert.equal(maintenance,false);maintenance=true;},leave:async()=>{maintenance=false;}},
+        quiesce:{enter:async()=>{assert.equal(maintenance,false);maintenance=true;},verify,leave:async(beforeRelease)=>{await beforeRelease?.();maintenance=false;}},
         journal:record=>writeRestoreJournal(journalFile,record)});
       try{
         const before=await oids();
@@ -117,6 +117,20 @@ test("real custom dumps from separately provisioned read-only accounts",{
         const restored=await reimportWebPlaces(options);assert.equal(restored.inserted,1);
         const repeated=await reimportWebPlaces(options);assert.equal(repeated.inserted,0);assert.equal(repeated.existing,1);
         assert.deepEqual(await oids(),beforePartial);
+        // A real post-swap recovery failure must preserve the old database
+        // (exact OID, closed), the journal, and the maintenance gate.
+        const beforeFailed=await oids();
+        await assert.rejects(restore("core","core",async()=>{throw Error("CI recovery failure");}),
+          {status:503,maintenanceRequired:true});
+        assert.equal(maintenance,true);
+        const pending=JSON.parse(await fs.readFile(journalFile,"utf8"));
+        assert.equal(pending.phase,"verification");
+        assert.equal(String(pending.targetOid),String(beforeFailed.einfo_core));
+        const old=(await admin.query("SELECT oid,datallowconn FROM pg_database WHERE datname=$1",[pending.previous])).rows[0];
+        assert.equal(String(old.oid),String(beforeFailed.einfo_core));
+        assert.equal(old.datallowconn,false);
+        assert.equal(String((await oids()).einfo_core),String(pending.stagingOid));
+        await assert.rejects(restore("core","core"),{status:409});
       }finally{await admin.end();}
     }
   }finally{await fs.rm(dir,{recursive:true,force:true});}
