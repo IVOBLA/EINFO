@@ -10,7 +10,7 @@ import pg from "pg";
 import { performance } from "node:perf_hooks";
 import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions,cardOptions } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
-import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv } from "../support/journal-integrity.mjs";
+import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv, etbRows } from "../support/journal-integrity.mjs";
 
 const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
 const backupMode=process.env.E2E_BACKUP_LOAD_MODE||null;
@@ -70,6 +70,15 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
   const expectedContacts = [];
   const originalIncidents=new Map(), movedIncidents=new Map(), pendingIncidentMoves=[];
+  const activeStaff=Boolean(backupMode&&backupContext==="active");
+  let scenarioId;
+  const etbSql=async()=>(await coreDb.query(`SELECT e.id,e.nr,e.registered_at,e.event_time,e.direction,e.address,
+    e.sender,e.information,e.notes,e.gz,e.gz_id,e.correction_of,e.stab,e.event,e.incident_id,e.incident_label,
+    e.source_key,e.source_mode,e.lifecycle_key,e.revision,c.status AS candidate_status,c.etb_nr AS candidate_nr,
+    c.payload->>'rule' AS source_rule
+    FROM public.einfo_etb e LEFT JOIN public.einfo_etb_candidates c
+    ON c.scenario_id=e.scenario_id AND c.source_key=e.source_key
+    WHERE e.scenario_id=$1 ORDER BY e.nr`,[scenarioId])).rows;
   const taskItems = new Map();
   const pendingFinalize = [], pendingPrint = [], taskQueues = new Map(taskRoles.map((key) => [key, []]));
   let polling = true;
@@ -278,6 +287,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       if (entry.DuMeBest !== true) pendingFinalize.push(Number(entry.nr));
     }
     const boardStart=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Ausgangsbestand");
+    scenarioId=JSON.parse(boardStart.headers()["x-einfo-operational-scope"]).id;
     const board=(await boardStart.json()).columns;
     await boardStart.dispose();
     for(const [columnId,column] of Object.entries(board))for(const card of column.items||[]){
@@ -307,6 +317,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     const tasksBefore=new Map(await Promise.all(taskRoles.map(async role=>[role,await download("Aufg_log_"+role+".csv","Aufg_log_"+role+".csv",true)])));
     const contactsBefore=await download("kontakte","contacts_audit.csv",true);
     const auditBefore=await auditRows();
+    const etbBefore=activeStaff?await etbSql():[];
+    if(activeStaff)expect(etbBefore.some(row=>row.lifecycle_key==="start"),"ETB-Stabsstart").toBe(true);
     // SQL-/RSS-Ausgangswerte vor dem ersten Backup oder Lastzugriff erfassen.
     await scheduleSqlSample();
     tick();
@@ -563,6 +575,33 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       result.journals.technicalAudit={before:auditBefore.length,after:auditAfter.length,newRows:newAudit.length,
         contactRows:contactAudit.length,backupRows:newAudit.filter(row=>row.action==="backup").length,
         transferRows:newAudit.filter(row=>row.action==="transfer").length};
+      if(activeStaff){
+        // The actual background ETB sync must process every moved incident
+        // exactly once. No explicit sync call here: wait for the durable worker.
+        expect(movedIncidents.size,"Ausgeführte ETB-relevante Statuswechsel").toBeGreaterThan(0);
+        let stored;
+        const relevant=rows=>rows.filter(row=>row.source_rule==="incident.status"&&movedIncidents.has(row.incident_id));
+        await expect.poll(async()=>{
+          stored=await etbSql();
+          return relevant(stored).length;
+        },{timeout:30000}).toBe(movedIncidents.size);
+        result.integrityErrors.push(...compareRows("ETB: Statuswechsel je Einsatz",
+          [...movedIncidents.keys()].map(id=>[id,"auto","automatic",true]),
+          relevant(stored).map(row=>[row.incident_id,row.source_mode,row.candidate_status,row.nr===row.candidate_nr])));
+        // Background-generated rows must not replace or modify prior entries.
+        result.integrityErrors.push(...checkUnchangedPrefix("SQL-Einsatztagebuch",etbBefore,stored));
+        expect(stored.map(row=>row.nr)).toEqual(stored.map((_,i)=>i+1));
+        const csv=await download("etb","Einsatztagebuch.csv");
+        // Concurrent automation may append further events during the export;
+        // after the last relevant incident the remaining worker pass may finish.
+        // Compare all CSV cells with a fresh SQL snapshot, not just row counts.
+        const current=await etbSql();
+        expect(csv.length,"ETB-Export enthält alle bis zur SQL-Prüfung bestätigten Zeilen").toBeGreaterThanOrEqual(stored.length);
+        result.integrityErrors.push(...compareRows("SQL ↔ CSV Einsatztagebuch",
+          etbRows(current.slice(0,csv.length)),csv));
+        result.journals.etb={before:etbBefore.length,after:current.length,exported:csv.length,
+          expectedStatusEvents:movedIncidents.size,actualStatusEvents:relevant(current).length};
+      }
     } catch (error) {
       result.integrityErrors.push("Journalprüfung: " + error.message);
     }
