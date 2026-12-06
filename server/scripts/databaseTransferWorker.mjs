@@ -113,8 +113,25 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
   }finally{clearInterval(monitor);await fs.rm(part,{force:true}).catch(()=>{});
     await fs.rm(journalsPart,{force:true}).catch(()=>{});await fs.rm(journalsTar,{force:true}).catch(()=>{});}
 }
+// Externes Löschen einer Sicherung (Anforderung 06.12.2026): nur streng geprüfte
+// eigene Dateinamen, kein Glob, keine Shell-Metazeichen; danach Kontrolle.
+export const REMOTE_BACKUP_NAME=/^einfo-(manual|scheduled-external)-[a-z][a-z0-9-]*-[a-f0-9-]{36}(\.dump\.gpg|\.journals\.tar\.gpg|\.json|\.tar\.gpg|\.tar\.gz\.gpg)$/;
+async function remoteDelete({config,knownHosts,names}){
+  if(!Array.isArray(names)||!names.length||names.length>32||names.some(n=>typeof n!=="string"||!REMOTE_BACKUP_NAME.test(n)))throw Error("names");
+  const e=config,host=e.user+"@"+e.host,dir=e.remoteDir.replace(/\/$/,"");
+  const flags=["-i",e.keyFile,"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","ConnectTimeout=15",
+    "-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+knownHosts];
+  const remote=command=>exec("ssh",[...flags,"-p",String(e.port),"--",host,command],{env:cleanEnv,timeout:120000,maxBuffer:65536,windowsHide:true});
+  const present=async()=>(await remote("cd "+dir+" && for f in "+names.join(" ")+"; do [ -e \"$f\" ] && echo \"$f\"; done; true")).stdout.trim().split("\n").filter(n=>names.includes(n));
+  const found=await present();
+  // Manifest zuletzt löschen: ohne Manifest gilt eine Sicherung extern als unvollständig.
+  const ordered=[...found.filter(n=>!n.endsWith(".json")),...found.filter(n=>n.endsWith(".json"))];
+  if(ordered.length)await remote("cd "+dir+" && rm -f -- "+ordered.join(" "));
+  if((await present()).length)throw Error("remote delete");
+  return {ok:true,removed:ordered,at:new Date().toISOString()};
+}
 process.once("message",async input=>{
-  try{const result=await transfer(input);process.send?.(result);}
+  try{const result=input?.action==="delete"?await remoteDelete(input):await transfer(input);process.send?.(result);}
   catch{process.send?.({ok:false,deferred:controller.signal.aborted});process.exitCode=1;}
   finally{process.disconnect?.();}
 });

@@ -65,6 +65,23 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       res.status(202).json({ok:true,id});
     }catch(e){fail(res,e);}
   });
+  // Sicherung löschen: scope=local|external|both (Anforderung 06.12.2026).
+  // Bei "both" zuerst extern, damit kein verwaister externer Bestand ohne lokalen Eintrag bleibt.
+  router.delete("/database/jobs/:id",async(req,res)=>{
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      const scope=String(req.query.scope||"local");
+      if(!["local","external","both"].includes(scope))throw Object.assign(new Error("Ungültiger Bereich"),{status:400});
+      const id=req.params.id,result={ok:true,id};
+      if(scope!=="local"){
+        if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
+        result.external=await sendDatabaseExternal.remove(id,req.user?.id);
+        if(scope==="external")await databaseJobs.externalState(id,{status:"deleted",at:new Date().toISOString()});
+      }
+      if(scope!=="external")await databaseJobs.remove(id,req.user?.id);
+      res.json(result);
+    }catch(e){fail(res,e);}
+  });
   router.get("/database/status",async(_req,res)=>{try{res.json({ok:true,databases:await databaseStatus()});}catch(e){fail(res,e);}});
   router.get("/database/jobs", async (_req,res)=>{
     try { res.json({ok:true,jobs:databaseJobs?await databaseJobs.list():[]}); } catch(e){fail(res,e);}
@@ -174,6 +191,9 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     } catch (e) { if (!res.destroyed) fail(res, e); }
   });
 
+  router.delete("/:name/external", async (req, res) => {
+    try { res.json({ ok: true, ...await service.deleteExternal(req.params.name, req.user?.id) }); } catch (e) { fail(res, e); }
+  });
   router.delete("/:name", async (req, res) => {
     try { await service.deleteBackup(req.params.name); res.json({ ok: true }); } catch (e) { fail(res, e); }
   });

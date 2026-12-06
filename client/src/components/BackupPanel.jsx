@@ -141,20 +141,36 @@ export default function BackupPanel({ locked = false }) {
             <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy || dbJobs.some(j=>j.status==="running")}
               onClick={()=>void act(async()=>{const r=await call("POST","/database/jobs",{target:dbBackupTarget});await refreshDbJobs();return r;},"Sicherungsauftrag gestartet. Status wird aktualisiert.")}>Sicherung starten</button>
           </div>
-          {dbJobs.length>0 && <div className="grid gap-1">{dbJobs.slice(0,20).map(job=><div key={job.id} className="flex flex-wrap gap-2 items-center">
-            <strong>{job.target}</strong><span>{fmtDate(job.startedAt)}</span>
-            <span>{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}</span>
-            {job.external&&<span>Extern: {job.external.status}</span>}
-            {job.auditIncomplete&&<span className="text-amber-700">Abschluss-Audit fehlt – Speicher prüfen</span>}
-            {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)} · Datenstand {fmtDate(job.manifest.completedAt)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
-              <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
-            {job.journals?.status==="completed"&&<span className="flex flex-wrap gap-2 items-center" aria-label="Journale zur Sicherung">
-              <span>Journale:</span>
-              {[["Einsatztagebuch.csv","ETB CSV"],["Einsatztagebuch.xlsx","ETB Excel"],["Geschaeftsbuch.csv","Geschäftsbuch CSV"],["Geschaeftsbuch.xlsx","Geschäftsbuch Excel"]].map(([name,label])=>
-                <a key={name} className="underline" href={API+"/database/jobs/"+job.id+"/journals/"+name}>{label}</a>)}
-            </span>}
-            {job.journals?.status==="failed"&&<span className="text-amber-700">Journal-Export fehlgeschlagen (Sicherung selbst vollständig)</span>}
-          </div>)}</div>}
+          {dbJobs.length>0 && <div className="overflow-x-auto"><table className="w-full text-xs border-collapse" aria-label="Datenbanksicherungen">
+            <thead><tr className="text-left border-b bg-gray-50">
+              <th className="px-2 py-1">Bestand</th><th className="px-2 py-1">Gestartet</th><th className="px-2 py-1">Status</th>
+              <th className="px-2 py-1">Größe · Datenstand</th><th className="px-2 py-1">Journale</th><th className="px-2 py-1">Extern</th><th className="px-2 py-1">Aktionen</th>
+            </tr></thead>
+            <tbody>{dbJobs.slice(0,50).map(job=>{
+              const done=job.status==="completed",ext=job.external?.status;
+              const del=(scope,text)=>{if(window.confirm(text))void act(async()=>{const r=await call("DELETE","/database/jobs/"+job.id+"?scope="+scope);await refreshDbJobs();return r;},
+                scope==="external"?"Externe Kopie gelöscht.":scope==="both"?"Sicherung lokal und extern gelöscht.":"Lokale Sicherung gelöscht.",scope!=="local");};
+              return <tr key={job.id} className="border-b align-top" data-job-id={job.id}>
+                <td className="px-2 py-1 font-medium">{job.target}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{fmtDate(job.startedAt)}</td>
+                <td className="px-2 py-1">{({running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen"})[job.status]||job.status}
+                  {job.auditIncomplete&&<div className="text-amber-700">Abschluss-Audit fehlt</div>}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{done?<>{fmtSize(job.manifest.bytes)} · {fmtDate(job.manifest.completedAt)}</>:"–"}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{job.journals?.status==="completed"?<span aria-label="Journale zur Sicherung">
+                  ETB <a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.csv"}>CSV</a>/<a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.xlsx"}>Excel</a>
+                  {" · "}GB <a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.csv"}>CSV</a>/<a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.xlsx"}>Excel</a>
+                </span>:job.journals?.status==="failed"?<span className="text-amber-700">Export fehlgeschlagen</span>:"–"}</td>
+                <td className="px-2 py-1">{ext?({running:"läuft",completed:"übertragen",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen",deleted:"gelöscht"})[ext]||ext:"–"}</td>
+                <td className="px-2 py-1"><div className="flex flex-wrap gap-2">
+                  {done&&<a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>}
+                  {done&&<button type="button" className="underline" disabled={disabled||externalDisabled||ext==="running"} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button>}
+                  <button type="button" className="underline text-red-700" disabled={disabled||job.status==="running"||ext==="running"}
+                    onClick={()=>del("local",`Lokale Sicherung ${job.target} vom ${fmtDate(job.startedAt)} unwiderruflich löschen?${ext==="completed"?"\n\nDie externe Kopie bleibt erhalten.":""}`)}>Intern löschen</button>
+                  {done&&cfg.external.enabled&&<button type="button" className="underline text-red-700" disabled={externalDisabled||ext==="running"}
+                    onClick={()=>del("external",`Externe Kopie der Sicherung ${job.target} vom ${fmtDate(job.startedAt)} auf dem Sicherungsziel unwiderruflich löschen?\n\nDie lokale Sicherung bleibt erhalten.`)}>Extern löschen</button>}
+                </div></td>
+              </tr>;})}</tbody>
+          </table></div>}
           <label>Rücksicherungsziel
             <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);setDbSha("");if(dbFileInput.current)dbFileInput.current.value="";}}>
               <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option><option value="system">System-/Vollpaket (Core, Config, Dateien, optional Geo)</option>
@@ -344,6 +360,14 @@ export default function BackupPanel({ locked = false }) {
               {cfg.external.enabled && (
                 <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
                   onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Externe Übertragung beauftragt.", true)}>Extern senden</button>
+              )}
+              <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
+                onClick={() => { if (window.confirm(`Lokale Dateisicherung vom ${fmtDate(b.createdAt)} unwiderruflich löschen?`))
+                  act(() => call("DELETE", "/" + encodeURIComponent(b.name)), "Lokale Sicherung gelöscht."); }}>Intern löschen</button>
+              {cfg.external.enabled && (
+                <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={externalDisabled}
+                  onClick={() => { if (window.confirm(`Externe Kopie der Dateisicherung vom ${fmtDate(b.createdAt)} auf dem Sicherungsziel löschen?\n\nDie lokale Sicherung bleibt erhalten.`))
+                    act(() => call("DELETE", "/" + encodeURIComponent(b.name) + "/external"), (r) => r.removed?.length ? "Externe Kopie gelöscht." : "Keine externe Kopie vorhanden.", true); }}>Extern löschen</button>
               )}
               <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {
