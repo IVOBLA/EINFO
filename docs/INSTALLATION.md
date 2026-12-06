@@ -112,6 +112,25 @@ funktioniert weiterhin, aber nur in derselben Shell und mit klassischem sudo bzw
 
 ### 3.2 Skript starten
 
+Das Setup richtet immer **fail2ban** ein (Sperre über `ufw`): `sshd` immer, mit
+`--domain` zusätzlich `nginx-botsearch`, `einfo-login` (10 Fehlanmeldungen in
+10 Minuten → 15 Minuten Sperre) und `einfo-scan` (40 × 404 in einer Minute → 1 Stunde,
+bei Wiederholung länger, max. 1 Tag). localhost und die privaten Netze des
+Servers (LAN des Stabs) werden nie gesperrt; weitere Netze, z. B. die öffentliche
+IP des Feuerwehrhauses: `--fail2ban-ignore 203.0.113.10/32[,…]`. Status:
+`sudo fail2ban-client status einfo-scan`, Freigabe: `sudo fail2ban-client set
+einfo-scan unbanip <IP>`.
+
+Sicherheits-Header setzt der EINFO-Server selbst (auch im LAN-Betrieb ohne nginx):
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+`Referrer-Policy: same-origin`; über HTTPS hinter dem lokalen nginx zusätzlich
+`Strict-Transport-Security: max-age=15552000` (180 Tage, ohne Subdomains).
+`X-Powered-By` entfällt; das Setup blendet die nginx-Version aus
+(`/etc/nginx/conf.d/einfo-hardening.conf`, `server_tokens off`).
+
+Optional `--backup-recovery-key DATEI` (öffentlicher GPG-Schlüssel, `.asc`): erzeugt
+den verschlüsselten Bootstrap für System- und Vollpakete (Abschnitt 10).
+
 **Mit KI** (Chatbot, Simulation, Lageanalyse, Geo-Daten, Einzugsgebiete):
 
 ```bash
@@ -618,10 +637,11 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
 
 - Interne und externe Termine werden unabhängig in Config konfiguriert.
 - Der autoritative Stabsstatus stammt ausschließlich aus Core; bei aktivem,
-  unbekanntem oder beginnendem Stab werden Config-, Datei-, Geo- und
+  unbekanntem oder beginnendem Stab werden Config-, Geo- und
   Systempaket-Sicherungen verschoben.
-- **Ausnahme operative Daten (Vorgabe 06.12.2026):** Die Core-Sicherung wird
-  nie verschoben – auch nicht bei aktiver Stabsarbeit oder Lastspitzen. Sie
+- **Ausnahme operative Daten (Vorgabe 06.12.2026):** Die Core-Sicherung und die
+  Dateisicherung (Dateiablage, von Core referenzierte Anhänge/Payloads; Abschnitt
+  „Automatische interne/externe Sicherung“) werden nie verschoben – auch nicht bei aktiver Stabsarbeit oder Lastspitzen. Sie
   läuft im Intervall „aktiv“ (Standard 15 Minuten) mit niedrigster CPU/IO-
   Priorität, mit Zeit-, Größen- und Speicherreservegrenzen; alte Stände werden
   auch während des Einsatzes rotiert.
@@ -635,6 +655,18 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
   unveränderliche SQL-referenzierte Payloads und Core-Archivbelege.
 - Kein automatisches Vor-Restore-Backup. Eine unsichere Wiederaufnahme
   hält die Wartung aktiv.
+- **Diagnose:** `BACKUP.log` (Adminpanel → Logs herunterladen) enthält je
+  Datenbankauftrag Start, Abschluss (Dauer, Größe, Anzahl Journale) oder
+  Fehler mit fester Ursache (`phase` = `database-job`, `database-package`,
+  `database-transfer`, `journals`; `role` = Ziel; `reason` z. B.
+  `bootstrap-missing`, `package-storage`, `backup-credentials`, `busy`,
+  `staff-active`, `worker-failed`). Keine Pfade oder Meldungstexte.
+- `reason: bootstrap-missing` bzw. Meldung „geschützter verschlüsselter
+  Bootstrap fehlt“ beim System-/Vollpaket: öffentlichen GPG-Recovery-Schlüssel
+  importieren (`sudo gpg --import recovery.asc`) und einmalig
+  `sudo bash script/backupBootstrap.sh <GPG-Fingerprint> bfkdo` ausführen –
+  oder beim Fullsetup `--backup-recovery-key recovery.asc` angeben. Der private
+  Recovery-Schlüssel gehört nicht auf den Server.
 - Notabschaltung der Automatik: `BACKUP_AUTO=off` im Dienst.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):

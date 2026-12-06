@@ -30,7 +30,8 @@ test('fullsetup forwards existing installer options, aliases and literal argumen
     '-r', '/tmp/repo with spaces.bundle', '-b', 'test-branch', '--token-file', '/tmp/test token',
     '--domain', 'example.invalid', '--lan', '10.0.0.0/8', '--pbf', '/tmp/data.pbf',
     '--ki-profil', 'minimal', '--chat-model', '--fullsetup', '--sim-model', 'test-model',
-    '--whisper-model', 'small', '--whisper-models', 'tiny,base', '--install-dir', '/home/bfkdo/ESAS', '--bundesland', 'AT-6', '--mit-ddns', '--ddclient-config', '/tmp/ddclient config', '-y'];
+    '--whisper-model', 'small', '--whisper-models', 'tiny,base', '--install-dir', '/home/bfkdo/ESAS', '--bundesland', 'AT-6', '--mit-ddns', '--ddclient-config', '/tmp/ddclient config',
+    '--fail2ban-ignore', '198.51.100.0/24,2001:db8::/32', '--backup-recovery-key', '/tmp/recovery key.asc', '-y'];
   const result = run('--fullsetup', ...args);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split('\n'), args.map((x,i) => i === 4 ? '--repo' : i === 6 ? '--branch' : x));
@@ -39,6 +40,8 @@ test('fullsetup forwards existing installer options, aliases and literal argumen
   assert.notEqual(run('--fullsetup', '--install-dir').status, 0);
   assert.notEqual(run('--fullsetup', '--whisper-models').status, 0);
   assert.notEqual(run('--fullsetup', '--ddclient-config').status, 0);
+  assert.notEqual(run('--fullsetup', '--fail2ban-ignore').status, 0);
+  assert.notEqual(run('--fullsetup', '--backup-recovery-key').status, 0);
   assert.equal(run('--fullsetup', '--help').stdout, '--help\n');
 });
 
@@ -207,6 +210,7 @@ ${functions}
 nginx(){ return 0; }
 systemctl(){ if [[ "$*" == 'enable --now nginx' ]]; then NGINX_RUNNING=1; fi; [[ "$NGINX_RUNNING" == 1 ]]; }
 reconcile_upstream(){ [[ "$NGINX_RUNNING" == 1 ]]; }
+harden_nginx(){ [[ "$NGINX_RUNNING" == 1 ]]; }
 ufw(){ [[ "$*" != *4040* ]] || { echo "Unexpected LAN access" >&2; exit 24; }; return 0; }
 ok(){ :; }
 die(){ echo "$*" >&2; exit 1; }

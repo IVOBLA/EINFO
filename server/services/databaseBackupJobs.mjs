@@ -8,6 +8,7 @@ import {promisify} from "node:util";
 const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
+import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
 import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
 import {createHash} from "node:crypto";
 
@@ -49,7 +50,9 @@ export async function writeJournalExports(dir,exportJournals){
   }
   return {status:"completed",exportedAt:new Date().toISOString(),files:items};
 }
-export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget,audit,exportJournals=null}){
+export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget,audit,exportJournals=null,log=technicalLog}){
+  // Betriebsdiagnose in BACKUP.log: Ziel, Dauer, Größe und feste Ursache – keine Pfade/Meldungstexte.
+  const trace=(event,target,fields={})=>{try{log("backup",event,{phase:"database-job",role:target,...fields});}catch{}};
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
   const active=new Set(),activeTransfers=new Set();
   async function ensureRoot(){
@@ -73,7 +76,10 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
     // Policy and credentials checked before queue/reservation, including
     // manipulated automated geo/webplaces requests.
     const cfg=resolveTarget(target,kind);
-    if(!isOperationalBackupTarget(target)&&(await readStabStatus(DATA)).active!==false)throw fail("Sicherung verschoben: Stabsbetrieb hat Vorrang");
+    if(!isOperationalBackupTarget(target)&&(await readStabStatus(DATA)).active!==false){
+      trace("failed",target,{status:409,reason:"staff-active"});
+      throw fail("Sicherung verschoben: Stabsbetrieb hat Vorrang");
+    }
     const release=reserve();
     let dir,id;
     try{
@@ -84,6 +90,8 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       active.add(id);
       await save(dir,state);
       await audit?.event({id,target,actor,action:"backup",result:"start"});
+      trace("start",target);
+      const began=Date.now();
       // Asynchronous job; administrative HTTP request immediately returns ID.
       void (async()=>{
         try{
@@ -95,15 +103,20 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
           let journals;
           if(isOperationalBackupTarget(target)&&exportJournals){
             try{journals=await writeJournalExports(dir,exportJournals);}
-            catch{journals={status:"failed",exportedAt:new Date().toISOString(),reason:"Journal-Export fehlgeschlagen"};
-              console.error("[backup] Journal-Export zur Core-Sicherung fehlgeschlagen");}
+            catch(error){journals={status:"failed",exportedAt:new Date().toISOString(),reason:"Journal-Export fehlgeschlagen"};
+              console.error("[backup] Journal-Export zur Core-Sicherung fehlgeschlagen");
+              try{log("backup","failed",{phase:"journals",role:target,reason:"journal-export",...technicalErrorFields(error)});}catch{}}
           }
           await save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{})});
+          trace("completed",target,{durationMs:Date.now()-began,bytes:manifest.bytes,...(journals?{count:journals.files?.length??0}:{})});
           await audit?.event({id,target,actor,action:"backup",result:"completed"}).catch(async()=>{
             console.error("[backup] Abschluss-Audit konnte nicht gespeichert werden");
             await save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{}),auditIncomplete:true}).catch(()=>{});
           });
         }catch(error){
+          const deferred=error.code==="EINFO_BACKUP_DEFERRED";
+          trace("failed",target,{durationMs:Date.now()-began,status:deferred?409:error.status??503,
+            reason:deferred?(/Stabs/.test(error.message)?"staff-active":"resource-pressure"):/Manifest|Größe/.test(error.message)?"manifest-mismatch":"worker-failed"});
           await save(dir,{...state,status:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed",
             completedAt:new Date().toISOString(),reason:error.code==="EINFO_BACKUP_DEFERRED"?error.message:"Sicherungsauftrag nicht abgeschlossen"}).catch(()=>{});
           await audit?.event({id,target,actor,action:"backup",result:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed"}).catch(()=>{});

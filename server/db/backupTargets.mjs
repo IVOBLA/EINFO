@@ -12,7 +12,7 @@ export function backupDatabaseTarget(target,kind,env=process.env){
   const prefix=`EINFO_DB_BACKUP_${role.toUpperCase()}_`;
   const user=env[prefix+"USER"],password=env[prefix+"PASSWORD"];
   if(user!==`einfo_${role}_backup`||typeof password!=="string"||!password||password.includes("\0")||password===cfg.password)
-    throw fail("Separate Backup-Zugangsdaten fehlen",503);
+    throw Object.assign(fail("Separate Backup-Zugangsdaten fehlen",503),{reason:"backup-credentials"});
   return {...cfg,user,password,target,kind,partial:target==="webplaces"};
 }
 
@@ -29,6 +29,6 @@ export function workerDatabaseTarget(target,kind,env=process.env){
       (["geo","webplaces"].includes(target)&&kind!=="manual"))throw fail("Unzulässiger Sicherungsauftrag");
   const role=target==="webplaces"?"geo":target;
   const cfg=readDatabaseBootstrap(env,[role])[role];
-  if(cfg.user!==`einfo_${role}_backup`)throw fail("Backup-Worker benötigt separates Lesekonto",503);
+  if(cfg.user!==`einfo_${role}_backup`)throw Object.assign(fail("Backup-Worker benötigt separates Lesekonto",503),{reason:"backup-credentials"});
   return {...cfg,target,kind,partial:target==="webplaces"};
 }

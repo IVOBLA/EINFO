@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
+import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseTransferWorker.mjs",import.meta.url));
 export async function runProtectedTransfer({dataDir,directory,job,config:e,sourceFile,kind="manual",keep=30,env=process.env}){
@@ -44,13 +45,18 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
     const {external:config}=await loadConfig();
     const release=reserve();
     const event={id:audit?.newId(),action:"transfer",target:packageMode?"system":target,actor};
+    const role=packageMode?"system":target,began=Date.now();
+    const trace=(e,fields)=>{try{technicalLog("backup",e,{phase:"database-transfer",role,...fields});}catch{}};
+    trace("start",{});
     try{
       await audit?.event({...event,result:"start"});
       const directory=path.join(root,"backups",packageMode?"packages":"database",id);
       const sourceFile=path.join(directory,packageMode?"package.tar":"database.dump");
       const result=await runProtectedTransfer({dataDir:root,directory,sourceFile,job:{...job,target,
         manifest:packageMode?{...job.manifest,sha256:job.sha256,bytes:job.bytes}:job.manifest},config,kind,keep,env});
-      await audit?.event({...event,result:"completed"}).catch(()=>{console.error("[backup] Transfer-Audit konnte nicht gespeichert werden");});return result;
-    }catch(e){await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});throw e;}finally{release();}
+      await audit?.event({...event,result:"completed"}).catch(()=>{console.error("[backup] Transfer-Audit konnte nicht gespeichert werden");});
+      trace("completed",{durationMs:Date.now()-began,...(job.journals?.status==="completed"?{count:job.journals.files.length}:{})});return result;
+    }catch(e){trace("failed",{durationMs:Date.now()-began,...technicalErrorFields(e),...(e.status===409&&!e.reason?{reason:"staff-active"}:{})});
+      await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});throw e;}finally{release();}
   };
 }

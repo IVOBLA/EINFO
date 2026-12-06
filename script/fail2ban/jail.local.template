@@ -1,0 +1,50 @@
+# EINFO/ESAS – fail2ban (vom Fullsetup erzeugt: /etc/fail2ban/jail.d/einfo.local).
+# Nicht von Hand ändern; Ausnahmen über deploy.sh --fullsetup --fail2ban-ignore CIDR[,CIDR].
+# Sperren erfolgen über die vom Setup aktivierte ufw. LAN des Stabs und localhost
+# werden nie gesperrt (Stabsarbeit darf nicht blockiert werden).
+[DEFAULT]
+banaction = ufw
+banaction_allports = ufw
+ignoreip = @IGNOREIP@
+bantime = 1h
+findtime = 10m
+maxretry = 6
+# Wiederholungstäter länger sperren (max. 1 Tag).
+bantime.increment = true
+bantime.maxtime = 1d
+
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 5
+
+# Typische Schwachstellen-Scans (wp-login, .env, phpmyadmin …), mitgeliefert von fail2ban.
+[nginx-botsearch]
+enabled = @NGINX@
+port = http,https
+logpath = /var/log/nginx/access.log
+backend = auto
+maxretry = 3
+
+# Wiederholt falsche Anmeldung an EINFO (HTTP 401 auf /api/user/login).
+# Großzügig, damit Tippfehler am Stabsplatz von außen nicht sofort sperren.
+[einfo-login]
+enabled = @NGINX@
+port = http,https
+filter = einfo-login
+logpath = /var/log/nginx/access.log
+backend = auto
+maxretry = 10
+findtime = 10m
+bantime = 15m
+
+# Massenhafte Aufrufe nicht vorhandener Adressen (Scan, z. B. ~95 × 404/min am 05.12.2026).
+# Ein normaler Client erzeugt nur vereinzelt 404.
+[einfo-scan]
+enabled = @NGINX@
+port = http,https
+filter = einfo-scan
+logpath = /var/log/nginx/access.log
+backend = auto
+maxretry = 40
+findtime = 1m

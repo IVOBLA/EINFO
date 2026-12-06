@@ -50,7 +50,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     await fs.mkdir(root,{recursive:true,mode:0o700});
     const st=await fs.lstat(root),disk=await fs.statfs(root);
     if(st.isSymbolicLink()||!st.isDirectory()||(st.mode&0o077)||[0x01021994,0x858458f6].includes(Number(disk.type)>>>0)||(checkSpace&&Number(disk.bavail)*Number(disk.bsize)<512*1024**2))
-      throw fail("Geschützter persistenter Paketspeicher fehlt",503);
+      throw Object.assign(fail("Geschützter persistenter Paketspeicher fehlt",503),{reason:"package-storage"});
   }
   const save=(id,obj)=>writeFileAtomic(path.join(dir(id),"job.json"),JSON.stringify(obj,null,2),"utf8",{mode:0o600});
   async function read(id){
@@ -68,9 +68,9 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     let envelope;
     if(type!=="operational"){
       envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
-      if(!envelope||!path.isAbsolute(envelope))throw fail("Systempaket verschoben: geschützter verschlüsselter Bootstrap fehlt",503);
+      if(!envelope||!path.isAbsolute(envelope))throw Object.assign(fail("Systempaket verschoben: geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
       const st=await fs.lstat(envelope).catch(()=>null);
-      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o027)||(process.platform==="linux"&&st.uid!==0))throw fail("Geschützter verschlüsselter Bootstrap fehlt",503);
+      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o027)||(process.platform==="linux"&&st.uid!==0))throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
     }
     const configs=TYPES[type].map(target=>backupDatabaseTarget(target,"manual",env));
     await ensureRoot(true);
