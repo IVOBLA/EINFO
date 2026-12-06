@@ -278,12 +278,16 @@ export function createOperationalTasks({scenarios,transaction}){
       const at=beforeId===null?ids.length:ids.indexOf(beforeId);
       if(at<0)throw fail("Zielposition wurde bereits geändert",409);
       ids.splice(at,0,taskId);
-      // Reindex positions, without changing the relative order or revisions
-      // of other cards. The moved card carries the semantic audit event.
-      await client.query(`UPDATE public.tasks t SET sort_order=ordered.position-1
+      // Write the moved card and only the other cards whose positions changed.
+      // Other cards retain their revisions and timestamps.
+      await client.query(`UPDATE public.tasks t
+        SET sort_order=ordered.position-1,
+            status=CASE WHEN t.id=$4 THEN $5 ELSE t.status END,
+            revision=CASE WHEN t.id=$4 THEN t.revision+1 ELSE t.revision END,
+            changed_at=CASE WHEN t.id=$4 THEN clock_timestamp() ELSE t.changed_at END
         FROM unnest($3::uuid[]) WITH ORDINALITY AS ordered(id,position)
-        WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=ordered.id`,[scope.id,roleId,ids]);
-      await client.query("UPDATE public.tasks SET status=$4,revision=revision+1,changed_at=clock_timestamp() WHERE scenario_id=$1 AND role_id=$2 AND id=$3",[scope.id,roleId,taskId,toStatus]);
+        WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=ordered.id
+          AND (t.id=$4 OR t.sort_order IS DISTINCT FROM ordered.position-1)`,[scope.id,roleId,ids,taskId,toStatus]);
       const task=await snapshot(client,scope.id,roleId,taskId);
       if(toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
       await record(client,{...task,before_id:beforeId},by,"reorder");

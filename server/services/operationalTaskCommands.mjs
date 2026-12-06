@@ -106,9 +106,8 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
   }
   async function reorder({scope,roleId,taskId,actor,toStatus,beforeId=null,expectedRevision}){
     return domain.atomic({scope,roleIds:[roleId]},async tx=>{
-      const row=await tx.tasks.get({roleId,taskId});
-      checkRevision(row,expectedRevision);
-      await tx.tasks.reorder({roleId,taskId,actor,expectedRevision:row.revision,toStatus:status(toStatus),beforeId});
+      const revision=expectedRevision??(await tx.tasks.get({roleId,taskId})).revision;
+      await tx.tasks.reorder({roleId,taskId,actor,expectedRevision:revision,toStatus:status(toStatus),beforeId});
       return {ok:true};
     });
   }
