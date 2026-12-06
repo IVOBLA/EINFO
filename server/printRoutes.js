@@ -8,6 +8,7 @@ import fss from "fs";
 import path from "path";
 
 import puppeteer from "puppeteer";
+import { createProtocolPdfBrowser } from "./utils/protocolPdfBrowser.mjs";
 
 import { directCommunicationText } from "./utils/directCommunication.mjs";
 
@@ -315,6 +316,11 @@ function sheetHtml(item, recipient, nr) {
 }
 
 // ---------- Render ----------
+const withProtocolPdfPage = createProtocolPdfBrowser(() => puppeteer.launch({
+  headless: true,
+  args: ["--no-sandbox", "--font-render-hinting=none"],
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined
+}));
 export async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUNG_PDF_DIR, singleCopy = false } = {}) {
   let list;
   if (nr === "blank" || singleCopy) {
@@ -326,20 +332,13 @@ export async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUN
     list = buildPrintSheetList(recipients, copiesConfig, { archiveLabel: EXTRA_COPY_LABEL, extraCopies: EXTRA_COPIES });
   }
 
-  const pagesHtml = list.map((r) => sheetHtml(item, r, nr)).join('<div class="pb"></div>');
   const outName = `protokoll_${nr ?? "neu"}_${Date.now()}_${randomUUID()}.pdf`;
   const outPath = path.join(outputDir, outName);
 
   await fs.mkdir(outputDir, { recursive: true });
 
-  const browser = await puppeteer.launch({
-    headless: true, // Puppeteer >= 22: true = neuer Headless-Modus ("new" ist entfallen)
-    args: ["--no-sandbox", "--font-render-hinting=none"],
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined
-  });
-
-  try {
-    const page = await browser.newPage();
+  await withProtocolPdfPage(async page => {
+    const pagesHtml = list.map((r) => sheetHtml(item, r, nr)).join('<div class="pb"></div>');
     await page.setViewport({ width: 1240, height: 1754, deviceScaleFactor: 2 });
     await page.setContent(pagesHtml, { waitUntil: "load" });
     await page.pdf({
@@ -348,9 +347,7 @@ export async function renderBundlePdf(item, recipients, nr, { outputDir = MELDUN
       printBackground: true,
       margin: { top: "6mm", right: "6mm", bottom: "6mm", left: "6mm" }
     });
-  } finally {
-    await browser.close();
-  }
+  });
   return { fileName: outName, pageCount: list.length };
 }
 
@@ -367,6 +364,7 @@ router.post("/blank/print", User_requireAdmin, async (req, res) => {
       pages: pageCount
     });
   } catch (e) {
+    if (e.status === 503) return res.status(503).json({ ok: false, error: e.message });
     console.error("[print-blank] error:", e);
     res.status(500).json({ ok: false, error: e?.message || String(e) });
   }
