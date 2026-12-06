@@ -30,7 +30,7 @@ import PegelSettingsAdminPanel from "../components/PegelSettingsAdminPanel.jsx";
 import PegelSourceAdminPanel from "../components/PegelSourceAdminPanel.jsx"; // Pegel: Datenquelle
 import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx"; // Lagekarte: Startansicht
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
-import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, useAdminSaveState } from "../components/admin/AdminSave.jsx";
+import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, setAdminSections, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -326,7 +326,10 @@ export default function User_AdminPanel() {
   const jumpToSection = (sid) => {
     setActiveSection(sid);
     // nach evtl. Bereichswechsel erst rendern lassen, dann springen
-    setTimeout(() => document.getElementById(sectionDomId(sid))?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    setTimeout(() => {
+      setAdminSections({ open: sectionDomId(sid) }); // eingeklappten Ziel-Abschnitt öffnen
+      document.getElementById(sectionDomId(sid))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
   };
   // beim Blättern den sichtbaren Abschnitt in der Navigation markieren
   const onMainScroll = () => {
@@ -1714,6 +1717,10 @@ export default function User_AdminPanel() {
                 <span aria-hidden="true">{areaInfo.icon}</span>
                 <h1 className="font-semibold text-gray-900">{areaInfo.label}</h1>
                 <span className="hidden text-sm text-gray-500 sm:inline">{areaInfo.sections.map((x) => x[1]).join(" · ")}</span>
+                <div className="flex items-center gap-1 text-xs">
+                  <button type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: true })}>Alle aufklappen</button>
+                  <button type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: false })}>Alle einklappen</button>
+                </div>
                 <div className="ml-auto"><AdminSaveToolbar locked={locked} /></div>
               </div>
               <AdminBusyGuard className="space-y-4 p-4">
