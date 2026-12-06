@@ -1,3 +1,4 @@
+import { regionalFetchSignal } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Pegel – gemeinsame Hilfsfunktionen für alle Quellen (sources/*.js):
  * Feldzugriff über Pfade, Zahlen/Zeiten/Koordinaten lesen, Wasserführung einstufen, HTTP-Abruf.
@@ -136,7 +137,7 @@ export async function httpText(url, http, accept = "application/json, applicatio
   try {
     res = await fetch(url, {
       headers: { "User-Agent": http?.userAgent || "ESAS", Accept: accept },
-      signal: AbortSignal.timeout(http?.timeoutMs || 30000),
+      signal: regionalFetchSignal(http?.timeoutMs || 30000),
     });
   } catch (err) {
     const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || err?.message || String(err));

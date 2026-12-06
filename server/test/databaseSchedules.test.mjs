@@ -35,9 +35,15 @@ test("independent schedule persistence and strict automatic target allowlist",as
     state=await service.getState();
     assert.equal(state.state["core:internal"].lastSuccess.jobId,"2");
     assert.equal(state.state["core:external"].lastSuccess.jobId,"1");
-    await setStabStatus(dataDir,true);now+=65*60000;await service.tick();
-    assert.equal(all.length,2);
-    assert.equal((await service.getState()).state["core:internal"].status,"deferred");
+    // Operative Core-Sicherung wird im Stabsbetrieb nicht verschoben, Config schon.
+    await service.saveConfig(sanitizeDatabaseSchedules({...config,"config:internal":{enabled:true,normalMinutes:30}}));
+    await setStabStatus(dataDir,true);now+=65*60000;
+    for(let i=0;i<4;i++)await service.tick();
+    state=await service.getState();
+    assert.equal(all.filter(j=>j.target==="config").length,0);
+    assert.equal(state.state["config:internal"].status,"deferred");
+    assert.equal(state.state["core:internal"].status,"completed");
+    assert.equal(state.state["core:internal"].lastSuccess.jobId,"3");
   }finally{await fs.rm(dataDir,{recursive:true,force:true});}
 });
 

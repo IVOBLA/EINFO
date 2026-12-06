@@ -128,7 +128,7 @@ export default function BackupPanel({ locked = false }) {
             {db.host&&<div>{db.host}:{db.port}</div>}
             {db.ready&&<div>PostgreSQL {db.version} · Schema {db.schemaVersion} · {fmtSize(Number(db.bytes))}</div>}
           </div>)}</div>
-          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Solange die Belastungsprüfung nicht abgeschlossen ist, werden Sicherungen bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
+          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Die operative Core-Sicherung läuft auch bei aktivem Stab (niedrige Priorität, Intervall „aktiv“) und enthält zusätzlich Einsatztagebuch und Geschäftsbuch als CSV und Excel. Config-Sicherungen werden bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
           <div className="flex flex-wrap gap-2 items-center">
             <label>Datenbestand
               <select className="border rounded ml-2 px-2 py-1" value={dbBackupTarget} onChange={e=>setDbBackupTarget(e.target.value)} disabled={disabled}>
@@ -148,16 +148,22 @@ export default function BackupPanel({ locked = false }) {
             {job.auditIncomplete&&<span className="text-amber-700">Abschluss-Audit fehlt – Speicher prüfen</span>}
             {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)} · Datenstand {fmtDate(job.manifest.completedAt)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
               <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
+            {job.journals?.status==="completed"&&<span className="flex flex-wrap gap-2 items-center" aria-label="Journale zur Sicherung">
+              <span>Journale:</span>
+              {[["Einsatztagebuch.csv","ETB CSV"],["Einsatztagebuch.xlsx","ETB Excel"],["Geschaeftsbuch.csv","Geschäftsbuch CSV"],["Geschaeftsbuch.xlsx","Geschäftsbuch Excel"]].map(([name,label])=>
+                <a key={name} className="underline" href={API+"/database/jobs/"+job.id+"/journals/"+name}>{label}</a>)}
+            </span>}
+            {job.journals?.status==="failed"&&<span className="text-amber-700">Journal-Export fehlgeschlagen (Sicherung selbst vollständig)</span>}
           </div>)}</div>}
           <label>Rücksicherungsziel
             <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);setDbSha("");if(dbFileInput.current)dbFileInput.current.value="";}}>
-              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option><option value="system">Systempaket (Core, Config, Dateien)</option>
+              <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option><option value="system">System-/Vollpaket (Core, Config, Dateien, optional Geo)</option>
             </select>
           </label>
           {dbTarget?.enabled ? <>
             <div>Rücksicherungsziel: <strong>{dbTarget.target}</strong></div>
-            <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Systempaket derselben Installation verwenden. Geo bleibt unverändert.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
-            <input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />
+            <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Paket derselben Installation verwenden. Ein Vollpaket ersetzt zusätzlich Geo und erfordert dessen Restore-Freigabe.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
+            <input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump,.dmp"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />
             <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft der Sicherung.</label>
             {dbRestoreRole==="system"&&<label>SHA-256 aus der unabhängigen Sicherungsinformation<input className="border rounded px-2 py-1 block w-full" value={dbSha} disabled={disabled} onChange={e=>setDbSha(e.target.value.trim().toLowerCase())}/></label>}
             <label>Zur Bestätigung des vollständigen Verlusts der bisherigen Inhalte den Datenbanknamen eingeben:
@@ -178,7 +184,7 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>{dbRestoreRole==="system"?"Systempaket rücksichern":"Gesamte DB rücksichern"}</button>
-          </> : <div className="text-gray-600">Für dieses Ziel ist kein separater Restore-Operator eingerichtet.</div>}
+          </> : <div role="status" className="text-amber-800 border border-amber-300 rounded p-2"><strong>SQL-Rücksicherung gesperrt</strong><p>{dbTargetState ? "Der serverseitige Restore-Dienst für dieses Ziel ist nicht verfügbar oder deaktiviert." : "Der Status der Restore-Freigabe konnte nicht geladen werden."}</p><p>Das Fullsetup richtet den getrennten Restore-Dienst automatisch ein. Kein erneutes Einrichten von SQL-Zugangsdaten erforderlich. Bei einer Störung den Dienststatus und die technischen Logs prüfen.</p><p>Siehe Installationshandbuch, Abschnitt PostgreSQL-Rücksicherung. Sicherungen und Downloads bleiben verfügbar.</p></div>}
         </section>
 
         <section className="border rounded p-3 grid gap-2">

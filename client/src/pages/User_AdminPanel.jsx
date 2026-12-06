@@ -493,10 +493,10 @@ export default function User_AdminPanel() {
 
   // ---- Robust: Rollen-Objekt ableiten (String/Objekt → Objekt mit apps) ----
   const toRoleObj = (r) => {
-    if (typeof r === "string") return { id: r, label: r, apps: {} };
+    if (typeof r === "string") return { id: r, label: r, apps: {}, passiveDisplay: false };
     const id   = r?.id ?? r?.label ?? "";
     const apps = r?.apps && Object.keys(r.apps).length ? { ...r.apps } : capsToApps(r?.capabilities || []);
-    return { id, label: r?.label ?? id, apps };
+    return { id, label: r?.label ?? id, apps, passiveDisplay: r?.passiveDisplay === true };
   };
 
   // ---- Rollen-IDs extrahieren (String ODER Objekt) ----
@@ -532,6 +532,17 @@ export default function User_AdminPanel() {
       const apps = { ...(obj.apps || {}) };
       apps[app] = nextLevel;
       list[idx] = { ...obj, apps };
+      return list;
+    });
+  };
+
+  // Anzeige-Bildschirm (keine Inaktivitäts-Abmeldung) – Server prüft: nur Leserechte, keine Stabsrolle.
+  const updateRolePassive = (roleId, passiveDisplay) => {
+    setRoles((prev) => {
+      const list = Array.isArray(prev) ? prev.slice() : [];
+      const idx = list.findIndex(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === roleId);
+      if (idx < 0) return prev;
+      list[idx] = { ...toRoleObj(list[idx]), passiveDisplay: !!passiveDisplay };
       return list;
     });
   };
@@ -1792,13 +1803,14 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <AdminSection id={sectionDomId("rights")} title="Rechte pro Rolle">
-                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten.</p>
+                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
                     <thead>
                       <tr className="text-left text-xs text-gray-500">
                         <th className="px-2">Rolle</th>
                         {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
+                        <th className="px-2" title="Anzeige-Bildschirm: keine automatische Abmeldung bei Inaktivität. Nur für eigene Anzeige-Rollen mit reinen Leserechten (keine Stabsrolle).">Anzeige</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1824,6 +1836,12 @@ export default function User_AdminPanel() {
                                 </td>
                               );
                             })}
+                            <td className="px-2 py-1">
+                              <input type="checkbox" aria-label={"Anzeige-Bildschirm " + rid}
+                                checked={obj.passiveDisplay === true}
+                                onChange={(e) => updateRolePassive(rid, e.target.checked)}
+                                disabled={locked || loading} />
+                            </td>
                           </tr>
                         );
                       })}

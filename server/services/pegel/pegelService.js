@@ -1,3 +1,4 @@
+import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Pegel-Dienst: lädt die aktuellen Pegelstände aus der/den aktiven Quelle(n) (sources/: Land Kärnten,
  * allgemeines GeoJSON, WFS eHYD …) für das Gebiet, ordnet sie den Einzugsgebieten zu, berechnet den
@@ -26,6 +27,7 @@ const CATCHMENT_REFRESH_MS = 24 * 3600 * 1000;
 let dir = "";
 let timer = null;
 let busy = null;
+let retryAfterMaintenance = false;
 let started = false;
 let runBackground = fn => fn();
 
@@ -150,6 +152,14 @@ const fmtTime = (iso) => {
 const v = (x, unit) => (x === null || x === undefined ? "–" : `${x} ${unit}`);
 const where = (g) => [g.water, g.kind === "See" ? "See" : null].filter(Boolean).join(", ");
 
+/** Fehlertext, wenn eine erreichbare Quelle keinen Pegel im Gebiet liefert (sonst null). */
+export function pegelAreaError(loaded, inArea) {
+  if (inArea > 0) return null;
+  return loaded > 0
+    ? `keine der ${loaded} Messstellen liegt im eingestellten Gebiet – Pegelquelle/Bundesland bzw. Gebiet prüfen`
+    : "Quelle lieferte keine Messstellen";
+}
+
 /** Zusammenfassung (für Karte, Status und KI). */
 export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
   const gauges = st.gauges.map((g) => {
@@ -250,8 +260,9 @@ async function refresh(cfg) {
   const ctx = { http: cfg.http, classes: cfg.classes };
   const errors = [...cfg.sourceErrors];
   let gauges = [];
-  let anyOk = false;
+  let anyOk = false, areaErrors = 0;
   for (const name of cfg.source) {
+    checkRegionalRefresh();
     const src = cfg.sources[name];
     const st = state.sources[name] || {};
     st.attemptAt = state.attemptAt;
@@ -259,10 +270,16 @@ async function refresh(cfg) {
       if (src.error) throw new Error(src.error);
       const res = await loadSource(name, src, ctx);
       const inArea = bbox ? inBbox(res.gauges, bbox) : res.gauges;
-      Object.assign(st, { updatedAt: nowIso(), error: null, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
+      // A reachable source without any gauge in the configured area is not
+      // "green": typically the wrong regional source (e.g. Kärnten source for
+      // another Bundesland) or a wrong area. Report it, keep the fetch time.
+      const areaError = pegelAreaError(res.gauges.length, inArea.length);
+      Object.assign(st, { updatedAt: nowIso(), error: areaError, total: res.total, count: inArea.length, fields: res.fields, variant: res.variant || null });
+      if (areaError) { errors.push(`${name}: ${areaError}`); areaErrors++; }
       gauges.push(...inArea);
       anyOk = true;
     } catch (err) {
+      checkRegionalRefresh();
       st.error = err.message;
       errors.push(`${name}: ${err.message}`);
       console.warn(`[pegel] ${name}:`, err.message);
@@ -270,6 +287,7 @@ async function refresh(cfg) {
     }
     state.sources[name] = st;
   }
+  checkRegionalRefresh();
   // nicht mehr aktive Quellen entfernen
   for (const n of Object.keys(state.sources)) if (!cfg.source.includes(n)) delete state.sources[n];
 
@@ -277,6 +295,9 @@ async function refresh(cfg) {
   state.gauges = gauges.map(({ series, ...g }) => g); // Verlauf steckt in history
   if (anyOk) state.updatedAt = nowIso();
   state.error = errors.length ? errors.join(" | ") : null;
+  // Area/configuration findings do not improve with faster polling; only
+  // real fetch/config-source errors use the shortened retry interval.
+  state.retryFast = errors.length > areaErrors;
   if (!cfg.source.length && !errors.length) state.error = "keine Pegel-Quelle aktiv";
 
   // Einzugsgebiete: bei geänderter Pegelliste/Raster, sonst einmal täglich
@@ -302,7 +323,7 @@ function isDue(cfg, now = Date.now()) {
   const ms = (iso) => (iso ? Date.parse(iso) || 0 : 0);
   const active = JSON.stringify(cfg.source);
   if (state.activeKey !== active) return true; // Quelle umgeschaltet -> sofort laden
-  if (state.error) return now - ms(state.attemptAt) >= Math.min(cfg.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
+  if (state.retryFast ?? state.error) return now - ms(state.attemptAt) >= Math.min(cfg.refreshMinutes * 60e3, RETRY_AFTER_ERROR_MS);
   return now - ms(state.updatedAt) >= cfg.refreshMinutes * 60e3;
 }
 
@@ -315,6 +336,7 @@ async function runCycle({ force = false } = {}) {
   state.disabled = false;
   if (force || isDue(cfg)) {
     await refresh(cfg);
+    checkRegionalRefresh();
     state.activeKey = JSON.stringify(cfg.source);
     await save(cfg);
   }
@@ -322,7 +344,17 @@ async function runCycle({ force = false } = {}) {
 
 function tick(opts) {
   if (busy) return busy;
-  busy = Promise.resolve(runBackground(() => runCycle(opts))).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
+  busy = Promise.resolve(runBackground(async () => {
+    const cycleOpts = retryAfterMaintenance ? { ...opts, force: true } : opts;
+    retryAfterMaintenance = false;
+    try { await runCycle(cycleOpts); }
+    catch (err) {
+      if (!isRegionalRefreshCancelled()) throw err;
+      // The scheduler's next admitted cycle refreshes even if the aborted
+      // attempt already advanced a provider's attempt timestamp.
+      retryAfterMaintenance = true;
+    }
+  })).catch((err) => console.warn("[pegel] Abruf fehlgeschlagen:", err.message)).finally(() => { busy = null; });
   return busy;
 }
 

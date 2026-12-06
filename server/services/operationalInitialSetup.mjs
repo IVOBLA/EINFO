@@ -1,3 +1,4 @@
+import {columns,initialSetupHistoryColumns} from "./operationalRepository.mjs";
 import {normalizeOperationalStart,insertOperationalStart} from "./operationalScenarios.mjs";
 import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
@@ -127,7 +128,7 @@ async function publishArchive(client,dataDir,requestId){
       counts[table]=offset;files[relative]={bytes,sha256:digest.digest("hex")};
     }
     // Preserve published and logically deleted versions; deletion does not unlink bytes.
-    for(const row of (await client.query("SELECT * FROM public.attachment_references ORDER BY id")).rows){
+    for(const row of (await client.query("SELECT id,storage_key,version,sha256,byte_count,state FROM public.attachment_references ORDER BY id")).rows){
       await copyReference(dataDir,stage,row);
       files["payloads/"+row.id]={bytes:Number(row.byte_count),sha256:row.sha256};
     }
@@ -169,7 +170,7 @@ export function createOperationalInitialSetup({dataDir,transaction}){
     return transaction(async client=>{
       const current=(await client.query("SELECT active,scenario_id,generation FROM public.scenario_state WHERE singleton FOR UPDATE")).rows[0];
       if(!current)throw fail("Stabsstatus fehlt",503);
-      const previous=(await client.query("SELECT * FROM public.initialsetup_history WHERE request_id=$1",[requestId])).rows[0];
+      const previous=(await client.query(`SELECT ${columns(initialSetupHistoryColumns)} FROM public.initialsetup_history WHERE request_id=$1`,[requestId])).rows[0];
       if(previous){
         if(previous.request_digest!==digest||current.scenario_id!==id||previous.new_generation!==(command?.generation??null)||current.generation!==(command?.generation??null))throw fail("Abweichender oder veralteter Initialsetup-Auftrag",409);
         const verified=await openReceiptArchive(dataDir,previous);
@@ -188,7 +189,7 @@ export function createOperationalInitialSetup({dataDir,transaction}){
       const archive=await publishArchive(client,dataDir,requestId);
       // Only the fixed archive/reset function may remove historical rows.
       // The caller holds all locks through archive verification and commit.
-      const receipt=(await client.query(`SELECT * FROM public.reset_archived_operational_workspace(
+      const receipt=(await client.query(`SELECT ${columns(initialSetupHistoryColumns)} FROM public.reset_archived_operational_workspace(
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)`,
         [oldId,oldGen,id,title,stab,requestId,actorId,actorLabel,archive.archive_name,archive.archive_sha256,
           archive.archive_bytes,JSON.stringify(archive.row_counts),digest,command?.generation??null])).rows[0];

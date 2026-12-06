@@ -1,3 +1,4 @@
+import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Wetterdienst: lädt Warnungen, gemessene Werte, Nowcast, Modellprognose und Messstationen regelmäßig
  * für den konfigurierten Bereich – beim jeweils eingestellten Anbieter (providers/: GeoSphere Austria,
@@ -26,6 +27,7 @@ let cacheDir = "";
 let readBoard; // gemeinsamer operativer Snapshot
 let timer = null;
 let busy = null;
+let retryAfterMaintenance = false;
 let started = false;
 let runBackground = fn => fn();
 
@@ -129,7 +131,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   let lastModified = null;
   const prov = warningProvider(cfg.providers.warnings);
   if (!prov) { w.error = `Warnungen: Anbieter „${cfg.providers.warnings}“ unbekannt`; return true; }
-  try { lastModified = await prov.lastModified(cfg); } catch { /* dann voll abfragen, wenn fällig */ }
+  try { lastModified = await prov.lastModified(cfg); } catch { checkRegionalRefresh(); /* dann voll abfragen, wenn fällig */ }
   const age = ageMinutes(w.updatedAt);
   const unchanged = lastModified && lastModified === w.lastModified;
   if (!force && unchanged && age !== null && age < cfg.warnings.forceRefreshMinutes
@@ -145,6 +147,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   const places = resolve ? {} : state.places;
   let ok = 0, failed = 0, lastErr = null;
   for (const p of targets) {
+    checkRegionalRefresh();
     try {
       const r = await prov.forPoint(cfg, p.lat, p.lon);
       ok++;
@@ -155,11 +158,13 @@ async function refreshWarnings(cfg, { force = false } = {}) {
       places[r.gemeindeId] = place;
       byGemeinde[r.gemeindeId] = { ...place, warnings: r.warnings };
     } catch (err) {
+      checkRegionalRefresh();
       failed++;
       lastErr = err;
     }
     await sleep(WARN_REQUEST_GAP_MS);
   }
+  checkRegionalRefresh();
   if (!ok) {
     w.error = `Warnungen nicht abrufbar: ${lastErr?.message || "unbekannt"}`;
     return true; // Fehler ist eine Zustandsänderung (Status/KI-Datei aktualisieren)
@@ -181,7 +186,7 @@ async function refreshWarnings(cfg, { force = false } = {}) {
   try {
     const storms = prov.thunderstorms ? await prov.thunderstorms(cfg) : {};
     for (const [id, g] of Object.entries(byGemeinde)) g.thunderstorm = storms[id] ?? null;
-  } catch { /* optional */ }
+  } catch { checkRegionalRefresh(); /* optional */ }
 
   w.byGemeinde = byGemeinde;
   w.updatedAt = nowIso();
@@ -232,6 +237,7 @@ async function refreshDataset(cfg, key) {
     });
     return true;
   } catch (err) {
+    checkRegionalRefresh();
     if (err.outage) src.outage = true; // Ersatz (Prognose) sofort verwenden, nicht erst nach Ablauf der Altersgrenze
     src.error = `${label}: ${err.message}`;
     console.warn("[weather]", src.error);
@@ -242,6 +248,12 @@ async function refreshDataset(cfg, key) {
 // ---------------------------------------------------------------------------
 // Messstationen (TAWES)
 // ---------------------------------------------------------------------------
+/** Fehlertext je Stationsquelle: Verlauf-Fehler oder keine Station im Wettergebiet (z. B. Landesquelle eines anderen Bundeslands). */
+export function stationSourceError(list) {
+  if (!list.length) return "keine Messstationen im Wettergebiet – Stationsquelle/Bundesland bzw. Gebiet prüfen";
+  return list.historyError || null;
+}
+
 async function refreshStations(cfg) {
   const st = state.stations;
   st.attemptAt = nowIso();
@@ -249,13 +261,15 @@ async function refreshStations(cfg) {
   const errors = [...(cfg.providerErrors || [])];
   const items = [];
   for (const name of cfg.providers.stations) {
+    checkRegionalRefresh();
     const b = st.bySource[name] || (st.bySource[name] = { items: [], list: [], listKey: "", listAt: 0 });
     b.attemptAt = st.attemptAt;
     try {
       const list = await loadStationSource(cfg, name, cfg.area.bbox, b);
-      Object.assign(b, { items: [...list], updatedAt: nowIso(), error: list.historyError || null });
+      Object.assign(b, { items: [...list], updatedAt: nowIso(), error: stationSourceError(list) });
       if (b.error) errors.push(`${name}: ${b.error}`);
     } catch (err) {
+      checkRegionalRefresh();
       b.error = err.message;
       errors.push(`${name}: ${err.message}`);
       console.warn(`[weather] Stationen ${name}:`, err.message);
@@ -268,7 +282,10 @@ async function refreshStations(cfg) {
   const times = items.map((x) => Date.parse(x.time || "")).filter(Number.isFinite);
   const measuredAt = times.length ? new Date(Math.max(...times)).toISOString() : null;
   const anyOk = Object.values(st.bySource).some((b) => b.updatedAt === st.attemptAt);
-  Object.assign(st, { items, measuredAt, error: errors.length ? errors.join(" | ") : null, resource: cfg.providers.stations.join(", ") });
+  // Empty-area findings are configuration issues: report them, but keep the
+  // regular interval instead of the shortened retry after fetch errors.
+  const emptyArea = Object.values(st.bySource).filter((b) => b.updatedAt === st.attemptAt && !(b.items || []).length).length;
+  Object.assign(st, { items, measuredAt, error: errors.length ? errors.join(" | ") : null, retryFast: errors.length > emptyArea, resource: cfg.providers.stations.join(", ") });
   if (anyOk) st.updatedAt = nowIso();
   return true;
 }
@@ -280,7 +297,7 @@ const msOf = (iso) => (iso ? new Date(iso).getTime() || 0 : 0);
 
 /** Fällig: regulär nach refreshMinutes, nach einem Fehler spätestens nach 10 min erneut. */
 export function isDue(src, minutes, now = Date.now()) {
-  if (src.error) return now - msOf(src.attemptAt) >= Math.min(minutes * 60e3, RETRY_AFTER_ERROR_MS);
+  if (src.retryFast ?? src.error) return now - msOf(src.attemptAt) >= Math.min(minutes * 60e3, RETRY_AFTER_ERROR_MS);
   return now - msOf(src.updatedAt) >= minutes * 60e3;
 }
 
@@ -317,6 +334,7 @@ async function runCycle({ force = false } = {}) {
     }
   }
   for (const key of ["measured", "nowcast", "forecast"]) {
+    checkRegionalRefresh();
     const ds = cfg.datasets[key];
     // Wetter: Anbieter „none“ bzw. abgeschaltet -> keine Werte (nicht den alten Stand weiter zeigen)
     if (!ds.enabled || cfg.providers[key] === "none") {
@@ -329,6 +347,7 @@ async function runCycle({ force = false } = {}) {
     if (force || switched || isDue(state[key], ds.refreshMinutes)) changed = (await refreshDataset(cfg, key)) || changed;
   }
   // Wetter: aktive Einsätze (neu/geändert/erledigt) -> Zusammenfassung für Dialog und KI neu schreiben
+  checkRegionalRefresh();
   const incidents = cfg.incidents.enabled
     ? await readActiveIncidents(readBoard, { columns: cfg.incidents.columns, max: cfg.incidents.maxIncidents }) : [];
   if (JSON.stringify(incidents) !== JSON.stringify(state.incidents)) { state.incidents = incidents; changed = true; }
@@ -343,12 +362,23 @@ async function runCycle({ force = false } = {}) {
     state.stations = { ...state.stations, items: [], updatedAt: null, error: null };
     changed = true;
   }
+  checkRegionalRefresh();
   if (changed || !state.summary) await saveCache(cfg);
 }
 
 function tick(opts) {
   if (busy) return busy;
-  busy = Promise.resolve(runBackground(() => runCycle(opts)))
+  busy = Promise.resolve(runBackground(async () => {
+    const cycleOpts = retryAfterMaintenance ? { ...opts, force: true } : opts;
+    retryAfterMaintenance = false;
+    try { await runCycle(cycleOpts); }
+    catch (err) {
+      if (!isRegionalRefreshCancelled()) throw err;
+      // The scheduler's next admitted cycle refreshes even if the aborted
+      // attempt already advanced a provider's attempt timestamp.
+      retryAfterMaintenance = true;
+    }
+  }))
     .catch((err) => console.warn("[weather] Abruf fehlgeschlagen:", err.message))
     .finally(() => { busy = null; });
   return busy;

@@ -64,7 +64,7 @@ case "$mode" in
         install -d -o root -g root -m 755 "$dropin"
         unit_tmp="$(mktemp "$dropin/.einfo-db-env.XXXXXXXX")"
         if [[ "$service" == kanban-server ]]; then
-          printf '[Service]\nEnvironmentFile=%s\nEnvironmentFile=-%s/restore.env\nEnvironment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg\n' "$RUNTIME" "$PRIVATE" >"$unit_tmp"
+          printf '[Service]\nEnvironmentFile=%s\nEnvironment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg\n' "$RUNTIME" >"$unit_tmp"
           unit_name=10-einfo-db-runtime.conf
         else
           printf '[Service]\nEnvironmentFile=%s\n' "$WMS" >"$unit_tmp"
@@ -75,6 +75,16 @@ case "$mode" in
         changed=1
       done
       if [[ "$changed" == 1 ]]; then systemctl daemon-reload; fi
+    fi
+    if [[ -d /run/systemd/system ]]; then
+      app_user=""
+      if [[ -f /etc/systemd/system/kanban-server.service ]]; then
+        app_user="$(systemctl show -p User --value kanban-server.service)"
+      fi
+      if [[ -z "$app_user" ]] && id bfkdo >/dev/null 2>&1; then app_user=bfkdo; fi
+      # Low-level provisioning without an application account has no web
+      # service to authorize. Fullsetup creates bfkdo before provisioning.
+      if [[ -n "$app_user" ]]; then bash "$DIR/script/installRestoreWorker.sh" "$app_user"; fi
     fi
     echo "EINFO-DB: Core, Config, Geo und getrennte Zugangsrollen geprüft."
     ;;

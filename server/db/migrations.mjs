@@ -295,6 +295,10 @@ export function migrationsForRole(role) {
     version:30, description:"Durable mail acquisition workspace and disposition",
     async up(client){await client.query(await readFile(new URL("./migrations/config-030.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:31, description:"Passive display roles without client idle logout",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-031.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

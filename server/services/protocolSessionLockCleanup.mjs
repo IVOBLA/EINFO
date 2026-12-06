@@ -1,17 +1,26 @@
 // Revoked sessions are already invalidated in Config. Core cleanup must
 // survive temporary Core outages without waiting for another session event.
-export function createProtocolSessionLockCleanup({gate,release, retryMs=1000,onRetryError=()=>{}}){
+// Retries back off exponentially (retryMs … maxRetryMs) so a longer Core
+// outage neither hammers PostgreSQL nor floods the log; the first success
+// resets the delay. Warnings are emitted on the first failure of an outage
+// and then only when the delay grows, i.e. a bounded number per outage.
+export function createProtocolSessionLockCleanup({gate,release,retryMs=1000,maxRetryMs=30000,onRetryError=()=>{}}){
   const pending=new Set();
-  let flight=null, retryTimer=null;
+  const baseMs=Math.max(1,retryMs), capMs=Math.max(baseMs,maxRetryMs);
+  let flight=null, retryTimer=null, delayMs=baseMs, failures=0;
 
   function scheduleRetry(){
     if(!pending.size||retryTimer)return;
     retryTimer=setTimeout(async()=>{
       retryTimer=null;
       try{await gate.run(flush,"background");}
-      catch(error){onRetryError(error);}
+      catch(error){
+        // Only report when the delay actually grows; at the cap stay quiet.
+        if(delayMs<capMs)onRetryError(error);
+        delayMs=Math.min(capMs,delayMs*2);
+      }
       finally{scheduleRetry();}
-    },retryMs);
+    },delayMs);
     retryTimer.unref?.();
   }
 
@@ -27,9 +36,11 @@ export function createProtocolSessionLockCleanup({gate,release, retryMs=1000,onR
         try{await release(ids);}
         catch(error){
           for(const id of ids)pending.add(id);
+          failures++;
           throw error;
         }
       }
+      failures=0;delayMs=baseMs;
     })().finally(()=>{
       flight=null;
       if(!pending.size&&retryTimer){clearTimeout(retryTimer);retryTimer=null;}
@@ -45,5 +56,8 @@ export function createProtocolSessionLockCleanup({gate,release, retryMs=1000,onR
     finally{scheduleRetry();}
   }
 
-  return Object.freeze({revoke,flush});
+  // Diagnostics only: queued owner count and the current retry delay.
+  const status=()=>Object.freeze({pending:pending.size,retryDelayMs:delayMs,failures});
+
+  return Object.freeze({revoke,flush,status});
 }

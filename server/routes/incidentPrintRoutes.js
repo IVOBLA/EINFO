@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { expectedScope,expectedRevision } from "./operationalHttp.mjs";
 import { isMailConfigured, sendMail } from "../utils/mailClient.mjs";
 import { EINSATZ_PDF_DIR, ensurePdfDirectories } from "../utils/pdfPaths.mjs";
+import { publicErrorStatus, publicErrorMessage, errorCode } from "../utils/publicError.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,8 +99,8 @@ router.post(
       });
       res.json(saved);
     } catch (err) {
-      console.error("[incident-print] Fehler beim Speichern", err);
-      res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
+      console.error("[incident-print] Fehler beim Speichern:", errorCode(err));
+      res.status(publicErrorStatus(err)).json({ ok: false, error: publicErrorMessage(err) });
     }
   },
 );
@@ -171,8 +172,12 @@ router.post(
 
       res.json({ ok: true, messageId: mailResult.messageId, accepted: mailResult.accepted, rejected: mailResult.rejected });
     } catch (err) {
-      console.error("[incident-print] mail send failed", err);
-      res.status(err.status||500).json({ ok: false, error: "mail_send_failed", detail: err?.message || String(err) });
+      // Business errors (4xx) keep their user-facing message. SMTP/transport
+      // errors may contain recipients, hosts or relay replies: log only the
+      // error code and return a generic message.
+      const status=Number.isInteger(err?.status)&&err.status>=400&&err.status<600?err.status:500;
+      console.error("[incident-print] mail send failed:", err?.code || err?.name || "Error", status);
+      res.status(status).json({ ok: false, error: "mail_send_failed", ...(status<500&&err?.message?{detail:err.message}:{}) });
     }
   },
 );

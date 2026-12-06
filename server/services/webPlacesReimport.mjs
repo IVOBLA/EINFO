@@ -15,6 +15,20 @@ import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 const run=promisify(execFile);
 const fail=(msg,status=409)=>Object.assign(new Error(msg),{status});
 const fields=["name","category_norm","street","housenumber","postcode","city","address_full","municipality","lat","lon","geocoder","source_url","source_title","confirmed_by","created_at","updated_at"];
+// One parameterized multi-row INSERT per 250-row batch (16 x 250 = 4000
+// parameters) instead of one statement per row. Same columns, same geometry
+// expression (lon,lat), same ON CONFLICT DO NOTHING semantics.
+const LAT=fields.indexOf("lat"),LON=fields.indexOf("lon");
+export function webPlacesInsert(rows){
+  const values=[],tuples=[];
+  for(const row of rows){
+    const base=values.length;
+    for(const f of fields)values.push(row[f]);
+    const p=i=>"$"+(base+i+1);
+    tuples.push("("+fields.map((_,i)=>p(i)).join(",")+",public.ST_SetSRID(public.ST_MakePoint("+p(LON)+","+p(LAT)+"),4326))");
+  }
+  return ["INSERT INTO einfo_local.web_places("+fields.join(",")+",geom) VALUES"+tuples.join(",")+" ON CONFLICT DO NOTHING",values];
+}
 export function selectWebPlacesData(toc){
   const data=toc.split(/\r?\n/).filter(line=>/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA\s/.test(line));
   if(data.length!==1||!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_local web_places [a-zA-Z_][a-zA-Z0-9_]*\s*$/.test(data[0])||
@@ -75,11 +89,7 @@ export async function reimportWebPlaces({file,sha256,confirmed,trusted,dataDir,e
     for(;;){
       const batch=(await source.query("SELECT id,"+fields.join(",")+" FROM einfo_local.web_places WHERE id>$1 ORDER BY id LIMIT 250",[cursor])).rows;
       if(!batch.length)break;
-      for(const row of batch){
-        const vals=fields.map(f=>row[f]);
-        const r=await dest.query("INSERT INTO einfo_local.web_places("+fields.join(",")+",geom) VALUES("+fields.map((_,i)=>"$"+(i+1)).join(",")+",public.ST_SetSRID(public.ST_MakePoint($10,$9),4326)) ON CONFLICT DO NOTHING",vals);
-        inserted+=r.rowCount;
-      }
+      inserted+=(await dest.query(...webPlacesInsert(batch))).rowCount;
       cursor=batch.at(-1).id;
     }
     if((await readStatus(dataDir)).active!==false)throw fail("Stabsbetrieb hat Vorrang");

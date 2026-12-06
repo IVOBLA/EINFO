@@ -3,6 +3,7 @@ import {configRoles} from "../services/configRoles.mjs";
 import {roleApps} from "../utils/roleApps.mjs";
 import {canonicalRoleId,trimRoleLabel} from "../utils/protocolTaskRules.mjs";
 import {User_isAnyRoleOnline} from "../User_auth.mjs";
+import { publicErrorStatus, publicErrorMessage } from "../utils/publicError.mjs";
 
 const PROTOCOL_APP_ID="protokoll", AUFGABEN_APP_ID="aufgabenboard";
 const collectActorRoles = (req) => {
@@ -163,7 +164,7 @@ export async function requireAufgabenEdit(req, res, selectedRole = userRoleFromR
     }
     return true;
   } catch (e) {
-    safeJson(res, e?.status||500, { error: "roles_read_failed", detail: String(e?.message || e) });
+    safeJson(res, publicErrorStatus(e), { error: "roles_read_failed", detail: publicErrorMessage(e) });
     return false;
   }
 }

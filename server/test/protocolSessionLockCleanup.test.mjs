@@ -66,3 +66,24 @@ test("concurrent revocations share a flight and wait for every accumulated batch
   assert.deepEqual(batches,[[1],[2]]);
   assert.equal(gate.inflight,0);
 });
+
+test("retry delay backs off exponentially up to the cap, warns boundedly and resets after success",async()=>{
+  const gate=createRestoreGate(),attempts=[],warnings=[];
+  let unavailable=true;
+  const cleanup=createProtocolSessionLockCleanup({gate,retryMs:5,maxRetryMs:20,
+    onRetryError:error=>warnings.push(error.message),
+    release:async ids=>{attempts.push(Date.now());if(unavailable)throw Error("core down");}});
+  await assert.rejects(cleanup.revoke([{userId:7}]),/core down/);
+  // 5 → 10 → 20 → 20 …: wait for several capped retries.
+  await until(()=>attempts.length>=6);
+  assert.equal(cleanup.status().retryDelayMs,20);
+  assert.equal(cleanup.status().pending,1);
+  // Warnings only while the delay grows (5→10, 10→20, 20 reached), not per attempt.
+  assert.ok(warnings.length<=3,`too many warnings: ${warnings.length}`);
+  const gaps=attempts.slice(1).map((t,i)=>t-attempts[i]);
+  assert.ok(gaps.at(-1)>=15,`last retry gap ${gaps.at(-1)}ms should be near the cap`);
+  unavailable=false;
+  await until(()=>cleanup.status().pending===0);
+  assert.equal(cleanup.status().retryDelayMs,5);
+  assert.equal(cleanup.status().failures,0);
+});

@@ -1,3 +1,4 @@
+import { regionalFetchSignal } from "../../../utils/regionalRefreshCancellation.mjs";
 /**
  * Wetter – Messstationen aus beliebigem GeoJSON/JSON (Quelle-Typ „geojson“), z. B. Niederschlagsstationen
  * des Hydrographischen Dienstes Kärnten (info.ktn.gv.at/asp/hydro/daten/json/hdkaernten_niederschlag.json).
@@ -123,7 +124,7 @@ async function fetchData(cfg, src) {
   try {
     res = await fetch(src.url, {
       headers: { "User-Agent": cfg.http.userAgent || "ESAS", Accept: "application/json, application/geo+json" },
-      signal: AbortSignal.timeout(src.timeoutMs || cfg.http.timeoutMs),
+      signal: regionalFetchSignal(src.timeoutMs || cfg.http.timeoutMs),
     });
   } catch (err) {
     const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || err?.message || String(err));

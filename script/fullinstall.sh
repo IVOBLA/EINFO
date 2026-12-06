@@ -59,7 +59,7 @@ PBF_PATH=""
 # Geofabrik bietet für Österreich KEINE Bundesländer-Extrakte an (kaernten-latest.osm.pbf -> 404).
 # Deshalb Österreich laden (~800 MB) und Kärnten per osmium ausschneiden.
 PBF_URL="https://download.geofabrik.de/europe/austria-latest.osm.pbf"
-PBF_BBOX="12.6,46.36,15.2,47.18"   # nur Rückfall, falls die Landesgrenze nicht gefunden wird (wie HYDRO_BBOX)
+PBF_BBOX="12.6,46.36,15.2,47.18"   # Regionsinitialwert für Karte, Wetter und Hydro; kein Ersatz für OSM-Landesgrenze
 # KI-Modelle: werden passend zur Hardware über ein KI-Profil gewählt (siehe ki_profile_models).
 # --chat-model / --sim-model überschreiben einzelne Modelle des Profils.
 KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | minimal
@@ -91,7 +91,7 @@ usage() {
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
-  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS)
+  --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS; Nachrüstung: vorhandener Checkout)
   --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
   --mit-ddns | --ohne-ddns  Dynamisches DNS einrichten oder überspringen
   --mit-ddclient | --ohne-ddclient  Aliase für DDNS
@@ -160,11 +160,33 @@ done
 
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
 [[ "$REPO_URL" != *://*@* ]] || die "Repository-URL ohne Zugangsdaten verwenden; Token per --token-file übergeben."
-# Fullsetup installs ESAS. Updates use the actual checkout, not a fixed path.
-APP_DIR="${APP_DIR:-$APP_HOME/ESAS}"
-[[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
-APP_DIR="$(realpath -m -- "$APP_DIR")"
-[[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+# Fullsetup always uses ESAS. Existing-installation operations must not guess
+# between two checkouts or require a directory rename.
+resolve_install_dir() {
+  if [[ -z "$APP_DIR" ]]; then
+    if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+      local dir
+      local -a candidates=()
+      for dir in "$APP_HOME/ESAS" "$APP_HOME/kanban"; do
+        [[ ! -d "$dir/.git" ]] || candidates+=("$dir")
+      done
+      case ${#candidates[@]} in
+        0) die "Keine bestehende Installation gefunden; --install-dir PFAD angeben." ;;
+        1) APP_DIR="${candidates[0]}" ;;
+        *) die "Mehrere Installationen gefunden; --install-dir PFAD eindeutig angeben." ;;
+      esac
+    else
+      APP_DIR="$APP_HOME/ESAS"
+    fi
+  fi
+  [[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
+  APP_DIR="$(realpath -m -- "$APP_DIR")"
+  [[ "$APP_DIR" == "$APP_HOME/"* ]] || die "Installationspfad muss innerhalb von $APP_HOME liegen"
+  if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+    [[ -d "$APP_DIR/.git" ]] || die "Keine bestehende Installation in $APP_DIR."
+  fi
+}
+resolve_install_dir
 
 # --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
 if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi
@@ -554,18 +576,38 @@ setup_postgres() {
     die "Alte Datenbankkonfiguration gefunden. Keine automatische Umstellung."
   systemctl enable --now postgresql
   bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
-  if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."; fi
+  if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then
+    bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
+    rm -f /etc/einfo/database/restore.disabled
+  fi
   ok "Core, Config und Geo initialisiert und geprüft"
 }
 
 # Only the explicitly requested fullinstall operation activates the new
 # credentials; the standalone configuration helper never restarts services.
 activate_restore_operator() {
-  systemctl daemon-reload || return $?
+  bash "$APP_DIR/script/installRestoreWorker.sh" "$APP_USER" || return $?
   systemctl restart kanban-server
 }
 
 # ------------------------------------------- 5. Geo: PostGIS, OSM, Hydro --
+# Select an unambiguous administrative polygon. Prefer official ISO codes;
+# an exact name is allowed only when the source has no ISO code for it.
+# Never silently import a rectangle covering neighboring Bundesländer.
+select_region_boundary() {
+  jq -ce --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '
+    def boundary: .properties.admin_level=="4";
+    [.features[] | select(boundary)] as $all
+    | [$all[] | select(.properties["ISO3166-2"] == $region)] as $iso
+    | (if ($iso|length)>0 then $iso
+       else [$all[] | select((.properties["ISO3166-2"] // "") == "" and .properties.name == $name)]
+       end)
+    | select(length == 1)
+    | select(.[0].geometry.type == "Polygon" or .[0].geometry.type == "MultiPolygon")
+    | select((.[0].geometry.coordinates | type) == "array" and (.[0].geometry.coordinates | length)>0)
+    | {type:"FeatureCollection",features:.}' "$1"
+}
+
 # Lädt Österreich (Geofabrik) und schneidet das gewählte Bundesland aus. $1 = tmp-Ordner, $2 = Ziel-PBF.
 # Gibt != 0 zurück statt abzubrechen, damit das Kernsystem trotzdem fertig installiert wird.
 fetch_region_pbf() {
@@ -582,24 +624,18 @@ fetch_region_pbf() {
   # Exakte Landesgrenze statt Rechteck: Die Bounding-Box enthält auch Lienz, Murau, Tamsweg …,
   # und die Pipeline importiert alles im PBF ohne Kärnten-Filter (Adressen/Gemeinden).
   # Grenze aus denselben Daten holen (admin_level=4, ISO3166-2=AT-2 bzw. Name "Kärnten…").
-  local poly="$tmp/${BUNDESLAND}_grenze.geojson" area_opt
+  local poly="$tmp/${BUNDESLAND}_grenze.geojson"
   info "Landesgrenze $REGION_NAME aus den OSM-Daten bestimmen ..."
-  if osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
-     && osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
-     && jq -c --arg region "$BUNDESLAND" --arg name "$REGION_NAME" '{type:"FeatureCollection",features:([.features[]
-          | select(.properties.admin_level=="4"
-                   and ((.properties["ISO3166-2"] // "") == $region
-                        or (.properties.name == $name)))])[0:1]}' \
-          "$tmp/adm4.geojson" > "$poly" \
-     && [[ "$(jq '.features | length' "$poly")" == 1 ]]; then
-    area_opt=(-p "$poly")
-    info "$REGION_NAME ausschneiden (Landesgrenze) ..."
-  else
-    area_opt=(-b "$PBF_BBOX")
-    warn "Landesgrenze $REGION_NAME nicht gefunden – Ausschnitt per Bounding-Box $PBF_BBOX (enthält auch Randgebiete anderer Bundesländer)"
+  if ! osmium tags-filter "$src" r/admin_level=4 --overwrite -o "$tmp/adm4.osm.pbf" \
+     || ! osmium export "$tmp/adm4.osm.pbf" --geometry-types=polygon --overwrite -o "$tmp/adm4.geojson" \
+     || ! select_region_boundary "$tmp/adm4.geojson" > "$poly"; then
+    rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson" "$poly"
+    warn "Eindeutige Landesgrenze $REGION_NAME fehlt. Kein ungenauer Rechteckimport; OSM-Quelle prüfen oder --pbf für einen geprüften Ausschnitt angeben."
+    return 1
   fi
+  info "$REGION_NAME ausschneiden (Landesgrenze) ..."
   rm -f "$tmp/adm4.osm.pbf" "$tmp/adm4.geojson"
-  osmium extract "${area_opt[@]}" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
+  osmium extract -p "$poly" --strategy=complete_ways --overwrite -f pbf -o "$out.part" "$src" \
     && mv -f "$out.part" "$out" \
     || { rm -f "$out.part"; warn "osmium extract fehlgeschlagen"; return 1; }
   rm -f "$poly"
@@ -624,13 +660,14 @@ setup_geo() {
   info "PostGIS-Pipeline (Import dauert 5–15 min) ..."
   if WITH_HYDRO="$WITH_HYDRO" bash "$APP_DIR/script/databaseSetup.sh" geo osm --pbf "$pbf"; then
     GEO_STATUS="installiert"
+    if [[ "$WITH_HYDRO" == 1 ]]; then
+      check_hydro_status
+      [[ "$HYDRO_STATUS" == geladen* ]] && record_hydro_build_hash
+    fi
   else
     GEO_STATUS="FEHLER – Pipeline abgebrochen (Log oben prüfen, Kernsystem läuft trotzdem)"
     warn "PostGIS-Pipeline mit Fehler beendet."
-  fi
-  if [[ "$WITH_HYDRO" == 1 ]]; then
-    check_hydro_status
-    [[ "$HYDRO_STATUS" == geladen* ]] && record_hydro_build_hash
+    [[ "$WITH_HYDRO" != 1 ]] || HYDRO_STATUS="FEHLER – kombinierter Geo-/Hydro-Import nicht bestätigt"
   fi
   chown -R "$APP_USER:$APP_USER" "$pipe"
 }
@@ -647,11 +684,12 @@ setup_hydro() {
   info "Einzugsgebiete (INSPIRE) laden ..."
   if bash "$APP_DIR/script/databaseSetup.sh" geo hydro >"$log" 2>&1; then
     record_hydro_build_hash
+    check_hydro_status
   else
+    HYDRO_STATUS="FEHLER – Import nicht bestätigt"
     warn "Einzugsgebiete: Import mit Fehler beendet (Log: $log)"
   fi
   chown -R "$APP_USER:$APP_USER" "$pipe"
-  check_hydro_status
 }
 
 record_hydro_build_hash() {
@@ -735,7 +773,7 @@ Group=${APP_USER}
 WorkingDirectory=${APP_DIR}/server
 EnvironmentFile=${APP_DIR}/server/.env
 EnvironmentFile=/etc/einfo/database/runtime.env
-EnvironmentFile=-/etc/einfo/database/restore.env
+Environment=EINFO_DB_RESTORE_SOCKET=/run/einfo-restore.sock
 Environment=EINFO_BACKUP_BOOTSTRAP_ENVELOPE=/var/lib/einfo-backup/bootstrap.gpg
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node ${APP_DIR}/server/server.js
@@ -822,22 +860,28 @@ reconcile_upstream() {
   fi
 }
 
-# HTTPS gilt nur als eingerichtet, wenn die Konfiguration existiert, nginx sie akzeptiert
-# und alle darin genannten Zertifikatsdateien vorhanden sind (ein früher gescheiterter
-# Domain-Lauf kann eine Konfiguration ohne gültiges Zertifikat hinterlassen).
-https_proxy_ok() {
-  local conf="$1" cert
+# Verify the actual local HTTPS endpoint, including hostname and trust chain.
+# Never infer HTTPS readiness from a certificate file or a plain HTTP response.
+verify_https_domain() {
+  local domain="$1"
+  [[ ${#domain} -le 253 && "$domain" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
+  curl -fsS --noproxy '*' --max-time 15 --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
+    jq -e '.hasMaster | type == "boolean"' >/dev/null
+}
+
+# Return an actually verified configured hostname (also for historical
+# installations which did not persist NGINX_DOMAIN in deploy.conf).
+existing_https_domain() {
+  local conf="$1" domain
   [[ -f "$conf" ]] || return 1
-  nginx -t >/dev/null 2>&1 || return 1
-  local found=0
-  while read -r cert; do
-    [[ -n "$cert" ]] || continue
-    found=1
-    [[ -f "$cert" ]] || return 1
-  done < <(sed -nE 's/^\s*ssl_certificate(_key)?\s+([^;]+);.*/\2/p' "$conf")
-  [[ $found -eq 1 ]] && systemctl is-active --quiet nginx || return 1
-  # Upstream muss tatsächlich antworten (sonst 502 trotz gültiger Konfiguration)
-  curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${APP_PORT}/api/chatbot/available"
+  nginx -t >/dev/null 2>&1 && systemctl is-active --quiet nginx || return 1
+  while IFS= read -r domain; do
+    if verify_https_domain "$domain"; then
+      printf '%s\n' "$domain"
+      return 0
+    fi
+  done < <(awk '/^[[:space:]]*server_name[[:space:]]/ {sub(/^[[:space:]]*server_name[[:space:]]+/, ""); sub(/;.*/, ""); for (i=1;i<=NF;i++) print $i}' "$conf" | sort -u)
+  return 1
 }
 
 # Private IPv4-Netze, aus denen Port $APP_PORT erreichbar sein soll (eine CIDR pro Zeile).
@@ -865,10 +909,18 @@ PYEOF
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
+  # Package installation may leave nginx stopped (policy-rc.d on clean
+  # Ubuntu runners/servers). Certbot and deploy.sh reload a running master.
+  if [[ -n "$DOMAIN" || -f "$nginx_conf" ]]; then
+    nginx -t && systemctl enable --now nginx && systemctl is-active --quiet nginx ||
+      die "nginx konnte nicht gestartet werden."
+  fi
   reconcile_upstream "$nginx_conf"
-  if [[ -z "$DOMAIN" ]] && https_proxy_ok "$nginx_conf"; then
-    # Erneuter Lauf (z. B. KI nachrüsten) auf einer funktionierenden HTTPS-Installation:
-    # Port $APP_PORT NICHT öffnen, Zertifikat/Konfiguration unverändert lassen.
+  if [[ -z "$DOMAIN" && -f "$nginx_conf" ]] && grep -Eq '^[[:space:]]*ssl_certificate[[:space:]]' "$nginx_conf"; then
+    # Keep existing HTTPS installations on HTTPS. A failed certificate or
+    # proxy check must never silently enable direct LAN access.
+    DOMAIN="$(existing_https_domain "$nginx_conf")" ||
+      die "Vorhandener HTTPS-Proxy oder Zertifikat nicht funktionsfähig; kein HTTP-Fallback."
     ok "HTTPS-Proxy aktiv ($nginx_conf) – keine Änderung an Firewall/SSL"
     return
   fi
@@ -916,12 +968,17 @@ setup_web() {
     if sudo -u "$APP_USER" -H bash "$APP_DIR/script/persistNginxDeployment.sh" "$APP_HOME/deploy.conf" "$DOMAIN" "$nginx_conf"; then
       ok "nginx-Domain und Konfigurationspfad für spätere Deployments gespeichert"
     else
-      warn "NGINX_DOMAIN und NGINX_CONF_PATH konnten nicht in deploy.conf gespeichert werden."
+      die "NGINX_DOMAIN und NGINX_CONF_PATH konnten nicht in deploy.conf gespeichert werden."
     fi
   else
-    warn "nginx-Setup prüfen: sudo nginx -t"
+    die "nginx-Setup fehlgeschlagen: sudo nginx -t"
   fi
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"   # deploy.sh lief als root (npm ci)
+  # deploy.sh restarts the upstream. Type=simple may report active before
+  # HTTP is ready; don't race that restart with the first HTTPS request.
+  verify_core_services
+  # Verify the local proxy with TLS/hostname validation even if public NAT loopback is absent.
+  verify_https_domain "$DOMAIN" || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
 }
 
 # systemd Type=simple reports "active" before database connection / HTTP
@@ -964,9 +1021,11 @@ if $ONLY_RESTORE_OPERATOR; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-restore-operator braucht eine bestehende Installation in $APP_DIR"
   if $RESTORE_OPERATOR_OFF; then
     rm -f /etc/einfo/database/restore.env
+    install -o root -g root -m 600 /dev/null /etc/einfo/database/restore.disabled
     ok "Restore-Operator deaktiviert."
   else
     bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
+    rm -f /etc/einfo/database/restore.disabled
   fi
   activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."
   exit 0
@@ -986,6 +1045,7 @@ if $ONLY_HYDRO; then
   [[ -s /etc/einfo/database/import.env ]] || die "Keine neue Geo-Installation vorhanden. Keine Altdatenmigration."
   setup_hydro
   systemctl restart kanban-server || true
+  [[ "$HYDRO_STATUS" == geladen* ]] || die "Einzugsgebiete: $HYDRO_STATUS"
   ok "Einzugsgebiete: $HYDRO_STATUS"
   exit 0
 fi
@@ -993,6 +1053,7 @@ if $ONLY_WHISPER; then
   [[ -d "$APP_DIR/.git" ]] || die "--nur-whisper braucht eine bestehende Installation in $APP_DIR"
   setup_whisper
   chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+  [[ "$WHISPER_STATUS" == installiert* ]] || die "Whisper: $WHISPER_STATUS"
   ok "Whisper: $WHISPER_STATUS"
   exit 0
 fi
@@ -1001,7 +1062,7 @@ install_node
 setup_app
 setup_postgres
 setup_env
-geo_region_config set "$BUNDESLAND" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
+geo_region_config set "$BUNDESLAND" "$REGION_NAME" "$PBF_BBOX" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
@@ -1048,6 +1109,18 @@ fi
 setup_web
 verify_core_services
 
+verify_requested_components() {
+  local failed=()
+  if [[ "$WITH_GEO" == 1 && "$GEO_STATUS" != installiert ]]; then failed+=("Geo: $GEO_STATUS"); fi
+  if [[ "$WITH_HYDRO" == 1 && "$HYDRO_STATUS" != geladen* ]]; then failed+=("Hydro: $HYDRO_STATUS"); fi
+  if [[ "$WITH_WHISPER" == 1 && "$WHISPER_STATUS" != installiert* ]]; then failed+=("Whisper: $WHISPER_STATUS"); fi
+  if (( ${#failed[@]} )); then
+    printf '%s\n' "${failed[@]}" >&2
+    die "Kernsystem läuft, aber angeforderte Komponenten fehlen. Installation nicht vollständig abgeschlossen."
+  fi
+}
+verify_requested_components
+
 echo ""
 ok "Installation abgeschlossen."
 echo "  KI:            $([[ $WITH_AI == 1 ]] && echo "installiert, Profil $KI_PROFIL (Chat: $CHAT_MODEL, Simulation: $SIM_MODEL) – Chatbot im Admin-Panel starten" || echo "nicht installiert (EINFO_AI_ENABLED=0) – nachrüsten: --mit-ki")"
@@ -1082,7 +1155,8 @@ echo "  DB-Bootstrap:   /etc/einfo/database (root-geschützt)"
 echo "  Aufräumen:       rm -rf /tmp/einfo /tmp/askpass /tmp/gh_token"
 echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
 # Mikrofon (Spracheingabe) gibt der Browser nur über HTTPS frei
-[[ -z "$DOMAIN" ]] && ! https_proxy_ok "/etc/nginx/sites-enabled/einsatz.conf" \
+[[ -z "$DOMAIN" ]] \
   && warn "Ohne HTTPS (--domain) blockiert der Browser das Mikrofon – Spracheingabe nur über eine Domain mit Zertifikat."
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0
+

@@ -7,6 +7,8 @@ dist/
 # PostGIS pipeline temp files (PBF extracts, GeoJSON)
 feldkirchen-adressen/postgis_pipeline/tmp/*.osm.pbf
 feldkirchen-adressen/postgis_pipeline/tmp/*.geojson
+# INSPIRE downloads and generated Hydro working files.
+feldkirchen-adressen/postgis_pipeline/tmp/hydro/
 chatbot/logs/
 data/
 chatbot/logs/chatbot.log

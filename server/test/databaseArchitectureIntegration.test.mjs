@@ -852,6 +852,23 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available));
       assert.deepEqual((await resources.groups({scenarioId:active.id,at:now})).map(g=>[g.organization_label,g.available,g.unavailable_until.toISOString(),g.alerted]),[["CI",false,future.replace("Z",".000Z"),false]]);
       assert.ok((await resources.groups({scenarioId:active.id,at:future})).every(g=>g.available&&g.unavailable_until===null));
+      const batchAlert={scope:active,actor,changes:[{organization:"CI",alerted:true}]};
+      // Actual SQL must preserve both raw group availability and all members'
+      // independent status. No-op replay must not produce another audit row.
+      const groupAuditCount=async()=>Number((await transaction(c=>c.query(
+        "SELECT count(*) AS n FROM public.operational_audit WHERE scenario_id=$1 AND entity_type='group' AND entity_id='CI' AND action='status'",[active.id]))).rows[0].n);
+      const beforeGroupAudit=await groupAuditCount();
+      const changedGroups=await resources.setGroupAlerts(batchAlert);
+      assert.equal(changedGroups.length,1);
+      assert.equal(changedGroups[0].available,false);
+      assert.equal(changedGroups[0].unavailable_until.toISOString(),future.replace("Z",".000Z"));
+      assert.ok((await getResources(now)).every(r=>!r.unit_available&&r.group_alerted));
+      assert.deepEqual(await resources.setGroupAlerts(batchAlert),[]);
+      assert.equal(await groupAuditCount(),beforeGroupAudit+1);
+      await assert.rejects(resources.setGroupAlerts({...batchAlert,changes:[{organization:"CI",alerted:false},{organization:"missing",alerted:true}]}),{status:404});
+      assert.equal((await resources.groups({scenarioId:active.id,at:now}))[0].alerted,true);
+      await resources.setGroupAlerts({...batchAlert,changes:[{organization:"CI",alerted:false}]});
+
       assert.deepEqual(await resources.groups({scenarioId:otherScenario,at:now}),[]);
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       const position={scope:active,actor,unitId:"unit-1",channel:"override",source:"manual",recordedAt:"2026-12-04T12:00:00Z",lat:46.7,lon:14.1};
@@ -1093,6 +1110,18 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await tasks.list({scenarioId:active.id,roleId:"S2"})).length,1);
       assert.equal((await tasks.history({scenarioId:active.id,roleId:"S2",taskId:ensured[0].task.id})).length,1);
       await assert.rejects(tasks.ensureFromProtocol({...ensureCommand,taskId:randomUUID(),input:{...ensureInput,originProtocolId:null}}),{status:400});
+      const batchRoles=["CI-BATCH-A","CI-BATCH-B"];
+      const protocolTaskBatch={scope:active,actor,tasks:batchRoles.map(roleId=>({roleId,taskId:randomUUID(),input:{...ensureInput,roleLabel:roleId,responsibleId:roleId}}))};
+      rollbackNext=true;
+      await assert.rejects(tasks.ensureFromProtocolBatch(protocolTaskBatch),/injected before commit/);
+      assert.deepEqual(await tasks.listByRoles({scenarioId:active.id,roleIds:batchRoles}),[]);
+      const createdBatch=await tasks.ensureFromProtocolBatch(protocolTaskBatch);
+      assert.ok(createdBatch.every(result=>!result.replayed&&result.task.revision===0&&result.task.sort_order===0));
+      const replayedBatch=await tasks.ensureFromProtocolBatch({...protocolTaskBatch,tasks:protocolTaskBatch.tasks.map(task=>({...task,taskId:randomUUID()}))});
+      assert.deepEqual(replayedBatch.map(result=>result.task.id),createdBatch.map(result=>result.task.id));
+      assert.ok(replayedBatch.every(result=>result.replayed));
+      for(const result of createdBatch)assert.equal((await tasks.history({scenarioId:active.id,roleId:result.task.role_id,taskId:result.task.id})).length,1);
+
       const reorderMessage=(await protocol.create({...create,requestKey:randomUUID(),input:{...input,actions:[{action:"S4 prüfen",responsibility:"S4",status:"open"}]}})).entry;
       const ordering=[randomUUID(),randomUUID(),randomUUID()];
       for(const [index,taskId] of ordering.entries())await tasks.create({scope:active,actor,roleId:"S4",taskId,input:{...taskInput,title:"Order "+index,roleLabel:"S4",responsibleId:"S4",protocolIds:index===0?[reorderMessage.id]:[],originProtocolId:null,incidentId:null}});

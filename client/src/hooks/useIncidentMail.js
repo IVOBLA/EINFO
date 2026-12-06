@@ -103,8 +103,14 @@ export function useIncidentMail() {
         );
         const result = await response.json().catch(() => null);
         if (!response.ok || !result?.ok) {
+          // Server liefert fachliche Hinweise (4xx) als detail; technische
+          // SMTP-Fehler bewusst ohne Details – dann verständlicher Text statt Code.
           const detail =
-            result?.detail || result?.error || response.statusText || "Versand fehlgeschlagen.";
+            result?.detail ||
+            (result?.error === "mail_send_failed"
+              ? "E-Mail konnte nicht versendet werden. Bitte später erneut versuchen oder den Administrator informieren."
+              : null) ||
+            "Versand fehlgeschlagen.";
           throw new Error(detail);
         }
         setMailFeedback({ type: "success", message: "E-Mail wurde versendet." });

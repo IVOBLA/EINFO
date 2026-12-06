@@ -11,6 +11,12 @@ const threshold=(key,fallback)=>{const n=Number(process.env[key]??fallback);retu
 const delayed=reason=>Object.assign(Error("Sicherung verschoben: "+reason),{status:409,code:"EINFO_BACKUP_DEFERRED",reason});
 const cache=new Map();
 export const PRESSURE_REL="conf/backup-pressure.json";
+// Fachliche Vorgabe (06.12.2026): Die Sicherung der operativen Daten (Core)
+// darf weder wegen Stabsarbeit noch wegen Lastspitzen verschoben werden. Sie
+// läuft weiterhin mit niedrigster CPU/IO-Priorität (ionice -c3, nice 15) und
+// mit Zeit-, Größen- und Speicherreserve-Grenzen. Config, Dateien, Geo und
+// Systempakete bleiben unverändert an einen ruhigen Stab gebunden.
+export const isOperationalBackupTarget=target=>target==="core";
 // Parent selects the authoritative status once at Core cutover. Backup and
 // transfer subprocesses get only a read-only status token, never the
 // general worker token or Core runtime credentials.

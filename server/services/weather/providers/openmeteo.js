@@ -1,3 +1,4 @@
+import { regionalFetchSignal } from "../../../utils/regionalRefreshCancellation.mjs";
 /**
  * Wetter-Anbieter „openmeteo“ (Open-Meteo.com, weltweit, ohne Schlüssel; kommerziell mit apiKey):
  * Rasterwerte für gemessen*, Nowcast und Prognose. Keine Warnungen, keine Messstationen.
@@ -75,7 +76,7 @@ async function getJson(url, om, http) {
   try {
     res = await fetch(url, {
       headers: { "User-Agent": http.userAgent || "ESAS", Accept: "application/json" },
-      signal: AbortSignal.timeout(om.timeoutMs || http.timeoutMs),
+      signal: regionalFetchSignal(om.timeoutMs || http.timeoutMs),
     });
   } catch (err) {
     const why = err?.name === "TimeoutError" ? "Zeitüberschreitung" : (err?.cause?.code || (om.apiKey ? "Netzwerkfehler" : err?.message || String(err)));

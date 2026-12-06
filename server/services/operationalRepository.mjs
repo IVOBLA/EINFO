@@ -17,3 +17,8 @@ export async function appendOperationalAudit(client,scope,entity,actor,entries){
 export const taskColumns=["id","scenario_id","role_id","role_label","title","description","status","responsible_id","responsible_label","priority","due_at","protocol_id","incident_id","created_at","changed_at","revision","details","deleted_at","sort_order"];
 export const taskHistoryColumns=["task_id","revision","action","recorded_at","actor_id","actor_label","snapshot"];
 export const protocolPrintColumns=["id","entry_id","printed_at","actor_id","printer","success","printed_revision","page_count","print_mode","recipients","actor_label","file_name"];
+
+// Attachment and archive receipts retain their existing API shape without
+// accidentally exposing future schema fields through wildcard projections.
+export const attachmentColumns=["id","scenario_id","storage_key","version","sha256","byte_count","original_name","state","protocol_id","incident_id","task_id","mailbox_message_id","created_at"];
+export const initialSetupHistoryColumns=["request_id","previous_scenario_id","previous_generation","new_scenario_id","actor_id","actor_label","archive_name","archive_sha256","archive_bytes","row_counts","request_digest","completed_at","new_generation"];

@@ -1,3 +1,4 @@
+import {runRegionalRefresh} from "./regionalRefreshCancellation.mjs";
 import {runRequestDataCache,invalidateRequestData} from "./requestDataCache.mjs";
 // Only these exact GET routes need offline Admin diagnostic access.
 export function isRestoreDiagnostic(method,path){
@@ -15,10 +16,10 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   const pending = new Map();
   let interrupted = false;
   const waiters = new Set();
-  function begin(label="http") {
+  function begin(label="http",controller=null) {
     if (active) return null;
     const token=Symbol();
-    pending.set(token,{label:labels.has(label)?label:"background",since:Date.now()});
+    pending.set(token,{label:labels.has(label)?label:"background",since:Date.now(),controller});
     let released = false;
     return () => {
       if (released) return;
@@ -28,15 +29,20 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
     };
   }
   async function run(fn,label="background") {
-    const release = begin(label);
+    // Only the two regional refresh jobs have cancellation-aware network I/O.
+    const controller = ["weather","pegel"].includes(label) ? new AbortController() : null;
+    const release = begin(label,controller);
     if (!release) return;
-    try { return await runRequestDataCache(fn); }
+    try { return await runRequestDataCache(() => controller ? runRegionalRefresh(controller.signal,fn) : fn()); }
     finally { release(); }
   }
   async function enter(timeoutMs = 15000) {
     if (active) throw Object.assign(new Error("Rücksicherung läuft bereits"), {status:409});
     if(interrupted)throw Object.assign(new Error("Abgebrochene API-Anfrage: vor Rücksicherung Dienst kontrolliert neu starten"),{status:409});
     active = true;
+    // Request cooperative cancellation, never remove a pending writer early.
+    // The original drain deadline and fail-closed semantics remain intact.
+    for (const op of pending.values()) op.controller?.abort();
     if (!pending.size) return;
     try {
       await new Promise((resolve,reject) => {

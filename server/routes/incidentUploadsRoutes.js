@@ -8,6 +8,7 @@ import {pipeline} from "node:stream/promises";
 import {Readable} from "node:stream";
 import {expectedScope,scopeOf,actorOf,scopeHeader} from "./operationalHttp.mjs";
 import { User_requireAuth } from "../User_auth.mjs";
+import { publicErrorStatus, publicErrorMessage, errorCode } from "../utils/publicError.mjs";
 
 
 const DEFAULT_TTL_MIN = 60;
@@ -232,8 +233,8 @@ router.post("/api/incidents/:incidentId/upload-invite", requireAuth, async (req,
 
     res.json({ ok: true, incidentId:displayId, expiresAt, ttlMinutes, uploadUrl });
   } catch (err) {
-    if(!err.status||err.status>=500)console.error("[incident-upload] invite failed", err);
-    res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
+    if(!err.status||err.status>=500)console.error("[incident-upload] invite failed:", errorCode(err));
+    res.status(publicErrorStatus(err)).json({ ok: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -410,7 +411,8 @@ router.get("/api/incidents/:incidentId/uploads", requireAuth, async (req, res) =
       return res.json(rows.map(row=>describe(row,req.params.incidentId,scope)));
     }
   } catch (err) {
-    res.status(err.status||500).json({ ok: false, error: err?.message || String(err) });
+    if(publicErrorStatus(err)>=500)console.error("[incident-upload] list failed:", errorCode(err));
+    res.status(publicErrorStatus(err)).json({ ok: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -458,7 +460,9 @@ router.use((err, _req, res, _next) => {
     }
     return res.status(400).json({ ok: false, error: err.message, code: err.code });
   }
-  res.status(500).json({ ok: false, error: err?.message || String(err) });
+  // Public upload page (token, no login): never echo internal error text.
+  console.error("[incident-upload] request failed:", errorCode(err));
+  res.status(500).json({ ok: false, error: publicErrorMessage(err) });
 });
 
 return router;

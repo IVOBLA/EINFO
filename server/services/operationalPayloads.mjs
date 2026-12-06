@@ -2,7 +2,7 @@
 // into the file-backed modules. A failed/ambiguous SQL commit must never cause
 // removal of a potentially committed payload. No GC or legacy-data import.
 import fs from "node:fs/promises";
-import {appendOperationalAudit} from "./operationalRepository.mjs";
+import {appendOperationalAudit,attachmentColumns,columns} from "./operationalRepository.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { randomUUID, createHash } from "node:crypto";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY = /^operational-payloads\/([0-9a-f-]{36})$/;
+const attachmentFields=columns(attachmentColumns);
 const PARENTS = Object.freeze({ protocol: "protocol_id", incident: "incident_id", task: "task_id" });
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const uuid = (value, label) => {
@@ -147,15 +148,20 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
         // even if the client never received the COMMIT acknowledgement.
         await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71358))", [id]);
         let key = "operational-payloads/" + id, version = 1;
+        // Read both requested IDs in one indexed statement. The revision
+        // guard below still rechecks the newest version under its own lock.
+        const refs = (await db.query(`SELECT ${attachmentFields} FROM public.attachment_references WHERE id=ANY($1::uuid[])`,
+          [[...new Set([id,previousId].filter(Boolean))]])).rows;
+        const byId = new Map(refs.map(row=>[row.id,row]));
         if (previousId) {
-          const prior = (await db.query("SELECT * FROM public.attachment_references WHERE id=$1 AND scenario_id=$2", [previousId, scenarioId])).rows[0];
-          if (!prior || !matchesParent(prior, fields)) throw fail("Dateiversion nicht gefunden", 404);
+          const prior = byId.get(previousId);
+          if (!prior || prior.scenario_id!==scenarioId || !matchesParent(prior, fields)) throw fail("Dateiversion nicht gefunden", 404);
           const previous = descriptor(prior);
           key = previous.storage_key;
           version = previous.version + 1;
           if (!Number.isSafeInteger(version)) throw fail("Dateiversion erschöpft", 409);
         }
-        const existing = (await db.query("SELECT * FROM public.attachment_references WHERE id=$1", [id])).rows[0];
+        const existing = byId.get(id);
         if (existing) {
           const ref = descriptor(existing);
           if (ref.scenario_id !== scenarioId || !matchesParent(ref, fields) ||
@@ -171,7 +177,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
           // Serialize competing revisions of this logical file, not unrelated
           // uploads. Re-read latest after lock; a stale version cannot win.
           await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71356))", [key]);
-          const latest = (await db.query("SELECT * FROM public.attachment_references WHERE storage_key=$1 ORDER BY version DESC LIMIT 1", [key])).rows[0];
+          const latest = (await db.query(`SELECT ${attachmentFields} FROM public.attachment_references WHERE storage_key=$1 ORDER BY version DESC LIMIT 1`, [key])).rows[0];
           if (!latest || latest.id !== previousId) throw fail("Dateiversion wurde bereits geändert", 409);
         }
         const dir = path.join(dataDir, key);
@@ -191,7 +197,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
         // the commit may have succeeded even when the caller saw an error.
         const inserted = (await db.query(`INSERT INTO public.attachment_references
           (id,scenario_id,storage_key,version,sha256,byte_count,original_name,state,protocol_id,incident_id,task_id)
-          VALUES($1,$2,$3,$4,$5,$6,$7,'published',$8,$9,$10) RETURNING *`,
+          VALUES($1,$2,$3,$4,$5,$6,$7,'published',$8,$9,$10) RETURNING ${attachmentFields}`,
           [id, scenarioId, key, version, staged.sha256, staged.bytes, originalName, ...fields])).rows[0];
         if(actor)await appendOperationalAudit(db,scenarioId,"attachment",[operationalActorId(actor.id),actor.label],[{
           entity_id:id,action:"upload",snapshot:{parent,parentLabel,role_id:roleId,name:originalName,size:staged.bytes}
@@ -215,8 +221,8 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
   async function list({scenarioId,parent}){
     scenario(scenarioId);parentFields(parent);
     const column=PARENTS[parent.kind];
-    const rows=await transaction(async db=>(await db.query(`SELECT * FROM (
-      SELECT DISTINCT ON(storage_key) * FROM public.attachment_references
+    const rows=await transaction(async db=>(await db.query(`SELECT ${attachmentFields} FROM (
+      SELECT DISTINCT ON(storage_key) ${attachmentFields} FROM public.attachment_references
       WHERE scenario_id=$1 AND ${column}=$2 AND mailbox_message_id IS NULL
       ORDER BY storage_key,version DESC
     ) latest WHERE state='published' ORDER BY created_at DESC,id`,[scenarioId,parent.id])).rows);
@@ -225,10 +231,10 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
   async function remove({scenarioId,parent,id,actor=null,roleId=null}){
     scenario(scenarioId);uuid(id,"Datei-ID");const fields=parentFields(parent);
     return transaction(async db=>{
-      const row=(await db.query("SELECT * FROM public.attachment_references WHERE scenario_id=$1 AND id=$2",[scenarioId,id])).rows[0];
+      const row=(await db.query(`SELECT ${attachmentFields} FROM public.attachment_references WHERE scenario_id=$1 AND id=$2`,[scenarioId,id])).rows[0];
       if(!row||!matchesParent(row,fields))throw fail("Datei nicht gefunden",404);
       await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71356))",[row.storage_key]);
-      const latest=(await db.query("SELECT * FROM public.attachment_references WHERE storage_key=$1 ORDER BY version DESC LIMIT 1",[row.storage_key])).rows[0];
+      const latest=(await db.query(`SELECT ${attachmentFields} FROM public.attachment_references WHERE storage_key=$1 ORDER BY version DESC LIMIT 1`,[row.storage_key])).rows[0];
       if(latest?.id!==id)throw fail("Dateiversion wurde bereits geändert",409);
       if(latest.state==="delete_pending")return {removed:false};
       descriptor(latest);
@@ -250,7 +256,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
     uuid(id, "Datei-ID");
     const fields = parentFields(parent);
     const row = await transaction(async db => (await db.query(
-      "SELECT * FROM public.attachment_references WHERE id=$1 AND scenario_id=$2 AND state='published'", [id, scenarioId])).rows[0]);
+      `SELECT ${attachmentFields} FROM public.attachment_references WHERE id=$1 AND scenario_id=$2 AND state='published'`, [id, scenarioId])).rows[0]);
     if (!row || !matchesParent(row, fields)) throw fail("Datei nicht gefunden", 404);
     const ref = descriptor(row);
     return verifiedFile(ref);
@@ -274,7 +280,7 @@ export function createOperationalPayloads({ dataDir, transaction, maxBytes = 200
         INSERT INTO public.attachment_backup_pins(backup_id,attachment_id,expires_at)
         SELECT $1,id,$3 FROM public.attachment_references WHERE scenario_id=$2 AND state IN ('published','delete_pending')
         RETURNING attachment_id)
-        SELECT a.* FROM pinned p JOIN public.attachment_references a ON a.id=p.attachment_id
+        SELECT ${columns(attachmentColumns,"a")} FROM pinned p JOIN public.attachment_references a ON a.id=p.attachment_id
         ORDER BY a.storage_key,a.version`, [backupId, scenarioId, new Date(deadline).toISOString()])).rows;
       return rows.map(row => {
         const ref = descriptor(row,{includeDeleted:true});

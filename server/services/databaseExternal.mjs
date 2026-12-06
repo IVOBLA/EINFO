@@ -2,11 +2,11 @@ import {spawn} from "node:child_process";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
-import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment} from "./backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseTransferWorker.mjs",import.meta.url));
 export async function runProtectedTransfer({dataDir,directory,job,config:e,sourceFile,kind="manual",keep=30,env=process.env}){
-  if((await readStabStatus(dataDir)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
+  if(!isOperationalBackupTarget(job?.target)&&(await readStabStatus(dataDir)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
   const recipient=env.EINFO_BACKUP_GPG_RECIPIENT;
   if(!/^[A-Fa-f0-9]{40,64}$/.test(recipient||""))throw fail("Externe Sicherung benötigt einen fest konfigurierten GPG-Empfänger",503);
   if(!e.enabled||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
@@ -40,7 +40,7 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
     const target=packageMode?"package-"+job.type:job.target;
     if(!["manual","scheduled-external"].includes(kind)||kind!=="manual"&&!["core","config","package-system"].includes(target))
       throw fail("Geo, Web-Orte und Vollpakete dürfen nicht automatisch übertragen werden");
-    if((await readStabStatus(root)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
+    if(!isOperationalBackupTarget(target)&&(await readStabStatus(root)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
     const {external:config}=await loadConfig();
     const release=reserve();
     const event={id:audit?.newId(),action:"transfer",target:packageMode?"system":target,actor};

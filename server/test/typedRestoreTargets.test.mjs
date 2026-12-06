@@ -21,3 +21,10 @@ test("Restore accepts only configured logical targets with separate endpoint-bou
   assert.match(sql,/logical_role='core'/);assert.match(sql,/public.einfo_etb/);
   assert.doesNotMatch(sql,/separate|runtime'/);
 });
+
+test("managed restore never returns the legacy operator credentials to the web process",()=>{
+  const result=resolveTypedRestore("core","einfo_core",{...env,EINFO_DB_RESTORE_SOCKET:"/run/einfo-restore.sock"});
+  assert.equal(result.managed,true);assert.equal(result.operator,undefined);
+  assert.equal(result.cfg.user,"einfo_core_runtime");
+  assert.doesNotMatch(JSON.stringify(result),/restore_operator|separate/);
+});

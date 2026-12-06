@@ -97,7 +97,7 @@ if (process.env.E2E_CI_CONTACTS_DB === "1") {
   if(perf){
     if(!["active","idle"].includes(backupContext))throw Error("Ungültiger Backup-Lastkontext");
     let external={enabled:false};
-    if(backupContext==="idle"&&["external","both"].includes(backupMode)){
+    if(["external","both"].includes(backupMode)){
       const transferRoot=process.env.EINFO_TRANSFER_TEST_DIR;
       if(!transferRoot||!path.isAbsolute(transferRoot)||!process.env.EINFO_BACKUP_GPG_RECIPIENT||
         !process.env.RUNNER_TEMP||!path.resolve(transferRoot).startsWith(path.resolve(process.env.RUNNER_TEMP)+path.sep))

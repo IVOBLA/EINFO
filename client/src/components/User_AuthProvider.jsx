@@ -54,6 +54,8 @@ function normalizeSessionInfo(raw) {
     idleTimeoutSeconds,
     lastSeenIso,
     expiresAtIso: expiresAtIsoRaw,
+    // Vom Server bestimmt (reine Anzeige-Rolle ohne Schreibrechte): keine Inaktivitäts-Abmeldung.
+    passiveDisplay: raw.passiveDisplay === true,
   };
 }
 
@@ -259,7 +261,8 @@ export default function User_AuthProvider({ children }) {
 
     let timer = null;
     const limit = sessionInfo?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
-    if (Number.isFinite(limit) && limit > 0) {
+    // Anzeige-Bildschirme (Lagedarstellung) bleiben ohne Benutzereingabe angemeldet.
+    if (!sessionInfo?.passiveDisplay && Number.isFinite(limit) && limit > 0) {
       const interval = Math.min(60_000, Math.max(5_000, Math.floor(limit / 3)));
       timer = setInterval(() => {
         const threshold = sessionInfo?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;

@@ -71,3 +71,17 @@ test("standalone fetcher rejects legacy flags outside the private test fixture",
   assert.equal(result.status,1);
   assert.match(result.stderr,/Worker-Autorisierung oder Port fehlt/);
 });
+
+test("incident feed clears only changed group alerts in a single repository call",async()=>{
+  const calls=[];
+  const service=createOperationalFetcher({domain:{atomic:async(_options,fn)=>fn({
+    incidents:{list:async()=>[]},
+    resources:{acceptFeedSnapshot:async()=>true,groups:async()=>[
+      {organization_label:"FF A",alerted:true},{organization_label:"FF B",alerted:true},{organization_label:"FF C",alerted:false}
+    ],setGroupAlerts:async c=>{calls.push(c);}}
+  })}});
+  await service.incidents({scope,items:[],recordedAt:at});
+  assert.deepEqual(calls,[{actor:{id:"system:fetcher",label:"EinsatzInfo"},changes:[
+    {organization:"FF A",alerted:false},{organization:"FF B",alerted:false}
+  ]}]);
+});

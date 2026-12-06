@@ -94,6 +94,7 @@ import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
+import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
 import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
@@ -2771,7 +2772,9 @@ app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), a
     console.log(`[Lagekarte] Export überschrieben: ${fileName} (${buf.length} B)`);
     res.json({ ok: true, file: fileName, bytes: buf.length });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    // File system errors contain the data path; keep them in the server log only.
+    console.error("[Lagekarte] Export fehlgeschlagen:", errorCode(err));
+    res.status(500).json({ ok: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -2792,7 +2795,8 @@ app.get("/api/lagekarte/export", async (req, res) => {
     res.set("Cache-Control", "no-store");
     res.sendFile(path.join(dir, newest));
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    console.error("[Lagekarte] Download fehlgeschlagen:", errorCode(err));
+    res.status(500).json({ ok: false, error: publicErrorMessage(err) });
   }
 });
 
@@ -2873,6 +2877,7 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
+import {createBackupJournalExport} from "./utils/backupJournalExport.mjs";
 import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
 // Restore the actual timer configuration without dispatching work inside
@@ -2983,7 +2988,8 @@ const backupService = createBackupService({
     await restartConfigTimers();
   },
 });
-app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR,
+  exportJournals:createBackupJournalExport({dataDir:DATA_DIR,etb:etbAutomation,domain:operationalDomain}) }));
 if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)

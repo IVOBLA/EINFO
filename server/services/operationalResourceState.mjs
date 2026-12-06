@@ -71,6 +71,38 @@ export function createOperationalResourceState({scenarios,transaction}){
       return row;
     });
   }
+  // The incident feed can change many groups at once. Alert-only batches
+  // preserve raw group and independent member availability, and audit only
+  // actual transitions under the same board lock as the single command.
+  async function setGroupAlerts({scope,changes,actor}){
+    if(!Array.isArray(changes))throw fail("Gruppenstatus ungültig");
+    const by=identity(actor),seen=new Set();
+    const desired=changes.map(c=>{
+      const organization=text(c?.organization,"Organisation",1000);
+      if(typeof c.alerted!=="boolean"||seen.has(organization))throw fail("Gruppenstatus ungültig");
+      seen.add(organization);
+      return {organization_label:organization,alerted:c.alerted};
+    });
+    if(!desired.length)return [];
+    return scenarios.withOperational(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const names=(await client.query(`SELECT DISTINCT organization_label FROM public.unit_status
+        WHERE scenario_id=$1 AND organization_label=ANY($2::text[]) AND retired_at IS NULL`,
+        [scope.id,[...seen]])).rows;
+      if(names.length!==desired.length)throw fail("Organisation nicht gefunden",404);
+      const rows=(await client.query(`INSERT INTO public.group_status(scenario_id,organization_label,available,unavailable_until,alerted)
+        SELECT $1,d.organization_label,COALESCE(g.available,true),g.unavailable_until,d.alerted
+        FROM jsonb_to_recordset($2::jsonb) AS d(organization_label text,alerted boolean)
+        LEFT JOIN public.group_status g ON g.scenario_id=$1 AND g.organization_label=d.organization_label
+        WHERE COALESCE(g.alerted,false) IS DISTINCT FROM d.alerted
+        ON CONFLICT(scenario_id,organization_label) DO UPDATE SET alerted=EXCLUDED.alerted,changed_at=clock_timestamp()
+        RETURNING organization_label,available,unavailable_until,alerted`,[scope.id,JSON.stringify(desired)])).rows;
+      await appendOperationalAudit(client,scope.id,"group",by,rows.map(({organization_label,...snapshot})=>({
+        entity_id:organization_label,action:"status",snapshot
+      })));
+      return rows;
+    });
+  }
   async function recordPosition({scope,unitId,channel,source,recordedAt,lat=null,lon=null,incidentId=null,actor}){
     text(unitId,"Einheiten-ID");text(source,"Positionsquelle");
     if(!["gps","override"].includes(channel))throw fail("Positionskanal ungültig");
@@ -180,5 +212,5 @@ export function createOperationalResourceState({scenarios,transaction}){
     if(!Number.isInteger(limit)||limit<1||limit>5000)throw fail("Limit ungültig");
     return transaction(async client=>(await client.query("SELECT scenario_id,unit_id,recorded_at,latitude,longitude,source,channel,incident_id FROM public.vehicle_positions WHERE scenario_id=$1 AND unit_id=$2 ORDER BY recorded_at DESC,channel LIMIT $3",[scenarioId,unitId,limit])).rows);
   }
-  return Object.freeze({setUnitAvailability,setGroupStatus,recordPosition,recordGpsBatch,acceptFeedSnapshot,list,groups,positionHistory});
+  return Object.freeze({setUnitAvailability,setGroupStatus,setGroupAlerts,recordPosition,recordGpsBatch,acceptFeedSnapshot,list,groups,positionHistory});
 }

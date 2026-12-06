@@ -1,6 +1,6 @@
 # AP4 – Operativer Core: Entwicklungsverlauf
 
-**Aktueller Stand (Core v18, Config v30, Geo v1):** Der reguläre
+**Aktueller Stand (Core v18, Config v31, Geo v1):** Der reguläre
 Serverstart verwendet ausschließlich die SQL-Core-Runtime. Alte operative
 JSON-/CSV-Daten werden nicht importiert und sind keine Fehler-Fallbacks.
 Auch die isolierten funktionalen Browser- und Lasttest-Fixtures verwenden reguläres SQL. Der ETB-Dienst und seine Quellen benötigen ausschließlich den Core-Transaktionskontext, einschließlich unveränderlicher Startgrenze. WMS, WMS-Lite, Chatbot und Fetcher nutzen SQL-Snapshots bzw. autorisierte Domänenoperationen. Noch keine Produktionsfreigabe.

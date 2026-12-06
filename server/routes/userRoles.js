@@ -12,7 +12,12 @@ export default function userRolesRouter(){
   });
   router.put("/roles",User_requireAdmin,async(req,res)=>{
     try{res.json({v:2,roles:await configRoles.save(req.body?.roles,req.user?.id)});}
-    catch(e){res.status(e.status||500).json({error:"roles_write_failed",detail:e.message});}
+    catch(e){
+      // Validation messages (4xx) are meant for the admin; internal errors are logged, not returned.
+      const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:500;
+      if(status>=500)console.error("[roles] write failed:",e?.code||e?.name||"Error");
+      res.status(status).json({error:"roles_write_failed",...(status<500&&e?.message?{detail:e.message}:{})});
+    }
   });
   return router;
 }

@@ -11,22 +11,25 @@ const source = bytes => Readable.from([Buffer.from(bytes)]);
 async function fixture(t, options={}) {
   const dataDir = await fs.mkdtemp(path.join(process.env.EINFO_TEST_TMPDIR || os.tmpdir(),"einfo-payload-"));
   t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
-  const rows = [], pins = new Set();
+  const rows = [], pins = new Set(), queries=[];
   const scenarioId = "scenario_test", parent = {kind:"task",id:randomUUID()};
   let failInsert = false;
   const db = {query:async(sql,p)=>{
+    queries.push({sql,p});
+    assert.doesNotMatch(sql,/SELECT\s+(?:[a-z]\.)?\*|RETURNING\s+\*/i);
     if(sql.includes("pg_advisory_xact_lock")) return {rows:[]};
     if(sql.includes("SELECT DISTINCT ON(storage_key)")){
       const latest=new Map();
       for(const r of rows.filter(r=>r.scenario_id===p[0]&&r.task_id===p[1]).sort((a,b)=>Number(a.version)-Number(b.version)))latest.set(r.storage_key,r);
       return {rows:[...latest.values()].filter(r=>r.state==="published")};
     }
-    if(sql.startsWith("SELECT * FROM public.attachment_references WHERE scenario_id="))return {rows:rows.filter(r=>r.scenario_id===p[0]&&r.id===p[1])};
+    if(sql.includes("FROM public.attachment_references WHERE scenario_id=$1 AND id=$2"))return {rows:rows.filter(r=>r.scenario_id===p[0]&&r.id===p[1])};
     if(sql.startsWith("UPDATE public.attachment_references SET state=")){
       rows.find(r=>r.id===p[0]&&r.scenario_id===p[1]).state="delete_pending";return {rowCount:1};
     }
-    if(sql.startsWith("SELECT * FROM public.attachment_references WHERE id=")) return {rows:rows.filter(r=>r.id===p[0]&&(p[1]===undefined||r.scenario_id===p[1])&&(!sql.includes("state='published'")||r.state==="published"))};
-    if(sql.startsWith("SELECT * FROM public.attachment_references WHERE storage_key=")) return {rows:rows.filter(r=>r.storage_key===p[0]).sort((a,b)=>Number(b.version)-Number(a.version)).slice(0,1)};
+    if(sql.includes("WHERE id=ANY($1::uuid[])"))return {rows:rows.filter(r=>p[0].includes(r.id))};
+    if(sql.includes("FROM public.attachment_references WHERE id=$1")) return {rows:rows.filter(r=>r.id===p[0]&&(p[1]===undefined||r.scenario_id===p[1])&&(!sql.includes("state='published'")||r.state==="published"))};
+    if(sql.includes("FROM public.attachment_references WHERE storage_key=")) return {rows:rows.filter(r=>r.storage_key===p[0]).sort((a,b)=>Number(b.version)-Number(a.version)).slice(0,1)};
     if(sql.startsWith("INSERT INTO public.attachment_references")) {
       if(failInsert)throw Error("SQL unavailable");
       const [id,scenario_id,storage_key,version,sha256,byte_count,original_name,protocol_id,incident_id,task_id]=p;
@@ -42,7 +45,7 @@ async function fixture(t, options={}) {
   }};
   const svc=createOperationalPayloads({dataDir,transaction:fn=>fn(db),...options});
   const publish=(bytes,extra={})=>svc.publish({scenarioId,parent,originalName:"Lageplan.pdf",source:source(bytes),requestId:randomUUID(),...extra});
-  return {svc,publish,dataDir,scenarioId,parent,rows,setFail:(value=true)=>{failInsert=value;}};
+  return {svc,publish,dataDir,scenarioId,parent,rows,queries,setFail:(value=true)=>{failInsert=value;}};
 }
 const filePath=(dir,ref)=>path.join(dir,ref.storage_key,ref.version+"-"+ref.id);
 
@@ -151,4 +154,18 @@ test("logical deletion never reveals a previous version or destroys backup bytes
   assert.equal(await fs.readFile(filePath(dataDir,latest),"utf8"),"two");
   const manifest=await svc.pinScenario({scenarioId,backupId:randomUUID(),expiresAt:new Date(Date.now()+60_000)});
   assert.deepEqual(manifest.map(r=>r.id),[first.id,latest.id]);
+});
+
+test("upload and prior revision IDs use one batched SQL read; latest is rechecked after locking",async t=>{
+  const {publish,queries}=await fixture(t);
+  const first=await publish("old");
+  queries.length=0;
+  const requestId=randomUUID();
+  await publish("new",{previousId:first.id,requestId});
+  const reads=queries.filter(q=>q.sql.includes("FROM public.attachment_references"));
+  assert.equal(reads.length,2);
+  assert.match(reads[0].sql,/WHERE id=ANY\(\$1::uuid\[\]\)/);
+  assert.deepEqual(reads[0].p,[[requestId,first.id]]);
+  assert.match(reads[1].sql,/WHERE storage_key=\$1 ORDER BY version DESC LIMIT 1/);
+  assert.ok(queries.findIndex(q=>q.sql.includes("71356"))<queries.indexOf(reads[1]));
 });

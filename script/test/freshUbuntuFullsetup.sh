@@ -9,7 +9,7 @@ set -euo pipefail
 tmp="$(mktemp -d /var/tmp/einfo-fullsetup.XXXXXXXX)"
 cleanup() {
   sudo rm -f /etc/sudoers.d/einfo-ci-fullsetup
-  rm -rf "$tmp"
+  sudo rm -rf "$tmp"
 }
 trap cleanup EXIT
 chmod 755 "$tmp"
@@ -26,11 +26,55 @@ case "$optional" in
   0) ;;
   1) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --mit-geo --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
   no-ki-full) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --mit-whisper --whisper-models tiny,base) ;;
+  no-ki-whisper) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --ohne-geo --ohne-hydro --mit-whisper --whisper-models tiny,base) ;;
   geo-hydro) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --ohne-ki --mit-geo --ohne-whisper) ;;
   ki-whisper) install_args=(--repo "$tmp/repo.bundle" --branch ci-fullsetup -y --mit-ki --ohne-geo --ohne-hydro --mit-whisper --whisper-model tiny --ki-profil minimal --chat-model qwen2.5:0.5b --sim-model qwen2.5:0.5b) ;;
   *) echo "Unknown optional fullsetup profile: $optional" >&2; exit 1 ;;
 esac
-sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
+region="${EINFO_CI_REGION:-default}"
+case "$region" in
+  default) expected_region=AT-2; hydro_bbox="12.6,46.36,15.2,47.18" ;;
+  AT-8) expected_region=AT-8; hydro_bbox="9.4,46.7,10.3,47.7"; install_args+=(--bundesland AT-8) ;;
+  *) echo "Unknown CI region: $region" >&2; exit 1 ;;
+esac
+# The regular disposable-runner acceptance uses a real nginx TLS connection
+# with an isolated CA and hostname. No public DNS, ACME endpoint, production
+# domain or certificate is modified; public ACME issuance remains separate.
+base=http://127.0.0.1:4040
+domain_args=()
+if [[ "$optional" == 0 ]]; then
+  ci_domain=einfo-ci.example.invalid
+  cert_dir="/etc/letsencrypt/live/$ci_domain"
+  sudo install -d -m 700 "$cert_dir"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=EINFO isolated CI CA' \
+    -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+    -keyout "$tmp/ca.key" -out "$tmp/ca.crt" 2>/dev/null
+  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$ci_domain" \
+    -keyout "$tmp/tls.key" -out "$tmp/tls.csr" 2>/dev/null
+  printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n' "$ci_domain" > "$tmp/tls.ext"
+  openssl x509 -req -in "$tmp/tls.csr" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" \
+    -CAcreateserial -days 2 -extfile "$tmp/tls.ext" -out "$tmp/tls.crt"
+  sudo install -m 600 "$tmp/tls.key" "$cert_dir/privkey.pem"
+  sudo install -m 644 "$tmp/tls.crt" "$cert_dir/fullchain.pem"
+  sudo install -m 644 "$tmp/ca.crt" /usr/local/share/ca-certificates/einfo-ci.crt
+  sudo update-ca-certificates
+  printf 'ssl_protocols TLSv1.2 TLSv1.3;\n' | sudo tee /etc/letsencrypt/options-ssl-nginx.conf >/dev/null
+  openssl genpkey -genparam -algorithm DH -pkeyopt group:ffdhe2048 -out "$tmp/dh.pem"
+  sudo install -m 644 "$tmp/dh.pem" /etc/letsencrypt/ssl-dhparams.pem
+  printf '127.0.0.1 %s\n' "$ci_domain" | sudo tee -a /etc/hosts >/dev/null
+  domain_args=(--domain "$ci_domain")
+  base="https://$ci_domain"
+fi
+sudo bash script/deploy.sh --fullsetup "${install_args[@]}" "${domain_args[@]}"
+if [[ "$optional" == 0 ]]; then
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
+  [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$ci_domain/api/user/master/state")" == 301 ]]
+  if curl -fsS --resolve 'wrong.example.invalid:443:127.0.0.1' 'https://wrong.example.invalid/api/user/master/state'; then
+    echo "TLS unexpectedly accepted wrong hostname" >&2; exit 1
+  else
+    [[ $? == 60 ]]
+  fi
+fi
 (cd /tmp && sudo -u bfkdo git -C /home/bfkdo/ESAS rev-parse HEAD) | grep -Fx "$GITHUB_SHA"
 for service in kanban-server kanban-wms postgresql; do sudo systemctl is-active --quiet "$service"; done
 for file in board.json protocol.json Aufg_board_S2.json vehicles_gps.json; do
@@ -43,7 +87,16 @@ done
 for role in core config geo; do
   sudo -u postgres psql -X -Atd "einfo_$role" -c 'SELECT logical_role FROM einfo_meta.database_identity' | grep -Fx "$role"
 done
-base=http://127.0.0.1:4040
+# Assert the persisted selection independently of the installer's console output.
+check_region() {
+  [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT settings->>'region' FROM public.module_settings WHERE module='postgisOptions'")" == "$expected_region" ]]
+  if [[ "$expected_region" == AT-8 ]]; then
+    [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT settings#>>'{area,name}' FROM public.module_settings WHERE module='weather'")" == Vorarlberg ]]
+    [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT settings#>>'{area,gridSpacingKm}' FROM public.module_settings WHERE module='weather'")" == 10 ]]
+    [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT settings->'source' FROM public.module_settings WHERE module='pegel'")" == '["ehyd-wfs"]' ]]
+  fi
+}
+check_region
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
 curl -fsS -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123","adminUser":"ci-admin","adminPass":"CI-fullsetup-admin-123"}' "$base/api/user/master/setup" | jq -e '.ok == true'
 curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
@@ -56,6 +109,81 @@ curl -fsS -b "$tmp/cookies" -H "X-EINFO-Operational-Scope: $scope" -H 'Content-T
 curl -fsS -o "$tmp/map.png" 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&CRS=EPSG:3857&BBOX=0,0,100,100&WIDTH=16&HEIGHT=16&FORMAT=image/png'
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
 sudo bash script/checkDeployStab.sh
+# The normal installation must enable PostgreSQL restore directly from the
+# Admin API, without an operator ENV file or manual PostgreSQL role grants.
+check_restore_worker() {
+  sudo systemctl is-active --quiet einfo-restore.socket
+  [[ "$(sudo stat -c '%u:%a' /run/einfo-restore.sock)" == 0:660 ]]
+  sudo test ! -e /etc/einfo/database/restore.env
+  [[ "$(sudo stat -Lc '%u:%a' /usr/local/lib/einfo-restore/current)" == 0:750 ]]
+  sudo -u bfkdo test ! -w /usr/local/lib/einfo-restore/current/server/scripts/restoreWorker.mjs
+  local pid
+  pid="$(sudo systemctl show -p MainPID --value kanban-server)"
+  ! sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep -E '^EINFO_DB_RESTORE_(CORE|CONFIG|GEO)_(PASSWORD|USER)=' >/dev/null
+  if ! curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/restore-target" |
+    jq -e '(.targets | length == 3 and all(.enabled == true)) and .system.enabled == true'; then
+    sudo -u bfkdo -H node --input-type=module -e 'import {requestRestoreWorker} from "/home/bfkdo/ESAS/server/services/restoreWorkerProtocol.mjs"; try { console.log(await requestRestoreWorker({request:{operation:"status"}})); } catch(e) { console.error("worker status",e.status,e.message); }'
+    sudo systemctl status einfo-restore.socket --no-pager || true
+    sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
+    sudo cat /var/lib/einfo-restore/logs/technical/POSTGRES_RESTORE.log 2>/dev/null || true
+    return 1
+  fi
+}
+restore_login() {
+  curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
+}
+db_oid() { sudo -u postgres psql -X -Atd postgres -c "SELECT oid FROM pg_database WHERE datname='einfo_$1'"; }
+check_restore_worker
+if [[ "$optional" == 0 ]]; then
+  for role in core config geo; do
+    id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d "{\"target\":\"$role\"}" "$base/api/admin/backup/database/jobs" | jq -er '.job.id')"
+    for i in $(seq 1 180); do
+      status="$(curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/jobs" | jq -er --arg id "$id" '.jobs[] | select(.id==$id) | .status')"
+      [[ "$status" == running ]] || break
+      sleep 1
+    done
+    [[ "$status" == completed ]]
+    curl -fsS -b "$tmp/cookies" -o "$tmp/$role.dump" "$base/api/admin/backup/database/jobs/$id/download"
+    echo "Managed single database restore: $role"
+    before_oid="$(db_oid "$role")"
+    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/$role.dump" \
+      "$base/api/admin/backup/database/restore?role=$role&target=einfo_$role&confirm=true&trusted=true" | jq -e '.ok == true'
+    [[ "$(db_oid "$role")" != "$before_oid" ]]
+    restore_login
+    check_restore_worker
+  done
+  # Create the legitimate encrypted envelope needed only for generating a
+  # full backup fixture. NO manual restore role or restore credentials.
+  sudo install -d -m 700 "$tmp/root-gpg"
+  sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'EINFO CI restore fixture' default default 1d
+  fingerprint="$(sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10;exit}')"
+  sudo env GNUPGHOME="$tmp/root-gpg" bash script/backupBootstrap.sh "$fingerprint" bfkdo
+  id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' "$base/api/admin/backup/database/packages" | jq -er '.job.id')"
+  for i in $(seq 1 180); do
+    status="$(sudo jq -er '.status' "/home/bfkdo/ESAS/server/data/backups/packages/$id/job.json")"
+    [[ "$status" == running ]] || break
+    sleep 1
+  done
+  [[ "$status" == completed ]]
+  curl -fsS -b "$tmp/cookies" -D "$tmp/package-headers" -o "$tmp/full.tar" "$base/api/admin/backup/database/packages/$id/download"
+  sha="$(sed -n 's/^[Xx]-[Ee][Ii][Nn][Ff][Oo]-[Bb][Aa][Cc][Kk][Uu][Pp]-[Ss][Hh][Aa]256: *//p' "$tmp/package-headers" | tr -d '\r')"
+  [[ "$sha" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$tmp/full.tar" | awk '{print $1}')" == "$sha" ]]
+  # Both iterations must use the installed, socket-activated worker rather
+  # than the in-process test operator. Reuse the very same downloaded package.
+  for iteration in 1 2; do
+    echo "Managed system restore round $iteration"
+    before_core="$(db_oid core)"; before_config="$(db_oid config)"; before_geo="$(db_oid geo)"
+    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" \
+      "$base/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" |
+      jq -e '.ok == true and .restoredRoles == ["core","config","geo"]'
+    [[ "$(db_oid core)" != "$before_core" && "$(db_oid config)" != "$before_config" && "$(db_oid geo)" != "$before_geo" ]]
+    [[ "$(sudo -u postgres psql -X -Atd postgres -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")" == 0 ]]
+    sudo test ! -e /home/bfkdo/ESAS/server/data/conf/postgres-restore-recovery.json
+    restore_login
+    check_restore_worker
+    [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+  done
+fi
 if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   sudo systemctl is-active --quiet ollama
   curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == true'
@@ -64,32 +192,52 @@ if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-analysis:latest'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/llm-tasks" | jq -e '.tasks.chat.model == "qwen2.5:0.5b"'
 fi
-if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full ]]; then
+if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   sudo test -x /home/bfkdo/whisper.cpp/build/bin/whisper-server
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-tiny.bin
-  if [[ "$optional" == no-ki-full ]]; then
+  if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
     sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
     ! sudo systemctl is-active --quiet ollama
     curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == false'
   fi
   curl -fsS -b "$tmp/cookies" "$base/api/admin/speech" | jq -e '.ok == true and .status.ffmpeg == true'
+  if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
+    # Verify the selected models through the real Admin API and the actual
+    # whisper.cpp service (rather than merely checking model filenames).
+    role="$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT role_id FROM public.user_roles JOIN public.users ON users.id=user_roles.user_id WHERE username='ci-admin' ORDER BY role_id LIMIT 1")"
+    [[ -n "$role" ]]
+    sudo -u bfkdo ffmpeg -nostdin -v error -i /home/bfkdo/whisper.cpp/samples/jfk.wav -t 10 -ar 16000 -ac 1 -c:a pcm_s16le -f wav pipe:1 > "$tmp/speech.wav"
+    # Rewrite the container header to a proper finite-length WAV.
+    ffmpeg -nostdin -v error -i "$tmp/speech.wav" -ar 16000 -ac 1 -c:a pcm_s16le "$tmp/speech-fixed.wav"
+    for model in tiny base; do
+      jq -n --arg model "$model" --arg role "$role" '{whisper:{enabled:true,model:$model,language:"en",threads:2},roles:{($role):{whisper:true}}}' > "$tmp/speech-config.json"
+      curl -fsS --max-time 150 -b "$tmp/cookies" -H 'Content-Type: application/json' -X PUT --data-binary @"$tmp/speech-config.json" "$base/api/admin/speech/config" |
+        jq -e '.ok == true and .startError == null and .status.status == "running"'
+      curl -fsS --max-time 180 -b "$tmp/cookies" -H 'Content-Type: audio/wav' --data-binary @"$tmp/speech-fixed.wav" "$base/api/speech/transcribe" |
+        jq -e '.ok == true and (.text | type == "string" and length > 0)'
+    done
+    curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -X PUT -d '{"whisper":{"enabled":false}}' "$base/api/admin/speech/config" |
+      jq -e '.ok == true and .status.status == "stopped"'
+  fi
 fi
 if [[ "$optional" == 1 || "$optional" == geo-hydro || "$optional" == no-ki-full ]]; then
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.municipalities')" == t ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.addr_src')" == t ]]
   [[ "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo status)" =~ ^[1-9][0-9]*$ ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.poi_src')" == t ]]
-fi
-if [[ "$optional" != 0 ]]; then
-  # Repeated install and update are exercised in the basic CI job independently.
-  exit 0
+  curl -fsS -b "$tmp/cookies" "$base/api/hydro/status" | jq -e '.ok == true and .data.basins > 0'
+  curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
 fi
 before="$(sudo sha256sum /etc/einfo/database/bootstrap.json)"
-# Repeat the same fullsetup: existing bootstrap and operational rows retained.
-sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
-[[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
-curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
-[[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+if [[ "$optional" == 0 ]]; then
+  # Repeat the basic fullsetup. Optional profiles also exercise a real update
+  # below but do not redundantly download/import all external data.
+  # Omit --domain deliberately to test verified preservation of HTTPS.
+  sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
+  [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+fi
 sudo systemctl stop kanban-wms kanban-server
 sudo bash script/checkDeployStab.sh
 sudo systemctl start kanban-server kanban-wms
@@ -117,7 +265,12 @@ sudo install -o root -g root -m 0440 "$tmp/sudoers" /etc/sudoers.d/einfo-ci-full
 payload=/home/bfkdo/ESAS/server/data/ci-update-payload.txt
 printf 'CI-only payload\n' | sudo -u bfkdo tee "$payload" >/dev/null
 payload_hash="$(sudo sha256sum "$payload")"
-(cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh --skip-hydro)
+if [[ "$optional" == 0 || "$optional" == no-ki-whisper ]]; then
+  (cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh --skip-hydro)
+else
+  (cd /tmp && sudo -u bfkdo -H bash /home/bfkdo/ESAS/script/deploy.sh)
+fi
+check_region
 [[ "$(sudo sha256sum "$payload")" == "$payload_hash" ]]
 (cd /tmp && sudo -u bfkdo git -C /home/bfkdo/ESAS rev-parse HEAD) | grep -Fx "$next"
 [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
@@ -131,6 +284,8 @@ for i in $(seq 1 60); do
   sleep 2
 done
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+restore_login
+check_restore_worker
 
 rm -f "$tmp/map.png"
 for i in $(seq 1 60); do
@@ -138,3 +293,15 @@ for i in $(seq 1 60); do
   sleep 2
 done
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
+
+if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
+  # Login and recheck the imported regional dataset and installed models on the
+  # updated application, not only the previous installer process.
+  curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
+  if [[ "$optional" == no-ki-full ]]; then
+    curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
+  fi
+  sudo test -s /home/bfkdo/whisper.cpp/models/ggml-tiny.bin
+  sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
+  ! sudo systemctl is-active --quiet ollama
+fi
