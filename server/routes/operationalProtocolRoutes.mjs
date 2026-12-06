@@ -37,7 +37,7 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
       const etag=`W/"${digest}"`;
       if(previous===etag)return {scope,etag,body:null};
       return {scope,etag,body:{ok:true,items:await read.protocolEntries()}};
-    });
+    },{readOnly:true});
     res.set(scopeHeader,JSON.stringify(result.scope));
     res.set("Cache-Control","private, no-store");
     res.set("ETag",result.etag);

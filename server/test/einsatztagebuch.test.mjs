@@ -44,7 +44,7 @@ test("Wartender ETB-POST wird nach SQL-Einsatzwechsel nicht gespeichert",async()
 test("Gezielte SQL-Übernahme bindet Einsatzstellen-ID und GZ-ID ohne Quelltext",async()=>{
   const incidentId=randomUUID(),gzId=randomUUID();let saved;
   const {service,scope}=sqlEtbFixture({id:"current",query(sql,args){
-    if(sql.includes("WITH direct AS"))return {rows:args[2]===incidentId?[{id:incidentId,human_id:1,card_kind:"incident",column_id:"neu",origin:"import",title:"Quelltext Einsatzstelle",assigned_unit_ids:[],ever_unit_ids:[],closed_personnel:null,active_direct_units:0,active_direct_personnel:0,active_section_units:null,active_section_personnel:null,closed_direct_units:null,closed_section_units:null,closed_section_personnel:null}]:[]};
+    if(sql.includes("FROM public.incidents i")&&sql.includes("ORDER BY c.sort_order"))return {rows:args[2]===incidentId?[{id:incidentId,human_id:1,card_kind:"incident",column_id:"neu",origin:"import",title:"Quelltext Einsatzstelle",assigned_unit_ids:[],ever_unit_ids:[],closed_personnel:null,active_direct_units:0,active_direct_personnel:0,active_section_units:null,active_section_personnel:null,closed_direct_units:null,closed_section_units:null,closed_section_personnel:null}]:[]};
     if(sql.includes("FROM public.protocol_entries e WHERE"))return {rows:[{id:gzId,gz:42,print_count:0,revision:0,content:"Quelltext Meldung"}]};
     if(sql.includes("INSERT INTO public.einfo_etb")){
       saved=args;return {rows:[{id:args[0],nr:args[2],information:args[6],gz_id:args[9],incident_id:args[18],incident_label:args[19],sender:args[20]}]};

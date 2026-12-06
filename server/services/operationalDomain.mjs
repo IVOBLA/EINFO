@@ -107,8 +107,9 @@ export function createOperationalDomain({transaction,dataDir}){
   const etb=createOperationalEtbPublisher({scenarios:lifecycle});
   const initialSetup=createOperationalInitialSetup({dataDir,transaction});
   // One coherent snapshot for all read models; do not open a new transaction
-  // for each service. The lifecycle state is locked until the snapshot ends.
-  async function snapshot(fn){
+  // for each service. Keep the lifecycle lock for readers that open files or
+  // have external effects. SQL-only HTTP projections can use MVCC alone.
+  async function snapshot(fn,{readOnly=false}={}){
     // REPEATABLE READ + FOR SHARE may see a lifecycle row changed since
     // acquiring the MVCC snapshot (40001). A fresh transaction is safe
     // only before the consumer callback starts, never after file/IO effects.
@@ -116,20 +117,20 @@ export function createOperationalDomain({transaction,dataDir}){
       let invoked=false;
       try{
         return await transaction(async client=>{
-          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"+(readOnly?" READ ONLY":""));
           let closed=false;
           const bound=factories(work=>{
             if(closed)throw fail("Operativer Lesezugriff beendet");
             return work(client);
           },dataDir);
           try{
-            const state=await bound.scenarios.read();
+            const state=await bound.scenarios.read({lock:!readOnly});
             invoked=true;
             return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
           }finally{closed=true;}
         });
       }catch(error){
-        if(invoked||error?.code!=="40001"||attempt>=2)throw error;
+        if(readOnly||invoked||error?.code!=="40001"||attempt>=2)throw error;
       }
     }
   }

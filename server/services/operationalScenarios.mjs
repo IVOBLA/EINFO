@@ -83,7 +83,7 @@ export async function insertOperationalStart(client,command,{prepared=false}={})
 }
 export function createOperationalScenarios({transaction}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
-  async function read(){return transaction(client=>state(client));}
+  async function read({lock=true}={}){return transaction(client=>state(client,lock?" FOR SHARE":""));}
   // An explicit normal-operation workspace is not a Stabsstart. Initialsetup
   // will call this only after the requested archive/reset has completed.
   // It has no ETB boundary or generation; never synthesize a scenario from
