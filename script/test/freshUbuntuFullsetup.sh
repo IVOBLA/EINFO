@@ -65,7 +65,51 @@ if [[ "$optional" == 0 ]]; then
   domain_args=(--domain "$ci_domain")
   base="https://$ci_domain"
 fi
+# Recovery key exactly as at a site: only the PUBLIC key is handed to the
+# installer; the private key stays outside the installed system (here: $tmp).
+install -d -m 700 "$tmp/recovery-gpg"
+GNUPGHOME="$tmp/recovery-gpg" gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'EINFO CI recovery' default default 1d
+GNUPGHOME="$tmp/recovery-gpg" gpg --batch --armor --export > "$tmp/recovery.asc"
+chmod 644 "$tmp/recovery.asc"
+install_args+=(--backup-recovery-key "$tmp/recovery.asc" --fail2ban-ignore 198.51.100.0/24)
 sudo bash script/deploy.sh --fullsetup "${install_args[@]}" "${domain_args[@]}"
+# fail2ban: active, sshd always, nginx jails with a domain; localhost/LAN/extra nets never banned.
+check_fail2ban() {
+  sudo systemctl is-active --quiet fail2ban
+  sudo ufw status | grep -q '^Status: active'
+  local jails; jails="$(sudo fail2ban-client status | sed -n 's/.*Jail list:[[:space:]]*//p')"
+  [[ "$jails" == *sshd* ]]
+  sudo fail2ban-client get sshd ignoreip | grep -q '127.0.0.1/8'
+  sudo fail2ban-client get sshd ignoreip | grep -q '198.51.100.0/24'
+  if (( ${#domain_args[@]} )); then
+    local jail
+    for jail in nginx-botsearch einfo-login einfo-scan; do [[ "$jails" == *"$jail"* ]]; done
+    printf '%s\n' \
+      '203.0.113.8 - - [05/Dec/2026:21:31:00 +0100] "POST /api/user/login HTTP/2.0" 401 31 "-" "Mozilla/5.0"' \
+      '203.0.113.9 - - [05/Dec/2026:21:31:05 +0100] "POST /api/user/login HTTP/2.0" 200 210 "-" "Mozilla/5.0"' \
+      '203.0.113.7 - - [05/Dec/2026:21:30:01 +0100] "GET /.env HTTP/1.1" 404 162 "-" "curl/8"' > "$tmp/f2b.log"
+    sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-login.conf | grep -q '^Lines: 3 lines, 0 ignored, 1 matched'
+    sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-scan.conf | grep -q '^Lines: 3 lines, 0 ignored, 1 matched'
+    sudo fail2ban-client get einfo-scan logpath | grep -q /var/log/nginx/access.log
+    # Real ban through ufw: a scan burst (45 x 404) from a documentation address.
+    local ts i
+    ts="$(LC_ALL=C date '+%d/%b/%Y:%H:%M:%S %z')"
+    for i in $(seq 1 45); do printf '203.0.113.50 - - [%s] "GET /scan%s HTTP/1.1" 404 162 "-" "ci"\n' "$ts" "$i"; done |
+      sudo tee -a /var/log/nginx/access.log >/dev/null
+    for i in $(seq 1 30); do sudo fail2ban-client status einfo-scan | grep -q 203.0.113.50 && break; sleep 1; done
+    sudo fail2ban-client status einfo-scan | grep -q 203.0.113.50
+    sudo ufw status | grep -q 203.0.113.50
+    sudo fail2ban-client set einfo-scan unbanip 203.0.113.50 >/dev/null
+    ! sudo ufw status | grep -q 203.0.113.50
+  fi
+}
+check_fail2ban
+# Encrypted bootstrap from the installer: root-owned, service-group readable,
+# and decryptable only with the recovery private key kept outside the server.
+[[ "$(sudo stat -c '%U:%G:%a' /var/lib/einfo-backup/bootstrap.gpg)" == root:bfkdo:640 ]]
+sudo cat /var/lib/einfo-backup/bootstrap.gpg | GNUPGHOME="$tmp/recovery-gpg" gpg --batch --quiet --decrypt > "$tmp/bootstrap.json"
+sudo cmp -s "$tmp/bootstrap.json" /etc/einfo/database/bootstrap.json
+rm -f "$tmp/bootstrap.json"
 if [[ "$optional" == 0 ]]; then
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
   [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$ci_domain/api/user/master/state")" == 301 ]]
@@ -152,12 +196,8 @@ if [[ "$optional" == 0 ]]; then
     restore_login
     check_restore_worker
   done
-  # Create the legitimate encrypted envelope needed only for generating a
-  # full backup fixture. NO manual restore role or restore credentials.
-  sudo install -d -m 700 "$tmp/root-gpg"
-  sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'EINFO CI restore fixture' default default 1d
-  fingerprint="$(sudo env GNUPGHOME="$tmp/root-gpg" gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10;exit}')"
-  sudo env GNUPGHOME="$tmp/root-gpg" bash script/backupBootstrap.sh "$fingerprint" bfkdo
+  # The encrypted envelope was created by the installer (--backup-recovery-key);
+  # NO manual bootstrap, restore role or restore credentials.
   id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' "$base/api/admin/backup/database/packages" | jq -er '.job.id')"
   for i in $(seq 1 180); do
     status="$(sudo jq -er '.status' "/home/bfkdo/ESAS/server/data/backups/packages/$id/job.json")"

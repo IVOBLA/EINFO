@@ -905,3 +905,39 @@ test("Core-Dateisicherung lässt Altpfade unangetastet, sichert und schützt unv
     assert.equal(await fs.stat(path.join(dir,attachment)).then(s=>s.mode&0o777),0o400);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("SQL-Betrieb: Dateisicherung operativer Daten läuft bei aktivem Stab; Rücksicherung/Löschen bleiben gesperrt",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"esas-bk-active-"));
+  try{
+    const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",key="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const attachment="operational-payloads/"+key+"/1-"+id;
+    await fs.mkdir(path.dirname(path.join(dir,attachment)),{recursive:true});await fs.writeFile(path.join(dir,attachment),"anhang");
+    await setStabStatus(dir,true);
+    const stage=path.join(dir,"backups",".stage-active"),name="esas-backup-20261206-103300-auto.tar.gz",part=path.join(dir,"backups",name);
+    await fs.mkdir(stage,{recursive:true});
+    const svc=createBackupService({dataDir:dir,coreMode:true,configStore:testConfigStore(dir),logger:quiet});
+    await svc.stageFileArchive({stage,part,kind:"auto",withBoardSnapshotLock:()=>{throw Error("legacy lock");}});
+    assert.ok(execFileSync("tar",["-tzf",part],{encoding:"utf8"}).includes(attachment));
+    await assert.rejects(svc.restoreBackup(name),/Stabsbetrieb/);
+    await assert.rejects(svc.deleteBackup(name),{status:409});
+    // Legacy-Modus (ohne SQL-Core) verschiebt weiterhin.
+    const legacy=createBackupService({dataDir:dir,coreMode:false,configStore:testConfigStore(dir),logger:quiet});
+    await assert.rejects(legacy.stageFileArchive({stage,part:part+".2",kind:"auto",withBoardSnapshotLock:fn=>fn()}),/Stabsbetrieb/);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("stageFileBackup: operational überspringt Stab-/Lastprüfung, sonst verschoben",async()=>{
+  const {stageFileBackup}=await import("../services/fileBackupProcess.mjs");
+  const {EventEmitter}=await import("node:events");
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"esas-bk-op-"));
+  try{
+    await setStabStatus(dir,true);
+    let spawned=0;
+    const fake=()=>{spawned++;const c=new EventEmitter();c.pid=0;c.send=()=>{};c.kill=()=>{};
+      setTimeout(()=>{c.emit("message",{ok:true,result:{fileCount:1}});c.emit("close",0);},20);return c;};
+    const pressure=async()=>{throw Object.assign(Error("Sicherung verschoben: Operative Lastspitze"),{status:409});};
+    assert.deepEqual(await stageFileBackup({dataDir:dir,stage:dir,part:dir+"/x",kind:"auto",checkPressure:pressure,operational:true},fake),{fileCount:1});
+    await assert.rejects(stageFileBackup({dataDir:dir,stage:dir,part:dir+"/y",kind:"auto",checkPressure:async()=>{}},fake),/Stabsbetrieb/);
+    assert.equal(spawned,1);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

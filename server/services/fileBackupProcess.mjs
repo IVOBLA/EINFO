@@ -9,8 +9,10 @@ export const deferred=()=>Object.assign(new Error("Sicherung verschoben: Stabsbe
 export async function requireIdle(dataDir){
   if((await readStabStatus(dataDir)).active!==false)throw deferred();
 }
-export async function stageFileBackup({dataDir,stage,part,kind,checkPressure=checkBackupPressure},spawnWorker=spawn){
-  await requireIdle(dataDir);await checkPressure(dataDir);
+export async function stageFileBackup({dataDir,stage,part,kind,checkPressure=checkBackupPressure,operational=false},spawnWorker=spawn){
+  // operational: SQL-Betrieb – Dateisicherung operativer Daten nie wegen Stab/Last verschieben.
+  const guard=async()=>{if(operational)return;await requireIdle(dataDir);await checkPressure(dataDir);};
+  await guard();
   const linux=process.platform==="linux",args=[worker,dataDir,stage,part,kind];
   const statusEnv=coreBackupStatusEnvironment();
   const child=spawnWorker(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15",process.execPath,...args]:args,
@@ -20,7 +22,7 @@ export async function stageFileBackup({dataDir,stage,part,kind,checkPressure=che
   const abort=()=>{if(closed||stopped)return;stopped=true;try{if(linux)process.kill(-child.pid,"SIGKILL");else child.kill("SIGKILL");}catch{}};
   const monitor=setInterval(async()=>{
     if(checking)return;checking=true;
-    try{await requireIdle(dataDir);await checkPressure(dataDir);}catch{abort();}finally{checking=false;}
+    try{await guard();}catch{abort();}finally{checking=false;}
   },500);
   const timer=setTimeout(abort,3600000);
   try{

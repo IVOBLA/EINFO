@@ -16,7 +16,8 @@ export const PRESSURE_REL="conf/backup-pressure.json";
 // läuft weiterhin mit niedrigster CPU/IO-Priorität (ionice -c3, nice 15) und
 // mit Zeit-, Größen- und Speicherreserve-Grenzen. Config, Dateien, Geo und
 // Systempakete bleiben unverändert an einen ruhigen Stab gebunden.
-export const isOperationalBackupTarget=target=>target==="core";
+// "files": Dateisicherung im SQL-Betrieb (Dateiablage, Core-Payloads/Anhänge).
+export const isOperationalBackupTarget=target=>target==="core"||target==="files";
 // Parent selects the authoritative status once at Core cutover. Backup and
 // transfer subprocesses get only a read-only status token, never the
 // general worker token or Core runtime credentials.

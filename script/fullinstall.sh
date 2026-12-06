@@ -46,6 +46,8 @@ GH_TOKEN="${GH_TOKEN:-}"
 TOKEN_FILE=""
 BRANCH="main"
 DOMAIN=""
+FAIL2BAN_IGNORE=""    # zusätzliche Netze, die fail2ban nie sperrt (z. B. öffentliche IP des Feuerwehrhauses)
+BACKUP_RECOVERY_KEY="" # öffentlicher GPG-Recovery-Schlüssel (Datei) für den verschlüsselten Bootstrap der Systempakete
 LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
 APP_PORT="4040"
@@ -102,6 +104,9 @@ Optionen:
   --domain NAME            nginx + Let's-Encrypt für diese Domain einrichten
   --lan CIDR[,CIDR]        ohne Domain: nur diese Netze dürfen Port 4040 erreichen
                            (Standard: private Netze der Netzwerkschnittstellen)
+  --fail2ban-ignore CIDR[,CIDR]  Netze, die fail2ban nie sperrt (zusätzlich zu localhost und LAN)
+  --backup-recovery-key DATEI  öffentlicher GPG-Recovery-Schlüssel (.asc); erzeugt den verschlüsselten
+                           Bootstrap für System-/Vollpakete (privater Schlüssel bleibt außerhalb des Servers)
   --repo URL / --branch B  Quelle des Repositorys
   --token-file DATEI       GitHub-Token aus Datei lesen (empfohlen, z. B. /tmp/gh_token, Rechte 600)
   --token TOKEN            GitHub-Token direkt (nicht empfohlen: steht in der Prozessliste)
@@ -136,6 +141,8 @@ while [[ $# -gt 0 ]]; do
     --pbf)         PBF_PATH="$2"; shift 2 ;;
     --domain)      DOMAIN="$2"; shift 2 ;;
     --lan)         LAN_CIDRS="$2"; shift 2 ;;
+    --fail2ban-ignore) FAIL2BAN_IGNORE="${2:?Netzliste fehlt}"; shift 2 ;;
+    --backup-recovery-key) BACKUP_RECOVERY_KEY="${2:?Schlüsseldatei fehlt}"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
     --token)       GH_TOKEN="$2"; shift 2 ;;
     --token-file)  TOKEN_FILE="$2"; shift 2 ;;
@@ -431,7 +438,7 @@ install_base() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
   apt-get install -y -q git curl ca-certificates gnupg build-essential openssl jq unzip gdal-bin \
-    nginx certbot python3-certbot-nginx ufw \
+    nginx certbot python3-certbot-nginx ufw fail2ban python3-systemd \
     libreoffice-writer fonts-dejavu fonts-liberation \
     cups cups-client openssh-client ffmpeg \
     postgresql postgresql-contrib postgresql-postgis postgis \
@@ -906,6 +913,58 @@ for a in sys.argv[1:]:
 PYEOF
 }
 
+# fail2ban: sshd immer; mit Domain zusätzlich nginx-botsearch, einfo-login und
+# einfo-scan auf dem nginx-Zugriffsprotokoll. Sperre über ufw. localhost, das LAN
+# des Stabs und --fail2ban-ignore werden nie gesperrt. Idempotent (Neuinstallation
+# und erneuter Lauf), Konfigurationstest vor dem Neustart, Erfolg wird geprüft.
+setup_fail2ban() {
+  info "fail2ban einrichten ..."
+  command -v fail2ban-client >/dev/null || die "fail2ban ist nicht installiert."
+  local ignore="127.0.0.1/8 ::1" c nginx=false net
+  while read -r c; do [[ -n "$c" ]] && ignore+=" $c"; done < <(lan_cidrs 2>/dev/null)
+  for c in ${FAIL2BAN_IGNORE//,/ }; do
+    net="$(python3 -c 'import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1],strict=False))' "$c" 2>/dev/null)" ||
+      die "--fail2ban-ignore: ungültiges Netz: $c"
+    ignore+=" $net"
+  done
+  if [[ -n "$DOMAIN" ]] && command -v nginx >/dev/null; then
+    nginx=true
+    install -d -m 755 /var/log/nginx
+    [[ -e /var/log/nginx/access.log ]] || install -m 640 -o www-data -g adm /dev/null /var/log/nginx/access.log
+  fi
+  install -m 644 "$APP_DIR/script/fail2ban/filter.d/einfo-login.conf" /etc/fail2ban/filter.d/einfo-login.conf
+  install -m 644 "$APP_DIR/script/fail2ban/filter.d/einfo-scan.conf" /etc/fail2ban/filter.d/einfo-scan.conf
+  local tmp; tmp="$(mktemp)"
+  sed -e "s|@IGNOREIP@|$ignore|" -e "s|@NGINX@|$nginx|g" "$APP_DIR/script/fail2ban/jail.local.template" > "$tmp"
+  install -m 644 "$tmp" /etc/fail2ban/jail.d/einfo.local; rm -f "$tmp"
+  fail2ban-client -t >/dev/null 2>&1 || die "fail2ban-Konfiguration ungültig (sudo fail2ban-client -t)."
+  systemctl enable fail2ban >/dev/null 2>&1
+  systemctl restart fail2ban
+  local i jails
+  for ((i=0;i<20;i++)); do fail2ban-client ping >/dev/null 2>&1 && break; sleep 1; done
+  jails="$(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p')"
+  [[ "$jails" == *sshd* ]] || die "fail2ban läuft nicht oder ohne sshd-Jail."
+  if $nginx; then
+    for c in nginx-botsearch einfo-login einfo-scan; do [[ "$jails" == *"$c"* ]] || die "fail2ban-Jail $c fehlt."; done
+  fi
+  ok "fail2ban aktiv (Jails: $jails; nie gesperrt: $ignore)"
+}
+
+# Verschlüsselter Bootstrap für SQL-Systempakete. Nur mit ausdrücklich übergebenem
+# öffentlichem Recovery-Schlüssel – der private Schlüssel gehört nicht auf den Server.
+setup_backup_bootstrap() {
+  [[ -n "$BACKUP_RECOVERY_KEY" ]] || { warn "Kein --backup-recovery-key: System-/Vollpakete erst nach 'sudo bash $APP_DIR/script/backupBootstrap.sh <FINGERPRINT> $APP_USER' möglich."; return 0; }
+  [[ -f "$BACKUP_RECOVERY_KEY" && -r "$BACKUP_RECOVERY_KEY" ]] || die "Recovery-Schlüssel nicht lesbar: $BACKUP_RECOVERY_KEY"
+  local fprs secret
+  fprs="$(gpg --batch --with-colons --import-options show-only --import "$BACKUP_RECOVERY_KEY" 2>/dev/null | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}')"
+  secret="$(gpg --batch --with-colons --import-options show-only --import "$BACKUP_RECOVERY_KEY" 2>/dev/null | awk -F: '$1=="sec"' | wc -l)"
+  [[ "$secret" == 0 ]] || die "Recovery-Datei enthält einen privaten Schlüssel – nur den öffentlichen Schlüssel übergeben."
+  [[ "$(wc -w <<<"$fprs")" == 1 && "$fprs" =~ ^[A-F0-9]{40,64}$ ]] || die "Recovery-Datei muss genau einen öffentlichen GPG-Schlüssel enthalten."
+  gpg --batch --import "$BACKUP_RECOVERY_KEY" >/dev/null 2>&1 || die "Recovery-Schlüssel konnte nicht importiert werden."
+  bash "$APP_DIR/script/backupBootstrap.sh" "$fprs" "$APP_USER" >/dev/null || die "Verschlüsselter Bootstrap konnte nicht erzeugt werden."
+  ok "Verschlüsselter Bootstrap für Systempakete erzeugt (Recovery-Schlüssel $fprs)"
+}
+
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
@@ -1107,6 +1166,8 @@ if [[ "$WITH_DDCLIENT" == 1 ]]; then
   systemctl is-active --quiet ddclient || die "ddclient-Dienst nicht aktiv."
 fi
 setup_web
+setup_fail2ban
+setup_backup_bootstrap
 verify_core_services
 
 verify_requested_components() {
