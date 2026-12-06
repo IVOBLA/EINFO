@@ -928,9 +928,9 @@ export default function User_AdminPanel() {
     setResettingBoard(true);
     try {
       const boardContext=await fetchBoard();
-      if (!confirm("Board wirklich zurücksetzen?")) return;
-      await resetBoard(boardContext);
-      setMsg("Board zurückgesetzt.");
+      if (!confirm("Einsatzboard wie bei einer Neuinstallation zurücksetzen?\n\nAlle Einsatzstellen samt Verlauf, Abschnitte, Zuordnungen, GPS-Positionen sowie Einheiten- und Gruppenstatus werden endgültig aus der Datenbank gelöscht. Einsatztagebuch und Geschäftsbuch bleiben erhalten.\n\nVorher ggf. eine Sicherung erstellen. Fortfahren?")) return;
+      const r = await resetBoard(boardContext);
+      setMsg(`Board zurückgesetzt (${r?.count ?? 0} Einsatzstellen endgültig gelöscht).`);
     } catch (ex) {
       setErr(ex?.message || "Reset fehlgeschlagen.");
     } finally {
@@ -4053,7 +4053,7 @@ export default function User_AdminPanel() {
                   >
                     {resettingBoard ? "Reset läuft…" : "Board zurücksetzen"}
                   </button>
-                  <span className="text-xs text-gray-500">Setzt das Einsatzboard zurück (mit Rückfrage). Sofortige Aktion – nicht über „Speichern“.</span>
+                  <span className="text-xs text-gray-500">Löscht alle Einsatzdaten des Boards endgültig aus der Datenbank – Zustand wie nach einer Neuinstallation (mit Rückfrage). Einsatztagebuch und Geschäftsbuch bleiben. Sofortige Aktion – nicht über „Speichern“.</span>
                 </div>
               </AdminSection>
             </>

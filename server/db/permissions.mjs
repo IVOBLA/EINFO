@@ -77,7 +77,8 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
     return;
   }
   if(role==="core")await client.query(`GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
-    public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid) TO ${target}`);
+    public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),
+    public.purge_operational_board(text,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
     await client.query(`GRANT ${privileges} ON TABLE ${tables} TO ${target}`);
   }

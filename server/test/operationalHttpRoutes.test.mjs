@@ -26,8 +26,9 @@ function fixture(){
       calls.push(options);
       if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
       return fn({
-        incidents:{archive:async c=>{calls.push(c);return {count:2};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
+        incidents:{archive:async c=>{calls.push(c);return {count:2};},purge:async c=>{calls.push({...c,purge:true});return {counts:{incidents:2}};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
+        units:{registerTemplates:async c=>{calls.push({...c,registered:true});}},
         tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2",revision:2}),linkFromProtocol:async()=>{}},
         payloads:{remove:async command=>{calls.push(command);return {removed:true};}},
         protocol:{findIntakeReplay:async c=>replays.get(c.requestKey)??null,createIntake:async c=>{
@@ -146,6 +147,8 @@ test("board reset requires administrator and captured operational scope",()=>wit
   assert.equal((await request("/reset",{method:"POST",scope:active,body:{}})).status,409);
   const result=await request("/reset",{method:"POST",scope,body:{}});
   assert.equal(result.status,200);
-  assert.deepEqual(await result.json(),{ok:true,count:2});
-  assert.equal(calls.at(-1).completedOnly,false);
+  // Board-Reset wie Neuinstallation: endgültiges Löschen, danach Einheiten aus Vorlagen.
+  assert.deepEqual(await result.json(),{ok:true,count:2,deleted:{incidents:2}});
+  assert.equal(calls.at(-2).purge,true);
+  assert.equal(calls.at(-1).registered,true);assert.equal(calls.at(-1).prune,true);
 }));

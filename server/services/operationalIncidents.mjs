@@ -99,12 +99,12 @@ export async function recordIncidentHistoriesInTransaction(client,rows,actor,act
 }
 export const recordIncidentHistoryInTransaction=(client,row,actor,action)=>recordIncidentHistoriesInTransaction(client,[row],actor,action);
 export function createOperationalIncidents({scenarios,transaction}){
-  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withBoard!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,id,input,actor}){
     checkId(id);const d=normalize(input),by=identity(actor);
     const origin=input.origin??"manual";
     if(!["manual","import"].includes(origin))throw fail("Einsatzstellenherkunft ungültig");
-    return scenarios.withOperational(scope,async({client,next})=>{
+    return scenarios.withBoard(scope,async({client,next})=>{
       await lockOperationalBoard(client,scope.id);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71360))",[id]);
       const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE id=$1`,[id])).rows[0];
@@ -134,7 +134,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function revise({scope,id,expectedRevision,input,actor}){
     checkId(id); const d=normalize(input),by=identity(actor);
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       return reviseLocked(client,{scope,id,expectedRevision,d,by});
     });
@@ -178,7 +178,7 @@ export function createOperationalIncidents({scenarios,transaction}){
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER||
       !Number.isSafeInteger(toIndex)||toIndex<0||toIndex>2147483647)throw fail("Einsatzstellenposition ungültig");
     text(fromColumnId,"Quellspalte",{max:200});text(toColumnId,"Zielspalte",{max:200});
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       await column(client,toColumnId);
       const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE`,[scope.id,id])).rows[0];
@@ -203,7 +203,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function archive({scope,actor,completedOnly=true}){
     if(typeof completedOnly!=="boolean")throw fail("Archivierungsumfang ungültig");
     const by=identity(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const existing=(await client.query(`SELECT id,revision FROM public.incidents WHERE scenario_id=$1 AND archived_at IS NULL
         AND (NOT $2::boolean OR column_id='erledigt') ORDER BY id FOR UPDATE`,[scope.id,completedOnly])).rows;
@@ -222,9 +222,18 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {count:ids.length,incidentIds:ids};
     });
   }
+  // Board-Reset wie Neuinstallation (Vorgabe 06.12.2026): endgültiges Löschen über
+  // die feste DB-Funktion (Laufzeitrolle hat kein DELETE auf Board-Tabellen).
+  async function purge({scope}){
+    return scenarios.withBoard(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const counts=(await client.query("SELECT public.purge_operational_board($1,$2) AS counts",[scope.id,scope.generation])).rows[0].counts;
+      return {counts};
+    });
+  }
   async function get({scope,id}){
     checkId(id);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
       if(!row)throw fail("Einsatzstelle nicht gefunden",404);
@@ -292,5 +301,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,get,revise,move,list,history,archive});
+  return Object.freeze({create,get,revise,move,list,history,archive,purge});
 }

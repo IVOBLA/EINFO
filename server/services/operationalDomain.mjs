@@ -135,7 +135,11 @@ export function createOperationalDomain({transaction,dataDir}){
     const expected=Object.freeze({id:scope?.id,generation:scope?.generation});
     return transaction(async client=>{
       const lifecycle=createOperationalScenarios({transaction:work=>work(client)});
-      return lifecycle.withOperational(expected,async({scenario,next})=>{
+      // Äußere Sperre im Board-Modus (auch beendeter Stab); Journale/Aufgaben/Ablage
+      // prüfen innen strenger (verified), damit nach Stabsende nichts in ETB/GB gelangt.
+      const ended=()=>Object.assign(fail("Stab beendet: Einsatztagebuch, Geschäftsbuch und Aufgaben sind abgeschlossen. Einsatzboard und Lagekarte laufen weiter.",409),{code:"EINFO_WORKSPACE_ENDED"});
+      return lifecycle.withBoard(expected,async({scenario,next})=>{
+        const isEnded=scenario.status==="ended"&&!scenario.active;
         if(board)await lockOperationalBoard(client,expected.id);
         await lockOperationalTaskBoards(client,expected.id,roles);
         let tail=Promise.resolve(),failed,closed=false;
@@ -155,14 +159,16 @@ export function createOperationalDomain({transaction,dataDir}){
         // The outer lock has already verified the immutable lifecycle scope.
         // Reuse that state for every nested command rather than querying it
         // again for each task, incident or assignment.
-        const verified=(scope,work,activeOnly=false)=>nested(client=>{
-          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(activeOnly&&!scenario.active))
+        const verified=(scope,work,mode)=>nested(client=>{
+          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(mode==="active"&&!scenario.active))
             throw fail("Arbeitsbereich oder Startgeneration veraltet");
+          if(isEnded&&mode!=="board")throw ended();
           return work({client,next,scenario});
         });
         const bound=factories(nested,dataDir,{
-          withOperational:(scope,work)=>verified(scope,work),
-          withActive:(scope,work)=>verified(scope,work,true),
+          withOperational:(scope,work)=>verified(scope,work,"operational"),
+          withActive:(scope,work)=>verified(scope,work,"active"),
+          withBoard:(scope,work)=>verified(scope,work,"board"),
         });
         const adapt=args=>({...args,scope:expected});
         const invoke=work=>{
@@ -176,7 +182,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
           incidents:Object.freeze({
-            ...methods(bound.incidents,["create","get","revise","move","archive"],requireBoard,invoke),
+            ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
             item:async({id})=>invoke(async()=>{
               requireBoard({});
@@ -214,7 +220,7 @@ export function createOperationalDomain({transaction,dataDir}){
                 await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
             }),
           }),
-          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>({...args,scenarioId:expected.id}),invoke),
+          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>{if(isEnded)throw ended();return {...args,scenarioId:expected.id};},invoke),
         });
         try{
           const value=await fn(command,scenario);

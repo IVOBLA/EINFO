@@ -918,7 +918,7 @@ async function reconcileCoreTemplates(){
   coreTemplateSync=(async()=>{
     while(coreTemplateSynced!==coreTemplateEpoch){
       const epoch=coreTemplateEpoch,state=await operationalDomain.lifecycle.read();
-      if(!state.scenario_id||state.status==="ended")return;
+      if(!state.scenario_id)return;
       await operationalDomain.atomic({scope:scopeOf(state),board:true},async tx=>{
         await tx.units.registerTemplates({templates:await configCatalogs.unitTemplates(),prune:true,actor:{id:"system:templates",label:"System"}});
       });
@@ -934,17 +934,7 @@ async function updateCoreUnitTemplates(input,actor,req){
   const update=check=>adminCatalogService.update("unitTemplates",input,actor,{beforeUpdate:check});
   let configCommitted=false;
   try{
-    if(state.status==="ended"){
-      // An ended workspace is immutable; only Config changes. A shared
-      // lifecycle lock prevents a new workspace from replacing it mid-save.
-      const result=await coreTransaction(async client=>{
-        const current=(await client.query("SELECT scenario_id,generation FROM public.scenario_state WHERE singleton=true FOR SHARE")).rows[0];
-        if(current.scenario_id!==scope.id||current.generation!==scope.generation)
-          throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
-        const saved=await update(async()=>{});configCommitted=true;return saved;
-      });
-      return {...result,operationalScope:scope};
-    }
+    // Auch nach Stabsende: Einheiten gehören zum Einsatzboard, das weiterläuft (Vorgabe 06.12.2026).
     const result=await operationalDomain.atomic({scope,board:true},async tx=>{
       const saved=await update(async(_key,_current,next)=>{
         await tx.units.registerTemplates({templates:next,prune:true,actor:{id:String(actor),label:req.user?.displayName||req.user?.username||String(actor)}});
