@@ -1,5 +1,5 @@
 import express from "express";
-import {randomUUID} from "node:crypto";
+import {createHmac,randomUUID} from "node:crypto";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {canonicalRoleId} from "../utils/protocolTaskRules.mjs";
 import {sanitizeProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
@@ -11,7 +11,7 @@ import {projectLifecycleJournal} from "../services/operationalScenarioProjection
 import {protocolWallTime} from "../services/operationalProtocolProjection.mjs";
 import {createOperationalProtocolIntake} from "../services/operationalProtocolIntake.mjs";
 import {createOperationalProtocolCommands} from "../services/operationalProtocolCommands.mjs";
-import {operationalRead,operationalWrite} from "./operationalHttp.mjs";
+import {operationalRead,operationalWrite,scopeHeader,scopeOf} from "./operationalHttp.mjs";
 
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const nrOf=req=>Number(req.params.nr);
@@ -26,7 +26,24 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
     next();
   };
   const write=(command,permission=edit,requireRevision=false)=>[requireAuth,...(permission?[permission]:[]),operationalWrite(command,{onCommitted,requireRevision,echoScope:true})];
-  router.get("/",requireAuth,operationalRead(domain,async r=>({ok:true,items:await r.protocolEntries()})));
+  const validatorKey=randomUUID();
+  router.get("/",requireAuth,async(req,res)=>{
+    const previous=req.get("If-None-Match");
+    const result=await domain.snapshot(async(state,read)=>{
+      if(!read)throw fail("Arbeitsbereich noch nicht eingerichtet",503);
+      const scope=scopeOf(state);
+      const visibility=await read.protocolVisibility();
+      const digest=createHmac("sha256",validatorKey).update(JSON.stringify([scope,visibility])).digest("base64url");
+      const etag=`W/"${digest}"`;
+      if(previous===etag)return {scope,etag,body:null};
+      return {scope,etag,body:{ok:true,items:await read.protocolEntries()}};
+    });
+    res.set(scopeHeader,JSON.stringify(result.scope));
+    res.set("Cache-Control","private, no-store");
+    res.set("ETag",result.etag);
+    if(result.body===null)return res.status(304).end();
+    res.json(result.body);
+  });
   router.get("/csv/file",requireAuth,requireJournalPermission,async(req,res)=>{
     const csv=await domain.snapshot(async(_state,r)=>{
       if(!r)throw fail("Arbeitsbereich noch nicht eingerichtet",503);

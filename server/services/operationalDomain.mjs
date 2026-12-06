@@ -83,6 +83,14 @@ function scopedRead(services,state,ensureOpen,client){
         FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
       ) SELECT family,entity_id,revision,recorded_at,action,actor_label,snapshot,previous FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
     },
+    protocolVisibility:async()=>{
+      ensureOpen();
+      // The repeatable-read snapshot covers entries, their history, prints and scenario metadata.
+      // Include the DB OID because a managed restore can replace Core with a different database.
+      const {rows:[row]}=await client.query(`SELECT oid::text AS database_oid,pg_current_snapshot()::text AS visibility
+        FROM pg_catalog.pg_database WHERE datname=current_database()`);
+      return [row.database_oid,row.visibility];
+    },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{
       const [row]=await protocol.listByGz({numbers:[nr]});
