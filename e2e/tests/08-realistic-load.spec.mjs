@@ -334,88 +334,81 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         const jobs=(await response.json()).jobs;await response.dispose();return jobs;
       };
       const jobs=await listJobs();
-      // Exactly one completed baseline dump; deferred fixture attempts (backup
-      // pressure right after seeding) may precede it and are not failures.
-      expect(jobs.filter(j=>j.status==="completed")).toHaveLength(1);
-      expect(jobs.every(j=>["completed","deferred"].includes(j.status))).toBe(true);
+      // Exactly one genuine baseline dump; no deferred Core jobs are permitted.
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].status).toBe("completed");
+      expect(jobs[0].journals?.status).toBe("completed");
       result.baselineJobs=jobs.length;
       result.backupProbes=[];
+      const destinations=["internal","external"].filter(dest=>backupMode===dest||backupMode==="both");
+      if(backupContext==="active"){
+        // Test the automatic 1-minute schedule without manual probes competing
+        // for its exclusive reservation. Config keeps its existing staff policy.
+        const schedule={};
+        for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
+          enabled:target!=="system"&&destinations.includes(dest),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
+        const saved=await isOk(await backupAdmin.put(base+"/schedules",{data:schedule}),"Backup-Zeitplan");
+        await saved.dispose();
+      }
       backupProbe=(async()=>{
         if(backupContext==="idle"){
           // No active staff lifecycle; ordinary HTTP traffic continues while
           // genuine pg_dump / encrypted localhost SSH runs at production priority.
-          // Keep pressure safeguards; distinguish deferred from completed.
+          // The scheduler is disabled here; manual Core jobs must complete.
           let latest=jobs[0];
           while(polling&&Date.now()<end){
             try{
               if(["internal","both"].includes(backupMode)){
                 const at=Date.now(),r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
-                if(r.status()===409){result.backupProbes.push({type:"internal",status:"deferred",at});await r.dispose();}
-                else{
-                  const job=(await (await isOk(r,"SQL-Sicherung")).json()).job;await r.dispose();
-                  let done;
-                  await expect.poll(async()=>{
-                    done=(await listJobs()).find(j=>j.id===job.id);
-                    return !!done&&done.status!=="running";
-                  },{timeout:60000}).toBe(true);
-                  expect(["completed","deferred"]).toContain(done.status);
-                  result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
-                  if(done.status==="completed")latest=done;
-                }
+                const job=(await (await isOk(r,"SQL-Sicherung")).json()).job;await r.dispose();
+                let done;
+                await expect.poll(async()=>{
+                  done=(await listJobs()).find(j=>j.id===job.id);
+                  return !!done&&done.status!=="running";
+                },{timeout:120000}).toBe(true);
+                expect(done.status,"Operative interne Sicherung").toBe("completed");
+                expect(done.journals?.status,"Operative Journale").toBe("completed");
+                result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
+                latest=done;
               }
               if(["external","both"].includes(backupMode)&&polling&&Date.now()<end){
                 const at=Date.now(),r=await backupAdmin.post(base+"/jobs/"+latest.id+"/external");
-                expect([202,409]).toContain(r.status());const accepted=r.status()===202;await r.dispose();
-                if(!accepted)result.backupProbes.push({type:"external",status:"deferred",at});
-                else{
-                  let done;
-                  await expect.poll(async()=>{
-                    done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;
-                    return !!done&&done!=="running";
-                  },{timeout:60000}).toBe(true);
-                  expect(["completed","deferred"]).toContain(done);
-                  result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
-                }
+                expect(r.status(),"Operative externe Sicherung").toBe(202);await r.dispose();
+                let done;
+                await expect.poll(async()=>{
+                  done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;
+                  return !!done&&done!=="running";
+                },{timeout:120000}).toBe(true);
+                expect(done,"Operative externe Sicherung").toBe("completed");
+                result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
               }
             }catch(e){result.errors.push("Echte Backup-Prüfung: "+e.message);result.actionsFailed++;}
             for(let i=0;i<30&&polling&&Date.now()<end;i++)await sleep(1000);
           }
           return;
         }
-        // Aktive Stabsarbeit (Vorgabe 06.12.2026): Die operative Core-Sicherung
-        // wird NICHT verschoben. Zeitplan (1 min) und manuelle Probe laufen real
-        // unter Last; 409 bedeutet hier nur „andere Sicherung belegt die Reservierung“.
+        // Automatic jobs must finish during the same measurement window.
+        // Observe schedule state throughout the load phase, without starting
+        // a competing manual dump or transfer.
+        const seen=new Set();
         while(polling&&Date.now()<end){
           try{
-            if(["internal","both"].includes(backupMode)){
-              const at=Date.now(),r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
-              if(r.status()===409){result.backupProbes.push({type:"internal",status:"busy",at});await r.dispose();}
-              else{
-                const job=(await (await isOk(r,"Core-Sicherung im Stabsbetrieb")).json()).job;await r.dispose();
-                let done;
-                await expect.poll(async()=>{done=(await listJobs()).find(j=>j.id===job.id);return !!done&&done.status!=="running";},{timeout:120000}).toBe(true);
-                expect(done.status,"Core-Sicherung im Stabsbetrieb").toBe("completed");
-                expect(done.journals?.status,"ETB/Geschäftsbuch zur Sicherung").toBe("completed");
-                result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
-              }
-            }
-            if(["external","both"].includes(backupMode)){
-              const latest=(await listJobs()).find(j=>j.target==="core"&&j.status==="completed");
-              const at=Date.now(),r=await backupAdmin.post(base+"/jobs/"+latest.id+"/external");
-              expect([202,409]).toContain(r.status());const accepted=r.status()===202;await r.dispose();
-              if(!accepted)result.backupProbes.push({type:"external",status:"busy",at});
-              else{
-                let done;
-                await expect.poll(async()=>{done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;return !!done&&done!=="running";},{timeout:120000}).toBe(true);
-                // Ein gleichzeitig laufender Auftrag kann die Reservierung halten (deferred = 409 belegt).
-                expect(["completed","deferred"]).toContain(done);
-                result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
-              }
-            }
-            const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"Zeitplan")).json();
+            const response=await isOk(await backupAdmin.get(base+"/schedules"),"Backup-Zeitplan");
+            const schedule=await response.json();await response.dispose();
             result.scheduleState=schedule.state;
-          }catch(e){result.errors.push("Backup-Prüfung: "+e.message);result.actionsFailed++;}
-          for(let i=0;i<30&&polling&&Date.now()<end;i++)await sleep(1000);
+            for(const dest of destinations){
+              const state=schedule.state["core:"+dest];
+              if(!state)continue;
+              expect(["running","completed"],"Operative Sicherung "+dest+" darf nicht verschoben werden").toContain(state.status);
+              const success=state.lastSuccess;
+              if(success&&!seen.has(dest+":"+success.jobId)){
+                seen.add(dest+":"+success.jobId);
+                result.backupProbes.push({type:dest,status:"completed",id:success.jobId,
+                  at:Date.parse(success.dataAt),completedAt:Date.parse(success.at)});
+              }
+            }
+          }catch(e){result.errors.push("Backup-Zeitplan: "+e.message);result.actionsFailed++;}
+          await sleep(3000);
         }
       })();
     }
@@ -475,6 +468,18 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     // SQL-/RSS-Endwerte vor den umfangreichen Journal- und Integritätsabfragen.
     await scheduleSqlSample();
     tick();
+    function verifyExternalBackup(kind,id){
+      const remote=path.join(process.env.EINFO_TRANSFER_TEST_DIR,"remote");
+      const name="einfo-"+kind+"-core-"+id;
+      const manifest=JSON.parse(fs.readFileSync(path.join(remote,name+".json"),"utf8"));
+      for(const [suffix,metadata] of [[".dump.gpg",manifest],[".journals.tar.gpg",manifest.journals]]){
+        const encrypted=fs.readFileSync(path.join(remote,name+suffix));
+        expect(encrypted.length,"Externe Sicherung "+suffix).toBe(metadata.bytes);
+        expect(createHash("sha256").update(encrypted).digest("hex")).toBe(metadata.sha256);
+      }
+      expect(manifest.journals.files.map(file=>file.name).sort()).toEqual(
+        ["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"].sort());
+    }
     if(backupAdmin){
       const base="/api/admin/backup/database";
       const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Endbestand")).json()).jobs;
@@ -484,13 +489,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
           expect(completed.length,"Echte "+type+" Sicherung innerhalb der Lastphase").toBeGreaterThan(0);
           if(type==="internal")expect(completed.every(x=>x.bytes>0)).toBe(true);
           else{
-            const remote=path.join(process.env.EINFO_TRANSFER_TEST_DIR,"remote");
-            for(const {id} of completed){
-              const name="einfo-manual-core-"+id;
-              const encrypted=fs.readFileSync(path.join(remote,name+".dump.gpg"));
-              const manifest=JSON.parse(fs.readFileSync(path.join(remote,name+".json"),"utf8"));
-              expect(createHash("sha256").update(encrypted).digest("hex")).toBe(manifest.sha256);
-            }
+            const latest=completed.at(-1);
+            verifyExternalBackup("manual",latest.id);
           }
         }
         if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
@@ -501,15 +501,26 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         result.scheduleState=schedule.state;
         for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both"){
           expect(schedule.state["config:"+dest]?.status,"Config "+dest+" im Stabsbetrieb").toBe("deferred");
-          // „deferred“ ist für Core nur bei belegter Reservierung (paralleler Probe-Auftrag) zulässig, nie wegen Stabsarbeit.
-          expect(schedule.state["core:"+dest]?.status,"Core "+dest+" fehlgeschlagen").not.toBe("failed");
-          expect(schedule.state["core:"+dest]?.reason??"","Core "+dest+" wegen Stabsarbeit verschoben").not.toMatch(/Stabs/);
-          expect(Date.parse(schedule.state["core:"+dest]?.lastSuccess?.at||""),"Core "+dest+" innerhalb der Lastphase gesichert").toBeGreaterThanOrEqual(started);
+          const state=schedule.state["core:"+dest];
+          expect(["running","completed"],"Core "+dest+" darf nicht verschoben werden").toContain(state?.status);
+          // A following scheduled job can finish during the teardown. Only
+          // receipts from the actual load window qualify, not that later job.
+          const success=state?.lastSuccess;
+          const receipts=[...result.backupProbes.filter(probe=>probe.type===dest),
+            ...(success?[{type:dest,id:success.jobId,at:Date.parse(success.dataAt),completedAt:Date.parse(success.at)}]:[])];
+          const completed=receipts.filter(probe=>probe.at>=started&&probe.completedAt<=end)
+            .sort((a,b)=>b.completedAt-a.completedAt);
+          expect(completed.length,"Core "+dest+" innerhalb der Lastphase mit aktuellem Datenstand gesichert").toBeGreaterThan(0);
+          if(dest==="external")verifyExternalBackup("scheduled-external",completed[0].id);
         }
         const coreJobs=jobs.filter(j=>j.target==="core"&&Date.parse(j.startedAt)>=started);
-        expect(coreJobs.filter(j=>j.status==="completed").length,"Core-Sicherungen während aktiver Stabsarbeit").toBeGreaterThan(0);
+        if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
+        else expect(coreJobs.filter(j=>j.status==="completed").length,"Core-Sicherungen während aktiver Stabsarbeit").toBeGreaterThan(0);
         expect(coreJobs.filter(j=>!["completed","running"].includes(j.status)).map(j=>j.status+": "+(j.reason||"")),"keine verschobenen/fehlgeschlagenen Core-Sicherungen").toEqual([]);
-        for(const j of coreJobs.filter(j=>j.status==="completed"))expect(j.journals?.status,"Journale zu "+j.id).toBe("completed");
+        for(const j of coreJobs.filter(j=>j.status==="completed")){
+          expect(j.manifest?.bytes,"Core-Dump "+j.id).toBeGreaterThan(0);
+          expect(j.journals?.status,"Journale zu "+j.id).toBe("completed");
+        }
         if(["internal","both"].includes(backupMode)){
           const last=coreJobs.find(j=>j.status==="completed");
           for(const name of ["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"]){

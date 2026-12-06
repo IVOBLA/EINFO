@@ -62,6 +62,15 @@ Verhalten gegen Fremdsysteme:
 
 ## CI-Lastprofile und E-Mail-Berichte (Dezember 2026)
 
+Operative Core-Sicherungen dürfen auch unter Last nicht verschoben werden.
+Der Referenzdump, manuelle Core-Aufträge im Normalbetrieb und die automatischen
+Zeitpläne im aktiven Stabsbetrieb müssen tatsächlich erfolgreich abschließen.
+Im aktiven Profil werden keine konkurrierenden manuellen Dump-Aufträge eingestreut;
+jeder aktivierte Zielzeitplan muss innerhalb der Messdauer eine aktuelle Sicherung
+liefern. Nur Config-Sicherungen werden bei aktivem Stab zurückgestellt. Bei externen
+Core-Sicherungen werden sowohl der verschlüsselte Dump als auch die vier
+Journal-Beilagen anhand der Manifest-Prüfsummen kontrolliert.
+
 Die bisherigen künstlichen 45 fast gleichzeitigen Protokollanlagen aller Stabsstellen
 sind **kein** realistisches Arbeitsprofil. Als Grundlage dienen die Aktionen des
 manuellen Übungslaufs vom November 2026: 475 Protokollaktionen, 155

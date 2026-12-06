@@ -342,7 +342,7 @@ jobs:
       - name: Install localhost SSH/GPG transfer dependencies
         if: matrix.mode == 'external' || matrix.mode == 'both'
         run: sudo apt-get install -y openssh-server gnupg
-      - name: Rollenlast mit echten Sicherungen oder nachgewiesener Einsatzvorrang-Verschiebung
+      - name: Rollenlast mit echten operativen Sicherungen ohne Verschiebung
         shell: bash
         run: |
           if [[ "$E2E_BACKUP_LOAD_MODE" == external || "$E2E_BACKUP_LOAD_MODE" == both ]]; then

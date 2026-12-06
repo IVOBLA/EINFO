@@ -57,28 +57,23 @@ export async function seedPerformanceFixture(baseURL,count){
     const backupMode=process.env.E2E_BACKUP_LOAD_MODE;
     if(backupMode){
       const admin=await login("ADMIN"),chief=await login("LTSTB"),base="/api/admin/backup/database";
-      // The baseline dump runs right after seeding hundreds of SQL incidents.
-      // Backup pressure protection may defer it ("Operative Lastspitze",
-      // CPU/IO) – intended behavior. Retry deferred dumps after the load
-      // sample window instead of failing the fixture; real failures and
-      // timeouts still abort. A deferred job stays visible in the job list,
-      // so the load test later counts only completed jobs.
-      let completed=false,lastReason="";
-      const deadline=Date.now()+5*60000;
-      while(!completed&&Date.now()<deadline){
-        const response=await admin.post(base+"/jobs",{data:{target:"core"}});
-        if(response.status()===409){await response.dispose();await sleep(2000);continue;}
-        const job=(await(await ok(response,"Ausgangsdump")).json()).job;
-        for(let attempt=0;attempt<240;attempt++){
-          const record=(await(await ok(await admin.get(base+"/jobs"),"Dump-Status")).json()).jobs.find(j=>j.id===job.id);
-          if(record?.status==="completed"){completed=true;break;}
-          if(record?.status==="deferred"){lastReason=record.reason||"verschoben";break;}
-          if(record?.status!=="running")throw Error("Ausgangsdump nicht erfolgreich: "+(record?.status||"unbekannt"));
-          await sleep(500);
+      // Operative Sicherungen dürfen auch unmittelbar nach dem SQL-Seeding
+      // nicht wegen Auslastung verschoben werden. Ein solcher Status ist ein Fehler.
+      const response=await ok(await admin.post(base+"/jobs",{data:{target:"core"}}),"Ausgangsdump");
+      const job=(await response.json()).job;await response.dispose();
+      let completed=false;
+      for(let attempt=0;attempt<240;attempt++){
+        const status=await ok(await admin.get(base+"/jobs"),"Dump-Status");
+        const record=(await status.json()).jobs.find(j=>j.id===job.id);await status.dispose();
+        if(record?.status==="completed"){
+          if(!(record.manifest?.bytes>0)||record.journals?.status!=="completed")
+            throw Error("Ausgangsdump ohne Daten oder Journale");
+          completed=true;break;
         }
-        if(!completed)await sleep(22000); // pressure samples are valid for 20 s
+        if(record?.status!=="running")throw Error("Ausgangsdump nicht erfolgreich: "+(record?.status||"unbekannt")+" "+(record?.reason||""));
+        await sleep(500);
       }
-      if(!completed)throw Error("Ausgangsdump Zeitlimit"+(lastReason?" ("+lastReason+")":""));
+      if(!completed)throw Error("Ausgangsdump Zeitlimit");
       if(process.env.E2E_BACKUP_LOAD_CONTEXT!=="idle"){
         await ok(await chief.post("/api/protocol/stab/hochfahren",await operationalOptions(chief,
           {einsatztitel:"Lasttest",dienststelle:"Teststab",exercise:true},undefined,null,{"X-EINFO-Lifecycle-Request":randomUUID()})),"SQL-Stabsstart");
@@ -88,10 +83,7 @@ export async function seedPerformanceFixture(baseURL,count){
         const {rules}=await(await ok(await admin.get(rulePath),"ETB-Regeln")).json();
         await ok(await admin.put(rulePath,{data:{rules:{...rules,"incident.status":"auto"}}}),"ETB-Lasttestregel");
         await seed();
-        const schedule={};
-        for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
-          enabled:target!=="system"&&(backupMode===dest||backupMode==="both"),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
-        await ok(await admin.put(base+"/schedules",{data:schedule}),"Backup-Zeitplan");
+
       }
     }
     console.log("[e2e] SQL-Testbestand: "+count+" Meldungen und "+count+" Einsätze");
