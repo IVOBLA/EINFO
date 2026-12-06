@@ -9,7 +9,7 @@ import os from "node:os";
 import pg from "pg";
 import {verifyDatabaseIdentity} from "./registry.mjs";
 import {workerDatabaseTarget} from "./backupTargets.mjs";
-import {checkBackupPressure} from "../services/backupPressure.mjs";
+import {checkBackupPressure,isOperationalBackupTarget} from "../services/backupPressure.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 const exec=promisify(execFile);
 const TMPFS=0x01021994,RAMFS=0x858458f6;
@@ -46,8 +46,11 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
   const guard=async()=>{
     if(Date.now()>deadline)throw new Error("Backup-Zeitlimit überschritten");
     if(process.send && !process.connected)throw new Error("Backup-Auftrag wurde unterbrochen");
-    await checkBackupPressure(dataDir);
-    await assertBackupIdle(dataDir); // Conservative until active-stab load qualification succeeds.
+    // Operative Core-Sicherung: kein Verschieben wegen Stab/Last (nur niedrige Priorität).
+    if(!isOperationalBackupTarget(target)){
+      await checkBackupPressure(dataDir);
+      await assertBackupIdle(dataDir);
+    }
     await ensureSpace(dir,reserve);
     const st=await fs.stat(staged).catch(e=>e.code==="ENOENT"?null:Promise.reject(e));
     if(st&&st.size>maxBytes)throw new Error("Backup-Größenlimit überschritten");

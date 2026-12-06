@@ -27,5 +27,7 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   assert.deepEqual(stdout,data);
   assert.equal((await runProtectedTransfer(options)).reused,true);
   await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":true}');
-  await assert.rejects(runProtectedTransfer(options),{status:409});
+  // Config wartet auf ruhigen Stab; die operative Core-Sicherung wird nicht verschoben.
+  await assert.rejects(runProtectedTransfer({...options,job:{...options.job,target:"config"}}),{status:409});
+  assert.equal((await runProtectedTransfer(options)).reused,true);
 });

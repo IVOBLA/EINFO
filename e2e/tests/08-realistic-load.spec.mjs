@@ -382,18 +382,35 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
           }
           return;
         }
+        // Aktive Stabsarbeit (Vorgabe 06.12.2026): Die operative Core-Sicherung
+        // wird NICHT verschoben. Zeitplan (1 min) und manuelle Probe laufen real
+        // unter Last; 409 bedeutet hier nur „andere Sicherung belegt die Reservierung“.
         while(polling&&Date.now()<end){
           try{
             if(["internal","both"].includes(backupMode)){
-              const r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
-              expect(r.status()).toBe(409);result.backupProbes.push({type:"internal",status:r.status()});
-              await r.dispose();
+              const at=Date.now(),r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
+              if(r.status()===409){result.backupProbes.push({type:"internal",status:"busy",at});await r.dispose();}
+              else{
+                const job=(await (await isOk(r,"Core-Sicherung im Stabsbetrieb")).json()).job;await r.dispose();
+                let done;
+                await expect.poll(async()=>{done=(await listJobs()).find(j=>j.id===job.id);return !!done&&done.status!=="running";},{timeout:120000}).toBe(true);
+                expect(done.status,"Core-Sicherung im Stabsbetrieb").toBe("completed");
+                expect(done.journals?.status,"ETB/Geschäftsbuch zur Sicherung").toBe("completed");
+                result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
+              }
             }
             if(["external","both"].includes(backupMode)){
-              const r=await backupAdmin.post(base+"/jobs/"+jobs[0].id+"/external");
-              expect(r.status()).toBe(202);await r.dispose();
-              await expect.poll(async()=>{const d=await (await backupAdmin.get(base+"/jobs")).json();return d.jobs[0].external?.status;},{timeout:10000}).toBe("deferred");
-              result.backupProbes.push({type:"external",status:"deferred"});
+              const latest=(await listJobs()).find(j=>j.target==="core"&&j.status==="completed");
+              const at=Date.now(),r=await backupAdmin.post(base+"/jobs/"+latest.id+"/external");
+              expect([202,409]).toContain(r.status());const accepted=r.status()===202;await r.dispose();
+              if(!accepted)result.backupProbes.push({type:"external",status:"busy",at});
+              else{
+                let done;
+                await expect.poll(async()=>{done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;return !!done&&done!=="running";},{timeout:120000}).toBe(true);
+                // Ein gleichzeitig laufender Auftrag kann die Reservierung halten (deferred = 409 belegt).
+                expect(["completed","deferred"]).toContain(done);
+                result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
+              }
             }
             const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"Zeitplan")).json();
             result.scheduleState=schedule.state;
@@ -478,11 +495,30 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         }
         if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
       }else{
-        // Active staff work: no additional dump job may start during the load phase.
-        expect(jobs).toHaveLength(result.baselineJobs);
+        // Aktive Stabsarbeit: Core wird während der Lastphase real gesichert,
+        // Config bleibt bis zum ruhigen Stab zurückgestellt.
         const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
         result.scheduleState=schedule.state;
-        for(const target of ["core","config"])for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both")expect(schedule.state[target+":"+dest]?.status).toBe("deferred");
+        for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both"){
+          expect(schedule.state["config:"+dest]?.status,"Config "+dest+" im Stabsbetrieb").toBe("deferred");
+          // „deferred“ ist für Core nur bei belegter Reservierung (paralleler Probe-Auftrag) zulässig, nie wegen Stabsarbeit.
+          expect(schedule.state["core:"+dest]?.status,"Core "+dest+" fehlgeschlagen").not.toBe("failed");
+          expect(schedule.state["core:"+dest]?.reason??"","Core "+dest+" wegen Stabsarbeit verschoben").not.toMatch(/Stabs/);
+          expect(Date.parse(schedule.state["core:"+dest]?.lastSuccess?.at||""),"Core "+dest+" innerhalb der Lastphase gesichert").toBeGreaterThanOrEqual(started);
+        }
+        const coreJobs=jobs.filter(j=>j.target==="core"&&Date.parse(j.startedAt)>=started);
+        expect(coreJobs.filter(j=>j.status==="completed").length,"Core-Sicherungen während aktiver Stabsarbeit").toBeGreaterThan(0);
+        expect(coreJobs.filter(j=>!["completed","running"].includes(j.status)).map(j=>j.status+": "+(j.reason||"")),"keine verschobenen/fehlgeschlagenen Core-Sicherungen").toEqual([]);
+        for(const j of coreJobs.filter(j=>j.status==="completed"))expect(j.journals?.status,"Journale zu "+j.id).toBe("completed");
+        if(["internal","both"].includes(backupMode)){
+          const last=coreJobs.find(j=>j.status==="completed");
+          for(const name of ["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"]){
+            const file=await isOk(await backupAdmin.get(base+"/jobs/"+last.id+"/journals/"+name),"Journal "+name);
+            const bytes=await file.body();await file.dispose();
+            if(name.endsWith(".xlsx"))expect(bytes.subarray(0,2).toString("latin1"),name).toBe("PK");
+            else expect(bytes.toString("utf8").split(/\r?\n/)[0].length,name).toBeGreaterThan(0);
+          }
+        }
       }
     }
 

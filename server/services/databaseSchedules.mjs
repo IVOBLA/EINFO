@@ -6,6 +6,7 @@ import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 import {createConfigModuleStore} from "./configModuleStore.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
+import {isOperationalBackupTarget} from "./backupPressure.mjs";
 const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
@@ -98,7 +99,9 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
         current.state[k]={...state,status:"deferred",at:timestamp,reason:"Kein gemeinsamer Snapshot ohne bestätigtes Wartungsfenster",retryAt:new Date(now+86400000).toISOString()};
         await write(current);return;
       }
-      if(stab.active!==false){
+      // Operative Core-Sicherungen laufen auch während der Stabsarbeit (fachliche
+      // Vorgabe 06.12.2026). Nur Config wartet weiterhin auf einen ruhigen Stab.
+      if(stab.active!==false&&!isOperationalBackupTarget(target)){
         current.state[k]={...state,status:"deferred",at:timestamp,reason:"Stabsarbeit hat Vorrang",retryAt:new Date(now+60000).toISOString()};
         await write(current);return;
       }

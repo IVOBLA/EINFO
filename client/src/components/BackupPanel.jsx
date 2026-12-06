@@ -128,7 +128,7 @@ export default function BackupPanel({ locked = false }) {
             {db.host&&<div>{db.host}:{db.port}</div>}
             {db.ready&&<div>PostgreSQL {db.version} · Schema {db.schemaVersion} · {fmtSize(Number(db.bytes))}</div>}
           </div>)}</div>
-          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Solange die Belastungsprüfung nicht abgeschlossen ist, werden Sicherungen bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
+          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Die operative Core-Sicherung läuft auch bei aktivem Stab (niedrige Priorität, Intervall „aktiv“) und enthält zusätzlich Einsatztagebuch und Geschäftsbuch als CSV und Excel. Config-Sicherungen werden bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
           <div className="flex flex-wrap gap-2 items-center">
             <label>Datenbestand
               <select className="border rounded ml-2 px-2 py-1" value={dbBackupTarget} onChange={e=>setDbBackupTarget(e.target.value)} disabled={disabled}>
@@ -148,6 +148,12 @@ export default function BackupPanel({ locked = false }) {
             {job.auditIncomplete&&<span className="text-amber-700">Abschluss-Audit fehlt – Speicher prüfen</span>}
             {job.status==="completed" && <><span>{fmtSize(job.manifest.bytes)} · Datenstand {fmtDate(job.manifest.completedAt)}</span><a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>
               <button className="underline" disabled={disabled||externalDisabled} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button></>}
+            {job.journals?.status==="completed"&&<span className="flex flex-wrap gap-2 items-center" aria-label="Journale zur Sicherung">
+              <span>Journale:</span>
+              {[["Einsatztagebuch.csv","ETB CSV"],["Einsatztagebuch.xlsx","ETB Excel"],["Geschaeftsbuch.csv","Geschäftsbuch CSV"],["Geschaeftsbuch.xlsx","Geschäftsbuch Excel"]].map(([name,label])=>
+                <a key={name} className="underline" href={API+"/database/jobs/"+job.id+"/journals/"+name}>{label}</a>)}
+            </span>}
+            {job.journals?.status==="failed"&&<span className="text-amber-700">Journal-Export fehlgeschlagen (Sicherung selbst vollständig)</span>}
           </div>)}</div>}
           <label>Rücksicherungsziel
             <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>{setDbRestoreRole(e.target.value);setDbConfirm("");setDbTrusted(false);setDbDump(null);setDbSha("");if(dbFileInput.current)dbFileInput.current.value="";}}>

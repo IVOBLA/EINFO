@@ -3,12 +3,28 @@
 // serverseitige Autorisierung ohne vom Client behauptete Identität.
 // Alle Prüfungen laufen gegen den isolierten lokalen Testserver (keine Fremdsysteme).
 import { test, expect, request } from "@playwright/test";
+import crypto from "node:crypto";
 import { asRole, BASE_URL, createProtocolApi, listProtocols, protocolOptions, uniq } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 
 const lokal = !(process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1" || process.env.E2E_NO_SERVER === "1");
 // Technische Details, die nie an Anwender gehen dürfen (Pfade, Stacktraces, SQL, Treiberfehler).
 const INTERN = /(\/home\/|\/srv\/|\/opt\/|node_modules|\bat \S+ \(|\bSELECT\b|\bINSERT\b|\bUPDATE public\.|\bpg_|ECONN|stack)/i;
+
+// Vorherige Specs (z. B. 12) beenden den Einsatz. Fachliche Abläufe brauchen einen laufenden Stab:
+// bei Bedarf durch den LtStb über den regulären Lebenszyklus starten.
+async function sicherstelleLaufendenStab(browser) {
+  const lt = await asRole(browser, "LTSTB");
+  try {
+    const status = await lt.api.get("/api/operational/status");
+    expect(status.ok(), await status.text()).toBe(true);
+    if ((await status.json()).active === true) return;
+    const r = await lt.api.post("/api/protocol/stab/hochfahren", { headers: { "X-EINFO-Operational-Scope": status.headers()["x-einfo-operational-scope"],
+      "X-EINFO-Lifecycle-Request": crypto.randomUUID() }, data: { einsatztitel: uniq("Fachliche Abnahme"), dienststelle: "Teststab", exercise: true } });
+    expect(r.ok(), await r.text()).toBe(true);
+  } finally { await lt.close(); }
+}
+test.beforeEach(async ({ browser }) => { if (lokal) await sicherstelleLaufendenStab(browser); });
 
 const put = async (api, nr, data) => api.put("/api/protocol/" + nr, await protocolOptions(api, nr, data));
 const entry = async (api, nr) => (await listProtocols(api)).find((x) => Number(x.nr) === Number(nr));
@@ -175,5 +191,45 @@ test("Serverseitige Autorisierung und sichere Fehlerausgaben @prio1", async ({ b
   } finally {
     await anon.dispose();
     await Promise.allSettled([s2.close(), ms.close(), viewer.close()]);
+  }
+});
+
+test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäftsbuch (CSV/Excel) @prio1", async ({ browser }) => {
+  test.skip(!lokal || process.env.E2E_CI_CONTACTS_DB !== "1", "Echter pg_dump nur auf isolierter Test-Datenbank");
+  test.setTimeout(240_000);
+  const admin = await asRole(browser, "ADMIN");
+  const lt = await asRole(browser, "LTSTB");
+  const ms = await asRole(browser, "MS");
+  const base = "/api/admin/backup/database";
+  const json = async (r) => { expect(r.ok(), r.status() + ": " + (await r.text())).toBe(true); return r.json(); };
+  try {
+    expect((await (await lt.api.get("/api/operational/status")).json()).active, "Stab aktiv").toBe(true);
+    const info = uniq("Sicherungsmeldung");
+    const created = await createProtocolApi(ms.api, { information: info });
+    expect(created.ok, JSON.stringify(created)).toBe(true);
+
+    // Config wartet weiterhin auf einen ruhigen Stab, Core nicht.
+    const deferred = await admin.api.post(base + "/jobs", { data: { target: "config" } });
+    expect(deferred.status(), "Config-Sicherung im Stabsbetrieb").toBe(409);
+    const { job } = await json(await admin.api.post(base + "/jobs", { data: { target: "core" } }));
+    let done;
+    await expect.poll(async () => { done = (await json(await admin.api.get(base + "/jobs"))).jobs.find((j) => j.id === job.id); return done?.status; },
+      { timeout: 180_000, message: "Core-Sicherung im Stabsbetrieb" }).not.toBe("running");
+    expect(done.status, JSON.stringify(done)).toBe("completed");
+    expect(done.manifest.bytes).toBeGreaterThan(0);
+    expect(done.journals?.status, "Journale zur Sicherung").toBe("completed");
+    expect(done.journals.files.map((f) => f.name)).toEqual(["Einsatztagebuch.csv", "Einsatztagebuch.xlsx", "Geschaeftsbuch.csv", "Geschaeftsbuch.xlsx"]);
+
+    const file = async (name) => { const r = await admin.api.get(base + "/jobs/" + job.id + "/journals/" + name); expect(r.ok(), name).toBe(true); return r.body(); };
+    const gz = (await file("Geschaeftsbuch.csv")).toString("utf8");
+    expect(gz, "Geschäftsbuch enthält die aktuelle Meldung").toContain(info);
+    const etb = (await file("Einsatztagebuch.csv")).toString("utf8");
+    expect(etb.split(/\r?\n/)[0], "S3-Exportspalten").toContain("INFORMATION");
+    for (const name of ["Einsatztagebuch.xlsx", "Geschaeftsbuch.xlsx"]) expect((await file(name)).subarray(0, 2).toString("latin1"), name).toBe("PK");
+    // Nur feste Dateinamen, keine Pfade.
+    expect((await admin.api.get(base + "/jobs/" + job.id + "/journals/" + encodeURIComponent("../job.json"))).status()).toBe(404);
+    expect((await ms.api.get(base + "/jobs/" + job.id + "/journals/Geschaeftsbuch.csv")).status(), "nur Admin").toBe(403);
+  } finally {
+    await Promise.allSettled([admin.close(), lt.close(), ms.close()]);
   }
 });

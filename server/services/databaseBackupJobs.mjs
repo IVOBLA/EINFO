@@ -8,7 +8,8 @@ import {promisify} from "node:util";
 const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
-import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment} from "./backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
+import {createHash} from "node:crypto";
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -31,7 +32,24 @@ export function launchDatabaseDump({cfg,dataDir,dir}){
     });
   });
 }
-export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget,audit}){
+// Journal-Beilagen einer operativen Sicherung: feste Dateinamen, keine Pfade vom Client.
+export const JOURNAL_FILES=Object.freeze(["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"]);
+// Schreibt die vom Server erzeugten Journale (CSV + Excel) neben den Core-Dump.
+// Ein Fehler hier macht den Dump nicht ungültig: Er wird im Auftrag vermerkt.
+export async function writeJournalExports(dir,exportJournals){
+  const out=path.join(dir,"journals");
+  await fs.mkdir(out,{mode:0o700});
+  const files=await exportJournals();
+  const items=[];
+  for(const name of JOURNAL_FILES){
+    const body=files?.[name];
+    if(!Buffer.isBuffer(body))throw Error("Journal fehlt: "+name);
+    await writeFileAtomic(path.join(out,name),body,undefined,{mode:0o600});
+    items.push({name,bytes:body.length,sha256:createHash("sha256").update(body).digest("hex")});
+  }
+  return {status:"completed",exportedAt:new Date().toISOString(),files:items};
+}
+export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDatabaseDump,resolveTarget=backupDatabaseTarget,audit,exportJournals=null}){
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
   const active=new Set(),activeTransfers=new Set();
   async function ensureRoot(){
@@ -55,7 +73,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
     // Policy and credentials checked before queue/reservation, including
     // manipulated automated geo/webplaces requests.
     const cfg=resolveTarget(target,kind);
-    if((await readStabStatus(DATA)).active!==false)throw fail("Sicherung verschoben: Stabsbetrieb hat Vorrang");
+    if(!isOperationalBackupTarget(target)&&(await readStabStatus(DATA)).active!==false)throw fail("Sicherung verschoben: Stabsbetrieb hat Vorrang");
     const release=reserve();
     let dir,id;
     try{
@@ -74,10 +92,16 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
             throw fail("Backup-Manifest passt nicht zum Auftrag");
           const st=await fs.stat(path.join(dir,"database.dump"));
           if(st.size!==manifest.bytes)throw fail("Backup-Größe stimmt nicht");
-          await save(dir,{...state,status:"completed",manifest});
+          let journals;
+          if(isOperationalBackupTarget(target)&&exportJournals){
+            try{journals=await writeJournalExports(dir,exportJournals);}
+            catch{journals={status:"failed",exportedAt:new Date().toISOString(),reason:"Journal-Export fehlgeschlagen"};
+              console.error("[backup] Journal-Export zur Core-Sicherung fehlgeschlagen");}
+          }
+          await save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{})});
           await audit?.event({id,target,actor,action:"backup",result:"completed"}).catch(async()=>{
             console.error("[backup] Abschluss-Audit konnte nicht gespeichert werden");
-            await save(dir,{...state,status:"completed",manifest,auditIncomplete:true}).catch(()=>{});
+            await save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{}),auditIncomplete:true}).catch(()=>{});
           });
         }catch(error){
           await save(dir,{...state,status:error.code==="EINFO_BACKUP_DEFERRED"?"deferred":"failed",
@@ -112,17 +136,31 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
     if(stdout.trim().split(/\s+/)[0]!==state.manifest.sha256)throw fail("Prüfsumme der Sicherung stimmt nicht");
     return {file,name:`einfo-${state.target}-${state.startedAt.replace(/[:.]/g,"-")}.dump`,manifest:state.manifest};
   }
+  // Journal-Beilage einer Sicherung lesen (nur feste Namen, keine Symlinks, Prüfsumme).
+  async function openJournal(id,name){
+    const state=await read(id);
+    const item=state.journals?.status==="completed"&&JOURNAL_FILES.includes(name)?state.journals.files.find(f=>f.name===name):null;
+    if(!item)throw fail("Journal nicht vorhanden",404);
+    const file=path.join(jobDir(id),"journals",name),st=await fs.lstat(file);
+    if(!st.isFile()||st.isSymbolicLink()||st.size!==item.bytes)throw fail("Journal beschädigt");
+    const body=await fs.readFile(file);
+    if(createHash("sha256").update(body).digest("hex")!==item.sha256)throw fail("Prüfsumme des Journals stimmt nicht");
+    return {name:"einfo-"+state.startedAt.replace(/[:.]/g,"-")+"-"+name,body};
+  }
   async function wait(id){
     for(;;){const state=await read(id);if(state.status!=="running")return state;await new Promise(r=>setTimeout(r,200));}
   }
   async function rotate(target,kind,keep){
     if(!["core","config"].includes(target)||!["scheduled-internal","scheduled-external"].includes(kind)||
        !Number.isSafeInteger(keep)||keep<1)return;
-    if((await readStabStatus(DATA)).active!==false)return;
+    // Operative Sicherungen laufen auch im Stabsbetrieb; ohne Rotation würde der
+    // Datenträger volllaufen. Löschen alter Verzeichnisse ist leichtgewichtig.
+    const operational=isOperationalBackupTarget(target);
+    if(!operational&&(await readStabStatus(DATA)).active!==false)return;
     const release=reserve();
     try{
       const done=(await list()).filter(j=>j.target===target&&j.kind===kind&&j.status==="completed");
-      for(const job of done.slice(keep)){if((await readStabStatus(DATA)).active!==false)break;await fs.rm(jobDir(job.id),{recursive:true,force:true});}
+      for(const job of done.slice(keep)){if(!operational&&(await readStabStatus(DATA)).active!==false)break;await fs.rm(jobDir(job.id),{recursive:true,force:true});}
     }finally{release();}
   }
   async function externalState(id,external){
@@ -131,5 +169,5 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
     if(external.status==="running")activeTransfers.add(id);else activeTransfers.delete(id);
     await save(jobDir(id),{...job,external});
   }
-  return {start,list,read,openDownload,wait,rotate,externalState};
+  return {start,list,read,openDownload,openJournal,wait,rotate,externalState};
 }

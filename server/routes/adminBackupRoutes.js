@@ -13,7 +13,7 @@ import {availableRestoreTargets} from "../db/restoreTargets.mjs";
 import {restoreDatabaseUpload,restoreSystemPackageUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
 
-export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir }) {
+export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir, exportJournals = null }) {
   const router = express.Router();
   router.use(User_requireAdmin);
 
@@ -23,7 +23,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   };
 
   const audit=dataDir?createDatabaseAudit(dataDir):null;
-  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,reserve:()=>service.reserveDatabaseOperation()}) : null;
+  const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,exportJournals,reserve:()=>service.reserveDatabaseOperation()}) : null;
   const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,audit,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
   const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
   router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
@@ -89,6 +89,16 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       const monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
       res.download(dump.file,dump.name,err=>{clearInterval(monitor);release();if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){release?.();if(!res.destroyed)fail(res,e);}
+  });
+  // Journal-Beilagen (ETB/Geschäftsbuch als CSV/Excel) einer operativen Sicherung.
+  // Bewusst auch im Stabsbetrieb abrufbar: kleine Dateien, kein Datenbankzugriff.
+  router.get("/database/jobs/:id/journals/:name", async (req,res)=>{
+    try{
+      if(!databaseJobs)throw Object.assign(new Error("Datenbanksicherung nicht eingerichtet"),{status:503});
+      const item=await databaseJobs.openJournal(req.params.id,req.params.name);
+      res.set("Cache-Control","no-store");res.set("X-Content-Type-Options","nosniff");
+      res.attachment(item.name).type(item.name.endsWith(".xlsx")?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv; charset=utf-8").send(item.body);
+    }catch(e){fail(res,e);}
   });
   router.get("/database/restore-target", async (_req,res)=>{
     const targets=await availableRestoreTargets();

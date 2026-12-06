@@ -340,12 +340,12 @@ jobs:
           sudo apt-get install -y postgresql-client-16
           echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
       - name: Install localhost SSH/GPG transfer dependencies
-        if: matrix.context == 'idle' && (matrix.mode == 'external' || matrix.mode == 'both')
+        if: matrix.mode == 'external' || matrix.mode == 'both'
         run: sudo apt-get install -y openssh-server gnupg
       - name: Rollenlast mit echten Sicherungen oder nachgewiesener Einsatzvorrang-Verschiebung
         shell: bash
         run: |
-          if [[ "$E2E_BACKUP_LOAD_CONTEXT" == idle && ( "$E2E_BACKUP_LOAD_MODE" == external || "$E2E_BACKUP_LOAD_MODE" == both ) ]]; then
+          if [[ "$E2E_BACKUP_LOAD_MODE" == external || "$E2E_BACKUP_LOAD_MODE" == both ]]; then
             bash script/test/isolatedTransferFixture.sh npm run test:realistic --prefix e2e
           else
             npm run test:realistic --prefix e2e

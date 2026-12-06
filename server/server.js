@@ -2877,6 +2877,7 @@ import { createBackupService } from "./services/backupService.js";
 import { User_invalidateAllSessions } from "./User_auth.mjs";
 import { User_lockMaster } from "./User_store.mjs";
 import createAdminBackupRoutes from "./routes/adminBackupRoutes.js";
+import {createBackupJournalExport} from "./utils/backupJournalExport.mjs";
 import { closePostgresPoolsAndCaches, resumePostgresPools } from "./services/postgresRestoreMaintenance.js";
 
 // Restore the actual timer configuration without dispatching work inside
@@ -2987,7 +2988,8 @@ const backupService = createBackupService({
     await restartConfigTimers();
   },
 });
-app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR }));
+app.use("/api/admin/backup", createAdminBackupRoutes({ service: backupService, databaseQuiesce, databaseJournal, dataDir:DATA_DIR,
+  exportJournals:createBackupJournalExport({dataDir:DATA_DIR,etb:etbAutomation,domain:operationalDomain}) }));
 if (!databaseRecoveryRequired && process.env.BACKUP_AUTO !== "off") backupService.start();
 
 // Admin-Filtering: Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)
