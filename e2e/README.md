@@ -8,7 +8,7 @@ Basis: Fehlerbilder und Anforderungen aus dem ersten Testlauf mit ESAS v1.4.
 | `tests/02-parallel-asynchron` | 1 | **Alle Stellen gleichzeitig, aber nicht synchron** (eigener Browser-Kontext, eigenes Tempo); nichts geht verloren, Nummern eindeutig/lückenlos, Übersicht nie leer (Regression „0 Protokolle") |
 | `tests/03-simulation-verkuerzt` | 1 | Hochwasser-Verlauf verkürzt: MS → LtStb (bestätigt, Aufträge) → S2 (Einsatzstellen) → S1/S3–S6 (Aufgaben Neu → In Bearbeitung → Erledigt) |
 | `tests/04-uebersichten` | 1 | Meldungsübersicht (Anzahl/Spalten/Sortierung/Suche/Offen-Alle/Priorität/Live-Update/Fehlertoleranz), Einsatzboard, Aufgaben-Board jeder Stelle |
-| `tests/13-fachliche-abnahme` | 1 | Bearbeitungssperre zwischen Stellen (423 mit Namen, Freigabe bei Abmeldung), Bestätigung nur durch LtStb (Identität aus Sitzung, kein Zurücknehmen durch andere Rollen), Rechteentzug/Löschen durch Admin beendet Sitzung und Sperren, Mail-Relay nur Admin, keine vom Client behauptete Rolle, keine internen Fehlerdetails |
+| `tests/13-fachliche-abnahme` | 1 | Bearbeitungssperre zwischen Stellen (423 mit Namen, Freigabe bei Abmeldung), Bestätigung nur durch LtStb (Identität aus Sitzung, kein Zurücknehmen durch andere Rollen), Rechteentzug/Löschen durch Admin beendet Sitzung und Sperren, Mail-Relay nur Admin, keine vom Client behauptete Rolle, keine internen Fehlerdetails; operative Sicherung im Stabsbetrieb mit ETB/Geschäftsbuch (CSV/Excel); Anzeige-Bildschirm-Rolle bleibt ohne Eingabe angemeldet, Stabsplatz wird nach Inaktivität abgemeldet (Browser-Uhr) |
 | `tests/05-performance` | 2 | API-Latenz, Nutzlast, Schreiblast, UI-Hänger, 10 Clients parallel, langsames Netz; Messwerte in `perf-report.json` |
 
 ## Zugangsdaten zentral

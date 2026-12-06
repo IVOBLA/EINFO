@@ -618,7 +618,19 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
 
 - Interne und externe Termine werden unabhängig in Config konfiguriert.
 - Der autoritative Stabsstatus stammt ausschließlich aus Core; bei aktivem,
-  unbekanntem oder beginnendem Stab werden schwere Sicherungen verschoben.
+  unbekanntem oder beginnendem Stab werden Config-, Datei-, Geo- und
+  Systempaket-Sicherungen verschoben.
+- **Ausnahme operative Daten (Vorgabe 06.12.2026):** Die Core-Sicherung wird
+  nie verschoben – auch nicht bei aktiver Stabsarbeit oder Lastspitzen. Sie
+  läuft im Intervall „aktiv“ (Standard 15 Minuten) mit niedrigster CPU/IO-
+  Priorität, mit Zeit-, Größen- und Speicherreservegrenzen; alte Stände werden
+  auch während des Einsatzes rotiert.
+- Jede Core-Sicherung enthält zusätzlich das aktuelle **Einsatztagebuch** und
+  das aktuelle **Geschäftsbuch** jeweils als CSV und Excel
+  (`server/data/backups/database/<id>/journals/`, Größe und SHA-256 im
+  Auftrag; Download im Adminpanel bei der Sicherung). Bei der externen
+  Übertragung werden sie als `<name>.journals.tar.gpg` mitgeschickt; das
+  Manifest `<name>.json` wird erst nach Dump und Journalen veröffentlicht.
 - Dateipakete enthalten keine operative JSON-/CSV-Autorität, aber
   unveränderliche SQL-referenzierte Payloads und Core-Archivbelege.
 - Kein automatisches Vor-Restore-Backup. Eine unsichere Wiederaufnahme
@@ -689,6 +701,7 @@ Lauf erhalten. Im verwalteten Dienst hat die installierte `.env` Vorrang vor den
 | `DATA_DIR` | `/home/bfkdo/ESAS/server/data` | Laufzeitdaten (Abschnitt 13) |
 | `KANBAN_COOKIE_SECURE` | `1` mit Domain, sonst `0` | Secure-Cookies; nur bei reinem HTTPS-Betrieb `1` |
 | Adminpanel → Zugang & Benutzer → Sitzungseinstellungen | 15 Minuten | automatische Abmeldung nach Inaktivität; Bereinigungsintervall standardmäßig 60 Sekunden |
+| Adminpanel → Rollen & Rechte → Spalte „Anzeige“ | aus | Anzeige-Bildschirme (Lagedarstellung): Benutzer mit ausschließlich solchen Rollen werden nicht nach Inaktivität abgemeldet. Nur für eigene Rollen mit reinen Leserechten; Stabsrollen (LtStb, S1–S6, EL, MS) und Admin sind ausgeschlossen. |
 | Adminpanel → Einsatzdaten & Import → Einsatzparameter | 1 km / 10 Min. / aus | Umkreissuchradius (0,1–50 km standardmäßig), Aufgabenfrist und optionaler Fetcher-Auto-Stopp |
 | `PUPPETEER_EXECUTABLE_PATH` | leer | eigener Chrome/Chromium für Drucke; leer = von Puppeteer mitgeliefert |
 | `KANBAN_*_PRINT_DIR` | `server/data/prints/…` | Ablage der Meldungs-, Einsatz- und Protokolldrucke |

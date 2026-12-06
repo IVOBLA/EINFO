@@ -31,3 +31,52 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   await assert.rejects(runProtectedTransfer({...options,job:{...options.job,target:"config"}}),{status:409});
   assert.equal((await runProtectedTransfer(options)).reused,true);
 });
+
+test("operative Core-Sicherung überträgt ETB/Geschäftsbuch verschlüsselt mit, Manifest zuletzt, Rotation entfernt Beilagen",{skip:process.env.EINFO_RUN_TRANSFER_TEST!=="1",timeout:300000},async()=>{
+  assert.equal(process.env.GITHUB_ACTIONS,"true");
+  const {JOURNAL_FILES}=await import("../services/databaseBackupJobs.mjs");
+  const base=process.env.EINFO_TRANSFER_TEST_DIR,root=path.join(base,"data-journals"),remote=path.join(base,"remote-journals");
+  await fs.mkdir(path.join(root,"conf"),{recursive:true,mode:0o700});
+  await fs.copyFile(path.join(base,"known_hosts"),path.join(root,"conf","backup_known_hosts"));
+  // Aktiver Stab: die operative Sicherung samt Journalen darf trotzdem übertragen werden.
+  await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":true}');
+  const config={enabled:true,host:"127.0.0.1",port:22222,user:process.env.USER,keyFile:path.join(base,"id"),remoteDir:remote};
+  const make=async()=>{
+    const id=randomUUID(),dir=path.join(root,"jobs",id);
+    await fs.mkdir(path.join(dir,"journals"),{recursive:true,mode:0o700});
+    const data=Buffer.from("core dump "+id),file=path.join(dir,"database.dump");
+    await fs.writeFile(file,data,{mode:0o600});
+    const files=[];
+    for(const name of JOURNAL_FILES){
+      const body=Buffer.from(name+" Inhalt "+id);
+      await fs.writeFile(path.join(dir,"journals",name),body,{mode:0o600});
+      files.push({name,bytes:body.length,sha256:hash(body)});
+    }
+    return {id,dir,file,data,options:{dataDir:root,directory:dir,sourceFile:file,kind:"scheduled-external",keep:1,config,
+      job:{id,target:"core",manifest:{sha256:hash(data),bytes:data.length},journals:{status:"completed",files}}}};
+  };
+  const first=await make();
+  for(let i=0;;i++){try{await checkBackupPressure(root);break;}catch(e){if(i>=90)throw e;await new Promise(r=>setTimeout(r,2000));}}
+  assert.equal((await runProtectedTransfer(first.options)).ok,true);
+  const name=id=>"einfo-scheduled-external-core-"+id;
+  const manifest=JSON.parse(await fs.readFile(path.join(remote,name(first.id)+".json"),"utf8"));
+  const encrypted=await fs.readFile(path.join(remote,name(first.id)+".journals.tar.gpg"));
+  assert.equal(hash(encrypted),manifest.journals.sha256);
+  assert.deepEqual(manifest.journals.files.map(f=>f.name),JOURNAL_FILES);
+  const out=path.join(base,"journals-out");await fs.mkdir(out);
+  const tar=path.join(out,"j.tar");
+  await exec("gpg",["--batch","--output",tar,"--decrypt",path.join(remote,name(first.id)+".journals.tar.gpg")]);
+  await exec("tar",["--extract","--file",tar,"--directory",out]);
+  for(const f of manifest.journals.files)assert.equal(hash(await fs.readFile(path.join(out,f.name))),f.sha256);
+  assert.equal((await runProtectedTransfer(first.options)).reused,true);
+  // Manipulierte lokale Beilage wird nicht übertragen.
+  const broken=await make();
+  await fs.appendFile(path.join(broken.dir,"journals","Geschaeftsbuch.csv"),"x");
+  await assert.rejects(runProtectedTransfer(broken.options));
+  await assert.rejects(fs.access(path.join(remote,name(broken.id)+".json")));
+  // Rotation (keep 1) entfernt Dump, Journale und Manifest der älteren Sicherung.
+  const second=await make();
+  assert.equal((await runProtectedTransfer(second.options)).ok,true);
+  const left=(await fs.readdir(remote)).filter(f=>!f.endsWith(".part")).sort();
+  assert.deepEqual(left,[name(second.id)+".dump.gpg",name(second.id)+".journals.tar.gpg",name(second.id)+".json"].sort());
+});

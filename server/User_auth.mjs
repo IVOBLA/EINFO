@@ -53,6 +53,17 @@ function sessionExpiryInfo(session,now=Date.now()) {
   return {idleTimeoutMs,idleTimeoutSeconds:Math.round(idleTimeoutMs/1000),lastSeenIso:new Date(ref).toISOString(),expiresAtIso:new Date(expires).toISOString()};
 }
 
+// Anzeige-Bildschirm: alle Rollen des Benutzers sind als passive Anzeige
+// freigegeben (nur Leserechte, keine Stabsrolle; siehe configRoles). Dann
+// entfällt die Inaktivitäts-Abmeldung im Client. Fehler → normale Abmeldung.
+async function isPassiveDisplayUser(user){
+  try{
+    const ids=extractRoleIds(user).map(id=>String(id).toUpperCase());
+    if(!ids.length)return false;
+    const roles=await User_getRoles();
+    return ids.every(id=>roles.some(r=>String(r.id).toUpperCase()===id&&r.passiveDisplay===true));
+  }catch{return false;}
+}
 const digest=token=>createHash("sha256").update(token).digest("hex");
 function sessionRecord(row,user,token){
   return {userId:user.id,digest:digest(token),createdAt:new Date(row.created_at).getTime(),
@@ -240,10 +251,10 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
       role: u.role,
       roles: u.roles || [],
       displayName: u.displayName,
-      session: sessionExpiryInfo(session, now),
+      session: {...sessionExpiryInfo(session, now),passiveDisplay:await isPassiveDisplayUser(u)},
     });
   });
-  r.get("/me", (req,res)=>{
+  r.get("/me", async (req,res)=>{
     if(!req.user) return res.status(401).json({error:"UNAUTHORIZED"});
     const { id, username, role, roles, displayName } = req.user;
     const session = req.session;
@@ -253,7 +264,7 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
       role,
       roles: Array.isArray(roles) ? roles : [],
       displayName,
-      session: sessionExpiryInfo(session),
+      session: {...sessionExpiryInfo(session),passiveDisplay:await isPassiveDisplayUser(req.user)},
     });
   });
   r.post("/logout",async(req,res)=>{

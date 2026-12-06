@@ -233,3 +233,55 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     await Promise.allSettled([admin.close(), lt.close(), ms.close()]);
   }
 });
+
+test("Anzeige-Bildschirm bleibt ohne Eingabe angemeldet, Stabsplatz wird nach Inaktivität abgemeldet @prio1", async ({ browser }) => {
+  test.skip(!lokal, "Rollenänderungen nur auf frischem lokalem Testserver");
+  test.setTimeout(120_000);
+  const admin = await asRole(browser, "ADMIN");
+  const username = "e2e_anzeige_" + Date.now().toString(36), password = "e2e-Anzeige-1";
+  let original, userId, display, s2;
+  const ok = async (r) => { expect(r.ok(), r.status() + ": " + (await r.text())).toBe(true); return r.json(); };
+  try {
+    original = (await ok(await admin.api.get("/api/user/roles"))).roles;
+    const anzeige = { id: "Anzeige", label: "Anzeige-Bildschirm", passiveDisplay: true,
+      apps: { einsatzboard: "view", aufgabenboard: "view", protokoll: "view" } };
+    // Server erzwingt: nur reine Leserollen, keine Stabsrolle.
+    let r = await admin.api.put("/api/user/roles", { data: { roles: [...original, { ...anzeige, apps: { ...anzeige.apps, protokoll: "edit" } }] } });
+    expect(r.status(), "Anzeige-Rolle mit Schreibrecht").toBe(400);
+    r = await admin.api.put("/api/user/roles", { data: { roles: original.map((x) => /^LtStb$/i.test(x.id) ? { ...x, passiveDisplay: true } : x) } });
+    expect(r.status(), "Stabsrolle als Anzeige").toBe(400);
+    const saved = (await ok(await admin.api.put("/api/user/roles", { data: { roles: [...original, anzeige] } }))).roles;
+    expect(saved.find((x) => x.id === "Anzeige")?.passiveDisplay).toBe(true);
+    userId = (await ok(await admin.api.post("/api/user/users", { data: { username, password, displayName: "E2E Anzeige", role: "Anzeige" } }))).user.id;
+
+    // Anzeige-Bildschirm: eigener Browser, Uhr kontrolliert.
+    const context = await browser.newContext({ baseURL: BASE_URL, locale: "de-AT", timezoneId: "Europe/Vienna" });
+    const origin = new URL(BASE_URL).origin;
+    await context.route((url) => url.origin !== origin, (route) => route.abort());
+    expect((await context.request.post("/api/user/login", { data: { username, password } })).ok()).toBe(true);
+    display = { context, page: await context.newPage() };
+    const me = await ok(await context.request.get("/api/user/me"));
+    expect(me.session.passiveDisplay, "Server kennzeichnet Anzeige-Sitzung").toBe(true);
+    s2 = await asRole(browser, "S2");
+    const s2Session = (await ok(await s2.api.get("/api/user/me"))).session;
+    expect(s2Session.passiveDisplay).toBe(false);
+    // Grenze aus der Sitzungsrichtlinie (Fixture: 240 min) plus 5 Minuten ohne Eingabe.
+    const idleMs = s2Session.idleTimeoutMs + 5 * 60_000;
+
+    for (const page of [display.page, s2.page]) { await page.clock.install(); await page.goto("/"); }
+    await display.page.waitForLoadState("networkidle").catch(() => {});
+    await s2.page.waitForLoadState("networkidle").catch(() => {});
+    await Promise.all([display.page.clock.fastForward(idleMs), s2.page.clock.fastForward(idleMs)]);
+    await expect.poll(async () => (await s2.api.get("/api/user/me")).status(), { timeout: 20_000, message: "S2 nach Inaktivität abgemeldet" }).toBe(401);
+    expect((await display.context.request.get("/api/user/me")).status(), "Anzeige-Bildschirm bleibt angemeldet").toBe(200);
+    // Anzeige hat weiterhin nur Leserechte.
+    const write = await createProtocolApi(display.context.request, { information: uniq("Anzeige") });
+    expect(write.status, "Anzeige darf keine Meldung anlegen").toBe(403);
+  } finally {
+    await display?.context.close().catch(() => {});
+    await s2?.context.close().catch(() => {});
+    if (userId) await admin.api.delete("/api/user/users/" + userId).catch(() => {});
+    if (original) await admin.api.put("/api/user/roles", { data: { roles: original } }).catch(() => {});
+    await admin.close();
+  }
+});
