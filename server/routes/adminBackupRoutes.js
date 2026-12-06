@@ -27,7 +27,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,audit,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
   const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
   router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
-  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}catch(e){fail(res,e);}});
+  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}
+    catch(e){technicalLog("backup","failed",{phase:"database-package",role:"system",...technicalErrorFields(e)});fail(res,e);}});
   router.get("/database/packages/:id/download",async(req,res)=>{
     let release;
     try{
@@ -74,9 +75,13 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       // The HTTP API can only request a manual job. Scheduler policy lives in the service.
       if(req.body?.kind!==undefined&&req.body.kind!=="manual")throw Object.assign(new Error("Unzulässige Ausführungsart"),{status:400});
       const job=await databaseJobs.start(req.body?.target,"manual",req.user?.id);
-      technicalLog("backup","start",{phase:"database-job",target:job.target});
       res.status(202).json({ok:true,job});
-    }catch(e){fail(res,e);}
+    }catch(e){
+      // Ablehnung vor dem Start (z. B. fehlende Backup-Zugangsdaten, belegte Reservierung).
+      if(!/Stabsbetrieb/.test(e?.message||""))technicalLog("backup","failed",{phase:"database-job",
+        role:["core","config","geo"].includes(req.body?.target)?req.body.target:undefined,...technicalErrorFields(e),...(e?.status===409&&!e.reason?{reason:"busy"}:{})});
+      fail(res,e);
+    }
   });
   router.get("/database/jobs/:id/download", async (req,res)=>{
     let release;

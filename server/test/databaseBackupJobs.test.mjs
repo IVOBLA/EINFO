@@ -111,3 +111,25 @@ test("core backups carry ETB and Geschäftsbuch as CSV and Excel; export errors 
   assert.doesNotMatch(JSON.stringify(failed.journals),/srv|secret/);
   await assert.rejects(jobs.openJournal(failed.id,"Einsatztagebuch.csv"),{status:404});
 });
+
+test("BACKUP.log-Diagnose für Datenbankaufträge: Start, Abschluss mit Größe/Journalen, Fehlerursache",async(t)=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-backup-trace-"));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await setStabStatus(dir,true,{scenarioId:"x"});
+  const events=[];let broken=false;
+  const jobs=createDatabaseBackupJobs({dataDir:dir,reserve:()=>()=>{},log:(source,event,fields)=>events.push({source,event,...fields}),
+    resolveTarget:(target,kind)=>({target,kind,database:"einfo_"+target,installationId:"test"}),
+    exportJournals:async()=>Object.fromEntries(JOURNAL_FILES.map(n=>[n,Buffer.from(n)])),
+    runWorker:async({cfg,dir})=>{if(broken)throw Error("pg_dump /srv kaputt");const b=Buffer.from("PGDMP");await fs.writeFile(path.join(dir,"database.dump"),b);
+      return {...cfg,bytes:b.length,sha256:createHash("sha256").update(b).digest("hex")};}});
+  const done=async job=>{for(let n=0;n<100&&(await jobs.read(job.id)).status==="running";n++)await sleep(10);await sleep(5);};
+  await done(await jobs.start("core","manual"));
+  broken=true;await done(await jobs.start("core","manual"));
+  await assert.rejects(jobs.start("config","manual"),/Stabsbetrieb/);
+  assert.deepEqual(events.map(e=>[e.event,e.phase,e.role,e.reason??null]),[
+    ["start","database-job","core",null],["completed","database-job","core",null],
+    ["start","database-job","core",null],["failed","database-job","core","worker-failed"],
+    ["failed","database-job","config","staff-active"]]);
+  assert.equal(events[1].count,4);assert.equal(events[1].bytes,5);
+  assert.doesNotMatch(JSON.stringify(events),/srv|kaputt/);
+});

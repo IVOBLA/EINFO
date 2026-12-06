@@ -102,3 +102,14 @@ test("restore blockers record fixed reasons but never raw diagnostic text",t=>{
   const rows=fs.readFileSync(file("POSTGRES_RESTORE.log"),"utf8").trim().split("\n").map(JSON.parse);
   assert.equal(rows[0].reason,"autovacuum");assert.equal(rows[1].reason,undefined);
 });
+test("Sicherungsdiagnose: Phase, Ziel und feste Ursache werden protokolliert, Freitext nie",t=>{
+  const {log,file}=fixture(t);
+  const error=Object.assign(Error("Systempaket verschoben: /etc/einfo/bootstrap.gpg fehlt"),{status:503,reason:"bootstrap-missing"});
+  log.record("backup","failed",{phase:"database-package",role:"system",...technicalErrorFields(error),message:error.message});
+  log.record("backup","completed",{phase:"database-job",role:"core",durationMs:850,bytes:4096,count:4});
+  log.record("backup","failed",{phase:"journals",role:"core",reason:"irgendwas /srv"});
+  const rows=fs.readFileSync(file("BACKUP.log"),"utf8").trim().split("\n").map(l=>JSON.parse(l));
+  assert.deepEqual(rows.map(r=>[r.phase,r.role,r.status,r.reason]),[["database-package","system",503,"bootstrap-missing"],["database-job","core",undefined,undefined],["journals","core",undefined,undefined]]);
+  assert.equal(rows[1].count,4);assert.equal(rows[1].bytes,4096);
+  assert.doesNotMatch(JSON.stringify(rows),/etc|srv|bootstrap\.gpg/);
+});

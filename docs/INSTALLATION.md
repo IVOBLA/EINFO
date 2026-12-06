@@ -635,6 +635,15 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
   unveränderliche SQL-referenzierte Payloads und Core-Archivbelege.
 - Kein automatisches Vor-Restore-Backup. Eine unsichere Wiederaufnahme
   hält die Wartung aktiv.
+- **Diagnose:** `BACKUP.log` (Adminpanel → Logs herunterladen) enthält je
+  Datenbankauftrag Start, Abschluss (Dauer, Größe, Anzahl Journale) oder
+  Fehler mit fester Ursache (`phase` = `database-job`, `database-package`,
+  `database-transfer`, `journals`; `role` = Ziel; `reason` z. B.
+  `bootstrap-missing`, `package-storage`, `backup-credentials`, `busy`,
+  `staff-active`, `worker-failed`). Keine Pfade oder Meldungstexte.
+- `reason: bootstrap-missing` beim Systempaket: einmalig
+  `sudo bash script/backupBootstrap.sh <GPG-Fingerprint> <Dienstgruppe>`
+  ausführen (siehe oben).
 - Notabschaltung der Automatik: `BACKUP_AUTO=off` im Dienst.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
