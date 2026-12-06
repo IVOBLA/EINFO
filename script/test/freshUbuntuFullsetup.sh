@@ -100,9 +100,12 @@ check_fail2ban() {
       sudo tee -a /var/log/nginx/access.log >/dev/null
     for i in $(seq 1 30); do out="$(sudo fail2ban-client status einfo-scan)"; [[ "$out" == *203.0.113.50* ]] && break; sleep 1; done
     [[ "$out" == *203.0.113.50* ]] || { echo "fail2ban: Scan-IP nicht gesperrt" >&2; echo "$out" >&2; return 1; }
-    out="$(sudo ufw status)"; [[ "$out" == *203.0.113.50* ]] || { echo "ufw: keine Sperrregel" >&2; return 1; }
+    # fail2ban reports the ban before the ufw action has finished: wait for the rule.
+    for i in $(seq 1 20); do out="$(sudo ufw status)"; [[ "$out" == *203.0.113.50* ]] && break; sleep 1; done
+    [[ "$out" == *203.0.113.50* ]] || { echo "ufw: keine Sperrregel" >&2; echo "$out" >&2; return 1; }
     sudo fail2ban-client set einfo-scan unbanip 203.0.113.50 >/dev/null
-    out="$(sudo ufw status)"; [[ "$out" != *203.0.113.50* ]]
+    for i in $(seq 1 20); do out="$(sudo ufw status)"; [[ "$out" != *203.0.113.50* ]] && break; sleep 1; done
+    [[ "$out" != *203.0.113.50* ]] || { echo "ufw: Sperrregel nach Freigabe noch vorhanden" >&2; return 1; }
   fi
   echo "fail2ban geprüft: $jails"
 }
