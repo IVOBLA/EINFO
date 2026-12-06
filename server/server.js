@@ -92,7 +92,7 @@ import { openRequestDataCache, invalidateRequestData } from "./utils/requestData
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
-import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
+import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
@@ -161,11 +161,12 @@ io.use((socket, next) => {
   })).catch(next);
 });
 // Rechte unmittelbar vor Versand aus dem aktuellen Benutzerbestand lesen; kein Verlängern der Sitzung.
-const emitPrivateSocket = (event, data, allowed) => {
-  void emitAuthorized(io.sockets.sockets.values(), event, data, {
+const emitPrivateSocketEvents = (events, allowed) => {
+  void emitAuthorizedEvents(io.sockets.sockets.values(), events, {
     getSession: User_readSession, allowed,
   }).catch(err => console.warn("[socket] Versand fehlgeschlagen:", err?.message));
 };
+const emitPrivateSocket = (event, data, allowed) => emitPrivateSocketEvents([[event,data]],allowed);
 User_onSessionDestroyed((session) => {
   for (const socket of io.sockets.sockets.values()) {
     if(session.digest?socket.request.session?.digest===session.digest:socket.request.session?.userId===session.userId)socket.disconnect(true);
@@ -1070,8 +1071,10 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   const url=req?.originalUrl?.split("?")[0]??"";
   const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
   if(!lockOnly)triggerEtbSync();
-  emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
-  if(!lockOnly)emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  const ts=Date.now();
+  const events=[["protocol:changed",{nr:result?.nr??null,ts}]];
+  if(!lockOnly)events.push(["operational:changed",{ts}]);
+  emitPrivateSocketEvents(events,()=>true);
   if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
     await ensureTypeKnown(result.card.typ,actor?.id);
     try{

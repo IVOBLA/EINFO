@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {socketOriginAllowed,emitAuthorized,isInternalMapRequest,mapScheduleFetch} from "../utils/realtimeSecurity.mjs";
+import {socketOriginAllowed,emitAuthorized,emitAuthorizedEvents,isInternalMapRequest,mapScheduleFetch} from "../utils/realtimeSecurity.mjs";
 
 test("Socket-Origin: eigener Host, explizite Origin, fremde Origin und null",()=>{
   assert.equal(socketOriginAllowed({host:"einsatz.example.at",origin:"https://einsatz.example.at"}),true);
@@ -33,4 +33,18 @@ test("Scheduler gibt Token ausschließlich an exakt eigenen Kartenpfad, keine Re
   assert.equal(seen[0][1].redirect,"error");
   assert.equal(seen[1][1].headers,undefined);
   assert.equal(seen[2][1].headers,undefined);
+});
+
+
+test("one session lookup authorizes both Core notifications across tabs",async()=>{
+  const seen=[],lookups=[];
+  const socket=(id,sessionId)=>({connected:true,request:{sessionId},emit:event=>seen.push([id,event])});
+  const sockets=[socket(1,"S2"),socket(2,"S2"),socket(3,"revoked")];
+  const events=[["protocol:changed",{}],["operational:changed",{}]];
+  await emitAuthorizedEvents(sockets,events,{
+    getSession:async token=>{lookups.push(token);return token==="S2"?{user:{role:"S2"}}:null;},
+    allowed:user=>user.role==="S2",
+  });
+  assert.deepEqual(lookups,["S2","revoked"]);
+  assert.deepEqual(seen,[[1,"protocol:changed"],[1,"operational:changed"],[2,"protocol:changed"],[2,"operational:changed"]]);
 });
