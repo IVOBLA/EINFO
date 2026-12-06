@@ -116,6 +116,12 @@ rm -f "$tmp/bootstrap.json"
 if [[ "$optional" == 0 ]]; then
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == false'
   [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$ci_domain/api/user/master/state")" == 301 ]]
+  # Security headers through nginx/HTTPS; no framework or nginx version disclosed.
+  headers="$(curl -fsS -D - -o /dev/null "$base/api/user/master/state" | tr -d '\r' | tr 'A-Z' 'a-z')"
+  for expected in 'x-content-type-options: nosniff' 'x-frame-options: sameorigin' 'referrer-policy: same-origin' 'strict-transport-security: max-age=15552000'; do
+    [[ "$headers" == *"$expected"* ]] || { echo "Header fehlt: $expected" >&2; echo "$headers" >&2; exit 1; }
+  done
+  [[ "$headers" != *x-powered-by* && "$headers" != *"server: nginx/"* ]] || { echo "Versionsangabe im Header" >&2; exit 1; }
   if curl -fsS --resolve 'wrong.example.invalid:443:127.0.0.1' 'https://wrong.example.invalid/api/user/master/state'; then
     echo "TLS unexpectedly accepted wrong hostname" >&2; exit 1
   else

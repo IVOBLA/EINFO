@@ -121,6 +121,13 @@ IP des Feuerwehrhauses: `--fail2ban-ignore 203.0.113.10/32[,…]`. Status:
 `sudo fail2ban-client status einfo-scan`, Freigabe: `sudo fail2ban-client set
 einfo-scan unbanip <IP>`.
 
+Sicherheits-Header setzt der EINFO-Server selbst (auch im LAN-Betrieb ohne nginx):
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+`Referrer-Policy: same-origin`; über HTTPS hinter dem lokalen nginx zusätzlich
+`Strict-Transport-Security: max-age=15552000` (180 Tage, ohne Subdomains).
+`X-Powered-By` entfällt; das Setup blendet die nginx-Version aus
+(`/etc/nginx/conf.d/einfo-hardening.conf`, `server_tokens off`).
+
 Optional `--backup-recovery-key DATEI` (öffentlicher GPG-Schlüssel, `.asc`): erzeugt
 den verschlüsselten Bootstrap für System- und Vollpakete (Abschnitt 10).
 

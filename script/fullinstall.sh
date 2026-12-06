@@ -965,6 +965,23 @@ setup_backup_bootstrap() {
   ok "Verschlüsselter Bootstrap für Systempakete erzeugt (Recovery-Schlüssel $fprs)"
 }
 
+# nginx-Version nicht preisgeben (Header "Server", Fehlerseiten). Nur ergänzen, wenn
+# server_tokens nirgends aktiv gesetzt ist; ungültige Konfiguration wird zurückgenommen.
+harden_nginx() {
+  local snippet=/etc/nginx/conf.d/einfo-hardening.conf
+  if [[ ! -f "$snippet" ]] && nginx -T 2>/dev/null | grep -Eq '^[[:space:]]*server_tokens[[:space:]]'; then
+    ok "nginx: server_tokens bereits gesetzt – unverändert"
+    return 0
+  fi
+  printf '%s\n' '# EINFO (fullsetup): keine nginx-Version in Header/Fehlerseiten' 'server_tokens off;' > "$snippet.tmp"
+  install -m 644 "$snippet.tmp" "$snippet"; rm -f "$snippet.tmp"
+  if nginx -t >/dev/null 2>&1; then
+    systemctl reload nginx
+  else
+    rm -f "$snippet"; warn "nginx: server_tokens off nicht anwendbar – unverändert gelassen."
+  fi
+}
+
 setup_web() {
   ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null
   local nginx_conf="/etc/nginx/sites-enabled/einsatz.conf"
@@ -973,6 +990,7 @@ setup_web() {
   if [[ -n "$DOMAIN" || -f "$nginx_conf" ]]; then
     nginx -t && systemctl enable --now nginx && systemctl is-active --quiet nginx ||
       die "nginx konnte nicht gestartet werden."
+    harden_nginx
   fi
   reconcile_upstream "$nginx_conf"
   if [[ -z "$DOMAIN" && -f "$nginx_conf" ]] && grep -Eq '^[[:space:]]*ssl_certificate[[:space:]]' "$nginx_conf"; then

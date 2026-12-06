@@ -1,4 +1,5 @@
 import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
+import { securityHeaders } from "./middleware/securityHeaders.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
 
 import {isWorkerConfigRequest} from "./utils/workerConfig.mjs";
@@ -111,6 +112,8 @@ const __dirname = path.dirname(__filename);
 process.env.EINFO_INTERNAL_SERVICE_TOKEN ||= crypto.randomBytes(32).toString("hex");
 installTechnicalConsole("server");
 const app  = protectAsyncHandlers(express());
+app.disable("x-powered-by"); // kein Hinweis auf Framework/Version
+app.use(securityHeaders());
 app.use(technicalHttpErrors("server"));
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
