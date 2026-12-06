@@ -13,7 +13,7 @@ test("PostgreSQL restore routes enforce Admin, trust, loss confirmation, exact t
   const app=express();
   app.use((req,_res,next)=>{if(req.get("x-test-role")) req.user={role:req.get("x-test-role")};next();});
   const service={reserveDatabaseOperation(){
-    if(reserved||forceBusy)throw Object.assign(new Error("Eine Sicherung läuft"),{status:409});
+    if(reserved||forceBusy)throw Object.assign(new Error("Eine Sicherung läuft"),{status:409,code:"EINFO_BACKUP_BUSY"});
     reserved=true;return ()=>{reserved=false;};
   }};
   app.use("/backup",createAdminBackupRoutes({service,databaseQuiesce:{active:false,enter:async()=>{entered++;},leave:async()=>{}}}));
@@ -36,7 +36,9 @@ test("PostgreSQL restore routes enforce Admin, trust, loss confirmation, exact t
     for(const query of ["?trusted=true&role=core&target=einfo_core","?confirm=true&role=core&target=einfo_core","?confirm=true&trusted=true&target=other"])
       assert.equal((await send("/database/restore"+query,"Admin","POST","PGDMPbad")).status,400);
     forceBusy=true;
-    assert.equal((await send("/database/restore?confirm=true&trusted=true&role=core&target=einfo_core","Admin","POST","PGDMPbad")).status,409);
+    const busy=await send("/database/restore?confirm=true&trusted=true&role=core&target=einfo_core","Admin","POST","PGDMPbad");
+    assert.equal(busy.status,409);
+    assert.deepEqual(await busy.json(),{ok:false,error:"Eine Sicherung läuft",code:"EINFO_BACKUP_BUSY"});
     assert.equal((await send("/database/download","Admin")).status,409);
     assert.equal(entered,0);
   }finally{await new Promise(resolve=>server.close(resolve));await fs.rm(root,{recursive:true,force:true});}

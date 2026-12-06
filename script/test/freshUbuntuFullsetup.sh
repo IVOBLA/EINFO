@@ -185,16 +185,28 @@ check_restore_worker() {
     return 1
   fi
 }
+restore_request_to() {
+  local output="$1" method="$2" endpoint="$3" http_status attempt
+  shift 3
+  for attempt in $(seq 1 11); do
+    http_status="$(curl -sS -b "$tmp/cookies" -X "$method" -o "$output" -w '%{http_code}' "$@" "$base$endpoint")" || return
+    if [[ "$http_status" == 2?? ]]; then
+      return 0
+    fi
+    printf '%s %s returned HTTP %s\n' "$method" "${endpoint%%\?*}" "$http_status" >&2
+    jq -c '{error,code}' "$output" >&2 || true
+    # This code is returned before the operation starts, at reservation.
+    if [[ "$http_status" != 409 || "$attempt" == 11 ]] ||
+      ! jq -e '.code == "EINFO_BACKUP_BUSY"' "$output" >/dev/null; then
+      return 1
+    fi
+    sleep 1
+  done
+}
 restore_request() {
-  local method="$1" endpoint="$2" http_status
-  shift 2
-  http_status="$(curl -sS -b "$tmp/cookies" -X "$method" -o "$tmp/restore-response.json" -w '%{http_code}' "$@" "$base$endpoint")" || return
-  if [[ "$http_status" != 2?? ]]; then
-    printf '%s %s returned HTTP %s\n' "$method" "$endpoint" "$http_status" >&2
-    jq -c '{error,code}' "$tmp/restore-response.json" >&2 || true
-    return 1
-  fi
-  cat "$tmp/restore-response.json"
+  local output="$tmp/restore-response.json"
+  restore_request_to "$output" "$@" || return
+  cat "$output"
 }
 restore_login() {
   curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
@@ -210,25 +222,25 @@ if [[ "$optional" == 0 ]]; then
       sleep 1
     done
     [[ "$status" == completed ]]
-    curl -fsS -b "$tmp/cookies" -o "$tmp/$role.dump" "$base/api/admin/backup/database/jobs/$id/download"
+    restore_request_to "$tmp/$role.dump" GET "/api/admin/backup/database/jobs/$id/download"
     echo "Managed single database restore: $role"
     before_oid="$(db_oid "$role")"
-    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/$role.dump" \
-      "$base/api/admin/backup/database/restore?role=$role&target=einfo_$role&confirm=true&trusted=true" | jq -e '.ok == true'
+    restore_request POST "/api/admin/backup/database/restore?role=$role&target=einfo_$role&confirm=true&trusted=true" \
+      --max-time 300 -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/$role.dump" | jq -e '.ok == true'
     [[ "$(db_oid "$role")" != "$before_oid" ]]
     restore_login
     check_restore_worker
   done
   # The encrypted envelope was created by the installer (--backup-recovery-key);
   # NO manual bootstrap, restore role or restore credentials.
-  id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' "$base/api/admin/backup/database/packages" | jq -er '.job.id')"
+  id="$(restore_request POST /api/admin/backup/database/packages -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' | jq -er '.job.id')"
   for i in $(seq 1 180); do
     status="$(sudo jq -er '.status' "/home/bfkdo/ESAS/server/data/backups/packages/$id/job.json")"
     [[ "$status" == running ]] || break
     sleep 1
   done
   [[ "$status" == completed ]]
-  curl -fsS -b "$tmp/cookies" -D "$tmp/package-headers" -o "$tmp/full.tar" "$base/api/admin/backup/database/packages/$id/download"
+  restore_request_to "$tmp/full.tar" GET "/api/admin/backup/database/packages/$id/download" -D "$tmp/package-headers"
   sha="$(sed -n 's/^[Xx]-[Ee][Ii][Nn][Ff][Oo]-[Bb][Aa][Cc][Kk][Uu][Pp]-[Ss][Hh][Aa]256: *//p' "$tmp/package-headers" | tr -d '\r')"
   [[ "$sha" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$tmp/full.tar" | awk '{print $1}')" == "$sha" ]]
   # Both iterations must use the installed, socket-activated worker rather
@@ -236,8 +248,8 @@ if [[ "$optional" == 0 ]]; then
   for iteration in 1 2; do
     echo "Managed system restore round $iteration"
     before_core="$(db_oid core)"; before_config="$(db_oid config)"; before_geo="$(db_oid geo)"
-    curl --fail-with-body -sS --max-time 300 -b "$tmp/cookies" -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" \
-      "$base/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" |
+    restore_request POST "/api/admin/backup/database/restore?role=system&target=einfo_system&confirm=true&trusted=true&sha256=$sha" \
+      --max-time 300 -H 'Content-Type: application/octet-stream' --data-binary @"$tmp/full.tar" |
       jq -e '.ok == true and .restoredRoles == ["core","config","geo"]'
     [[ "$(db_oid core)" != "$before_core" && "$(db_oid config)" != "$before_config" && "$(db_oid geo)" != "$before_geo" ]]
     [[ "$(sudo -u postgres psql -X -Atd postgres -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'einfo_old_%' OR datname LIKE 'einfo_restore_%'")" == 0 ]]

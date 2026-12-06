@@ -19,7 +19,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
 
   const fail = (res, e) => {
     const status = e?.status && Number.isInteger(e.status) ? e.status : (e?.code === "ENOENT" ? 404 : 500);
-    res.status(status).json({ ok: false, error: e?.message || "Fehler" });
+    res.status(status).json({ok:false,error:e?.message||"Fehler",
+      ...(e?.code==="EINFO_BACKUP_BUSY"?{code:e.code}:{})});
   };
 
   const audit=dataDir?createDatabaseAudit(dataDir):null;

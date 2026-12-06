@@ -588,7 +588,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   function reserveDatabaseOperation() {
-    if (busy || externalBusy || activeManual) throw Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), {status:409});
+    if (busy || externalBusy || activeManual) throw Object.assign(new Error("Es läuft bereits eine Sicherung/Rücksicherung"), {status:409,code:"EINFO_BACKUP_BUSY"});
     const reservation = Symbol("database-operation");
     busy = reservation;
     return () => { if (busy === reservation) busy = null; };
