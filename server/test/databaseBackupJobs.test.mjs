@@ -49,15 +49,28 @@ test("a completed and verified artifact is retained if the final audit write fai
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-backup-audit-"));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   await setStabStatus(dir,false);
-  let locked=false;
+  let locked=false,enterAudit,finishAudit;
+  const auditStarted=new Promise(resolve=>{enterAudit=resolve;});
+  const auditBlocked=new Promise(resolve=>{finishAudit=resolve;});
   const jobs=createDatabaseBackupJobs({dataDir:dir,reserve:()=>{locked=true;return()=>{locked=false;}},
     resolveTarget:(target,kind)=>({target,kind,database:"einfo_core",installationId:"test"}),
-    audit:{event:async record=>{if(record.result==="completed")throw Error("audit disk error");}},
+    audit:{event:async record=>{
+      if(record.result==="completed"){
+        enterAudit();
+        await auditBlocked;
+        throw Error("audit disk error");
+      }
+    }},
     runWorker:async({cfg,dir})=>{
       const bytes=Buffer.from("PGDMP-test");await fs.writeFile(path.join(dir,"database.dump"),bytes);
       return {...cfg,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
     }});
   const job=await jobs.start("core");
+  await auditStarted;
+  try{
+    assert.equal(locked,true);
+    assert.equal((await jobs.list())[0].status,"running");
+  }finally{finishAudit();}
   for(let i=0;i<100&&locked;i++)await sleep(10);
   assert.equal(locked,false);
   const final=await jobs.read(job.id);

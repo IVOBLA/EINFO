@@ -185,6 +185,17 @@ check_restore_worker() {
     return 1
   fi
 }
+restore_request() {
+  local method="$1" endpoint="$2" http_status
+  shift 2
+  http_status="$(curl -sS -b "$tmp/cookies" -X "$method" -o "$tmp/restore-response.json" -w '%{http_code}' "$@" "$base$endpoint")" || return
+  if [[ "$http_status" != 2?? ]]; then
+    printf '%s %s returned HTTP %s\n' "$method" "$endpoint" "$http_status" >&2
+    jq -c '{error,code}' "$tmp/restore-response.json" >&2 || true
+    return 1
+  fi
+  cat "$tmp/restore-response.json"
+}
 restore_login() {
   curl -fsS -c "$tmp/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" >/dev/null
 }
@@ -192,7 +203,7 @@ db_oid() { sudo -u postgres psql -X -Atd postgres -c "SELECT oid FROM pg_databas
 check_restore_worker
 if [[ "$optional" == 0 ]]; then
   for role in core config geo; do
-    id="$(curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d "{\"target\":\"$role\"}" "$base/api/admin/backup/database/jobs" | jq -er '.job.id')"
+    id="$(restore_request POST /api/admin/backup/database/jobs -H 'Content-Type: application/json' -d "{\"target\":\"$role\"}" | jq -er '.job.id')"
     for i in $(seq 1 180); do
       status="$(curl -fsS -b "$tmp/cookies" "$base/api/admin/backup/database/jobs" | jq -er --arg id "$id" '.jobs[] | select(.id==$id) | .status')"
       [[ "$status" == running ]] || break
