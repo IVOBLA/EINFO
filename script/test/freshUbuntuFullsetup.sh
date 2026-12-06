@@ -75,33 +75,36 @@ install_args+=(--backup-recovery-key "$tmp/recovery.asc" --fail2ban-ignore 198.5
 sudo bash script/deploy.sh --fullsetup "${install_args[@]}" "${domain_args[@]}"
 # fail2ban: active, sshd always, nginx jails with a domain; localhost/LAN/extra nets never banned.
 check_fail2ban() {
+  # Capture outputs first: with pipefail, "cmd | grep -q" can fail via SIGPIPE.
+  local out jails ts i
   sudo systemctl is-active --quiet fail2ban
-  sudo ufw status | grep -q '^Status: active'
-  local jails; jails="$(sudo fail2ban-client status | sed -n 's/.*Jail list:[[:space:]]*//p')"
+  out="$(sudo ufw status)"; [[ "$out" == *"Status: active"* ]]
+  out="$(sudo fail2ban-client status)"; jails="${out##*Jail list:}"
   [[ "$jails" == *sshd* ]]
-  sudo fail2ban-client get sshd ignoreip | grep -q '127.0.0.0/8'
-  sudo fail2ban-client get sshd ignoreip | grep -q '198.51.100.0/24'
+  out="$(sudo fail2ban-client get sshd ignoreip)"
+  [[ "$out" == *127.0.0.0/8* && "$out" == *198.51.100.0/24* ]]
   if (( ${#domain_args[@]} )); then
-    local jail
-    for jail in nginx-botsearch einfo-login einfo-scan; do [[ "$jails" == *"$jail"* ]]; done
+    for i in nginx-botsearch einfo-login einfo-scan; do [[ "$jails" == *"$i"* ]]; done
     printf '%s\n' \
       '203.0.113.8 - - [05/Dec/2026:21:31:00 +0100] "POST /api/user/login HTTP/2.0" 401 31 "-" "Mozilla/5.0"' \
       '203.0.113.9 - - [05/Dec/2026:21:31:05 +0100] "POST /api/user/login HTTP/2.0" 200 210 "-" "Mozilla/5.0"' \
       '203.0.113.7 - - [05/Dec/2026:21:30:01 +0100] "GET /.env HTTP/1.1" 404 162 "-" "curl/8"' > "$tmp/f2b.log"
-    sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-login.conf | grep -q '^Lines: 3 lines, 0 ignored, 1 matched'
-    sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-scan.conf | grep -q '^Lines: 3 lines, 0 ignored, 1 matched'
-    sudo fail2ban-client get einfo-scan logpath | grep -q /var/log/nginx/access.log
+    out="$(sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-login.conf)"
+    [[ "$out" == *"Lines: 3 lines, 0 ignored, 1 matched"* ]]
+    out="$(sudo fail2ban-regex "$tmp/f2b.log" /etc/fail2ban/filter.d/einfo-scan.conf)"
+    [[ "$out" == *"Lines: 3 lines, 0 ignored, 1 matched"* ]]
+    out="$(sudo fail2ban-client get einfo-scan logpath)"; [[ "$out" == */var/log/nginx/access.log* ]]
     # Real ban through ufw: a scan burst (45 x 404) from a documentation address.
-    local ts i
     ts="$(LC_ALL=C date '+%d/%b/%Y:%H:%M:%S %z')"
     for i in $(seq 1 45); do printf '203.0.113.50 - - [%s] "GET /scan%s HTTP/1.1" 404 162 "-" "ci"\n' "$ts" "$i"; done |
       sudo tee -a /var/log/nginx/access.log >/dev/null
-    for i in $(seq 1 30); do sudo fail2ban-client status einfo-scan | grep -q 203.0.113.50 && break; sleep 1; done
-    sudo fail2ban-client status einfo-scan | grep -q 203.0.113.50
-    sudo ufw status | grep -q 203.0.113.50
+    for i in $(seq 1 30); do out="$(sudo fail2ban-client status einfo-scan)"; [[ "$out" == *203.0.113.50* ]] && break; sleep 1; done
+    [[ "$out" == *203.0.113.50* ]] || { echo "fail2ban: Scan-IP nicht gesperrt" >&2; echo "$out" >&2; return 1; }
+    out="$(sudo ufw status)"; [[ "$out" == *203.0.113.50* ]] || { echo "ufw: keine Sperrregel" >&2; return 1; }
     sudo fail2ban-client set einfo-scan unbanip 203.0.113.50 >/dev/null
-    ! sudo ufw status | grep -q 203.0.113.50
+    out="$(sudo ufw status)"; [[ "$out" != *203.0.113.50* ]]
   fi
+  echo "fail2ban geprüft: $jails"
 }
 check_fail2ban
 # Encrypted bootstrap from the installer: root-owned, service-group readable,
