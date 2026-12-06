@@ -334,7 +334,11 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         const jobs=(await response.json()).jobs;await response.dispose();return jobs;
       };
       const jobs=await listJobs();
-      expect(jobs).toHaveLength(1);expect(jobs[0].status).toBe("completed");
+      // Exactly one completed baseline dump; deferred fixture attempts (backup
+      // pressure right after seeding) may precede it and are not failures.
+      expect(jobs.filter(j=>j.status==="completed")).toHaveLength(1);
+      expect(jobs.every(j=>["completed","deferred"].includes(j.status))).toBe(true);
+      result.baselineJobs=jobs.length;
       result.backupProbes=[];
       backupProbe=(async()=>{
         if(backupContext==="idle"){
@@ -417,6 +421,18 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         for (let waited = 0; waited < 45000 && polling && Date.now() < end; waited += 1000) await sleep(1000);
       }
     });
+    // Real staff interact with their screen. The client logs out after the
+    // configured idle time without mouse/keyboard input (User_AuthProvider);
+    // HTTP/WebSocket traffic deliberately does not count as user activity.
+    // Simulate a light pointer movement per browser workstation every 60 s so
+    // the 5-hour endurance profile measures operation, not the idle logout.
+    const activityJobs=viewers.map(async(viewer,i)=>{
+      for(let step=0;polling&&Date.now()<end;step++){
+        await viewer.page.mouse.move(40+((step*53+i*17)%400),80+((step*31+i*11)%200)).catch(()=>{});
+        for(let waited=0;waited<60000&&polling&&Date.now()<end;waited+=1000)await sleep(1000);
+      }
+    });
+    pollingJobs.push(...activityJobs);
     let nextAt = Date.now();
     for (let i = 0; i < planned && Date.now() < end; i++) {
       await sleep(Math.max(0, nextAt - Date.now()));
@@ -460,9 +476,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
             }
           }
         }
-        if(backupMode==="baseline")expect(jobs).toHaveLength(1);
+        if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
       }else{
-        expect(jobs).toHaveLength(1);
+        // Active staff work: no additional dump job may start during the load phase.
+        expect(jobs).toHaveLength(result.baselineJobs);
         const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
         result.scheduleState=schedule.state;
         for(const target of ["core","config"])for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both")expect(schedule.state[target+":"+dest]?.status).toBe("deferred");
@@ -624,12 +641,22 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       }
     }
     save(result);
+    // Diagnostic summary in the job log: artifacts are not always accessible
+    // (e.g. from review sessions). Slowest operations, host load, slowest SQL.
+    tick();
+    const ops=Object.entries(result.latencyByOperation||{}).sort((a,b)=>b[1].p95-a[1].p95).slice(0,15);
+    console.log("[last] "+MODE+" GET/POST/Poll P95 ms: "+result.getP95Ms+" / "+result.postP95Ms+" / "+result.pollP95Ms+
+      ", max load1m "+Math.max(0,...result.sampledHost.map(x=>x.load1m)).toFixed(2)+" bei "+os.availableParallelism()+" CPUs");
+    for(const [name,v] of ops)console.log("[last] op "+name.padEnd(36)+" n="+String(v.count).padStart(5)+" p50="+v.p50+" p95="+v.p95+" p99="+v.p99);
+    for(const q of (result.sqlDelta||[]).filter(q=>q.calls>0).sort((a,b)=>(b.mean_exec_ms??0)-(a.mean_exec_ms??0)).slice(0,8))
+      console.log("[last] sql "+String(q.datname)+"/"+String(q.rolname)+" calls="+q.calls+" mean="+(q.mean_exec_ms??0).toFixed(2)+"ms total="+Math.round(q.total_exec_ms)+"ms");
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
     expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
-    expect(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
-    expect(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
-    if (pollLat.length) expect(p95(pollLat), "Polling P95 < 800 ms").toBeLessThan(800);
+    // Soft assertions: a POST violation must not hide the GET/Polling result.
+    expect.soft(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
+    expect.soft(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
+    if (pollLat.length) expect.soft(p95(pollLat), "Polling P95 < 800 ms").toBeLessThan(800);
   } finally {
     polling = false;
     if (ticker) clearInterval(ticker);
