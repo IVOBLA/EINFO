@@ -210,6 +210,7 @@ ${functions}
 nginx(){ return 0; }
 systemctl(){ if [[ "$*" == 'enable --now nginx' ]]; then NGINX_RUNNING=1; fi; [[ "$NGINX_RUNNING" == 1 ]]; }
 reconcile_upstream(){ [[ "$NGINX_RUNNING" == 1 ]]; }
+harden_nginx(){ [[ "$NGINX_RUNNING" == 1 ]]; }
 ufw(){ [[ "$*" != *4040* ]] || { echo "Unexpected LAN access" >&2; exit 24; }; return 0; }
 ok(){ :; }
 die(){ echo "$*" >&2; exit 1; }
