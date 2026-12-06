@@ -176,11 +176,22 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       for(const job of done.slice(keep)){if(!operational&&(await readStabStatus(DATA)).active!==false)break;await fs.rm(jobDir(job.id),{recursive:true,force:true});}
     }finally{release();}
   }
+  // Löschen der lokalen Sicherung (Anforderung 06.12.2026). Nicht während Erstellung
+  // oder externer Übertragung; nur das eigene Auftragsverzeichnis (ID-geprüft).
+  async function remove(id,actor="admin"){
+    const job=await read(id);
+    if(job.status==="running"||active.has(id))throw fail("Sicherung läuft noch");
+    if(job.external?.status==="running"||activeTransfers.has(id))throw fail("Externe Übertragung läuft");
+    await fs.rm(jobDir(id),{recursive:true,force:true});
+    await audit?.event({id,target:job.target,actor,action:"delete",result:"completed"}).catch(()=>{});
+    trace("completed",job.target,{status:200,count:0,reason:undefined,phase:"database-delete"});
+    return {ok:true,id};
+  }
   async function externalState(id,external){
     const job=await read(id);
     if(job.status!=="completed")throw fail("Sicherung nicht vollständig");
     if(external.status==="running")activeTransfers.add(id);else activeTransfers.delete(id);
     await save(jobDir(id),{...job,external});
   }
-  return {start,list,read,openDownload,openJournal,wait,rotate,externalState};
+  return {start,list,read,openDownload,openJournal,wait,rotate,externalState,remove};
 }

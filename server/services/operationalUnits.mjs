@@ -23,10 +23,10 @@ function incident(value){
 function identity(actor){return [text(operationalActorId(actor?.id),"Benutzer-ID"),text(actor?.label,"Benutzername")];}
 const audit=(client,scenarioId,unitId,action,actor,snapshot)=>appendOperationalAudit(client,scenarioId,"unit",actor,[{entity_id:unitId,action,snapshot}]);
 export function createOperationalUnits({scenarios,transaction}){
-  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withBoard!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function register({scope,unitId,input,actor}){
     text(unitId,"Einheiten-ID");const d=normalize(input),by=identity(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const existing=(await client.query(`SELECT ${unitFields} FROM public.unit_status WHERE scenario_id=$1 AND unit_id=$2`,[scope.id,unitId])).rows[0];
       if(existing){
@@ -45,7 +45,7 @@ export function createOperationalUnits({scenarios,transaction}){
     });
   }
   async function registerTemplates({scope,templates,actor,prune=false}){
-    return scenarios.withOperational(scope,({client})=>registerOperationalTemplatesInTransaction(client,scope.id,templates,actor,{prune}));
+    return scenarios.withBoard(scope,({client})=>registerOperationalTemplatesInTransaction(client,scope.id,templates,actor,{prune}));
   }
   async function transfer({scope,unitIds,targetId,expectedSources,actor}){
     incident(targetId);
@@ -53,7 +53,7 @@ export function createOperationalUnits({scenarios,transaction}){
     const ids=[...new Set(unitIds.map(id=>text(id,"Einheiten-ID")))].sort(),by=identity(actor);
     if(ids.some(id=>!Object.hasOwn(expectedSources,id)))throw fail("Quellzuordnung fehlt");
     const sources=new Map(ids.map(id=>[id,incident(expectedSources[id])]));
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       let targetColumn=null;
       if(targetId){

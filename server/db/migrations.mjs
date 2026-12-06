@@ -106,6 +106,10 @@ export function migrationsForRole(role) {
     version:18, description:"Durable idempotent manual archive receipts",
     async up(client){await client.query(await readFile(new URL("./migrations/core-018.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:19, description:"Board reset like a fresh installation",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-019.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

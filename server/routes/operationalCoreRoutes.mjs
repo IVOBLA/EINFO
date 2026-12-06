@@ -40,8 +40,14 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     if(!result.stale)try{await onFetcherCommitted?.({scope,result,kind,req});}catch(e){console.warn("[core fetcher notification]",e.message);}
     res.json({ok:true,created:result.created,createdIds:result.createdIds,updated:result.updated,skipped:result.skipped,stale:!!result.stale});
   });
+  // Board-Reset wie Neuinstallation (Vorgabe 06.12.2026): Einsatzdaten endgültig löschen,
+  // Einheiten danach aus den Config-Vorlagen neu anlegen. ETB/Geschäftsbuch bleiben.
   router.post("/reset",permissions.requireAuth,permissions.requireAdmin,operationalWrite(({scope,actor})=>
-    domain.atomic({scope,board:true},async tx=>({ok:true,...await tx.incidents.archive({actor,completedOnly:false})})),{onCommitted}));
+    domain.atomic({scope,board:true},async tx=>{
+      const {counts}=await tx.incidents.purge({actor});
+      await tx.units.registerTemplates({templates:await loadTemplates(),prune:true,actor});
+      return {ok:true,count:Number(counts?.incidents??0),deleted:counts};
+    }),{onCommitted}));
   router.use(createOperationalBoardRoutes({domain,requireAuth:permissions.requireAuth,
     requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,

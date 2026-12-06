@@ -33,9 +33,35 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
     child.send({directory,dataDir,job,config:e,sourceFile,recipient,knownHosts,kind,keep});
   });
 }
+// Externe Sicherung löschen (Anforderung 06.12.2026). Gleiche Zielprüfung wie die
+// Übertragung, eigener Kindprozess, Namen ausschließlich vom Server gebildet.
+export const REMOTE_BACKUP_NAME=/^einfo-(manual|scheduled-external)-[a-z][a-z0-9-]*-[a-f0-9-]{36}(\.dump\.gpg|\.journals\.tar\.gpg|\.json|\.tar\.gpg|\.tar\.gz\.gpg)$/;
+export function remoteBackupNames(target,id){
+  if(!/^[a-z][a-z0-9-]*$/.test(target||"")||!/^[a-f0-9-]{36}$/.test(id||""))throw fail("Ungültige Sicherung",400);
+  const extension=target.startsWith("package-")?".tar.gpg":target==="files"?".tar.gz.gpg":".dump.gpg";
+  return ["manual","scheduled-external"].flatMap(kind=>{const base="einfo-"+kind+"-"+target+"-"+id;
+    return [base+extension,base+".journals.tar.gpg",base+".json"];});
+}
+export async function runProtectedRemoteDelete({dataDir,config:e,names,env=process.env,spawnWorker=spawn}){
+  if(!e?.enabled||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
+     !path.isAbsolute(e.keyFile)||!/^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)||e.remoteDir.split("/").includes(".."))
+    throw fail("Geprüftes externes Ziel nicht eingerichtet",503);
+  if(!Array.isArray(names)||!names.length||names.some(n=>!REMOTE_BACKUP_NAME.test(n)))throw fail("Ungültige Sicherung",400);
+  const knownHosts=path.join(dataDir,"conf","backup_known_hosts");
+  await fs.access(knownHosts).catch(()=>{throw fail("SSH-Hostschlüssel vorab prüfen und hinterlegen",503);});
+  const child=spawnWorker(process.execPath,[worker],{env:Object.fromEntries(["PATH","HOME","SystemRoot","WINDIR"].filter(k=>env[k]).map(k=>[k,env[k]])),
+    stdio:["ignore","ignore","ignore","ipc"],shell:false});
+  return new Promise((resolve,reject)=>{
+    let value;
+    child.on("message",r=>{value=r;});
+    child.once("error",()=>reject(fail("Löschprozess nicht verfügbar",503)));
+    child.once("close",code=>code===0&&value?.ok?resolve(value):reject(fail("Externe Sicherung konnte nicht gelöscht werden",503)));
+    child.send({action:"delete",config:e,knownHosts,names});
+  });
+}
 export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=process.env,packageMode=false,audit}){
   const root=path.resolve(dataDir);
-  return async function sendExternal(id,kind="manual",keep=30,actor="scheduler"){
+  async function sendExternal(id,kind="manual",keep=30,actor="scheduler"){
     const job=await jobs.read(id);
     if(job.status!=="completed")throw fail("Keine vollständige Sicherung");
     const target=packageMode?"package-"+job.type:job.target;
@@ -58,5 +84,23 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
       trace("completed",{durationMs:Date.now()-began,...(job.journals?.status==="completed"?{count:job.journals.files.length}:{})});return result;
     }catch(e){trace("failed",{durationMs:Date.now()-began,...technicalErrorFields(e),...(e.status===409&&!e.reason?{reason:"staff-active"}:{})});
       await audit?.event({...event,result:e.status===409?"deferred":"failed"}).catch(()=>{});throw e;}finally{release();}
+  }
+  // Extern gespeicherte Dateien dieser Sicherung (manuell und geplant) entfernen.
+  sendExternal.remove=async function removeExternal(id,actor="admin",{remove=runProtectedRemoteDelete}={}){
+    const job=await jobs.read(id);
+    if(job.external?.status==="running")throw fail("Externe Übertragung läuft");
+    const target=packageMode?"package-"+job.type:job.target;
+    const {external:config}=await loadConfig();
+    const role=packageMode?"system":target;
+    try{
+      const result=await remove({dataDir:root,config,names:remoteBackupNames(target,id),env});
+      await audit?.event({id:audit?.newId(),action:"delete",target:role,actor,result:"completed"}).catch(()=>{});
+      try{technicalLog("backup","completed",{phase:"database-delete",role,count:result.removed?.length||0});}catch{}
+      return result;
+    }catch(e){
+      try{technicalLog("backup","failed",{phase:"database-delete",role,...technicalErrorFields(e)});}catch{}
+      throw e;
+    }
   };
+  return sendExternal;
 }

@@ -25,7 +25,7 @@ import path from "path";
 import { spawn } from "child_process";
 import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock, withJsonFileLock } from "../utils/atomicFile.mjs";
-import {runProtectedTransfer} from "./databaseExternal.mjs";
+import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
 import { STAB_STATUS_REL } from "../utils/stabStatus.mjs";
@@ -252,7 +252,7 @@ export function isAppJson(rel) {
 }
 
 // quiesce: { enter: async () => void, leave: async () => void } hält schreibende Anfragen an, solange zurückgesichert wird
-export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, audit, logger = console, checkPressure, configStore=fileBackupConfig,coreMode=process.env.EINFO_BACKUP_CORE_SCOPE==="1" }) {
+export function createBackupService({ dataDir, onRestored, quiesce = null, maintenance = () => false, transferArtifact=runProtectedTransfer, removeRemote=runProtectedRemoteDelete, audit, logger = console, checkPressure, configStore=fileBackupConfig,coreMode=process.env.EINFO_BACKUP_CORE_SCOPE==="1" }) {
   // Fachliche Vorgabe 06.12.2026: Die Sicherung operativer Daten wird nicht
   // verschoben. Im SQL-Betrieb (coreMode) enthält die Dateisicherung die
   // Dateiablage und die von Core referenzierten Payloads/Anhänge – ohne sie ist
@@ -922,10 +922,28 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     await exclusive(async () => {
       if (uploading.has(name)) throw Object.assign(new Error("Sicherung wird gerade extern übertragen"), { status: 409 });
-      await requireIdle(DATA);
+      // Löschen ist billig und betrifft nur das eigene Archiv: im Core-Betrieb
+      // (operative Dateisicherung) auch während laufender Stabsarbeit zulässig.
+      await requireBackupWindow();
       await fs.unlink(path.join(BACKUP_DIR, name));
       await fs.rm(externalCacheDirectory(name),{recursive:true,force:true}).catch(()=>{});
     });
+  }
+
+  // Extern abgelegte Kopie einer Dateisicherung löschen (Anforderung 06.12.2026).
+  // Gleiche Ableitung der Auftrags-ID wie uploadExternal; lokale Datei bleibt.
+  async function deleteExternal(name, actor) {
+    if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
+    if (uploading.has(name) || externalBusy) throw Object.assign(new Error("Externe Übertragung läuft"), { status: 409 });
+    const cfg = await loadConfig();
+    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
+    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const event={id:randomUUID(),target:"files",action:"delete",actor};
+    try{
+      const result=await removeRemote({dataDir:DATA,config:cfg.external,names:remoteBackupNames("files",id)});
+      await audit?.event({...event,result:"completed"}).catch(()=>{});
+      return result;
+    }catch(e){await audit?.event({...event,result:"failed"}).catch(()=>{});throw e;}
   }
 
   async function openDownload(name) {
@@ -1059,7 +1077,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   return {
-    loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup,
+    loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
     openDownload, testExternal, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }

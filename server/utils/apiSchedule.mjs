@@ -18,7 +18,23 @@ export function isRelativeScheduleUrl(url) {
 }
 
 /** Relative URLs gegen die Basis des eigenen Servers (z. B. http://127.0.0.1:4040) auflösen. */
+// Interne Endpunkte gibt es nur im EINFO-Server. Absolute Loopback-Adressen darauf
+// (z. B. vom NUC übernommen: http://localhost:4000/api/internal/…) gehen daher immer an
+// den eigenen Server – unabhängig vom dort konfigurierten Port (4000/4040).
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export function isOwnInternalScheduleUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return ["http:", "https:"].includes(parsed.protocol) && LOOPBACK_HOSTS.has(parsed.hostname)
+      && !parsed.username && !parsed.password && parsed.pathname.startsWith("/api/internal/");
+  } catch { return false; }
+}
+
 export function resolveScheduleUrl(url, baseUrl) {
+  if (baseUrl && isOwnInternalScheduleUrl(url)) {
+    const parsed = new URL(url);
+    return new URL(parsed.pathname + parsed.search, baseUrl).toString();
+  }
   if (!isRelativeScheduleUrl(url)) return url;
   if (!baseUrl) throw new Error("Relative URL, aber keine Server-Basis-URL konfiguriert");
   return new URL(url, baseUrl).toString();

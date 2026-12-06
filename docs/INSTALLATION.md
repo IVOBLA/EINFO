@@ -667,6 +667,17 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
   `sudo bash script/backupBootstrap.sh <GPG-Fingerprint> bfkdo` ausführen –
   oder beim Fullsetup `--backup-recovery-key recovery.asc` angeben. Der private
   Recovery-Schlüssel gehört nicht auf den Server.
+- **Sicherungsliste und Löschen (Vorgabe 06.12.2026):**
+  - Die Datenbanksicherungen stehen als Tabelle mit einer Zeile je Sicherung
+    (Bestand, Zeit, Status, Größe/Datenstand, Journale, externer Status, Aktionen).
+  - „Intern löschen“ entfernt die Sicherung am Server, „Extern löschen“ die Kopie
+    am Sicherungsziel (Dump, Journale und Manifest; das Manifest zuletzt). Für
+    Dateisicherungen gibt es dieselben Aktionen.
+  - Nicht möglich, solange die Sicherung erstellt oder übertragen wird (HTTP 409).
+  - Extern wird nur über die geprüfte SSH-Konfiguration gelöscht, mit vom Server
+    gebildeten und geprüften Dateinamen.
+  - Jedes Löschen steht im Audit (`delete`) und in `BACKUP.log`
+    (`phase` = `database-delete`).
 - Notabschaltung der Automatik: `BACKUP_AUTO=off` im Dienst.
 
 **Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
@@ -943,6 +954,22 @@ Alt-Master-Recovery: ausschließlich im abgesicherten Wartungsfenster (öffentli
 PostgreSQL-Clientwerkzeuge: `pg_dump`, `pg_restore` und für Restore `psql` müssen dieselbe Hauptversion wie der konfigurierte Server haben. Falls mehrere Versionen installiert sind, `EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin` (Beispiel für PostgreSQL 16) im Dienst setzen. Der manuelle Download und Restore prüfen die Version vor der DB-Operation. Keine automatische DB-Sicherung.
 
 ### Einsatzboard und Einsatzlog
+
+**Stabsende, Board zurücksetzen, Initialsetup (Vorgabe 06.12.2026,
+[Änderungsprotokoll](ANFORDERUNGEN_AENDERUNGEN.md)):**
+
+- **Nach „Stab beenden“:** Einsatzboard, Lagekarte und Feuerwehr-Import laufen weiter.
+  Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind abgeschlossen;
+  Schreibversuche melden „Stab beendet …“ (HTTP 409).
+- **„Board zurücksetzen“** (Adminpanel, mit Rückfrage):
+  - löscht alle Einsatzdaten des Boards endgültig, wie bei einer Neuinstallation;
+  - die Einheiten werden aus den Vorlagen neu angelegt;
+  - ETB und Geschäftsbuch bleiben. Vorher bei Bedarf eine Sicherung oder ein Archiv erstellen.
+- **„Initialsetup“:**
+  - erstellt ein geprüftes ZIP-Archiv;
+  - leert danach alle operativen Daten einschließlich ETB und Geschäftsbuch;
+  - Konfiguration, Benutzer, Dateiablage und Postfächer bleiben.
+- **„Archiv“:** erstellt nur das ZIP-Archiv und löscht nichts.
 
 Server, Fetcher, verwalteter Chatbot-Worker, S2-Simulation und WMS arbeiten mit SQL-Core und Config. Operative Mutationen verwenden die passende Arbeitsbereichs-ID, Startgeneration und gegebenenfalls Entitätsrevision. Journal-CSV und XLSX sind Exporte aus SQL; ein historisches Board-Journal oder JSON-Fallback ist im regulären Betrieb unzulässig.
 

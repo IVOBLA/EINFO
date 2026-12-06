@@ -229,6 +229,22 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     // Nur feste Dateinamen, keine Pfade.
     expect((await admin.api.get(base + "/jobs/" + job.id + "/journals/" + encodeURIComponent("../job.json"))).status()).toBe(404);
     expect((await ms.api.get(base + "/jobs/" + job.id + "/journals/Geschaeftsbuch.csv")).status(), "nur Admin").toBe(403);
+
+    // Eine Zeile pro Sicherung in der Admin-Oberfläche; lokales Löschen auch im Stabsbetrieb.
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button", { name: "Sicherung & Wartung" }).click();
+    const row = admin.page.locator('tr[data-job-id="' + job.id + '"]');
+    await expect(row, "eine Tabellenzeile je Sicherung").toHaveCount(1, { timeout: 30_000 });
+    await expect(row.getByRole("link", { name: "Download" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Intern löschen" })).toBeEnabled();
+    expect((await ms.api.delete(base + "/jobs/" + job.id)).status(), "Löschen nur Admin").toBe(403);
+    expect((await admin.api.delete(base + "/jobs/" + job.id + "?scope=alles")).status(), "unbekannter Bereich").toBe(400);
+    // Bestätigungsdialog bewusst annehmen (Helfer würde unerwartete Dialoge ablehnen).
+    await admin.page.evaluate(() => { window.confirm = () => true; });
+    await row.getByRole("button", { name: "Intern löschen" }).click();
+    await expect(row, "Zeile nach Löschen entfernt").toHaveCount(0, { timeout: 30_000 });
+    expect((await json(await admin.api.get(base + "/jobs"))).jobs.some((j) => j.id === job.id)).toBe(false);
+    expect((await admin.api.get(base + "/jobs/" + job.id + "/download")).ok(), "Download nach Löschen").toBe(false);
   } finally {
     await Promise.allSettled([admin.close(), lt.close(), ms.close()]);
   }

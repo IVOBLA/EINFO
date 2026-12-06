@@ -186,6 +186,38 @@ Schreiber dateiautoritativ sind. Die spätere API-Anbindung muss auch
 Archiv-Download, Schutz vor unzulässigen Pfaden, bestehende Dateidienste
 und vollständige Schreibkoordination umstellen.
 
+### Lebenszyklus nach Stabsende und Board-Reset (Vorgabe 06.12.2026)
+
+Siehe [Änderungsprotokoll](ANFORDERUNGEN_AENDERUNGEN.md). Schreibzugriffe
+prüfen den Arbeitsbereich in einem von drei Modi (`operationalScenarios.withScope`):
+
+| Modus | erlaubt bei | verwendet für |
+|---|---|---|
+| `active` | laufendem Stab | Einsatztagebuch |
+| `operational` | laufendem Stab oder Normalbetrieb (`planned`) | Geschäftsbuch, Aufgaben, Sperren, Dateiablage |
+| `board` | zusätzlich beendetem Stab (`ended`, gleiche Generation) | Einsatzstellen, Einheiten, Ressourcen/GPS, Fetcher/Import |
+
+`domain.atomic` sperrt außen im Modus `board`. Innere Zugriffe auf Journale,
+Aufgaben, Protokollsperren und Payloads lehnen einen beendeten Stab mit
+`EINFO_WORKSPACE_ENDED` ab. So gelangen nach dem Stabsende keine Einträge in ETB
+oder Geschäftsbuch, während das Einsatzboard weiterläuft.
+
+Core v19 ergänzt die SECURITY-DEFINER-Funktion
+`purge_operational_board(scenario_id, generation)`. Die Laufzeitrolle hat kein
+DELETE auf Board-Tabellen; nur diese Funktion löscht und gibt die Zeilenzahlen
+zurück.
+
+- **Gelöscht:** `incidents`, `incident_history`, `incident_sections`,
+  `incident_assignments`, `unit_assignments`, `vehicle_positions`,
+  `group_status`, `unit_status` und Board-Einträge in `operational_audit`.
+- **Zurückgesetzt:** `next_incident` beginnt wieder bei 1.
+- **Gelöst:** Verweise aus `protocol_entries`, `tasks` und
+  `attachment_references` werden auf NULL gesetzt; diese Zeilen bleiben bestehen.
+
+Die Route `POST /api/reset` (nur Admin) legt danach die Einheiten aus den
+Config-Vorlagen neu an. Das Initialsetup bleibt unverändert und leert weiterhin
+alle operativen Tabellen inklusive ETB und Geschäftsbuch.
+
 ### AP5 – Asset-Proxy
 
 Config-Schema 4 enthält den inaktiven Netzwerk-Default `assetProxy`.

@@ -5,7 +5,7 @@ import {constants} from "node:fs";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
 const targets=new Set(["core","config","geo","files","webplaces","system"]);
-const actions=new Set(["backup","restore","transfer","package"]);
+const actions=new Set(["backup","restore","transfer","package","delete"]);
 const results=new Set(["start","completed","failed","deferred"]);
 // Both the file-backup service and the administrative routes use this store.
 // Serialize writes/replays by directory so no replay can read a partial JSON.

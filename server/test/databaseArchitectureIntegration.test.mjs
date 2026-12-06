@@ -1436,6 +1436,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.start(active),{status:409});
       await assert.rejects(scenarios.start({...active,id:"ap4-gen-"+randomUUID()}),{status:409});
       assert.equal(await transaction(async owner=>(await owner.query("SELECT count(*)::int AS n FROM public.operational_audit WHERE entity_type='scenario'")).rows[0].n),2);
+      // Vorgabe 06.12.2026: nach Stabsende Board-Schreibzugriffe weiter möglich, Journale/Aufgaben nicht.
+      assert.equal(await scenarios.withBoard(active,({scenario})=>scenario.status),"ended");
+      await assert.rejects(scenarios.withOperational(active,()=>assert.fail()),{status:409,code:"EINFO_WORKSPACE_ENDED"});
+      await assert.rejects(scenarios.withActive(active,()=>assert.fail()),{status:409,code:"EINFO_WORKSPACE_ENDED"});
+      await assert.rejects(scenarios.withBoard({...active,generation:randomUUID()},()=>assert.fail()),{status:409});
       const normalParams={id:"normal-"+randomUUID(),title:"Normalbetrieb",stab:"CI",actor};
       rollbackNext=true;
       await assert.rejects(scenarios.prepareNormal(normalParams),/injected before commit/);
@@ -1506,7 +1511,17 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,0); // stale revision
       await scenarios.end(nextStart);
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
-      await assert.rejects(runtimeDomain.atomic({scope:runtimeScope,board:true},async()=>{}),{status:409});
+      // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
+      assert.equal(await runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>(await tx.incidents.list()).length>0),true);
+      await assert.rejects(runtimeDomain.atomic({scope:runtimeScope},tx=>tx.protocolLocks.releaseForActor({actor:{id:"x",label:"x"}})),{status:409,code:"EINFO_WORKSPACE_ENDED"});
+      // Board-Reset wie Neuinstallation: Einsatzdaten weg, Geschäftsbuch bleibt.
+      const gzBefore=await transaction(owner=>count(owner,"public.protocol_entries"));
+      const purged=await runtimeDomain.atomic({scope:runtimeScope,board:true},tx=>tx.incidents.purge({}));
+      assert.ok(Number(purged.counts.incidents)>0);
+      for(const table of ["incidents","incident_sections","incident_assignments","unit_assignments","vehicle_positions","group_status","unit_status"])
+        assert.equal(await transaction(owner=>owner.query(`SELECT count(*)::int AS n FROM public.${table} WHERE scenario_id=$1`,[runtimeScope.id]).then(r=>r.rows[0].n)),0,table);
+      assert.equal(await transaction(owner=>owner.query("SELECT next_incident::int AS n FROM public.scenario_sequences WHERE scenario_id=$1",[runtimeScope.id]).then(r=>r.rows[0].n)),1);
+      assert.equal(await transaction(owner=>count(owner,"public.protocol_entries")),gzBefore);
       await transaction(async owner=>{
         await owner.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,'Test','Stab',true,'planned'),($2,'Other','Stab',true,'planned')",[scenarioId,otherScenario]);
         await owner.query("INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status) VALUES($1,$2,'S3','S3','Test','open')",[taskId,scenarioId]);
