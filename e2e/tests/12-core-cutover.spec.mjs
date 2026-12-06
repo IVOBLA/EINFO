@@ -206,6 +206,10 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     expect((await s3.api.put(entries+"/"+first.id,{headers:scoped(ended),data:{...patch,revision:1}})).status()).toBe(409);
     expect((await lt.api.post(uploadUrl,{headers:scoped(ended),multipart})).status()).toBe(409);
     expect((await post(inbox+"/decision",decision,ended)).status()).toBe(409);
+    // Import nach Stabsende: verständlicher Hinweis statt "Startgeneration veraltet" (Testsystem 06.12.2026).
+    const importEnded=await lt.api.post("/api/import/trigger",{headers:scoped(ended)});
+    expect(importEnded.status()).toBe(409);
+    expect((await importEnded.json()).error).toMatch(/Stab beendet.*Initialsetup/);
     const final=(await db.query("SELECT nr,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
     expect(final.map(e=>e.nr)).toEqual([1,2,3,4,5,6,7,8]);
     expect(final.at(-1).lifecycle_key).toBe("end");

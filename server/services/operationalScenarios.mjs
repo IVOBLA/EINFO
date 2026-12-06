@@ -185,6 +185,10 @@ export function createOperationalScenarios({transaction}){
       const current=await state(client," FOR SHARE");
       const active=current.active&&current.generation===generation;
       const normal=!activeOnly&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
+      // Beendeter Stab: Arbeitsbereich ist abgeschlossen (nur lesbar). Klarer Hinweis statt
+      // technischer Meldung, damit Import/Board-Bedienung den nächsten Schritt nennt.
+      if(current.scenario_id===id&&current.status==="ended"&&!current.active)
+        throw Object.assign(fail("Stab beendet: Einsatzboard ist abgeschlossen. Für neue Einsätze im Adminpanel Initialsetup (Normalbetrieb) ausführen oder Stab neu hochfahren.",409),{code:"EINFO_WORKSPACE_ENDED"});
       if(current.scenario_id!==id||(!active&&!normal))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       const next=async kind=>{
         const column=kind==="gz"?"next_gz":kind==="incident"?"next_incident":null;
