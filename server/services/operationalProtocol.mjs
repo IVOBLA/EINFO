@@ -57,9 +57,7 @@ const contentFingerprint=d=>JSON.stringify([
   d.direction,normalizeAnvonForCompare(d.sender),normalizeText(d.messageType),normalizeText(d.content)
 ]);
 const fields=d=>[d.eventAt,d.direction,d.channel,d.messageType,d.sender,d.content,d.responsibility,d.status,d.acknowledgedAt,d.completedAt,d.incidentId,JSON.stringify(d.details)];
-async function replaceChildren(client,id,d){
-  await client.query("DELETE FROM public.protocol_actions WHERE entry_id=$1",[id]);
-  await client.query("DELETE FROM public.protocol_recipients WHERE entry_id=$1",[id]);
+async function insertChildren(client,id,d){
   if(d.actions.length)await client.query(
     `INSERT INTO public.protocol_actions(entry_id,position,action,responsibility,status)
      SELECT $1,(a.ordinality-1)::int,a.value->>'action',a.value->>'responsibility',a.value->>'status'
@@ -154,9 +152,9 @@ export function createOperationalProtocol({scenarios,transaction}){
         const fingerprint=contentFingerprint(d);
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71363))",[JSON.stringify([scope.id,createHash("sha256").update(fingerprint).digest("hex")])]);
         if(!duplicatePolicy.confirmed){
-          const recent=(await prepared(client,"core-protocol-recent-duplicates-v12",`SELECT id,gz,created_at,event_at,direction,sender,message_type,content
-            FROM public.protocol_entries WHERE scenario_id=$1 AND created_at>=clock_timestamp()-($2::double precision * interval '1 minute')
-            ORDER BY gz DESC`,[scope.id,duplicatePolicy.windowMinutes])).rows;
+          const recent=(await prepared(client,"core-protocol-recent-duplicates-v20",`SELECT id,gz,created_at,event_at,direction,sender,message_type,content
+            FROM public.protocol_entries WHERE scenario_id=$1 AND direction=$3 AND created_at>=clock_timestamp()-($2::double precision * interval '1 minute')
+            ORDER BY gz DESC`,[scope.id,duplicatePolicy.windowMinutes,d.direction])).rows;
           const duplicate=recent.find(row=>contentFingerprint({direction:row.direction,sender:row.sender,messageType:row.message_type,content:row.content})===fingerprint);
           if(duplicate)throw Object.assign(fail("DUPLICATE_SUSPECT",409),{existingNr:Number(duplicate.gz),existingId:duplicate.id,existingEventAt:new Date(duplicate.event_at).toISOString()});
         }
@@ -168,7 +166,7 @@ export function createOperationalProtocol({scenarios,transaction}){
          content,responsibility,status,acknowledged_at,completed_at,incident_id,details)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb)`,
         [id,scope.id,gz,requestKey,digest,...identity,...fields(d)]);
-      await replaceChildren(client,id,d);
+      await insertChildren(client,id,d);
       const row=await snapshot(client,scope.id,id);await auditHistory(client,row,identity,"create");
       return {entry:row,replayed:false};
     });
@@ -201,7 +199,9 @@ export function createOperationalProtocol({scenarios,transaction}){
       await client.query(`UPDATE public.protocol_entries SET event_at=$3,direction=$4,channel=$5,message_type=$6,sender=$7,content=$8,
         responsibility=$9,status=$10,acknowledged_at=$11,completed_at=$12,incident_id=$13,details=$14::jsonb,revision=revision+1
         WHERE scenario_id=$1 AND id=$2`,[scope.id,id,...fields(d)]);
-      await replaceChildren(client,id,d);
+      await client.query("DELETE FROM public.protocol_actions WHERE entry_id=$1",[id]);
+      await client.query("DELETE FROM public.protocol_recipients WHERE entry_id=$1",[id]);
+      await insertChildren(client,id,d);
       const row=await snapshot(client,scope.id,id);await auditHistory(client,row,identity,action);
       return row;
     });

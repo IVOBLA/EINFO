@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {completeProtocolActionsInTransaction} from "../services/operationalProtocol.mjs";
+import {completeProtocolActionsInTransaction,createOperationalProtocol} from "../services/operationalProtocol.mjs";
 import {createOperationalTasks} from "../services/operationalTasks.mjs";
 
 test("linked protocol completion uses a constant number of queries, deduplicates IDs and audits changed entries once",async()=>{
@@ -49,7 +49,6 @@ test("multiple role boards use one parameterized query and do not read unrestric
 });
 
 test("intake duplicate suspicion is checked inside the workspace lock before reserving GZ",async()=>{
-  const {createOperationalProtocol}=await import("../services/operationalProtocol.mjs");
   const id=randomUUID(),calls=[];
   const input={direction:"ein",sender:" Von: FF TEST ",messageType:"Lage",content:"Straße   gesperrt",eventAt:"2026-12-04T12:00:00Z",status:"open",actions:[],recipients:[]};
   const client={async query(query,args){
@@ -57,7 +56,7 @@ test("intake duplicate suspicion is checked inside the workspace lock before res
     if(typeof query==="string"){
       if(query.includes("pg_advisory_xact_lock"))return {rows:[]};
       if(query.includes("request_digest"))return {rows:[]};
-    }else if(query.name==="core-protocol-recent-duplicates-v12"){
+    }else if(query.name==="core-protocol-recent-duplicates-v20"){
       return {rows:[{id,gz:"42",direction:"ein",sender:"ff test",message_type:"lage",content:"straße gesperrt",event_at:input.eventAt}]};
     }
     throw Error("Unexpected SQL");
@@ -67,7 +66,8 @@ test("intake duplicate suspicion is checked inside the workspace lock before res
   await assert.rejects(service.createIntake(command),{status:409,message:"DUPLICATE_SUSPECT",existingId:id,existingNr:42,existingEventAt:"2026-12-04T12:00:00.000Z"});
   assert.equal(calls.length,4);
   assert.match(calls[2].text,/71363/);
-  assert.deepEqual(calls[3].values,["active",10]);
+  assert.match(calls[3].text,/direction=\$3/);
+  assert.deepEqual(calls[3].values,["active",10,"ein"]);
   await assert.rejects(service.createIntake({...command,confirmDuplicate:"yes"}),{status:400});
   assert.equal(calls.length,4);
 });
@@ -103,4 +103,29 @@ test("multi-role intake creates and replays tasks using a constant number of SQL
     assert.ok(replayed.every(r=>r.replayed));
     await assert.rejects(svc.ensureFromProtocolBatch({scope,actor,tasks:[tasks[0],tasks[0]]}),{status:400});
   }
+});
+
+
+test("intake inserts children and records history without deleting from the new entry",async()=>{
+  const scope={id:"active",generation:randomUUID()},calls=[];
+  let entryId;
+  const client={async query(sql,args){
+    calls.push(sql);
+    if(sql.includes("pg_advisory_xact_lock")||sql.includes("request_digest")&&sql.startsWith("SELECT"))return {rows:[]};
+    if(sql.includes("INSERT INTO public.protocol_entries"))entryId=args[0];
+    if(sql.includes("FROM public.protocol_entries e"))return {rows:[{id:entryId,gz:"7",revision:"0",print_count:"0"}]};
+    return {rowCount:1};
+  }};
+  const repository=createOperationalProtocol({transaction:fn=>fn(client),scenarios:{
+    withOperational:(_scope,fn)=>fn({client,next:()=>7,scenario:{scenario_id:scope.id}}),
+  }});
+  const result=await repository.createIntake({scope,requestKey:randomUUID(),actor:{id:1,label:"MS"},duplicateWindowMinutes:0,
+    input:{direction:"ein",eventAt:"2026-12-04T12:00:00Z",sender:"FF",content:"Lage",status:"open",
+      actions:[{action:"prüfen",responsibility:"S2"}],recipients:[{id:"S2",label:"S2"}]}});
+  assert.equal(result.entry.gz,7);
+  assert.equal(result.entry.id,entryId);
+  assert.equal(calls.filter(sql=>sql.includes("INSERT INTO public.protocol_actions")).length,1);
+  assert.equal(calls.filter(sql=>sql.includes("INSERT INTO public.protocol_recipients")).length,1);
+  assert.equal(calls.filter(sql=>sql.includes("INSERT INTO public.protocol_history")).length,1);
+  assert.equal(calls.some(sql=>sql.startsWith("DELETE")),false);
 });
