@@ -246,26 +246,36 @@ export function createOperationalIncidents({scenarios,transaction}){
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await prepared(client,"core-board-read-v12",`WITH direct AS (
+    return transaction(async client=>(await prepared(client,"core-board-read-v20",`WITH selected AS (
+      SELECT ${columns(incidentColumns,"i")} FROM public.incidents i
+      WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
+        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
+    ), active_assignments AS (
+      SELECT a.incident_id,array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,
+        count(*) AS units,sum(u.crew) AS persons
+      FROM selected i JOIN public.unit_assignments a ON a.scenario_id=i.scenario_id AND a.incident_id=i.id
+      JOIN public.unit_status u ON u.scenario_id=a.scenario_id AND u.unit_id=a.unit_id
+      WHERE a.released_at IS NULL GROUP BY a.incident_id
+    ), latest_assignments AS (
+      SELECT DISTINCT ON (a.incident_id,a.unit_id)
+        a.incident_id,a.unit_id,a.unit_label_snapshot,a.organization_snapshot
+      FROM selected i JOIN public.unit_assignments a ON a.scenario_id=i.scenario_id AND a.incident_id=i.id
+      ORDER BY a.incident_id,a.unit_id,a.assigned_at DESC,a.id DESC
+    ), assignment_history AS (
+      SELECT incident_id,array_agg(unit_id ORDER BY unit_id) AS unit_ids,
+        jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS labels
+      FROM latest_assignments GROUP BY incident_id
+    ), direct AS (
       SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
         COALESCE(h.unit_ids,ARRAY[]::text[]) AS ever_unit_ids, COALESCE(h.labels,'{}'::jsonb) AS ever_unit_labels,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(h.unit_ids,ARRAY[]::text[]) END AS closed_direct_unit_ids,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(cardinality(h.unit_ids),0) END AS closed_direct_units
-      FROM public.incidents i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
-      LEFT JOIN public.incident_history initial ON initial.incident_id=i.id AND initial.revision=0 LEFT JOIN LATERAL (
-        SELECT array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,count(*) AS units,sum(u.crew) AS persons
-        FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
-        WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id AND a.released_at IS NULL
-       ) a ON true LEFT JOIN LATERAL (
-        SELECT array_agg(unit_id ORDER BY unit_id) AS unit_ids,
-          jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS labels
-        FROM (SELECT DISTINCT ON (a.unit_id) a.unit_id,a.unit_label_snapshot,a.organization_snapshot
-          FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
-          ORDER BY a.unit_id,a.assigned_at DESC,a.id DESC) latest
-      ) h ON true WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
-        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
+      FROM selected i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
+      LEFT JOIN public.incident_history initial ON initial.incident_id=i.id AND initial.revision=0
+      LEFT JOIN active_assignments a ON a.incident_id=i.id
+      LEFT JOIN assignment_history h ON h.incident_id=i.id
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
