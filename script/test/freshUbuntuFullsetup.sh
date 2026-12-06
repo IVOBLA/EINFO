@@ -79,7 +79,7 @@ check_fail2ban() {
   sudo ufw status | grep -q '^Status: active'
   local jails; jails="$(sudo fail2ban-client status | sed -n 's/.*Jail list:[[:space:]]*//p')"
   [[ "$jails" == *sshd* ]]
-  sudo fail2ban-client get sshd ignoreip | grep -q '127.0.0.1/8'
+  sudo fail2ban-client get sshd ignoreip | grep -q '127.0.0.0/8'
   sudo fail2ban-client get sshd ignoreip | grep -q '198.51.100.0/24'
   if (( ${#domain_args[@]} )); then
     local jail
