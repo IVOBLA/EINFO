@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 470 |
-| davon mit Hoverhelp | 470 (100 %) |
-| Hilfetexte (Controls) | 478 |
+| Bedienelemente im Adminpanel | 468 |
+| davon mit Hoverhelp | 468 (100 %) |
+| Hilfetexte (Controls) | 476 |
 | Panels mit ausführlicher Hilfe | 60 |
 
 ## Panels
@@ -547,5 +547,3 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_Contacts.jsx | button:button | `contacts.delete` |
 | pages/User_Contacts.jsx | button:button | `contacts.prev` |
 | pages/User_Contacts.jsx | button:button | `contacts.next` |
-| components/admin/AdminHelp.jsx | button:button | `admin.panelHelp` |
-| components/admin/AdminHelp.jsx | button:button | `admin.panelHelpClose` |

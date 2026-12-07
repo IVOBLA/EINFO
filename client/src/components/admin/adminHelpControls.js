@@ -27,8 +27,6 @@ const C = {
   "admin.expandAll": { title: "Alle aufklappen", text: "Klappt alle Abschnitte des geöffneten Bereichs auf. Beim nächsten Öffnen eines Bereichs sind die Abschnitte wieder eingeklappt." },
   "admin.collapseAll": { title: "Alle einklappen", text: "Klappt alle Abschnitte des Bereichs ein. Ungespeicherte Entwürfe bleiben erhalten." },
   "admin.sectionToggle": { title: "Abschnitt auf-/zuklappen", text: "Öffnet oder schließt den Abschnitt. Beim Überfahren der eingeklappten Kopfzeile wird die Kurzbeschreibung angezeigt.", runtime: "Eingeklappte Abschnitte bleiben aktiv; ungespeicherte Änderungen gehen nicht verloren." },
-  "admin.panelHelp": { title: "Ausführliche Hilfe", text: "Öffnet die ausführliche Hilfe zu diesem Abschnitt: Zweck, Funktionsweise, Voraussetzungen, Einrichtung, Auswirkungen, Verhalten bei aktivem/inaktivem Stab, Empfehlungen, Fehlerbehebung, Sicherheit und alle Bedienelemente. Mit Esc oder × schließen." },
-  "admin.panelHelpClose": { title: "Hilfe schließen", text: "Schließt die ausführliche Hilfe. Alternativ Esc drücken oder außerhalb klicken." },
   "admin.saveAll": { title: "Speichern", text: "Speichert alle geänderten Abschnitte des geöffneten Bereichs nacheinander. Schlägt ein Abschnitt fehl, werden die anderen trotzdem gespeichert und der Fehler angezeigt.", disabled: "keine Änderungen vorliegen, gespeichert wird oder der Master-Lock aktiv ist" },
   "admin.resetAll": { title: "Abbrechen", text: "Verwirft alle ungespeicherten Änderungen dieses Bereichs und stellt den zuletzt gespeicherten Stand wieder her.", disabled: "keine Änderungen vorliegen oder gespeichert wird" },
 

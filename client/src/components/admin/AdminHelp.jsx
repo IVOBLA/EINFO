@@ -242,7 +242,7 @@ export function AdminPanelHelp({ helpId, title }) {
   const controls = controlsOfPanel(helpId);
   return (
     <>
-      <button ref={btnRef} type="button" data-help="admin.panelHelp"
+      <button ref={btnRef} type="button"
         className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-blue-300 bg-blue-50 text-xs font-bold text-blue-800 hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         aria-label={`Ausführliche Hilfe: ${help.title || title || ""}`} aria-expanded={open} aria-controls={open ? dialogId : undefined}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }}>?</button>
@@ -252,7 +252,7 @@ export function AdminPanelHelp({ helpId, title }) {
           style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: pos?.maxHeight }}>
           <div className="mb-2 flex items-start gap-2">
             <h3 className="flex-1 text-base font-semibold text-gray-900">{help.title || title}</h3>
-            <button type="button" data-help="admin.panelHelpClose" className="rounded px-2 text-lg leading-none text-gray-500 hover:bg-gray-100"
+            <button type="button" className="rounded px-2 text-lg leading-none text-gray-500 hover:bg-gray-100"
               aria-label="Hilfe schließen" onClick={() => { setOpen(false); btnRef.current?.focus(); }}>×</button>
           </div>
           {PANEL_SECTIONS.map(([k, label]) => help[k] ? (

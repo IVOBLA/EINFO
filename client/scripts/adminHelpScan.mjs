@@ -43,7 +43,6 @@ export const ADMIN_FILES = [
   "src/components/WeatherSettingsAdminPanel.jsx",
   "src/components/WebSearchAdminPanel.jsx",
   "src/pages/User_Contacts.jsx",
-  "src/components/admin/AdminHelp.jsx",
 ];
 
 const CONTROL_TAGS = new Set(["input", "select", "textarea", "button", "summary"]);

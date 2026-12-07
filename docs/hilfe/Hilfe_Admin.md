@@ -94,8 +94,6 @@ Diese Elemente gibt es in allen Bereichen des Adminpanels.
 | Alle aufklappen | Klappt alle Abschnitte des geöffneten Bereichs auf. Beim nächsten Öffnen eines Bereichs sind die Abschnitte wieder eingeklappt. | – |
 | Alle einklappen | Klappt alle Abschnitte des Bereichs ein. Ungespeicherte Entwürfe bleiben erhalten. | – |
 | Abschnitt auf-/zuklappen | Öffnet oder schließt den Abschnitt. Beim Überfahren der eingeklappten Kopfzeile wird die Kurzbeschreibung angezeigt. | Im Betrieb: Eingeklappte Abschnitte bleiben aktiv; ungespeicherte Änderungen gehen nicht verloren |
-| Ausführliche Hilfe | Öffnet die ausführliche Hilfe zu diesem Abschnitt: Zweck, Funktionsweise, Voraussetzungen, Einrichtung, Auswirkungen, Verhalten bei aktivem/inaktivem Stab, Empfehlungen, Fehlerbehebung, Sicherheit und alle Bedienelemente. Mit Esc oder × schließen. | – |
-| Hilfe schließen | Schließt die ausführliche Hilfe. Alternativ Esc drücken oder außerhalb klicken. | – |
 | Speichern | Speichert alle geänderten Abschnitte des geöffneten Bereichs nacheinander. Schlägt ein Abschnitt fehl, werden die anderen trotzdem gespeichert und der Fehler angezeigt. | Deaktiviert, wenn keine Änderungen vorliegen, gespeichert wird oder der Master-Lock aktiv ist |
 | Abbrechen | Verwirft alle ungespeicherten Änderungen dieses Bereichs und stellt den zuletzt gespeicherten Stand wieder her. | Deaktiviert, wenn keine Änderungen vorliegen oder gespeichert wird |
 
