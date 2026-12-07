@@ -19,6 +19,14 @@ Datenmodell).
 
 ## 07.12.2026
 
+### Geschäftsbuch: Auszeichnung ohne doppelte Eingabe
+
+- **Vorgabe:** „Ergeht an“ deckt die Weiterleitung ab; kein separates Eingabefeld für die Auszeichnung.
+- **Umsetzung:** Geschäftsbuch-Anmerkungen bestehen aus den Empfängern („Weiterleitung“), den eindeutigen Verantwortlichen
+  der Meldungsmaßnahmen („Bearbeitung“) und ggf. bisherigen manuellen Anmerkungen. Keine automatische Festlegung einer
+  Federführung oder zusätzlichen Empfängerkategorie. Das bisherige Freitextfeld wird durch einen Hinweis und die
+  Nur-Lese-Anzeige vorhandener Anmerkungen ersetzt. Speicherung und Historie der Altvermerke bleiben unverändert.
+
 ### ETB-Regelwerk: Einsatzstellen nach Kachelart unterscheiden
 
 - **Vorgabe:** „Bei den Einsatzstellen muss nach Art der Einsatzstelle unterschieden werden können.“

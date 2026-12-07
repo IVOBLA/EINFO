@@ -163,12 +163,15 @@ Klicken Sie auf **+ Eintrag anlegen** oder den **+**-Button rechts unten.
 * **Richtung** – **Eingang** (Meldung empfangen), **Ausgang** (Meldung gesendet) oder **intern** (stabsinterne
   Meldung; Von und „ergeht an“ sind dann nicht Pflicht).
 
-### Geschäftsbuch: Betreff und Anmerkungen
+### Geschäftsbuch: Betreff und automatische Anmerkungen
 
 * **Betreff (Geschäftsbuch)** – kurze Bezeichnung des Geschäftsfalls für die Spalte Betreff im Geschäftsbuch.
-* **Anmerkungen / Auszeichnung** – z. B. Weiterleitung oder Auszeichnung „S3 / S1, S4 (S5)“.
+* **Anmerkungen** – werden automatisch aus „ergeht an“ (Weiterleitung) und den Verantwortlichen der Maßnahmen
+  (Bearbeitung) gebildet, z. B. „Weiterleitung: S1, S4; Bearbeitung: S3“. Eine gesonderte Eingabe entfällt.
+  Mehrere Verantwortliche werden ausgewiesen, ohne automatisch eine Federführung festzulegen.
+  Bisherige manuelle Anmerkungen bleiben erhalten und werden im Formular nur angezeigt.
 
-Beide Felder erscheinen im Geschäftsbuch (Schirm Protokolle) nach ÖBFV Info E-31.
+Beide Angaben erscheinen im Geschäftsbuch (Schirm Protokolle) nach ÖBFV Info E-31.
 
 ### Information/Auftrag
 

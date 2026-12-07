@@ -2099,9 +2099,8 @@ const startPdfPrint = (fileUrl) => {
             <label className="block text-xs text-gray-600" htmlFor="gz-betreff">Betreff (Geschäftsbuch)</label>
             <input id="gz-betreff" name="betreff" className="border rounded px-2 h-9 w-full" value={form.betreff || ""} readOnly={fieldsLocked}
               onChange={e => set("betreff", e.target.value)} placeholder="Kurze Bezeichnung; sonst wird der Beginn des Meldungstextes verwendet" />
-            <label className="block text-xs text-gray-600 mt-2" htmlFor="gz-anmerkungen">Anmerkungen / Auszeichnung (z. B. S3 / S1, S4 (S5))</label>
-            <input id="gz-anmerkungen" name="anmerkungen" className="border rounded px-2 h-9 w-full" value={form.anmerkungen || ""} readOnly={!canModify}
-              onChange={e => set("anmerkungen", e.target.value)} />
+            <p className="text-xs text-gray-600 mt-2">Weiterleitung und Bearbeitungsverantwortliche werden aus „ergeht an“ und den Maßnahmen ins Geschäftsbuch übernommen.</p>
+            {form.anmerkungen && <div className="mt-2 text-sm whitespace-pre-wrap"><span className="font-medium">Bisherige Anmerkungen: </span>{form.anmerkungen}</div>}
           </div>
           {/* Information/Auftrag */}
           <div className="col-span-12 border-y-2 p-2">

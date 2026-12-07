@@ -111,7 +111,13 @@ export function businessRows(items) {
       if (recipient) addresses.push(recipient);
     }
     const forwarding = (item.ergehtAn || []).filter(Boolean);
-    const notes = [forwarding.length ? "Weiterleitung: " + forwarding.join(", ") : "", item.anmerkungen].filter(Boolean).join("; ");
+    const responsibility = [];
+    for (const measure of item.massnahmen || []) {
+      const name = String(measure?.verantwortlich ?? "").trim();
+      if (name && !responsibility.includes(name)) responsibility.push(name);
+    }
+    const notes = [forwarding.length ? "Weiterleitung: " + forwarding.join(", ") : "",
+      responsibility.length ? "Bearbeitung: " + responsibility.join(", ") : "", item.anmerkungen].filter(Boolean).join("; ");
     const subject = item.betreff || (String(item.information ?? "").split(/\r?\n/).map(s => s.trim()).find(Boolean) || "").slice(0, 160);
     return [item.nr, parts ? [parts.day, parts.month, parts.year].join(".") : "",
       parts ? [parts.hour, parts.minute, parts.second].join(":") : "", incoming ? "x" : "", outgoing ? "x" : "",
