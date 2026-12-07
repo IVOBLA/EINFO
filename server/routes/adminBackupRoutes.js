@@ -3,11 +3,12 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import {createReadStream} from "node:fs";
+import {pipeline} from "node:stream/promises";
 import { User_requireAdmin } from "../User_auth.mjs";
 import {createDatabaseAudit} from "../services/databaseAudit.mjs";
 import {createDatabasePackages} from "../services/databasePackages.mjs";
 import {createDatabaseSchedules} from "../services/databaseSchedules.mjs";
-import {createDatabaseExternal} from "../services/databaseExternal.mjs";
+import {createDatabaseExternal,inspectRemoteInventory,openRemoteArchive,remoteInventoryDeleteNames,runProtectedRemoteDelete} from "../services/databaseExternal.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 import {databaseStatus} from "../db/status.mjs";
 import {availableRestoreTargets} from "../db/restoreTargets.mjs";
@@ -177,7 +178,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
   router.get("/database/restore-target", async (_req,res)=>{
     const targets=await availableRestoreTargets();
-    res.json({targets,system:{role:"system",target:"einfo_system",enabled:targets.filter(t=>["core","config"].includes(t.role)).every(t=>t.enabled)},maintenance:!!databaseQuiesce?.active});
+    res.json({targets,system:{role:"system",target:"einfo_system",enabled:targets.filter(t=>["core","config"].includes(t.role)).every(t=>t.enabled)},maintenance:!!databaseQuiesce?.active,disconnectedRequests:databaseQuiesce?.disconnected??0});
   });
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
   async function restoreSql(req,res,source=null){
@@ -293,6 +294,40 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   });
   router.post("/external/gpg",async(req,res)=>{
     try{res.json({ok:true,...await service.configureExternalGpg(req.body?.publicKey,req.user.id)});}catch(e){fail(res,e);}
+  });
+
+  router.get("/external/inventory",async(_req,res)=>{
+    try{
+      const {external:config}=await service.loadConfig();
+      res.set("Cache-Control","no-store").json({ok:true,archives:await inspectRemoteInventory({dataDir,config})});
+    }catch(e){fail(res,e);}
+  });
+  router.get("/external/inventory/:name/download",async(req,res)=>{
+    let release,child,monitor;
+    try{
+      const {external:config}=await service.loadConfig();
+      release=service.reserveDatabaseOperation();
+      const opened=await openRemoteArchive({dataDir,config,name:req.params.name});
+      child=opened.child;
+      child.once("error",()=>res.destroy());
+      monitor=setInterval(async()=>{if((await readStabStatus(dataDir)).active!==false)res.destroy();},500);
+      res.set("Cache-Control","no-store").set("X-EINFO-Backup-SHA256",opened.entry.sha256)
+        .set("Content-Length",String(opened.entry.bytes)).attachment(opened.entry.file);
+      await pipeline(child.stdout,res);
+    }catch(error){if(!res.headersSent&&!res.destroyed)fail(res,error);}
+    finally{clearInterval(monitor);child?.kill();release?.();}
+  });
+  router.delete("/external/inventory/:name",async(req,res)=>{
+    let release;
+    try{
+      const names=remoteInventoryDeleteNames(req.params.name);
+      const {external:config}=await service.loadConfig();
+      release=service.reserveDatabaseOperation();
+      const result=await runProtectedRemoteDelete({dataDir,config,names});
+      if(audit)await audit.event({id:audit.newId(),target:"system",actor:req.user.id,action:"delete",result:"completed"}).catch(()=>{});
+      res.json(result);
+    }catch(e){fail(res,e);}
+    finally{release?.();}
   });
 
   router.post("/external/test", async (req, res) => {

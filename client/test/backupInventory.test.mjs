@@ -16,3 +16,16 @@ test("backup inventory combines sources and filters without dropping unfinished 
   assert.deepEqual(filterBackupInventory(rows,{location:"internal",type:"files"}).map(row=>row.id),["files"]);
   assert.equal(rows.find(row=>row.id==="core").dataAt,"2026-12-07T10:01:00Z");
 });
+
+test("remote scan associates known copies with local backups and retains externally held archives",()=>{
+  const date="2026-12-07T10:00:00Z";
+  const rows=backupInventory({
+    files:[{name:"files.tar.gz",remoteId:"files-id",createdAt:date}],
+    jobs:[{id:"old",target:"core",status:"completed",external:{status:"completed"}}],
+    remote:[{id:"files-id",name:"file.json",target:"files",date,dataAt:date},
+      {id:"package-id",name:"package.json",target:"package-full",date,dataAt:date,bytes:89}],
+  });
+  assert.equal(rows.length,3);
+  assert.deepEqual(filterBackupInventory(rows,{location:"external"}).map(row=>row.id),["files.tar.gz","package.json"]);
+  assert.equal(filterBackupInventory(rows,{location:"external",type:"full"})[0].status,"–");
+});

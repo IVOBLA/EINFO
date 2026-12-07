@@ -502,7 +502,10 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal(bad.status,400,await bad.text());
       assert.deepEqual(await oids(),beforeRestore);
       await fs.rm(archivePath);await fs.rm(payloadPath);
-      const result=await sendRestore(completed.sha256);
+      const localRestore=base+"/api/admin/backup/database/packages/"+completed.id+"/restore?"+new URLSearchParams({
+        confirm:"true",trusted:"true",role:"system",target:"einfo_system",sha256:completed.sha256,
+      });
+      const result=await fetch(localRestore,{method:"POST",headers:{Cookie:cookie},signal:AbortSignal.timeout(120000)});
       const resultText=await result.text();
       assert.equal(result.status,200,resultText+"\n"+logs+(result.status!==200?"\n"+await restoreDiagnostics():""));
       assert.equal(JSON.parse(resultText).reauthRequired,true);

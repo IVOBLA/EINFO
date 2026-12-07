@@ -522,10 +522,13 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return { ok: true };
   }
 
-  function externalCacheDirectory(name){
+  function fileBackupRemoteId(name){
     const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
-    return path.join(BACKUP_DIR,".external-cache",id);
+    return [digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+  }
+
+  function externalCacheDirectory(name){
+    return path.join(BACKUP_DIR,".external-cache",fileBackupRemoteId(name));
   }
 
   async function uploadExternal(name, cfgIn, transferKind) {
@@ -537,8 +540,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     const file = path.join(BACKUP_DIR, name);
     await fs.access(file);
-    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const id=fileBackupRemoteId(name);
     const directory=externalCacheDirectory(name);
     const st=await fs.stat(file);
     return transferArtifact({dataDir:DATA,directory,sourceFile:file,
@@ -974,8 +976,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     if (uploading.has(name) || externalBusy) throw Object.assign(new Error("Externe Übertragung läuft"), { status: 409 });
     const cfg = await loadConfig();
-    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const id=fileBackupRemoteId(name);
     const event={id:randomUUID(),target:"files",action:"delete",actor};
     try{
       const result=await removeRemote({dataDir:DATA,config:cfg.external,names:remoteBackupNames("files",id)});
@@ -1104,8 +1105,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
     return {
       manualJob,config: cfg, configError,
+      externalGpgRecipient:cfg.external.gpgRecipient||(gpgFingerprint.test(process.env.EINFO_BACKUP_GPG_RECIPIENT??"")?process.env.EINFO_BACKUP_GPG_RECIPIENT:null),
       externalConfigured:!configError&&!validateConfig({...cfg,external:{...cfg.external,enabled:true}}),
-      backups:(await listBackups()).map(backup=>({...backup,external:uploading.has(backup.name)?{status:"running"}:
+      backups:(await listBackups()).map(backup=>({...backup,remoteId:fileBackupRemoteId(backup.name),external:uploading.has(backup.name)?{status:"running"}:
         status.fileExternal?.[backup.name]??(status.lastExternalSuccess?.name===backup.name?{status:"completed",at:status.lastExternalSuccess.at}:null)})),
       nextRunAt: next === null ? null : new Date(next).toISOString(),
       nextExternalAt: extNext === null ? null : new Date(extNext).toISOString(),

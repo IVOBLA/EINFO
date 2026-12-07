@@ -6,7 +6,7 @@ import {randomUUID,createHash} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {checkBackupPressure} from "../services/backupPressure.mjs";
-import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames} from "../services/databaseExternal.mjs";
+import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames,inspectRemoteInventory,openRemoteArchive} from "../services/databaseExternal.mjs";
 const exec=promisify(execFile),hash=b=>createHash("sha256").update(b).digest("hex");
 test("real encrypted SSH transfer, pinned host key, remote hash, reuse and active deferral",{skip:process.env.EINFO_RUN_TRANSFER_TEST!=="1",timeout:300000},async()=>{
   assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -16,7 +16,7 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":false}');
   const data=Buffer.from("isolated CI payload "+randomUUID()),file=path.join(dir,"database.dump");
   await fs.writeFile(file,data,{mode:0o600});
-  const id=randomUUID(),options={dataDir:root,directory:dir,sourceFile:file,job:{id,target:"core",manifest:{sha256:hash(data),bytes:data.length}},config:{enabled:true,host:"127.0.0.1",port:22222,user:process.env.USER,keyFile:path.join(base,"id"),remoteDir:remote}};
+  const id=randomUUID(),options={dataDir:root,directory:dir,sourceFile:file,job:{id,target:"core",manifest:{sha256:hash(data),bytes:data.length,completedAt:new Date().toISOString()}},config:{enabled:false,host:"127.0.0.1",port:22222,user:process.env.USER,keyFile:path.join(base,"id"),remoteDir:remote}};
   for(let i=0;;i++){try{await checkBackupPressure(root);break;}catch(e){if(i>=90)throw e;await new Promise(r=>setTimeout(r,2000));}}
   assert.equal((await runProtectedTransfer(options)).ok,true);
   const name="einfo-manual-core-"+id;
@@ -25,6 +25,14 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   assert.equal(hash(await fs.readFile(artifact)),manifest.sha256);
   const {stdout}=await exec("gpg",["--batch","--decrypt",artifact],{encoding:"buffer"});
   assert.deepEqual(stdout,data);
+  const inventory=await inspectRemoteInventory({dataDir:root,config:options.config});
+  assert.equal(inventory.length,1);
+  assert.equal(inventory[0].sha256,manifest.sha256);
+  const opened=await openRemoteArchive({dataDir:root,config:options.config,name:name+".json"});
+  const chunks=[];
+  for await(const chunk of opened.child.stdout)chunks.push(chunk);
+  assert.equal(hash(Buffer.concat(chunks)),manifest.sha256);
+
   assert.equal((await runProtectedTransfer(options)).reused,true);
   await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":true}');
   // Config wartet auf ruhigen Stab; die operative Core-Sicherung wird nicht verschoben.

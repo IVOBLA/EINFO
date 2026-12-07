@@ -1,9 +1,10 @@
-import {spawn} from "node:child_process";
+import {execFile,spawn} from "node:child_process";
+import {promisify} from "node:util";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
-import {assertProtectedSshKey,gpgFingerprint,managedBackupGpgHome} from "./backupCredentials.mjs";
+import {backupSshOptions,assertProtectedSshKey,gpgFingerprint,managedBackupGpgHome} from "./backupCredentials.mjs";
 import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseTransferWorker.mjs",import.meta.url));
@@ -106,4 +107,69 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
     }
   };
   return sendExternal;
+}
+
+// Remote history is read on demand and parsed as data. Only published manifests
+// with an existing encrypted object of the advertised size are considered.
+const REMOTE_INVENTORY=/^einfo-(manual|scheduled-external)-(core|config|geo|webplaces|files|package-operational|package-system|package-full)-([a-f0-9-]{36})\.json$/;
+function remoteArtifact(name){
+  const match=REMOTE_INVENTORY.exec(name);
+  if(!match||!REMOTE_BACKUP_NAME.test(name))throw fail("Unzulässiges externes Sicherungsmanifest",400);
+  const [,kind,target,id]=match;
+  const extension=target.startsWith("package-")?".tar.gpg":target==="files"?".tar.gz.gpg":".dump.gpg";
+  return {kind,target,id,file:name.slice(0,-5)+extension};
+}
+
+export function parseRemoteInventory(stdout){
+  return stdout.split("\n").flatMap(line=>{
+    const [name,size,data]=line.split("\t");
+    if(!REMOTE_INVENTORY.test(name)||!/^\d+$/.test(size??"")||!data) return [];
+    const bytes=Number(size);
+    try{
+      const meta=JSON.parse(Buffer.from(data,"base64").toString("utf8"));
+      const artifact=remoteArtifact(name);
+      const dataAt=meta.snapshotWindowEndedAt??meta.completedAt;
+      if(meta.encrypted!==true||meta.bytes!==bytes||!Number.isSafeInteger(bytes)||bytes<=0||
+         !/^[a-f0-9]{64}$/.test(meta.sha256??"")||!Number.isFinite(Date.parse(dataAt)))return [];
+      return [{...artifact,name,bytes,dataAt,date:Number.isFinite(Date.parse(meta.startedAt))?meta.startedAt:dataAt,sha256:meta.sha256}];
+    }catch{return [];}
+  });
+}
+
+export async function inspectRemoteInventory({dataDir,config:e,exec=execFile}){
+  if(!e||!/^[-a-zA-Z0-9._]+$/.test(e.host)||!/^[a-zA-Z0-9]/.test(e.host)||
+     !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(e.user)||!Number.isInteger(e.port)||e.port<1||e.port>65535||
+     !/^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)||e.remoteDir.split("/").includes(".."))
+    throw fail("Externes Ziel mit absolutem Zielverzeichnis einrichten",400);
+  await assertProtectedSshKey(e.keyFile);
+  const knownHosts=path.join(dataDir,"conf","backup_known_hosts");
+  await fs.access(knownHosts).catch(()=>{throw fail("SSH-Hostschlüssel zuerst prüfen und bestätigen",409);});
+  const script="cd -- "+e.remoteDir+" || exit 1; "+
+    'for name in einfo-*.json; do [ -f "$name" ] || continue; base=${name%.json}; '+
+    'case "$base" in *-package-*) ext=.tar.gpg;; *-files-*) ext=.tar.gz.gpg;; *) ext=.dump.gpg;; esac; '+
+    'size=$(stat -c %s -- "$base$ext" 2>/dev/null) || continue; '+
+    '[ "$(stat -c %s -- "$name")" -le 16384 ] || continue; '+
+    'printf "%s\\t%s\\t" "$name" "$size"; base64 -w0 -- "$name"; printf "\\n"; done';
+  try{
+    const {stdout}=await promisify(exec)("ssh",[...backupSshOptions(e.keyFile,knownHosts),"-p",String(e.port),"--",
+      e.user+"@"+e.host,script],{timeout:30000,maxBuffer:8*1024*1024,windowsHide:true});
+    return parseRemoteInventory(stdout);
+  }catch{throw fail("Externe Bestandsprüfung fehlgeschlagen. Verbindung und Zielverzeichnis prüfen.",502);}
+}
+
+export function remoteInventoryDeleteNames(name){
+  const {file}=remoteArtifact(name);
+  return [file,name.slice(0,-5)+".journals.tar.gpg",name];
+}
+
+export async function openRemoteArchive({dataDir,config,name}){
+  const artifact=remoteArtifact(name);
+  if((await readStabStatus(dataDir)).active!==false)throw fail("Download verschoben: Stabsarbeit hat Vorrang");
+  const entry=(await inspectRemoteInventory({dataDir,config})).find(candidate=>candidate.name===name);
+  if(!entry)throw fail("Externe Sicherung nicht verfügbar",404);
+  const knownHosts=path.join(dataDir,"conf","backup_known_hosts");
+  const child=spawn("ssh",[...backupSshOptions(config.keyFile,knownHosts),"-p",String(config.port),"--",
+    config.user+"@"+config.host,"cat -- "+config.remoteDir.replace(/\/$/,"")+"/"+artifact.file],
+    {signal:AbortSignal.timeout(3600000),stdio:["ignore","pipe","ignore"],windowsHide:true});
+  return {child,entry};
 }

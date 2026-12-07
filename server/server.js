@@ -2861,6 +2861,7 @@ async function restartConfigTimers({strict=false}={}){
 
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
+  get disconnected() { return restoreGate.disconnected; },
   async enter() {
     await restoreGate.enter(15000);
     try {

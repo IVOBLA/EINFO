@@ -74,6 +74,7 @@ export default function BackupPanel({ locked = false }) {
   const [dbStatus,setDbStatus]=useState([]);
   const [packs,setPacks]=useState([]);
   const [archives,setArchives]=useState([]);
+  const [remote,setRemote]=useState(null);
   const [prerequisites,setPrerequisites]=useState(null);
   const [connectionTest,setConnectionTest]=useState("");
   const [filters,setFilters]=useState({type:"",location:"",descending:true});
@@ -178,7 +179,7 @@ export default function BackupPanel({ locked = false }) {
     label: "Sicherung", value: cfg ?? undefined, setValue: setCfg, baseKey: cfg ? "loaded" : "loading", enabled: !!cfg,
     save: async () => { setErr(""); setMsg(""); const keyChanged=cfg.external.keyFile!==undefined&&state?.config?.external?.keyFile&&cfg.external.keyFile!==state.config.external.keyFile;
       if(keyChanged&&!window.confirm("Vorhandenen SSH-Schlüsselpfad für das Sicherungsziel ändern?"))throw Error("Schlüsselwechsel nicht bestätigt");
-      const r = await call("PUT", "/config",{...cfg,confirmKeyChange:!!keyChanged}); setCfg(editableBackupConfig(r.config)); await load(); },
+      const r = await call("PUT", "/config",{...cfg,confirmKeyChange:!!keyChanged}); setCfg(editableBackupConfig(r.config));setRemote(null); await load(); },
   });
 
   useAdminSave("backup-schedules",{
@@ -200,8 +201,12 @@ export default function BackupPanel({ locked = false }) {
     if(details){details.open=true;details.scrollIntoView({block:"start"});}
   };
   const targetReady=!!state?.externalConfigured;
-  const rows=filterBackupInventory(backupInventory({jobs:dbJobs,files:state?.backups,packages:packs,archives,
+  const rows=filterBackupInventory(backupInventory({jobs:dbJobs,files:state?.backups,packages:packs,archives,remote,
     manualJob:state?.manualJob,externalJob:state?.externalJob}),filters);
+  const inspectRemote=async()=>setRemote((await call("GET","/external/inventory")).archives);
+  const remoteActions=row=><div className="flex flex-wrap gap-2"><a className="underline" href={API+"/external/inventory/"+encodeURIComponent(row.id)+"/download"}>Download (GPG)</a><button type="button" className="underline text-red-700" disabled={externalDisabled||disabled}
+    onClick={()=>{if(window.confirm(`Externe Sicherung ${backupTypes[row.type]} vom ${fmtDate(row.date)} unwiderruflich löschen?`))
+      void act(async()=>{await call("DELETE","/external/inventory/"+encodeURIComponent(row.id));await inspectRemote();},"Externe Sicherung gelöscht.",true);}}>Extern löschen</button></div>;
   const dbActions=job=>{
               const done=job.status==="completed",ext=job.external?.status;
               const del=(scope,text)=>{if(window.confirm(text))void act(async()=>{const r=await call("DELETE","/database/jobs/"+job.id+"?scope="+scope);await refreshDbJobs();return r;},
@@ -389,7 +394,9 @@ export default function BackupPanel({ locked = false }) {
           <div className="space-y-2 rounded border p-3">
             <h3 className="font-medium">GPG-Verschlüsselung externer Sicherungen</h3>
             <p>Öffentlichen Schlüssel importieren. Den privaten Entschlüsselungsschlüssel außerhalb des Stabservers aufbewahren.</p>
-            {state?.config?.external?.gpgRecipient&&<p className="break-all font-mono">{state.config.external.gpgRecipient}</p>}
+            {state?.externalGpgRecipient
+              ?<p className="break-all font-mono">{state.externalGpgRecipient}</p>
+              :<p className="text-amber-800">Externe Datenbank- und Dateisicherungen benötigen einen GPG-Empfänger.</p>}
             <label className="block">Öffentlicher GPG-Schlüssel (.asc)
               <input ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
                 className="block" onChange={event=>setGpgKeyFile(event.target.files?.[0]??null)}/>
@@ -420,6 +427,9 @@ export default function BackupPanel({ locked = false }) {
             <label>Datum <select value={filters.descending?"new":"old"} onChange={e=>setFilters(f=>({...f,descending:e.target.value==="new"}))}
               className="rounded border p-1"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option></select></label>
           </div>
+          <button type="button" className="w-fit rounded border px-2 py-1" disabled={!targetReady||externalDisabled}
+            onClick={()=>act(inspectRemote,"Externer Bestand geprüft.",true)}>Externen Bestand abrufen</button>
+          {remote&&<p className="text-gray-600">Externer Bestand aus dem letzten Abruf. Externe Archive zur Wiederherstellung auf dem Recovery-Rechner entschlüsseln.</p>}
           {!rows.length?<p className="text-gray-600">Keine passenden Sicherungen.</p>:
             <div className="overflow-auto"><table className="w-full border-collapse text-left text-xs" aria-label="Vorhandene Sicherungen">
               <thead><tr className="bg-gray-50">{["Sicherungsart","Erstellt","Datenstand","Größe","Auslöser","Intern","Extern","Aktionen"].map(label=><th key={label} className="p-1">{label}</th>)}</tr></thead>
@@ -429,7 +439,7 @@ export default function BackupPanel({ locked = false }) {
                 <td className="p-1">{labels[row.status]??row.status}{row.details?.reason&&<div>{row.details.reason}</div>}{row.details?.auditIncomplete&&<div>Abschluss-Audit fehlt</div>}</td>
                 <td className="p-1">{row.external?(labels[row.external.status]??row.external.status):"–"}{row.external?.reason&&<div>{row.external.reason}</div>}</td>
                 <td className="p-1">{row.source==="database"?dbActions(row.details):row.source==="file"?fileActions(row.details):
-                  row.source==="package"?packageActions(row.details):row.source==="archive"?<a className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}</td>
+                  row.source==="package"?packageActions(row.details):row.source==="remote"?remoteActions(row):row.source==="archive"?<a className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}</td>
               </tr>)}</tbody>
             </table></div>}
         </BackupDetail>
@@ -458,7 +468,8 @@ export default function BackupPanel({ locked = false }) {
             <option value="system">System ohne Geo (Core, Config, Dateien, Bootstrap)</option>
             <option value="full">Vollständig inklusive Geo – ausschließlich manuell</option>
           </select>
-          <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")}
+          <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")||
+              prerequisites&&(!prerequisites.maintenanceAvailable||!prerequisites.inactiveStaff||packType!=="operational"&&!prerequisites.bootstrapReady)}
             onClick={()=>{if(window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))void act(async()=>{const r=await call("POST","/database/packages",{type:packType,confirmMaintenance:true});await refreshPacks();return r;},"Paketauftrag gestartet.");}}>Paket starten</button>
 
           {prerequisites&&!prerequisites.bootstrapReady&&<p className="text-amber-800">Für System- und Vollpakete fehlt der geschützte Recovery-Bootstrap. Die Installationsanleitung beschreibt die Freigabe über den lokalen Wartungszugang.</p>}
@@ -482,6 +493,10 @@ export default function BackupPanel({ locked = false }) {
             {restoreSource&&<p>Lokale Sicherung ausgewählt · {fmtDate(restoreSource.date)}
               <button type="button" className="ml-2 underline" disabled={disabled} onClick={()=>chooseRestore(dbRestoreRole)}>Andere Datei verwenden</button>
             </p>}
+          {dbTargetState?.disconnectedRequests>0&&<div role="status" className="rounded border border-amber-300 p-2 text-amber-900">
+            {dbTargetState.disconnectedRequests} getrennte API-Anfrage(n) laufen noch. Die Rücksicherung kann beginnen, sobald diese Vorgänge abgeschlossen sind.
+            <button type="button" className="ml-2 underline" onClick={refreshDbTarget}>Status aktualisieren</button>
+          </div>}
           {dbTarget?.enabled ? <>
             <div>Rücksicherungsziel: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Paket derselben Installation verwenden. Ein Vollpaket ersetzt zusätzlich Geo und erfordert dessen Restore-Freigabe.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>

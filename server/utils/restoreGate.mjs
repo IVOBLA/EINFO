@@ -21,7 +21,10 @@ export function trackRestoreResponse(res,release){
     finally{if(res.destroyed)release();}
   };
   res.once("finish",release);
-  res.once("close",()=>{if(ended||res.writableFinished)release();});
+  res.once("close",()=>{
+    if(ended||res.writableFinished)release();
+    else release.markDisconnected();
+  });
 }
 
 const labels=new Set(["http","background","mail-poll","mailbox","mail-schedule","api-schedule","etb automation","regional ETB","auto-stop","auto-print","line-print","auto-import","weather","pegel"]);
@@ -33,14 +36,17 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   function begin(label="http",controller=null) {
     if (active) return null;
     const token=Symbol();
-    pending.set(token,{label:labels.has(label)?label:"background",since:Date.now(),controller});
+    const op={label:labels.has(label)?label:"background",since:Date.now(),controller,disconnected:false};
+    pending.set(token,op);
     let released = false;
-    return () => {
+    const release=() => {
       if (released) return;
       released = true;
       pending.delete(token);
       if (pending.size === 0) for (const done of [...waiters]) done();
     };
+    release.markDisconnected=()=>{op.disconnected=true;};
+    return release;
   }
   async function run(fn,label="background") {
     // Only the two regional refresh jobs have cancellation-aware network I/O.
@@ -81,5 +87,6 @@ export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
     } catch (e) { active=false; throw e; }
   }
   function leave() { invalidateRequestData(); active=false; }
-  return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return pending.size;}};
+  return {begin,run,enter,leave,markInterrupted(){interrupted=true;},get active(){return active;},get inflight(){return pending.size;},
+    get disconnected(){return [...pending.values()].filter(op=>op.disconnected).length;}};
 }

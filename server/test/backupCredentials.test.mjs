@@ -91,3 +91,18 @@ test("admin backup endpoints never expose private keys and deny non-admins",asyn
   assert.equal(download.headers.get("cache-control"),"no-store");
   assert.equal(await download.text(),identity.publicKey+"\n");
 });
+
+test("remote inventory exposes only complete matching encrypted backups",async()=>{
+  const {parseRemoteInventory,remoteInventoryDeleteNames}=await import("../services/databaseExternal.mjs");
+  const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const name="einfo-scheduled-external-core-"+id+".json";
+  const fixture={encrypted:true,bytes:44,completedAt:"2026-12-07T11:00:00Z",sha256:"1".repeat(64),private:"never returned"};
+  const row=(filename,size,value)=>[filename,size,Buffer.from(JSON.stringify(value)).toString("base64")].join("\t");
+  const results=parseRemoteInventory([row(name,44,fixture),row(name,43,fixture),row("../einfo-core.json",44,fixture),
+    row(name,44,{...fixture,encrypted:false})].join("\n"));
+  assert.equal(results.length,1);
+  assert.equal(results[0].id,id);
+  assert.equal(results[0].private,undefined);
+  assert.deepEqual(remoteInventoryDeleteNames(name),[name.replace(".json",".dump.gpg"),name.replace(".json",".journals.tar.gpg"),name]);
+  assert.throws(()=>remoteInventoryDeleteNames("../"+name),{status:400});
+});
