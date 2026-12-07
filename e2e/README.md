@@ -123,12 +123,7 @@ im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch model
   `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` bleiben ausschließlich
   in GitHub Actions. SMTP-Akzeptanz beweist noch keine Zustellung.
 
-Lokaler Kurztest nur auf isoliertem System:
-```bash
-E2E_PERF_FIXTURE=1 E2E_PERF_N=300 E2E_PERF_CLIENTS=10 \
-E2E_REALISTIC_MODE=normal E2E_REALISTIC_DURATION_SEC=30 \
-npm run test:realistic --prefix e2e
-```
+Manuelle Zielhost-Tests: siehe Abschnitt „Manuelle Lasttests auf dem Ubuntu-Zielhost“.
 
 ## Eigenständige funktionale CI-Tests
 
@@ -169,3 +164,57 @@ sitzungsübergreifende Board-Aktualisierung, Ressourcen und Revisionen sowie
 den Stabsstart/-abschluss und den Schutz vor alten Schreibaufträgen.
 Die Altdateien müssen beim Herunterfahren unverändert vorliegen.
 Es gibt keinen historischen Runtime-Start mehr. Lasttests sind nicht Teil dieses CI-Jobs.
+
+## Manuelle Lasttests auf dem Ubuntu-Zielhost
+
+Aus dem Git-Checkout des **installierten Versionsstands** (Git-Commit oder Tag):
+```bash
+bash script/loadtest.sh --normal
+bash script/loadtest.sh --large
+bash script/loadtest.sh --peak
+bash script/loadtest.sh --endurance
+bash script/loadtest.sh --backup-internal
+bash script/loadtest.sh --backup-external
+bash script/loadtest.sh --backup-both
+```
+
+Voraussetzungen: lokales Docker (Zugriff auf `/var/run/docker.sock`), Git und Python 3.
+Der erste Image-Build benötigt Internet für Basisimages und Abhängigkeiten.
+Das Script verwendet ausschließlich die eingecheckten Dateien von HEAD
+(`git archive`). Kein produktiver Datenordner, kein Host-Netz, kein Port-Mapping,
+keine produktiven Datenbankverbindungen, keine produktiven Schlüssel oder
+Backup-Ziele werden in den Container übernommen. Die Testdaten sind synthetisch,
+PostgreSQL/PostGIS und EINFO werden frisch im isolierten Container gestartet.
+Alle Testdaten verschwinden mit dem Container. Das Build-Image bleibt als Cache.
+
+| Modus | Bestand (Meldungen/Einsätze je) | Sitzungen | Aktionen/min | Messdauer |
+| --- | ---: | ---: | ---: | ---: |
+| normal | 150 | 10 | 23 | 10 min |
+| large | 500 | 20 | 45 | 10 min |
+| peak | 500 | 30 | 68 | 15 min |
+| endurance | 250 | 10 | 23 | 5 h |
+| backup-internal/external/both | 500 | 20 | 45 | 30 min |
+
+Die Backup-Profile fahren den synthetischen Stab hoch und prüfen die regulären
+automatischen Core-Sicherungen in der Messdauer. Die internen Dumps und die
+externen verschlüsselten SSH-Übertragungen samt Journalen sind echt; das externe
+Ziel ist ein lokaler, abgeschotteter SSH-Testempfänger im Container, nicht der
+produktive Backup-Server. Die bestehende Prüfung auf verschobene/fehlende
+operative Sicherungen sowie die bestehenden Latenz- und Journalbudgets bleiben
+unverändert. Nur die Testinstanz erhält Testzeitpläne. Die produktive Sicherung
+läuft unverändert weiter.
+
+Das ZIP unter `~/einfo-loadtest-results/` enthält den Teststatus, Git-Commit,
+Ausführungsparameter, Build-/Test-Logs, SQL-/Latenz- und Integritätsberichte
+(wenn vorhanden), Playwright-Reports sowie aggregierte Host-/Container-
+Ressourcenmessungen. Ein abweichendes Zielverzeichnis ist über
+`--output /pfad` wählbar. Fehlschläge ergeben einen Nicht-Null-Exitcode und
+ein ZIP mit den bis dahin verfügbaren Ergebnissen.
+
+**Messgrenze:** Die Last läuft auf der Zielhardware, aber nicht gegen die
+installierte Live-Instanz, deren Nginx/TLS, reale Befüllung, Geodaten oder
+reale externe Netzwerkstrecke. Sie misst auch ihre eigenen Browserprozesse
+auf dem Host. Der Lasttest verändert keine Daten des Einsatzsystems, kann
+jedoch CPU, RAM und I/O des Hosts beanspruchen. Deshalb nur in einem freigegebenen
+Wartungsfenster bzw. auf dem Testserver, nicht während eines echten Einsatzes,
+ausführen. Kein automatischer Start durch Installer, Deployment oder Timer.

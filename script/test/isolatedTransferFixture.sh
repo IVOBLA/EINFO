@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true ]] || exit 1
+if [[ ${GITHUB_ACTIONS:-} != true || ${E2E_LOCAL_LOAD:-} == 1 ]]; then
+  repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+  node --input-type=module -e 'const {isLocalLoadContainer}=await import(process.argv[1]); if (!isLocalLoadContainer()) process.exit(1)' "$repo/e2e/support/isolated-load-environment.mjs"
+fi
 umask 077
 root="$(mktemp -d "$RUNNER_TEMP/einfo-transfer.XXXXXX")"
 cleanup() {

@@ -1,5 +1,6 @@
 // Rollenbasierte Nachtlast auf einem frischen, isolierten EINFO-Testserver.
 // Nicht gegen ein produktives oder externes System ausführen.
+import {isIsolatedSqlEnvironment} from "../support/isolated-load-environment.mjs";
 import { test, expect, request } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
@@ -27,7 +28,7 @@ const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds
 const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
 const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
 const records = Number(process.env.E2E_PERF_N || profile.records);
-if (ENABLED && (process.env.GITHUB_ACTIONS!=="true"||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
+if (ENABLED && (!isIsolatedSqlEnvironment()||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
     process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
   throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
 }
