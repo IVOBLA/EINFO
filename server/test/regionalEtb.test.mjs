@@ -29,8 +29,11 @@ test("official warnings are deduplicated and produce level, area, validity and c
   assert.equal(evalAt(warningInput(),raised.last).changes[0].kind,"better");
   const extended=evalAt(warningInput([{...warn,end:iso(now+120000)}]),first.last);
   assert.equal(extended.changes[0].kind,"changed");
-  const moved=warningInput();moved.warnings.groups[0].id="other";
-  assert.equal(evalAt(moved,first.last).changes[0].kind,"changed");
+  assert.match(regionalDescription(extended.changes[0]),/Bisher gültig:/);
+  const moved=warningInput();moved.warnings.groups[0].id="other";moved.warnings.groups[0].name="Nachbargemeinde";
+  const areaChanged=evalAt(moved,first.last).changes[0];
+  assert.equal(areaChanged.kind,"changed");
+  assert.match(regionalDescription(areaChanged),/Bisheriges Warngebiet: Gemeinde/);
   assert.match(evalAt(warningInput([]),first.last).changes[0].rule,/aufgehoben/);
   assert.match(evalAt(warningInput([warn],now+60001),first.last,now+60001).changes[0].rule,/abgelaufen/);
   assert.deepEqual(evalAt(warningInput([])).changes,[]);

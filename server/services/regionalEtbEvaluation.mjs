@@ -13,13 +13,17 @@ export function regionalDescription(change) {
   const item = after ?? before;
   const value = row => row ? row.source === "warnings" ? row.levelName || "Stufe "+row.level :
     [row.value,row.unit,row.trend?.direction].filter(v=>v!=null).join(" ") : "–";
-  const area = (item.area || []).map(a=>a.name).join(", ");
+  const areaOf = row => (row?.area || []).map(a=>a.name).join(", ");
+  const periodOf = row => [row?.start||"–",row?.end||"–"].join(" bis ");
+  const area = areaOf(item);
   const links = change.incidents?.map(i=>[i.label,i.title,i.section].filter(Boolean).join(" / ")).join(", ");
   return [
     `${categories[item.source]} · ${kinds[change.kind]} · ${item.name}`,
     `Quelle: ${item.provider} · Gebiet: ${area || item.regionName || item.water || "Einsatzgebiet"}`,
     `Bisher: ${value(before)} · Aktuell: ${value(after)}`,
-    item.start || item.end ? `Gültig: ${item.start || "–"} bis ${item.end || "–"}` : "",
+    before&&after&&areaOf(before)!==areaOf(after) ? "Bisheriges Warngebiet: "+areaOf(before) : "",
+    before&&after&&periodOf(before)!==periodOf(after) ? "Bisher gültig: "+periodOf(before) : "",
+    item.start || item.end ? "Gültig: "+periodOf(item) : "",
     item.observedAt ? "Datenstand: "+item.observedAt : "",
     item.partial ? "Teilweise verfügbare Messwerte" : "",
     item.description || "",
@@ -36,7 +40,8 @@ function collectWarnings(input,now) {
       // Invalid records are rejected by the source adapter before this stage.
       if (w.end && stamp(w.end) <= now) continue;
       const key = input.provider+":"+w.id;
-      const item = result[key] ??= {source:"warnings",provider:input.provider,name:text(w.typeName),level:w.level,
+      const item = result[key] ??= {source:"warnings",provider:input.provider,warningId:w.id,
+        providerRevision:w.changeId??null,issued:w.issued??null,name:text(w.typeName),level:w.level,
         levelName:text(w.levelName),start:w.start,end:w.end,description:text(w.text),area:[]};
       item.area.push({id:group.id,name:text(group.name)});
     }

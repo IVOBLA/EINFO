@@ -11,9 +11,9 @@ export function regionalForecastWindows(ts,ds,source,now) {
   const blockHours = source==="nowcast" ? 1 : 6;
   const duration = blockHours*hour;
   const start = Math.ceil(Number(now)/duration)*duration;
-  const times = ts.timestamps.map(Date.parse).filter(Number.isFinite);
+  const times = ts.timestamps.map(Date.parse);
   const step = times[1]-times[0];
-  if (!(step>0 && step<=duration) || !times.every((t,i)=>!i || t-times[i-1]===step)) return [];
+  if (!(step>0 && step<=duration) || !times.every((t,i)=>Number.isFinite(t) && (!i || t-times[i-1]===step))) return [];
   const availableUntil=times.at(-1)+step;
   const windows=areaBlocks(ts,ds,{now:new Date(start),hours:source==="nowcast"?3:ds.hours||48,blockHours})
     .filter(block=>Date.parse(block.from)>=times[0] && Date.parse(block.to)<=availableUntil);
