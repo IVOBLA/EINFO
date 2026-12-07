@@ -115,7 +115,11 @@ async function publishArchive(client,dataDir,requestId){
       const digest=createHash("sha256");let bytes=0,offset=0;
       try{
         for(;;){
-          const rows=(await client.query(`SELECT row_to_json(t)::text AS json FROM public.${table} t ORDER BY t.ctid LIMIT 500 OFFSET $1`,[offset])).rows;
+          const projection=table==="einfo_etb_candidates"?
+            `CASE WHEN t.status='pending' AND t.payload ? 'regional' THEN to_jsonb(t) ||
+              jsonb_build_object('status','ignored','payload',t.payload-'regional'-'information') ELSE to_jsonb(t) END`:
+            "row_to_json(t)";
+          const rows=(await client.query(`SELECT (${projection})::text AS json FROM public.${table} t ORDER BY t.ctid LIMIT 500 OFFSET $1`,[offset])).rows;
           for(const {json} of rows){
             const line=Buffer.from(json+"\n");
             await h.writeFile(line);digest.update(line);bytes+=line.length;

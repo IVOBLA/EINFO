@@ -111,7 +111,7 @@ export default function BackupPanel({ locked = false }) {
 
   return (
     <AdminSection title="Sicherung (automatisch, Rücksicherung, extern)">
-      <div className="grid gap-4 max-w-3xl text-sm">
+      <div className="grid gap-4 text-sm">
         {state?.configError && <div className="text-red-700">{state.configError}</div>}
         {(msg || err) && (
           <div>
@@ -161,7 +161,7 @@ export default function BackupPanel({ locked = false }) {
                   {" · "}GB <a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.csv"}>CSV</a>/<a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.xlsx"}>Excel</a>
                 </span>:job.journals?.status==="failed"?<span className="text-amber-700">Export fehlgeschlagen</span>:"–"}</td>
                 <td className="px-2 py-1">{ext?({running:"läuft",completed:"übertragen",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen",deleted:"gelöscht"})[ext]||ext:"–"}</td>
-                <td className="px-2 py-1"><div className="flex flex-wrap gap-2">
+                <td className="px-2 py-1"><div className="flex flex-wrap gap-x-3 gap-y-1 whitespace-nowrap">
                   {done&&<a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>}
                   {done&&<button type="button" className="underline" disabled={disabled||externalDisabled||ext==="running"} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button>}
                   <button type="button" className="underline text-red-700" disabled={disabled||job.status==="running"||ext==="running"}

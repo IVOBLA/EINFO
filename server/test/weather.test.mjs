@@ -289,6 +289,11 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.equal(status.sources.measured.error, null);
   assert.equal(status.sources.forecast.error, null);
   assert.equal(status.area.gemeinden, 2);
+  const beforeEtbRead = calls.length;
+  const regional = await svc.readWeatherEtbObservations();
+  assert.equal(regional.warnings.groups.length, 2);
+  assert.ok(regional.metrics.some(row=>row.source==="measured"));
+  assert.equal(calls.length,beforeEtbRead);
   assert.ok(calls.some((c) => c.startsWith("GET data.test/v1/timeseries/historical/inca-v1-1h-1km")));
   assert.ok(calls.every((c) => !c.includes("geosphere.at") && !c.includes("zamg")), "nur konfigurierte URLs");
 

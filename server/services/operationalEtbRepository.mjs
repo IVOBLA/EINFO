@@ -97,8 +97,38 @@ export function createOperationalEtbPublisher({scenarios}){
       return publishEtbSourceBatch(client,context,valid,rules,{generation:expected.generation},version);
     });
   }
+  async function publishRegional(scope,events){
+    const sources=structuredClone(events);
+    return scenarios.withActive(scope,async({client,scenario})=>{
+      const start=Date.parse(scenario.started_at);
+      const now=Date.now();
+      if(!Number.isFinite(start)||sources.some(event=>{
+        const at=Date.parse(event.eventTime);
+        return event.scenarioId!==scope.id||event.generation!==scope.generation||
+          !event.key.startsWith("regional:")||!event.regional||!Number.isFinite(at)||at<start||at>now;
+      }))
+        throw Object.assign(Error("Ungültige Wetter- oder Pegelquelle"),{status:409});
+      await client.query("SELECT pg_advisory_xact_lock(71356,31)");
+      const policy=Object.fromEntries(sources.map(event=>[event.rule,"proposal"]));
+      return publishEtbSourceBatch(client,{scenarioId:scope.id,stab:scenario.stab,einsatztitel:scenario.title},
+        sources,policy,{generation:scope.generation},1);
+    });
+  }
   async function sync({scope,policy,version}){
     return scenarios.withActive(scope,({client,scenario})=>syncOperationalEtbInTransaction(client,scenario,policy,version));
   }
-  return Object.freeze({publish,sync});
+  return Object.freeze({publish,publishRegional,sync});
+}
+
+
+export async function discardUnconfirmedRegionalEtb(client,scenarioId){
+  await client.query(`UPDATE public.einfo_etb_candidates
+    SET status='ignored',payload=payload-'regional'-'information'
+    WHERE scenario_id=$1 AND status='pending' AND payload ? 'regional'`,[scenarioId]);
+}
+
+
+export async function findRegionalEtbEntry(client,scenarioId,sourceKey){
+  return (await client.query(`SELECT ${etbFields} FROM public.einfo_etb
+    WHERE scenario_id=$1 AND source_key=$2`,[scenarioId,sourceKey])).rows[0];
 }

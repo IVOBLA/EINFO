@@ -1735,7 +1735,7 @@ export default function User_AdminPanel() {
 
           {area === "zugang" && (
             <>
-              <AdminSection id={sectionDomId("master-unlock")} title="Master entsperren (nach Server-Neustart)">
+              <AdminSection id={sectionDomId("master-unlock")} title="Master entsperren (nach Server-Neustart)" forceOpen={locked}>
                 <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
                   <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
                   <button className="border rounded px-3 py-1 w-32">Entsperren</button>
@@ -3967,19 +3967,26 @@ export default function User_AdminPanel() {
                         setErr(""); setMsg(""); setLoading(true);
                         try {
                           const context=pendingArchive.current?.context??await loadMaintenanceScope();
+                          // Archiv-Paket enthält einfo_config; Config-Sicherungen sind bei aktivem Stab gesperrt.
+                          if(context?.active)throw Error("Archivieren ist nur nach Stabsende möglich (einfo_config wird während der Stabsarbeit nicht gesichert).");
                           if(context?.operationalScope&&!pendingArchive.current)
                             pendingArchive.current={context,requestId:newLifecycleRequestId()};
-                          const r = await post("/admin/archive",undefined,{...operationalHeaders(context),
+                          // 1) Prüfsummengesichertes Core-Archiv (Beleg für Initialsetup/Rücksicherungsprüfung) – bleibt am Server.
+                          await post("/admin/archive",undefined,{...operationalHeaders(context),
                             ...(pendingArchive.current?{"X-EINFO-Archive-Request":pendingArchive.current.requestId}:{})});
                           pendingArchive.current=null;
-                          const fn = r?.file || r?.filename || "archive.zip";
-                          setMsg(`Archiv erstellt: ${fn}`);
+                          // 2) Archiv-Paket: einfo_core + einfo_config (rücksicherbar), ETB, Geschäftsbuch Übersicht
+                          //    und Meldungshistorie je CSV + Excel; Name "<Einsatztitel>_<Datum>.zip".
+                          setMsg("Archiv wird erstellt (Datenbanksicherungen Core und Config laufen) …");
+                          const res=await fetch("/api/admin/backup/archive-package",{method:"POST",credentials:"include"});
+                          const pkg=await res.json().catch(()=>({}));
+                          if(!res.ok||!pkg?.id)throw Object.assign(Error(pkg?.error||"Archiv-Paket fehlgeschlagen"),{status:res.status});
+                          setMsg(`Archiv erstellt: ${pkg.name}`);
 
                           // ⬇️ Automatischer Download
-                          const url = `/api/user/admin/archive/download/${encodeURIComponent(fn)}`;
                           const a = document.createElement("a");
-                          a.href = url;
-                          a.download = fn;   // Hinweis für Browser
+                          a.href = `/api/admin/backup/archive-package/${encodeURIComponent(pkg.id)}/download`;
+                          a.download = pkg.name;
                           document.body.appendChild(a);
                           a.click();
                           a.remove();
@@ -3992,7 +3999,7 @@ export default function User_AdminPanel() {
                           setLoading(false);
                         }
                       }}
-                      title="Erstellt ein überprüftes ZIP-Archiv des aktuellen operativen Arbeitsbereichs und seiner Anhänge."
+                      title="Erstellt ein ZIP „Einsatztitel_Datum“ mit rücksicherbaren Dumps von einfo_core und einfo_config sowie ETB und Geschäftsbuch (Übersicht, Meldungshistorie) als CSV und Excel. Nur nach Stabsende."
                     >
                       Archive
                     </button>

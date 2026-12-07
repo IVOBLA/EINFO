@@ -72,6 +72,7 @@ test("Textbausteine aus Config: Admin ändert, S2 liest, fehlerhafte Eingaben bl
     expect(await (await s2.api.get(url)).json()).toEqual(changed);
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button",{name:"Eingabe & Sprache"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     const index=changed.entries.length+1;
     await admin.page.getByRole("button",{name:"Textbaustein hinzufügen"}).click();
     await admin.page.getByRole("textbox",{name:"Kürzel "+index,exact:true}).fill("CI-ADMIN");
@@ -137,6 +138,7 @@ test("Einsatzparameter im Adminpanel ändern und fachlich sofort anwenden",async
     expect((await admin.api.put(url,{data:{...original,nearbyMinKm:501}})).status()).toBe(400);
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     await admin.page.getByRole("spinbutton",{name:"Standard-Aufgabenfrist (Minuten)"}).fill("25");
     await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
     await expect.poll(async()=> (await (await admin.api.get(url)).json()).config.taskDueMinutes).toBe(25);
@@ -159,6 +161,7 @@ test("Stammdaten im Adminpanel bearbeiten und ohne Dateibearbeitung verwenden",a
     expect((await s2.api.put(url,{data:original})).status()).toBe(403);
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     const add=admin.page.getByRole("button",{name:"Eintrag hinzufügen – Einsatzarten",exact:true});
     await add.click();
     await admin.page.getByRole("textbox",{name:"Einsatzarten "+(original.items.length+1),exact:true}).fill("CI-Admin-Stammdaten");
@@ -185,6 +188,7 @@ test("Fahrzeugstammdaten im Adminpanel werden sofort im Einsatzboard verwendet",
     expect((await s2.api.put(url,{data:original})).status()).toBe(403);
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Fahrzeugstammdaten",exact:true}).click();
     const n=original.items.length+1;
     await admin.page.getByRole("textbox",{name:"Fahrzeug-ID "+n,exact:true}).fill("CI-ADMIN-VEH");
@@ -237,12 +241,14 @@ test("KI-Kontextparameter sind ohne laufenden Chatbot im Adminpanel konfigurierb
     const change={...original,ragTopK:original.ragTopK===7?8:7};
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button",{name:"KI & Chatbot"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     const field=admin.page.getByRole("spinbutton",{name:"RAG: maximale Trefferzahl",exact:true});
     await expect(field).toHaveValue(String(original.ragTopK));
     await field.fill(String(change.ragTopK));
     await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
     await expect.poll(async()=> (await (await admin.api.get(url)).json()).config).toEqual(change);
     await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     await expect(admin.page.getByRole("heading",{name:"Kontakte verwalten"})).toBeVisible();
   }finally{
     if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();

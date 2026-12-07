@@ -110,6 +110,10 @@ export function migrationsForRole(role) {
     version:19, description:"Board reset like a fresh installation",
     async up(client){await client.query(await readFile(new URL("./migrations/core-019.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:20, description:"Immutable linkage for confirmed regional ETB observations",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-020.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -303,16 +307,20 @@ export function migrationsForRole(role) {
     version:31, description:"Passive display roles without client idle logout",
     async up(client){await client.query(await readFile(new URL("./migrations/config-031.sql",import.meta.url),"utf8"));},
   });
-  if(role==="core") migrations.push({
-    version:20, description:"Operational mail messages and payloads",
-    async up(client){await client.query(await readFile(new URL("./migrations/core-020.sql",import.meta.url),"utf8"));},
-  });
   if(role==="config") migrations.push({
-    version:32, description:"Keep mail configuration only",
+    version:32, description:"Rule configuration for regional ETB proposals",
     async up(client){await client.query(await readFile(new URL("./migrations/config-032.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:33, description:"Keep mail configuration only",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-033.sql",import.meta.url),"utf8"));},
+  });
   if(role==="core") migrations.push({
-    version:21, description:"Audit mailbox message deletion",
+    version:22, description:"Audit mailbox message deletion",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-022.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:21, description:"Operational mail messages and payloads",
     async up(client){await client.query(await readFile(new URL("./migrations/core-021.sql",import.meta.url),"utf8"));},
   });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");

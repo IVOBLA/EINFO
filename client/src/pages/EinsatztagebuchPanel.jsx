@@ -9,15 +9,18 @@ registerLocale("de-AT",deAT);
 const proposalLabels={
   "message.in":"Meldung eingegangen","message.out":"Meldung ausgegangen","message.changed":"Meldung geändert",
   "incident.created":"Einsatzstelle angelegt","incident.status":"Status geändert","incident.unit":"Einheiten geändert",
-  "task.created":"Aufgabe angelegt","task.completed":"Aufgabe erledigt"
+  "task.created":"Aufgabe angelegt","task.completed":"Aufgabe erledigt",
+  "regional.warnings":"Offizielle Wetterwarnung","regional.measured":"Wetter-Messung",
+  "regional.nowcast":"Nowcast","regional.forecast":"Wetterprognose","regional.pegel":"Pegel"
 };
 const formatDateTime=value=>new Date(value).toLocaleString("de-AT",{timeZone:"Europe/Vienna"});
 const compactButton="rounded border px-2 py-1 text-xs font-medium leading-tight disabled:opacity-40";
 const fieldClass="block w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-sm";
 const summaryCell="px-2 py-1 truncate align-middle";
+const scopeHeaders=scope=>scope?{"X-EINFO-Operational-Scope":JSON.stringify(scope)}:{};
 const detailLabel="text-xs font-semibold text-slate-600";
 const senderAddress=(direction,sender,address)=>direction==="aus"?sender+" → "+address:sender;
-const entryNotes=row=>[row.source_mode==="auto"?"Automatik":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ");
+const entryNotes=row=>[row.regionalDescription,row.source_mode==="auto"?"Automatik":"",row.gz?"GZ "+row.gz:"",row.incident_id?"Einsatzstelle "+(row.incident_label||row.incident_id):"",row.correction_of?"Korrektur zu ETB "+row.correction_of:"",row.notes].filter(Boolean).join("; ");
 function RowToggle({expanded,onToggle,detailId,label,children}){
   return <button type="button" aria-label={label} aria-expanded={expanded} aria-controls={expanded?detailId:undefined}
     className="flex max-w-full items-center gap-1 text-left hover:underline focus-visible:outline-blue-600"
@@ -160,10 +163,10 @@ const empty=()=>({direction:"intern",address:"",information:"",notes:"",gz:"",ev
 const requestId=()=>crypto.randomUUID?.() || "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
 
 const attachmentUrl=(entryId,scenarioId,attachmentId="")=>"/api/protokolle/etb/entries/"+encodeURIComponent(entryId)+"/attachments"+(attachmentId?"/"+encodeURIComponent(attachmentId):"")+"?scenarioId="+encodeURIComponent(scenarioId);
-async function uploadAttachments({entryId,scenarioId,files,uploadId}){
+async function uploadAttachments({entryId,scenarioId,files,uploadId,scope}){
   const form=new FormData();
   files.forEach(file=>form.append("files",file));
-  const r=await fetch(attachmentUrl(entryId,scenarioId)+"&uploadId="+encodeURIComponent(uploadId),{method:"POST",credentials:"include",body:form});
+  const r=await fetch(attachmentUrl(entryId,scenarioId)+"&uploadId="+encodeURIComponent(uploadId),{method:"POST",credentials:"include",headers:scopeHeaders(scope),body:form});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||"Anhänge konnten nicht hochgeladen werden");
   return j.files;
@@ -227,6 +230,8 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
+  const [regional,setRegional]=useState(null),[regionalKey,setRegionalKey]=useState(""),[regionalNotes,setRegionalNotes]=useState("");
+  const regionalRequest=useRef(null);
   const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
   const [newFiles,setNewFiles]=useState([]),[pendingUpload,setPendingUpload]=useState(null);
   const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
@@ -248,10 +253,33 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
   };
   useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  async function loadRegional(){
+    setBusy(true);setError("");setRegionalKey("");regionalRequest.current=null;
+    try{
+      const response=await fetch("/api/protokolle/etb/regional",{credentials:"include",cache:"no-store",headers:scopeHeaders(data.scope)});
+      const value=await response.json();
+      if(!response.ok)throw Error(value.error||"Wetter- und Pegeldaten nicht verfügbar.");
+      setRegional(value.items);
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  async function saveRegional(){
+    setBusy(true);setError("");
+    try{
+      const signature=JSON.stringify([data.scope,regionalKey,regionalNotes]);
+      if(regionalRequest.current?.signature!==signature)regionalRequest.current={signature,id:requestId()};
+      const response=await fetch("/api/protokolle/etb/regional",{method:"POST",credentials:"include",
+        headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},
+        body:JSON.stringify({selection:regionalKey,notes:regionalNotes,requestId:regionalRequest.current.id})});
+      const value=await response.json();
+      if(!response.ok)throw Error(value.error||"Übernahme fehlgeschlagen.");
+      setRegional(null);setRegionalKey("");setRegionalNotes("");regionalRequest.current=null;
+      await refresh();onSaved?.();
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
   async function decide(candidate,decision,information,notes){
     setBusy(true);setError("");
     try{
-      const r=await fetch("/api/protokolle/etb/proposals/decision",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({scenarioId:data.context.scenarioId,sourceKey:candidate.source_key,decision,information,notes})});
+      const r=await fetch("/api/protokolle/etb/proposals/decision",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},body:JSON.stringify({scenarioId:data.context.scenarioId,sourceKey:candidate.source_key,decision,information,notes})});
       const j=await r.json();if(!r.ok)throw new Error(j.error||"Entscheidung fehlgeschlagen");
       await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
@@ -260,7 +288,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     setBusy(true);setError("");
     try{
       const r=await fetch("/api/protokolle/etb/entries/"+encodeURIComponent(row.id),{method:"PUT",credentials:"include",
-        headers:{"Content-Type":"application/json"},body:JSON.stringify({...patch,scenarioId:data.context.scenarioId})});
+        headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},body:JSON.stringify({...patch,scenarioId:data.context.scenarioId})});
       const j=await r.json();if(!r.ok)throw new Error(j.error||"Bearbeitung fehlgeschlagen");
       setData(prev=>({...prev,entries:prev.entries.map(entry=>entry.id===row.id?j.entry:entry)}));
       onSaved?.();return true;
@@ -268,13 +296,13 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   }
   async function uploadExisting(batch){
     setBusy(true);setError("");
-    try{await uploadAttachments(batch);onSaved?.();return true;}
+    try{await uploadAttachments({...batch,scope:data.scope});onSaved?.();return true;}
     catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
   async function retryUpload(){
     if(!pendingUpload)return;
     setBusy(true);setError("");
-    try{await uploadAttachments(pendingUpload);setPendingUpload(null);await refresh();onSaved?.();}
+    try{await uploadAttachments({...pendingUpload,scope:data.scope});setPendingUpload(null);await refresh();onSaved?.();}
     catch(e){setError("ETB-Eintrag gespeichert. "+e.message+" – Upload erneut versuchen.");}
     finally{setBusy(false);}
   }
@@ -289,14 +317,14 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     setBusy(true);
     try{
       const payload={...form,scenarioId:data.context.scenarioId,gzId:initialReference?.gzId||null,incidentId:initialReference?.incidentId||null,requestId:id,eventTime:enteredTime?form.eventTime.toISOString():null};
-      const r=await fetch("/api/protokolle/etb/entries",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const r=await fetch("/api/protokolle/etb/entries",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},body:JSON.stringify(payload)});
       const j=await r.json();
       if(!r.ok)throw new Error(j.error||"Speichern fehlgeschlagen.");
       const batch=newFiles.length?{entryId:j.entry.id,scenarioId:data.context.scenarioId,files:newFiles,uploadId:requestId()}:null;
       setForm(createForm());setId(requestId());setNewFiles([]);
       if(batch){
         setPendingUpload(batch);
-        try{await uploadAttachments(batch);setPendingUpload(null);}
+        try{await uploadAttachments({...batch,scope:data.scope});setPendingUpload(null);}
         catch(e){setError("ETB-Eintrag gespeichert. "+e.message+" – Upload erneut versuchen.");}
       }
       await refresh();onSaved?.();
@@ -340,6 +368,23 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         </div>}
         </div>
       </section>
+      {data.canEdit&&<section aria-label="Wetter- und Pegellage übernehmen" className="shrink-0 rounded border p-2 space-y-2">
+        <button type="button" className={compactButton+" border-slate-400"} disabled={busy} onClick={loadRegional}>Aktuelle Wetter- und Pegeldaten laden</button>
+        {regional?.length===0&&<p>Keine aktuellen Wetter- oder Pegeldaten verfügbar.</p>}
+        {regional?.length>0&&<>
+          <label className="block">Lageinformation
+            <select className={fieldClass} value={regionalKey} disabled={busy} onChange={event=>setRegionalKey(event.target.value)}>
+              <option value="">Auswählen</option>
+              {regional.map(item=><option key={item.key} value={item.key}>{item.label.split("\n")[0]} · {item.label.split("\n")[2]}</option>)}
+            </select>
+          </label>
+          {regionalKey&&<p className="whitespace-pre-wrap">{regional.find(item=>item.key===regionalKey)?.label}</p>}
+          <label className="block">Beurteilung, Entscheidungen und Maßnahmen
+            <textarea className={fieldClass} value={regionalNotes} maxLength={9000} disabled={busy} onChange={event=>setRegionalNotes(event.target.value)}/>
+          </label>
+          <button type="button" className={compactButton+" bg-blue-700 text-white"} disabled={busy||!regionalKey} onClick={saveRegional}>Wetter- oder Pegellage ins ETB übernehmen</button>
+        </>}
+      </section>}
       <section aria-labelledby="etb-list-title" className={"rounded-md border border-slate-300 bg-white "+(entriesOpen&&data.entries.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
         <div className="flex shrink-0 items-center justify-between gap-2 rounded-t-md bg-slate-100 px-2 py-1.5">
           <h3 id="etb-list-title" className="flex-1 font-semibold text-slate-900"><button type="button" aria-expanded={entriesOpen} aria-controls="etb-entries-content" onClick={()=>setEntriesOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{entriesOpen?"▾":"▸"}</span>Vorhandene Einträge ({data.entries.length})</button></h3>

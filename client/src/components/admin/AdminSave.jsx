@@ -244,26 +244,32 @@ export function AdminSaveToolbar({ locked = false }) {
   );
 }
 
-// Ein-/Ausklappen der Abschnitte (Anforderung 06.12.2026). Zustand je Abschnitt im Browser;
-// Standard aufgeklappt. Eingeklappte Inhalte bleiben eingehängt (nur verborgen), damit
+// Ein-/Ausklappen der Abschnitte (Anforderung 06.12.2026, geändert 07.12.2026):
+// Beim Öffnen eines Bereichs sind IMMER alle Abschnitte eingeklappt. Der Zustand wird
+// bewusst NICHT im Browser gespeichert. Ausnahme: `forceOpen` (z. B. „Master entsperren“,
+// solange der Master-Lock aktiv ist) öffnet den Abschnitt beim Einhängen und sobald die
+// Bedingung wahr wird. Eingeklappte Inhalte bleiben eingehängt (nur verborgen), damit
 // ungespeicherte Entwürfe und angemeldete Speichern-Slots nicht verloren gehen.
-const COLLAPSE_KEY = "einfo.admin.collapsed.";
 export const ADMIN_SECTIONS_EVENT = "einfo-admin-sections";
 /** Alle Abschnitte auf- (true) oder zuklappen (false), oder einen Bereich öffnen ({open: domId}). */
 export function setAdminSections(detail) {
   try { window.dispatchEvent(new CustomEvent(ADMIN_SECTIONS_EVENT, { detail })); } catch { /* ohne Fenster */ }
 }
-function readCollapsed(key) { try { return localStorage.getItem(COLLAPSE_KEY + key) === "1"; } catch { return false; } }
-function writeCollapsed(key, value) {
-  try { if (value) localStorage.setItem(COLLAPSE_KEY + key, "1"); else localStorage.removeItem(COLLAPSE_KEY + key); } catch { /* privat */ }
-}
+// Altlast: früher gespeicherte Aufklapp-Zustände einmalig entfernen (kein Einfluss mehr).
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith("einfo.admin.collapsed.")) localStorage.removeItem(k);
+  }
+} catch { /* privat / ohne Fenster */ }
 
-/** Abschnitt (Karte) innerhalb eines Bereichs – per Kopfzeile ein-/ausklappbar */
-export function AdminSection({ id, title, description, children, actions }) {
+/** Abschnitt (Karte) innerhalb eines Bereichs – per Kopfzeile ein-/ausklappbar, Standard eingeklappt */
+export function AdminSection({ id, title, description, children, actions, forceOpen = false }) {
   const key = id || String(title || "");
   const ref = useRef(null);
-  const [collapsed, setCollapsedState] = useState(() => readCollapsed(key));
-  const setCollapsed = useCallback((value) => { setCollapsedState(value); writeCollapsed(key, value); }, [key]);
+  const [collapsed, setCollapsed] = useState(() => !forceOpen);
+  // forceOpen wechselt auf true (z. B. Master-Lock erst nach dem Laden erkannt) → öffnen.
+  useEffect(() => { if (forceOpen) setCollapsed(false); }, [forceOpen]);
   useEffect(() => {
     const onEvent = (e) => {
       const d = e.detail || {};
@@ -276,7 +282,7 @@ export function AdminSection({ id, title, description, children, actions }) {
     };
     window.addEventListener(ADMIN_SECTIONS_EVENT, onEvent);
     return () => window.removeEventListener(ADMIN_SECTIONS_EVENT, onEvent);
-  }, [setCollapsed]);
+  }, []);
   const bodyId = (id || "admin-section-" + key.replace(/[^A-Za-z0-9_-]+/g, "-")) + "-body";
   return (
     <section ref={ref} id={id} className="scroll-mt-20 rounded-lg border bg-white p-4 shadow-sm">

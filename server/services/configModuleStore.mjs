@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 
 import {cachedRequestDataMany,invalidateRequestData} from "../utils/requestDataCache.mjs";
-const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks","promptTemplates","experimentalScenarioConfig","scenarioPacks","thesaurus","operationalPolicy","learnedFilters","chatbotBehavior"]);
+const supported = new Set(["printCopies","autoImport","autoPrint","assetProxy","mailSchedule","apiSchedule","postgisOptions","worker","aiAnalysis","filteringRules","webSearch","databaseBackupSchedule","fileBackup","textInput","speech","pegel","llmTasks","promptTemplates","experimentalScenarioConfig","scenarioPacks","thesaurus","operationalPolicy","learnedFilters","chatbotBehavior","regionalEtb"]);
 const arrayModules=new Set(["mailSchedule","apiSchedule"]);
 const validSettings=(module,value)=>!!value&&typeof value==="object"&&Array.isArray(value)===arrayModules.has(module);
 const unavailable=(module,cause)=>Object.assign(new Error("Config-Modul nicht verfügbar: "+module,{cause}),{code:"EINFO_DATABASE_UNAVAILABLE",status:503});

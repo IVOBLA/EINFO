@@ -1,11 +1,12 @@
--- There are no existing messages to transfer to Core.
-DO $$
-BEGIN
-  IF EXISTS(SELECT 1 FROM public.mailbox_messages)
-    OR EXISTS(SELECT 1 FROM public.mail_inbox_pending)
-    OR EXISTS(SELECT 1 FROM public.mail_inbox_processed) THEN
-    RAISE EXCEPTION 'Config enthält noch Maildaten. Core-Umstellung abgebrochen.';
-  END IF;
-END $$;
-DROP TABLE public.mailbox_attachments, public.mailbox_messages, public.mail_inbox_pending, public.mail_inbox_processed;
-ALTER TABLE public.mailboxes DROP COLUMN uid_validity, DROP COLUMN last_uid, DROP COLUMN index_revision;
+INSERT INTO public.module_defaults(module,settings) VALUES ('regionalEtb', '{
+  "warnings":true,"maxAgeMinutes":180,"incidentTypes":[],
+  "rules":[
+    {"id":"regen-messung","source":"measured","metric":"precip24h","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":false,"station":""},
+    {"id":"regen-nowcast","source":"nowcast","metric":"precip3h","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":false,"station":""},
+    {"id":"boeen-nowcast","source":"nowcast","metric":"gustMax","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":false,"station":""},
+    {"id":"regen-prognose","source":"forecast","metric":"precip48h","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":false,"station":""},
+    {"id":"boeen-prognose","source":"forecast","metric":"gustMax","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":false,"station":""},
+    {"id":"wasserstand","source":"pegel","metric":"level","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":true,"station":""},
+    {"id":"abfluss","source":"pegel","metric":"flow","risk":"higher","absolute":0,"relative":0,"hysteresis":0,"threshold":null,"useConfigured":true,"trend":true,"station":""}
+  ]
+}'::jsonb);
