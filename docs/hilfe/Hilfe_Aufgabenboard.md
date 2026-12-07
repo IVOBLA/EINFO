@@ -1,6 +1,6 @@
 # ESAS/EINFO – Aufgabenboard
 
-Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -129,7 +129,16 @@ Ein Klick auf die Karte selbst öffnet die Detailansicht.
 * **Pfeil (➜)** – schiebt die Karte ohne Ziehen in die nächste Spalte.
 
 Nach einem Verschieben lädt das Board 5 Sekunden lang nicht automatisch neu, damit die sofort angezeigte Änderung
-nicht überschrieben wird.
+nicht überschrieben wird. Ändern mehrere Stellen gleichzeitig Aufgaben, gehen keine Änderungen verloren.
+
+Das Ziehen nach **Erledigt** zählt wie eine Statusänderung als **Abschluss** der Aufgabe – auch für das
+Einsatztagebuch: Je nach ETB-Regelwerk entsteht daraus ein Vorschlag oder ein automatischer ETB-Eintrag. Reines
+Umsortieren, Wiedereröffnen oder ein Wechsel zwischen offenen Spalten erzeugt keinen Abschluss.
+
+### Nach „Einsatz beenden“
+
+Nach dem Stabsende (Meldestelle → **Einsatz beenden**) sind Aufgaben gesperrt: Anlegen, Ändern und Verschieben
+werden abgelehnt, bis ein Initialsetup oder ein neues **Stab hochfahren** erfolgt. Die Aufgaben bleiben lesbar.
 
 ### Aufgabe löschen
 
@@ -226,6 +235,8 @@ Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 | K | Kontakte |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Diese Hilfe |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 

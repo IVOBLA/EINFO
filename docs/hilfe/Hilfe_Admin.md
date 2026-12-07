@@ -1,354 +1,2140 @@
 # ESAS/EINFO – Adminpanel
 
-Benutzerhandbuch für Administratoren. Version 2.0, Stand 12/2026.
+Benutzerhandbuch für Administratoren. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
 Das Adminpanel ist die Verwaltungsoberfläche von ESAS. Es ist nur für Benutzer mit der Rolle **Admin** zugänglich und
-unter `/user-admin` erreichbar.
+unter `/user-admin` erreichbar (Button **⚙** in der Navigation rechts unten).
 
 Diese Hilfe beschreibt die Bedienung des Adminpanels. Installation, Updates, Umgebungsvariablen (`.env`) und
-Fehlersuche stehen in der **Installationsanleitung** (`docs/INSTALLATION.md`), die Schnittstellen in
+Fehlersuche stehen im **Installationshandbuch** (`docs/INSTALLATION.md`), die Schnittstellen in
 `API_DOKUMENTATION.md`. Wetter und Pegel sind zusätzlich in `docs/WETTER.md` und `docs/PEGEL.md` beschrieben.
+
+Dokumentationsstand: 07.12.2026, Softwarestand `main` nach PR #959 (EINFO3, PostgreSQL-Architektur mit den
+Datenbanken Core, Config und Geo).
 
 ### Aufbau
 
-* **Navigation links** – die Bereiche (siehe Tabelle). Ein Klick zeigt die Abschnitte dieses Bereichs; die Unterpunkte
-  springen direkt zum Abschnitt. Die Leiste lässt sich einklappen. Fahren Sie mit der Maus über eine eingeklappte
-  Kopfzeile, um die Beschreibung des Abschnitts zu lesen.
-* **Speichern / Abbrechen** – je Bereich gibt es **eine** Schaltfläche **Speichern** und **Abbrechen** für alle
-  Abschnitte dieses Bereichs. Geänderte Abschnitte sind markiert. Wechseln Sie mit ungespeicherten Änderungen den
-  Bereich, fragt ESAS nach.
-* **Sofort-Aktionen** – Schaltflächen wie „Jetzt sichern“, „Testen“, „Starten/Stoppen“ oder „Initialsetup“ wirken
-  sofort und brauchen kein Speichern.
+* **Navigation links** – neun Bereiche. Ein Klick auf einen Bereich zeigt dessen Abschnitte; die Unterpunkte springen
+  direkt zum Abschnitt und klappen ihn auf. Mit **☰** lässt sich die Leiste auf Symbole verkleinern.
+* **Abschnitte** – beim Öffnen eines Bereichs sind alle Abschnitte **eingeklappt**. Ein Klick auf die Kopfzeile klappt
+  auf bzw. zu; **Alle aufklappen** und **Alle einklappen** stehen in der Kopfleiste. Eingeklappte Abschnitte behalten
+  ungespeicherte Eingaben. Ausnahme: **Master entsperren** ist geöffnet, solange der Master-Lock aktiv ist.
+* **Speichern / Abbrechen** – je Bereich gibt es in der Kopfleiste **ein** **Speichern** und **ein** **Abbrechen** für
+  alle Abschnitte. Geänderte Abschnitte werden genannt (● Ungespeichert). Beim Bereichswechsel oder Schließen des
+  Browsers mit ungespeicherten Änderungen fragt ESAS nach.
+* **Sofort-Aktionen** – Schaltflächen wie „Testen“, „Starten/Stoppen“, „Sicherung starten“, „Rücksichern“,
+  „Initialsetup“ oder „Board zurücksetzen“ wirken sofort und brauchen kein Speichern.
+* **Leeres Meldeformular drucken** – in der Kopfzeile; erzeugt ein leeres Formular ohne Protokolleintrag.
 
 | Bereich | Abschnitte |
 |---|---|
-| 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Benutzer |
-| 🚒 Einsatzdaten & Import | Import-Einstellungen, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
-| 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck |
-| ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP, Zeitgesteuerter Versand |
-| 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung, Wissensbasis (RAG), Hybrid-Filter |
-| 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, DJI Live |
+| 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Sitzungseinstellungen, Benutzer |
+| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
+| 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
+| ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
+| 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
 
+### Hilfe im Adminpanel (Hoverhelp)
+
+Jedes Bedienelement des Adminpanels hat eine eigene Kurzhilfe, jeder Abschnitt eine ausführliche Hilfe:
+
+* **Maus** – mit dem Mauszeiger kurz über einem Feld, einer Schaltfläche, einem Schalter oder Link verweilen. Die
+  Hilfe nennt Zweck und Wirkung und, soweit relevant, Einheit und zulässigen Bereich, Standardwert, Abhängigkeiten,
+  Auswirkungen im laufenden Betrieb, den Grund für einen deaktivierten Zustand und Warnungen bei destruktiven Aktionen.
+* **Tastatur** – beim Wechsel mit **Tab** erscheint die Hilfe des fokussierten Elements; **F1** blendet sie ein und
+  aus, **Esc** schließt sie.
+* **Touchscreen** – Element **lange drücken** (ca. 0,6 Sekunden). Die Hilfe erscheint, die Funktion wird dabei
+  **nicht** ausgelöst.
+* **?** in der Kopfzeile eines Abschnitts – öffnet die ausführliche Panel-Hilfe mit Zweck, Funktionsweise,
+  Voraussetzungen, Einrichtung, Auswirkungen, Verhalten bei aktivem und inaktivem Stab, Empfehlungen, Fehlerbehebung
+  und Sicherheit sowie der Liste **aller Bedienelemente** des Abschnitts. So sind auch die Hilfen deaktivierter
+  Elemente erreichbar. Die Hilfe ist scrollbar und schließt mit **×**, **Esc** oder einem Klick daneben.
+
+Die Texte der Hoverhelp und die folgenden Kapitel stammen aus derselben Quelle und stimmen daher überein.
+
+### Betriebszustände
+
+Viele Einstellungen wirken je nach Zustand des Stabs unterschiedlich:
+
+| Zustand | Bedeutung | Auswirkungen auf die Administration |
+|---|---|---|
+| Normalbetrieb | Kein Stab hochgefahren (z. B. nach dem Initialsetup). | Alle Funktionen verfügbar; manuelle Sicherungspakete im Wartungsfenster möglich. |
+| Aktiver Stab | „Stab hochfahren“ in der Meldestelle ist erfolgt. | Core- und Dateisicherungen laufen im Intervall „Stab“ weiter und werden nie verschoben; Config-, Geo- und Systempakete sowie manuelle Pakete sind zurückgestellt bzw. gesperrt; Archivieren ist gesperrt. |
+| Beendeter Stab | „Einsatz beenden“ in der Meldestelle ist erfolgt. | Einsatzboard, Lagekarte und Fetcher/Import laufen weiter; Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind bis zum Initialsetup oder einem neuen „Stab hochfahren“ gesperrt. Archivieren ist möglich. |
+
+### Was löscht welche Aktion?
+
+| Aktion | Einsatzboard, Einheiten, GPS | Einsatztagebuch und Geschäftsbuch | Konfiguration, Benutzer, Dateiablage, Postfächer |
+|---|---|---|---|
+| Archive | bleibt (nur ZIP-Erstellung) | bleiben | bleiben |
+| Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
+| Initialsetup | **gelöscht** (vorher geprüftes Archiv) | **gelöscht** (vorher geprüftes Archiv) | bleiben |
+
+Vor einer Rücksicherung erstellt ESAS **keine** automatische Sicherung des aktuellen Stands. Bei Bedarf vorher unter
+**Sicherung → Manuelle Sicherung** sichern.
+
+<!-- BEGIN: ADMIN-PANELHILFE (generiert) -->
+
+## Allgemeine Bedienelemente
+
+Diese Elemente gibt es in allen Bereichen des Adminpanels.
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Navigation ein-/ausklappen | Blendet die linke Navigationsleiste auf schmale Symbole ein oder wieder aus. Mehr Platz für breite Tabellen. | Im Betrieb: Nur Darstellung, der Zustand wird im Browser gemerkt |
+| Bereich wählen | Öffnet einen der neun Bereiche des Adminpanels und zeigt dessen Abschnitte. Bei ungespeicherten Änderungen im aktuellen Bereich fragt ESAS vor dem Wechsel nach. | Im Betrieb: Der zuletzt geöffnete Bereich wird im Browser gemerkt |
+| Zum Abschnitt springen | Springt zum gewählten Abschnitt des Bereichs und klappt ihn auf. | – |
+| Leeres Meldungsformular drucken | Erzeugt ein leeres Protokoll-/Meldungsformular als PDF zum Ausdrucken, z. B. als Reserve bei Ausfall eines Arbeitsplatzes. | Im Betrieb: Ändert keine Daten |
+| Alle aufklappen | Klappt alle Abschnitte des geöffneten Bereichs auf. Beim nächsten Öffnen eines Bereichs sind die Abschnitte wieder eingeklappt. | – |
+| Alle einklappen | Klappt alle Abschnitte des Bereichs ein. Ungespeicherte Entwürfe bleiben erhalten. | – |
+| Abschnitt auf-/zuklappen | Öffnet oder schließt den Abschnitt. Beim Überfahren der eingeklappten Kopfzeile wird die Kurzbeschreibung angezeigt. | Im Betrieb: Eingeklappte Abschnitte bleiben aktiv; ungespeicherte Änderungen gehen nicht verloren |
+| Ausführliche Hilfe | Öffnet die ausführliche Hilfe zu diesem Abschnitt: Zweck, Funktionsweise, Voraussetzungen, Einrichtung, Auswirkungen, Verhalten bei aktivem/inaktivem Stab, Empfehlungen, Fehlerbehebung, Sicherheit und alle Bedienelemente. Mit Esc oder × schließen. | – |
+| Hilfe schließen | Schließt die ausführliche Hilfe. Alternativ Esc drücken oder außerhalb klicken. | – |
+| Speichern | Speichert alle geänderten Abschnitte des geöffneten Bereichs nacheinander. Schlägt ein Abschnitt fehl, werden die anderen trotzdem gespeichert und der Fehler angezeigt. | Deaktiviert, wenn keine Änderungen vorliegen, gespeichert wird oder der Master-Lock aktiv ist |
+| Abbrechen | Verwirft alle ungespeicherten Änderungen dieses Bereichs und stellt den zuletzt gespeicherten Stand wieder her. | Deaktiviert, wenn keine Änderungen vorliegen oder gespeichert wird |
+
 ## Zugang & Benutzer
 
-### Erststart und Master-Key
+Abschnitte: Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Sitzungseinstellungen, Benutzer.
 
-Beim allerersten Start legen Sie unter `/user-firststart` den **Master-Key** und den ersten Admin-Benutzer an. Der
-Master-Key verschlüsselt die Benutzerdaten.
+### Master entsperren
 
-* **Master entsperren** – nach jedem Neustart des Servers ist die Benutzerverwaltung gesperrt. Master-Key eingeben und
-  **Entsperren**; erst danach lassen sich Rollen und Benutzer verwalten.
-* **Master-Key setzen** – Master-Key erstmals festlegen (nur, solange noch keiner gesetzt ist).
+**Zweck:** Entsperrt nach einem Neustart des EINFO-Dienstes die verschlüsselte Benutzer- und Rollenverwaltung.
 
-**Wichtig:** Den Master-Key sicher aufbewahren. Ohne ihn sind die Benutzerdaten nicht mehr lesbar.
+**Funktionsweise:** Benutzer und Rollen sind mit dem Master-Key verschlüsselt. Nach dem Neustart kennt der Server den Schlüssel nicht; bis zur Eingabe sind Anmeldung neuer Sitzungen eingeschränkt und alle schützenden Admin-Funktionen gesperrt (Master-Lock). Solange der Lock aktiv ist, ist dieser Abschnitt automatisch geöffnet.
+
+**Voraussetzungen:** Master-Key wurde beim Erststart (/user-firststart) oder unter „Master-Key setzen“ festgelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Master-Key eingeben und „Entsperren“ klicken. Eine Speicherung ist nicht nötig.
+
+**Auswirkungen:** Nach dem Entsperren sind Rollen, Benutzer und alle gesperrten Eingaben des Adminpanels wieder bedienbar.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stab; nach jedem Dienstneustart (auch nach Updates über deploy.sh) erneut erforderlich.
+
+**Empfehlungen:** Master-Key an einem sicheren Ort (Tresor, Passwortmanager der Organisation) hinterlegen und mindestens zwei Personen bekannt machen.
+
+**Fehlerbehebung:** „Falscher Master-Key“: Groß-/Kleinschreibung prüfen. Bleibt der Lock trotz richtigem Key, Dienststatus und Logs prüfen (Wartung → Logfiles herunterladen).
+
+**Sicherheit:** Der Master-Key schützt alle Zugangsdaten. Nie per E-Mail oder Chat übermitteln.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Master-Key | Master-Key zum Entsperren der verschlüsselten Benutzerverwaltung nach einem Server-Neustart. | Abhängig von: Master-Key wurde bei der Ersteinrichtung gesetzt; **Achtung:** Den Master-Key nie weitergeben; ohne ihn sind Benutzerdaten nicht lesbar |
+| Entsperren | Prüft den Master-Key und entsperrt Rollen, Benutzer und alle gesperrten Admin-Funktionen. | Im Betrieb: Gilt bis zum nächsten Neustart des EINFO-Dienstes |
+
+### Master-Key initial setzen
+
+**Zweck:** Legt einmalig den Master-Key und den ersten Admin-Benutzer an.
+
+**Funktionsweise:** Der Master-Key verschlüsselt die Benutzerdatei; gleichzeitig wird ein Admin-Konto erzeugt. Ist bereits ein Master-Key vorhanden, wird die Eingabe abgelehnt.
+
+**Voraussetzungen:** Neuinstallation ohne vorhandenen Master-Key. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Neuen Master-Key eingeben. 2. Admin-Benutzername und Passwort festlegen. 3. „Setzen“ klicken.
+
+**Auswirkungen:** Danach ist die Benutzerverwaltung entsperrt und der Admin kann sich anmelden.
+
+**Betriebsabhängigkeiten:** Nur bei der Ersteinrichtung relevant; unabhängig vom Stab.
+
+**Empfehlungen:** Langen, zufälligen Master-Key verwenden; Admin-Passwort getrennt davon wählen.
+
+**Fehlerbehebung:** „Bereits gesetzt“: Abschnitt „Master entsperren“ verwenden.
+
+**Sicherheit:** Ein verlorener Master-Key kann nicht wiederhergestellt werden – Benutzerdaten wären dann neu anzulegen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Neuer Master-Key | Legt den Master-Key fest, mit dem die Benutzerdaten verschlüsselt werden. Nur verfügbar, solange noch kein Master-Key existiert. | **Achtung:** Sicher aufbewahren (z. B. Tresor/Passwortmanager). Ein verlorener Master-Key kann nicht wiederhergestellt werden |
+| Admin-Benutzername | Benutzername des ersten Administrators, der mit dem Master-Key angelegt wird (z. B. admin). | – |
+| Admin-Passwort | Passwort des ersten Administrators. | **Achtung:** Ein starkes, eindeutiges Passwort verwenden |
+| Setzen | Legt Master-Key und ersten Admin-Benutzer an. Danach ist die Benutzerverwaltung entsperrt. | – |
 
 ### Rollen
 
-Liste der Rollen (Admin, LtStb, S1 bis S6, MS …). Neue Rolle mit Namen eingeben und **Hinzufügen**, mit **✕**
-entfernen. Die Rolle **Admin** kann nicht gelöscht werden.
+**Zweck:** Definiert die Stabsstellen (LtStb, S1–S6, MS …) und weitere Rollen, die Benutzern zugeordnet werden.
+
+**Funktionsweise:** Rollen steuern Rechte, Postfächer, Ordnerfreigaben der Dateiablage, die Simulation fehlender Rollen und die Anzeige im Protokoll. Die Rolle Admin ist fest und kann nicht entfernt werden.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Neue Rolle eingeben → „Hinzufügen“; danach unter „Rechte pro Rolle“ Rechte vergeben und unter „Benutzer“ zuordnen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Neue Rollen erscheinen in Auswahllisten (Benutzer, Postfächer, „Sichtbar für“, Freigaben). Entfernte Rollen verlieren alle Rechte.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Rollen nicht während laufender Stabsarbeit entfernen.
+
+**Empfehlungen:** Bezeichnungen der SKKM-Richtlinie verwenden (S1–S6, LtStb, LtStbStv, MS). Für Lagebildschirme eine eigene Anzeige-Rolle anlegen.
+
+**Fehlerbehebung:** Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Vor dem Entfernen prüfen, ob Benutzer, Postfächer oder Freigaben die Rolle noch verwenden.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Rolle entfernen | Entfernt die Rolle aus der Liste. Benutzer mit dieser Rolle verlieren die zugehörigen Rechte. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn es sich um die Rolle Admin handelt oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Vorher prüfen, ob noch Benutzer, Postfächer oder Ordnerfreigaben die Rolle verwenden |
+| Neue Rolle | Kurzbezeichnung der neuen Stabsstelle oder Anzeige-Rolle, z. B. S7 oder LAGE-TV. Wird in Rollenauswahl, Protokoll und Aufgabenboard angezeigt. | – |
+| Rolle hinzufügen | Übernimmt die eingegebene Rolle in die Liste. Rechte danach unter „Rechte pro Rolle“ vergeben. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### Rechte pro Rolle
 
-Je Rolle und Board (Einsatzboard, Aufgabenboard, Protokoll) eine Stufe:
+**Zweck:** Legt je Rolle und Anwendung fest, ob Benutzer nichts sehen (none), nur lesen (view) oder bearbeiten (edit) dürfen.
 
-| Stufe | Bedeutung |
-|---|---|
-| none | Kein Zugriff. |
-| view | Nur ansehen. |
-| edit | Anlegen, bearbeiten, löschen. |
+**Funktionsweise:** Die Tabelle enthält eine Spalte je Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach, Dateiablage, Kontakte …) und die Spalte „Anzeige“. Die Server-Routen prüfen diese Stufen bei jedem Zugriff. „protokolle“ steuert den Zugriff auf ETB/Geschäftsbuch-Journale und deren Downloads.
 
-Admin hat immer **edit**. Unabhängig davon gelten feste Regeln aus der Stabsarbeit, z. B. S3 bearbeitet das Protokoll
-nur, wenn LtStb/LtStbStv nicht angemeldet sind (siehe Hilfe Meldestelle).
+**Voraussetzungen:** Rollen sind angelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Je Zelle die Stufe wählen. „Anzeige“ nur für Rollen mit ausschließlich Leserechten setzen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Geänderte Rechte gelten beim nächsten Laden der Benutzerrechte (spätestens nach Neuanmeldung). Fehlende Rechte blenden Menüpunkte aus bzw. sperren Schaltflächen.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Nach dem Minimalprinzip vergeben: Stabsstellen edit nur für ihre Arbeitsbereiche; Meldestelle edit im Protokoll; Anzeige-Rollen nur view.
+
+**Fehlerbehebung:** Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Die Fachrechte des Admin sind einstellbar, der Zugang zum Adminpanel bleibt immer erhalten. Anzeige-Rollen werden nicht automatisch abgemeldet.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
+
+### Sitzungseinstellungen
+
+**Zweck:** Legt fest, wann inaktive Benutzer automatisch abgemeldet werden.
+
+**Funktionsweise:** Der Server merkt sich die letzte Aktivität jeder Sitzung und entfernt in regelmäßigen Abständen (Sitzungsbereinigung) Sitzungen, deren Inaktivität die Grenze überschreitet. Anzeige-Rollen sind ausgenommen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Abgemeldete Benutzer müssen sich neu anmelden; ungespeicherte Eingaben in offenen Dialogen gehen dabei verloren.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Im Stab großzügig (z. B. 60–240 Minuten) wählen, damit Stabsstellen in ruhigen Phasen nicht abgemeldet werden.
+
+**Fehlerbehebung:** Benutzer werden zu früh abgemeldet: Wert erhöhen bzw. Anzeige-Rolle für Lagebildschirme verwenden. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Zu lange Zeiten erhöhen das Risiko unbeaufsichtigter, angemeldeter Arbeitsplätze.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Automatische Abmeldung nach Inaktivität | Nach dieser Zeit ohne Bedienung wird ein Benutzer abgemeldet (ausgenommen Anzeige-Rollen). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080 Minuten; Im Betrieb: Gilt für alle angemeldeten Sitzungen ab der nächsten Sitzungsbereinigung |
+| Intervall der Sitzungsbereinigung | Wie oft der Server abgelaufene Sitzungen entfernt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 5–300 Sekunden |
 
 ### Benutzer
 
-* **Anlegen** – Benutzername, Passwort, Anzeigename und eine oder mehrere Rollen (Mehrfachauswahl mit Strg bzw. ⌘).
-* **Bearbeiten** – Anzeigename, Rollen oder Passwort ändern; das Passwort nur, wenn ein neues eingegeben wird.
-* **Löschen** – mit Sicherheitsabfrage; nicht umkehrbar.
+**Zweck:** Verwaltet Benutzerkonten, Kennwörter, Anzeigenamen und Rollen.
 
-**Admin-Zugang verloren:** Keine einzelnen Benutzerdateien löschen. Ein fehlender Master-Marker bei vorhandenem
-Vault, Auth-Index oder Fetcher-Zugangsdaten blockiert den Erststart (HTTP 409). Falls ein anderer Administrator und
-der Master-Key verfügbar sind, das Passwort über die Benutzerverwaltung ändern.
+**Funktionsweise:** Benutzer werden verschlüsselt gespeichert. Ein Benutzer kann mehrere Rollen haben; die Rechte ergeben sich aus den Rollen. Anlegen und Löschen wirken sofort, Änderungen an einem bearbeiteten Benutzer mit „Speichern“.
 
-Andernfalls einen berechtigten Systemadministrator hinzuziehen: Im Wartungsfenster den öffentlichen Zugriff sperren,
-EINFO und alle schreibenden Hilfsprozesse stoppen und den vollständigen Benutzerordner `server/data/user/`
-zugriffsgeschützt erhalten. Den vollständigen konsistenten Benutzerordner aus einer passenden vorhandenen Dateisicherung
-wiederherstellen (einschließlich Master, Vault, Auth-Index, Rollen, gegebenenfalls Fetcher-Datei und Journal).
-Keine Dateien verschiedener Sicherungsstände mischen. Dateirechte und Eigentümer prüfen, EINFO starten, Anmeldung und
-Master-Unlock prüfen, erst danach den öffentlichen Zugriff freigeben. Eine Sicherung mit unbekanntem Master-Key
-kann diesen nicht ersetzen. Wenn kein brauchbarer Stand vorhanden ist, die Daten erhalten und das weitere Vorgehen
-mit dem Systemadministrator klären. Ein nachweislich leerer Alt-Vault kann nur mit bestehendem Master-Key über die
-explizit freigegebene Wartungsfunktion wiederhergestellt werden (siehe `docs/INSTALLATION.md`).
+**Voraussetzungen:** Master-Key entsperrt, Rollen angelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-Ein neuer Erststart ist keine Wiederherstellung bestehender Konten. Keine automatische Löschung, keine automatische
-PostgreSQL-Sicherung und keine Sicherung des Einsatzarchivs.
+**Einrichtung:** Neu: Benutzername, Passwort, Anzeigename, Rollen → „Anlegen“. Ändern: „Bearbeiten“ → Felder ändern → „Speichern“.
+
+**Auswirkungen:** Gelöschte Benutzer können sich sofort nicht mehr anmelden. Rollenänderungen wirken bei der nächsten Anmeldung.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Die Zugangsdaten aller Stabsstellen werden zentral hier gepflegt.
+
+**Empfehlungen:** Je Stabsstelle ein eigenes Konto; keine gemeinsamen Admin-Konten für den Stabsbetrieb.
+
+**Fehlerbehebung:** Eingaben gesperrt: Master entsperren. „Benutzer existiert“: anderen Benutzernamen wählen.
+
+**Sicherheit:** Starke Passwörter verwenden, Passwörter nicht im Klartext weitergeben, den eigenen Benutzer nicht löschen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Benutzername | Anmeldename des neuen Benutzers. Muss eindeutig sein. | – |
+| Passwort | Anfangspasswort des neuen Benutzers. | **Achtung:** Passwort nur auf sicherem Weg weitergeben |
+| Anzeigename | Name, der in Protokoll, Aufgaben und Kopfzeile angezeigt wird (optional). | – |
+| Rollen des neuen Benutzers | Eine oder mehrere Rollen (Strg/Cmd-Klick für Mehrfachauswahl). Die Rollen bestimmen Rechte, Postfach und Dateiablage-Freigaben. | – |
+| Benutzer anlegen | Legt den Benutzer mit den eingegebenen Daten an. Wirkt sofort beim Klick, ohne „Speichern“. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Rollen ändern | Rollen des bearbeiteten Benutzers. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Anzeigename ändern | Neuer Anzeigename des Benutzers. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neues Passwort | Optional: neues Passwort setzen. Leer lassen, um das bisherige zu behalten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Benutzer bearbeiten | Öffnet die Bearbeitung von Rollen, Anzeigename und Passwort dieses Benutzers. | Deaktiviert, wenn bereits ein anderer Benutzer bearbeitet wird oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Benutzer löschen | Löscht das Benutzerkonto nach Rückfrage. Wirkt sofort beim Klick, ohne „Speichern“. | Deaktiviert, wenn es der eigene Benutzer ist oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Nicht rückgängig zu machen. Der Benutzer kann sich sofort nicht mehr anmelden |
 
 ## Einsatzdaten & Import
 
+Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls.
+
 ### Import-Einstellungen
 
-* **Auto-Import aktivieren** – holt Einsätze automatisch aus der externen Quelle.
-* **Intervall (Sekunden)** – Abstand zwischen zwei Abrufen (5 bis 3600).
-* **Demomodus** – der Fetcher wird beim Import nicht gestartet (für Tests und Vorführungen mit festen Daten).
+**Zweck:** Steuert den automatischen Import von Einsätzen aus der externen Einsatzquelle ins Einsatzboard.
 
-### Fetcher-Zugangsdaten
+**Funktionsweise:** Der Fetcher holt Einsatzdaten mit den globalen Zugangsdaten ab; der Auto-Import liest sie im eingestellten Intervall ein, legt neue Einsatzstellen an und aktualisiert bestehende. Bereits importierte Einsätze lösen keinen Hinweiston erneut aus.
 
-Zugangsdaten für die externe Einsatzdatenquelle. Sie gelten **für alle Benutzer**; Start und Stopp des Fetchers
-verwenden immer diesen globalen Satz. Angezeigt wird, ob sie gesetzt sind und wann sie zuletzt geändert wurden.
+**Voraussetzungen:** Fetcher-Zugangsdaten gesetzt (außer Demomodus). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Fetcher-Zugangsdaten eintragen. 2. Auto-Import aktivieren. 3. Intervall wählen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Neue Einsätze erscheinen automatisch im Einsatzboard und als Ebene in der Lagekarte.
+
+**Betriebsabhängigkeiten:** Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch keine Einträge ins ETB oder Geschäftsbuch.
+
+**Empfehlungen:** Intervall 30–60 Sekunden; Demomodus nur für Schulung und Tests.
+
+**Fehlerbehebung:** Keine neuen Einsätze: Fetcher-Zugangsdaten, Fetcher-Status (Einsatzparameter → Auto-Stopp) und Logs prüfen.
+
+**Sicherheit:** Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Auto-Import aktivieren | Liest die vom Fetcher abgeholten Einsatzdaten automatisch in festen Abständen ein und legt neue Einsätze im Einsatzboard an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Fetcher-Zugangsdaten müssen gesetzt sein (außer im Demomodus); Im Betrieb: Der Import läuft unabhängig vom Stab – auch im Normalbetrieb und nach Stabsende |
+| Import-Intervall | Abstand zwischen zwei automatischen Importläufen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 5–3600 Sekunden; Abhängig von: Auto-Import aktiv |
+| Demomodus | Importiert vorhandene Daten, ohne den Fetcher zu starten (für Schulung und Tests ohne Zugang zur Einsatzquelle). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### Einsatzparameter
+
+**Zweck:** Legt Betriebswerte für Umkreissuche, Standard-Aufgabenfristen und den automatischen Fetcher-Stopp fest.
+
+**Funktionsweise:** Die Werte werden in der Config-Datenbank gespeichert und vom Server bei jeder Umkreissuche, jeder neuen Aufgabe und beim nächsten Auto-Stopp-Intervall gelesen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Radien in der Reihenfolge klein ≤ Standard ≤ groß eintragen, Aufgabenfrist und Fetcher-Stopp wählen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Neue Suchen und neue Aufgaben verwenden die Werte. Bestehende Fälligkeiten bleiben unverändert.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Standardradius passend zur Bezirksgröße (z. B. 10–20 km). Fetcher-Stopp nur aktivieren, wenn der Import nicht dauerhaft laufen muss.
+
+**Fehlerbehebung:** Speichern abgelehnt: Radien-Reihenfolge und Wertebereiche prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Ein aktiver Fetcher-Stopp kann dazu führen, dass in ruhigen Zeiten keine Einsätze importiert werden.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Kleinster Umkreissuchradius | Untergrenze des Suchradius für Vorschläge in der Umgebung (z. B. nächstgelegene Feuerwehren/Fahrzeuge). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0,1–500 km; Abhängig von: Muss ≤ Standard- und größter Radius sein |
+| Standard-Umkreissuchradius | Radius, mit dem eine Umkreissuche startet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0,1–500 km; Abhängig von: Zwischen kleinstem und größtem Radius |
+| Größter Umkreissuchradius | Obergrenze, bis zu der die Umkreissuche erweitert werden darf. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0,1–500 km |
+| Standard-Aufgabenfrist | Frist, die neue Aufgaben ohne eigene Fälligkeit erhalten. 0 = keine Standardfrist. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–10080 Minuten; Im Betrieb: Gilt nur für neu angelegte Aufgaben; bestehende Fälligkeiten bleiben unverändert |
+| Fetcher bei Inaktivität stoppen | Stoppt den Fetcher automatisch, wenn längere Zeit niemand im System arbeitet. Ausgeschaltet läuft der Fetcher dauerhaft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 60 Minuten beim Einschalten |
+| Inaktivität bis Fetcher-Stopp | Zeit ohne Benutzeraktivität, nach der der Fetcher angehalten wird. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080 Minuten; Abhängig von: „Fetcher bei Inaktivität automatisch stoppen“ eingeschaltet |
+
+### Fahrzeugstammdaten
+
+**Zweck:** Vorlagen aller Fahrzeuge mit ID, Bezeichnung, Feuerwehr und Mannschaftsstärke.
+
+**Funktionsweise:** Aus den Vorlagen werden die Einheiten des Einsatzboards erzeugt. Die Feuerwehr gruppiert die Fahrzeuge; ganze Feuerwehren können einer Einsatzstelle zugeordnet werden. Mannschaftsstärken werden je Einsatzstelle, Abschnitt und Übersicht summiert.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Zeile hinzufügen, Felder ausfüllen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Neue Vorlagen erscheinen nach Board-Reset/Initialsetup als Einheiten.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Bezeichnung identisch zur GPS-Kennung, Mannschaft als Standardbesatzung.
+
+**Fehlerbehebung:** Fahrzeug fehlt im Board: Board-Reset bzw. Initialsetup erzeugt die Einheiten neu.
+
+**Sicherheit:** Doppelte oder nachträglich geänderte Fahrzeug-IDs vermeiden – Zuordnungen, GPS und Historie verweisen auf die ID.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Fahrzeug-ID | Eindeutige Kennung der Fahrzeugvorlage (z. B. KLFA-1). Wird intern für Zuordnungen verwendet. | **Achtung:** Eine geänderte ID ist eine neue Vorlage; bestehende Zuordnungen verweisen auf die alte ID |
+| Fahrzeugbezeichnung | Bezeichnung des Fahrzeugs, wie sie im Einsatzboard und auf der Karte erscheint (an GPS-Bezeichnung angeglichen). | – |
+| Feuerwehr | Feuerwehr, zu der das Fahrzeug gehört. Bestimmt die Gruppierung im Einsatzboard und die Zuordnung ganzer Feuerwehren. | – |
+| Mannschaftsstärke | Standard-Besatzung des Fahrzeugs. Wird bei Zuordnung summiert (Einsatzstelle, Abschnitt, Übersicht). | Bereich: ganze Zahl ≥ 0 |
+| Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
+| Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Einsatzarten
+
+**Zweck:** Auswahlliste der Einsatzarten beim Erfassen und Bearbeiten von Einsatzkarten.
+
+**Funktionsweise:** Die Liste wird in den Einsatzdialogen angeboten; die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Entfernte Arten bleiben in bestehenden Einsätzen erhalten, sind aber nicht mehr wählbar.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Kurze, eindeutige Bezeichnungen (z. B. „Überflutung“, „Sturmschaden“).
+
+**Fehlerbehebung:** Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Keine personenbezogenen Angaben in Einsatzarten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Bezeichnung | Name des Eintrags (Einsatzart, Standort bzw. Stichwort). | – |
+| Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
+| Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Feuerwehr- und Gruppenstandorte
+
+**Zweck:** Koordinaten der Feuerwehrhäuser und Gruppen.
+
+**Funktionsweise:** Aus den Standorten berechnet EINFO Kartenpositionen von Fahrzeugen ohne GPS und Entfernungen für Zuordnungsvorschläge.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Name, Breiten- und Längengrad (WGS84, Dezimalgrad) eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Positionen und Umkreissuchen verwenden die neuen Koordinaten.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Das Initialsetup verändert diese Liste nicht.
+
+**Empfehlungen:** Koordinaten z. B. aus der Lagekarte ablesen.
+
+**Fehlerbehebung:** Fahrzeug an falscher Stelle: Koordinaten (Breite/Länge vertauscht?) prüfen.
+
+**Sicherheit:** Falsche Koordinaten verfälschen Entfernungen und Zuordnungsvorschläge – nach Änderungen die Position in der Karte kontrollieren.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Bezeichnung | Name des Eintrags (Einsatzart, Standort bzw. Stichwort). | – |
+| Breitengrad | Geografische Breite des Standorts in Dezimalgrad (WGS84). | Bereich: −90 bis 90 |
+| Längengrad | Geografische Länge des Standorts in Dezimalgrad (WGS84). | Bereich: −180 bis 180 |
+| Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
+| Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Wetter-Einsatzkategorien
+
+**Zweck:** Stichwörter, an denen Einsätze als wetterbedingt erkannt werden.
+
+**Funktionsweise:** Enthält Typ, Titel oder Beschreibung einer Einsatzkarte ein Stichwort und ist für heute eine Wetterwarnung aktiv (Datum aus einer relevanten Mail), wird der Einsatz in die Wetter-Einsatzliste übernommen.
+
+**Voraussetzungen:** Automatische Mail-Auswertung liefert Wetterwarnungen. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Steuert die Wetter-Einsatzliste und die Übersichtskarte des Bezirks.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Allgemeine Wortstämme verwenden (z. B. „Sturm“, „Wasser“).
+
+**Fehlerbehebung:** Einsatz fehlt in der Wetterliste: Stichwort und aktive Warnung prüfen.
+
+**Sicherheit:** Zu allgemeine Stichwörter (z. B. „Einsatz“) markieren alle Einsätze als wetterbedingt – Stichwörter gezielt wählen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Bezeichnung | Name des Eintrags (Einsatzart, Standort bzw. Stichwort). | – |
+| Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
+| Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Kontakte verwalten
+
+**Zweck:** Pflegt Kontakte und Kommunikationskanäle für Kontaktliste und Empfängerauswahl beim Mailversand.
+
+**Funktionsweise:** Jeder Kontakt hat „Sichtbar für“ (Standard: alle Rollen). Import und Export als CSV (Excel) oder JSON; der Import gleicht über Name + Organisation ab und überschreibt keine Konflikte.
+
+**Voraussetzungen:** Recht „Kontakte“ edit. Import nur durch Administratoren.
+
+**Einrichtung:** Kontakte einzeln über „+ Neu“ anlegen oder per Import übernehmen.
+
+**Auswirkungen:** Kontakte stehen in der Kontaktliste und als Empfänger (An/Cc) im Postfach zur Verfügung.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Vor einem Import einen Export als Sicherung erstellen.
+
+**Fehlerbehebung:** Importkonflikte unter „Konflikte“ prüfen und manuell bereinigen.
+
+**Sicherheit:** Kontakte enthalten personenbezogene Daten – Exporte vertraulich behandeln.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Suche | Sucht in Name, Organisation, Funktion und Kommunikationskanälen. | – |
+| Nur aktiv | Blendet deaktivierte Kontakte aus. | – |
+| Aktualisieren | Lädt die Kontaktliste neu. | – |
+| Export | Lädt alle sichtbaren Kontakte als CSV (Excel) bzw. JSON herunter. | – |
+| Import | Importiert Kontakte aus CSV oder JSON. Abgleich über Name + Organisation; Konflikte werden angezeigt und nicht überschrieben. | – |
+| Importdatei | CSV- oder JSON-Datei für den Import. | – |
+| Neuer Kontakt | Öffnet die Erfassung eines neuen Kontakts. | – |
+| Filter Funktion | Zeigt nur Kontakte mit dieser Funktion (nur tatsächlich verwendete Werte). | – |
+| Filter Organisation | Zeigt nur Kontakte dieser Organisation. | – |
+| Filter zurücksetzen | Hebt alle Filter auf. | – |
+| Importkonflikte | Zeigt Kontakte, die beim Import nicht übernommen wurden. | – |
+| Ansehen | Zeigt alle Daten des Kontakts. | – |
+| Bearbeiten | Bearbeitet den Kontakt inkl. „Sichtbar für“. | – |
+| Aktivieren/Deaktivieren | Deaktivierte Kontakte bleiben erhalten, erscheinen aber nicht mehr in Auswahllisten. | – |
+| Kontakt löschen | Löscht den Kontakt nach Rückfrage. | **Achtung:** Nicht rückgängig zu machen |
+| Zurück | Blättert zur vorherigen Seite der Kontaktliste. | – |
+| Weiter | Blättert zur nächsten Seite der Kontaktliste. | – |
+
+### Fetcher-Zugangsdaten (global)
+
+**Zweck:** Hinterlegt die Anmeldung an der externen Einsatzquelle für den Fetcher.
+
+**Funktionsweise:** Der Fetcher meldet sich mit diesen Daten an und lädt Einsatzdaten, die der Auto-Import verarbeitet. Das Passwort wird verschlüsselt gespeichert.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Benutzername und Passwort eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Beim nächsten Fetcher-Lauf werden die neuen Daten verwendet.
+
+**Betriebsabhängigkeiten:** Der Fetcher läuft unabhängig vom Stab (auch nach Stabsende).
+
+**Empfehlungen:** Eigenes, nur lesendes Konto für EINFO verwenden.
+
+**Fehlerbehebung:** Anmeldung schlägt fehl: Zugangsdaten am Portal prüfen; Logs (Wartung) einsehen.
+
+**Sicherheit:** Zugangsdaten nicht in Tickets/Chats kopieren.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Fetcher-Benutzername | Anmeldename für die externe Einsatzquelle (Alarmierungs-/Einsatzportal), mit dem der Fetcher Einsatzdaten abholt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Fetcher-Passwort | Passwort für die externe Einsatzquelle. Wird verschlüsselt gespeichert und nicht wieder angezeigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Nur Zugangsdaten mit reinen Leserechten verwenden |
 
 ### Zeitgesteuerte API-Calls
 
-Automatische HTTP-Aufrufe, z. B. zum Erzeugen von Übersichtskarten:
+**Zweck:** Ruft HTTP-Adressen nach Zeitplan auf, z. B. interne Exporte oder Berichte.
 
-| Feld | Bedeutung |
-|---|---|
-| Titel | Bezeichnung (optional). |
-| URL | Ziel; für ESAS-eigene Dienste eine relative Adresse wie `/api/internal/…` verwenden. |
-| HTTP-Methode | GET, POST, PUT, PATCH, DELETE. |
-| Request-Body | Optional, wird unverändert gesendet. |
-| Aufrufart | Intervall (Minuten) oder Uhrzeit (täglich, HH:MM). |
-| Aktiv | Zeitplan ein/aus. |
+**Funktionsweise:** Der Server prüft regelmäßig, welche Zeitpläne fällig sind, und ruft die URL mit der gewählten Methode auf. Interne Loopback-Adressen (/api/internal/…) gehen immer an den eigenen Server, unabhängig vom eingetragenen Port. Fehlgeschlagene Aufrufe werden nicht im Minutentakt wiederholt; die Ursache wird angezeigt.
 
-Die Liste zeigt den letzten Aufruf und bei Fehlern die Ursache. Ein fehlgeschlagener Aufruf wird erst im nächsten
-regulären Rhythmus wiederholt, nicht jede Minute. **Zurücksetzen** löscht den Zeitpunkt des letzten Aufrufs (der
-Aufruf erfolgt dann beim nächsten Durchlauf).
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Formular ausfüllen (Titel, URL, Methode, Body, Aufrufart, Zeit/Intervall, Aktiv) und speichern. „Neuer Zeitplan“ leert das Formular.
+
+**Auswirkungen:** Aktive Zeitpläne lösen Aktionen am Ziel aus.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Relative Pfade für interne Ziele verwenden; Intervalle nicht kürzer als nötig.
+
+**Fehlerbehebung:** ECONNREFUSED/401: relative URL verwenden. Fehlerursache steht beim Zeitplan.
+
+**Sicherheit:** Keine Zugangsdaten in URL oder Body im Klartext; nur vertrauenswürdige Ziele.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Zeitplan bearbeiten | Lädt den Zeitplan in das Formular darunter zum Ändern. | Deaktiviert, wenn gerade gespeichert wird |
+| Letzten Lauf zurücksetzen | Setzt den Zeitpunkt des letzten Aufrufs zurück, sodass der Aufruf beim nächsten Prüflauf erneut fällig wird. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Zeitplan löschen | Entfernt den Zeitplan nach Rückfrage. Wirkt sofort beim Klick, ohne „Speichern“. | **Achtung:** Nicht rückgängig zu machen |
+| Titel | Optionale Bezeichnung des Zeitplans für die Übersicht. | – |
+| URL | Aufzurufende Adresse. Relative Pfade (z. B. /api/internal/…) zielen auf den eigenen EINFO-Server. | **Achtung:** Nur vertrauenswürdige Ziele eintragen; der Aufruf erfolgt vom Server aus |
+| HTTP-Methode | GET, POST, PUT, PATCH oder DELETE. | – |
+| Request-Body | Optionaler Inhalt der Anfrage (z. B. JSON). Wird unverändert gesendet. | – |
+| Aufrufart | Intervall (alle n Minuten) oder einmal täglich zu einer festen Uhrzeit. | – |
+| Uhrzeit | Tägliche Aufrufzeit im Format HH:MM (Serverzeit). | Abhängig von: Aufrufart „Uhrzeit (täglich)“ |
+| Intervall | Abstand zwischen zwei Aufrufen. Fehlgeschlagene Aufrufe werden nicht im Minutentakt wiederholt. | Bereich: ≥ 1 Minute; Abhängig von: Aufrufart „Intervall“ |
+| Aktiv | Nur aktive Zeitpläne werden ausgeführt. | – |
+| Neuer Zeitplan | Leert das Formular, um einen neuen Zeitplan anzulegen. | – |
 
 ## Protokoll & Druck
 
+Abschnitte: Druckanzahl, Auto-Druck, ETB-Regelwerk.
+
 ### Druckanzahl
 
-Anzahl der Blätter beim Mehrkopien-Druck der Meldestelle:
+**Zweck:** Bestimmt, wie viele Exemplare die Meldestelle je Protokollmeldung druckt.
 
-* **Automatisch ermitteln** – je Empfänger („ergeht an“ und sonstiger Empfänger) ein Blatt plus eine Archivkopie.
-* **Fix definiert** – genau die eingestellte **Anzahl Exemplare** (1 bis 20): Empfängerblätter, bei Bedarf leere
-  Exemplare, das Archivblatt zuletzt.
+**Funktionsweise:** Automatisch: je Empfänger („ergeht an“) ein Blatt plus Archiv. Fix: immer die eingestellte Anzahl. Der Blattaufbau bleibt unverändert.
 
-### Auto-Druck
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-* **Variante 1: PDF-Sammeldruck (Laserdrucker)** – druckt in einem Intervall gesammelt. Einstellbar: aktiv, Drucker
-  (leer = Systemstandard), Intervall (Minuten), Umfang (nur Meldungen im Intervall oder alle). Der letzte Lauf wird
-  angezeigt.
-* **Variante 2: Zeilendruck (Nadeldrucker)** – druckt jede neue Meldung einzeln als Text. Einstellbar: aktiv, Drucker,
-  Zeichen pro Zeile, Prüfintervall (Sekunden). Die letzte Prüfung wird angezeigt.
+**Einrichtung:** Modus wählen, bei „Fix“ die Anzahl eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
-Mit den Testdruck-Schaltflächen prüfen Sie den jeweiligen Drucker. Die Drucker müssen am Server (CUPS) eingerichtet
-sein.
+**Auswirkungen:** Gilt ab dem nächsten Druck in der Meldestelle.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** „Automatisch“, solange Empfänger sorgfältig eingetragen werden.
+
+**Fehlerbehebung:** Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Jeder Ausdruck enthält vertrauliche Meldungsinhalte – nur so viele Exemplare wie nötig drucken und Fehldrucke vernichten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Druckanzahl automatisch | Ermittelt die Anzahl der Ausdrucke je Meldung aus den Empfängern („ergeht an“) zuzüglich Archivexemplar. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Druckanzahl fix | Druckt immer genau die eingestellte Anzahl Blätter, unabhängig von den Empfängern. Der Blattaufbau bleibt gleich. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Anzahl Exemplare | Feste Anzahl der Ausdrucke je Meldung. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: laut Anzeige (Min–Max); Abhängig von: Modus „Fix definiert“ |
+
+### Auto-Druck (Protokoll)
+
+**Zweck:** Druckt Protokollmeldungen automatisch am Server, als PDF-Sammeldruck und/oder fortlaufend als Zeilendruck.
+
+**Funktionsweise:** Der Server (CUPS) druckt in festen Intervallen die Meldungen seit dem letzten Lauf bzw. alle Meldungen. Der Zeilendruck prüft im eigenen Intervall auf neue Meldungen.
+
+**Voraussetzungen:** CUPS und Drucker am Server eingerichtet (fullsetup installiert CUPS). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Drucker wählen, Testdruck, Intervall und Umfang festlegen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Es entstehen Ausdrucke ohne Zutun der Meldestelle.
+
+**Betriebsabhängigkeiten:** Läuft, solange aktiviert – sinnvoll vor allem bei aktivem Stab.
+
+**Empfehlungen:** Umfang „Nur Meldungen im Intervall“.
+
+**Fehlerbehebung:** Kein Druck: „Druckerliste aktualisieren“, Testdruck, CUPS-Status am Server prüfen.
+
+**Sicherheit:** Ausdrucke enthalten vertrauliche Meldungen – Drucker im gesicherten Bereich aufstellen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Automatischer Druck | Druckt Protokollmeldungen in festen Abständen automatisch als PDF auf dem gewählten Drucker. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Druck erfolgt am Server (CUPS) |
+| Drucker (PDF) | Serverdrucker für den automatischen Druck. „Systemstandard“ verwendet den Standarddrucker von CUPS. | – |
+| Testdruck PDF | Druckt sofort eine Testseite auf dem gewählten Drucker. | Deaktiviert, wenn bereits ein Testdruck läuft oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Druckintervall | Abstand zwischen zwei automatischen Druckläufen. | Bereich: ≥ 1 Minute |
+| Umfang | „Nur Meldungen im Intervall“ druckt nur seit dem letzten Lauf erfasste Meldungen; „Alle Meldungen“ druckt bei jedem Lauf alle vorhandenen Meldungen. | **Achtung:** „Alle Meldungen“ erzeugt bei vielen Meldungen sehr viele Ausdrucke |
+| Zeilendruck | Druckt neue Meldungen fortlaufend zeilenweise (z. B. Endlos-/Nadeldrucker). | – |
+| Drucker (Zeilendruck) | Drucker für den Zeilendruck. | – |
+| Testdruck Zeile | Druckt sofort eine Testzeile auf dem Zeilendrucker. | – |
+| Zeichen pro Zeile | Zeilenbreite des Zeilendrucks. | Bereich: 40–160 Zeichen |
+| Prüfintervall Zeilendruck | Wie oft auf neue Meldungen für den Zeilendruck geprüft wird. | Bereich: ≥ 5 Sekunden |
+| Druckerliste aktualisieren | Liest die am Server eingerichteten Drucker (CUPS) neu ein. | – |
+
+### ETB-Regelwerk
+
+**Zweck:** Legt fest, welche Ereignisse (Protokoll, Aufgaben, Board, Wetter, Pegel) nicht, als Vorschlag oder automatisch ins Einsatztagebuch (ETB) übernommen werden.
+
+**Funktionsweise:** Vorschläge landen im gemeinsamen Vorschlagseingang des ETB und werden von S3 übernommen oder verworfen. Regionale Wetter- und Pegelregeln bewerten Messwerte und Warnungen anhand von Schwellwerten, Datenalter und Einsatzarten.
+
+**Voraussetzungen:** Wetter/Pegel eingerichtet für die regionalen Regeln. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern.
+
+**Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge.
+
+**Betriebsabhängigkeiten:** Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
+
+**Empfehlungen:** Wetter/Pegel als „Vorschlag“, damit S3 die Relevanz prüft.
+
+**Fehlerbehebung:** Keine Vorschläge: Datenalter, Schwellwerte und Stabsstatus prüfen.
+
+**Sicherheit:** Automatische Einträge sind Teil des amtlichen ETB – sparsam einsetzen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Übernahme ins ETB | Nicht übernehmen = kein Eintrag; Vorschlag = erscheint im gemeinsamen Vorschlagseingang zur Bestätigung durch S3; Automatisch = sofortiger ETB-Eintrag. | Im Betrieb: Gilt nur während eines aktiven Stabs; nach Stabsende kommt nichts mehr ins ETB |
+| ETB-Regeln speichern | Speichert das Regelwerk. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Neu laden | Lädt das gespeicherte Regelwerk erneut und verwirft lokale Änderungen. | – |
+| Offizielle Warnungen vorschlagen | Neue oder geänderte offizielle Wetterwarnungen erzeugen einen ETB-Vorschlag. | – |
+| Maximales Datenalter | Ältere Wetter-/Pegeldaten lösen keine Vorschläge aus. | Bereich: ≥ 1 Minute |
+| Quelle | Datenquelle der Bewertungsregel (Wetter oder Pegel). | – |
+| Parameter | Messgröße der Quelle, z. B. Niederschlag, Böen, Abfluss. | – |
+| Gefährdungsrichtung | Ob höhere oder niedrigere Werte gefährlich sind. | – |
+| Schwellwert | Grenzwert der Regel in der Einheit des Parameters. Wird er überschritten (bzw. unterschritten), entsteht ein Vorschlag. | Abhängig von: Ohne Wirkung, wenn „Bestehende Schwellwerte nutzen“ aktiv ist |
+| Absolute Änderung | Vorschlag, wenn sich der Wert seit der letzten Bewertung um mindestens diesen Betrag (Einheit des Parameters) ändert. | Bereich: ≥ 0 |
+| Relative Änderung | Vorschlag, wenn sich der Wert um mindestens diesen Prozentsatz ändert. | Bereich: ≥ 0 % |
+| Hysterese | Abstand unter (bzw. über) dem Schwellwert, der erst unterschritten werden muss, bevor erneut ein Vorschlag entsteht. Verhindert ständige Vorschläge bei schwankenden Werten. | Bereich: ≥ 0 |
+| Bestehende Schwellwerte nutzen | Verwendet die Pegel-Schwellwerte aus der Pegel-Konfiguration statt eines eigenen Werts. | – |
+| Pegel-ID | Optional: Regel nur für einen bestimmten Pegel. Leer = alle Pegel im Gebiet. | – |
+| Pegeltrend auswerten | Berücksichtigt steigenden/fallenden Trend des Pegels zusätzlich zum Wert. | – |
+| Regel entfernen | Entfernt die Bewertungsregel. | – |
+| Bewertungsregel hinzufügen | Fügt eine neue Wetter-/Pegelregel hinzu. | – |
+| Einsatztyp | Einsatzart, für die regionale Wetter-/Pegeldaten bei Vorschlägen herangezogen werden. | – |
+| Datenart für den Einsatztyp | Welche Daten (offizielle Warnungen, Wetter, Pegel) für diesen Einsatztyp ausgewertet werden. | – |
+| Zuordnung entfernen | Entfernt die Einsatztyp-Zuordnung. | – |
+| Einsatztyp hinzufügen | Fügt eine Zuordnung Einsatztyp → Datenarten hinzu. | – |
+| Wetter- und Pegelregeln speichern | Speichert die regionalen Wetter- und Pegelregeln. Wirkt sofort beim Klick, ohne „Speichern“. | – |
 
 ## E-Mail
 
-### Postfächer je Stabsstelle
+Abschnitte: Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand.
 
-Hier richten Sie die E-Mail-Postfächer für das Menü **@** ein (Bedienung: Hilfe Postfach).
+### E-Mail-Postfächer (je Stabsstelle)
 
-* **Postfach hinzufügen** – Rolle wählen und hinzufügen; **Entfernen** löscht die Einrichtung.
-* **Empfang (IMAP)** – Server, Port, SSL/TLS, Zugangsdaten; **Abruf neuer Mails alle … Sekunden**; **aktiv**;
-  **Empfang testen**.
-* **Versand (SMTP)** – Server, Port, SSL (465) oder STARTTLS, Zugangsdaten. Fehlen Angaben, werden die IMAP-Daten
-  verwendet.
-* **Vorlage** – eine Vorlage je Stabsstelle (An, Cc, Betreff, Text, Infotyp; Platzhalter `{{datum}}`, `{{zeit}}`,
-  `{{stabsstelle}}`, `{{absender}}`). Sie wird bei jeder neuen Mail und Antwort automatisch eingesetzt.
-* **Bestätigung durch den LtStb notwendig** (nur Meldestelle) – Mails der MS werden als Protokolleintrag angelegt und
-  erst nach der LtStb-Bestätigung versendet. Aus = „Durch MS direkt kommuniziert“.
+**Zweck:** Richtet je Stabsstelle ein eigenes Postfach (Button „@“) mit eigenem Mailserver ein.
 
-### Auswerteregeln der automatischen Mail-Auswertung
+**Funktionsweise:** EINFO ruft die Postfächer per IMAP ab und versendet per SMTP. Jede Rolle sieht ihr eigenes Postfach, LtStb und LtStbStv sehen alle. Beim Senden/Empfangen wird per Schalter entschieden, ob die Mail ins Protokoll kommt; Antworten auf protokollierte Mails werden automatisch als eingehende Meldung mit Verweis angelegt. Die Mailvorlage (z. B. Signatur) wird automatisch eingesetzt.
 
-Die automatische Mail-Auswertung verwendet ein separates Eingangspostfach.
-Nur relevante Mails erzeugen eine eingehende Meldung im Geschäftsbuch und
-werden nach Datumsangaben zu Wetterwarnungen durchsucht. Der Absender muss
-erlaubt sein und die Summe der Gewichte aller passenden Regeln muss die
-Mindestpunktzahl erreichen. Muster sind reguläre Ausdrücke ohne
-Unterscheidung der Groß- und Kleinschreibung. Pro Regel zählt das Gewicht
-einmal, auch wenn mehrere Muster oder Felder passen.
+**Voraussetzungen:** Postfächer beim Mailanbieter vorhanden. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Beispiel:** Bei einer Mindestpunktzahl von 2 erhält eine Mail mit dem
-Betreff „Einsatz nach Starkregen“ über die Regel `alarm|einsatz|notruf`
-im Feld **Betreff** zwei Punkte. Eine zusätzliche Regel mit dem Muster
-`übung` im Feld **Inhalt** und Gewicht −1 senkt die Punktzahl auf 1,
-wenn es sich um eine Übung handelt. Mit **Prüfen** können Sie beide
-Beispiele gegen die bearbeiteten Regeln ausprobieren. Übernehmen Sie die
-Regeln mit dem zentralen **Speichern**.
+**Einrichtung:** 1. Rolle wählen → „Postfach hinzufügen“. 2. Adresse, Anzeigename, IMAP-/SMTP-Daten eintragen. 3. Speichern. 4. „Empfang testen“. 5. Vorlage pflegen.
 
-Bei leerer Regelliste ist jede Mail eines erlaubten Absenders relevant. Bei
-zusätzlich leerer Absenderliste gilt das für jede eingehende Mail. Die
-Regeln sind Teil der Config-Sicherung.
+**Auswirkungen:** Die Stabsstelle kann Mails lesen, beantworten, Anhänge in die Dateiablage übernehmen und Mails protokollieren.
 
-### SMTP (Systemmails)
+**Betriebsabhängigkeiten:** Abruf und Versand unabhängig vom Stab. Die Protokollübernahme und Dateiablage-Übernahme sind nach Stabsende gesperrt.
 
-Mailserver für Mails, die ESAS selbst verschickt (z. B. „Mail senden“ in der Einsatz-Info, zeitgesteuerter Versand):
-Host, Port, STARTTLS (587) oder SMTPS/TLS (465), Benutzername und Passwort, Absenderadresse (From), Reply-To.
-**Verbindungstest** prüft die Verbindung, **Test-Mail senden an** schickt eine Testnachricht.
+**Empfehlungen:** Bei der Meldestelle „Bestätigung durch den LtStb notwendig“ aktivieren.
 
-### Zeitgesteuerter Versand
+**Fehlerbehebung:** Test schlägt fehl: Server, Port, TLS und Passwort prüfen.
 
-Wiederkehrende Mails mit Titel, Empfänger, Betreff, Mailtext und optionalem Anhang; **Versandart** Intervall (Minuten)
-oder Uhrzeit (täglich). Die Liste zeigt den letzten Versand; **Zurücksetzen** löscht diesen Zeitpunkt.
+**Sicherheit:** Passwörter werden verschlüsselt gespeichert. Nur TLS-Verbindungen verwenden.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Abrufintervall der Postfächer | Wie oft alle Stabsstellen-Postfächer auf neue Mails geprüft werden. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 20–3600 Sekunden; Standard: 60 Sekunden |
+| Postfach aktiv | Nur aktive Postfächer werden abgerufen und stehen der Stabsstelle unter „@“ zur Verfügung. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Empfang testen | Meldet sich testweise am IMAP-Server dieses Postfachs an und zeigt das Ergebnis. | Abhängig von: Zuerst gespeicherte Serverdaten |
+| Postfach entfernen | Entfernt die Postfach-Konfiguration der Rolle nach Rückfrage. Mails am Mailserver bleiben erhalten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| E-Mail-Adresse | Absenderadresse der Stabsstelle, z. B. s2@stab.bfkdo-fe.at. | – |
+| Anzeigename | Name, der Empfängern als Absender angezeigt wird, z. B. Bezirksstab S2. | – |
+| Bestätigung durch LtStb | Mails dieses Postfachs werden erst versendet, wenn der LtStb sie bestätigt hat (vorgesehen für die Meldestelle). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Ohne Häkchen gilt: Direkt von einer Stabsstelle protokollierte Mails tragen „Durch <Stelle> direkt kommuniziert“ statt einer LtStb-Bestätigung |
+| IMAP-Server | Posteingangsserver des Postfachs. | – |
+| IMAP-Port | Üblich 993 (SSL/TLS) oder 143. | Bereich: 1–65535 |
+| IMAP SSL/TLS | Verschlüsselte Verbindung zum Posteingangsserver (empfohlen). | – |
+| IMAP-Benutzer | Anmeldename am Posteingangsserver. | – |
+| IMAP-Passwort | Passwort am Posteingangsserver. Leer lassen, um das gespeicherte zu behalten. | – |
+| Posteingangsordner | IMAP-Ordner für eingehende Mails, meist INBOX. | – |
+| Gesendet-Ordner | IMAP-Ordner, in dem gesendete Mails abgelegt werden (z. B. Sent). | – |
+| SMTP-Server | Postausgangsserver des Postfachs. | – |
+| SMTP-Port | Üblich 465 (SSL) oder 587 (STARTTLS). | Bereich: 1–65535 |
+| SMTP SSL (465) | Direkt verschlüsselte Verbindung (SMTPS). | – |
+| SMTP STARTTLS | Verbindung nach dem Aufbau verschlüsseln (Port 587). | – |
+| SMTP-Benutzer | Anmeldename am Postausgangsserver. | – |
+| SMTP-Passwort | Leer lassen, um das gespeicherte zu behalten. | – |
+| Rolle für neues Postfach | Stabsstelle, die ein eigenes Postfach erhalten soll. | – |
+| Postfach hinzufügen | Legt für die gewählte Rolle ein leeres Postfach an. Danach Serverdaten eintragen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Vorlage bearbeiten | Klappt die Mailvorlage der Stabsstelle auf (Empfänger, Betreff, Infotyp, Text/Signatur). | – |
+| Vorlage entfernen | Entfernt die Mailvorlage nach Rückfrage. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Vorlage: An | Voreingestellte Empfänger neuer Mails (mehrere mit Komma). | – |
+| Vorlage: Cc | Voreingestellte Kopie-Empfänger. | – |
+| Vorlage: Betreff | Voreingestellter Betreff neuer Mails. | – |
+| Vorlage: Infotyp | Voreingestellter Infotyp (Information/Auftrag/Lagemeldung) bei der Übernahme ins Protokoll. | – |
+
+### Automatische Mail-Auswertung
+
+**Zweck:** Ruft ein separates Eingangspostfach ab und übernimmt relevante Mails als eingehende Meldung ins Protokoll; Wetterwarnungs-Datumsangaben werden erkannt.
+
+**Funktionsweise:** Eine Mail ist relevant, wenn ihr Absender erlaubt ist UND die Gewichte der zutreffenden Auswerteregeln zusammen die Mindestpunktzahl erreichen. Bei leerer Regelliste genügt ein erlaubter Absender. Quelle: lokaler Ordner mail/inbox, IMAP oder POP3.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Quelle und Serverdaten. 2. Erlaubte Absender. 3. Auswerteregeln. 4. Abruf aktivieren und speichern.
+
+**Auswirkungen:** Relevante Mails erzeugen Protokolleinträge und ggf. Wetterwarnungen.
+
+**Betriebsabhängigkeiten:** Abruf unabhängig vom Stab; Einträge ins Geschäftsbuch nur bei offenem Arbeitsbereich (nicht nach Stabsende).
+
+**Empfehlungen:** Absenderliste nie leer lassen; Regeln mit der Testmail prüfen.
+
+**Fehlerbehebung:** Keine Übernahme: Absender, Regeln/Mindestpunktzahl und Abruf-Log prüfen.
+
+**Sicherheit:** Zertifikatsprüfung eingeschaltet lassen; nur vertrauenswürdige Absender erlauben.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Automatischen Abruf aktivieren | Ruft das separate Eingangspostfach regelmäßig ab und wertet die Mails aus. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Läuft unabhängig vom Stab; relevante Mails werden als eingehende Meldung ins Protokoll übernommen |
+| Abrufquelle | Lokaler Ordner mail/inbox, IMAP oder POP3. | – |
+| Abrufintervall | Abstand zwischen zwei Abrufen. | Bereich: 5–86400 Sekunden |
+| Mails pro Abruf | Höchstzahl verarbeiteter Mails je Abruf. | Bereich: 1–500 |
+| Ruhe-Log | Abrufe ohne neue Mail werden nur in diesem Abstand protokolliert (kompaktes Log). | Bereich: 0–1440 Minuten |
+| Erlaubte Absender | Eine Adresse je Zeile. Nur Mails dieser Absender werden ausgewertet. Leer = alle Absender. | **Achtung:** Leer lassen ist nicht empfohlen – dann kann jede Mail Protokolleinträge auslösen |
+| Nach Aufnahme entfernen | Löscht die Mail an der Quelle, sobald sie dauerhaft übernommen wurde. | **Achtung:** Gelöschte Mails sind am Mailserver nicht mehr vorhanden |
+| Server / Port / Benutzer / Ordner | Verbindungsdaten des IMAP- bzw. POP3-Servers. | Abhängig von: Abrufquelle IMAP bzw. POP3 |
+| Passwort | Passwort am Mailserver. Leer lassen = gespeichertes Passwort bleibt. | Deaktiviert, wenn „Gespeichertes Passwort löschen“ angehakt ist oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Gespeichertes Passwort löschen | Entfernt das gespeicherte Passwort beim nächsten Speichern. | – |
+| TLS | Verschlüsselte Verbindung zum Mailserver (empfohlen). | – |
+| Zertifikat verifizieren | Prüft das TLS-Zertifikat des Servers. | **Achtung:** Nur zu Testzwecken ausschalten – sonst sind Man-in-the-Middle-Angriffe möglich |
+
+### Auswerteregeln
+
+**Zweck:** Bewerten eingehende Mails der automatischen Auswertung nach Relevanz.
+
+**Funktionsweise:** Jede Regel hat Suchmuster, geprüfte Felder und ein Gewicht. Treffer werden summiert; ab der Mindestpunktzahl (Standard 1) ist die Mail relevant.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Regeln anlegen, mit „Prüfen“ an einer Testmail kontrollieren, speichern.
+
+**Auswirkungen:** Steuert, welche Mails Protokolleinträge erzeugen.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Negative Gewichte für Newsletter/Werbung.
+
+**Fehlerbehebung:** Zu viele Übernahmen: Mindestpunktzahl erhöhen.
+
+**Sicherheit:** Bei leerer Absenderliste werden alle Absender bewertet.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Mindestpunktzahl | Eine Mail ist relevant, wenn die Summe der Gewichte aller zutreffenden Regeln mindestens diesen Wert erreicht (und der Absender erlaubt ist). Bei leerer Regelliste genügt ein erlaubter Absender. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100; Standard: 1 |
+| Regelname | Bezeichnung der Auswerteregel. | – |
+| Suchmuster | Ein Suchbegriff oder regulärer Ausdruck je Zeile. Trifft eines zu, zählt die Regel. | – |
+| Geprüfte Felder | In welchen Teilen der Mail gesucht wird (Absender, Betreff, Text …). | – |
+| Gewicht | Punkte, die die Regel bei einem Treffer beiträgt. Negative Werte schließen Mails aus. | Bereich: −10 bis 10 |
+| Regel entfernen | Entfernt die Auswerteregel. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Regel hinzufügen | Fügt eine leere Auswerteregel hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Testmail | Beispielinhalt zum Prüfen der Regeln, ohne eine echte Mail abzurufen. | – |
+| Prüfen | Wertet die Testmail mit den aktuellen (auch ungespeicherten) Regeln aus und zeigt Punktzahl und Treffer. | – |
+
+### E-Mail / SMTP (Systemmails)
+
+**Zweck:** Server, Anmeldung und Absender für Systemmails (Testmails, zeitgesteuerter Versand, Berichte).
+
+**Funktionsweise:** EINFO verwendet diese Daten für alle Mails, die nicht aus einem Stabsstellen-Postfach kommen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Host, Port, Verschlüsselung, Anmeldung, Absender eintragen; speichern; Testmail senden.
+
+**Auswirkungen:** Ohne gültige SMTP-Daten scheitern zeitgesteuerte Mails.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Port 587 mit STARTTLS oder 465 mit TLS.
+
+**Fehlerbehebung:** Authentifizierung scheitert: manche Relays unterstützen nur AUTH PLAIN.
+
+**Sicherheit:** Passwort wird verschlüsselt gespeichert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| SMTP-Host | Mailserver für Systemmails (Testmails, zeitgesteuerter Versand, Berichte). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| SMTP-Port | 587 für STARTTLS, 465 für SMTPS. | Bereich: 1–65535 |
+| STARTTLS | Verschlüsselung nach Verbindungsaufbau (Port 587). | – |
+| SMTPS / TLS | Direkt verschlüsselte Verbindung (Port 465). | – |
+| Benutzername | Anmeldename am SMTP-Server (oft die E-Mail-Adresse). Unterstützt AUTH PLAIN und LOGIN je nach Server. | – |
+| Passwort | Leer lassen, um das gespeicherte Passwort zu behalten. | – |
+| Absenderadresse | From-Adresse der Systemmails, z. B. Feuerwehr Leitstelle <postfach@domain.at>. | – |
+| Reply-To | Optionale Antwortadresse. | – |
+| Test-Empfänger | Adresse, an die eine Testmail gesendet wird. | – |
+| Test senden | Sendet sofort eine Testmail mit den gespeicherten Einstellungen. | Deaktiviert, wenn keine Adresse eingetragen ist, gerade gesendet wird oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+
+### Zeitgesteuerter Mailversand
+
+**Zweck:** Versendet wiederkehrende Mails (z. B. die automatisch erzeugte Lageübersicht) nach Zeitplan an feste Empfänger.
+
+**Funktionsweise:** Der Server prüft regelmäßig alle aktiven Zeitpläne (Intervall in Minuten oder tägliche Uhrzeit) und versendet fällige Mails über die SMTP-Systemmail-Einstellungen, optional mit einem Anhang aus dem Datenverzeichnis. Letzter Versand und Fehler stehen beim Zeitplan.
+
+**Voraussetzungen:** SMTP eingerichtet. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Formular ausfüllen, aktiv setzen, speichern.
+
+**Auswirkungen:** Mails werden ohne weiteres Zutun versendet.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Empfängerlisten klein halten, aussagekräftige Titel vergeben und Intervalle nicht kürzer als nötig wählen.
+
+**Fehlerbehebung:** Versand scheitert: SMTP-Test durchführen.
+
+**Sicherheit:** Anhänge können vertrauliche Daten enthalten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Zeitplan bearbeiten | Lädt den Mail-Zeitplan in das Formular. | – |
+| Letzten Versand zurücksetzen | Setzt den Zeitpunkt des letzten Versands zurück; die Mail wird beim nächsten Prüflauf erneut fällig. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Zeitplan löschen | Entfernt den Mail-Zeitplan nach Rückfrage. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Titel | Optionale Bezeichnung. | – |
+| Empfänger | Empfängeradresse(n), mehrere mit Komma. | – |
+| Betreff | Betreff der Mail. | – |
+| Mailtext | Inhalt der Mail (Text). | – |
+| Versandart | Intervall (alle n Minuten) oder täglich zu einer Uhrzeit. | – |
+| Uhrzeit | Tägliche Versandzeit (HH:MM, Serverzeit). | Abhängig von: Versandart „Uhrzeit (täglich)“ |
+| Intervall | Abstand zwischen zwei Versänden. | Bereich: ≥ 1 Minute |
+| Anhang (Serverpfad) | Optional: Datei relativ zum Datenverzeichnis, z. B. eine automatisch erzeugte Übersicht (prints/uebersicht/…). | – |
+| Aktiv | Nur aktive Zeitpläne werden versendet. | Abhängig von: SMTP (Systemmails) muss eingerichtet sein |
+| Neuer Zeitplan | Leert das Formular für einen neuen Mail-Zeitplan. | – |
 
 ## Eingabe & Sprache
 
-### Spracheingabe
+Abschnitte: Spracheingabe, Texteingabe.
 
-* **Whisper-Dienst aktiv** – Spracherkennung am Server (wirkt sofort). Status und **Neu starten**.
-* **Modell** – Auswahl der am Server installierten Modelle (größer = genauer, aber langsamer). Dazu Threads (CPU),
-  Sprache, maximale Aufnahmedauer.
-* **Fachbegriffe** – optionale Liste von Ortsnamen und Fahrzeugkürzeln, die die Erkennung verbessert.
-* **Audiodateien** – maximale Dateigröße und Dauer. Braucht ffmpeg am Server (Hinweis, falls es fehlt).
-* **Browser-Erkennung** – **Nur lokale Erkennung im Browser erlauben** (empfohlen: kein Audio an Dritte; Chrome/Edge ab
-  Version 139).
-* **Bevorzugter Weg** – Browser oder Whisper zuerst (für Rollen mit beiden).
-* **Freigabe je Rolle** – je Rolle: Browser (lokal), Whisper, Audiodateien. Für die Meldestelle z. B. „Audiodateien“
-  bei MS anhaken.
+### Spracheingabe (Browser lokal / Whisper)
 
-### Texteingabe
+**Zweck:** Ermöglicht das Diktat per Mikrofon direkt in das Feld „Information/Auftrag“ (Protokoll, ETB, Mail) und die Umwandlung von Funk-Mitschnitten oder Sprachmemos (Audiodateien) in Text.
 
-* **Wortvorschläge aus dem Wörterbuch (Österreich)** – ein/aus. Fehlt die Wortliste, zeigt das Panel den Befehl zum
-  Erzeugen (`node script/build_wordlist.mjs`).
-* **Rechtschreibprüfung im Browser** – ein/aus, mit Sprache (Standard de-AT).
+**Funktionsweise:** Es gibt zwei Erkennungswege: die Spracherkennung des Browsers (Text erscheint live während des Sprechens, nur lokal) und Whisper (whisper.cpp auf der CPU des ESAS-Servers). Je Rolle wird festgelegt, welcher Weg und ob Audiodateien erlaubt sind; bei Rollen mit beiden Wegen entscheidet „Bevorzugter Weg“. Audiodateien (Button „Audiodatei“ oder Drag & Drop) werden in Text umgewandelt und nur zum Übernehmen angeboten – es entsteht kein automatischer Protokolleintrag. Laufende Aufträge bleiben auch nach Neuladen erhalten.
 
-Beides gilt für alle Benutzer im Feld „Information/Auftrag“ der Meldestelle.
+**Voraussetzungen:** ESAS muss über https:// aufgerufen werden (sonst sperrt der Browser das Mikrofon). Für Whisper und Audiodateien muss Whisper bei der Installation mitinstalliert sein (fullsetup lädt alle Modelle, ffmpeg wird mitinstalliert). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. „Whisper-Dienst aktiv“ setzen und ein installiertes Modell wählen. 2. Threads, Sprache, Aufnahmelimits und Fachbegriffe festlegen. 3. Browser-Einstellungen (nur lokal, Sprache) prüfen. 4. In der Rollentabelle Browser/Whisper/Dateien je Rolle freigeben. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Freigegebene Rollen sehen den Mikrofon-Button samt Pegelanzeige und Mikrofonauswahl (Zahnrad) sowie den Button „Audiodatei“. Ein abgeschalteter Whisper-Dienst gibt CPU-Leistung frei.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Bei aktivem Stab nutzen viele Stellen gleichzeitig Whisper – die CPU-Last steigt; im Echtbetrieb läuft keine Simulation, wohl aber ggf. KI-Analyse.
+
+**Empfehlungen:** „Nur lokale Erkennung im Browser“ eingeschaltet lassen. Fachbegriffe-Prompt mit Ortsnamen des Bezirks füllen. Für ca. 10 gleichzeitig diktierende Stellen ein kleines bis mittleres Modell wählen.
+
+**Fehlerbehebung:** „Kein Signal – Mikrofon prüfen“: Mikrofonauswahl und Browserfreigabe prüfen. Whisper-Status „gestoppt“: „Neu starten“ und Logs prüfen. Android/Chrome ohne lokales Deutsch-Modell: auf Whisper ausweichen. Phantomtexte (z. B. Untertitel-Floskeln) werden automatisch verworfen.
+
+**Sicherheit:** Browser-Erkennung ohne „nur lokal“ kann Audio an Cloud-Dienste des Browserherstellers senden. Audiodateien werden am Server verarbeitet und nicht dauerhaft gespeichert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Whisper-Dienst aktiv | Schaltet die Spracherkennung am ESAS-Server (whisper.cpp, CPU) ein oder aus. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Whisper muss bei der Installation mitinstalliert worden sein; Im Betrieb: Ausgeschaltet ist nur noch die Browser-Erkennung möglich; Audiodateien können nicht umgewandelt werden |
+| Neu starten | Startet den Whisper-Dienst neu (z. B. nach Modellwechsel). | Deaktiviert, wenn Whisper ausgeschaltet ist, ein Vorgang läuft oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Whisper-Modell | Eines der am Server installierten Modelle. Größere Modelle erkennen besser, brauchen aber mehr CPU-Zeit. | Im Betrieb: Auf dem Stabsserver läuft Whisper neben der KI – bei vielen gleichzeitigen Diktaten kleineres Modell wählen |
+| Threads | Anzahl CPU-Threads für Whisper. | Bereich: 1–32 |
+| Sprache (Whisper) | Sprachcode für Whisper, z. B. de. | – |
+| Maximale Aufnahmedauer | Längste Diktatdauer je Aufnahme. | Bereich: 5–300 Sekunden |
+| Fachbegriffe | Optionaler Anfangs-Prompt mit Ortsnamen und Fachbegriffen (z. B. Feldkirchen, Tiebel), damit diese richtig geschrieben werden. | – |
+| Maximale Audiodateigröße | Größte hochladbare Audiodatei (Funk-Mitschnitt, Sprachmemo). | Bereich: 1–200 MB |
+| Maximale Audiodauer | Längste umwandelbare Audiodatei. | Bereich: 1–120 Minuten |
+| Nur lokale Browser-Erkennung | Erlaubt die Browser-Erkennung nur, wenn sie lokal im Browser läuft (keine Übertragung an Cloud-Dienste). Empfohlen. | – |
+| Sprache (Browser) | Sprachcode der Browser-Erkennung, z. B. de-DE oder de-AT. | – |
+| Bevorzugter Weg | Welche Erkennung bei Rollen verwendet wird, die beide Wege nutzen dürfen. | – |
+| Rolle: Browser-Erkennung | Erlaubt der Rolle das Diktat über die Browser-Spracherkennung. | – |
+| Rolle: Whisper | Erlaubt der Rolle das Diktat über den Whisper-Dienst am Server. | – |
+| Rolle: Audiodateien | Erlaubt der Rolle, Audiodateien hochzuladen und in Text umzuwandeln. | Abhängig von: Whisper-Dienst aktiv |
+
+### Texteingabe (Wortvorschläge / Rechtschreibung)
+
+**Zweck:** Beschleunigt Freitexteingaben durch Wortvorschläge aus einer österreichischen Wortliste und die Rechtschreibprüfung des Browsers.
+
+**Funktionsweise:** Ab 3 Buchstaben schlägt ESAS bis zu 6 passende Wörter vor (z. B. „Jänner“ statt „Januar“); bei großem Anfangsbuchstaben kommen Hauptwörter zuerst. Die Rechtschreibprüfung nutzt das Wörterbuch des Browsers in der eingestellten Sprache.
+
+**Voraussetzungen:** Die Wortliste wird beim Setup geladen und am Server zwischengespeichert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Wortvorschläge und/oder Rechtschreibprüfung einschalten, Sprache (de-AT) wählen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Gilt für die Felder „Information/Auftrag“, Mailtexte und weitere Freitextfelder aller Rollen nach dem nächsten Laden der Seite.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Beides eingeschaltet lassen; Textbausteine ergänzend nutzen.
+
+**Fehlerbehebung:** Keine Vorschläge: Wortliste beim Setup nicht geladen – fullsetup bzw. deploy.sh erneut ausführen. Keine roten Unterstreichungen: deutsches Wörterbuch im Browser installieren.
+
+**Sicherheit:** Die Wortliste liegt lokal am Server; es werden keine Texte an externe Dienste gesendet.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Wortvorschläge | Schlägt ab 3 Buchstaben bis zu 6 Wörter aus einer österreichischen Wortliste vor. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Rechtschreibprüfung | Aktiviert die Rechtschreibprüfung des Browsers in Freitextfeldern. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Sprache der Rechtschreibprüfung | Sprachcode, z. B. de-AT. | Abhängig von: Rechtschreibprüfung eingeschaltet |
+
+### Textbausteine (Thesaurus)
+
+**Zweck:** Kürzel für häufig verwendete Formulierungen, die beim Tippen als Langtext vorgeschlagen werden.
+
+**Funktionsweise:** Tippt ein Benutzer ein Kürzel in ein unterstütztes Textfeld, schlägt ESAS den zugehörigen Langtext vor; mit Übernahme wird das Kürzel ersetzt. Textbausteine stehen auch beim Mailschreiben zur Verfügung.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Zeile hinzufügen, Kürzel und Langtext eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Neue Bausteine stehen allen Rollen nach dem nächsten Laden zur Verfügung.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Kurze, eindeutige Kürzel, die nicht zufällig als Wortanfang vorkommen (z. B. „#lm“ für eine Lagemeldungsformel).
+
+**Fehlerbehebung:** Baustein erscheint nicht: Kürzel auf Tippfehler und doppelte Einträge prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Keine personenbezogenen Daten in Textbausteinen ablegen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Kürzel | Kurzform, die beim Tippen den Textbaustein vorschlägt. | – |
+| Langtext | Text, der für das Kürzel eingesetzt wird. | – |
+| Textbaustein entfernen | Entfernt den Textbaustein. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Textbaustein hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ## KI & Chatbot
 
-Diese Abschnitte sind nur wirksam, wenn die KI installiert ist. ESAS funktioniert auch ohne KI vollständig.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
-Status von Chatbot und Worker mit **Starten** / **Stoppen** und **Status aktualisieren**. Der Worker verarbeitet im
-Hintergrund (Simulation, Aufbereitung).
+**Zweck:** Zeigt den Zustand von Chatbot und Worker und startet bzw. stoppt beide Dienste.
+
+**Funktionsweise:** Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen.
+
+**Voraussetzungen:** KI-Komponenten (Ollama, Modelle) sind bei der Installation optional; ohne sie bleiben die Schaltflächen wirkungslos. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** „Status aktualisieren“, dann Chatbot und bei Bedarf Worker starten. Ein Speichern ist nicht nötig.
+
+**Auswirkungen:** Gestoppte Dienste entlasten GPU/CPU. EINFO ist ohne KI voll funktionsfähig.
+
+**Betriebsabhängigkeiten:** Im Echtbetrieb läuft keine Simulation, höchstens KI-Analysen. Für Übungen den Worker erst nach Initialsetup und Stab hochfahren starten, damit keine Reste früherer Simulationen übernommen werden.
+
+**Empfehlungen:** Chatbot nur starten, wenn Chat oder Analyse gebraucht wird; vor Updates stoppen.
+
+**Fehlerbehebung:** Status „nicht erreichbar“: Dienste per systemd prüfen, Logs herunterladen. Chatbot-Endpunkte werden nur aufgerufen, wenn der Chatbot läuft.
+
+**Sicherheit:** Der Chatbot hat keinen Internetzugang außer der optionalen Websuche im Chat.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Status aktualisieren | Fragt den aktuellen Zustand von Chatbot und Worker ab. | – |
+| Chatbot starten | Startet den Chatbot-Dienst (KI-Chat und Simulation). Wirkt sofort beim Klick, ohne „Speichern“. | Abhängig von: KI-Komponenten installiert (optional bei der Installation) |
+| Chatbot stoppen | Beendet den Chatbot-Dienst. Wirkt sofort beim Klick, ohne „Speichern“. | Im Betrieb: KI-Chat und Simulation stehen danach nicht mehr zur Verfügung; EINFO selbst läuft ohne KI weiter |
+| Worker starten | Startet den Worker, der Simulations- und KI-Aufträge abarbeitet. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Worker stoppen | Hält den Worker an. Wirkt sofort beim Klick, ohne „Speichern“. | – |
 
 ### Worker-Intervall
 
-Abstand der Worker-Durchläufe in Sekunden. Eine Änderung übernimmt ein laufender Worker nach etwa 10 Sekunden.
+**Zweck:** Legt fest, wie oft der Worker nach neuen Aufträgen sucht.
+
+**Funktionsweise:** Der Worker prüft im Intervall die Auftragswarteschlange (Simulation, Analysen) und arbeitet fällige Aufträge ab.
+
+**Voraussetzungen:** Worker installiert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Kürzere Intervalle = schnellere Reaktion, mehr Last.
+
+**Betriebsabhängigkeiten:** Relevant vor allem bei Übungen mit Simulation.
+
+**Empfehlungen:** 15–60 Sekunden; bei Übungen mit vielen simulierten Rollen eher kürzer, im Echtbetrieb ohne Simulation länger.
+
+**Fehlerbehebung:** Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Worker-Intervall | Abstand, in dem der Worker nach neuen Aufträgen sucht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: ≥ 5 Sekunden |
 
 ### KI-Analyse
 
-* **KI-Analyse aktivieren** – automatische Lageanalyse für das Panel „KI-Analyse“ am Aufgabenboard.
-* **Intervall (Minuten)** – Abstand der Analysen (0 = nur auf Anforderung).
-* **RAG-Wissensdatenbank einbeziehen** – zusätzlich Inhalte aus der Wissensbasis (SOPs, Richtlinien); besser, aber
-  langsamer.
+**Zweck:** Steuert die automatische KI-Lageanalyse aus Meldungen, Board und Wetter.
 
-Wetter- und Pegeldaten fließen automatisch ein, wenn sie in den Wetter- bzw. Pegel-Einstellungen für die KI
-freigegeben sind.
+**Funktionsweise:** Im Intervall erstellt die KI eine Situationsanalyse; optional mit Wissensbasis (SOPs, Richtlinien). Ohne Intervall nur auf Anforderung.
 
-### Modellverwaltung
+**Voraussetzungen:** Chatbot läuft. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-* **System-Status** – GPU- und CPU-Auslastung, Temperatur, VRAM, Arbeitsspeicher; Verlauf mit wählbarem Zeitraum.
-* **Globales Modell-Override** – ein Modell für alle Aufgaben (leer = je Aufgabe eigenes Modell).
-* **Task-Konfigurationen** – je Aufgabe (Chat, Fragen zur Lage, Analyse, Zusammenfassung, Simulation …) Modell,
-  Temperature, Max Tokens, Timeout, GPU-Layer, Kontextgröße u. a.
-* **Geo / BBOX-Filter**, **RAG / Context Limits** – Grenzen für Adress- und Wissenssuche; **Auf Defaults
-  zurücksetzen**.
-* **Modell testen** und Liste der **verfügbaren Ollama-Modelle**.
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Analysen erscheinen in der Situationsanalyse der berechtigten Rollen; GPU-Last steigt.
+
+**Betriebsabhängigkeiten:** Die Analyse läuft auch ohne aktive Übung, sobald sie aktiviert ist; nach Initialsetup werden Simulationsreste entfernt, damit reale Einsätze nicht als altes Szenario gedeutet werden.
+
+**Empfehlungen:** Intervall 10–30 Minuten; RAG einschalten, wenn Richtlinien hinterlegt sind.
+
+**Fehlerbehebung:** Keine Analyse: Chatbot-Status, Modellverwaltung und Logs prüfen.
+
+**Sicherheit:** Analyseergebnisse sind Entscheidungshilfen, keine Entscheidungen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| KI-Analyse aktivieren | Lässt die KI Meldungen und Lage regelmäßig auswerten (Situationsanalyse). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Belastet GPU/CPU des Stabsservers |
+| RAG einbeziehen | Bezieht die Wissensbasis (SOPs, Richtlinien) in die Analyse ein. | – |
+| Analyse-Intervall | Abstand zwischen zwei automatischen Analysen. 0 = nur manuell. | Bereich: ≥ 0 Minuten |
+
+### KI-Modell-Verwaltung
+
+**Zweck:** Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation …) Modell, Generierungs- und RAG-Parameter zu und erlaubt Tests.
+
+**Funktionsweise:** Zeigt GPU-/Systemstatus, installierte Modelle, je Aufgabe Modell, Temperature, Tokens, Kontextgröße, GPU-Schichten und RAG-Grenzen sowie Prompt-Templates. Ein Testdialog sendet Probeanfragen.
+
+**Voraussetzungen:** Ollama mit Modellen installiert, Chatbot läuft. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Aufgabe aufklappen, Werte ändern, testen, speichern.
+
+**Auswirkungen:** Wirkt auf alle künftigen KI-Anfragen der Aufgabe.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Auf dem Stabsserver (RTX 4070, 8 GB VRAM) Kontextgröße und GPU-Schichten vorsichtig erhöhen; Simulation mit niedriger Temperature.
+
+**Fehlerbehebung:** Zeitüberschreitung: Timeout erhöhen oder kleineres Modell; VRAM-Mangel: numGpu reduzieren.
+
+**Sicherheit:** Prompt-Templates steuern das Verhalten der KI – Änderungen dokumentieren.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| System-Status aktualisieren | Liest GPU-/CPU-Auslastung und geladene Modelle neu ein. | – |
+| Aktualisierungsintervall | Wie oft die Auslastungsgrafik aktualisiert wird. | – |
+| Zeitraum | Angezeigter Zeitraum der Auslastungsgrafik. | – |
+| Verlauf löschen | Leert die Auslastungsgrafik (nur Anzeige). | – |
+| Globales Modell | Optional: ein Modell für alle Aufgaben erzwingen. Leer = je Aufgabe eingestelltes Modell. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Aufgabe aufklappen | Zeigt die Modelleinstellungen der KI-Aufgabe (Chat, Analyse, Simulation …). | – |
+| Modell | Ollama-Modell dieser Aufgabe, z. B. einfo-balanced. | – |
+| Temperature | Zufälligkeit der Antworten. Niedrig = reproduzierbar (für JSON/Simulation ca. 0,05). | Bereich: 0–2 |
+| Max Tokens | Längste Antwort in Tokens. | Bereich: 100–8000 |
+| Timeout | Maximale Antwortzeit. | Bereich: 10 000–600 000 ms |
+| Num GPU (Layers) | Anzahl Modellschichten auf der GPU. Leer = automatisch. Zu hoch → Speicherüberlauf auf 8 GB VRAM. | Bereich: 0–99 |
+| Context Size | Kontextfenster in Tokens. Größer = mehr Kontext, aber mehr VRAM. | Bereich: 512–32768 |
+| Top P | Nucleus-Sampling-Grenze. | Bereich: 0–1 |
+| Top K | Anzahl der berücksichtigten wahrscheinlichsten Tokens. | Bereich: 1–100 |
+| Repeat Penalty | Bestraft Wiederholungen. | Bereich: 1–2 |
+| BBOX-Filter | Beschränkt Adress-/Geotreffer auf das Einsatzgebiet (Bounding Box). | – |
+| BBOX-Filter-Modus | Nur wenn eine BBOX in der Anfrage gesetzt ist oder automatisch aus dem Szenario. | – |
+| BBOX-Dokumenttypen | Für welche Dokumenttypen der BBOX-Filter gilt. | – |
+| RAG auf Standard | Setzt die RAG-Grenzen dieser Aufgabe auf die Standardwerte. | – |
+| RAG aktiviert | Bezieht die Wissensbasis in diese Aufgabe ein. | – |
+| Knowledge TopK | Anzahl Treffer aus der Wissensbasis. | Bereich: 0–100 |
+| Knowledge MaxChars | Zeichenlimit für Wissensbasis-Kontext. | Bereich: 0–50 000 |
+| Knowledge Score Threshold | Mindestähnlichkeit für Treffer. | Bereich: 0–1 |
+| Session TopK | Anzahl Treffer aus dem Sitzungsgedächtnis. | Bereich: 0–100 |
+| Session MaxChars | Zeichenlimit für Sitzungskontext. | Bereich: 0–50 000 |
+| Disaster Summary MaxLength | Höchstlänge der Lagezusammenfassung im Prompt. | Bereich: 0–50 000 |
+| Total MaxChars | Sicherheitsdeckel für den gesamten Kontext. | Bereich: 0–50 000 |
+| Modell testen | Öffnet den Testdialog mit dem eingetragenen Modell. | Deaktiviert, wenn der Chatbot nicht läuft |
+| Installiertes Modell testen | Öffnet den Testdialog für dieses Modell. | – |
+| Test schließen | Schließt den Testdialog. | – |
+| Task-Typ | Welche Aufgabe simuliert wird (Chat, Situationsfrage …). | – |
+| Testfrage | Frage, die an das Modell gesendet wird. | – |
+| Test starten | Sendet die Testfrage und zeigt Antwort, Zeit und Debug-Informationen. | – |
+| Prompts bearbeiten | Zeigt System- und User-Prompt zum Anpassen vor dem Senden (nur für diesen Test). | – |
+| Prompts zurücksetzen | Verwirft die angepassten Test-Prompts. | – |
+| System-Prompt | System-Prompt für diesen Test. | – |
+| User-Prompt | User-Prompt für diesen Test. | – |
+| Debug-Info | Technische Details der Testanfrage. | – |
+| RAW Request | Unveränderte Anfrage an die Ollama-API. | – |
+| RAW Response | Unveränderte Antwort der Ollama-API. | – |
+| Templates laden | Lädt die Prompt-Templates des Chatbots. | – |
+| Template auswählen | Template zum Ansehen und Bearbeiten. | – |
+| Template-Inhalt | Inhalt des Prompt-Templates. | **Achtung:** Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe |
+| Neu laden | Lädt Modelle und Aufgabenkonfiguration neu. | – |
+| RAG: maximale Trefferzahl | RAG: maximale Trefferzahl. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100; Standard: 5; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| RAG: maximale Kontextzeichen | RAG: maximale Kontextzeichen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 100–100000; Standard: 2500; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| RAG: Mindestähnlichkeit | RAG: Mindestähnlichkeit. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–1; Standard: 0.35; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Mindestobjekte für langen Einsatz | Gedächtnissuche: Mindestobjekte für langen Einsatz. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100000; Standard: 100; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: maximales Alter (Minuten) | Gedächtnissuche: maximales Alter (Minuten). Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080; Standard: 720; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Halbwertszeit (Minuten) | Gedächtnissuche: Halbwertszeit (Minuten). Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080; Standard: 120; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Trefferzahl bei langem Einsatz | Gedächtnissuche: Trefferzahl bei langem Einsatz. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100; Standard: 12; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Einsatzstellen | Kontext: maximale Einsatzstellen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 25; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Aufgaben | Kontext: maximale Aufgaben. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 50; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Meldungen | Kontext: maximale Meldungen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 30; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| LLM: Zufallsstartwert | LLM: Zufallsstartwert. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–2147483647; Standard: 42; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+
+### KI-Kontextparameter
+
+**Zweck:** Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt.
+
+**Funktionsweise:** Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Mehr Kontext = vollständigere, aber langsamere Antworten und mehr VRAM-Bedarf.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Standardwerte beibehalten; bei langen Einsätzen die Gedächtnis-Trefferzahl moderat erhöhen.
+
+**Fehlerbehebung:** Speichern abgelehnt: Wert außerhalb des angezeigten Bereichs. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Sehr große Kontextwerte können den Grafikspeicher (8 GB VRAM) überlasten und den Chatbot verlangsamen oder abbrechen lassen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| RAG: maximale Trefferzahl | RAG: maximale Trefferzahl. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100; Standard: 5; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| RAG: maximale Kontextzeichen | RAG: maximale Kontextzeichen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 100–100000; Standard: 2500; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| RAG: Mindestähnlichkeit | RAG: Mindestähnlichkeit. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–1; Standard: 0.35; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Mindestobjekte für langen Einsatz | Gedächtnissuche: Mindestobjekte für langen Einsatz. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100000; Standard: 100; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: maximales Alter (Minuten) | Gedächtnissuche: maximales Alter (Minuten). Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080; Standard: 720; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Halbwertszeit (Minuten) | Gedächtnissuche: Halbwertszeit (Minuten). Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080; Standard: 120; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Gedächtnissuche: Trefferzahl bei langem Einsatz | Gedächtnissuche: Trefferzahl bei langem Einsatz. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–100; Standard: 12; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Einsatzstellen | Kontext: maximale Einsatzstellen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 25; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Aufgaben | Kontext: maximale Aufgaben. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 50; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Kontext: maximale Meldungen | Kontext: maximale Meldungen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 30; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| LLM: Zufallsstartwert | LLM: Zufallsstartwert. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–2147483647; Standard: 42; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+
+### Szenariovorlagen
+
+**Zweck:** Verwaltet Szenariovorlagen und experimentelle Szenariopakete für Übungen mit Simulation.
+
+**Funktionsweise:** Vorlagen liefern Ausgangslage, Einsatzstellen, Phasen mit verbindlichen Ortslisten und Trigger für die Simulation; sie werden beim Anlegen eines neuen Arbeitsbereichs angeboten. Experimentelle Szenariopakete sind zusätzliche, noch nicht freigegebene Pakete zum Testen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Vorlage wählen oder „Neue Vorlage“, JSON bearbeiten, speichern.
+
+**Auswirkungen:** Geänderte Vorlagen wirken erst beim nächsten Übungsstart; laufende Übungen bleiben unverändert.
+
+**Betriebsabhängigkeiten:** Nur für Übungen mit Simulation relevant. Im Echtbetrieb läuft keine Simulation; Vorlagen haben dann keine Wirkung.
+
+**Empfehlungen:** Vor Änderungen den bisherigen Inhalt kopieren; Ortsnamen nur aus der Geo-Datenbank verwenden, damit die KI keine Orte erfindet.
+
+**Fehlerbehebung:** Ungültiges JSON wird beim Speichern abgelehnt – Fehlermeldung lesen und Klammern/Anführungszeichen prüfen.
+
+**Sicherheit:** Experimentelle Szenariopakete sind nicht freigegeben und nur für Tests gedacht.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Vorlage wählen | Szenariovorlage zum Bearbeiten oder „Neue Vorlage“. | – |
+| Aktualisieren | Lädt die Vorlagen neu. | – |
+| Vorlage löschen | Löscht die Vorlage beim nächsten Speichern. | **Achtung:** Nicht rückgängig zu machen |
+| Vorlage (JSON) | Inhalt der Szenariovorlage. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Experimentelle Szenariopacks | Zeigt experimentelle Szenariopakete für die Simulation. | – |
+| Szenariopack (JSON) | Inhalt des experimentellen Szenariopakets. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### Wissensbasis (RAG)
 
-Dokumente, die der Chatbot als Wissen nutzt: **Neue Dateien hochladen** (optional in einen Unterordner), Liste mit Pfad,
-Größe und Änderungsdatum, einzelne Dateien löschen. Nach dem Hochladen wird neu indiziert; das kann einige Minuten
-dauern.
+**Zweck:** Verwaltet Dokumente, die der Chatbot für Antworten heranzieht.
+
+**Funktionsweise:** Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis.
+
+**Voraussetzungen:** Chatbot installiert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Dateien hochladen (optional Unterordner). 2. Indexierung starten.
+
+**Auswirkungen:** Neue Inhalte sind nach der Indexierung im Chat auffindbar.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Indexierung nicht während laufender Stabsarbeit starten (GPU-Last).
+
+**Empfehlungen:** Nur geprüfte Dokumente (SOPs, Richtlinien, Einsatzpläne).
+
+**Fehlerbehebung:** Datei nicht gefunden: Indexierung erneut starten.
+
+**Sicherheit:** Keine vertraulichen personenbezogenen Daten hochladen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Dateien hochladen | Lädt Dokumente (PDF, DOCX, TXT, MD …) in die Wissensbasis des Chatbots. | – |
+| Unterordner | Optionaler Zielordner innerhalb der Wissensbasis, z. B. s2/hochwasser. | – |
+| Indexierung starten | Erstellt den Suchindex (Embeddings) neu. Erst danach sind neue Dokumente im Chat auffindbar. | Im Betrieb: Belastet GPU/CPU für einige Minuten |
+| Liste aktualisieren | Lädt die Dateiliste neu. | – |
+| Datei löschen | Entfernt die Datei aus der Wissensbasis nach Rückfrage. Danach neu indexieren. | **Achtung:** Nicht rückgängig zu machen |
 
 ### Hybrid-Filter
 
-Steuert, wie die Lage für die KI-Analyse aufbereitet wird:
+**Zweck:** Wählt aus, welche Meldungen und Einsätze in die KI-Auswertung eingehen.
 
-* **Context-Modus** – regelbasiert (R1 bis R5) oder LLM-Zusammenfassung (zusätzlicher KI-Aufruf).
-* **Regeln** – R1 Abschnitte-Priorität, R2 Protokoll-Relevanz (Scoring-Faktoren, eigene Faktoren), R3 Trends,
-  R4 Ressourcen-Status, R5 Stabs-Fokus; je Regel ein/aus und Grenzwerte.
-* **Szenario-Konfiguration** – Art des Ereignisses, geografischer Bereich, Wetter.
-* **Letzte Analyse-Details** und **Gelernte Gewichte** (mit **Gelernte Gewichte zurücksetzen**).
+**Funktionsweise:** Regeln R1–R5, Kontext-Fingerprint und gelernte Gewichte bestimmen Relevanz. Optional LLM-Zusammenfassung.
+
+**Voraussetzungen:** Chatbot läuft. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** „Bearbeiten“, Regeln/Faktoren ändern, speichern.
+
+**Auswirkungen:** Beeinflusst Qualität und Dauer der KI-Analysen.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Mit Standardregeln beginnen; Hilfe zur Regel-Erstellung lesen.
+
+**Fehlerbehebung:** „Erneut laden“ bei Ladefehler.
+
+**Sicherheit:** Zurücksetzen gelernter Gewichte ist endgültig.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Gewicht | Einfluss des Faktors auf die Relevanzbewertung. | Bereich: −1 bis 2 |
+| Faktor entfernen | Entfernt den eigenen Faktor. | – |
+| Faktorname | Bezeichnung des neuen Faktors, z. B. Evakuierung. | – |
+| Schlüsselwörter | Kommagetrennte Begriffe, die den Faktor auslösen. | – |
+| Faktor hinzufügen | Übernimmt den neuen Faktor. | – |
+| Abbrechen | Verwirft den neuen Faktor. | – |
+| Eigenen Faktor hinzufügen | Öffnet das Formular für einen eigenen Faktor. | – |
+| Erneut laden | Lädt die KI-Konfiguration erneut. | – |
+| Regelbasiert | Zusammenfassung über die Regeln R1–R5 (schnell, ohne LLM). | – |
+| LLM-Zusammenfassung | Zusammenfassung durch das Sprachmodell (genauer, langsamer). | – |
+| Modell | Modell für die LLM-Zusammenfassung. | – |
+| Temperatur | Zufälligkeit der Zusammenfassung. | Bereich: 0–1 |
+| Max Tokens | Länge der Zusammenfassung. | Bereich: 500–4000 |
+| Timeout | Maximale Antwortzeit. | Bereich: 10 000–120 000 ms |
+| Bearbeiten | Schaltet die Regeln in den Bearbeitungsmodus. | – |
+| Regel aktiv | Schaltet die Filterregel R1–R5 ein oder aus. | – |
+| Max Abschnitte | Höchstzahl priorisierter Abschnitte (R1). | Bereich: 1–20 |
+| Max Einträge | Höchstzahl relevanter Protokolleinträge (R2). | Bereich: 1–50 |
+| Min Score | Mindestrelevanz eines Protokolleintrags (R2). | Bereich: 0–1 |
+| Prognose-Horizont | Zeitraum der Trendprognose (R3). | Bereich: 30–480 Minuten |
+| Max Einzeleinsätze | Höchstzahl kritischer Einzeleinsätze im Stabsfokus (R5). | Bereich: 0–50 |
+| Fallback Top-N | Anzahl Einsätze, wenn keiner kritisch ist (R5). | Bereich: 0–50 |
+| Min Score | Mindestbewertung für den Stabsfokus (R5). | Bereich: 0–1 |
+| Szenario bearbeiten | Bearbeitet Ereignisart, Gebiet und Wetter des Kontext-Fingerprints. | – |
+| Art des Ereignisses | Ereignisart (Hochwasser, Sturm …) für die Gewichtung. | – |
+| Geografischer Bereich | Einsatzgebiet, z. B. Bezirk Feldkirchen. | – |
+| Wetter | Optionale Wetterlage, z. B. Dauerregen. | – |
+| Gelernte Gewichte zurücksetzen | Verwirft alle aus Rückmeldungen gelernten Gewichte. | **Achtung:** Nicht rückgängig zu machen |
+| Aktualisieren | Lädt Status, gelernte Gewichte und Regeln neu. | – |
+| Hilfe zur Regel-Erstellung | Öffnet die Anleitung zu den Filterregeln. | – |
+| Schließen | Schließt die Anleitung. | – |
+
+### Websuche
+
+**Zweck:** Konfiguriert die optionale Websuche des KI-Chats mit vorrangigen Quellen.
+
+**Funktionsweise:** Bei Fragen ohne ausreichende lokale Antwort sucht der Chat im Web; hilfreiche, nicht zeitgebundene Inhalte können ins RAG übernommen werden.
+
+**Voraussetzungen:** Internetzugang des Servers. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** JSON bearbeiten, speichern.
+
+**Auswirkungen:** Nur im Chat, nicht in der Simulation.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Ohne Internet bleibt der Chat lokal funktionsfähig.
+
+**Empfehlungen:** Vorrangige Quellen (Landesdienste) eintragen.
+
+**Fehlerbehebung:** Ungültiges JSON wird abgelehnt.
+
+**Sicherheit:** Keine Zugangsdaten in die Konfiguration schreiben.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Websuche-Konfiguration (JSON) | Anbieter, vorrangige Quellen und Grenzen der Websuche im KI-Chat. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Gilt nur für den Chat, nicht für die Simulation; **Achtung:** Ungültiges JSON wird beim Speichern abgelehnt |
 
 ## Karte & Geodaten
 
+Abschnitte: Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live.
+
 ### Asset-Proxy & Lagekarte
 
-ESAS lädt die Lagekarte (lagekarte.info) über einen Zwischenspeicher, damit sie auch bei Internetausfall öffnet.
+**Zweck:** Legt fest, wie EINFO externe Kartenressourcen (u. a. die Lagekarte von lagekarte.info) über den eigenen Server bereitstellt, und welche Adresse der Button „Lagekarte“ öffnet.
 
-* **Modus** – **Online-First** (online laden, bei Ausfall aus dem Zwischenspeicher) oder **Nur Cache**; je Adresse
-  überschreibbar.
-* **URL für Button „Lagekarte“** – Ziel des Buttons am Einsatzboard.
+**Funktionsweise:** Der Asset-Proxy lädt Dateien externer Dienste und hält sie im Cache. „Nur Cache“ liefert ausschließlich gespeicherte Dateien (offline-fähig), „Online-First“ lädt zuerst online und aktualisiert den Cache. Je Host kann ein abweichender Modus gelten. In die Lagekarte wird ein ESAS-Skript eingespielt, das Einsätze und Fahrzeuge als Ebenen einblendet und die Karte alle 5 Minuten automatisch sichert.
 
-### PostGIS
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-Verbindung zur Geodatenbank (Gemeinden, Adressen, Einzugsgebiete): Host, Port, Datenbank, Schema, Benutzer, SSL-Modus,
-Timeouts, Protokollierung, Verfügbarkeitsprüfung. Ohne PostGIS fehlen Gemeindegrenzen, Einzugsgebiete und die
-Gewässersuche; der Rest läuft weiter.
+**Einrichtung:** Globalen Modus wählen, Host-Ausnahmen ergänzen, Lagekarte-URL prüfen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
-### Lagekarte-Startansicht
+**Auswirkungen:** Bestimmt, ob die Lagekarte ohne Internet funktioniert und ob angepasste Kartendateien erhalten bleiben.
 
-Wohin die Lagekarte beim Öffnen springt:
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Lagekarte und ihre Ebenen laufen auch nach Stabsende weiter.
 
-* **Wetter-Gebiet** (Standard) – das Gebiet aus „Wetter-Gebiet“.
-* **Aktive Einsatzstellen** – Rechteck um alle Einsätze in „Neu“ und „In Bearbeitung“; ohne Einsätze das Wetter-Gebiet.
-* **Eigenes Rechteck** – West, Süd, Ost, Nord in Grad.
-* **Aus** – Lagekarte wie bisher.
+**Empfehlungen:** Für www.lagekarte.info immer „Nur Cache“ (offline-only).
 
-Dazu **Höchstens heranzoomen bis Stufe** (5 bis 19). Unten steht, welches Gebiet derzeit gilt. Die Ansicht wird nur
-gesetzt, solange die Karte noch auf ihrer Ausgangsansicht steht; ein geladenes Projekt oder eine Verschiebung hat
-Vorrang.
+**Fehlerbehebung:** Lagekarte ohne ESAS-Ebenen oder verändert: Host-Modus prüfen; angepasste Datei am Server mit git checkout wiederherstellen (siehe Installationshandbuch).
+
+**Sicherheit:** „Online-First“ für lagekarte.info überschreibt die angepasste Lagekarte im Cache.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Asset-Proxy-Modus | Wie externe Kartenressourcen geladen werden: nur aus dem Cache (offline) oder zuerst online. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Für lagekarte.info muss „Nur Cache“ bleiben – „Online-First“ überschreibt die angepasste Lagekarte |
+| Host | Hostname, für den ein abweichender Modus gelten soll, z. B. www.lagekarte.info. | – |
+| Modus für den Host | Nur Cache oder Online-First für den neuen Host. | – |
+| Host hinzufügen | Übernimmt die Ausnahme in die Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Modus für Host | Modus dieser Host-Ausnahme. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Ausnahme entfernen | Entfernt die Host-Ausnahme. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| URL für Button „Lagekarte“ | Adresse, die der Button „Lagekarte“ öffnet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### PostGIS (Geo-Datenbank)
+
+**Zweck:** Konfiguriert und prüft den Zugriff auf die Geo-Datenbank (einfo_geo) für Adressen, Gemeinden, Einzugsgebiete und Kartenfunktionen; enthält eine SQL-Testkonsole und einen Tabelleneditor.
+
+**Funktionsweise:** Adressen und Geodaten stammen ausschließlich aus der lokalen Geo-Datenbank (nicht aus dem RAG). Verfügbarkeitstests werden zwischengespeichert (OK-/Fail-TTL). Logs können flüchtig oder dauerhaft geführt werden; sensible Werte werden maskiert.
+
+**Voraussetzungen:** Geo-Datenbank bei der Installation eingerichtet (OSM-Daten Österreich, auf das Bundesland zugeschnitten). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Zeitlimits und Logging festlegen, speichern, „Verbindung testen“.
+
+**Auswirkungen:** Zu kurze Zeitlimits führen zu Fehlschlägen bei Adresssuche und Karte.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Maskierung eingeschaltet lassen; Tabelleneditor nur für Korrekturen verwenden.
+
+**Fehlerbehebung:** Test schlägt fehl: Dienst PostgreSQL, Zugangsdaten in /etc/einfo/database und Logs prüfen.
+
+**Sicherheit:** Tabelleneditor schreibt direkt in die Datenbank – nur mit Fachkenntnis, vorher Geo sichern.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Geo-Schema | Schema der Geo-Datenbank für die SQL-Konsole. | – |
+| Statement Timeout | Höchstlaufzeit einer Abfrage. | Bereich: ≥ 1 ms |
+| Max Rows | Höchstzahl gelieferter Zeilen. | Bereich: 1–10 000 |
+| SQL loggen | Protokolliert ausgeführte SQL-Befehle. | – |
+| Response loggen | Protokolliert Antworten (gekürzt). | – |
+| Fehler loggen | Protokolliert auch Fehler. | – |
+| Persistente Logs | Speichert Geo-Logs dauerhaft. | – |
+| Maskierung | Maskiert sensible Werte in Logs (empfohlen). | – |
+| OK TTL | Wie lange ein erfolgreicher Verfügbarkeitstest gilt. | Bereich: 1 000–3 600 000 ms |
+| Fail TTL | Wie lange ein Fehlschlag gilt, bevor erneut geprüft wird. | Bereich: 1 000–300 000 ms |
+| Query Timeout | Zeitlimit des Verfügbarkeitstests. | Bereich: 500–30 000 ms |
+| Verbindung testen | Prüft die Verbindung zur Geo-Datenbank. | – |
+| Healthcheck jetzt | Führt sofort einen Verfügbarkeitstest aus. | – |
+| Availability Cache reset | Verwirft das zwischengespeicherte Testergebnis. | – |
+| Test-SQL | Nur lesende Abfragen (SELECT). | – |
+| Abfrage ausführen | Führt die SELECT-Abfrage aus und zeigt das Ergebnis. | – |
+| Logs laden | Zeigt die letzten Geo-Logs. | – |
+| Live-Refresh | Aktualisiert die Logs alle 3 Sekunden. | – |
+| Alle kopieren | Kopiert alle Logeinträge in die Zwischenablage. | – |
+| Eintrag kopieren | Kopiert diesen Logeintrag. | – |
+| Parameter | Zeigt die Parameter der Abfrage. | – |
+| Antwort | Zeigt die (ggf. gekürzte) Antwort. | – |
+| Tabelle wählen | Tabelle der Geo-Datenbank zum Ansehen und Bearbeiten. | – |
+| Tabellen laden | Liest die verfügbaren Tabellen. | – |
+| Neu laden | Liest die Tabellendaten erneut. | – |
+| Zellenwert | Wert der Zelle; Änderung wird direkt in die Tabelle geschrieben. | **Achtung:** Direkte Datenbankänderung – nur mit Fachkenntnis |
+| Zeile löschen | Löscht die Zeile aus der Tabelle. | **Achtung:** Nicht rückgängig zu machen |
+| Neuer Eintrag | Wert der neuen Zeile. | – |
+| Neuen Eintrag verwerfen | Verwirft die neue Zeile. | – |
+| Neuen Eintrag anlegen | Fügt eine neue Zeile hinzu. | – |
+
+### Lagekarte – Startansicht
+
+**Zweck:** Bestimmt den Kartenausschnitt, den die Lagekarte beim Öffnen zeigt, wenn noch keine Ansicht gewählt ist.
+
+**Funktionsweise:** Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet bzw. auf das eingestellte Rechteck; die Zoomstufe wird begrenzt.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Modus wählen, ggf. Rechteck und maximale Zoomstufe eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Gilt beim nächsten Öffnen der Lagekarte.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Bezirksgrenze als Rechteck, Zoom 13–15.
+
+**Fehlerbehebung:** Karte springt falsch: Reihenfolge West/Süd/Ost/Nord prüfen.
+
+**Sicherheit:** Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Startansicht | Wie die Lagekarte beim Öffnen positioniert wird (z. B. automatisch auf das Einsatzgebiet). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Rechteck-Koordinate | Grenze des Startausschnitts (West/Süd/Ost/Nord, Dezimalgrad). | – |
+| Maximale Zoomstufe | Wie weit beim Einpassen höchstens herangezoomt wird. | Bereich: 5–19 |
 
 ### Wetter-Gebiet
 
-Gebiet für Wetterdaten, Warnungen und Messstationen: **Gemeinden** aus PostGIS wählen (mit Rand in km) oder ein
-**Rechteck** eingeben; dazu Rasterabstand (km) und Bezeichnung (z. B. „Bezirk Feldkirchen“). Die Anzahl der
-Rasterpunkte wird angezeigt – ein feineres Raster bedeutet mehr Abrufe.
+**Zweck:** Legt das Gebiet fest, für das Wetterdaten (Warnungen, Messwerte, Nowcast, Prognose, Gebietsniederschlag) abgerufen werden.
+
+**Funktionsweise:** Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Die Vorschau zeigt die Anzahl der Punkte.
+
+**Voraussetzungen:** Für die Gemeindeauswahl muss die Geo-Datenbank verfügbar sein. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Bezeichnung, Modus, Gemeinden/Rechteck, Rand und Rasterweite festlegen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Mehr Rasterpunkte = genauere Daten, aber mehr Anfragen an den Wetterdienst.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Bezirksgemeinden mit 2–5 km Rand, Rasterweite 2–5 km.
+
+**Fehlerbehebung:** Keine Gemeinden: Geo-Datenbank prüfen; Abruffehler im Abschnitt Wetter-Einstellungen ansehen.
+
+**Sicherheit:** Sehr kleine Rasterweiten erzeugen viele Anfragen und können zu Sperren durch den Wetterdienst führen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Bezeichnung | Name des Wettergebiets, z. B. Bezirk Feldkirchen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Gebiet über Gemeinden | Gebiet aus gewählten Gemeinden bilden. | Abhängig von: Geo-Datenbank (PostGIS) verfügbar |
+| Gebiet als Rechteck | Gebiet über Koordinaten festlegen. | – |
+| Gemeinde suchen | Filtert die Gemeindeliste. | – |
+| Auswahl leeren | Hebt die Auswahl aller Gemeinden auf. | – |
+| Gemeinde | Gemeinde zum Wettergebiet hinzufügen/entfernen. | – |
+| Rand um die Gemeinden | Zusätzlicher Rand für Raster und Einzugsgebiete. | Bereich: laut Anzeige, km |
+| Koordinate | Grenze des Rechtecks in Dezimalgrad. | – |
+| Rasterweite | Abstand der Wetter-Rasterpunkte. Kleinere Werte = mehr Punkte und mehr Abrufe. | Bereich: laut Anzeige, km |
+| Auf Standard zurücksetzen | Setzt das Gebiet auf den Standard zurück. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### Wetter-Einstellungen
 
-* **Status** – Stand und Fehler je Datenart (Warnungen, gemessen, Nowcast, Prognose, Messstationen) mit Anbieter;
-  **Jetzt abrufen**.
-* **Anbieter** – je Aufgabe umschaltbar: Warnungen (GeoSphere / aus), gemessen, Nowcast, Prognose (GeoSphere,
-  Open-Meteo, aus), Messstationen (GeoSphere TAWES, Land Kärnten Niederschlag …, mehrere möglich).
-* **Open-Meteo** – Adresse, API-Schlüssel (nur kommerziell), Modelle.
-* **Stationsquellen** – je Quelle Adresse, Bezeichnung, Feldzuordnung.
-* **GeoSphere** – Warnungen, Datensätze, Messstationen (Adressen, Abrufintervalle, Parameter).
-* **Gewässer**, **Schwellwerte für Hinweise**, **KI** (Freigabe für Chat, Lageanalyse, Simulation; Hinweis auf
-  Hochwasserprognosen), **Einsatzstellen**, **Hinweis im Stab** (Warnsymbol und Ton, ab welcher Stufe).
+**Zweck:** Stellt Anbieter, Abrufe, Stationsquellen, Gewässer, Schwellwerte, KI-Freigaben, Wetter an den Einsatzstellen und den Hinweis im Stab ein.
 
-Eigene Werte sind als „eigener Wert“ markiert; **Standard** setzt einen Wert zurück.
+**Funktionsweise:** Die Werte stammen aus der Config-Datenbank (Modul weather). Je Aufgabe ist der Anbieter umschaltbar (z. B. GeoSphere Austria, Open-Meteo, eigene GeoJSON-Stationsquellen), damit ein anderes Bundesland oder ein anderer Dienst verwendet werden kann. Felder mit eigenem Wert sind markiert und können auf den Standard zurückgesetzt werden. Der Status zeigt letzte Abrufe und Fehler.
 
-### Pegel-Quelle
+**Voraussetzungen:** Internetzugang zum Wetterdienst; Wetter-Gebiet festgelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-Woher die Pegelstände kommen; mehrere Quellen gleichzeitig möglich (z. B. Land Kärnten Flüsse und Seen, eHYD-WFS).
-Je Quelle stehen Adresse, Stand und Fehler. **Auf Standard zurücksetzen** stellt die Auslieferung wieder her. Weitere
-Quellen (anderes Bundesland) werden in `Config-Modul pegel` ergänzt.
+**Einrichtung:** Anbieter wählen, Abrufintervalle und Schwellwerte prüfen, speichern, „Jetzt abrufen“.
 
-### DJI Live
+**Auswirkungen:** Steuert Wetterebenen der Lagekarte, Wetter an der Einsatzstelle, Hinweise in der Kopfzeile, ETB-Vorschläge und KI-Daten.
 
-Öffnet den externen DJI-Viewer (Drohnenbilder) unter `/dji-live/`. ESAS hostet keine DJI-Logik und speichert keine
-DJI-Zugangsdaten.
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Ohne Internet bleiben die zuletzt abgerufenen Daten sichtbar; Nowcast-Ausfälle werden für 3 h aus der Prognose ersetzt.
+
+**Empfehlungen:** Standardwerte für Kärnten beibehalten; Schwellwerte mit S2 abstimmen.
+
+**Fehlerbehebung:** Status zeigt Fehler: Adresse/Zeitlimit prüfen; Zeitüberschreitungen durch kleinere „Punkte je Anfrage“ reduzieren.
+
+**Sicherheit:** API-Schlüssel kommerzieller Anbieter werden verschlüsselt gespeichert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Wetter eingeschaltet | Schaltet das gesamte Wettermodul ein oder aus. | – |
+| HTTP-Zeitlimit | Allgemeines Zeitlimit je Anfrage an Wetterdienste (ms). | – |
+| Anbieter je Aufgabe | Welcher Dienst Warnungen, Messwerte, Nowcast, Prognose und Stationen liefert (z. B. GeoSphere Austria, Open-Meteo). Umschaltbar für anderes Bundesland/anderen Dienst. | – |
+| Open-Meteo | Adresse, Modelle, Punkte je Anfrage und Zeitlimit des Anbieters Open-Meteo. | **Achtung:** API-Schlüssel nur bei kommerzieller Nutzung; wird verschlüsselt gespeichert |
+| Stationsquelle | Eigene GeoJSON-Stationsquelle: Adresse, Koordinatensystem, Messintervall und Feldzuordnung. | – |
+| Warnungen | Abruf der offiziellen Warnungen (GeoSphere): Prüfintervall, voller Abruf, Pfade, Sprache. | – |
+| Datensätze | Abruf von gemessenen Daten (INCA), Nowcast und Prognose: Datensatz, Intervall, Zeitraum, Parameter. | – |
+| Messstationen | Abruf der Messstationen (TAWES): Intervall, Verlauf, Parameter, Stations-IDs. | – |
+| Gewässer | Gebietsniederschlag je Gewässer über die Einzugsgebiete (Grenzen in km², Anzahl Gewässer). | – |
+| Schwellwerte | Ab welchen Werten (mm, km/h) Hinweise hervorgehoben werden. | – |
+| KI | Ob Wetterdaten an die KI (Lageanalyse, Simulation) gehen, und Hinweistext zu Hochwasserprognosen. | – |
+| Einsatzstellen | Wetter an den Einsatzstellen: Spalten des Boards, Höchstzahl Einsätze. | – |
+| Hinweis im Stab | Hinweis in der Kopfzeile, Ton, Mindeststufe, kommende Warnungen, Abfrageintervall im Browser. | – |
+| Standard / eigener Wert | Setzt das Feld auf den Standardwert zurück oder nimmt die Rücksetzung zurück. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Status aktualisieren | Lädt den Abrufstatus der Wetterquellen neu. | – |
+| Jetzt abrufen | Startet sofort einen Abruf aller Wetterquellen. | – |
+| Name der Stationsquelle | Kennung einer eigenen GeoJSON-Stationsquelle, z. B. land-stationen. | – |
+| Beispiel einsetzen | Setzt eine Beispieldefinition ein. | – |
+| Vorhandene Quelle laden | Lädt die Definition einer vorhandenen Quelle zum Bearbeiten. | – |
+| Quelldefinition (JSON) | Definition der Stationsquelle mit ID, Adresse und Feldzuordnung. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Quelle entfernen | Entfernt die gewählte eigene Quelle beim Speichern. | – |
+
+### Pegel – Datenquelle
+
+**Zweck:** Wählt die Datenquellen für Fluss- und Seepegel (Abfluss in m³/s, Wasserstand).
+
+**Funktionsweise:** Aktive Quellen werden regelmäßig abgerufen; Abfluss und Trend erscheinen in Karte, KI und ETB-Regeln. Die Quelle ist austauschbar (anderes Bundesland/Dienst).
+
+**Voraussetzungen:** Internetzugang. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Quellen anhaken. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Abgewählte Quellen liefern keine Pegel mehr.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Standardauswahl Land Kärnten; bei Einsatz in einem anderen Bundesland die passende Landesquelle aktivieren.
+
+**Fehlerbehebung:** Quelle mit Fehlermeldung: Adresse im Abschnitt Pegel-Einstellungen prüfen.
+
+**Sicherheit:** Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Pegelquelle aktiv | Schaltet die Datenquelle für Fluss- und Seepegel ein oder aus. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Auf Standard zurücksetzen | Stellt die Standardauswahl (Land Kärnten) wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### Pegel – Einstellungen
+
+**Zweck:** Detailkonfiguration der Pegel: Abrufintervall, Quellen/Feldzuordnung, Gebiet, Schwellwerte (Wasserführung), Trend, Darstellung, Einzugsgebiete, KI-Freigaben.
+
+**Funktionsweise:** Jeder Abschnitt wird als Wert bzw. JSON bearbeitet und in PostgreSQL gespeichert; „Standardwert übernehmen“ setzt einen Abschnitt zurück.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Abschnitt bearbeiten, speichern.
+
+**Auswirkungen:** Schwellwerte steuern Farben, Hinweise und ETB-Vorschläge.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Schwellwerte an die HQ-Werte des Landes anlehnen.
+
+**Fehlerbehebung:** „Ungültiges JSON“: Klammern und Anführungszeichen prüfen.
+
+**Sicherheit:** Fehlerhafte Schwellwerte führen zu falschen Farben, Hinweisen und ETB-Vorschlägen – Änderungen mit S2 abstimmen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Standardwert übernehmen | Setzt diesen Abschnitt auf den Standardwert. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### DJI Live (extern)
+
+**Zweck:** Bindet den externen DJI-Live-Viewer (Drohnen-Livebild) in EINFO ein.
+
+**Funktionsweise:** Der Viewer läuft auf einem eigenen System und wird eingebettet oder in einem neuen Tab geöffnet.
+
+**Voraussetzungen:** DJI-Live-Stack erreichbar. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Viewer einblenden oder im neuen Tab öffnen.
+
+**Auswirkungen:** Nur Anzeige im Browser; es werden keine Daten in EINFO gespeichert oder verändert.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Im eigenen Tab auf einem zweiten Bildschirm verwenden.
+
+**Fehlerbehebung:** Leere Fläche: DJI-Stack nicht erreichbar oder Anmeldung erforderlich.
+
+**Sicherheit:** Livebilder können Personen zeigen – Weitergabe beachten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| DJI Viewer ein-/ausblenden | Zeigt den DJI-Live-Viewer eingebettet an. | – |
+| Im neuen Tab öffnen | Öffnet den DJI-Live-Viewer in einem eigenen Browsertab. | – |
+| DJI Viewer öffnen | Öffnet den DJI-Live-Viewer. | – |
 
 ## Darstellung
 
-**Farben & Wasserzeichen:** Farben der Oberfläche und ein Wasserzeichen-Bild (Pfad, Größe, Position, Graustufen) mit
-Vorschau. **Auf Standard setzen** stellt das Auslieferungsdesign wieder her.
+Abschnitte: Farben & Wasserzeichen.
+
+### UI Theme (Farben & Wasserzeichen)
+
+**Zweck:** Legt Farben und Wasserzeichen der Oberfläche fest.
+
+**Funktionsweise:** Die Werte gelten für alle Benutzer; „Vorschau“ wendet einen Entwurf nur im eigenen Browser an.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Farben und Wasserzeichen anpassen, Vorschau prüfen, speichern.
+
+**Auswirkungen:** Alle Seiten aller Benutzer zeigen nach dem nächsten Laden die neuen Farben und das Wasserzeichen.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** ESAS-Farben (#1D3D6F, #E67E22) und gut lesbare Kontraste beibehalten.
+
+**Fehlerbehebung:** Oberfläche schwer lesbar: „Auf Standard setzen“ und speichern; Vorschau vor dem Speichern nutzen.
+
+**Sicherheit:** Zu geringe Kontraste erschweren das Lesen im Stab – auf ausreichenden Kontrast achten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Farbe wählen | Farbe des Oberflächenelements per Farbwähler. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Farbwert | Farbwert als Hex (z. B. #1D3D6F) oder CSS-Farbe. | – |
+| Wasserzeichen-Bild | Pfad des Wasserzeichenbilds. | – |
+| Deckkraft | Transparenz des Wasserzeichens. | Bereich: 0–1; Standard: 0,18 |
+| Größe | Größe relativ zur Fensterbreite. | Bereich: 10–200 vw; Standard: 90 |
+| Maximale Größe | Obergrenze in Pixel. | Bereich: 100–2000 px; Standard: 900 |
+| Position X | Waagrechte Position. | Bereich: 0–100 %; Standard: 50 |
+| Position Y | Senkrechte Position. | Bereich: 0–100 %; Standard: 50 |
+| Graustufen | Zeigt das Wasserzeichen in Graustufen. | – |
+| Auf Standard setzen | Setzt Farben und Wasserzeichen auf die Standardwerte (Entwurf). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Vorschau | Wendet den Entwurf nur in diesem Browser an, ohne zu speichern. | – |
 
 ## Sicherung & Wartung
 
+Abschnitte: Sicherung, Wartung / Initialsetup, Board-Reset.
+
 ### Sicherung
 
-- Die Übersicht zeigt Status, letzte erfolgreiche Läufe und nächste Termine. Unter **Automatische Sicherungspläne** schalten Sie interne und externe Automatik getrennt ein oder aus. Die Einzelpläne bleiben beim Pausieren erhalten. Aktivierung, Intervalle, Startzeiten, Aufbewahrung und Stabsereignisse lassen sich je Ziel einstellen. Speichern Sie Änderungen über **Speichern** im Bereich.
-- Unter **Externes Sicherungsziel & Schlüsselverwaltung** richten Sie Host, Port, Benutzer und Zielverzeichnis ein. EINFO kann einen vorhandenen SSH-Schlüssel verwenden oder einen Ed25519-Schlüssel erzeugen. Hinterlegen Sie nur den öffentlichen Schlüssel beim Anbieter. Vergleichen Sie den Host-Fingerabdruck mit einer vertrauenswürdigen Angabe und bestätigen Sie ihn. Importieren Sie den öffentlichen GPG-Empfänger und testen Sie anschließend Anmeldung und Schreibrecht.
-- **Vorhandene Sicherungen** zeigt Dateien, SQL-Dumps und Pakete gemeinsam mit lokalen und zuletzt bekannten externen Statuswerten. Filtern Sie nach Typ und Speicherort oder ändern Sie die Datumsreihenfolge.
-- **Manuelle Sicherung** bietet **Operatives Paket – Core und Dateien**, **Config – Einstellungen** und **Vollpaket – einschließlich Geo**. Die Auswahl steht unabhängig vom Automatikschalter zur Verfügung. Für manuelle Pakete bestätigen Sie einen Wartungszeitraum bei inaktivem Stab. Ein Vollpaket mit geschütztem Bootstrap erscheint als **Recovery vorbereitet**. Fehlt der Bootstrap, können Sie das Vollpaket zusätzlich bestätigen. Es erscheint als **Recovery eingeschränkt** und benötigt bei Serververlust einen separat gesicherten Bootstrap derselben Installation.
-- Unter **Notfallwiederherstellung** prüfen Sie den Bootstrap, das Alter des letzten Vollpakets und dessen zuletzt bestätigte externe Übertragung. Bestätigen Sie getrennt, dass die privaten Schlüssel außerhalb des Stabservers liegen, und tragen Sie das Datum einer tatsächlich erfolgreichen Testwiederherstellung ein. Laden Sie die Notfallanleitung herunter und bewahren Sie sie zusammen mit den externen Sicherungsunterlagen auf.
-- Für die **Rücksicherung** wählen Sie eine vorhandene lokale Sicherung oder laden eine Datei hoch. Prüfen Sie Ziel, Herkunft und den Hinweis zum Datenverlust. System- und Vollpakete erfordern zusätzlich eine unabhängig bestätigte SHA-256-Prüfsumme. Während laufender Schreibvorgänge kann EINFO den Restore ablehnen. Nach Ende der Vorgänge ist ein erneuter Versuch möglich.
+**Zweck:** Zentrale Verwaltung aller Sicherungen: automatische Pläne, Notfallvorsorge, externe Sicherung, vorhandene Sicherungen, manuelle Sicherung und Rücksicherung.
 
-### Wartung / Initialsetup
+**Funktionsweise:** Gesichert werden die drei PostgreSQL-Datenbanken (Core = operative Daten, Config = Einstellungen, Geo = Geodaten) und die Dateien (Dateiablage, Uploads, Konfigurationsdateien). Core-Sicherungen enthalten zusätzlich Einsatztagebuch und Geschäftsbuch als CSV und Excel. Externe Kopien werden per SSH/SFTP übertragen, optional GPG-verschlüsselt.
 
-* **Initialsetup** – setzt alle Daten auf den Stand aus `data/initial/` zurück: Protokoll, Aufgaben und weitere Dateien
-  werden ersetzt, das Einsatzboard archiviert und geleert, Einsatz-Uploads gelöscht. Benutzer, Konfiguration,
-  Dateiablage und Postfächer bleiben. Dasselbe macht „Stab hochfahren“ in der Meldestelle.
-* **Archive** – erstellt ein ZIP-Archiv der Daten und lädt es herunter.
-* **Logfiles herunterladen** – alle Logdateien als ZIP.
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Wichtig:** Das Initialsetup löscht die Einsatzdaten. Vorher sichern.
+**Einrichtung:** 1. Automatische Pläne prüfen. 2. Externe Sicherung einrichten. 3. Notfallvorsorge (Recovery-Bootstrap, Vollpaket) abschließen. 4. Testwiederherstellung durchführen.
 
-### Board-Reset
+**Auswirkungen:** Ohne Sicherung gehen Daten bei Hardwareausfall verloren.
 
-**Einsatzboard zurücksetzen** archiviert das Einsatzboard und leert es (mit Rückfrage). Die Aktion wirkt sofort.
+**Betriebsabhängigkeiten:** Core- und Dateisicherungen laufen auch bei aktivem Stab (Intervall „Stab“) und werden nie verschoben. Config-, Geo- und Systempakete werden bei aktivem Stab zurückgestellt; manuelle Pakete brauchen einen inaktiven Stab und ein Wartungsfenster.
+
+**Empfehlungen:** Interne und externe Pläne aktiv, GPG ein, Vollpaket nach jeder Konfigurationsänderung, jährliche Testwiederherstellung.
+
+**Fehlerbehebung:** Status „fehlgeschlagen“: Grund in der Tabelle, BACKUP.log über „Logfiles herunterladen“.
+
+**Sicherheit:** Sicherungen enthalten alle Einsatzdaten. Externe Ziele nur über geprüfte SSH-Schlüssel, Dateien bevorzugt GPG-verschlüsselt.
+
+### Automatische Sicherungspläne
+
+**Zweck:** Schaltet die automatischen Sicherungen je Datenbereich (Core, Dateien, Config, System) für intern und extern ein oder aus.
+
+**Funktionsweise:** Zwei Hauptschalter (interne/externe Automatik) und eine Tabelle Datenbereich × Ziel. Die Intervalle stehen unter „Intervalle und Aufbewahrung“. Ist die Automatik per Umgebungsvariable BACKUP_AUTO=off gesperrt, wird das angezeigt.
+
+**Voraussetzungen:** Für externe Pläne eine eingerichtete externe Sicherung. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Hauptschalter und gewünschte Pläne setzen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Aktive Pläne erzeugen Sicherungen im Hintergrund.
+
+**Betriebsabhängigkeiten:** Core/Dateien: auch bei aktivem Stab, mit eigenem Intervall. Config/Geo/System: bei aktivem Stab zurückgestellt und nach Stabsende nachgeholt.
+
+**Empfehlungen:** Mindestens Core und Dateien intern und extern aktiv.
+
+**Fehlerbehebung:** Kein Lauf: Hauptschalter, BACKUP_AUTO und „Nächster Lauf“ prüfen.
+
+**Sicherheit:** Abgeschaltete Pläne bedeuten Datenverlustrisiko.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Interne Automatik | Hauptschalter für alle internen automatischen Sicherungen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist, eine andere Sicherungs- oder Rücksicherungsaktion läuft oder gespeichert wird |
+| Externe Automatik | Hauptschalter für die automatische Übertragung zum externen Sicherungsziel. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Externe Sicherung eingerichtet und Verbindung getestet |
+| Zeitplan aktiv | Schaltet den Zeitplan dieses Datenbereichs (Core, Dateien, Config, System) für intern bzw. extern ein. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### Intervalle und Aufbewahrung
+
+**Zweck:** Legt je Datenbereich und Ziel Intervalle, Startzeit, Aufbewahrung und Zusatzsicherungen bei Stabsbeginn/-ende fest.
+
+**Funktionsweise:** Im Normalbetrieb gilt „Intervall normal“ ab der Startzeit, bei aktivem Stab „Intervall Stab“. Ältere Sicherungen über der Aufbewahrungsanzahl werden gelöscht. Je Plan werden letzter Erfolg, nächster Lauf und ggf. Grund für Verschiebung/Fehler angezeigt.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Kürzere Intervalle = geringerer möglicher Datenverlust, mehr Speicherbedarf.
+
+**Betriebsabhängigkeiten:** „Intervall Stab“ gilt nur bei aktivem Stab; „bei Stabsbeginn/-ende“ erzeugt zusätzliche Sicherungen an diesen Zeitpunkten.
+
+**Empfehlungen:** Core intern: Stab 15 Minuten, normal 60 Minuten; Aufbewahrung ≥ 5.
+
+**Fehlerbehebung:** Speicherplatz knapp: Aufbewahrung reduzieren.
+
+**Sicherheit:** Zu kleine Aufbewahrung löscht schnell ältere Stände.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Intervall normal | Sicherungsabstand im Normalbetrieb (kein aktiver Stab). | Bereich: Minuten, Grenzen je Datenbereich |
+| Intervall Stab | Sicherungsabstand während eines aktiven Stabs (meist kürzer, z. B. 15 Minuten). | Bereich: ≥ 1 Minute; Im Betrieb: Core- und Dateisicherungen laufen im Stabsbetrieb weiter und werden nicht verschoben |
+| Startzeit normal | Uhrzeit, an der sich die Intervalle im Normalbetrieb ausrichten (HH:MM). | – |
+| Aufbewahren | Anzahl der aufbewahrten Sicherungen; ältere werden gelöscht. | Bereich: 1 bis max. 30/100/365 je Art |
+| Bei Stabsbeginn | Erstellt zusätzlich eine Sicherung beim Hochfahren des Stabs. | – |
+| Bei Stabsende | Erstellt zusätzlich eine Sicherung beim Beenden des Stabs. | – |
+| Externe Zwischenarchive lokal behalten | Anzahl der für den externen Upload erzeugten Archive, die zusätzlich lokal bleiben. | Bereich: 1–100 |
+
+### Notfallwiederherstellung
+
+**Zweck:** Zeigt den Stand der Notfallvorsorge für den Totalausfall des Stabsservers und bietet die Notfallanleitung zum Download.
+
+**Funktionsweise:** Angezeigt werden Recovery-Bootstrap, letztes Vollpaket (inkl. Geo) und dessen externe Kopie. Die Wiederherstellung erfolgt mit fullsetup im Recovery-Modus auf einem neuen Ubuntu-Server.
+
+**Voraussetzungen:** Recovery-Bootstrap eingerichtet, Vollpaket erstellt und extern kopiert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Bootstrap gemäß Installationsanleitung verschlüsseln, Vollpaket erstellen, extern übertragen, Schlüsselverwahrung und Testdatum bestätigen.
+
+**Auswirkungen:** Nur mit vollständiger Vorsorge ist eine Wiederherstellung ohne den alten Server möglich.
+
+**Betriebsabhängigkeiten:** Vollpakete nur bei inaktivem Stab im Wartungsfenster.
+
+**Empfehlungen:** Testwiederherstellung mindestens jährlich.
+
+**Fehlerbehebung:** „Recovery eingeschränkt“: Paket ohne Bootstrap – Bootstrap separat sichern.
+
+**Sicherheit:** Private GPG-Schlüssel getrennt vom Server verwahren.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Private Schlüssel gesichert | Bestätigt, dass die privaten Recovery-Schlüssel (GPG) getrennt vom Stabsserver sicher verwahrt sind. | – |
+| Letzte Testwiederherstellung | Datum der letzten erfolgreich geprüften Wiederherstellung auf einem Testsystem. | – |
+| Bestätigung speichern | Speichert die Angaben zur Notfallvorsorge. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+| Notfallanleitung herunterladen | Lädt die Schritt-für-Schritt-Anleitung zur Wiederherstellung auf einem neuen Ubuntu-Server. | – |
+
+### Recovery-Bootstrap
+
+**Zweck:** Geschützte, GPG-verschlüsselte Hülle mit den Datenbank-Zugangsdaten und Schlüsseln, die zur Wiederherstellung auf einem neuen Server benötigt werden.
+
+**Funktionsweise:** Der Bootstrap wird beim Setup (Option --backup-recovery-key) bzw. über den lokalen Root-Wartungszugang mit dem öffentlichen GPG-Schlüssel eines separaten Recovery-Rechners verschlüsselt und in jedes Vollpaket aufgenommen. Bei der Wiederherstellung entschlüsselt der Recovery-Rechner die Hülle; fullsetup prüft die Übereinstimmung der Originalzugänge vor der Provisionierung.
+
+**Voraussetzungen:** GPG-Schlüsselpaar auf einem separaten Recovery-Rechner; lokaler Root-Zugang zum Stabsserver.
+
+**Einrichtung:** 1. Auf dem Recovery-Rechner GPG-Schlüssel erzeugen und den privaten Schlüssel sichern. 2. Öffentlichen Schlüssel zum Stabsserver übertragen und den Bootstrap gemäß Installationsanleitung verschlüsseln. 3. Vollpaket erstellen und extern ablegen.
+
+**Auswirkungen:** Status „Eingerichtet“: Vollpakete gelten als „Recovery vorbereitet“. Fehlt der Bootstrap, sind Vollpakete nur mit zusätzlich separat gesichertem, passendem Bootstrap wiederherstellbar.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stab; Vollpakete selbst nur bei inaktivem Stab im Wartungsfenster.
+
+**Empfehlungen:** Privaten Recovery-Schlüssel offline (z. B. verschlüsselter USB-Stick im Tresor) und in zweifacher Ausfertigung verwahren.
+
+**Fehlerbehebung:** „Fehlt“: Einrichtung nachholen. „Status ausständig“: Statusabfrage fehlgeschlagen – Seite neu laden, Logs prüfen.
+
+**Sicherheit:** Der Bootstrap enthält hochsensible Zugangsdaten und verlässt den Server nur verschlüsselt. Ohne privaten Schlüssel ist er nicht nutzbar.
+
+### Externe Sicherung einrichten
+
+**Zweck:** Sechsstufiger, anbieterunabhängiger Assistent für ein externes Sicherungsziel per SSH/SFTP, damit Sicherungen auch bei Verlust des Stabsservers erhalten bleiben.
+
+**Funktionsweise:** Schritte: 1. Sicherungsziel (Host, Port, Benutzer, Zielverzeichnis), 2. Zugangsschlüssel, 3. Server-Fingerabdruck prüfen, 4. optionale GPG-Dateiverschlüsselung, 5. Verbindungstest (SSH-Anmeldung, Schreibrecht, Testdatei mit SHA-256), 6. externe Automatik. Erledigte Schritte sind grün, der nächste offene Schritt ist markiert. Der Erfolg des Tests bleibt für das geprüfte Ziel und die geprüften Schlüssel gespeichert.
+
+**Voraussetzungen:** Ein SSH/SFTP-Zugang beim Zielanbieter mit Schreibrecht im Zielverzeichnis. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Die Schritte der Reihe nach abarbeiten; Eingaben in Schritt 1 und die GPG-Wahl mit „Speichern“ übernehmen, danach Verbindung testen und die externe Automatik samt mindestens einem externen Zeitplan aktivieren.
+
+**Auswirkungen:** Nach Abschluss überträgt EINFO Sicherungen automatisch bzw. auf Anforderung zum Ziel; „Vorhandene Sicherungen“ zeigt den externen Status.
+
+**Betriebsabhängigkeiten:** Übertragungen laufen auch bei aktivem Stab. Nach einer Notfallwiederherstellung wartet die externe Automatik auf einen erneuten erfolgreichen Verbindungstest und verfügbare Schlüssel.
+
+**Empfehlungen:** GPG einschalten, den Fingerabdruck über einen zweiten Kanal prüfen und beim Anbieter einen eigenen, eingeschränkten Benutzer verwenden.
+
+**Fehlerbehebung:** Verbindungstest schlägt fehl: Host/Port, hinterlegten öffentlichen Schlüssel, Fingerabdruck und Schreibrecht prüfen; Details im BACKUP.log (Wartung → Logfiles herunterladen).
+
+**Sicherheit:** Ohne GPG liegen die Dateien am Ziel unverschlüsselt (nur die Übertragung ist verschlüsselt). Der private SSH-Schlüssel verlässt den Server nicht.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Host | Hostname oder IP des externen Sicherungsziels (SSH/SFTP). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Port | SSH-Port des Ziels. | Bereich: 1–65535; Standard: 22 |
+| Benutzer | SSH-Benutzer am Ziel. | – |
+| Zielverzeichnis | Verzeichnis am Ziel, z. B. /srv/backup/einfo. Der Benutzer braucht Schreibrecht. | – |
+| Öffentlichen Schlüssel kopieren | Kopiert den öffentlichen SSH-Zugangsschlüssel in die Zwischenablage, um ihn beim Zielanbieter zu hinterlegen. | – |
+| Öffentlichen Schlüssel herunterladen | Lädt den öffentlichen SSH-Schlüssel als Datei. | – |
+| Zugangsschlüssel erstellen | Erzeugt einen SSH-Schlüssel (oder verwendet den vorhandenen). Der private Schlüssel bleibt am Server. | Abhängig von: Schritt 1 gespeichert |
+| Details anzeigen | Zeigt Pfad, öffentlichen Schlüssel und Fingerabdruck. | – |
+| Pfad zum privaten SSH-Schlüssel | Nur ändern, wenn ein vorhandener Schlüssel verwendet werden soll. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Der private Schlüssel darf den Server nicht verlassen |
+| Öffentlicher SSH-Schlüssel | Nur lesbar – zum Hinterlegen beim Ziel. | – |
+| Server-Fingerabdruck abrufen | Liest den Host-Schlüssel des Ziels. Danach mit einer vertrauenswürdigen Angabe des Anbieters vergleichen. | – |
+| Details anzeigen | Zeigt Typ, Fingerabdruck und Host-Schlüssel. | – |
+| Fingerabdruck bestätigen | Speichert den Host-Schlüssel als vertrauenswürdig. | **Achtung:** Nur nach Vergleich bestätigen – sonst ist ein Angriff auf die Übertragung möglich |
+| GPG-Dateiverschlüsselung | Verschlüsselt externe Sicherungsdateien zusätzlich mit GPG. Ohne GPG liegen die Dateien am Ziel unverschlüsselt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Optional (empfohlen) |
+| Details anzeigen | Zeigt den hinterlegten GPG-Empfänger. | – |
+| Öffentlicher GPG-Schlüssel | Datei .asc/.pgp mit dem öffentlichen Schlüssel des Recovery-Rechners. | – |
+| GPG-Empfänger importieren | Importiert den öffentlichen Schlüssel und speichert ihn als Empfänger. | **Achtung:** Ohne den privaten Schlüssel am Recovery-Rechner sind die Sicherungen nicht entschlüsselbar |
+| Verbindung testen | Prüft SSH-Anmeldung, Schreibrecht und die Übertragung einer Testdatei mit SHA-256. | – |
+| Externe Automatik | Aktiviert die externe Automatik (wie unter „Automatische Sicherungspläne“). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn die Verbindung noch nicht erfolgreich getestet wurde |
+| Zu den Sicherungsplänen | Springt zu den automatischen Sicherungsplänen. | – |
+
+### SSH-Schlüsselverwaltung (Schritt 2)
+
+**Zweck:** Erzeugt und verwaltet den SSH-Zugangsschlüssel, mit dem EINFO sich am externen Sicherungsziel anmeldet.
+
+**Funktionsweise:** EINFO erzeugt (oder verwendet einen vorhandenen) Schlüssel; der private Teil bleibt am Server, der öffentliche Teil wird kopiert oder heruntergeladen und beim Zielanbieter für den eingetragenen Benutzer hinterlegt. Die Details zeigen Pfad, öffentlichen Schlüssel und Fingerabdruck.
+
+**Voraussetzungen:** Schritt 1 (Ziel) gespeichert und vom Server bestätigt.
+
+**Einrichtung:** „Zugangsschlüssel erstellen oder wiederverwenden“ → „kopieren“ oder „herunterladen“ → beim Anbieter in authorized_keys eintragen.
+
+**Auswirkungen:** Ermöglicht passwortlose, automatisierte Übertragungen (BatchMode).
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stab; der Schlüssel wird nur bei der Einrichtung oder bei einem Wechsel des Ziels geändert.
+
+**Empfehlungen:** Beim Anbieter einen eigenen, auf das Sicherungsverzeichnis beschränkten Benutzer verwenden.
+
+**Fehlerbehebung:** „Permission denied (publickey)“ beim Verbindungstest: öffentlichen Schlüssel und Benutzer beim Anbieter prüfen.
+
+**Sicherheit:** Den privaten Schlüssel nie exportieren. Ein geänderter Schlüsselpfad muss auf einen Schlüssel mit restriktiven Dateirechten zeigen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Öffentlichen Schlüssel kopieren | Kopiert den öffentlichen SSH-Zugangsschlüssel in die Zwischenablage, um ihn beim Zielanbieter zu hinterlegen. | – |
+| Öffentlichen Schlüssel herunterladen | Lädt den öffentlichen SSH-Schlüssel als Datei. | – |
+| Zugangsschlüssel erstellen | Erzeugt einen SSH-Schlüssel (oder verwendet den vorhandenen). Der private Schlüssel bleibt am Server. | Abhängig von: Schritt 1 gespeichert |
+| Details anzeigen | Zeigt Pfad, öffentlichen Schlüssel und Fingerabdruck. | – |
+| Pfad zum privaten SSH-Schlüssel | Nur ändern, wenn ein vorhandener Schlüssel verwendet werden soll. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Der private Schlüssel darf den Server nicht verlassen |
+| Öffentlicher SSH-Schlüssel | Nur lesbar – zum Hinterlegen beim Ziel. | – |
+
+### Identität des Zielservers (Schritt 3)
+
+**Zweck:** Stellt sicher, dass Sicherungen nur an den echten Zielserver übertragen werden.
+
+**Funktionsweise:** EINFO ruft den Host-Schlüssel des Ziels ab. Nach dem Vergleich mit einer vertrauenswürdigen Angabe des Anbieters wird er bestätigt und fest hinterlegt (Host-Key-Pinning). Alle Übertragungen und Löschungen prüfen ihn.
+
+**Voraussetzungen:** Schritte 1 und 2 erledigt.
+
+**Einrichtung:** „Server-Fingerabdruck abrufen“ → Details öffnen → mit Anbieterangabe vergleichen → „Geprüften Fingerabdruck bestätigen“.
+
+**Auswirkungen:** Verbindungen zu einem Server mit abweichendem Schlüssel werden abgelehnt.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stab; eine erneute Bestätigung ist nur nach Server- oder Hostwechsel nötig.
+
+**Empfehlungen:** Fingerabdruck über einen zweiten Kanal (Kundenportal, Telefon) verifizieren.
+
+**Fehlerbehebung:** Nach Server- oder Hostwechsel schlägt die Verbindung fehl: Fingerabdruck erneut abrufen, prüfen und bestätigen.
+
+**Sicherheit:** Ungeprüftes Bestätigen ermöglicht Man-in-the-Middle-Angriffe auf die Sicherungen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Server-Fingerabdruck abrufen | Liest den Host-Schlüssel des Ziels. Danach mit einer vertrauenswürdigen Angabe des Anbieters vergleichen. | – |
+| Details anzeigen | Zeigt Typ, Fingerabdruck und Host-Schlüssel. | – |
+| Fingerabdruck bestätigen | Speichert den Host-Schlüssel als vertrauenswürdig. | **Achtung:** Nur nach Vergleich bestätigen – sonst ist ein Angriff auf die Übertragung möglich |
+
+### GPG-Verschlüsselung (Schritt 4, optional)
+
+**Zweck:** Verschlüsselt externe Sicherungsdateien zusätzlich zur SSH-Transportverschlüsselung.
+
+**Funktionsweise:** Mit GPG werden Dateien vor der Übertragung für den hinterlegten Empfängerschlüssel (Recovery-Rechner) verschlüsselt. Ohne GPG werden sie über SSH/SFTP übertragen und am Ziel im Klartext gespeichert – der Assistent weist darauf hin. Bestand, Rotation und Löschung unterstützen beide Varianten.
+
+**Voraussetzungen:** Öffentlicher GPG-Schlüssel (.asc) des Recovery-Rechners.
+
+**Einrichtung:** Häkchen setzen → Schlüsseldatei wählen → „GPG-Empfänger importieren und speichern“ → Modus mit „Speichern“ übernehmen.
+
+**Auswirkungen:** Externe Sicherungen sind nur mit dem privaten Schlüssel lesbar; vor einer Wiederherstellung auf dem Recovery-Rechner entschlüsseln.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stab; gilt für alle folgenden externen Übertragungen.
+
+**Empfehlungen:** Einschalten, sobald das Ziel nicht vollständig unter eigener Kontrolle steht.
+
+**Fehlerbehebung:** Import schlägt fehl: Datei muss einen öffentlichen OpenPGP-Schlüssel enthalten.
+
+**Sicherheit:** Geht der private Schlüssel verloren, sind die externen Sicherungen unbrauchbar.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| GPG-Dateiverschlüsselung | Verschlüsselt externe Sicherungsdateien zusätzlich mit GPG. Ohne GPG liegen die Dateien am Ziel unverschlüsselt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Optional (empfohlen) |
+| Details anzeigen | Zeigt den hinterlegten GPG-Empfänger. | – |
+| Öffentlicher GPG-Schlüssel | Datei .asc/.pgp mit dem öffentlichen Schlüssel des Recovery-Rechners. | – |
+| GPG-Empfänger importieren | Importiert den öffentlichen Schlüssel und speichert ihn als Empfänger. | **Achtung:** Ohne den privaten Schlüssel am Recovery-Rechner sind die Sicherungen nicht entschlüsselbar |
+
+### Vorhandene Sicherungen
+
+**Zweck:** Zeigt alle internen und externen Sicherungen in einer Tabelle (eine Zeile je Sicherung) mit allen Aktionen.
+
+**Funktionsweise:** Spalten: Sicherungsart, Erstellt, Datenstand, Größe, Auslöser, Status intern/extern, Aktionen. Je nach Art: Download, Journale (ETB/GB als CSV/Excel), Rücksichern, Extern übertragen, Intern/Extern löschen. Der externe Bestand wird auf Anforderung abgerufen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Filter setzen, ggf. „Externen Bestand abrufen“.
+
+**Auswirkungen:** Löschaktionen wirken sofort und endgültig; gelöscht wird nicht, solange eine Sicherung erstellt oder übertragen wird.
+
+**Betriebsabhängigkeiten:** Lokales Löschen von Dateisicherungen ist auch bei aktivem Stab erlaubt.
+
+**Empfehlungen:** Vor dem Löschen prüfen, ob eine externe Kopie existiert.
+
+**Fehlerbehebung:** „Abschluss-Audit fehlt“ oder „fehlgeschlagen“: Grund in der Zeile, BACKUP.log prüfen.
+
+**Sicherheit:** Jedes Löschen wird im Audit protokolliert; extern wird nur über die geprüfte SSH-Verbindung gelöscht.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Filter Sicherungsart | Zeigt nur Sicherungen einer Art. | – |
+| Filter Speicherort | Intern, extern oder alle. | – |
+| Sortierung | Neueste oder älteste zuerst. | – |
+| Externen Bestand abrufen | Liest die Sicherungen am externen Ziel ein. | – |
+| Download | Lädt die Sicherung herunter. | – |
+| Journal herunterladen | Lädt Einsatztagebuch (ETB) bzw. Geschäftsbuch (GB) dieser Sicherung als CSV oder Excel. | – |
+| Rücksichern | Übernimmt diese Sicherung als Quelle in „Rücksicherung“. | – |
+| Extern übertragen | Überträgt die Sicherung zum externen Ziel. | Abhängig von: Externe Sicherung eingerichtet |
+| Intern löschen | Löscht die lokale Sicherung nach Rückfrage. | **Achtung:** Nicht rückgängig zu machen |
+| Extern löschen | Löscht die Kopie am externen Ziel nach Rückfrage. | **Achtung:** Nicht rückgängig zu machen |
+| Extern herunterladen | Lädt eine Sicherung vom externen Ziel herunter (ggf. GPG-verschlüsselt). | – |
+| Wiederherstellen | Spielt die Dateisicherung zurück. Es wird KEINE automatische Sicherung davor erstellt. | **Achtung:** Enthaltene Dateien werden überschrieben – bei Bedarf vorher manuell sichern |
+
+### Manuelle Sicherung
+
+**Zweck:** Erstellt auf Anforderung ein operatives Paket (Core + Dateien), eine Config-Sicherung oder ein Vollpaket (inkl. Geo).
+
+**Funktionsweise:** Zeigt den Status der drei Datenbanken. Pakete werden im Wartungsfenster erstellt (EINFO kurz nicht verfügbar); Config-Sicherungen laufen ohne Wartungsfenster.
+
+**Voraussetzungen:** Verifiziert inaktiver Stab; für Pakete verfügbares Wartungsfenster; für Vollpakete idealerweise Recovery-Bootstrap. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Art wählen → „Sicherung starten“ → Rückfragen bestätigen.
+
+**Auswirkungen:** Neue Sicherung erscheint in „Vorhandene Sicherungen“.
+
+**Betriebsabhängigkeiten:** Bei aktivem Stab gesperrt; automatische Core- und Dateisicherungen laufen dort weiter.
+
+**Empfehlungen:** Vor Updates, Rücksicherungen und Initialsetup eine manuelle Sicherung erstellen.
+
+**Fehlerbehebung:** Schaltfläche gesperrt: laufende Sicherung, aktiver Stab oder kein Wartungsfenster.
+
+**Sicherheit:** Pakete enthalten alle Daten – Downloads sicher verwahren.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Art der manuellen Sicherung | Operatives Paket (Core + Dateien), Config oder Vollpaket (inkl. Geo). | – |
+| Sicherung starten | Startet die manuelle Sicherung. | Deaktiviert, wenn eine Sicherung läuft, der Stab aktiv ist oder kein Wartungsfenster verfügbar ist; **Achtung:** Pakete laufen im Wartungsfenster – EINFO ist währenddessen kurz nicht verfügbar |
+
+### Rücksicherung
+
+**Zweck:** Ersetzt den Inhalt einer Datenbank (Core, Config, Geo) oder des Systems (Systempaket/Vollpaket) durch eine Sicherung; außerdem Dateirücksicherung vom PC.
+
+**Funktionsweise:** Quelle ist eine in der Tabelle gewählte Sicherung oder eine hochgeladene Datei. Der Restore-Dienst muss das Ziel freigeben; während der Rücksicherung ist der Wartungsmodus aktiv. Es wird KEINE automatische Sicherheitssicherung vor der Rücksicherung erstellt – die Rollback-Arbeitskopien sind keine Sicherung.
+
+**Voraussetzungen:** Vertrauenswürdige Sicherung derselben Installation; bei Systempaketen SHA-256 aus der unabhängigen Sicherungsinformation. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Ziel wählen. 2. Sicherung wählen oder Datei hochladen. 3. Herkunft bestätigen, ggf. SHA-256 eingeben. 4. Datenbanknamen eintippen. 5. Rücksichern und Rückfrage bestätigen.
+
+**Auswirkungen:** Alle bisherigen Inhalte des Ziels werden ersetzt; nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung nötig.
+
+**Betriebsabhängigkeiten:** Nur außerhalb aktiver Stabsarbeit; laufende Simulation/Chatbot-Worker vorher anhalten.
+
+**Empfehlungen:** Unmittelbar davor manuell sichern; danach Funktionen stichprobenartig prüfen.
+
+**Fehlerbehebung:** „SQL-Rücksicherung gesperrt“: Hinweis lesen (HTTP-Fehler, Zeitüberschreitung, fehlende Freigabe) und „Restore-Status erneut prüfen“. Siehe Installationshandbuch „PostgreSQL-Rücksicherung“.
+
+**Sicherheit:** Unwiderruflich. Nur Sicherungen aus vertrauenswürdiger Quelle verwenden.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Rücksicherungsziel | Core, Config, Geo oder System-/Vollpaket. | – |
+| Andere Datei verwenden | Hebt die Auswahl der lokalen Sicherung auf, um eine Datei hochzuladen. | – |
+| Status aktualisieren | Prüft erneut, ob die Rücksicherung beginnen kann. | – |
+| Sicherungsdatei | Dump (.dump) bzw. Systempaket (.tar). | – |
+| Vertrauenswürdige Herkunft | Bestätigt, dass die Sicherung aus einer vertrauenswürdigen Quelle stammt. | – |
+| SHA-256 | Prüfsumme aus der unabhängigen Sicherungsinformation (64 Hex-Zeichen). | Abhängig von: Ziel System-/Vollpaket |
+| Datenbankname bestätigen | Name der Zieldatenbank eintippen, um den vollständigen Ersatz zu bestätigen. | – |
+| Rücksichern | Ersetzt alle Inhalte des Ziels durch die Sicherung. Vorher erfolgt KEINE automatische Sicherheitssicherung. | **Achtung:** Unwiderruflich. Vorher eine aktuelle Sicherung erstellen |
+| Restore-Status erneut prüfen | Fragt die Freigabe der Rücksicherung erneut ab. | – |
+| ESAS-Sicherung vom PC | Heruntergeladene Dateisicherung (.tar.gz). | – |
+| Hochladen und wiederherstellen | Lädt die Datei hoch und stellt die Dateien wieder her. Keine automatische Sicherung davor. | **Achtung:** Enthaltene Dateien werden überschrieben |
+
+### Wartung
+
+**Zweck:** Bündelt Initialsetup, Archivierung und den Download der Logfiles.
+
+**Funktionsweise:** Initialsetup bereitet einen neuen Normalbetrieb vor, Archive erzeugt das rücksicherbare Einsatzarchiv, Logfiles liefert alle technischen Logs als ZIP.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Aktion wählen und Rückfragen bestätigen.
+
+**Auswirkungen:** Initialsetup löscht operative Daten (nach Archiv); Archiv und Logs ändern nichts.
+
+**Betriebsabhängigkeiten:** Archive nur nach Stabsende; Initialsetup nach Stabsende oder vor einer Übung.
+
+**Empfehlungen:** Reihenfolge nach einem Einsatz: Stab beenden → Archive → Initialsetup.
+
+**Fehlerbehebung:** Fehlermeldung unter den Schaltflächen; Logfiles herunterladen.
+
+**Sicherheit:** Initialsetup ist endgültig.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Initialsetup | Archiviert den Arbeitsbereich und erstellt einen leeren Normalbetrieb: operative Daten (Board, Protokoll, Aufgaben, Simulationsreste, manuelle Fahrzeugpositionen) werden zurückgesetzt, Konfigurationen bleiben. | **Achtung:** Nach Rückfrage endgültig. Vorher archivieren/sichern |
+| Archive | Erstellt ein ZIP „Einsatztitel_Datum“ mit rücksicherbaren Dumps von einfo_core und einfo_config sowie ETB und Geschäftsbuch (Übersicht, Meldungshistorie) als CSV und Excel und lädt es herunter. | Abhängig von: Nur nach Stabsende |
+| Logfiles herunterladen | Lädt alle technischen Logs als ZIP – für die Fehlerdiagnose. | – |
+
+### Archivierung
+
+**Zweck:** Erstellt das Einsatzarchiv als ZIP „<Einsatztitel>_<Datum>.zip“ und lädt es herunter.
+
+**Funktionsweise:** Enthält einfo_core.dump und einfo_config.dump (direkt über „Gesamte DB rücksichern“ rücksicherbar), Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie je als CSV und Excel sowie archiv-info.json mit Prüfsummen. Zusätzlich bleibt ein prüfsummengesichertes Core-Archiv am Server.
+
+**Voraussetzungen:** Stab beendet (Config-Sicherungen sind bei aktivem Stab gesperrt). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** „Archive“ klicken und warten, bis der Download startet.
+
+**Auswirkungen:** Es werden keine Einsatzdaten geändert oder gelöscht; es entsteht nur das ZIP-Archiv.
+
+**Betriebsabhängigkeiten:** Nur nach Stabsende möglich, weil Config-Sicherungen während der Stabsarbeit gesperrt sind.
+
+**Empfehlungen:** Archiv-ZIP an zwei Orten ablegen.
+
+**Fehlerbehebung:** „Nur nach Stabsende möglich“: Stab beenden.
+
+**Sicherheit:** Das Archiv enthält vertrauliche Einsatzdaten.
+
+### Initialsetup
+
+**Zweck:** Setzt den operativen Arbeitsbereich zurück und erstellt einen leeren Normalbetrieb.
+
+**Funktionsweise:** Nach einem geprüften ZIP-Archiv werden alle operativen Core-Daten (Einsatzboard, Geschäftsbuch, ETB, Aufgaben, Simulationsreste, manuelle Fahrzeugpositionen) entfernt; Nummernkreise beginnen bei 1. Konfiguration, Benutzer, Dateiablage, Postfächer und Gruppenstandorte bleiben. Auch „Stab hochfahren“ verwendet das Initialsetup.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** „Initialsetup“ → Rückfrage bestätigen.
+
+**Auswirkungen:** Leerer Normalbetrieb; vorheriger Stand nur noch im Archiv.
+
+**Betriebsabhängigkeiten:** Nach Stabsende entsperrt das Initialsetup Geschäftsbuch, ETB, Aufgaben und Dateiablage wieder (Normalbetrieb).
+
+**Empfehlungen:** Vorher „Archive“ ausführen und herunterladen.
+
+**Fehlerbehebung:** Abbruch: Meldung lesen, Logs prüfen; erneut ausführen setzt fort.
+
+**Sicherheit:** Endgültig für operative Daten.
+
+### Einsatzboard zurücksetzen
+
+**Zweck:** Löscht alle Einsatzdaten des Boards endgültig – Zustand wie nach einer Neuinstallation.
+
+**Funktionsweise:** Gelöscht werden Einsatzstellen samt Historie, Abschnitte, Zuordnungen, GPS, Einheiten- und Gruppenstatus und das Board-Audit; der Einsatznummernkreis beginnt bei 1; Einheiten werden aus den Fahrzeugstammdaten neu angelegt. ETB und Geschäftsbuch bleiben, Verweise auf gelöschte Einsatzstellen werden gelöst.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** „Board zurücksetzen“ → Rückfrage bestätigen.
+
+**Auswirkungen:** Einsatzboard und Lagekarte sind leer.
+
+**Betriebsabhängigkeiten:** In jedem Zustand möglich – während aktiver Stabsarbeit nur mit Absprache mit LtStb/S2.
+
+**Empfehlungen:** Vorher eine Core-Sicherung bzw. ein Archiv erstellen und den Zeitpunkt mit LtStb abstimmen.
+
+**Fehlerbehebung:** Fehlermeldung neben der Schaltfläche; Logs prüfen.
+
+**Sicherheit:** Nicht rückgängig zu machen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Board zurücksetzen | Löscht alle Einsatzdaten des Einsatzboards endgültig aus der Datenbank (Zustand wie nach einer Neuinstallation). | **Achtung:** Nicht rückgängig zu machen. ETB und Geschäftsbuch bleiben unverändert |
+
+<!-- END: ADMIN-PANELHILFE -->
+
+## Besondere Situationen
+
+### Erststart
+
+Beim allerersten Start legen Sie unter `/user-firststart` den Master-Key und den ersten Admin-Benutzer an. Ein neuer
+Erststart ist keine Wiederherstellung bestehender Konten.
+
+### Admin-Zugang verloren
+
+Keine einzelnen Benutzerdateien löschen. Falls ein anderer Administrator und der Master-Key verfügbar sind, das
+Passwort über die Benutzerverwaltung ändern. Andernfalls einen berechtigten Systemadministrator hinzuziehen: im
+Wartungsfenster den öffentlichen Zugriff sperren, EINFO stoppen und den Benutzerbestand aus einer passenden,
+vollständigen Sicherung wiederherstellen (keine Stände verschiedener Sicherungen mischen). Eine Sicherung mit
+unbekanntem Master-Key kann diesen nicht ersetzen. Einzelheiten stehen im Installationshandbuch.
+
+### Fehlerdiagnose
+
+* **Wartung → Logfiles herunterladen** liefert alle technischen Logs als ZIP (u. a. EINFO, WMS, BACKUP.log mit
+  Phase, Dauer und festen Fehlerursachen, PostgreSQL-Restore, MAIL.log sowie eine nginx-Diagnose). Die Logs enthalten
+  keine Passwörter, SQL-Texte oder Anfrageinhalte. Der Export funktioniert auch im Wartungsmodus.
+* Status und Fehler einzelner Funktionen stehen direkt im jeweiligen Abschnitt (z. B. Sicherungstabelle, Wetterstatus,
+  Postfach-Test, Restore-Freigabe).
 
 ## Wichtige Adressen
 
@@ -357,12 +2143,15 @@ Vorschau. **Auf Standard setzen** stellt das Auslieferungsdesign wieder her.
 | `/` | Einsatzboard |
 | `/aufgaben` | Aufgabenboard |
 | `/#/protokoll` | Meldestelle |
+| `/#/protokolle` | Protokolle (Geschäftsbuch, Einsatztagebuch, Journale) |
 | `/#/kontakte`, `/#/postfach`, `/#/dateien` | Kontakte, Postfach, Dateiablage |
 | `/status` | Statusseite (Zusätze siehe Hilfe Einsatzboard) |
 | `/user-login`, `/user-admin`, `/user-firststart` | Anmeldung, Adminpanel, Erststart |
-| `/Hilfe.pdf`, `/Hilfe_Meldestelle.pdf`, `/Hilfe_Aufgabenboard.pdf`, `/Hilfe_Kontakte.pdf`, `/Hilfe_Postfach.pdf`, `/Hilfe_Dateiablage.pdf`, `/Hilfe_Admin.pdf` | Hilfen (i-Button) |
+| `/Hilfe.pdf`, `/Hilfe_Meldestelle.pdf`, `/Hilfe_Protokolle.pdf`, `/Hilfe_Aufgabenboard.pdf`, `/Hilfe_Kontakte.pdf`, `/Hilfe_Postfach.pdf`, `/Hilfe_Dateiablage.pdf`, `/Hilfe_Admin.pdf` | Hilfen (i-Button) |
+| `/ESAS_Was_ist_neu_seit_Version_1_4.pdf` | Versionsübersicht seit ESAS 1.4 |
 
 ## Navigation
 
-Rechts unten öffnet **i** diese Hilfe; der rote Button meldet ab. Mit den Buttons **E**, **A**, **M**, **K**, **@**
-und **D** wechseln Sie zu den übrigen Seiten.
+Rechts unten öffnet **i** diese Hilfe; der rote Button meldet ab. Mit den Buttons **E**, **A**, **M**, **K**, **@**,
+**D** und **P** wechseln Sie zu Einsatzboard, Aufgabenboard, Meldestelle, Kontakte, Postfach, Dateiablage und
+Protokolle; **⚙** führt zurück ins Adminpanel.

@@ -85,7 +85,7 @@ export default function WeatherAdminPanel({ locked = false }) {
   }, [munis, filter]);
 
   if (!draft) {
-    return <AdminSection title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection helpId="weatherarea" title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -100,7 +100,7 @@ export default function WeatherAdminPanel({ locked = false }) {
   const noPostgis = !Array.isArray(munis);
 
   return (
-    <AdminSection title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt.">
+    <AdminSection helpId="weatherarea" title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt.">
       <div className="grid gap-3 text-sm">
         <div className="text-xs text-gray-500">
           Gebiet für Wetter-Raster, Wetterwarnungen und Gebietsniederschlag der Gewässer (Lagekarte und KI).
@@ -111,18 +111,18 @@ export default function WeatherAdminPanel({ locked = false }) {
 
         <label className="flex items-center gap-2">
           <span className="w-40">Bezeichnung</span>
-          <input type="text" className="flex-1 max-w-md rounded border px-2 py-1" maxLength={80} value={draft.name} disabled={locked}
+          <input data-help="weatherarea.name" type="text" className="flex-1 max-w-md rounded border px-2 py-1" maxLength={80} value={draft.name} disabled={locked}
             onChange={(e) => set({ name: e.target.value })} placeholder="z. B. Bezirk Feldkirchen" />
         </label>
 
         <div className="flex flex-wrap gap-4">
           <label className="flex items-center gap-2">
-            <input type="radio" name="weather-area-mode" checked={draft.mode === "gemeinden"} disabled={locked || noPostgis}
+            <input data-help="weatherarea.modeGemeinden" type="radio" name="weather-area-mode" checked={draft.mode === "gemeinden"} disabled={locked || noPostgis}
               onChange={() => set({ mode: "gemeinden" })} />
             <span>Über Gemeinden{noPostgis && <span className="text-xs text-gray-500"> (Gemeindegrenzen aus PostGIS nicht verfügbar)</span>}</span>
           </label>
           <label className="flex items-center gap-2">
-            <input type="radio" name="weather-area-mode" checked={draft.mode === "bbox"} disabled={locked}
+            <input data-help="weatherarea.modeBbox" type="radio" name="weather-area-mode" checked={draft.mode === "bbox"} disabled={locked}
               onChange={() => set({ mode: "bbox" })} />
             <span>Rechteck (Koordinaten)</span>
           </label>
@@ -131,11 +131,11 @@ export default function WeatherAdminPanel({ locked = false }) {
         {draft.mode === "gemeinden" && !noPostgis && (
           <div className="grid gap-2 pl-6">
             <div className="flex flex-wrap items-center gap-3">
-              <input type="search" className="rounded border px-2 py-1 w-64" placeholder="Gemeinde suchen …" value={filter}
+              <input data-help="weatherarea.filter" type="search" className="rounded border px-2 py-1 w-64" placeholder="Gemeinde suchen …" value={filter}
                 onChange={(e) => setFilter(e.target.value)} />
               <span className="text-xs text-gray-600">{draft.gemeinden.length} gewählt</span>
               {draft.gemeinden.length > 0 && (
-                <button type="button" className="text-xs underline text-gray-600" disabled={locked} onClick={() => set({ gemeinden: [] })}>Auswahl leeren</button>
+                <button data-help="weatherarea.clear" type="button" className="text-xs underline text-gray-600" disabled={locked} onClick={() => set({ gemeinden: [] })}>Auswahl leeren</button>
               )}
             </div>
             {draft.gemeinden.length > 0 && (
@@ -144,7 +144,7 @@ export default function WeatherAdminPanel({ locked = false }) {
             <div className="max-h-56 overflow-y-auto rounded border p-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((name) => (
                 <label key={name} className="flex items-center gap-2">
-                  <input type="checkbox" checked={selected.has(name.toLowerCase())} disabled={locked} onChange={() => toggle(name)} />
+                  <input data-help="weatherarea.gemeinde" type="checkbox" checked={selected.has(name.toLowerCase())} disabled={locked} onChange={() => toggle(name)} />
                   <span>{name}</span>
                 </label>
               ))}
@@ -152,7 +152,7 @@ export default function WeatherAdminPanel({ locked = false }) {
             </div>
             <label className="flex items-center gap-2">
               <span className="w-40">Rand um die Gemeinden</span>
-              <input type="number" className="w-20 rounded border px-2 py-1" min={info.limits.marginKm[0]} max={info.limits.marginKm[1]} step="0.5"
+              <input data-help="weatherarea.margin" type="number" className="w-20 rounded border px-2 py-1" min={info.limits.marginKm[0]} max={info.limits.marginKm[1]} step="0.5"
                 value={draft.marginKm} disabled={locked} onChange={(e) => set({ marginKm: e.target.value })} />
               <span className="text-xs text-gray-500">km – Raster und Einzugsgebiete reichen über die Grenze; Warnungen nur für die gewählten Gemeinden</span>
             </label>
@@ -165,7 +165,7 @@ export default function WeatherAdminPanel({ locked = false }) {
               {BBOX_LABELS.map((label, i) => (
                 <label key={label} className="flex flex-col text-xs text-gray-600">
                   {label}
-                  <input type="number" step="0.01" className="w-28 rounded border px-2 py-1 text-sm text-gray-900" value={draft.bbox[i] ?? ""} disabled={locked}
+                  <input data-help="weatherarea.bbox" type="number" step="0.01" className="w-28 rounded border px-2 py-1 text-sm text-gray-900" value={draft.bbox[i] ?? ""} disabled={locked}
                     onChange={(e) => set({ bbox: draft.bbox.map((v, j) => (j === i ? e.target.value : v)) })} />
                 </label>
               ))}
@@ -179,7 +179,7 @@ export default function WeatherAdminPanel({ locked = false }) {
 
         <label className="flex items-center gap-2">
           <span className="w-40">Rasterweite</span>
-          <input type="number" className="w-20 rounded border px-2 py-1" min={info.limits.gridSpacingKm[0]} max={info.limits.gridSpacingKm[1]} step="0.5"
+          <input data-help="weatherarea.grid" type="number" className="w-20 rounded border px-2 py-1" min={info.limits.gridSpacingKm[0]} max={info.limits.gridSpacingKm[1]} step="0.5"
             value={draft.gridSpacingKm} disabled={locked} onChange={(e) => set({ gridSpacingKm: e.target.value })} />
           <span className="text-xs text-gray-500">
             km{preview !== null && <> · ergibt {preview} Rasterpunkte</>}
@@ -189,7 +189,7 @@ export default function WeatherAdminPanel({ locked = false }) {
         </label>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="rounded border px-3 py-1 text-xs" disabled={locked || !info.custom} onClick={resetToDefault}>
+          <button data-help="weatherarea.reset" type="button" className="rounded border px-3 py-1 text-xs" disabled={locked || !info.custom} onClick={resetToDefault}>
             Auf Standard zurücksetzen ({info.defaults.name})
           </button>
           <span className="text-xs text-gray-500">Gespeichert in {info.configFile}</span>

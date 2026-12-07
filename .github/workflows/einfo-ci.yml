@@ -27,7 +27,7 @@ jobs:
       - name: Test or build
         working-directory: ${{ matrix.component }}
         run: |
-          if [ "${{ matrix.component }}" = client ]; then node --test test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs test/mailboxSelection.test.mjs test/backupInventory.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs ../script/test/deployRuntimeData.test.mjs ../script/test/deployArguments.test.mjs ../script/test/loadtest.test.mjs ../e2e/support/isolated-load-environment.test.mjs ../e2e/support/start-server-safety.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test; else npm test; fi
+          if [ "${{ matrix.component }}" = client ]; then node scripts/checkAdminHelp.mjs --check-inventory && node ../docs/checkDocsBuild.mjs && node --test test/adminHelp.test.mjs test/protocolLiveStore.test.mjs test/liveSocket.test.mjs test/databaseRestore.test.mjs test/adminNavigation.test.mjs test/mailboxSelection.test.mjs test/backupInventory.test.mjs ../script/test/nginxRestoreConfig.test.mjs ../script/test/persistNginxDeployment.test.mjs ../script/test/resolveNginxPort.test.mjs ../script/test/nginxConfigBackup.test.mjs ../script/test/deployRuntimeData.test.mjs ../script/test/deployArguments.test.mjs ../script/test/loadtest.test.mjs ../e2e/support/isolated-load-environment.test.mjs ../e2e/support/start-server-safety.test.mjs && npm run build; elif [ "${{ matrix.component }}" = server ]; then npm test; else npm test; fi
 
   postgres-restore:
     runs-on: ubuntu-24.04

@@ -48,14 +48,14 @@ export default function ScenarioTemplateAdminPanel({locked=false}){
     <p>Übungsszenarien in der Config-Datenbank. Änderungen gelten für neu gestartete Übungen. Speichern und Abbrechen erfolgen über die Schaltflächen des Admin-Bereichs.</p>
     {error&&<div className="text-red-700">{error}</div>}
     <div className="flex gap-2">
-      <select className="border rounded px-2 py-1" value={selected?.template.id||""} disabled={locked||dirty} onChange={e=>choose(rows.find(r=>r.template.id===e.target.value)||null)}>
+      <select data-help="scenario-templates.select" className="border rounded px-2 py-1" value={selected?.template.id||""} disabled={locked||dirty} onChange={e=>choose(rows.find(r=>r.template.id===e.target.value)||null)}>
         <option value="">Neue Vorlage</option>
         {rows.map(r=><option key={r.template.id} value={r.template.id}>{r.template.title}</option>)}
       </select>
-      <button type="button" disabled={locked||dirty} className="border rounded px-2" onClick={()=>load(selected?.template.id).catch(e=>setError(e.message))}>Aktualisieren</button>
+      <button data-help="scenario-templates.refresh" type="button" disabled={locked||dirty} className="border rounded px-2" onClick={()=>load(selected?.template.id).catch(e=>setError(e.message))}>Aktualisieren</button>
     </div>
-    {selected&&<label className="flex gap-2 items-center text-red-700"><input type="checkbox" disabled={locked} checked={draft.remove} onChange={e=>setDraft({...draft,remove:e.target.checked})}/> Vorlage beim Speichern löschen</label>}
-    <textarea aria-label="Szenariovorlage" className="w-full border rounded p-2 font-mono text-xs" rows={18}
+    {selected&&<label className="flex gap-2 items-center text-red-700"><input data-help="scenario-templates.remove" type="checkbox" disabled={locked} checked={draft.remove} onChange={e=>setDraft({...draft,remove:e.target.checked})}/> Vorlage beim Speichern löschen</label>}
+    <textarea data-help="scenario-templates.text" aria-label="Szenariovorlage" className="w-full border rounded p-2 font-mono text-xs" rows={18}
       disabled={locked||draft.remove} value={draft.text} onChange={e=>setDraft({...draft,text:e.target.value})}/>
   </div>;
 }

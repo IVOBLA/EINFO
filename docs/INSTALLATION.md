@@ -5,8 +5,8 @@ Installationshandbuch für Systemadministratoren und IT-Verantwortliche (S6). Ve
 Diese Datei ist die **einzige Quelle** des Handbuchs. `Installationshandbuch_ESAS.docx` und
 `Installationshandbuch_ESAS.pdf` im Repository-Wurzelverzeichnis werden daraus erzeugt
 (`node docs/build_handbuch.mjs`, siehe Abschnitt 15). Änderungen deshalb nur hier vornehmen.
-Die Version 1.0 des Handbuchs (Node 20, Port 4000, `kanban.service`) sowie `server/dist/LinuxInstall.pdf` und
-`client/public/LinuxInstall.pdf` gelten nicht mehr.
+Die Version 1.0 des Handbuchs (Node 20, Port 4000, `kanban.service`) gilt nicht mehr; die frühere Datei
+`LinuxInstall.pdf` wurde entfernt.
 
 Der zentrale Einstiegspunkt ist `script/deploy.sh --fullsetup`. Intern führt es `script/fullinstall.sh` aus. Teil A beschreibt, was **vorher** nötig ist,
 wie das Skript aufgerufen wird und was **danach** zu tun ist. Teil B (ab Abschnitt 12) ist die Referenz für
@@ -880,6 +880,11 @@ ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Ra
 | `chatbot/setup_kanban_models.sh` | baut `einfo-balanced`/`einfo-analysis` (von `fullinstall.sh` aufgerufen) |
 | `feldkirchen-adressen/postgis_pipeline/run_all.sh` | OSM-Import (`--reimport` lädt neu); Schritte `00`–`11` |
 | `docs/build_handbuch.mjs` | erzeugt dieses Handbuch als DOCX und PDF |
+| `docs/build_hilfe.mjs` | erzeugt alle Bedienungsanleitungen (`docs/hilfe/*.md` → `docs/ESAS_Hilfe_*.docx`, `client/public/Hilfe_*.pdf`); erzeugt vorher das Panel-Kapitel von `Hilfe_Admin.md` |
+| `docs/build_admin_help.mjs` | übernimmt die Adminpanel-Hilfetexte (`client/src/components/admin/adminHelp*.js`) in `Hilfe_Admin.md` |
+| `docs/build_versionsuebersicht.mjs` | erzeugt die Versionsübersicht seit ESAS 1.4 als DOCX und PDF (braucht Chrome/Chromium) |
+| `docs/checkDocsBuild.mjs` | CI-Prüfung: Dokumente aktuell erzeugt, Hilfelinks gültig, einheitlicher Dokumentationsstand |
+| `client/scripts/checkAdminHelp.mjs` | CI-Prüfung: jedes Adminpanel-Control und jedes Panel hat eine Hilfe; `--inventory` schreibt das Inventar |
 
 Deployment-Parameter (bestehende Kurz- und Langformen unverändert):
 
@@ -908,6 +913,17 @@ Veraltet und nicht mehr verwenden: `script/install_service.sh` (Dienst `kanban` 
 
 ```bash
 cd /home/bfkdo/ESAS && node docs/build_handbuch.mjs
+```
+
+**Bedienungsanleitungen und Versionsübersicht neu erzeugen** (nach Änderungen an `docs/hilfe/*.md`, an den
+Adminpanel-Hilfetexten oder an der Versionsübersicht; braucht das npm-Paket `docx`, LibreOffice und für die
+Versionsübersicht Chrome/Chromium):
+
+```bash
+cd /home/bfkdo/ESAS && npm install --no-save docx
+node docs/build_hilfe.mjs                 # alle Hilfen (oder z. B. "node docs/build_hilfe.mjs Admin")
+node docs/build_versionsuebersicht.mjs    # Versionsübersicht seit ESAS 1.4
+node docs/checkDocsBuild.mjs              # Prüfung wie in der CI
 ```
 
 **Tests:**
@@ -957,7 +973,7 @@ location = /api/admin/backup/restore-upload {
 }
 ```
 
-Danach `sudo nginx -t && sudo systemctl reload nginx`. Speicherplatz für Upload, Entpacken, Sicherheitssicherung und Rücksicherung vorhalten. Bei anderer Servergrenze den Proxy-Wert entsprechend anpassen. Die Funktion ersetzt nur die im Archiv enthaltenen Dateien; sie ist keine PostgreSQL-Datenbanksicherung.
+Danach `sudo nginx -t && sudo systemctl reload nginx`. Speicherplatz für Upload, Entpacken und Rücksicherung vorhalten. Vor der Rücksicherung wird keine automatische Sicherung des aktuellen Stands erstellt; bei Bedarf vorher manuell sichern. Bei anderer Servergrenze den Proxy-Wert entsprechend anpassen. Die Funktion ersetzt nur die im Archiv enthaltenen Dateien; sie ist keine PostgreSQL-Datenbanksicherung.
 
 Bei Rücksicherung des Benutzerbestands werden bisherige Sitzungen ungültig und der Master-Key gesperrt. Anschließend mit den Zugangsdaten der zurückgespielten Sicherung anmelden und den Master bei Bedarf entsperren. Nur vertrauenswürdige Sicherungsdateien verwenden (das bestehende Manifest ist keine kryptographische Signatur). Die Rücksicherung wird abgebrochen, wenn laufende HTTP-Schreibzugriffe nicht innerhalb von 15 Sekunden beendet werden.
 

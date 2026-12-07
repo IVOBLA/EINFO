@@ -22,18 +22,18 @@ export default function OperationalPolicyAdminPanel(){
   useEffect(()=>{request("GET").then(apply).catch(e=>setError(e.message));},[]);
   useAdminSave("operational-policy",{label:"Einsatzparameter",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config,
     save:async()=>{setError("");apply(await request("PUT",config));}});
-  return <AdminSection title="Einsatzparameter" description="Legt Betriebswerte für Aufgabenfristen, räumliche Vorschläge und Fetcher-Aktivität fest und ändert damit die Vorgaben im Einsatzbetrieb.">
+  return <AdminSection helpId="operational-policy" title="Einsatzparameter" description="Legt Betriebswerte für Aufgabenfristen, räumliche Vorschläge und Fetcher-Aktivität fest und ändert damit die Vorgaben im Einsatzbetrieb.">
     {config&&<div className="grid gap-3 text-sm">
       {fields.map(([key,label,min,max,step])=><label key={key} className="flex items-center gap-2">
-        {label}<input type="number" min={min} max={max} step={step} className="w-24 rounded border px-2 py-1" value={config[key]}
+        {label}<input data-help={`operational-policy.${key}`} type="number" min={min} max={max} step={step} className="w-24 rounded border px-2 py-1" value={config[key]}
           onChange={e=>setConfig(c=>({...c,[key]:e.target.value===""?"":Number(e.target.value)}))}/>
       </label>)}
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={config.fetcherIdleMinutes!==null} onChange={e=>setConfig(c=>({...c,fetcherIdleMinutes:e.target.checked?60:null}))}/>
+        <input data-help="operational-policy.fetcherIdle" type="checkbox" checked={config.fetcherIdleMinutes!==null} onChange={e=>setConfig(c=>({...c,fetcherIdleMinutes:e.target.checked?60:null}))}/>
         Fetcher bei Inaktivität automatisch stoppen
       </label>
       {config.fetcherIdleMinutes!==null&&<label className="flex items-center gap-2">Inaktivität (Minuten)
-        <input type="number" min={1} max={10080} className="w-24 rounded border px-2 py-1" value={config.fetcherIdleMinutes}
+        <input data-help="operational-policy.fetcherIdleMinutes" type="number" min={1} max={10080} className="w-24 rounded border px-2 py-1" value={config.fetcherIdleMinutes}
           onChange={e=>setConfig(c=>({...c,fetcherIdleMinutes:e.target.value===""?"":Number(e.target.value)}))}/>
       </label>}
       <p className="text-xs text-gray-600">Die Einstellungen gelten für neue Suchen und Aufgaben sowie beim nächsten Auto-Stopp-Intervall. Bestehende Fälligkeiten bleiben unverändert.</p>

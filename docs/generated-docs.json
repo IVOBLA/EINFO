@@ -1,0 +1,93 @@
+{
+  "docs/INSTALLATION.md": {
+    "sourceSha256": "8131d895f0d19d826febf9834b0d73d15c1a3889c1ecd890aa355652a75129b6",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "Installationshandbuch_ESAS.docx",
+      "Installationshandbuch_ESAS.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe.md": {
+    "sourceSha256": "ac56a90f9c2c99a5b0f9d0e61e33ba631107a550cd0389a153b7b2cc7d7dd9bd",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe.docx",
+      "client/public/Hilfe.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Admin.md": {
+    "sourceSha256": "a76c1c0c058204c611be8bb78636e35ac9f13b3a86656c3d833e8fabb03aae45",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Admin.docx",
+      "client/public/Hilfe_Admin.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Aufgabenboard.md": {
+    "sourceSha256": "47a62531ab7e94ee5c0c6b24a9a9c550bac7969e5812028b4609c131da5a55ab",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Aufgabenboard.docx",
+      "client/public/Hilfe_Aufgabenboard.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Dateiablage.md": {
+    "sourceSha256": "d04e3adfc6d257e79fe8ba071dee1b218562b8c725745f8fa22055106ed160bc",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Dateiablage.docx",
+      "client/public/Hilfe_Dateiablage.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Kontakte.md": {
+    "sourceSha256": "5d5548b0209d8b931bc43cf7ca3de9a8dc8d150afef9dca834b81d8a6989e687",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Kontakte.docx",
+      "client/public/Hilfe_Kontakte.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Meldestelle.md": {
+    "sourceSha256": "589e9813502a58d86fa7e1b3427e81555ffdd0dd1d7d5d15556567104e58f339",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Meldestelle.docx",
+      "client/public/Hilfe_Meldestelle.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Postfach.md": {
+    "sourceSha256": "5c009432e4c1da22b540e57736dd0a2dc3a0b8875377cd0b829e6f9334291802",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Postfach.docx",
+      "client/public/Hilfe_Postfach.pdf"
+    ]
+  },
+  "docs/hilfe/Hilfe_Protokolle.md": {
+    "sourceSha256": "6fbb75778ad0e5a2d9b7d7e3139e75be526e0e2836b8bd4f88fcf5b566540771",
+    "generator": "docs/build_handbuch.mjs",
+    "generatorSha256": "a689bef7624d74e2b2c827316cc010d551b8d71bae164529711b8c5f6e270db4",
+    "outputs": [
+      "docs/ESAS_Hilfe_Protokolle.docx",
+      "client/public/Hilfe_Protokolle.pdf"
+    ]
+  },
+  "docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md": {
+    "sourceSha256": "f59e3f45bdce72cf229917cc35d977b2817ab22a9bfdbe28a00ffc25fb420f86",
+    "generator": "docs/build_versionsuebersicht.mjs",
+    "generatorSha256": "9d35c77f3c66e530ed402690e79ef7d5405e83777b4b84e485c2541a45716b8a",
+    "outputs": [
+      "docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.docx",
+      "docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.pdf",
+      "client/public/ESAS_Was_ist_neu_seit_Version_1_4.pdf"
+    ]
+  }
+}

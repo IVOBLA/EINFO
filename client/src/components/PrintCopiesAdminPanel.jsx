@@ -43,13 +43,13 @@ export default function PrintCopiesAdminPanel({ locked = false }) {
   });
 
   return (
-    <AdminSection title="Druckanzahl (Protokolldruck Meldestelle)" description="Legt fest, wie viele Druckexemplare beim Protokolldruck der Meldestelle je Vorgang vorgesehen sind.">
+    <AdminSection helpId="printcopies" title="Druckanzahl (Protokolldruck Meldestelle)" description="Legt fest, wie viele Druckexemplare beim Protokolldruck der Meldestelle je Vorgang vorgesehen sind.">
       {!cfg ? (
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       ) : (
         <div className="grid gap-3 text-sm">
           <label className="flex items-start gap-2">
-            <input type="radio" name="printcopies-mode" className="mt-1" checked={cfg.mode === "auto"} disabled={locked}
+            <input data-help="printcopies.auto" type="radio" name="printcopies-mode" className="mt-1" checked={cfg.mode === "auto"} disabled={locked}
               onChange={() => setCfg((c) => ({ ...c, mode: "auto" }))} />
             <span>
               <span className="font-medium">Automatisch ermitteln</span>
@@ -57,7 +57,7 @@ export default function PrintCopiesAdminPanel({ locked = false }) {
             </span>
           </label>
           <label className="flex items-start gap-2">
-            <input type="radio" name="printcopies-mode" className="mt-1" checked={cfg.mode === "fixed"} disabled={locked}
+            <input data-help="printcopies.fixed" type="radio" name="printcopies-mode" className="mt-1" checked={cfg.mode === "fixed"} disabled={locked}
               onChange={() => setCfg((c) => ({ ...c, mode: "fixed" }))} />
             <span>
               <span className="font-medium">Fix definiert</span>
@@ -69,7 +69,7 @@ export default function PrintCopiesAdminPanel({ locked = false }) {
           </label>
           <label className="flex items-center gap-2 pl-6">
             Anzahl Exemplare
-            <input type="number" className="w-20 rounded border px-2 py-1" min={limits.min} max={limits.max}
+            <input data-help="printcopies.count" type="number" className="w-20 rounded border px-2 py-1" min={limits.min} max={limits.max}
               value={cfg.fixedCopies} disabled={locked || cfg.mode !== "fixed"}
               onChange={(e) => setCfg((c) => ({ ...c, fixedCopies: e.target.value === "" ? "" : Number(e.target.value) }))} />
             <span className="text-xs text-gray-500">({limits.min}–{limits.max})</span>

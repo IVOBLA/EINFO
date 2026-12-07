@@ -197,20 +197,20 @@ export default function User_Contacts() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <h1 className="text-xl font-bold">Kontakte</h1>
         <div className="flex items-center gap-2">
-          <input
+          <input data-help="contacts.search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Suche..."
             className="px-3 py-2 rounded border"
           />
-          <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={activeOnly} onChange={(e) => { setPage(0); setActiveOnly(e.target.checked); }} /> Nur aktiv</label>
-          <button type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
-          <a href={contactsExportUrl("csv")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als CSV (Excel) herunterladen">Export CSV</a>
-          <a href={contactsExportUrl("json")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als JSON (vollständige Sicherung) herunterladen">Export JSON</a>
+          <label className="text-sm flex items-center gap-1"><input data-help="contacts.activeOnly" type="checkbox" checked={activeOnly} onChange={(e) => { setPage(0); setActiveOnly(e.target.checked); }} /> Nur aktiv</label>
+          <button data-help="contacts.refresh" type="button" onClick={() => load()} className="px-3 py-2 rounded border bg-white">Aktualisieren</button>
+          <a data-help="contacts.export" href={contactsExportUrl("csv")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als CSV (Excel) herunterladen">Export CSV</a>
+          <a data-help="contacts.export" href={contactsExportUrl("json")} className="px-3 py-2 rounded border bg-white" title="Alle für Sie sichtbaren Kontakte als JSON (vollständige Sicherung) herunterladen">Export JSON</a>
           {isAdmin && (
             <>
-              <button
+              <button data-help="contacts.import"
                 type="button"
                 disabled={importBusy}
                 onClick={() => importInputRef.current?.click()}
@@ -219,7 +219,7 @@ export default function User_Contacts() {
               >
                 {importBusy ? "Importiere…" : "Import"}
               </button>
-              <input
+              <input data-help="contacts.importFile"
                 ref={importInputRef}
                 type="file"
                 accept=".csv,.json,text/csv,application/json"
@@ -228,11 +228,11 @@ export default function User_Contacts() {
               />
             </>
           )}
-          {canCreate && <button type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
+          {canCreate && <button data-help="contacts.new" type="button" onClick={() => setCreateOpen(true)} className="px-3 py-2 rounded bg-emerald-600 text-white">+ Neu</button>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <select
+        <select data-help="contacts.filterFunction"
           value={filterFunction}
           onChange={(e) => { setPage(0); setFilterFunction(e.target.value); }}
           className="px-3 py-2 rounded border bg-white text-sm"
@@ -242,7 +242,7 @@ export default function User_Contacts() {
             <option key={opt} value={opt}>{opt}</option>
           ))}
         </select>
-        <select
+        <select data-help="contacts.filterOrganization"
           value={filterOrganization}
           onChange={(e) => { setPage(0); setFilterOrganization(e.target.value); }}
           className="px-3 py-2 rounded border bg-white text-sm"
@@ -253,14 +253,14 @@ export default function User_Contacts() {
           ))}
         </select>
         {(filterFunction || filterOrganization) && (
-          <button type="button" onClick={() => { setPage(0); setFilterFunction(""); setFilterOrganization(""); }} className="px-3 py-2 rounded border bg-white text-sm text-gray-600">Filter zurücksetzen</button>
+          <button data-help="contacts.filterReset" type="button" onClick={() => { setPage(0); setFilterFunction(""); setFilterOrganization(""); }} className="px-3 py-2 rounded border bg-white text-sm text-gray-600">Filter zurücksetzen</button>
         )}
       </div>
 
       {error && <div className="mb-2 text-red-600 text-sm">{error}</div>}
       {importInfo && <div className="mb-2 text-emerald-700 text-sm">{importInfo}</div>}
       {importConflicts.length > 0 && <details className="mb-3 text-sm border rounded p-2">
-        <summary>{importConflicts.length} Konflikte (nicht übernommen)</summary>
+        <summary data-help="contacts.conflicts">{importConflicts.length} Konflikte (nicht übernommen)</summary>
         <div className="max-h-64 overflow-auto">
           {importConflicts.map(c => <div key={c.index} className="py-1 border-b">
             Datensatz {c.index}: {c.display_name} – {c.reason}; Kandidaten: {(c.candidateIds || []).join(", ")}
@@ -299,22 +299,22 @@ export default function User_Contacts() {
                   <td>{item.is_active ? "Aktiv" : "Inaktiv"}</td>
                   <td>
                     <div className="flex gap-1">
-                      <button type="button" className="px-2 py-1 rounded border" onClick={async () => {
+                      <button data-help="contacts.view" type="button" className="px-2 py-1 rounded border" onClick={async () => {
                         const detail = await contactsDetail(item.id);
                         setViewItem(detail?.item || null);
                       }}>Ansehen</button>
                       {(isAdmin || item.visibility === "full") && (
                         <>
-                          <button type="button" className="px-2 py-1 rounded border" onClick={async () => {
+                          <button data-help="contacts.edit" type="button" className="px-2 py-1 rounded border" onClick={async () => {
                             const detail = await contactsDetail(item.id);
                             setEditItem(detail?.item || null);
                           }}>Bearbeiten</button>
-                          <button type="button" className="px-2 py-1 rounded border" onClick={async () => {
+                          <button data-help="contacts.toggleActive" type="button" className="px-2 py-1 rounded border" onClick={async () => {
                             await contactsSetActive(item.id, !item.is_active);
                             await Promise.all([load(), loadFieldOptions()]);
                           }}>{item.is_active ? "Deaktivieren" : "Aktivieren"}</button>
                           {isAdmin && (
-                            <button type="button" className="px-2 py-1 rounded border text-red-700" onClick={async () => {
+                            <button data-help="contacts.delete" type="button" className="px-2 py-1 rounded border text-red-700" onClick={async () => {
                               if (!window.confirm("Kontakt wirklich löschen?")) return;
                               await contactsDelete(item.id);
                               await Promise.all([load(), loadFieldOptions()]);
@@ -332,9 +332,9 @@ export default function User_Contacts() {
       </div>
 
       <div className="flex items-center justify-center gap-3 p-2 text-sm">
-        <button type="button" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)} className="border rounded px-2 py-1 disabled:opacity-50">Zurück</button>
+        <button data-help="contacts.prev" type="button" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)} className="border rounded px-2 py-1 disabled:opacity-50">Zurück</button>
         <span>Seite {page + 1}</span>
-        <button type="button" disabled={loading || !hasMore} onClick={() => setPage(p => p + 1)} className="border rounded px-2 py-1 disabled:opacity-50">Weiter</button>
+        <button data-help="contacts.next" type="button" disabled={loading || !hasMore} onClick={() => setPage(p => p + 1)} className="border rounded px-2 py-1 disabled:opacity-50">Weiter</button>
       </div>
       {viewItem && <ContactViewModal contact={viewItem} onClose={() => setViewItem(null)} />}
       {createOpen && canCreate && (

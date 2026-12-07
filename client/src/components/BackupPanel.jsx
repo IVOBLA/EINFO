@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { databaseRestoreUrl, databaseRestoreResult } from "./databaseRestore.mjs";
 import {backupInventory,backupTypes,filterBackupInventory} from "./backupInventory.mjs";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
+import { AdminPanelHelp } from "./admin/AdminHelp.jsx";
 
 const API = "/api/admin/backup";
 
@@ -33,34 +34,36 @@ const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Mat
 const KIND = { "scheduled-internal":"automatisch intern","scheduled-external":"automatisch extern",auto: "automatisch", manual: "manuell", external: "für externen Upload", "pre-restore": "vor Rücksicherung" };
 
 const labels={running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen",deleted:"gelöscht"};
-function SetupStep({number,title,status,done,current,children}){
+function SetupStep({number,title,status,done,current,helpId,children}){
   return <li className={`space-y-2 rounded border p-3 ${done?"border-green-300 bg-green-50":current?"border-blue-400":""}`}
     aria-current={current?"step":undefined}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h3 className="font-medium">{number}. {title}</h3>
+      <span className="flex items-center gap-2"><h3 className="font-medium">{number}. {title}</h3>{helpId&&<AdminPanelHelp helpId={helpId} title={title}/>}</span>
       <span className={done?"font-medium text-green-800":"text-slate-700"}>{status}</span>
     </div>
     {children}
   </li>;
 }
 
-function BackupDetail({title,id,open,children}){
+function BackupDetail({title,id,open,helpId,children}){
   return <details id={id} open={open} className="rounded border">
-    <summary className="cursor-pointer rounded bg-slate-50 p-3 font-medium">{title}</summary>
+    <summary data-help="admin.sectionToggle" className="cursor-pointer rounded bg-slate-50 p-3 font-medium">
+      <span className="inline-flex items-center gap-2 align-middle">{title}{helpId&&<AdminPanelHelp helpId={helpId} title={title}/>}</span>
+    </summary>
     <div className="grid gap-3 p-3">{children}</div>
   </details>;
 }
 function ScheduleFields({value,change,disabled,min=1,max=43200,keepMax=365}){
   return <div className="flex flex-wrap gap-2">
-    <label>Intervall normal (Min.) <input className="w-24 rounded border p-1" type="number" min={min} max={max} value={value.normalMinutes}
+    <label>Intervall normal (Min.) <input data-help="backup-intervals.normalMinutes" className="w-24 rounded border p-1" type="number" min={min} max={max} value={value.normalMinutes}
       disabled={disabled} onChange={event=>change("normalMinutes",Number(event.target.value))}/></label>
-    <label>Intervall Stab (Min.) <input className="w-24 rounded border p-1" type="number" min={1} max={max} value={value.activeMinutes}
+    <label>Intervall Stab (Min.) <input data-help="backup-intervals.activeMinutes" className="w-24 rounded border p-1" type="number" min={1} max={max} value={value.activeMinutes}
       disabled={disabled} onChange={event=>change("activeMinutes",Number(event.target.value))}/></label>
-    <label>Startzeit normal <input className="rounded border p-1" type="time" value={value.at} disabled={disabled} onChange={event=>change("at",event.target.value)}/></label>
-    <label>Aufbewahren <input className="w-20 rounded border p-1" type="number" min={1} max={keepMax} value={value.keep}
+    <label>Startzeit normal <input data-help="backup-intervals.at" className="rounded border p-1" type="time" value={value.at} disabled={disabled} onChange={event=>change("at",event.target.value)}/></label>
+    <label>Aufbewahren <input data-help="backup-intervals.keep" className="w-20 rounded border p-1" type="number" min={1} max={keepMax} value={value.keep}
       disabled={disabled} onChange={event=>change("keep",Number(event.target.value))}/></label>
-    <label><input type="checkbox" checked={value.onStart} disabled={disabled} onChange={event=>change("onStart",event.target.checked)}/> bei Stabsbeginn</label>
-    <label><input type="checkbox" checked={value.onEnd} disabled={disabled} onChange={event=>change("onEnd",event.target.checked)}/> bei Stabsende</label>
+    <label><input data-help="backup-intervals.onStart" type="checkbox" checked={value.onStart} disabled={disabled} onChange={event=>change("onStart",event.target.checked)}/> bei Stabsbeginn</label>
+    <label><input data-help="backup-intervals.onEnd" type="checkbox" checked={value.onEnd} disabled={disabled} onChange={event=>change("onEnd",event.target.checked)}/> bei Stabsende</label>
   </div>;
 }
 
@@ -216,7 +219,7 @@ export default function BackupPanel({ locked = false }) {
   });
 
   if (!cfg) return (
-    <AdminSection title="Sicherung" description="Zeigt die Verfügbarkeit der Sicherungsverwaltung für Datenbanken, Dateien und Archiv-Pakete an.">
+    <AdminSection helpId="backup" title="Sicherung" description="Zeigt die Verfügbarkeit der Sicherungsverwaltung für Datenbanken, Dateien und Archiv-Pakete an.">
       <div className="text-sm text-gray-600">{err || "Lade …"}</div>
     </AdminSection>
   );
@@ -244,7 +247,8 @@ export default function BackupPanel({ locked = false }) {
   const automationActive=!!(state?.config?.autoExternal&&!state?.autoDisabledByEnv&&!setup?.recoveryPending&&configuredPlan);
   const steps=[targetSaved&&setup?.targetReady,keySaved&&setup?.keyReady,sameHost&&setup?.hostTrusted,gpgReady,tested,automationActive];
   const nextStep=steps.findIndex(done=>!done);
-  const step=(index,title,status,children)=><SetupStep number={index+1} title={title} status={status}
+  const stepHelp=["backup-external","backup-ssh","backup-hostkey","backup-gpg","backup-external","backup-schedules"];
+  const step=(index,title,status,children)=><SetupStep number={index+1} title={title} status={status} helpId={stepHelp[index]}
     done={!!steps[index]} current={nextStep===index}>{children}</SetupStep>;
   const copySshKey=()=>act(async()=>{
     const identity=sshIdentity??(await call("GET","/external/ssh/key")).identity;
@@ -256,10 +260,10 @@ export default function BackupPanel({ locked = false }) {
     manualJob:state?.manualJob,externalJob:state?.externalJob}),filters);
   const inspectRemote=async()=>setRemote((await call("GET","/external/inventory")).archives);
   const remoteActions=entry=><div key={entry.name} className="flex flex-wrap gap-2">
-    <a className="underline" href={API+"/external/inventory/"+encodeURIComponent(entry.name)+"/download"}>
+    <a data-help="backup-inventory.remoteDownload" className="underline" href={API+"/external/inventory/"+encodeURIComponent(entry.name)+"/download"}>
       Extern herunterladen ({entry.encrypted?"GPG":"ohne GPG"})
     </a>
-    <button type="button" className="underline text-red-700" disabled={externalDisabled||disabled}
+    <button data-help="backup-inventory.deleteExternal" type="button" className="underline text-red-700" disabled={externalDisabled||disabled}
       onClick={()=>{if(window.confirm(`Externe Sicherung ${entry.name} unwiderruflich löschen?`))
         void act(async()=>{await call("DELETE","/external/inventory/"+encodeURIComponent(entry.name));await inspectRemote();},"Externe Sicherung gelöscht.",true);}}>Extern löschen</button>
   </div>;
@@ -268,32 +272,32 @@ export default function BackupPanel({ locked = false }) {
               const del=(scope,text)=>{if(window.confirm(text))void act(async()=>{const r=await call("DELETE","/database/jobs/"+job.id+"?scope="+scope);await refreshDbJobs();return r;},
                 scope==="external"?"Externe Kopie gelöscht.":scope==="both"?"Sicherung lokal und extern gelöscht.":"Lokale Sicherung gelöscht.",scope!=="local");};
     return <>{job.journals?.status==="completed"?<span aria-label="Journale zur Sicherung">
-                  ETB <a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.csv"}>CSV</a>/<a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.xlsx"}>Excel</a>
-                  {" · "}GB <a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.csv"}>CSV</a>/<a className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.xlsx"}>Excel</a>
+                  ETB <a data-help="backup-inventory.journal" className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.csv"}>CSV</a>/<a data-help="backup-inventory.journal" className="underline" href={API+"/database/jobs/"+job.id+"/journals/Einsatztagebuch.xlsx"}>Excel</a>
+                  {" · "}GB <a data-help="backup-inventory.journal" className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.csv"}>CSV</a>/<a data-help="backup-inventory.journal" className="underline" href={API+"/database/jobs/"+job.id+"/journals/Geschaeftsbuch.xlsx"}>Excel</a>
                 </span>:job.journals?.status==="failed"?<span className="text-amber-700">Export fehlgeschlagen</span>:"–"}<div className="flex flex-wrap gap-x-3 gap-y-1 whitespace-nowrap">
-                  {done&&job.target!=="webplaces"&&<button type="button" className="underline" onClick={()=>chooseRestore(job.target,{id:job.id,group:"jobs",date:job.startedAt})}>Rücksichern</button>}
-                  {done&&<a className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>}
-                  {done&&<button type="button" className="underline" disabled={!targetReady||disabled||externalDisabled||ext==="running"} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button>}
-                  <button type="button" className="underline text-red-700" disabled={disabled||job.status==="running"||ext==="running"}
+                  {done&&job.target!=="webplaces"&&<button data-help="backup-inventory.restore" type="button" className="underline" onClick={()=>chooseRestore(job.target,{id:job.id,group:"jobs",date:job.startedAt})}>Rücksichern</button>}
+                  {done&&<a data-help="backup-inventory.download" className="underline" href={API+"/database/jobs/"+job.id+"/download"}>Download</a>}
+                  {done&&<button data-help="backup-inventory.sendExternal" type="button" className="underline" disabled={!targetReady||disabled||externalDisabled||ext==="running"} onClick={()=>void act(()=>call("POST","/database/jobs/"+job.id+"/external"),"Externer Auftrag gestartet; Status wird angezeigt.",true)}>Extern übertragen</button>}
+                  <button data-help="backup-inventory.deleteLocal" type="button" className="underline text-red-700" disabled={disabled||job.status==="running"||ext==="running"}
                     onClick={()=>del("local",`Lokale Sicherung ${job.target} vom ${fmtDate(job.startedAt)} unwiderruflich löschen?${ext==="completed"?"\n\nDie externe Kopie bleibt erhalten.":""}`)}>Intern löschen</button>
-                  {done&&targetReady&&<button type="button" className="underline text-red-700" disabled={externalDisabled||ext==="running"}
+                  {done&&targetReady&&<button data-help="backup-inventory.deleteExternal" type="button" className="underline text-red-700" disabled={externalDisabled||ext==="running"}
                     onClick={()=>del("external",`Externe Kopie der Sicherung ${job.target} vom ${fmtDate(job.startedAt)} auf dem Sicherungsziel unwiderruflich löschen?\n\nDie lokale Sicherung bleibt erhalten.`)}>Extern löschen</button>}
                 </div></>;
   };
-  const fileActions=b=><div className="flex flex-wrap gap-2">              <a className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
+  const fileActions=b=><div className="flex flex-wrap gap-2">              <a data-help="backup-inventory.download" className="border rounded px-2 py-1" href={`${API}/download/${encodeURIComponent(b.name)}`}>Download</a>
               {targetReady && (
-                <button type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
+                <button data-help="backup-inventory.sendExternal" type="button" className="border rounded px-2 py-1" disabled={externalDisabled}
                   onClick={() => act(() => call("POST", "/external/send", { name: b.name }), "Externe Übertragung beauftragt.", true)}>Extern senden</button>
               )}
-              <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
+              <button data-help="backup-inventory.deleteLocal" type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => { if (window.confirm(`Lokale Dateisicherung vom ${fmtDate(b.createdAt)} unwiderruflich löschen?`))
                   act(() => call("DELETE", "/" + encodeURIComponent(b.name)), "Lokale Sicherung gelöscht."); }}>Intern löschen</button>
               {targetReady && (
-                <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={externalDisabled}
+                <button data-help="backup-inventory.deleteExternal" type="button" className="border rounded px-2 py-1 text-red-700" disabled={externalDisabled}
                   onClick={() => { if (window.confirm(`Externe Kopie der Dateisicherung vom ${fmtDate(b.createdAt)} auf dem Sicherungsziel löschen?\n\nDie lokale Sicherung bleibt erhalten.`))
                     act(() => call("DELETE", "/" + encodeURIComponent(b.name) + "/external"), (r) => r.removed?.length ? "Externe Kopie gelöscht." : "Keine externe Kopie vorhanden.", true); }}>Extern löschen</button>
               )}
-              <button type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
+              <button data-help="backup-inventory.fileRestore" type="button" className="border rounded px-2 py-1 text-red-700" disabled={disabled}
                 onClick={() => {
                   if (!window.confirm(
                     `Rücksicherung aus ${fmtDate(b.createdAt)} durchführen?\n\n` +
@@ -333,14 +337,14 @@ export default function BackupPanel({ locked = false }) {
     return <div className="flex flex-wrap gap-2">
       {p.status==="completed"&&<>
         {p.type==="full"&&<span>{p.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}</span>}
-        <a className="underline" href={API+"/database/packages/"+p.id+"/download"}>Download</a>
-        {p.type!=="operational"&&<button type="button" className="underline" onClick={()=>chooseRestore("system",{id:p.id,group:"packages",date:p.startedAt})}>Rücksichern</button>}
-        <button type="button" className="underline" disabled={!targetReady||externalDisabled||p.external?.status==="running"}
+        <a data-help="backup-inventory.download" className="underline" href={API+"/database/packages/"+p.id+"/download"}>Download</a>
+        {p.type!=="operational"&&<button data-help="backup-inventory.restore" type="button" className="underline" onClick={()=>chooseRestore("system",{id:p.id,group:"packages",date:p.startedAt})}>Rücksichern</button>}
+        <button data-help="backup-inventory.sendExternal" type="button" className="underline" disabled={!targetReady||externalDisabled||p.external?.status==="running"}
           onClick={()=>act(()=>change("POST","/external"),"Externe Übertragung beauftragt.",true)}>Extern übertragen</button>
-        {p.external?.status==="completed"&&<button type="button" className="underline text-red-700" disabled={!targetReady||externalDisabled}
+        {p.external?.status==="completed"&&<button data-help="backup-inventory.deleteExternal" type="button" className="underline text-red-700" disabled={!targetReady||externalDisabled}
           onClick={()=>{if(window.confirm("Externe Kopie des Pakets unwiderruflich löschen?"))void act(()=>change("DELETE","?scope=external"),"Externe Kopie gelöscht.",true);}}>Extern löschen</button>}
       </>}
-      <button type="button" className="underline text-red-700" disabled={disabled||p.status==="running"||p.external?.status==="running"}
+      <button data-help="backup-inventory.deleteLocal" type="button" className="underline text-red-700" disabled={disabled||p.status==="running"||p.external?.status==="running"}
         onClick={()=>{if(window.confirm("Lokales Sicherungspaket unwiderruflich löschen?"))void act(()=>change("DELETE","?scope=local"),"Lokales Paket gelöscht.");}}>Intern löschen</button>
     </div>;
   };
@@ -357,7 +361,7 @@ export default function BackupPanel({ locked = false }) {
   }
 
   return (
-    <AdminSection title="Sicherung" description="Verwaltet Sicherungspläne, externe Übertragung und Rücksicherung für die ausgewählten Datenbestände und Dateien.">
+    <AdminSection helpId="backup" title="Sicherung" description="Verwaltet Sicherungspläne, externe Übertragung und Rücksicherung für die ausgewählten Datenbestände und Dateien.">
       <div className="grid gap-4 text-sm">
         {state?.configError && <div className="text-red-700">{state.configError}</div>}
         {(msg || err) && (
@@ -381,11 +385,11 @@ export default function BackupPanel({ locked = false }) {
           </div>
         </div>
 
-        <BackupDetail title="Automatische Sicherungspläne" id="backup-schedules" open>
+        <BackupDetail title="Automatische Sicherungspläne" id="backup-schedules" helpId="backup-schedules" open>
           <div className="flex flex-wrap gap-4">
-            <label><input type="checkbox" checked={cfg.autoInternal??true} disabled={disabled}
+            <label><input data-help="backup-schedules.autoInternal" type="checkbox" checked={cfg.autoInternal??true} disabled={disabled}
               onChange={e=>setCfg(c=>({...c,autoInternal:e.target.checked}))}/> Interne Automatik</label>
-            <label><input type="checkbox" checked={cfg.autoExternal??true} disabled={disabled}
+            <label><input data-help="backup-schedules.autoExternal" type="checkbox" checked={cfg.autoExternal??true} disabled={disabled}
               onChange={e=>setCfg(c=>({...c,autoExternal:e.target.checked}))}/> Externe Automatik</label>
             {state?.autoDisabledByEnv&&<span className="text-amber-700">Automatik per BACKUP_AUTO=off gesperrt</span>}
           </div>
@@ -397,13 +401,13 @@ export default function BackupPanel({ locked = false }) {
                 const key=type+":"+dest;
                 const schedule=type==="files"?fileSchedule(dest):dbScheduleDraft?.[key];
                 return <td key={dest} className="p-1">{schedule&&<label>
-                  <input type="checkbox" checked={schedule.enabled} disabled={disabled} aria-label={backupTypes[type]+(dest==="internal"?" intern":" extern")}
+                  <input data-help="backup-schedules.planEnabled" type="checkbox" checked={schedule.enabled} disabled={disabled} aria-label={backupTypes[type]+(dest==="internal"?" intern":" extern")}
                     onChange={e=>type==="files"?editFilePlan(dest,"enabled",e.target.checked):editSchedule(key,"enabled",e.target.checked)}/>
                   {" "}{schedule.enabled?"Aktiv":"Inaktiv"}</label>}</td>;
               })}
             </tr>)}</tbody>
           </table></div>
-          <BackupDetail title="Intervalle und Aufbewahrung">
+          <BackupDetail title="Intervalle und Aufbewahrung" helpId="backup-intervals">
             {["core","files","config","system"].flatMap(type=>["internal","external"].map(dest=>{
               const key=type+":"+dest,value=type==="files"?fileSchedule(dest):dbScheduleDraft?.[key];
               if(!value)return null;
@@ -416,7 +420,7 @@ export default function BackupPanel({ locked = false }) {
                   max={type==="files"?10080:43200} keepMax={type==="files"?(dest==="internal"?30:100):365}
                   change={(field,next)=>type==="files"?editFilePlan(dest,field,next):editSchedule(key,field,next)}/>
                 {type==="files"&&dest==="external"&&<label>Externe Zwischenarchive lokal behalten
-                  <input type="number" min={1} max={100} className="ml-1 w-20 rounded border p-1" disabled={disabled}
+                  <input data-help="backup-intervals.keepLocal" type="number" min={1} max={100} className="ml-1 w-20 rounded border p-1" disabled={disabled}
                     value={cfg.external.keepLocal} onChange={e=>setExt("keepLocal",Number(e.target.value))}/>
                 </label>}
                 <p className="text-gray-600">Letzter Erfolg: {fmtDate(last)} · Nächster Lauf: {fmtDate(next)}
@@ -427,9 +431,9 @@ export default function BackupPanel({ locked = false }) {
           </BackupDetail>
         </BackupDetail>
 
-        <BackupDetail title="Notfallwiederherstellung" id="backup-disaster-recovery">
+        <BackupDetail title="Notfallwiederherstellung" id="backup-disaster-recovery" helpId="backup-disaster">
           <dl className="grid gap-1">
-            <div><dt className="inline font-medium">Recovery-Bootstrap</dt>{" · "}
+            <div><dt className="inline font-medium">Recovery-Bootstrap <AdminPanelHelp helpId="backup-bootstrap" title="Recovery-Bootstrap"/></dt>{" · "}
               <dd className="inline">{prerequisites?.bootstrapReady===true?"Eingerichtet":prerequisites?"Fehlt":"Status ausständig"}</dd></div>
             <div><dt className="inline font-medium">Letztes Vollpaket einschließlich Geo</dt>{" · "}
               <dd className="inline">{lastFull?`${fmtDate(lastFull.completedAt)}${completedAge===null?"":completedAge===0?" · Heute":` · vor ${completedAge} Tagen`} · ${lastFull.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}`:"Ausständig"}</dd></div>
@@ -443,19 +447,19 @@ export default function BackupPanel({ locked = false }) {
             <li>Ein Vollpaket erstellen und dessen Kopie samt SHA-256 außerhalb des Stabservers ablegen.</li>
           </ol>}
           {recoveryChecks&&<div className="grid gap-2">
-            <label><input type="checkbox" checked={recoveryChecks.privateKeysConfirmed} disabled={disabled}
+            <label><input data-help="backup-disaster.privateKeys" type="checkbox" checked={recoveryChecks.privateKeysConfirmed} disabled={disabled}
               onChange={event=>setRecoveryChecks(current=>({...current,privateKeysConfirmed:event.target.checked}))}/>
               {" "}Private Recovery-Schlüssel separat gesichert</label>
             <label>Letzte erfolgreiche Testwiederherstellung{" "}
-              <input type="date" className="rounded border px-1" value={recoveryChecks.lastSuccessfulTest??""} disabled={disabled}
+              <input data-help="backup-disaster.lastTest" type="date" className="rounded border px-1" value={recoveryChecks.lastSuccessfulTest??""} disabled={disabled}
                 onChange={event=>setRecoveryChecks(current=>({...current,lastSuccessfulTest:event.target.value||null}))}/></label>
-            <button type="button" className="w-fit rounded border px-2 py-1" disabled={disabled}
+            <button data-help="backup-disaster.save" type="button" className="w-fit rounded border px-2 py-1" disabled={disabled}
               onClick={()=>act(()=>call("PUT","/disaster-recovery/checks",recoveryChecks),"Notfallvorsorge gespeichert.")}>Bestätigung speichern</button>
           </div>}
-          <a className="underline" href={API+"/disaster-recovery/guide"}>Notfallanleitung herunterladen</a>
+          <a data-help="backup-disaster.guide" className="underline" href={API+"/disaster-recovery/guide"}>Notfallanleitung herunterladen</a>
         </BackupDetail>
 
-        <BackupDetail title="Externe Sicherung einrichten" id="backup-external-setup" open>
+        <BackupDetail title="Externe Sicherung einrichten" id="backup-external-setup" helpId="backup-external" open>
           {setup?.recoveryPending&&<p role="status" className="text-amber-800">
             Nach der Wiederherstellung wartet die externe Automatik auf einen erfolgreichen Verbindungstest.
             {gpgEnabled&&setup.gpgReady===false&&" Der öffentliche GPG-Empfängerschlüssel fehlt."}
@@ -467,10 +471,10 @@ export default function BackupPanel({ locked = false }) {
             {step(0,"Sicherungsziel konfigurieren",steps[0]?"Erledigt":"Offen",<>
               <p>Trage die Zugangsdaten des Sicherungsziels ein und übernimm sie mit „Speichern“.</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                <label>Host<input className="w-full rounded border px-2 py-1" value={cfg.external.host} onChange={e=>setExt("host",e.target.value)}/></label>
-                <label>Port<input type="number" min={1} max={65535} className="w-full rounded border px-2 py-1" value={cfg.external.port} onChange={e=>setExt("port",Number(e.target.value))}/></label>
-                <label>Benutzer<input className="w-full rounded border px-2 py-1" value={cfg.external.user} onChange={e=>setExt("user",e.target.value)}/></label>
-                <label>Zielverzeichnis auf dem externen System<input className="w-full rounded border px-2 py-1" value={cfg.external.remoteDir}
+                <label>Host<input data-help="backup-external.host" className="w-full rounded border px-2 py-1" value={cfg.external.host} onChange={e=>setExt("host",e.target.value)}/></label>
+                <label>Port<input data-help="backup-external.port" type="number" min={1} max={65535} className="w-full rounded border px-2 py-1" value={cfg.external.port} onChange={e=>setExt("port",Number(e.target.value))}/></label>
+                <label>Benutzer<input data-help="backup-external.user" className="w-full rounded border px-2 py-1" value={cfg.external.user} onChange={e=>setExt("user",e.target.value)}/></label>
+                <label>Zielverzeichnis auf dem externen System<input data-help="backup-external.remoteDir" className="w-full rounded border px-2 py-1" value={cfg.external.remoteDir}
                   onChange={e=>setExt("remoteDir",e.target.value)} placeholder="/srv/backup/einfo"/></label>
               </div>
             </>)}
@@ -478,57 +482,57 @@ export default function BackupPanel({ locked = false }) {
               <p>EINFO verwaltet den privaten Schlüssel. Kopiere den öffentlichen Zugangsschlüssel und hinterlege ihn beim Anbieter für den eingetragenen Benutzer.</p>
               <div className="flex flex-wrap gap-2">
                 {steps[1]?<>
-                  <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={copySshKey}>Öffentlichen Zugangsschlüssel kopieren</button>
-                  <a className="rounded border px-2 py-1" href={API+"/external/ssh/key/download"}>Öffentlichen Zugangsschlüssel herunterladen</a>
-                </>:<button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!keySaved}
+                  <button data-help="backup-ssh.copy" type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={copySshKey}>Öffentlichen Zugangsschlüssel kopieren</button>
+                  <a data-help="backup-ssh.download" className="rounded border px-2 py-1" href={API+"/external/ssh/key/download"}>Öffentlichen Zugangsschlüssel herunterladen</a>
+                </>:<button data-help="backup-ssh.create" type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!keySaved}
                   onClick={createSshKey}>Zugangsschlüssel erstellen oder wiederverwenden</button>}
               </div>
               <details onToggle={event=>{
                 if(event.currentTarget.open&&steps[1]&&!sshIdentity)
                   void act(async()=>setSshIdentity((await call("GET","/external/ssh/key")).identity),null,true);
               }}>
-                <summary className="cursor-pointer">Details anzeigen</summary>
+                <summary data-help="backup-ssh.details" className="cursor-pointer">Details anzeigen</summary>
                 <label>Pfad zum privaten SSH-Schlüssel
-                  <input className="w-full rounded border px-2 py-1" value={cfg.external.keyFile??savedExternal?.keyFile??""}
+                  <input data-help="backup-ssh.keyFile" className="w-full rounded border px-2 py-1" value={cfg.external.keyFile??savedExternal?.keyFile??""}
                     onChange={e=>setExt("keyFile",e.target.value)}/>
                 </label>
                 {sshIdentity&&<>
-                  <label>Öffentlicher SSH-Schlüssel<textarea className="block w-full rounded border p-1 font-mono" readOnly value={sshIdentity.publicKey} rows={2}/></label>
+                  <label>Öffentlicher SSH-Schlüssel<textarea data-help="backup-ssh.publicKey" className="block w-full rounded border p-1 font-mono" readOnly value={sshIdentity.publicKey} rows={2}/></label>
                   <p className="break-all font-mono">{sshIdentity.fingerprint}</p>
                 </>}
               </details>
             </>)}
             {step(2,"Identität des Zielservers prüfen",steps[2]?"Bestätigt":"Offen",<>
               <p>Rufe den Server-Fingerabdruck ab. Öffne die Details, vergleiche ihn mit einer vertrauenswürdigen Angabe des Anbieters und bestätige ihn.</p>
-              <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!steps[1]}
+              <button data-help="backup-hostkey.fetch" type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!steps[1]}
                 onClick={()=>act(async()=>setHostKey((await call("POST","/external/ssh/host",hostTarget())).hostKey),null,true)}>Server-Fingerabdruck abrufen</button>
               {hostKey&&hostKey.host===cfg.external.host.trim().toLowerCase()&&hostKey.port===Number(cfg.external.port)&&
                 <details>
-                  <summary className="cursor-pointer">Details anzeigen</summary>
+                  <summary data-help="backup-hostkey.details" className="cursor-pointer">Details anzeigen</summary>
                   <p className="break-all font-mono">{hostKey.host}:{hostKey.port} · {hostKey.type} · {hostKey.fingerprint}</p>
                   <p className="break-all font-mono text-xs">{hostKey.publicKey}</p>
-                  <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={confirmHostKey}>Geprüften Fingerabdruck bestätigen</button>
+                  <button data-help="backup-hostkey.confirm" type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={confirmHostKey}>Geprüften Fingerabdruck bestätigen</button>
                 </details>}
             </>)}
             {step(3,"Zusätzliche Dateiverschlüsselung",steps[3]?(gpgEnabled?"Eingerichtet":"Übersprungen"):"Optional",<>
-              <label className="block"><input type="checkbox" checked={gpgEnabled} disabled={externalDisabled}
+              <label className="block"><input data-help="backup-gpg.enabled" type="checkbox" checked={gpgEnabled} disabled={externalDisabled}
                 onChange={event=>setExt("gpgEnabled",event.target.checked)}/> Externe Sicherungsdateien mit GPG verschlüsseln</label>
               {gpgEnabled?<>
                 <p>Importiere den öffentlichen GPG-Schlüssel. Bewahre den privaten Entschlüsselungsschlüssel auf dem Recovery-Rechner auf.</p>
-                {state?.externalGpgRecipient&&<details><summary className="cursor-pointer">Details anzeigen</summary>
+                {state?.externalGpgRecipient&&<details><summary data-help="backup-gpg.details" className="cursor-pointer">Details anzeigen</summary>
                   <p className="break-all font-mono">{state.externalGpgRecipient}</p></details>}
                 <label className="block">Öffentlicher GPG-Schlüssel (.asc)
-                  <input ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
+                  <input data-help="backup-gpg.file" ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
                     className="block" onChange={event=>setGpgKeyFile(event.target.files?.[0]??null)}/>
                 </label>
-                <button className="rounded border px-2 py-1" type="button" disabled={externalDisabled||!gpgKeyFile}
+                <button data-help="backup-gpg.import" className="rounded border px-2 py-1" type="button" disabled={externalDisabled||!gpgKeyFile}
                   onClick={importGpgKey}>GPG-Empfänger importieren und speichern</button>
               </>:<p role="status" className="text-amber-800">Sicherheitshinweis: SSH/SFTP verschlüsselt die Übertragung. Die Sicherungsdateien liegen am externen Ziel unverschlüsselt.</p>}
               {gpgEnabled!==(savedExternal?.gpgEnabled!==false)&&<p>Übernimm den gewählten Modus mit „Speichern“.</p>}
             </>)}
             {step(4,"Verbindung testen",steps[4]?"Erfolgreich":"Offen",<>
               <p>Prüfe SSH-Anmeldung, Schreibberechtigung und die sichere Übertragung einer Testdatei mit SHA-256.</p>
-              <button type="button" className="w-fit rounded border px-3 py-1" disabled={externalDisabled||!steps.slice(0,4).every(Boolean)}
+              <button data-help="backup-external.test" type="button" className="w-fit rounded border px-3 py-1" disabled={externalDisabled||!steps.slice(0,4).every(Boolean)}
                 onClick={()=>act(async()=>{
                   setConnectionTest("Verbindung wird geprüft …");
                   try{const result=await call("POST","/external/test",{});setConnectionTest("");return result;}
@@ -537,9 +541,9 @@ export default function BackupPanel({ locked = false }) {
             </>)}
             {step(5,"Automatische externe Sicherung aktivieren",steps[5]?"Aktiv":"Offen",<>
               <p>Aktiviere die externe Automatik und wähle unter „Automatische Sicherungspläne“ mindestens einen externen Zeitplan. Übernimm die Änderungen mit „Speichern“.</p>
-              <label><input type="checkbox" checked={cfg.autoExternal??true} disabled={externalDisabled||!tested}
+              <label><input data-help="backup-external.autoWizard" type="checkbox" checked={cfg.autoExternal??true} disabled={externalDisabled||!tested}
                 onChange={event=>setCfg(current=>({...current,autoExternal:event.target.checked}))}/> Externe Automatik im Assistenten</label>
-              <p><a className="underline" href="#backup-schedules">Zu den automatischen Sicherungsplänen</a></p>
+              <p><a data-help="backup-external.toSchedules" className="underline" href="#backup-schedules">Zu den automatischen Sicherungsplänen</a></p>
               <div className="text-gray-600">
                 <div>Letzter erfolgreicher Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
                 {state?.lastExternal?.ok===false&&<div className="text-amber-700">Letzter Fehler: {state.lastExternal.error}</div>}
@@ -548,17 +552,17 @@ export default function BackupPanel({ locked = false }) {
             </>)}
           </ol>
         </BackupDetail>
-        <BackupDetail title="Vorhandene Sicherungen" open>
+        <BackupDetail title="Vorhandene Sicherungen" helpId="backup-inventory" open>
           <div className="flex flex-wrap gap-3">
-            <label>Sicherungsart <select aria-label="Sicherungsart" value={filters.type} onChange={e=>setFilters(f=>({...f,type:e.target.value}))}
+            <label>Sicherungsart <select data-help="backup-inventory.type" aria-label="Sicherungsart" value={filters.type} onChange={e=>setFilters(f=>({...f,type:e.target.value}))}
               className="rounded border p-1"><option value="">Alle</option>
               {Object.entries(backupTypes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-            <label>Speicherort <select value={filters.location} onChange={e=>setFilters(f=>({...f,location:e.target.value}))}
+            <label>Speicherort <select data-help="backup-inventory.location" value={filters.location} onChange={e=>setFilters(f=>({...f,location:e.target.value}))}
               className="rounded border p-1"><option value="">Alle</option><option value="internal">Intern</option><option value="external">Extern</option></select></label>
-            <label>Datum <select value={filters.descending?"new":"old"} onChange={e=>setFilters(f=>({...f,descending:e.target.value==="new"}))}
+            <label>Datum <select data-help="backup-inventory.order" value={filters.descending?"new":"old"} onChange={e=>setFilters(f=>({...f,descending:e.target.value==="new"}))}
               className="rounded border p-1"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option></select></label>
           </div>
-          <button type="button" className="w-fit rounded border px-2 py-1" disabled={!targetReady||externalDisabled}
+          <button data-help="backup-inventory.remote" type="button" className="w-fit rounded border px-2 py-1" disabled={!targetReady||externalDisabled}
             onClick={()=>act(inspectRemote,"Externer Bestand geprüft.",true)}>Externen Bestand abrufen</button>
           {remote&&<p className="text-gray-600">Externer Bestand aus dem letzten Abruf. GPG-verschlüsselte Archive vor der Wiederherstellung auf dem Recovery-Rechner entschlüsseln.</p>}
           {!rows.length?<p className="text-gray-600">Keine passenden Sicherungen.</p>:
@@ -570,12 +574,12 @@ export default function BackupPanel({ locked = false }) {
                 <td className="p-1">{labels[row.status]??row.status}{row.details?.reason&&<div>{row.details.reason}</div>}{row.details?.auditIncomplete&&<div>Abschluss-Audit fehlt</div>}</td>
                 <td className="p-1">{row.external?(labels[row.external.status]??row.external.status):"–"}{row.external?.reason&&<div>{row.external.reason}</div>}</td>
                 <td className="p-1">{row.source==="database"?dbActions(row.details):row.source==="file"?fileActions(row.details):
-                  row.source==="package"?packageActions(row.details):row.source==="remote"?remoteActions(row.details):row.source==="archive"?<a className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}
+                  row.source==="package"?packageActions(row.details):row.source==="remote"?remoteActions(row.details):row.source==="archive"?<a data-help="backup-inventory.download" className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}
                   {row.remoteCopies?.map(remoteActions)}</td>
               </tr>)}</tbody>
             </table></div>}
         </BackupDetail>
-        <BackupDetail title="Manuelle Sicherung">
+        <BackupDetail title="Manuelle Sicherung" helpId="backup-manual">
           <div className="grid gap-2 sm:grid-cols-3">{dbStatus.map(db=><div key={db.role} className="border rounded p-2">
             <strong>{db.role.toUpperCase()} · {db.database}</strong>
             <div className={db.ready?"text-green-700":"text-red-700"}>{db.ready?"Bereit":db.error}</div>
@@ -585,14 +589,14 @@ export default function BackupPanel({ locked = false }) {
           <p className="text-gray-600">Automatische Core- und Dateisicherungen laufen im Stabsbetrieb weiter. Manuelle Pakete benötigen ein bestätigtes Wartungsfenster.</p>
           <div className="flex flex-wrap items-center gap-2">
             <label>Art der manuellen Sicherung{" "}
-              <select aria-label="Art der manuellen Sicherung" className="rounded border p-1" value={packType}
+              <select data-help="backup-manual.type" aria-label="Art der manuellen Sicherung" className="rounded border p-1" value={packType}
                 onChange={event=>setPackType(event.target.value)} disabled={disabled}>
                 <option value="operational">Operatives Paket – Core und Dateien</option>
                 <option value="config">Config – Einstellungen</option>
                 <option value="full">Vollpaket – einschließlich Geo</option>
               </select>
             </label>
-            <button type="button" className="rounded border px-3 py-1" onClick={startManualBackup}
+            <button data-help="backup-manual.start" type="button" className="rounded border px-3 py-1" onClick={startManualBackup}
               disabled={disabled||state?.busy||state?.externalBusy||dbJobs.some(job=>job.status==="running")||
                 packs.some(pack=>pack.status==="running")||prerequisites&&!prerequisites.inactiveStaff||
                 packType!=="config"&&prerequisites&&!prerequisites.maintenanceAvailable}>Sicherung starten</button>
@@ -602,31 +606,31 @@ export default function BackupPanel({ locked = false }) {
           {prerequisites?.inactiveStaff===false&&<p className="text-amber-800">Manuelle Sicherungen benötigen einen verifiziert inaktiven Stab.</p>}
 
         </BackupDetail>
-        <BackupDetail id="backup-restore" title="Rücksicherung">
+        <BackupDetail id="backup-restore" title="Rücksicherung" helpId="backup-restore">
           <label>Rücksicherungsziel
-            <select className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>chooseRestore(e.target.value)}>
+            <select data-help="backup-restore.target" className="border rounded ml-2 px-2 py-1" value={dbRestoreRole} disabled={disabled} onChange={e=>chooseRestore(e.target.value)}>
               <option value="core">Core</option><option value="config">Config</option><option value="geo">Geo</option><option value="system">System-/Vollpaket (Core, Config, Dateien, optional Geo)</option>
             </select>
           </label>
             {restoreSource&&<p>Lokale Sicherung ausgewählt · {fmtDate(restoreSource.date)}
-              <button type="button" className="ml-2 underline" disabled={disabled} onClick={()=>chooseRestore(dbRestoreRole)}>Andere Datei verwenden</button>
+              <button data-help="backup-restore.otherFile" type="button" className="ml-2 underline" disabled={disabled} onClick={()=>chooseRestore(dbRestoreRole)}>Andere Datei verwenden</button>
             </p>}
           {dbTargetState?.disconnectedRequests>0&&<div role="status" className="rounded border border-amber-300 p-2 text-amber-900">
             {dbTargetState.disconnectedRequests} getrennte API-Anfrage(n) laufen noch. Die Rücksicherung kann beginnen, sobald diese Vorgänge abgeschlossen sind.
-            <button type="button" className="ml-2 underline" onClick={refreshDbTarget}>Status aktualisieren</button>
+            <button data-help="backup-restore.refresh" type="button" className="ml-2 underline" onClick={refreshDbTarget}>Status aktualisieren</button>
           </div>}
           {dbTarget?.enabled ? <>
             <div>Rücksicherungsziel: <strong>{dbTarget.target}</strong></div>
             <p className="text-red-700 font-medium">Sämtliche bisherigen Daten und Objekte werden ersetzt. {dbRestoreRole==="system"?"Nur ein vertrauenswürdiges Paket derselben Installation verwenden. Ein Vollpaket ersetzt zusätzlich Geo und erfordert dessen Restore-Freigabe.":"Nur einen selbst erstellten, vertrauenswürdigen EINFO-Custom-Dump verwenden."} Während der Rücksicherung steht EINFO nicht zur Verfügung.</p>
-            {!restoreSource&&<input ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump,.dmp"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />}
-            <label className="flex items-center gap-2"><input type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft der Sicherung.</label>
-            {dbRestoreRole==="system"&&<label>SHA-256 aus der unabhängigen Sicherungsinformation<input className="border rounded px-2 py-1 block w-full" value={dbSha} disabled={disabled} onChange={e=>setDbSha(e.target.value.trim().toLowerCase())}/></label>}
+            {!restoreSource&&<input data-help="backup-restore.file" ref={dbFileInput} type="file" accept={dbRestoreRole==="system"?".tar":".dump,.dmp"} disabled={disabled} onChange={e => { setDbDump(e.target.files?.[0] || null); setDbTrusted(false); setDbConfirm("");setDbSha(""); }} />}
+            <label className="flex items-center gap-2"><input data-help="backup-restore.trusted" type="checkbox" checked={dbTrusted} disabled={disabled} onChange={e => setDbTrusted(e.target.checked)} /> Ich bestätige die vertrauenswürdige Herkunft der Sicherung.</label>
+            {dbRestoreRole==="system"&&<label>SHA-256 aus der unabhängigen Sicherungsinformation<input data-help="backup-restore.sha" className="border rounded px-2 py-1 block w-full" value={dbSha} disabled={disabled} onChange={e=>setDbSha(e.target.value.trim().toLowerCase())}/></label>}
             <label>Zur Bestätigung des vollständigen Verlusts der bisherigen Inhalte den Datenbanknamen eingeben:
-              <input className="border rounded px-2 py-1 block" aria-label="Zieldatenbank bestätigen" value={dbConfirm} disabled={disabled} onChange={e => setDbConfirm(e.target.value)} />
+              <input data-help="backup-restore.confirm" className="border rounded px-2 py-1 block" aria-label="Zieldatenbank bestätigen" value={dbConfirm} disabled={disabled} onChange={e => setDbConfirm(e.target.value)} />
             </label>
             {dbTarget.maintenance && !dbRestoring && <div role="status" className="text-amber-700">Wartungsmodus aktiv. Bei dauerhaftem Zustand Datenbankadministrator kontaktieren.</div>}
             {dbRestoring && <div role="status" className="text-amber-700">Upload und Rücksicherung laufen. Bitte warten und Seite nicht schließen.</div>}
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || (!dbDump&&!restoreSource) || (dbRestoreRole==="system"&&!/^[a-f0-9]{64}$/.test(dbSha)) || !dbTrusted || dbConfirm !== dbTarget.target || dbTarget.maintenance || state?.busy || state?.externalBusy}
+            <button data-help="backup-restore.start" type="button" className="border rounded px-3 py-1" disabled={disabled || (!dbDump&&!restoreSource) || (dbRestoreRole==="system"&&!/^[a-f0-9]{64}$/.test(dbSha)) || !dbTrusted || dbConfirm !== dbTarget.target || dbTarget.maintenance || state?.busy || state?.externalBusy}
               onClick={() => {
                 if (!window.confirm(`Alle bisherigen Inhalte von ${dbTarget.target} unwiderruflich durch diese Sicherung ersetzen?`)) return;
                 setDbRestoring(true);
@@ -651,17 +655,17 @@ export default function BackupPanel({ locked = false }) {
               dbTargetError==="timeout"?"Der Server hat die Restore-Statusabfrage nicht rechtzeitig beantwortet." :
               typeof dbTargetError==="number"?`Die Statusabfrage ist fehlgeschlagen (HTTP ${dbTargetError}).` :
               dbTargetError?"Der Status der Restore-Freigabe konnte nicht gelesen werden.":"Restore-Freigabe wird geprüft …"}</p>
-            <button type="button" className="underline" onClick={refreshDbTarget}>Restore-Status erneut prüfen</button>
+            <button data-help="backup-restore.recheck" type="button" className="underline" onClick={refreshDbTarget}>Restore-Status erneut prüfen</button>
             <p>Bei einer Störung den Dienststatus und die technischen Logs prüfen. Siehe Installationshandbuch unter PostgreSQL-Rücksicherung.</p>
           </div>}
         <section className="grid gap-2">
           <div className="font-medium">Rücksicherung von diesem PC</div>
           <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Es wird keine automatische Sicherung des aktuellen Stands erstellt. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
-          <input ref={uploadInput} type="file" accept=".tar.gz,.tgz,application/gzip"
+          <input data-help="backup-restore.pcFile" ref={uploadInput} type="file" accept=".tar.gz,.tgz,application/gzip"
             aria-label="Lokale ESAS-Sicherungsdatei" disabled={disabled}
             onChange={(e) => setUploadFile(e.target.files?.[0] || null)} />
           {uploadFile && <div>{uploadFile.name} · {fmtSize(uploadFile.size)}</div>}
-          <button type="button" className="border rounded px-3 py-1 text-red-700"
+          <button data-help="backup-restore.pcUpload" type="button" className="border rounded px-3 py-1 text-red-700"
             disabled={disabled || !uploadFile || !uploadFile.size}
             onClick={() => {
               if (!window.confirm(`Rücksicherung aus ${uploadFile.name} durchführen?\n\nEnthaltene Dateien werden überschrieben. Es wird keine automatische Sicherung davor erzeugt. Laufende Simulation/Chatbot-Worker vorher anhalten.\n\nFortfahren?`)) return;

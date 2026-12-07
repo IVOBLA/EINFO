@@ -15,11 +15,11 @@ export default function ChatbotBehaviorAdminPanel({locked=false}){
   useEffect(()=>{request("GET").then(apply).catch(e=>setError(e.message));},[]);
   useAdminSave("chatbot-behavior",{label:"KI-Kontextparameter",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config&&!locked,
     save:async()=>{setError("");apply(await request("PUT",config));}});
-  return <AdminSection title="KI-Kontextparameter" description="Stellt Grenzen und Schwellen dafür ein, welchen Kontext der Chatbot bei der Bearbeitung von Meldungen berücksichtigt.">
+  return <AdminSection helpId="chatbot-behavior" title="KI-Kontextparameter" description="Stellt Grenzen und Schwellen dafür ein, welchen Kontext der Chatbot bei der Bearbeitung von Meldungen berücksichtigt.">
     {config&&<div className="grid gap-3 text-sm">
       {chatbotBehaviorFields.map(([key,label,,min,max,step])=><label className="flex flex-wrap items-center gap-2" key={key}>
         <span>{label}</span>
-        <input aria-label={label} type="number" min={min} max={max} step={step} className="w-28 rounded border px-2 py-1"
+        <input data-help={`chatbot-behavior.${key}`} aria-label={label} type="number" min={min} max={max} step={step} className="w-28 rounded border px-2 py-1"
           value={config[key]} disabled={locked} onChange={e=>setConfig(c=>({...c,[key]:e.target.value===""?"":Number(e.target.value)}))}/>
       </label>)}
       <p className="text-xs text-gray-600">Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang. Technische Index- und Hardwareparameter bleiben in der Installation.</p>

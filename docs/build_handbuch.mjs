@@ -153,7 +153,8 @@ function codeBlock(codeLines) {
 }
 
 function parseRow(l) {
-  return l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  // "\|" ist ein maskierter senkrechter Strich innerhalb einer Zelle
+  return l.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 }
 
 function table(rows) {
@@ -227,6 +228,7 @@ while (i < lines.length) {
   if (/^## /.test(l)) { content.push(heading(2, l.slice(3).trim())); i++; continue; }
   if (/^### /.test(l)) { content.push(heading(3, l.slice(4).trim())); i++; continue; }
   if (/^---\s*$/.test(l) || l.trim() === "") { i++; continue; }
+  if (/^<!--.*-->\s*$/.test(l)) { i++; continue; }   // Generator-Markierungen (z. B. Hilfe_Admin.md)
 
   if (/^\|/.test(l)) {
     const rows = [];
@@ -392,6 +394,9 @@ if (!noPdf) {
     const target = path.join(PDF_DIR, `${PDF_NAME}.pdf`);
     if (produced !== target) fs.renameSync(produced, target);
     console.log(`PDF:  ${target}`);
+    // Nachweis für die CI-Prüfung docs/checkDocsBuild.mjs: Quelle und Generator dieses Laufs
+    const { writeManifestEntry } = await import("./docsManifest.mjs");
+    writeManifestEntry(SRC_REL, [path.relative(REPO, docxPath), path.relative(REPO, target)]);
   } catch {
     console.warn("PDF nicht erzeugt: LibreOffice (soffice) fehlt. Installieren: sudo apt-get install -y libreoffice-writer");
   }

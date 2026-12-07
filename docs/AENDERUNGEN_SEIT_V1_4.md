@@ -1,0 +1,62 @@
+# Änderungsanalyse seit ESAS Version 1.4 (AP1)
+
+Stichtag 07.12.2026. Ausgewertet wurden alle in `main` gemergten Pull Requests #788–#959 (Stand Commit 6e942aa)
+sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übungslaufs mit ESAS v1.4
+(17.–20.11.2026, vor #788). Versionskennungen: ESASV1.5/1.6 (01.12.), ESASV1.7 (#929), ESASV1.8 (#939),
+danach Folgestand. Datenbankschema aktuell Core v22 · Config v34 · Geo v1.
+
+Die Versionsübersicht für Anwender steht in
+`docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md` (Kapitelnummern unten = Kapitel dort).
+
+## Zuordnung der Änderungen
+
+| Bereich (Kapitel) | Pull Requests | Betroffene Anleitung |
+|---|---|---|
+| Einsatzboard (2) | #855, #858–#860, #926–#930, #932, #952 | Hilfe.md |
+| Fahrzeuge, Feuerwehren, Mannschaften (3) | #828 (Alarmierung), #856, #857, #926, #932 | Hilfe.md, Hilfe_Admin.md (Stammdaten) |
+| Aufgabenboard (4) | #802, #809, #893, #918, #933, #952 | Hilfe_Aufgabenboard.md |
+| Meldestelle und Protokoll (5) | #794, #796–#802, #845, #911, #913, #931 | Hilfe_Meldestelle.md |
+| Geschäftsbuch und Einsatztagebuch (6) | #913–#924, #933, #950, #956 | Hilfe_Protokolle.md (neu), Hilfe_Meldestelle.md |
+| Lagekarte (7) | #789, #790, #851–#854, #856, #858, #886, #934 | Hilfe.md |
+| Wetter und Pegel (8) | #872–#875, #880–#885, #956 | Hilfe.md, Hilfe_Aufgabenboard.md, Hilfe_Admin.md, WETTER.md, PEGEL.md, ETB-WETTER-PEGEL.md |
+| E-Mail und Mail-Auswertung (9) | #830–#833, #843, #844, #882, #894, #895 | Hilfe_Postfach.md, Hilfe_Admin.md |
+| Dateiablage (10) | #830, #835–#842, #868, #894, #923–#925 | Hilfe_Dateiablage.md |
+| Kontakte (11) | #845–#847, #892, #893, #906 | Hilfe_Kontakte.md |
+| Spracheingabe und Text (12) | #813, #815, #824–#829, #871 | Hilfe_Meldestelle.md, Hilfe_Admin.md |
+| Adminpanel (13) | #834, #911, #952, #955, #960 | Hilfe_Admin.md |
+| Datenbankarchitektur (14) | #900–#910, #940–#947 | INSTALLATION.md, ap4-operational-core.md, postgresql-full-restore.md |
+| Sicherung und Archivierung (15) | #799, #867, #898, #950–#952, #955 | Hilfe_Admin.md, INSTALLATION.md |
+| Externe Sicherung (16) | #957, #958 | Hilfe_Admin.md, INSTALLATION.md |
+| Rücksicherung, Notfall (17) | #901, #909, #910, #937–#939, #958, #959 | Hilfe_Admin.md, INSTALLATION.md, notfallwiederherstellung.md, postgresql-full-restore.md |
+| Initialsetup (18) | #791, #855, #898, #952 | Hilfe_Admin.md, Hilfe_Meldestelle.md |
+| Installation und Deployment (19) | #795, #817–#823, #827, #838, #887, #922, #935, #936, #941, #947–#951, #957 | INSTALLATION.md |
+| Stabilität, Sicherheit, Performance (20) | #788, #828 (Anmeldung), #861–#866, #870, #892–#899, #903–#908, #912, #936 | INSTALLATION.md (Fehlerdiagnose) |
+| KI und Chatbot (21) | #788, #792, #793, #816 | Hilfe_Admin.md |
+| Tests (rein technisch, keine Bedienänderung) | #803–#808, #810–#812, #814, #908, #912, #917, #948, #953, #954 | e2e/README.md |
+| Werkzeuge außerhalb ESAS | #848–#850 (domain-gateway) | tools/domain-gateway.md |
+
+## Veraltete Aussagen, die korrigiert wurden
+
+| Fundstelle (vorher) | Veraltete Aussage | Korrektur |
+|---|---|---|
+| Versionsübersicht 30.11.2026, Kap. 8 | „Vor der Rücksicherung wird automatisch eine Sicherheitssicherung angelegt.“ | Es wird **keine** automatische Sicherung erstellt (`backupService.js`: „No automatic pre-restore backup“). |
+| Hilfe.md | Schaltfläche „Log (CSV)“ im Kopfbereich | Entfallen; Journale unter „Protokolle“. |
+| Hilfe_Admin.md | „Admin hat immer edit“ | Fachrechte der Rolle Admin sind einstellbar (#911). |
+| Hilfe_Admin.md | Initialsetup setzt auf `data/initial/` zurück, Board wird archiviert | SQL-Arbeitsbereich: geprüftes Archiv, danach Reset der operativen Core-Daten. |
+| Hilfe_Admin.md | Board-Reset archiviert das Board | Board-Reset löscht endgültig (Core v19, #952). |
+| ANFORDERUNGEN_AENDERUNGEN.md | Aufklappzustand bleibt je Browser gespeichert | Abgelöst durch #955: beim Öffnen immer eingeklappt. |
+| INSTALLATION.md | Speicherplatz für „Sicherheitssicherung“ bei Rücksicherung | Hinweis entfernt. |
+| client/public | Hilfe_alt.pdf, Hilfe_gesamt.pdf, EINFO_Admin_Hilfe_v2.pdf, LinuxInstall.pdf | Entfernt (nicht mehr verlinkt, inhaltlich überholt). |
+| Repository-Wurzel | Benutzerhandbuch.docx (Stand 2025, ohne Postfach, Dateiablage, PostgreSQL) | Entfernt; ersetzt durch die Hilfen unter docs/hilfe. |
+| scripts/generate_help_pdfs.py | Alternativer Generator, überschreibt die Hilfe-PDFs mit fest codierten Altinhalten | Entfernt; einziger Weg ist `docs/build_hilfe.mjs`. |
+| Protokolle-Schirm | Kein i-Button | Hilfelink auf Hilfe_Protokolle.pdf ergänzt. |
+
+## Nicht als fertig dokumentiert
+
+Folgende Punkte sind im Code teilweise vorhanden, aber nicht abgenommen; sie werden in den Anleitungen nicht als
+freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-Beschreibungen #949–#959):
+
+* Last- und Langzeitabnahme, fachliche Gesamtabnahme EINFO3.
+* Öffentliche HTTPS-Abnahme, reale DDNS-Kommunikation, reale Geo-Importe der übrigen sieben Bundesländer.
+* Disaster Recovery: Neustart des gesamten Ersatzservers und Ausfall während des Datenbanktauschs.
+* KI, Simulation und experimentelle Szenariopakete (zurückgestellt).

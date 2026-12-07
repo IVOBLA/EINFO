@@ -2206,7 +2206,11 @@ if (route.startsWith("/kontakte")) {
 if (route.split("?")[0] === "/protokolle") {
   return (
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
-      <CornerHelpLogout navButtons={getNavButtons("protokolle", hasRole("Admin", user))} />
+      <CornerHelpLogout
+        helpHref="/Hilfe_Protokolle.pdf"
+        helpTitle="Hilfe – Protokolle"
+        navButtons={getNavButtons("protokolle", hasRole("Admin", user))}
+      />
       <div className="flex-1 min-h-0 overflow-hidden"><JournalDownloadsPage /></div>
     </div>
   );

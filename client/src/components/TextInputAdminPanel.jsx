@@ -40,18 +40,18 @@ export default function TextInputAdminPanel({ locked = false }) {
 
   if (!cfg) {
     return (
-      <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
+      <AdminSection helpId="textinput" title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       </AdminSection>
     );
   }
 
   return (
-    <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
+    <AdminSection helpId="textinput" title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
       <div className="grid gap-4 text-sm">
         <section className="grid gap-1">
           <label className="flex items-center gap-2 font-medium">
-            <input type="checkbox" checked={cfg.wordlist.enabled} disabled={locked || busy}
+            <input data-help="textinput.wordlist" type="checkbox" checked={cfg.wordlist.enabled} disabled={locked || busy}
               onChange={(e) => setCfg((c) => ({ ...c, wordlist: { ...c.wordlist, enabled: e.target.checked } }))} />
             Wortvorschläge aus dem Wörterbuch (Österreich)
           </label>
@@ -74,12 +74,12 @@ export default function TextInputAdminPanel({ locked = false }) {
 
         <section className="grid gap-1">
           <label className="flex items-center gap-2 font-medium">
-            <input type="checkbox" checked={cfg.spellcheck.enabled} disabled={locked || busy}
+            <input data-help="textinput.spellcheck" type="checkbox" checked={cfg.spellcheck.enabled} disabled={locked || busy}
               onChange={(e) => setCfg((c) => ({ ...c, spellcheck: { ...c.spellcheck, enabled: e.target.checked } }))} />
             Rechtschreibprüfung im Browser
           </label>
           <label className="flex items-center gap-2">Sprache
-            <input className="border rounded px-2 py-1 w-28" value={cfg.spellcheck.lang} disabled={locked || busy || !cfg.spellcheck.enabled}
+            <input data-help="textinput.lang" className="border rounded px-2 py-1 w-28" value={cfg.spellcheck.lang} disabled={locked || busy || !cfg.spellcheck.enabled}
               onChange={(e) => setCfg((c) => ({ ...c, spellcheck: { ...c.spellcheck, lang: e.target.value } }))} placeholder="de-AT" />
           </label>
           <div className="text-xs text-gray-500">

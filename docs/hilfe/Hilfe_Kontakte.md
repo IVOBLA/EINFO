@@ -1,6 +1,6 @@
 # ESAS/EINFO – Kontakte
 
-Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -141,6 +141,8 @@ Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 | M | Meldestelle / Protokoll |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Diese Hilfe |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 

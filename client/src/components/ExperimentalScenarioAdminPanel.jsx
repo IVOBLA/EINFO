@@ -25,13 +25,13 @@ function Editor({module,label,locked}){
   return <div className="space-y-2">
     <label className="font-medium">{label}</label>
     {error&&<p className="text-red-700">{error}</p>}
-    {draft!==null?<textarea aria-label={label} className="w-full border rounded p-2 font-mono text-xs"
+    {draft!==null?<textarea data-help="scenario-templates.experimentalText" aria-label={label} className="w-full border rounded p-2 font-mono text-xs"
       rows={12} disabled={locked} value={draft} onChange={e=>setDraft(e.target.value)}/>:<p>Lade Einstellungen …</p>}
   </div>;
 }
 export default function ExperimentalScenarioAdminPanel({locked=false}){
   return <details className="border rounded p-3 text-sm space-y-3">
-    <summary className="cursor-pointer font-medium">Experimentelle Szenariopacks</summary>
+    <summary data-help="scenario-templates.experimental" className="cursor-pointer font-medium">Experimentelle Szenariopacks</summary>
     <p>Aktivierung über „enabled“ in den Einstellungen; der Modus wird beim nächsten Simulationsstart gewählt.
       Pack-Schlüssel sind logische IDs, keine Dateipfade. Neue Packs können ergänzt und in einer Szenariovorlage referenziert werden.
       Änderungen an Packinhalten gelten für neu gestartete Übungen.</p>

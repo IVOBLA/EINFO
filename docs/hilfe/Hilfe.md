@@ -1,6 +1,6 @@
 # ESAS/EINFO – Einsatzstellen-Übersicht
 
-Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -13,15 +13,23 @@ aufgebaut. Links daneben steht die Liste der freien Einheiten.
 | In Bearbeitung | Einsätze, die aktiv bearbeitet werden. |
 | Erledigt | Abgeschlossene Einsätze. |
 
-Jede Spalte zeigt im Kopf die Anzahl der Einsätze (⬛), Abschnitte (🗺️), zugewiesenen Einheiten (🚒) und
-eingesetzten Personen (👥). Links oben steht, wann das Board zuletzt geladen wurde.
+Jede Spalte zeigt im Kopf die Anzahl der Einsätze (⬛), Abschnitte (🗺️), freien Bereiche (📍), zugewiesenen
+Einheiten (🚒) und eingesetzten Personen (👥). Links oben steht, wann das Board zuletzt geladen wurde.
+
+Das Board kennt drei **Kachelarten**:
+
+| Kachelart | Verwendung |
+|---|---|
+| Einsatz | Einzelne Einsatzstelle (manuell angelegt oder importiert). |
+| Abschnitt | Gruppiert Einsätze räumlich, hat eine eigene Farbe und zeigt die Summe der Kräfte. |
+| Freier Bereich | Ort ohne eigenen Einsatz, z. B. Bereitstellungsraum oder Sammelplatz; eigene Bezeichnung und Farbe, optional einem Abschnitt zugeordnet. |
 
 Diese Hilfe öffnet sich auch auf der Statusseite, der Anmeldeseite und im Adminpanel (Button **i** rechts unten).
 
 ## Rollen und Berechtigungen
 
 Standardmäßig gelten folgende Rechte. Der Administrator kann sie im Adminpanel unter **Zugang & Benutzer → Rechte pro
-Rolle** ändern.
+Rolle** ändern – auch für die Rolle Admin.
 
 | Rolle | Beschreibung | Berechtigung |
 |---|---|---|
@@ -48,13 +56,14 @@ alle Informationen, können aber nichts ändern.
 
 | Element | Bedeutung |
 |---|---|
+| Zuletzt geladen | Uhrzeit des letzten Imports bzw. Ladens (Maus darauf zeigt die Quelle). |
+| Stab / BAWZ | Umschalter der Ansicht: **Stab** zeigt nur Abschnitte und freie Bereiche, **BAWZ** alle Kacheln. Die Wahl bleibt im Browser gespeichert. Zähler, Suche, PDF, Import und Lagekarte bleiben in beiden Ansichten vollständig. |
 | Laufband | Aktuelle Lagemeldungen (aus den Aufgaben der Rolle S2), alle 30 Sekunden aktualisiert. Maus darauf hält es an. |
 | Abschnitt | Zeigt nur die Einsätze eines Abschnitts („Alle anzeigen“ = kein Filter). Ein aktiver Filter ist farbig hinterlegt. |
 | Suche | Durchsucht Titel, Typ, Ort und Notizen aller Einsatzkarten und die freien Einheiten. Nicht passende Karten werden ausgeblendet. |
 | Glocke (neue Meldungen) | Anzahl der ungelesenen Protokolleinträge für Ihre Rolle. Klick öffnet die Meldestelle, gefiltert auf Ihre Rolle. |
 | Wetterwarnungen | Symbol mit Anzahl der Wetterwarnungen im Gebiet, Farbe nach der höchsten Stufe (gelb, orange, rot). Siehe Kapitel Wetter. |
 | PDF | Öffnet die aktuelle Einsatzübersicht als PDF in einem neuen Fenster. |
-| Log (CSV) | Lädt das Protokoll aller Einsatzänderungen als CSV-Datei herunter. |
 | Import | Löst sofort einen Import aus, ohne auf den nächsten automatischen Abgleich zu warten. |
 | Lagekarte | Öffnet die Lagekarte in einem neuen Tab (siehe Kapitel Lagekarte). |
 | Auto-Import | Zeigt, ob der automatische Import läuft und wann er stoppt. |
@@ -68,18 +77,28 @@ an bestehenden Einsätzen gibt es keinen Ton; geänderte Karten werden nur optis
 Browser spielen Töne erst ab, nachdem Sie einmal in die Seite geklickt oder eine Taste gedrückt haben. Klicken
 Sie nach dem Öffnen daher einmal irgendwo in die Seite.
 
-## Einen neuen Einsatz anlegen
+## Eine Einsatzkachel anlegen
 
-Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich ein Formular:
+Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich das Formular **Einsatzkachel anlegen**:
 
-* **Typ** – Einsatztyp aus der Auswahlliste (z. B. Brand, Technischer Einsatz).
-* **Titel** – kurze Beschreibung; wird vom Typ vorbelegt.
-* **Ort** – Adresse; beim Tippen erscheinen Vorschläge, die Koordinaten werden automatisch ermittelt.
+* **Kachelart** – Einsatz, Abschnitt oder Freier Bereich.
+* **Typ** – Einsatzart aus der Auswahlliste (nur bei Einsätzen; die Liste pflegt der Administrator).
+* **Titel** – kurze Beschreibung; bei Einsätzen vom Typ vorbelegt, bei freien Bereichen z. B. „Bereitstellungsraum“.
+  Ohne Titel wird nicht gespeichert – ESAS markiert das Feld.
+* **Ort** – Adresse; beim Tippen erscheinen Vorschläge aus der lokalen Geodatenbank, die Koordinaten werden
+  automatisch ermittelt.
 * **Notiz** – optionale zusätzliche Informationen.
-* **Abschnitt** – Häkchen setzen, um den Einsatz als Abschnitt anzulegen. Abschnitte gruppieren Einsätze räumlich
-  und erhalten eine eigene Farbe.
+* **Abschnitt** – Einsätze und freie Bereiche können einem vorhandenen Abschnitt zugeordnet werden.
+* **Abschnitts- bzw. Bereichsfarbe** – Farbe von Abschnitten und freien Bereichen.
 
-Mit **Anlegen** wird der Einsatz erstellt, mit **Drucken** zusätzlich gleich ausgedruckt.
+Mit **Anlegen** wird die Kachel erstellt, mit **Drucken** zusätzlich gleich ausgedruckt.
+
+### Abschnitte: Fahrzeuge und Mannschaft
+
+Abschnittskacheln zeigen die Fahrzeuge und die Mannschaft aus den direkt zugewiesenen Einheiten **und** aus allen
+zugeordneten Einsätzen und freien Bereichen. Aktive Abschnitte zählen die aktuellen Kräfte aus „Neu“ und „In
+Bearbeitung“, erledigte Abschnitte die historischen. Die Gesamtstärke eines aktiven Abschnitts kann von Hand
+angepasst werden; gespeichert wird nur der Unterschied zur berechneten Stärke der zugeordneten Kacheln.
 
 ## Einsatzkarten verwalten
 
@@ -142,6 +161,12 @@ Klick auf die Überschrift „Einheiten (frei)“ klappt alle Gruppen gleichzeit
 Ziehen Sie ein freies Fahrzeug aus der Seitenleiste auf eine Einsatzkarte. Es erscheint auf der Karte und
 verschwindet aus der Liste der freien Einheiten.
 
+### Ganze Feuerwehr zuweisen
+
+Neben jedem Standort in der Seitenleiste steht das Symbol **👥** („Gesamte Feuerwehr … zuordnen“). Ziehen Sie es
+auf eine Einsatzkachel, werden alle regulären, verfügbaren Fahrzeuge dieser Feuerwehr gemeinsam zugewiesen.
+Einzelne Fahrzeuge können Sie danach wie gewohnt weiter verschieben.
+
 ### Fahrzeug umweisen
 
 Ziehen Sie den Fahrzeug-Chip von einer Einsatzkarte auf eine andere. Das Fahrzeug wird beim alten Einsatz
@@ -178,9 +203,11 @@ kurz pulsieren; die zugehörigen Gruppen klappen automatisch auf.
 ## Import und Export
 
 * **Automatischer Import** – Einsätze werden automatisch aus externen Quellen übernommen; Einstellungen im Adminpanel.
+  Der Import läuft unabhängig vom Stab, auch nach „Einsatz beenden“.
 * **Import** – sofortiger Import ohne Warten auf den nächsten Abgleich. Sofort-Importe lösen keinen Hinweiston aus.
 * **PDF** – Einsatzübersicht als PDF.
-* **Log (CSV)** – Protokoll aller Einsatzänderungen als CSV-Datei.
+* **Lagejournal** – die Änderungen an Lage und Einsatzstellen stehen auf dem Schirm **Protokolle** (Button **P**)
+  als CSV und Excel zur Verfügung (früher Schaltfläche „Log (CSV)“).
 
 ## Kartenansicht in der Einsatz-Info
 
@@ -190,6 +217,9 @@ Die Einsatz-Info zeigt eine Karte (OpenStreetMap) mit dem Einsatzort:
 * **Andere aktive Einsätze** – blaue Pins.
 * **Zugewiesene Fahrzeuge** – eigene Symbole; Fahrzeuge mit GPS werden alle 5 Sekunden aktualisiert.
 * **Fahrzeuge ohne GPS** – lassen sich per Drag & Drop auf der Karte positionieren.
+* **Kachelposition** – mit Bearbeitungsrecht lässt sich die Markierung jeder Kachel (Einsatz, Abschnitt, freier
+  Bereich) an den tatsächlichen Standort ziehen. Die Position wird gespeichert und protokolliert; schlägt das
+  Speichern fehl, springt die Markierung zurück. Fahrzeuge mit GPS oder manueller Position bleiben unverändert.
 
 Die Kartenkacheln werden am Server zwischengespeichert; bereits angezeigte Gebiete funktionieren daher auch ohne
 Internet.
@@ -211,8 +241,8 @@ im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
 
 | Ebene | Inhalt |
 |---|---|
-| Einsätze | Einsatzstellen aus dem Einsatzboard (alle 30 Sekunden aktualisiert). |
-| Fahrzeuge | Fahrzeugpositionen (GPS bzw. von Hand gesetzt). Fahrzeuge ohne Position werden nicht gezeigt. |
+| Einsätze | Einsatzstellen, Abschnitte und freie Bereiche aus dem Einsatzboard (rot, alle 30 Sekunden aktualisiert). Maus darauf zeigt Titel und Details. |
+| Fahrzeuge | Fahrzeugpositionen (blau; GPS bzw. von Hand gesetzt). Fahrzeuge ohne Position werden nicht gezeigt. Maus darauf zeigt Details. |
 | Einzugsgebiete | Teilgebiete der Gewässer (ab mittlerer Zoomstufe). Klick auf ein Teilgebiet zeigt das gesamte oberliegende Einzugsgebiet. Mit **Gewässer suchen** (z. B. „Tiebel“) springen Sie zu einem Gewässer. |
 | Wetterwarnungen | Gemeinden mit Wetterwarnung, Farbe nach Stufe; Klick zeigt Text, Auswirkungen und Empfehlungen. |
 | Wetter-Raster | Gemessene und erwartete Werte als farbige Fläche. Kennwert auswählbar: Niederschlag 1 h / 24 h (gemessen), nächste 3 h, nächste 48 h, Schneefall, Böen, Wind, Temperatur, Schneefallgrenze. Legende mit Stand der Daten. |
@@ -258,18 +288,32 @@ Warnungen; aufgeklappt:
 Darunter stehen der Stand der Daten und die Quelle. Liegt die Einsatzstelle außerhalb des Wetter-Gebiets, steht ein
 entsprechender Hinweis.
 
+## Betrieb mit und ohne Stab
+
+| Zustand | Einsatzboard |
+|---|---|
+| Normalbetrieb | Board, Lagekarte und Import voll nutzbar. |
+| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
+| Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
+
+**Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte
+„Erledigt“ räumt dagegen nur die erledigten Karten vom Board.
+
 ## Navigation
 
 Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 
 | Button | Ziel |
 |---|---|
-| + | Neuen Einsatz anlegen (nur mit Bearbeitungsrecht). |
+| + | Neue Einsatzkachel anlegen (nur mit Bearbeitungsrecht). |
+| E | Einsatzboard (auf anderen Seiten) |
 | A | Aufgabenboard |
 | M | Meldestelle / Protokoll |
 | K | Kontakte |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Diese Hilfe |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 

@@ -36,14 +36,14 @@ export default function PegelSettingsAdminPanel({locked=false}){
       }catch(e){setError(e.message);throw e;}
     }});
   const set=(k,v)=>setDraft(d=>({...d,[k]:v}));
-  return <AdminSection title="Pegel – Einstellungen" description="Konfiguration einschließlich eigener Quellen, Gebiet, Schwellwerten, Trend und KI direkt aus PostgreSQL. Die aktiven Quellen werden im vorherigen Abschnitt ausgewählt.">
+  return <AdminSection helpId="pegelsettings" title="Pegel – Einstellungen" description="Konfiguration einschließlich eigener Quellen, Gebiet, Schwellwerten, Trend und KI direkt aus PostgreSQL. Die aktiven Quellen werden im vorherigen Abschnitt ausgewählt.">
     {!draft?<div>{error||"Lade …"}</div>:<div className="space-y-3 text-sm">
       {Object.keys(draft).map(k=>{
         const v=info.settings[k],def=info.defaults[k],label=sectionLabels[k]||k;
         return <fieldset key={k} className="border rounded px-3 py-2">
           <legend className="px-1 font-medium">{label}</legend>
-          {typeof v==="object"?<textarea aria-label={label} className="block w-full border rounded p-2 font-mono text-xs" rows={k==="sources"?10:5} disabled={locked} value={draft[k]} onChange={e=>set(k,e.target.value)}/>:typeof v==="boolean"?<input type="checkbox" aria-label={label} checked={draft[k]} disabled={locked} onChange={e=>set(k,e.target.checked)}/>:<input className="border rounded px-2 w-full" aria-label={label} type={typeof v==="number"?"number":"text"} value={draft[k]} disabled={locked} onChange={e=>set(k,e.target.value)}/>}
-          <button type="button" className="text-xs underline mt-1" disabled={locked||def===undefined} onClick={()=>set(k,enc(def))}>Standardwert übernehmen</button>
+          {typeof v==="object"?<textarea data-help={`pegelsettings.${k}`} aria-label={label} className="block w-full border rounded p-2 font-mono text-xs" rows={k==="sources"?10:5} disabled={locked} value={draft[k]} onChange={e=>set(k,e.target.value)}/>:typeof v==="boolean"?<input data-help={`pegelsettings.${k}`} type="checkbox" aria-label={label} checked={draft[k]} disabled={locked} onChange={e=>set(k,e.target.checked)}/>:<input data-help={`pegelsettings.${k}`} className="border rounded px-2 w-full" aria-label={label} type={typeof v==="number"?"number":"text"} value={draft[k]} disabled={locked} onChange={e=>set(k,e.target.value)}/>}
+          <button data-help="pegelsettings.default" type="button" className="text-xs underline mt-1" disabled={locked||def===undefined} onClick={()=>set(k,enc(def))}>Standardwert übernehmen</button>
         </fieldset>;
       })}
       {error&&<div className="text-red-700">{error}</div>}

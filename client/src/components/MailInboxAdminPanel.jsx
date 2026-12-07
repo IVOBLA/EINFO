@@ -18,27 +18,27 @@ export default function MailInboxAdminPanel({locked=false,inboxId,rulesId}){
   const set=(k,v)=>setCfg(c=>({...c,[k]:v}));
   const edit=(kind,k,v)=>setCfg(c=>({...c,[kind]:{...c[kind],[k]:v}}));
   return <>
-  <AdminSection id={inboxId} title="Automatische Mail-Auswertung" description={description}>
+  <AdminSection helpId="mail-inbox" id={inboxId} title="Automatische Mail-Auswertung" description={description}>
     {!cfg?<p>{err||"Lade …"}</p>:
     <div className="grid gap-3 mt-3 text-sm">
-      <label><input type="checkbox" checked={cfg.enabled} disabled={locked} onChange={e=>set("enabled",e.target.checked)}/> Automatischen Abruf aktivieren</label>
-      <label>Abrufquelle <select className="border rounded p-1" value={cfg.mode} disabled={locked} onChange={e=>set("mode",e.target.value)}><option value="filesystem">Lokaler E-Mail-Eingang (mail/inbox)</option><option value="imap">IMAP</option><option value="pop3">POP3</option></select></label>
+      <label><input data-help="mail-inbox.enabled" type="checkbox" checked={cfg.enabled} disabled={locked} onChange={e=>set("enabled",e.target.checked)}/> Automatischen Abruf aktivieren</label>
+      <label>Abrufquelle <select data-help="mail-inbox.mode" className="border rounded p-1" value={cfg.mode} disabled={locked} onChange={e=>set("mode",e.target.value)}><option value="filesystem">Lokaler E-Mail-Eingang (mail/inbox)</option><option value="imap">IMAP</option><option value="pop3">POP3</option></select></label>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {[["pollSeconds","Abrufintervall (Sekunden)",5,86400],["limit","Mails pro Abruf",1,500],["quietLogMinutes","Ruhe-Log (Minuten)",0,1440]].map(([k,label,min,max])=><label key={k}>{label}<input className="block border rounded p-1 w-full" type="number" min={min} max={max} value={cfg[k]} disabled={locked} onChange={e=>set(k,Number(e.target.value))}/></label>)}
+        {[["pollSeconds","Abrufintervall (Sekunden)",5,86400],["limit","Mails pro Abruf",1,500],["quietLogMinutes","Ruhe-Log (Minuten)",0,1440]].map(([k,label,min,max])=><label key={k}>{label}<input data-help={`mail-inbox.${k}`} className="block border rounded p-1 w-full" type="number" min={min} max={max} value={cfg[k]} disabled={locked} onChange={e=>set(k,Number(e.target.value))}/></label>)}
       </div>
       <label>Erlaubte Absender (eine Adresse je Zeile)
-        <textarea className="block w-full border rounded p-1" rows={4} value={cfg.allowedText} disabled={locked} onChange={e=>set("allowedText",e.target.value)}/>
+        <textarea data-help="mail-inbox.allowed" className="block w-full border rounded p-1" rows={4} value={cfg.allowedText} disabled={locked} onChange={e=>set("allowedText",e.target.value)}/>
         <span className="text-xs text-gray-600">Nur Mails dieser Absender werden ausgewertet. Leer = alle Absender (nicht empfohlen).</span>
       </label>
-      <label><input type="checkbox" checked={cfg.deleteAfterRead} disabled={locked} onChange={e=>set("deleteAfterRead",e.target.checked)}/> Nach dauerhafter Aufnahme aus der Quelle entfernen</label>
+      <label><input data-help="mail-inbox.deleteAfterRead" type="checkbox" checked={cfg.deleteAfterRead} disabled={locked} onChange={e=>set("deleteAfterRead",e.target.checked)}/> Nach dauerhafter Aufnahme aus der Quelle entfernen</label>
       {["imap","pop3"].map(kind=><fieldset key={kind} className="border rounded p-3 grid gap-2">
         <legend className="font-semibold">{kind.toUpperCase()}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {[["host","Server"],["port","Port"],["user","Benutzer"],...(kind==="imap"?[["mailbox","Ordner"]]:[])].map(([k,label])=><label key={k}>{label}<input className="block border rounded p-1 w-full" type={k==="port"?"number":"text"} value={cfg[kind][k]} disabled={locked} onChange={e=>edit(kind,k,k==="port"?Number(e.target.value):e.target.value)}/></label>)}
-          <label>Passwort <input className="block border rounded p-1 w-full" type="password" autoComplete="new-password" value={cfg[kind].pass||""} placeholder={cfg[kind].passwordSet?"Gespeichert (unverändert lassen)":"Nicht gesetzt"} disabled={locked||cfg[kind].clearPassword} onChange={e=>edit(kind,"pass",e.target.value)}/></label>
-          <label><input type="checkbox" checked={!!cfg[kind].clearPassword} disabled={locked} onChange={e=>edit(kind,"clearPassword",e.target.checked)}/> Gespeichertes Passwort löschen</label>
-          <label><input type="checkbox" checked={cfg[kind].secure} disabled={locked} onChange={e=>edit(kind,"secure",e.target.checked)}/> TLS</label>
-          <label><input type="checkbox" checked={cfg[kind].rejectUnauthorized} disabled={locked} onChange={e=>edit(kind,"rejectUnauthorized",e.target.checked)}/> Zertifikat verifizieren</label>
+          {[["host","Server"],["port","Port"],["user","Benutzer"],...(kind==="imap"?[["mailbox","Ordner"]]:[])].map(([k,label])=><label key={k}>{label}<input data-help="mail-inbox.server" className="block border rounded p-1 w-full" type={k==="port"?"number":"text"} value={cfg[kind][k]} disabled={locked} onChange={e=>edit(kind,k,k==="port"?Number(e.target.value):e.target.value)}/></label>)}
+          <label>Passwort <input data-help="mail-inbox.pass" className="block border rounded p-1 w-full" type="password" autoComplete="new-password" value={cfg[kind].pass||""} placeholder={cfg[kind].passwordSet?"Gespeichert (unverändert lassen)":"Nicht gesetzt"} disabled={locked||cfg[kind].clearPassword} onChange={e=>edit(kind,"pass",e.target.value)}/></label>
+          <label><input data-help="mail-inbox.clearPassword" type="checkbox" checked={!!cfg[kind].clearPassword} disabled={locked} onChange={e=>edit(kind,"clearPassword",e.target.checked)}/> Gespeichertes Passwort löschen</label>
+          <label><input data-help="mail-inbox.secure" type="checkbox" checked={cfg[kind].secure} disabled={locked} onChange={e=>edit(kind,"secure",e.target.checked)}/> TLS</label>
+          <label><input data-help="mail-inbox.rejectUnauthorized" type="checkbox" checked={cfg[kind].rejectUnauthorized} disabled={locked} onChange={e=>edit(kind,"rejectUnauthorized",e.target.checked)}/> Zertifikat verifizieren</label>
         </div>
       </fieldset>)}
       {err&&<p role="alert" className="text-red-700">{err}</p>}

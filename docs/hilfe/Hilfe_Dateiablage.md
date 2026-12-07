@@ -1,6 +1,6 @@
 # ESAS/EINFO – Dateiablage
 
-Benutzerhandbuch für das Stabspersonal. Version 1.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -148,6 +148,29 @@ Grenzen und Regeln:
 Anhänge aus dem Postfach übernehmen Sie dort mit **in Ablage** – sie landen in der obersten Ebene der
 Dateiablage.
 
+## Dateien in einen Unterordner verschieben
+
+Ziehen Sie eine Datei mit der Maus auf einen Unterordner, in dem Sie Schreibrecht haben. Nach der Rückfrage
+„Datei verschieben? Sie übernimmt die Zugriffsrechte des Zielordners.“ wird sie verschoben. Gleichnamige Dateien
+werden nicht überschrieben; Ersteller und Metadaten bleiben erhalten.
+
+## Datei als E-Mail-Anhang versenden
+
+Datei auswählen und in der Befehlsleiste **✉** („Als E-Mail-Anhang versenden“) anklicken – das Postfach öffnet
+einen neuen Entwurf mit der Datei als Anhang (siehe Hilfe Postfach).
+
+## Ordner „ETB“
+
+Den Ordner **ETB** legt ESAS automatisch für die Anhänge des Einsatztagebuchs an. Eigentümerrolle ist **S3**; S3 hat
+Schreibrecht, die übrigen Rollen haben standardmäßig keinen Zugriff (Administrator/LtStb sehen alles). Dateinamen
+lauten `ETB-<Nr> - <Originalname>`. Anhänge erfassen Sie im Einsatztagebuch (siehe Hilfe Protokolle).
+
+## Nach „Einsatz beenden“
+
+Nach dem Stabsende ist die Dateiablage gesperrt: Hochladen, Anlegen, Umbenennen, Verschieben und Löschen werden
+abgelehnt, bis ein Initialsetup oder ein neues **Stab hochfahren** erfolgt. Das Initialsetup selbst löscht die
+Dateiablage nicht.
+
 ## Ordner anlegen
 
 1. In den Ordner wechseln, in dem der neue Ordner entstehen soll.
@@ -205,6 +228,8 @@ Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 | K | Kontakte |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Hilfe zur aktuellen Seite (diese Anleitung) |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 

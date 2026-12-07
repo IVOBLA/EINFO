@@ -1,6 +1,6 @@
 # ESAS/EINFO – Meldestelle / Protokoll
 
-Benutzerhandbuch für das Stabspersonal. Version 2.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -48,8 +48,10 @@ die zuletzt geladenen Einträge bleiben sichtbar.
 | Element | Bedeutung |
 |---|---|
 | Suche | Sucht in Nr., Datum, Zeit, Von, Meldetext, Meldungstyp, Kanal, Richtung, Empfängern, Rolle und Maßnahmen. |
-| CSV | Lädt alle Protokolleinträge als CSV-Datei herunter (alle Felder inkl. Priorität, Bestätigung, Maßnahmen, Erledigt). |
 | + Eintrag anlegen | Neuen Eintrag anlegen (ausgegraut ohne Berechtigung bzw. für S3, solange LtStb angemeldet ist). |
+
+Die Protokolleinträge als Datei (Geschäftsbuch, Meldungshistorie, jeweils CSV und Excel) gibt es auf dem Schirm
+**Protokolle** (Button **P**, siehe Hilfe Protokolle).
 
 ### Filter „Offen“ / „Alle“
 
@@ -75,12 +77,19 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 
 | Schaltfläche | Funktion |
 |---|---|
-| Stab hochfahren | Beginnt einen neuen Einsatz: Protokoll, Aufgaben und Einsatzboard werden auf den Ausgangsstand gesetzt (das bisherige Einsatzboard wird archiviert), Titel, Ausgangslage und Wetter werden übernommen. |
-| Einsatz beenden | Vermerkt das Ende des Einsatzes (mit Sicherheitsabfrage). |
+| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, Ausgangslage und Wetter werden übernommen; der Stabsbeginn wird automatisch ins Einsatztagebuch eingetragen. |
+| Einsatz beenden | Beendet die Stabsarbeit (mit Sicherheitsabfrage); das Stabsende wird automatisch ins Einsatztagebuch eingetragen. |
 | Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
 | BBox löschen | Entfernt das gewählte Rechteck. |
 
 **Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
+
+### Nach „Einsatz beenden“
+
+Einsatzboard, Lagekarte und Import laufen weiter. In Meldestelle/Geschäftsbuch, Einsatztagebuch, Aufgaben und
+Dateiablage kommt **nichts mehr dazu**: Speichern wird mit dem Hinweis „Stab beendet … Initialsetup (Normalbetrieb)
+ausführen oder Stab neu hochfahren“ abgelehnt. Vorhandene Einträge bleiben lesbar und auf dem Schirm **Protokolle**
+herunterladbar.
 
 ### Spalten der Tabelle
 
@@ -151,7 +160,15 @@ Klicken Sie auf **+ Eintrag anlegen** oder den **+**-Button rechts unten.
 * **Priorität** – markiert den Eintrag als wichtig: er steht in der Übersicht oben, bis er erledigt ist, und trägt
   im Ausdruck den Vermerk „PRIORITÄT“. Ändern dürfen LtStb/LtStbStv (S3, wenn LtStb nicht angemeldet ist).
 * **Kanal** – Übermittlungsweg (Funk, Telefon, Mail …); bereits verwendete Kanäle werden vorgeschlagen.
-* **Richtung** – **Eingang** (Meldung empfangen) oder **Ausgang** (Meldung gesendet).
+* **Richtung** – **Eingang** (Meldung empfangen), **Ausgang** (Meldung gesendet) oder **intern** (stabsinterne
+  Meldung; Von und „ergeht an“ sind dann nicht Pflicht).
+
+### Geschäftsbuch: Betreff und Anmerkungen
+
+* **Betreff (Geschäftsbuch)** – kurze Bezeichnung des Geschäftsfalls für die Spalte Betreff im Geschäftsbuch.
+* **Anmerkungen / Auszeichnung** – z. B. Weiterleitung oder Auszeichnung „S3 / S1, S4 (S5)“.
+
+Beide Felder erscheinen im Geschäftsbuch (Schirm Protokolle) nach ÖBFV Info E-31.
 
 ### Information/Auftrag
 
@@ -320,7 +337,8 @@ hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
 | Abbrechen | Esc | Formular schließen ohne zu speichern. |
 | Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
 | Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
-| Leer drucken | – | Nur Admin: leeres Formular drucken. |
+| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). |
+| Ins ETB übernehmen | – | Übernimmt die gespeicherte Meldung (Verweis über die GZ) gezielt ins Einsatztagebuch; ein eigener Informationstext ist erforderlich (siehe Hilfe Protokolle). |
 
 ## Navigation
 
@@ -334,6 +352,8 @@ Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 | K | Kontakte |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Diese Hilfe |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 

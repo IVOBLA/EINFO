@@ -224,7 +224,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
   };
 
   if (!info || !draft) {
-    return <AdminSection title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection helpId="weathersettings" title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const set = (p, v) => setDraft((d) => ({ ...d, [p]: v }));
@@ -248,7 +248,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
               const list = String(val ?? "").split(",").map((x) => x.trim()).filter(Boolean);
               return (
                 <label key={o} className="flex items-center gap-1">
-                  <input type="checkbox" disabled={locked || reset} checked={list.includes(o)}
+                  <input data-help={"weathersettings." + p.split(".")[0]} type="checkbox" disabled={locked || reset} checked={list.includes(o)}
                     onChange={(e) => set(p, (e.target.checked ? [...list, o] : list.filter((x) => x !== o)).join(", "))} />
                   {optLabel(o)}
                 </label>
@@ -256,13 +256,13 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
             })}
           </span>
         ) : opts ? (
-          <select className="rounded border px-2 py-0.5" value={val ?? ""} disabled={locked || reset} onChange={(e) => set(p, e.target.value)}>
+          <select data-help={"weathersettings." + p.split(".")[0]} className="rounded border px-2 py-0.5" value={val ?? ""} disabled={locked || reset} onChange={(e) => set(p, e.target.value)}>
             {opts.map((o) => <option key={o} value={o}>{optLabel(o)}</option>)}
           </select>
         ) : type === "boolean" ? (
-          <input type="checkbox" checked={!!val} disabled={locked || reset} onChange={(e) => set(p, e.target.checked)} />
+          <input data-help={"weathersettings." + p.split(".")[0]} type="checkbox" checked={!!val} disabled={locked || reset} onChange={(e) => set(p, e.target.checked)} />
         ) : (
-          <input
+          <input data-help={"weathersettings." + p.split(".")[0]}
             type={p === "openmeteo.apiKey" ? "password" : type === "number" ? "number" : "text"}
             placeholder={p === "openmeteo.apiKey" && info.apiKeySet ? "Schlüssel gesetzt (neuer Wert ersetzt ihn)" : undefined}
             className={`rounded border px-2 py-0.5 ${type === "number" ? "w-28" : "w-80 max-w-full"}`}
@@ -271,7 +271,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
           />
         )}
         {(isCustom || reset) && (
-          <button type="button" className="text-xs text-gray-500 underline" disabled={locked}
+          <button data-help="weathersettings.reset" type="button" className="text-xs text-gray-500 underline" disabled={locked}
             title={`Standard: ${JSON.stringify(def)}`}
             onClick={() => set(p, reset ? toDraft(cur) : RESET)}>
             {reset ? "doch eigener Wert" : "Standard"}
@@ -285,14 +285,14 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
 
   const src = status?.sources || {};
   return (
-    <AdminSection title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden.">
+    <AdminSection helpId="weathersettings" title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden.">
       <div className="grid gap-3 text-sm">
         <div className="rounded border bg-gray-50 p-2 text-xs">
           <div className="mb-1 flex items-center justify-between">
             <strong>Status</strong>
             <span className="flex gap-2">
-              <button type="button" className="underline" onClick={loadStatus}>aktualisieren</button>
-              <button type="button" className="rounded border bg-white px-2 py-0.5" disabled={locked || busy} onClick={refreshNow}>
+              <button data-help="weathersettings.statusRefresh" type="button" className="underline" onClick={loadStatus}>aktualisieren</button>
+              <button data-help="weathersettings.fetchNow" type="button" className="rounded border bg-white px-2 py-0.5" disabled={locked || busy} onClick={refreshNow}>
                 {busy ? "Abruf läuft …" : "Jetzt abrufen"}
               </button>
             </span>
@@ -326,15 +326,15 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
         <fieldset className="rounded border px-3 py-2 space-y-2">
           <legend className="px-1 font-semibold">Zusätzliche Messstationsquelle</legend>
           <div className="text-xs text-gray-600">GeoJSON-Quelle mit ID, Adresse und Feldzuordnung anlegen oder vollständig bearbeiten. Danach steht sie in der Anbieterauswahl zur Verfügung.</div>
-          <input aria-label="Neue Stations-ID" placeholder="z. B. land-stationen" className="border rounded px-2 py-1" value={draft.sourceName} disabled={locked} onChange={e=>set("sourceName",e.target.value)}/>
-          <button type="button" className="border rounded px-2 ml-2" disabled={locked} onClick={()=>set("sourceDefinition",JSON.stringify(sampleSource,null,2))}>Beispiel einsetzen</button>
-          <select aria-label="Stationsquelle bearbeiten" className="border rounded ml-2" disabled={locked} value="" onChange={e=>{
+          <input data-help="weathersettings.sourceName" aria-label="Neue Stations-ID" placeholder="z. B. land-stationen" className="border rounded px-2 py-1" value={draft.sourceName} disabled={locked} onChange={e=>set("sourceName",e.target.value)}/>
+          <button data-help="weathersettings.sourceSample" type="button" className="border rounded px-2 ml-2" disabled={locked} onClick={()=>set("sourceDefinition",JSON.stringify(sampleSource,null,2))}>Beispiel einsetzen</button>
+          <select data-help="weathersettings.sourceLoad" aria-label="Stationsquelle bearbeiten" className="border rounded ml-2" disabled={locked} value="" onChange={e=>{
             const name=e.target.value;if(!name)return;
             const {error,...source}=info.effective.stationSources[name];
             setDraft(d=>({...d,sourceName:name,sourceDefinition:JSON.stringify(source,null,2)}));
           }}><option value="">Vorhandene Quelle laden …</option>{Object.keys(info.effective.stationSources||{}).map(n=><option key={n} value={n}>{n}</option>)}</select>
-          <textarea aria-label="Stationsdefinition" rows={7} className="block w-full border rounded p-2 font-mono text-xs" value={draft.sourceDefinition} disabled={locked} onChange={e=>set("sourceDefinition",e.target.value)}/>
-          <label className="block">Eigene Quelle beim Speichern entfernen: <select className="border rounded" disabled={locked} value={draft.sourceDelete} onChange={e=>set("sourceDelete",e.target.value)}>
+          <textarea data-help="weathersettings.sourceDefinition" aria-label="Stationsdefinition" rows={7} className="block w-full border rounded p-2 font-mono text-xs" value={draft.sourceDefinition} disabled={locked} onChange={e=>set("sourceDefinition",e.target.value)}/>
+          <label className="block">Eigene Quelle beim Speichern entfernen: <select data-help="weathersettings.sourceDelete" className="border rounded" disabled={locked} value={draft.sourceDelete} onChange={e=>set("sourceDelete",e.target.value)}>
             <option value="">Keine</option>
             {Object.keys(info.effective.stationSources||{}).filter(n=>!Object.hasOwn(info.defaults.stationSources||{},n)).map(n=><option key={n} value={n}>{n}</option>)}
           </select></label>

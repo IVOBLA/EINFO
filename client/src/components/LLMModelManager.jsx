@@ -677,7 +677,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
           <h3 className="font-medium flex items-center gap-2">
             <span className="text-xl">🖥️</span> System-Status
           </h3>
-          <button
+          <button data-help="llm.gpuRefresh"
             type="button"
             className="text-xs px-2 py-1 border rounded hover:bg-white"
             onClick={loadGpuStatus}
@@ -803,7 +803,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 <div className="flex gap-2 items-center flex-wrap">
                   <div className="flex items-center gap-1">
                     <span className="text-xs text-gray-600">Intervall:</span>
-                    <select
+                    <select data-help="llm.gpuInterval"
                       className="text-xs px-2 py-1 border rounded bg-white text-gray-700"
                       value={updateInterval}
                       onChange={(e) => {
@@ -823,7 +823,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   </div>
                   <div className="flex items-center gap-1">
                     <span className="text-xs text-gray-600">Zeitraum:</span>
-                    <select
+                    <select data-help="llm.gpuRange"
                       className="text-xs px-2 py-1 border rounded bg-white text-gray-700"
                       value={historyTimeRange}
                       onChange={(e) => {
@@ -844,7 +844,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <option value={28800}>8 Std</option>
                     </select>
                   </div>
-                  <button
+                  <button data-help="llm.gpuClear"
                     type="button"
                     className="text-xs px-2 py-1 border rounded hover:bg-white text-gray-600"
                     onClick={() => {
@@ -979,7 +979,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
           Optional: Überschreibt alle task-spezifischen Modelle. Leer lassen für task-spezifische Konfiguration.
         </div>
         <div className="flex items-center gap-3">
-          <input
+          <input data-help="llm.globalModel"
             type="text"
             className="border rounded px-3 py-2 flex-1 font-mono text-sm"
             value={globalModelOverride || ""}
@@ -1010,7 +1010,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
             return (
               <details key={task.key} className="border rounded bg-white" open={task.key === "chat"}>
-                <summary className="cursor-pointer p-3 font-medium hover:bg-gray-50 flex items-center justify-between">
+                <summary data-help="llm.task" className="cursor-pointer p-3 font-medium hover:bg-gray-50 flex items-center justify-between">
                   <span>
                     {task.label} <span className="text-xs text-gray-500">({task.description})</span>
                   </span>
@@ -1021,7 +1021,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   {/* Modell */}
                   <div>
                     <label className="block text-sm font-medium mb-1">Modell</label>
-                    <input
+                    <input data-help="llm.model"
                       type="text"
                       className="w-full border rounded px-3 py-2 font-mono text-sm"
                       value={draft.model || ""}
@@ -1035,7 +1035,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Temperature */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Temperature</label>
-                      <input
+                      <input data-help="llm.temperature"
                         type="number"
                         step="0.01"
                         min="0"
@@ -1050,7 +1050,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Max Tokens */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Max Tokens</label>
-                      <input
+                      <input data-help="llm.maxTokens"
                         type="number"
                         step="100"
                         min="100"
@@ -1064,7 +1064,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Timeout */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Timeout (ms)</label>
-                      <input
+                      <input data-help="llm.timeout"
                         type="number"
                         step="1000"
                         min="10000"
@@ -1079,7 +1079,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Num GPU */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Num GPU (Layers)</label>
-                      <input
+                      <input data-help="llm.numGpu"
                         type="number"
                         min="0"
                         max="99"
@@ -1098,7 +1098,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Num Ctx */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Context Size</label>
-                      <input
+                      <input data-help="llm.numCtx"
                         type="number"
                         step="512"
                         min="512"
@@ -1112,7 +1112,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Top P */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Top P</label>
-                      <input
+                      <input data-help="llm.topP"
                         type="number"
                         step="0.01"
                         min="0"
@@ -1126,7 +1126,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Top K */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Top K</label>
-                      <input
+                      <input data-help="llm.topK"
                         type="number"
                         min="1"
                         max="100"
@@ -1139,7 +1139,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     {/* Repeat Penalty */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Repeat Penalty</label>
-                      <input
+                      <input data-help="llm.repeatPenalty"
                         type="number"
                         step="0.01"
                         min="1"
@@ -1155,7 +1155,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   <div className="pt-3 border-t space-y-3">
                     <div className="font-medium text-sm">Geo / BBOX Filter</div>
                     <label className="flex items-center gap-2 text-sm">
-                      <input
+                      <input data-help="llm.bboxEnabled"
                         type="checkbox"
                         className="h-4 w-4"
                         checked={geoDraft.bboxFilterEnabled ?? false}
@@ -1171,7 +1171,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <>
                         <div>
                           <label className="block text-sm font-medium mb-1">BBOX-Filter-Modus</label>
-                          <select
+                          <select data-help="llm.bboxMode"
                             className="w-full border rounded px-3 py-2"
                             value={geoDraft.bboxFilterMode || "request_only"}
                             onChange={(e) => updateTaskDraft(task.key, "geo", {
@@ -1196,7 +1196,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                               const isChecked = geoDraft.bboxFilterDocTypes?.includes(option.key);
                               return (
                                 <label key={option.key} className="flex items-center gap-2">
-                                  <input
+                                  <input data-help="llm.bboxDocType"
                                     type="checkbox"
                                     className="h-4 w-4"
                                     checked={isChecked}
@@ -1231,7 +1231,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   <div className="pt-3 border-t space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="font-medium text-sm">RAG / Context Limits</div>
-                      <button
+                      <button data-help="llm.ragDefaults"
                         type="button"
                         className="text-xs px-2 py-1 border rounded hover:bg-gray-50 text-gray-600"
                         onClick={() => resetRagToDefaults(task.key)}
@@ -1245,7 +1245,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     </div>
 
                     <label className="flex items-center gap-2 text-sm">
-                      <input
+                      <input data-help="llm.ragEnabled"
                         type="checkbox"
                         className="h-4 w-4"
                         checked={draft.rag?.enabled ?? true}
@@ -1258,7 +1258,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-sm font-medium mb-1">Knowledge TopK</label>
-                          <input
+                          <input data-help="llm.ragKnowledgeTopK"
                             type="number"
                             min="0"
                             max="100"
@@ -1269,7 +1269,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div>
                           <label className="block text-sm font-medium mb-1">Knowledge MaxChars</label>
-                          <input
+                          <input data-help="llm.ragKnowledgeMaxChars"
                             type="number"
                             min="0"
                             max="50000"
@@ -1281,7 +1281,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div>
                           <label className="block text-sm font-medium mb-1">Knowledge Score Threshold</label>
-                          <input
+                          <input data-help="llm.ragScore"
                             type="number"
                             min="0"
                             max="1"
@@ -1294,7 +1294,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div>
                           <label className="block text-sm font-medium mb-1">Session TopK</label>
-                          <input
+                          <input data-help="llm.ragSessionTopK"
                             type="number"
                             min="0"
                             max="100"
@@ -1305,7 +1305,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div>
                           <label className="block text-sm font-medium mb-1">Session MaxChars</label>
-                          <input
+                          <input data-help="llm.ragSessionMaxChars"
                             type="number"
                             min="0"
                             max="50000"
@@ -1317,7 +1317,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div>
                           <label className="block text-sm font-medium mb-1">Disaster Summary MaxLength</label>
-                          <input
+                          <input data-help="llm.ragDisasterMax"
                             type="number"
                             min="0"
                             max="50000"
@@ -1329,7 +1329,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         </div>
                         <div className="col-span-2">
                           <label className="block text-sm font-medium mb-1">Total MaxChars (Sicherheitsdeckel)</label>
-                          <input
+                          <input data-help="llm.ragTotalMax"
                             type="number"
                             min="0"
                             max="50000"
@@ -1346,7 +1346,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   {/* Aktionen */}
                   <div className="flex gap-2 pt-2">
                     {changed && <span className="self-center text-xs text-amber-800">geändert – unten „Speichern“</span>}
-                    <button
+                    <button data-help="llm.testDraft"
                       type="button"
                       className="ml-auto px-4 py-2 border rounded hover:bg-gray-50 text-blue-600"
                       onClick={() => setTestingModel(draft.model)}
@@ -1389,7 +1389,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       {model.modified_at ? new Date(model.modified_at).toLocaleString("de-AT", { hour12: false }) : "–"}
                     </td>
                     <td className="px-3 py-2">
-                      <button
+                      <button data-help="llm.testInstalled"
                         type="button"
                         className="text-blue-600 hover:text-blue-800 text-xs"
                         onClick={() => setTestingModel(model.name)}
@@ -1412,7 +1412,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-medium text-lg">Modell testen: {testingModel}</h3>
-                <button
+                <button data-help="llm.testClose"
                   type="button"
                   className="text-gray-500 hover:text-gray-700"
                   onClick={() => {
@@ -1430,7 +1430,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
               {/* Task-Typ Auswahl */}
               <div>
                 <label className="block text-sm font-medium mb-2">Task-Typ</label>
-                <select
+                <select data-help="llm.testTaskType"
                   className="w-full border rounded px-3 py-2"
                   value={testTaskType}
                   onChange={(e) => {
@@ -1467,7 +1467,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
               <div>
                 <label className="block text-sm font-medium mb-2">Testfrage</label>
-                <input
+                <input data-help="llm.testQuestion"
                   type="text"
                   className="w-full border rounded px-3 py-2"
                   value={testQuestion}
@@ -1478,7 +1478,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
               {/* Prompt-Editor Toggle */}
               <div className="flex gap-2">
-                <button
+                <button data-help="llm.testRun"
                   type="button"
                   className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-400"
                   onClick={() => testModel(testingModel)}
@@ -1486,7 +1486,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 >
                   {testRunning ? "Teste..." : "Test starten"}
                 </button>
-                <button
+                <button data-help="llm.testPrompts"
                   type="button"
                   className="px-4 py-2 border rounded hover:bg-gray-50 text-gray-700"
                   onClick={() => {
@@ -1506,7 +1506,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 <div className="border rounded p-4 bg-gray-50 space-y-4">
                   <div className="flex items-center justify-between">
                     <h4 className="font-medium text-sm">Prompts bearbeiten vor dem Senden</h4>
-                    <button
+                    <button data-help="llm.testPromptsReset"
                       type="button"
                       className="text-xs px-2 py-1 border rounded hover:bg-white"
                       onClick={() => setEditedPrompts(null)}
@@ -1522,7 +1522,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         ({editedPrompts.systemPrompt.length} Zeichen)
                       </span>
                     </label>
-                    <textarea
+                    <textarea data-help="llm.testSystemPrompt"
                       className="w-full border rounded px-3 py-2 font-mono text-xs min-h-[200px] max-h-[400px] overflow-auto resize-y"
                       value={editedPrompts.systemPrompt}
                       onChange={(e) => setEditedPrompts(prev => ({ ...prev, systemPrompt: e.target.value }))}
@@ -1537,7 +1537,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                         ({editedPrompts.userPrompt.length} Zeichen)
                       </span>
                     </label>
-                    <textarea
+                    <textarea data-help="llm.testUserPrompt"
                       className="w-full border rounded px-3 py-2 font-mono text-xs min-h-[200px] max-h-[400px] overflow-auto resize-y"
                       value={editedPrompts.userPrompt}
                       onChange={(e) => setEditedPrompts(prev => ({ ...prev, userPrompt: e.target.value }))}
@@ -1573,7 +1573,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <div className="text-sm mt-1">{testResult.error}</div>
                       {testResult.debug && (
                         <details className="mt-2 text-xs text-gray-500">
-                          <summary className="cursor-pointer hover:text-gray-700">Debug-Info</summary>
+                          <summary data-help="llm.testDebug" className="cursor-pointer hover:text-gray-700">Debug-Info</summary>
                           <pre className="mt-1 p-2 bg-gray-100 rounded overflow-auto text-gray-700">
                             {JSON.stringify(testResult.debug, null, 2)}
                           </pre>
@@ -1812,7 +1812,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <div className="space-y-2 mt-4">
                         {testResult.rawRequest && (
                           <details className="border rounded">
-                            <summary className="px-3 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 text-sm font-medium text-gray-700">
+                            <summary data-help="llm.rawRequest" className="px-3 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 text-sm font-medium text-gray-700">
                               RAW Request (Ollama API)
                             </summary>
                             <div className="p-3 text-xs bg-gray-50 overflow-auto max-h-96 text-gray-800 space-y-4">
@@ -1846,7 +1846,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
                         {testResult.rawResponse && (
                           <details className="border rounded">
-                            <summary className="px-3 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 text-sm font-medium text-gray-700">
+                            <summary data-help="llm.rawResponse" className="px-3 py-2 bg-gray-100 cursor-pointer hover:bg-gray-200 text-sm font-medium text-gray-700">
                               RAW Response (Ollama API)
                             </summary>
                             <div className="p-3 text-xs bg-gray-50 overflow-auto max-h-96 text-gray-800 space-y-4">
@@ -1888,7 +1888,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
       <div className="border rounded p-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-medium">Prompt-Templates bearbeiten</h3>
-          <button
+          <button data-help="llm.templatesLoad"
             type="button"
             className="text-xs px-2 py-1 border rounded hover:bg-gray-50"
             onClick={loadPromptTemplates}
@@ -1911,7 +1911,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
             {/* Template-Auswahl */}
             <div>
               <label className="block text-sm font-medium mb-1">Template auswählen</label>
-              <select
+              <select data-help="llm.templateSelect"
                 className="w-full border rounded px-3 py-2"
                 value={selectedTemplate || ""}
                 onChange={(e) => {
@@ -1945,7 +1945,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   </span>
                 </div>
 
-                <textarea
+                <textarea data-help="llm.templateContent"
                   className="w-full border rounded px-3 py-2 font-mono text-xs h-80"
                   value={templateContent}
                   onChange={(e) => setTemplateContent(e.target.value)}
@@ -1968,7 +1968,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
       {/* Aktions-Buttons */}
       <div className="flex gap-3">
-        <button
+        <button data-help="llm.reload"
           type="button"
           className="px-4 py-2 border rounded hover:bg-gray-50"
           onClick={loadAll}
