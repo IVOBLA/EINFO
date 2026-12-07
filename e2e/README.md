@@ -184,3 +184,27 @@ laufen lesend über die lokale PostgreSQL-Peer-Authentifizierung.
 in Core verfügbar ist. Die Berichte enthalten Zähler und Query-IDs sowie
 Fehlerkategorien. Zugangsdaten, HTTP-Payloads, Browser-Traces und Journalinhalte
 werden nicht archiviert.
+
+### Einordnung bekannter Fehlerbilder
+
+- **PostgreSQL 40001.** Der Core-Lesepfad in
+  `server/services/operationalDomain.mjs` behandelt bereits einen Konflikt vor
+  Aufruf des Lesecallbacks durch eine neue Transaktion. Nach Beginn des
+  Callbacks und bei Schreiboperationen wird kein pauschaler Retry erzwungen.
+  Der Bericht erfasst Treffer im EINFO-Dienstjournal für das Messfenster.
+  Ein Logtreffer ist ein Diagnosehinweis und kein vollständiger SQLSTATE-Zähler.
+- **Ausgangsdump und Sicherungen.** Der Test setzt keinen vorab erzeugten Dump
+  voraus, außer im externen Einzelfall. Der interne Fall prüft den gezielt
+  gestarteten Auftrag. Core- und Dateisicherungen gelten im Dienst als
+  operativ. Die Backup-Matrix setzt keinen Zeitplan und erwartet keine
+  künstliche Verschiebung.
+- **HTTP 401.** Reguläre authentifizierte Requests verlängern die
+  serverseitige Leerlauffrist. Polling hält die API-Sitzungen in Benutzung.
+  Browser bleiben geöffnet und erhalten Zeigerbewegungen gegen clientseitigen
+  Leerlauf. 401 wird separat ausgewiesen. Ein fehlgeschlagener Schreibrequest
+  wird nicht mit einer neuen Sitzung wiederholt.
+- **POST-P95 und wiederholte SQL-Abfragen.** HTTP wird nach Endpunkt und
+  Status getrennt erfasst. Query-IDs mit vielen Aufrufen relativ zur Zahl
+  erfolgreich ausgeführter Aktionen sind Kandidaten für die Untersuchung auf
+  N+1-Abfragen. Die PostgreSQL-Aggregate ordnen einen Aufruf keinem einzelnen
+  HTTP-Request zu. Bestehende Latenzgrenzen gelten weiter.

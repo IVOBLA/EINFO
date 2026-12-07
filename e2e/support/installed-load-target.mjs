@@ -120,12 +120,15 @@ export function pinnedScope(raw, scope) {
 
 export function hostSample(target) {
   const read = file => fs.readFileSync("/proc/" + file, "utf8").trim();
-  const rss = {};
+  const rss = {}, processCounts = {};
   const processes = command("ps", ["-eo", "pid=,rss=,comm="]).split("\n");
   for (const line of processes) {
     const [pid, kb, name] = line.trim().split(/\s+/);
     const group = Number(pid) === target.pid ? "einfo" : ["nginx", "postgres", "pg_dump", "gpg", "ssh"].includes(name) ? name : null;
-    if (group) rss[group] = (rss[group] || 0) + Number(kb);
+    if (group) {
+      rss[group] = (rss[group] || 0) + Number(kb);
+      processCounts[group] = (processCounts[group] || 0) + 1;
+    }
   }
   const stat = fs.statfsSync(target.root);
   return {cpuTicks: read("stat").split("\n")[0].trim().split(/\s+/).slice(1).map(Number),
@@ -133,5 +136,22 @@ export function hostSample(target) {
       ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"].includes(key)).map(([key, value]) => [key, parseInt(value, 10)])),
     disks: read("diskstats").split("\n").map(line => line.trim().split(/\s+/).slice(2)),
     interfaces: read("net/dev").split("\n").slice(2).map(line => line.trim().split(/[:\s]+/).filter(Boolean)),
-    freeBytes: stat.bavail * stat.bsize, rssKiB: rss};
+    freeBytes: stat.bavail * stat.bsize, rssKiB: rss, processCounts};
+}
+
+export function serviceSqlErrors(target, from, until) {
+  const pattern = "40001|40P01|could not serialize access|deadlock detected";
+  const args = ["--unit", target.unit, "--since", "@" + Math.floor(from / 1000),
+    "--until", "@" + Math.ceil(until / 1000), "--no-pager", "--output=cat", "--grep", pattern];
+  let matches;
+  try {
+    matches = command("journalctl", args);
+  } catch (error) {
+    if (error.status !== 1 || error.stdout) return {available: false};
+    matches = "";
+  }
+  const lines = matches ? matches.split("\n") : [];
+  return {available: true, source: "einfo-journal", serializationLogMatches: lines.filter(line =>
+    /\b40001\b|could not serialize access/i.test(line)).length,
+    deadlockLogMatches: lines.filter(line => /\b40P01\b|deadlock detected/i.test(line)).length};
 }

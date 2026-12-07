@@ -3,7 +3,7 @@ import { test, expect, request, chromium } from "@playwright/test";
 import {verifyBrowserBudgets} from "../support/load-browser-budgets.mjs";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
-import {TargetError, approvedScope, discoverTarget, hostSample, label, pinnedScope, readDatabase, saveTargetReport, scopeHeader} from "../support/installed-load-target.mjs";
+import {TargetError, approvedScope, discoverTarget, hostSample, label, pinnedScope, readDatabase, saveTargetReport, scopeHeader, serviceSqlErrors} from "../support/installed-load-target.mjs";
 import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv, etbRows } from "../support/journal-integrity.mjs";
 
 const MODE = process.env.EINFO_TARGET_PROFILE || "check";
@@ -862,6 +862,9 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
       }
     }
     save();
+    result.serviceSqlErrors = serviceSqlErrors(target, started, end);
+    if (result.serviceSqlErrors.serializationLogMatches)
+      result.errors.push({operation: "PostgreSQL Serialization Error", kind: "sql", count: result.serviceSqlErrors.serializationLogMatches});
     result.budgets = {concurrentPostP95Ms: 1500, postP95Ms: 500, getP95Ms: 400, pollP95Ms: 800, minimumActions: Math.floor(planned * 0.8)};
     stage = "Performance- und Integritätsgrenzwerte";
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
